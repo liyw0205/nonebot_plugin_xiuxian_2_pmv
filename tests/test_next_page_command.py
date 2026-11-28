@@ -62,6 +62,7 @@ class UnguardedCallSiteContractTests(unittest.TestCase):
         "xiuxian/xiuxian_trade/__init__.py",
         "xiuxian/xiuxian_pet/__init__.py",
         "xiuxian/xiuxian_back/__init__.py",
+        "xiuxian/xiuxian_back/backpack_render.py",
         "xiuxian/xiuxian_back/accessory.py",
     )
 
@@ -90,10 +91,11 @@ class UnguardedCallSiteContractTests(unittest.TestCase):
             "xiuxian/xiuxian_pet/__init__.py": ("next_page_command('宠物背包'",),
             "xiuxian/xiuxian_back/accessory.py": ('next_page_command("饰品背包"',),
             "xiuxian/xiuxian_back/__init__.py": (
-                'next_page_command("我的背包"',
-                'next_page_command("丹药背包"',
-                'next_page_command("药材背包"',
-                'next_page_command("我的装备"',
+                'build_backpack_plain_page(',
+                'build_backpack_markdown_page(',
+            ),
+            "xiuxian/xiuxian_back/backpack_render.py": (
+                'next_page_command(command, keyword, current_page, total_pages)',
             ),
         }
         for relative, fragments in expectations.items():
