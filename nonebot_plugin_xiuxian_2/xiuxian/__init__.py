@@ -429,7 +429,7 @@ def _get_event_to_me_mention_ids(event):
     return ids
 
 
-def _is_self_mention_segment(segment, bot, event, *, allow_qq_group_fallback=False):
+def _is_self_mention_segment(segment, bot, event):
     seg_type = getattr(segment, "type", "")
     data = getattr(segment, "data", {}) or {}
 
@@ -450,9 +450,7 @@ def _is_self_mention_segment(segment, bot, event, *, allow_qq_group_fallback=Fal
     if user_id in to_me_mention_ids:
         return True
 
-    if getattr(event, "to_me", False) and _is_qq_group_message_create(event):
-        return True
-
+    # to_me also marks replies; it cannot identify the user in this segment.
     return False
 
 
@@ -465,9 +463,11 @@ def _is_other_bot_mention(segment):
 
 
 def _has_self_mention(bot, event, message):
-    for segment in message:
-        if _is_self_mention_segment(segment, bot, event):
-            return True
+    # The QQ adapter removes an explicit @self before event preprocessors run.
+    for segments in (getattr(event, "original_message", None) or (), message):
+        for segment in segments:
+            if _is_self_mention_segment(segment, bot, event):
+                return True
     return False
 
 
@@ -552,7 +552,9 @@ def _is_leading_other_user_at_without_self(bot, event) -> bool:
         return False
 
     try:
-        message = event.get_message()
+        message = getattr(event, "original_message", None)
+        if message is None:
+            message = event.get_message()
     except Exception:
         return False
     if not message:
@@ -561,9 +563,6 @@ def _is_leading_other_user_at_without_self(bot, event) -> bool:
     # 消息任意位置艾特了本机器人 → 视为对本机器人下指令（可带目标用户）
     if _has_self_mention(bot, event, message):
         return False
-    if bool(getattr(event, "to_me", False)):
-        return False
-
     idx = 0
     while idx < len(message) and _is_blank_text_segment(message[idx]):
         idx += 1
@@ -628,7 +627,6 @@ def _normalize_qq_group_at_message(bot, event):
         message[0],
         bot,
         event,
-        allow_qq_group_fallback=True,
     ):
         del message[0]
         _strip_left_blank_text(message)

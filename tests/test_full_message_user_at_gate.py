@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import importlib
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[1]
+from tests.test_full_message_at_boundary import load_boundary
 
 
 class Seg:
@@ -26,18 +23,7 @@ class Msg(list):
 
 
 def _load_mod():
-    import nonebot
-
-    try:
-        nonebot.get_driver()
-    except ValueError:
-        nonebot.init()
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
-    name = "nonebot_plugin_xiuxian_2.xiuxian"
-    if name in sys.modules:
-        return importlib.reload(sys.modules[name])
-    return importlib.import_module(name)
+    return load_boundary()
 
 
 def _bot():
@@ -135,7 +121,7 @@ def test_allow_command_then_user_at():
     assert mod._is_leading_other_user_at_without_self(bot, _event(msg)) is False
 
 
-def test_allow_when_to_me_true():
+def test_to_me_alone_does_not_override_explicit_leading_other_user():
     mod = _load_mod()
     bot = _bot()
     msg = Msg(
@@ -146,7 +132,7 @@ def test_allow_when_to_me_true():
     )
     assert (
         mod._is_leading_other_user_at_without_self(bot, _event(msg, to_me=True))
-        is False
+        is True
     )
 
 
