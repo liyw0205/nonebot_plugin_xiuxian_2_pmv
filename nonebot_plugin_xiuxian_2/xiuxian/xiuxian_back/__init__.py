@@ -715,7 +715,7 @@ async def goods_re_root_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         )
         await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
         await goods_re_root.finish()
-    if alchemy_result.status == "item_insufficient":
+    if alchemy_result.status == "item_insufficient" and not getattr(alchemy_result, "reason", ""):
         back_item = _sql_message().get_item_by_good_id_and_user_id(user_id, goods_id)
         goods_num = int((back_item or {}).get("goods_num", 0) or 0)
         available_num = get_alchemy_available_num(back_item) if back_item else 0
@@ -732,7 +732,7 @@ async def goods_re_root_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
         await goods_re_root.finish()
     if not alchemy_result.succeeded:
-        msg = "炼金失败，背包数量发生变化，请重试！"
+        msg = _back_op_fail_msg(alchemy_result, action="炼金")
         await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
         await goods_re_root.finish()
 
@@ -800,7 +800,7 @@ async def fast_alchemy_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             consume_items=consume_items,
         )
         if not alchemy_result.succeeded:
-            msg = "快速炼金失败，背包数量发生变化，请重试！"
+            msg = _back_op_fail_msg(alchemy_result, action="快速炼金")
             await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="快速炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
             await fast_alchemy.finish()
         
@@ -913,7 +913,7 @@ async def fast_alchemy_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         consume_items=consume_items,
     )
     if not alchemy_result.succeeded:
-        msg = "快速炼金失败，背包数量发生变化，请重试！"
+        msg = _back_op_fail_msg(alchemy_result, action="快速炼金")
         await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="快速炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
         await fast_alchemy.finish()
     

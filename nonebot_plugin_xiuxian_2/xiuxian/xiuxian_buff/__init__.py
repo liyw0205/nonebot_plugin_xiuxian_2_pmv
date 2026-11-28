@@ -512,6 +512,7 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
     user_id = user_info['user_id']
 
     give_qq = get_at_user_id(args)  # 艾特的时候存到这里
+    give_info = None
     if give_qq:
         if give_qq == str(user_id):
             msg = "道友不会左右互搏之术！"
@@ -524,7 +525,9 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
 
     # Raw profile rows seed CAS values; dynamic attributes are only an availability check.
     base1 = dict(user_info)
-    base2 = _sql_message().get_user_info_with_id(give_qq) if give_qq else None
+    base2 = give_info if give_info is not None else (
+        _sql_message().get_user_info_with_id(give_qq) if give_qq else None
+    )
     user1 = get_player_attributes(user_id)
     user2 = get_player_attributes(give_qq) if give_qq else None
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.inventory import read_inventory_rows
 
 
 @dataclass(frozen=True)
@@ -105,11 +106,9 @@ class ItemUseSqlRepository:
             if not columns:
                 return self._result("item_missing", user_id, item_id, quantity)
             state_expression = "COALESCE(state, 0)" if "state" in columns else "0"
-            row = uow.query_one(
-                f"SELECT COALESCE(goods_num,0) AS goods_num, {state_expression} AS state "
-                "FROM back WHERE user_id=? AND goods_id=?",
-                (user_id, item_id),
-            )
+            row = read_inventory_rows(
+                uow, user_id, [item_id], projection="available", has_state="state" in columns,
+            )[0]
             if row is None:
                 return self._result("item_missing", user_id, item_id, quantity)
             available = max(0, int(row["goods_num"] or 0) - int(row["state"] or 0))

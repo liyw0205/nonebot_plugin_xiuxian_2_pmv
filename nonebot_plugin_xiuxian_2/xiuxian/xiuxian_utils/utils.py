@@ -135,6 +135,19 @@ def get_user_profile_by_name(user_name: str):
     return _player_profile().get_user_profile_by_name(user_name)
 
 
+def get_target_profile(*, mentioned_id=None, name=None, priority="mention", known_profile=None):
+    """Resolve once, preserving each command's target precedence and raw ID."""
+    if priority not in {"mention", "name"}:
+        raise ValueError("unsupported target priority")
+    if name and (priority == "name" or not mentioned_id):
+        return _player_profile().get_user_profile_by_name(name)
+    if mentioned_id:
+        if known_profile is not None and str(known_profile["user_id"]) == str(mentioned_id):
+            return known_profile
+        return _player_profile().get_user_profile(mentioned_id)
+    return None
+
+
 def search_users(query: str):
     return _player_profile().search_users(query)
 

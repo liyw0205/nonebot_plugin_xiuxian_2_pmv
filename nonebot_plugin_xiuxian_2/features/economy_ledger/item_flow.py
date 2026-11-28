@@ -14,16 +14,13 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from .schemas import ITEM_FLOW_DAYS, ITEM_FLOW_RECENT, ITEM_FLOW_TOP_N
-
-# 视为"没有物品变动"的字面量，与 repository.query_page 的 item_change 口径一致。
-_EMPTY_ITEM_DELTA = {"", "[]", "{}", "null", "none"}
+from .item_delta import parse_item_delta
 
 
 def _int(value: Any) -> int:
@@ -31,40 +28,6 @@ def _int(value: Any) -> int:
         return int(value or 0)
     except (TypeError, ValueError):
         return 0
-
-
-def _parse_items(raw: Any) -> list[dict[str, Any]]:
-    """把一行 `item_delta` 解析成 `[{"name","type","amount"}]`。
-
-    脏数据只让这一行降级，绝不让整个视图失败：非法 JSON / 非 list / 元素非 dict /
-    amount 非法 全部跳过。
-    """
-    text = "" if raw is None else str(raw).strip()
-    if text.casefold() in _EMPTY_ITEM_DELTA:
-        return []
-    try:
-        data = json.loads(text)
-    except (TypeError, ValueError):
-        return []
-    if isinstance(data, dict):
-        # 兼容早期把单个物品直接写成对象的行。
-        data = [data]
-    if not isinstance(data, list):
-        return []
-    items: list[dict[str, Any]] = []
-    for entry in data:
-        if not isinstance(entry, Mapping):
-            continue
-        amount = _int(entry.get("amount"))
-        if amount == 0:
-            continue
-        name = str(entry.get("name") or "").strip()
-        if not name:
-            item_id = entry.get("id")
-            name = f"物品#{item_id}" if item_id not in (None, "") else "未知物品"
-        kind = str(entry.get("type") or "").strip() or "其他"
-        items.append({"name": name, "type": kind, "amount": amount})
-    return items
 
 
 class ItemFlowApplication:
@@ -140,7 +103,7 @@ class ItemFlowApplication:
         recent: list[dict[str, Any]] = []
         records = 0
         for row in rows:
-            items = _parse_items(row["item_delta"])
+            items = parse_item_delta(row["item_delta"], view="item_flow")
             if not items:
                 continue
             records += 1

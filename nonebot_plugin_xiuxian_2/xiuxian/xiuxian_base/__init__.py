@@ -38,7 +38,7 @@ from ..xiuxian_utils.xiuxian2_handle import (
 from ..xiuxian_config import XiuConfig, JsonConfig, convert_rank
 from ..xiuxian_utils.utils import (
     check_user, check_user_type,
-    get_active_user_id, get_user_profile, get_user_profile_by_name,
+    get_active_user_id, get_user_profile, get_user_profile_by_name, get_target_profile,
     get_msg_pic, number_to,
     Txt2Img, send_msg_handler, handle_send, get_logs, log_message, get_statistics_data, update_statistics_value,
     send_help_message
@@ -1615,9 +1615,8 @@ async def give_stone_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
 
     # 群聊可@；私聊无@时走道号
     give_qq = get_at_user_id(args) if isinstance(event, GroupMessageEvent) else None
-    give_user = (
-        get_user_profile(give_qq)
-        if give_qq else get_user_profile_by_name(nick_name)
+    give_user = get_target_profile(
+        mentioned_id=give_qq, name=nick_name, priority="mention", known_profile=user_info,
     )
     if not give_user:
         msg = "对方未踏入修仙界，不可赠送！"
@@ -1697,25 +1696,16 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
     coststone_num = int(XiuConfig().tou)
     steal_qq = get_at_user_id(args)
     nick_name = args.extract_plain_text().split()[0] if args.extract_plain_text().split() else None
-    if nick_name:
-        give_message = get_user_profile_by_name(nick_name)
-        if give_message:
-            steal_qq = give_message['user_id']
-        else:
-            steal_qq = None
-
-    if not steal_qq:
-        await handle_send(bot, event, "对方未踏入修仙界，不要对杂修出手！")
-        await steal_stone.finish()
-    steal_qq = str(steal_qq)
-    if steal_qq == user_id:
-        await handle_send(bot, event, "请不要偷自己刷成就！")
-        await steal_stone.finish()
-    steal_user = get_user_profile(steal_qq)
+    steal_user = get_target_profile(
+        mentioned_id=steal_qq, name=nick_name, priority="name", known_profile=user_info,
+    )
     if not steal_user:
         await handle_send(bot, event, "对方未踏入修仙界，不要对杂修出手！")
         await steal_stone.finish()
-
+    steal_qq = str(steal_user['user_id'])
+    if steal_qq == user_id:
+        await handle_send(bot, event, "请不要偷自己刷成就！")
+        await steal_stone.finish()
     operation_id = _stone_theft_operation_id(event, user_id)
     previous = base_application.get_stone_theft_result(operation_id, user_id, steal_qq)
     if previous is not None:
@@ -1792,24 +1782,16 @@ async def rob_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Command
         await rob_stone.finish()
     
     user_id = str(user_info["user_id"])
-    user_mes = get_user_profile(user_id)
+    user_mes = user_info
     give_qq = get_at_user_id(args)
     nick_name = args.extract_plain_text().split()[0] if args.extract_plain_text().split() else None
-    if nick_name:
-        give_message = get_user_profile_by_name(nick_name)
-        if give_message:
-            give_qq = give_message['user_id']
-        else:
-            give_qq = None
-
-    if not give_qq:
+    user_2 = get_target_profile(
+        mentioned_id=give_qq, name=nick_name, priority="name", known_profile=user_info,
+    )
+    if not user_2:
         await handle_send(bot, event, "对方未踏入修仙界，不可抢劫！")
         await rob_stone.finish()
-    give_qq = str(give_qq)
-    user_2 = get_user_profile(give_qq)
-    if not user_mes or not user_2:
-        await handle_send(bot, event, "对方未踏入修仙界，不可抢劫！")
-        await rob_stone.finish()
+    give_qq = str(user_2['user_id'])
     if give_qq == user_id:
         await handle_send(bot, event, "请不要抢自己刷成就！")
         await rob_stone.finish()

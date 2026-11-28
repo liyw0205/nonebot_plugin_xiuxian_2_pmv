@@ -261,13 +261,15 @@ class InventoryProjectionCallerTests(unittest.TestCase):
             patch.object(self.back, "BANNED_ITEM_IDS_ALCHEMY", set()),
             patch.object(self.back, "type_mapping", {"全部": ["法器", "防具", "药材"]}),
             patch.object(self.back, "rank_map", {"全部": ["rank"]}),
-            patch.object(self.back, "_back_op_fail_msg", return_value="authoritative rejection"),
+            patch.object(self.back, "_back_op_fail_msg", return_value="authoritative rejection") as failure_reply,
             patch.object(self.back, "handle_send", send),
             patch.object(self.back, "send_msg_handler", summary),
         ):
             with self.assertRaises(FinishedException):
                 asyncio.run(getattr(self.back, name)(bot, event, SimpleNamespace(
                     extract_plain_text=lambda: argument)))
+        if name == "fast_alchemy_" and not succeeded:
+            failure_reply.assert_called_once_with(application.alchemy.return_value, action="快速炼金")
         manager.get_back_msg.assert_called_once_with("u", compact=True)
         return manager, application, send, summary
 
@@ -310,7 +312,7 @@ class InventoryProjectionCallerTests(unittest.TestCase):
                                 self.assertIn("已装备或使用中，保留1个", text)
                         else:
                             summary.assert_not_awaited()
-                            self.assertIn("背包数量发生变化", send.await_args.args[2])
+                            self.assertEqual("authoritative rejection", send.await_args.args[2])
                     self.assertEqual(results[0], results[1])
 
     def test_compact_actions_keep_empty_vs_nonempty_unmatched_bag_replies(self):

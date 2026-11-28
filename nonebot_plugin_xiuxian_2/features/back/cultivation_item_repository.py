@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.inventory import prepare_back_consumption
 
 
 @dataclass(frozen=True)
@@ -80,26 +81,11 @@ class CultivationItemSqlRepository:
                 return result("item_insufficient")
 
             columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
-            updates = ["goods_num=goods_num-?"]
-            params: list[object] = [quantity]
-            if track_usage and "day_num" in columns:
-                updates.append("day_num=COALESCE(day_num, 0)+?")
-                params.append(quantity)
-            if track_usage and "all_num" in columns:
-                updates.append("all_num=COALESCE(all_num, 0)+?")
-                params.append(quantity)
-            if "bind_num" in columns:
-                updates.append(
-                    "bind_num=CASE WHEN goods_num-?=0 THEN 0 "
-                    "WHEN COALESCE(bind_num, 0)>=? THEN COALESCE(bind_num, 0)-? "
-                    "ELSE MIN(COALESCE(bind_num, 0), goods_num-?) END"
-                )
-                params.extend((quantity, quantity, quantity, quantity))
-            for column in ("update_time", "action_time"):
-                if column in columns:
-                    updates.append(f"{column}=CURRENT_TIMESTAMP")
+            set_sql, params = prepare_back_consumption(
+                columns, quantity, bind_mode="consume_first", track_usage=track_usage, touch_times=True,
+            )
             consumed = uow.execute(
-                f"UPDATE back SET {', '.join(updates)} "
+                f"UPDATE back SET {set_sql} "
                 "WHERE user_id=? AND goods_id=? AND goods_num>=?",
                 (*params, user_id, item_id, quantity),
             )
@@ -113,8 +99,9 @@ class CultivationItemSqlRepository:
                 (exp_gain, hp_gain, mp_gain, atk_gain, exp_gain, power_multiplier, user_id),
             )
             if consumed.rowcount != 1 or updated.rowcount != 1:
-                raise DomainError("item_write_rejected" if consumed.rowcount != 1 else "cultivation_write_rejected", "item effect write count mismatch")
-            uow.execute(
+                reason = "item_write_rejected" if consumed.rowcount != 1 else "cultivation_write_rejected"
+                raise DomainError(reason, "item effect write count mismatch", {"reason": reason, "subject": "item" if consumed.rowcount != 1 else "actor"})
+            recorded = uow.execute(
                 "INSERT INTO cultivation_item_operations "
                 "(operation_id,user_id,item_id,quantity,exp_gain,hp_gain,mp_gain,atk_gain,power_multiplier) "
                 "VALUES(?,?,?,?,?,?,?,?,?)",
@@ -130,6 +117,8 @@ class CultivationItemSqlRepository:
                     power_multiplier,
                 ),
             )
+            if recorded.rowcount != 1:
+                raise DomainError("back_operation_write_rejected", "item receipt write count mismatch", {"reason": "back_operation_write_rejected", "subject": "operation"})
             return result("applied")
 
 

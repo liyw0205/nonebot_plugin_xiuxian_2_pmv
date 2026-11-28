@@ -6,6 +6,7 @@ from typing import Any, Iterator, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...core.numeric import as_int_like
+from .flow_expressions import flow_delta_expressions
 from .schemas import (
     DEFAULT_ANOMALY_STONE_DELTA,
     DELTA_FIELDS,
@@ -210,14 +211,7 @@ class EconomyLedgerSqlRepository:
             context = f",'{field}','ledger'" if field != "exp_delta" else ""
             return f"COALESCE(xiuxian_int_sum({_quote(field)}{context}), 0)" if field in columns else "0"
 
-        stone_in = (
-            'COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp("stone_delta",0,1,\'stone_delta\',\'ledger\')>0 THEN "stone_delta" ELSE 0 END,\'stone_delta\',\'ledger\'),0)'
-            if "stone_delta" in columns else "0"
-        )
-        stone_out = (
-            'xiuxian_int_abs(COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp("stone_delta",0,1,\'stone_delta\',\'ledger\')<0 THEN "stone_delta" ELSE 0 END,\'stone_delta\',\'ledger\'),0))'
-            if "stone_delta" in columns else "0"
-        )
+        stone = flow_delta_expressions(columns, asset="stone", scope="base")
         unique_users = "COUNT(DISTINCT user_id)" if "user_id" in columns else "0"
         item_change = (
             "COALESCE(SUM(CASE WHEN \"item_delta\" IS NOT NULL AND \"item_delta\" <> '' "
@@ -227,7 +221,7 @@ class EconomyLedgerSqlRepository:
         )
         row = uow.query_one(
             f'SELECT COUNT(*) AS records,{unique_users} AS unique_users,'
-            f'{stone_in} AS stone_in,{stone_out} AS stone_out,{sum_expr("stone_delta")} AS stone_net,'
+            f'{stone["in"]} AS stone_in,{stone["out"]} AS stone_out,{stone["net"]} AS stone_net,'
             f'{sum_expr("exp_delta")} AS exp_total,'
             f'{sum_expr("sect_contribution_delta")} AS sect_contribution_total,'
             f'{sum_expr("sect_scale_delta")} AS sect_scale_total,'
@@ -237,18 +231,6 @@ class EconomyLedgerSqlRepository:
         if row is None:
             return _empty_summary()
         return {key: int(row.get(key) or 0) for key in _empty_summary()}
-
-    @staticmethod
-    def _stone_exprs(columns: set[str], alias: str = "") -> dict[str, str]:
-        if "stone_delta" not in columns:
-            return {"stone_in": "0", "stone_out": "0", "stone_net": "0", "gross_stone": "0"}
-        stone = f'{alias}.{_quote("stone_delta")}' if alias else _quote("stone_delta")
-        return {
-            "stone_in": f"COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp({stone},0,1,'stone_delta','ledger')>0 THEN {stone} ELSE 0 END,'stone_delta','ledger'),0)",
-            "stone_out": f"xiuxian_int_abs(COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp({stone},0,1,'stone_delta','ledger')<0 THEN {stone} ELSE 0 END,'stone_delta','ledger'),0))",
-            "stone_net": f"COALESCE(xiuxian_int_sum({stone},'stone_delta','ledger'),0)",
-            "gross_stone": f"COALESCE(xiuxian_int_sum(xiuxian_int_abs({stone},'stone_delta','ledger')),0)",
-        }
 
     @staticmethod
     def _coerce_stats(rows: list[Mapping[str, Any]], int_fields: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -271,11 +253,11 @@ class EconomyLedgerSqlRepository:
             return []
         source = _quote("source") if "source" in columns else "''"
         action = _quote("action") if "action" in columns else "''"
-        stone = cls._stone_exprs(columns)
+        stone = flow_delta_expressions(columns, asset="stone", scope="base")
         rows = uow.query_all(
             f'SELECT COALESCE({source}, \'\') AS source,COALESCE({action}, \'\') AS action,'
-            f'COUNT(*) AS records,{stone["stone_in"]} AS stone_in,{stone["stone_out"]} AS stone_out,'
-            f'{stone["stone_net"]} AS stone_net,{stone["gross_stone"]} AS gross_stone '
+            f'COUNT(*) AS records,{stone["in"]} AS stone_in,{stone["out"]} AS stone_out,'
+            f'{stone["net"]} AS stone_net,{stone["gross"]} AS gross_stone '
             f'FROM "economy_log"{where_sql} '
             f'GROUP BY COALESCE({source}, \'\'),COALESCE({action}, \'\') '
             "ORDER BY gross_stone COLLATE xiuxian_integer DESC,records DESC LIMIT ?",
@@ -289,7 +271,7 @@ class EconomyLedgerSqlRepository:
     ) -> list[dict[str, Any]]:
         if "user_id" not in columns:
             return []
-        stone = cls._stone_exprs(columns, "f")
+        stone = flow_delta_expressions(columns, asset="stone", scope="filtered")
         has_user_table = cls._table_exists(uow, "user_xiuxian") and {
             "user_id", "user_name"
         }.issubset(cls._columns(uow, "user_xiuxian"))
@@ -301,8 +283,8 @@ class EconomyLedgerSqlRepository:
         rows = uow.query_all(
             'WITH filtered AS (SELECT * FROM "economy_log"' + where_sql + ") "
             f'SELECT f."user_id" AS user_id,{name},COUNT(*) AS records,'
-            f'{stone["stone_in"]} AS stone_in,{stone["stone_out"]} AS stone_out,'
-            f'{stone["stone_net"]} AS stone_net,{stone["gross_stone"]} AS gross_stone '
+            f'{stone["in"]} AS stone_in,{stone["out"]} AS stone_out,'
+            f'{stone["net"]} AS stone_net,{stone["gross"]} AS gross_stone '
             f'FROM filtered f {join} WHERE f."user_id" IS NOT NULL AND f."user_id" <> \'\' '
             'GROUP BY f."user_id" ORDER BY gross_stone COLLATE xiuxian_integer DESC,records DESC LIMIT ?',
             [*params, limit],
@@ -315,7 +297,7 @@ class EconomyLedgerSqlRepository:
     ) -> list[dict[str, Any]]:
         if "sect_id" not in columns:
             return []
-        stone = cls._stone_exprs(columns, "f")
+        stone = flow_delta_expressions(columns, asset="stone", scope="filtered")
         has_sect_table = cls._table_exists(uow, "sects") and {
             "sect_id", "sect_name"
         }.issubset(cls._columns(uow, "sects"))
@@ -324,8 +306,8 @@ class EconomyLedgerSqlRepository:
         rows = uow.query_all(
             'WITH filtered AS (SELECT * FROM "economy_log"' + where_sql + ") "
             f'SELECT f."sect_id" AS sect_id,{name},COUNT(*) AS records,'
-            f'{stone["stone_in"]} AS stone_in,{stone["stone_out"]} AS stone_out,'
-            f'{stone["stone_net"]} AS stone_net,{stone["gross_stone"]} AS gross_stone '
+            f'{stone["in"]} AS stone_in,{stone["out"]} AS stone_out,'
+            f'{stone["net"]} AS stone_net,{stone["gross"]} AS gross_stone '
             f'FROM filtered f {join} WHERE f."sect_id" IS NOT NULL AND f."sect_id" <> \'\' '
             'GROUP BY f."sect_id" ORDER BY gross_stone COLLATE xiuxian_integer DESC,records DESC LIMIT ?',
             [*params, limit],

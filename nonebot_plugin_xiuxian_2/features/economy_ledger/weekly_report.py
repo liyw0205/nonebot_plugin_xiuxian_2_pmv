@@ -14,18 +14,16 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta
 from typing import Any, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .item_delta import parse_item_delta
 from .schemas import (
     WEEKLY_REPORT_DAYS,
     WEEKLY_REPORT_TOP_ACTIONS,
     WEEKLY_REPORT_TOP_ITEMS,
 )
-
-_EMPTY_ITEM_DELTA = {"", "[]", "{}", "null", "none"}
 
 # 已知动作 → 玩家可读文案；未知动作回退 `source·action`。
 ACTION_LABELS = {
@@ -60,40 +58,6 @@ def _day(value: Any) -> str:
         if head[4:5] == "-" and head[7:8] == "-" and head[:4].isdigit():
             return head
     return ""
-
-
-def _parse_items(raw: Any) -> list[dict[str, Any]]:
-    """把一行 `item_delta` 解析成 `[{"name","type","amount"}]`。
-
-    脏数据只让这一行降级，绝不让整个视图失败：非法 JSON / 非 list / 元素非 dict /
-    amount 非法全部跳过。
-    """
-    text = "" if raw is None else str(raw).strip()
-    if text.casefold() in _EMPTY_ITEM_DELTA:
-        return []
-    try:
-        data = json.loads(text)
-    except (TypeError, ValueError):
-        return []
-    if isinstance(data, dict):
-        data = [data]
-    if not isinstance(data, list):
-        return []
-    items: list[dict[str, Any]] = []
-    for entry in data:
-        if not isinstance(entry, Mapping):
-            continue
-        amount = _int(entry.get("amount"))
-        if amount == 0:
-            continue
-        items.append(
-            {
-                "name": str(entry.get("name") or f"物品#{entry.get('id') or '?'}"),
-                "type": str(entry.get("type") or ""),
-                "amount": amount,
-            }
-        )
-    return items
 
 
 def _action_label(source: Any, action: Any) -> str:
@@ -224,7 +188,7 @@ class WeeklyReportApplication:
                 else:
                     contribution["spent"] += -contribution_delta
 
-            for item in _parse_items(row["item_delta"]):
+            for item in parse_item_delta(row["item_delta"], view="weekly_report"):
                 bucket = gained_items if item["amount"] > 0 else spent_items
                 entry = bucket.setdefault(
                     item["name"],

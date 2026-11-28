@@ -21,6 +21,7 @@ from typing import Any, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...core.numeric import as_int_like
+from .flow_expressions import flow_delta_expressions
 from .schemas import (
     CONTRIBUTION_FLOW_DAYS,
     CONTRIBUTION_FLOW_RECENT,
@@ -136,11 +137,12 @@ class ContributionFlowApplication:
                 balance, sect_name = self._balance(uow, user_id)
                 where = f'WHERE user_id=? AND created_at>=?'
                 params = (user_id, since)
+                expressions = flow_delta_expressions(columns, asset="contribution", scope="base")
                 totals = uow.query_one(
                     f'SELECT COUNT(*) AS records,'
-                    f'COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp("{FIELD}",0)>0 THEN "{FIELD}" ELSE 0 END),0) AS gained,'
-                    f'xiuxian_int_abs(COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp("{FIELD}",0)<0 THEN "{FIELD}" ELSE 0 END),0)) AS spent,'
-                    f'COALESCE(xiuxian_int_sum("{FIELD}"),0) AS net '
+                    f'{expressions["in"]} AS gained,'
+                    f'{expressions["out"]} AS spent,'
+                    f'{expressions["net"]} AS net '
                     f'FROM "economy_log" {where} AND xiuxian_int_cmp(COALESCE("{FIELD}",0),0)<>0',
                     params,
                 )
@@ -156,8 +158,8 @@ class ContributionFlowApplication:
                 groups = uow.query_all(
                     f'SELECT COALESCE(source,\'\') AS source,COALESCE(action,\'\') AS action,'
                     f'COUNT(*) AS records,'
-                    f'COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp("{FIELD}",0)>0 THEN "{FIELD}" ELSE 0 END),0) AS gained,'
-                    f'xiuxian_int_abs(COALESCE(xiuxian_int_sum(CASE WHEN xiuxian_int_cmp("{FIELD}",0)<0 THEN "{FIELD}" ELSE 0 END),0)) AS spent '
+                    f'{expressions["in"]} AS gained,'
+                    f'{expressions["out"]} AS spent '
                     f'FROM "economy_log" {where} AND xiuxian_int_cmp(COALESCE("{FIELD}",0),0)<>0 '
                     f'GROUP BY COALESCE(source,\'\'),COALESCE(action,\'\')',
                     params,

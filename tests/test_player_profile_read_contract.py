@@ -78,7 +78,17 @@ class PlayerProfileReadContractTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("get_user_profile_by_name", source)
-        self.assertIn("get_user_profile(give_qq)", source)
+        tree = ast.parse(source)
+        handlers = {node.name: node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)}
+        for name in ("give_stone_", "steal_stone_", "rob_stone_"):
+            calls = [node for node in ast.walk(handlers[name])
+                     if isinstance(node, ast.Call) and ast.unparse(node.func) == "get_target_profile"]
+            self.assertEqual(len(calls), 1, name)
+        utility = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/utils.py").read_text(encoding="utf-8")
+        target = next(node for node in ast.parse(utility).body
+                      if isinstance(node, ast.FunctionDef) and node.name == "get_target_profile")
+        self.assertIn("_player_profile().get_user_profile(mentioned_id)", ast.unparse(target))
+        self.assertIn("_player_profile().get_user_profile_by_name(name)", ast.unparse(target))
         self.assertNotIn("_sql_message().get_user_info_with_id", source)
         self.assertNotIn("_sql_message().get_user_info_with_name", source)
 
