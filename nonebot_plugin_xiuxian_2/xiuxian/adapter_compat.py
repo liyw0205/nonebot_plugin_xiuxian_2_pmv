@@ -815,7 +815,7 @@ class CompatMessageSegment:
         if CompatMessageSegment._is_qq_bot(bot):
             if CompatMessageSegment._is_url(file):
                 return QQMessageSegment.image(file)  # type: ignore[union-attr]
-            return QQMessageSegment.file_image(CompatMessageSegment._to_bytes(file))  # type: ignore[union-attr]
+            return CompatMessageSegment._qq_file_image(file)
 
         if CompatMessageSegment._is_ob11_bot(bot):
             return OB11MessageSegment.image(file)  # type: ignore[union-attr]
@@ -825,8 +825,22 @@ class CompatMessageSegment:
         if HAS_QQ and QQMessageSegment is not None:
             if CompatMessageSegment._is_url(file):
                 return QQMessageSegment.image(file)
-            return QQMessageSegment.file_image(CompatMessageSegment._to_bytes(file))
+            return CompatMessageSegment._qq_file_image(file)
         raise RuntimeError("当前环境未安装可用适配器，无法构造 image 消息段")
+
+    @staticmethod
+    def _qq_file_image(file: Any):
+        data = CompatMessageSegment._to_bytes(file)
+        # Multipart adapters use this name; identify bytes, not the configured format.
+        if data.startswith(b"\x89PNG\r\n\x1a\n"):
+            suffix = "png"
+        elif data.startswith(b"\xff\xd8\xff"):
+            suffix = "jpg"
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            suffix = "webp"
+        else:
+            return QQMessageSegment.file_image(data)
+        return QQMessageSegment.file_image(data, file_name=f"image.{suffix}")
 
     @staticmethod
     def audio(bot: Any, file: Any, filename: str | None = None):

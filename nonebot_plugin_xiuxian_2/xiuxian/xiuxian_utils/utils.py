@@ -753,10 +753,17 @@ class Txt2Img:
             )
         if XiuConfig().img_send_type == "io":
             buf = BytesIO()
-            if XiuConfig().img_type == "webp":
-                out_img.save(buf, format="WebP")
-            elif XiuConfig().img_type == "jpeg":
-                out_img.save(buf, format="JPEG")
+            image_type = str(XiuConfig().img_type).strip().lower()
+            image_format = {"png": "PNG", "jpeg": "JPEG", "jpg": "JPEG"}.get(
+                image_type, "WEBP"
+            )
+            try:
+                out_img.save(buf, format=image_format)
+            except (OSError, ValueError, KeyError):
+                if image_format != "WEBP":
+                    raise
+                buf = BytesIO()
+                out_img.convert("RGB").save(buf, format="JPEG")
             buf.seek(0)
             return buf
         elif XiuConfig().img_send_type == "base64":
@@ -777,14 +784,18 @@ class Txt2Img:
             out_img = out_img.convert("RGB")
 
         try:
-            if XiuConfig().img_type == "webp":
+            image_type = str(XiuConfig().img_type).strip().lower()
+            if image_type == "png":
+                out_img.save(img_byte_arr, format="PNG")
+            elif image_type == "webp":
                 out_img.save(img_byte_arr, format="WebP", quality=compression_quality)
-            elif XiuConfig().img_type == "jpeg":
+            elif image_type in {"jpeg", "jpg"}:
                 out_img.save(img_byte_arr, format="JPEG", quality=compression_quality)
             else:
                 out_img.save(img_byte_arr, format="WebP", quality=compression_quality)
         except Exception:
             # 尝试降级为 JPEG
+            img_byte_arr = io.BytesIO()
             out_img.save(img_byte_arr, format="JPEG", quality=compression_quality)
 
         img_byte_arr.seek(0)

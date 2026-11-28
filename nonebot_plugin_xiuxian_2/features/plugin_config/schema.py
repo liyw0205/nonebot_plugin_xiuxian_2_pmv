@@ -618,7 +618,7 @@ CONFIG_EDITABLE_FIELDS = {
     },
     "img_type": {
         "name": "图片类型",
-        "description": "webp或者jpeg",
+        "description": "webp（默认）/jpeg/jpg/png，忽略大小写和首尾空格。个人图JPEG为Q90/4:4:4、WebP为Q90，不使用图片压缩率，WebP不可用时降级JPEG。QQ建议jpeg；图片不显示时改用jpeg。",
         "type": "str",
         "category": "消息设置"
     },
