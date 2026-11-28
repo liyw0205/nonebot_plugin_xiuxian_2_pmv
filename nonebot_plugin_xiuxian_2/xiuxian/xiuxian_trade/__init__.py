@@ -43,6 +43,7 @@ from ...features.base.keyword_page import (
     parse_page_arg,
     parse_typed_page_arg,
 )
+from ...features.trade.xianshi_listing_rules import listing_fee
 from . import auction_config
 from .auction_config import * # 显式导入模块，避免冲突和混乱
 from .trade_help import trade_help
@@ -542,16 +543,7 @@ def get_xianshi_min_price(item_name: str) -> int | None:
 # 计算仙肆手续费
 def get_fee_price(total_price: int) -> int:
     """根据总价计算仙肆手续费"""
-    if total_price <= 5000000:
-        fee_rate = 10
-    elif total_price <= 10000000:
-        fee_rate = 15
-    elif total_price <= 20000000:
-        fee_rate = 20
-    else:
-        fee_rate = 30
-    single_fee = total_price * fee_rate // 100
-    return single_fee
+    return listing_fee(total_price)
 
 
 def _xianshi_operation_id(event, listing_id, suffix=""):

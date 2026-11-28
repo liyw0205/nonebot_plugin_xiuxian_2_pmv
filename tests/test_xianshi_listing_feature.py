@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from nonebot_plugin_xiuxian_2.features.trade.application import TradeApplication
 from nonebot_plugin_xiuxian_2.features.trade.migrations import apply_trade_xianshi_listing
@@ -94,6 +95,42 @@ class XianshiListingFeatureTests(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT goods_num FROM back WHERE user_id='seller'"), 3)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM xianshi_item"), 2)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM xianshi_listing_operations"), 1)
+
+    def test_listing_id_collisions_retry_without_overwriting_existing_rows(self):
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO xianshi_item VALUES('1000000000001','other',9,'existing','装备',1,1)")
+        with patch.object(self.ids, "new_id", side_effect=["1", "2", "2", "3"]) as generate:
+            result = self.list_items()
+        self.assertEqual((result.status, result.fee_charged), ("listed", 120000))
+        self.assertEqual(generate.call_count, 4)
+        with db_backend.connection(self.database) as conn:
+            rows = conn.execute("SELECT id,user_id FROM xianshi_item ORDER BY id").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [("1000000000001", "other"), ("1000000000002", "seller"), ("1000000000003", "seller")])
+
+    def test_invalid_and_exhausted_ids_roll_back_all_assets(self):
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO xianshi_item VALUES('1000000000001','other',9,'existing','装备',1,1)")
+        for raw_id, exception, message, calls in (("not-hex", ValueError, "ID generator must return a hexadecimal identifier", 1), ("1", RuntimeError, "failed to allocate xianshi listing id", 20)):
+            with self.subTest(raw_id=raw_id), patch.object(self.ids, "new_id", return_value=raw_id) as generate:
+                with self.assertRaisesRegex(exception, message):
+                    self.list_items(stamina_cost=10)
+                self.assertEqual(generate.call_count, calls)
+                self.assertEqual(self.scalar("SELECT stone FROM user_xiuxian"), 1000000)
+                self.assertEqual(self.scalar("SELECT user_stamina FROM user_xiuxian"), 100)
+                self.assertEqual(self.scalar("SELECT goods_num FROM back"), 5)
+                self.assertEqual(self.scalar("SELECT COUNT(*) FROM xianshi_item"), 1)
+                self.assertEqual(self.scalar("SELECT COUNT(*) FROM xianshi_listing_operations"), 0)
+
+    def test_system_listing_uses_the_same_mapping_and_collision_retry_without_fee(self):
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO xianshi_item VALUES('1000000000001','other',9,'existing','装备',1,1)")
+        with patch.object(self.ids, "new_id", side_effect=["1", "2"]) as generate:
+            result = self.list_system_item("system-collision")
+        self.assertEqual((result.status, result.fee_charged, result.stamina_charged), ("listed", 0, 0))
+        self.assertEqual(generate.call_count, 2)
+        self.assertEqual(self.scalar("SELECT user_id FROM xianshi_item WHERE id='1000000000002'"), "0")
+        self.assertEqual(self.scalar("SELECT stone FROM user_xiuxian"), 1000000)
+        self.assertEqual(self.scalar("SELECT goods_num FROM back"), 5)
 
     def test_duplicate_replays_without_charging_or_creating_more_rows(self):
         first = self.list_items()
