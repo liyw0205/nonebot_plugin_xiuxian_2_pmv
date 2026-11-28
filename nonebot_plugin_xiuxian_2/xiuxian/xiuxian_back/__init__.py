@@ -15,6 +15,7 @@ from ..adapter_compat import (
     GroupMessageEvent,
     PrivateMessageEvent,
     MessageSegment,
+    command_message_id,
 )
 from nonebot.log import logger
 from nonebot.params import CommandArg
@@ -294,18 +295,14 @@ def _back_op_fail_msg(result, *, action: str = "操作") -> str:
 
 
 def _equipment_operation_id(event, action, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"equipment:{event_id}:{action}:{goods_id}"
     return f"equipment:{action}:{goods_id}:{runtime_ids.new_id()}"
 
 
 def _backpack_repair_operation_id(event):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"backpack-repair:{event_id}"
     return f"backpack-repair:{runtime_ids.new_id()}"
@@ -330,72 +327,56 @@ def _backpack_repair_result(outcome):
 
 
 def _stone_reward_operation_id(event, reward_type, user_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"stone-reward:{event_id}:{reward_type}:{user_id}"
     return f"stone-reward:{reward_type}:{user_id}:{runtime_ids.new_id()}"
 
 
 def _cultivation_item_operation_id(event, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"cultivation-item:{event_id}:{user_id}:{goods_id}"
     return f"cultivation-item:{user_id}:{goods_id}:{runtime_ids.new_id()}"
 
 
 def _alchemy_operation_id(event, user_id, mode):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"alchemy:{event_id}:{user_id}:{mode}"
     return f"alchemy:{user_id}:{mode}:{runtime_ids.new_id()}"
 
 
 def _lottery_talisman_operation_id(event, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"lottery-talisman:{event_id}:{user_id}:{goods_id}"
     return f"lottery-talisman:{user_id}:{goods_id}:{runtime_ids.new_id()}"
 
 
 def _skill_learning_operation_id(event, invite_id, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"skill-learning:{event_id}:{user_id}:{goods_id}"
     return f"skill-learning:{invite_id}:{user_id}:{goods_id}"
 
 
 def _package_reward_operation_id(event, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"package-reward:{event_id}:{user_id}:{goods_id}"
     return f"package-reward:{user_id}:{goods_id}:{runtime_ids.new_id()}"
 
 
 def _tianti_item_reward_operation_id(event, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"tianti-item-reward:{event_id}:{user_id}:{goods_id}"
     return f"tianti-item-reward:{user_id}:{goods_id}:{runtime_ids.new_id()}"
 
 
 def _batch_item_use_operation_id(event, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"batch-item-use:{event_id}:{user_id}:{goods_id}"
     return f"batch-item-use:{user_id}:{goods_id}:{runtime_ids.new_id()}"

@@ -12,6 +12,7 @@ from ..adapter_compat import (
     GroupMessageEvent,
     PrivateMessageEvent,
     MessageSegment,
+    command_message_id,
 )
 from ..xiuxian_config import XiuConfig
 from ..xiuxian_utils.item_json import Items
@@ -192,9 +193,7 @@ def _acc_fail_msg(result, *, action: str = "饰品操作", subject: str = "") ->
 
 
 def _accessory_operation_id(event, action, user_id, target):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"accessory:{event_id}:{action}:{user_id}:{target}"
     return f"accessory:{action}:{user_id}:{target}:{runtime_ids.new_id()}"

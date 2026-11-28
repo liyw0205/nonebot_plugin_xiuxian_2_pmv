@@ -17,6 +17,11 @@ from nonebot.log import logger
 from nonebot.permission import Permission
 
 
+def command_message_id(event) -> str:
+    """Keep command idempotency IDs consistent across OneBot and QQ events."""
+    return str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+
+
 @dataclass(frozen=True)
 class MessageRecordHooks:
     extract_result_message_id: Any

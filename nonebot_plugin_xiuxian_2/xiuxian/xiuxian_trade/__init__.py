@@ -14,6 +14,7 @@ from ..adapter_compat import (
     GroupMessageEvent,
     PrivateMessageEvent,
     MessageSegment,
+    command_message_id,
 )
 from ..xiuxian_utils.lay_out import assign_bot, assign_bot_group, Cooldown, CooldownIsolateLevel
 from nonebot.log import logger
@@ -453,36 +454,28 @@ MAX_BAITAN_ORDERS = 10         # 每个用户最大摆摊订单数
 
 
 def _xianshi_removal_operation_id(event, listing_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"xianshi-remove:{event_id}:{listing_id}"
     return f"xianshi-remove:{listing_id}:{runtime_ids.new_id()}"
 
 
 def _xianshi_clear_operation_id(event):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"xianshi-clear:{event_id}"
     return f"xianshi-clear:{runtime_ids.new_id()}"
 
 
 def _xianshi_name_removal_operation_id(event, user_id, item_name, quantity):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"xianshi-remove-name:{event_id}:{user_id}:{item_name}:{quantity}"
     return f"xianshi-remove-name:{user_id}:{item_name}:{quantity}:{runtime_ids.new_id()}"
 
 
 def _xianshi_watch_operation_id(event, action, user_id, goods_name):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     name = normalize_goods_name(goods_name)
     if event_id:
         return f"xianshi-watch:{action}:{event_id}:{user_id}:{name}"
@@ -562,9 +555,7 @@ def get_fee_price(total_price: int) -> int:
 
 
 def _xianshi_operation_id(event, listing_id, suffix=""):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if not event_id:
         return None
     extra = f":{suffix}" if suffix else ""
@@ -572,18 +563,14 @@ def _xianshi_operation_id(event, listing_id, suffix=""):
 
 
 def _xianshi_fast_purchase_stamina_operation_id(event, buyer_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"xianshi-fast-buy-stamina:{event_id}:{buyer_id}"
     return f"xianshi-fast-buy-stamina:{buyer_id}:{runtime_ids.new_id()}"
 
 
 def _xianshi_listing_operation_id(event, seller_id, goods_id, price, quantity, suffix=""):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     extra = f":{suffix}" if suffix else ""
     if event_id:
         return f"xianshi-list:{event_id}:{seller_id}:{goods_id}:{price}:{quantity}{extra}"
@@ -592,9 +579,7 @@ def _xianshi_listing_operation_id(event, seller_id, goods_id, price, quantity, s
 
 
 def _guishi_stone_operation_id(event, operation_type, user_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"guishi-stone:{operation_type}:{event_id}:{user_id}"
     timestamp = runtime_clock.now().strftime("%Y%m%d%H%M%S%f")
@@ -602,9 +587,7 @@ def _guishi_stone_operation_id(event, operation_type, user_id):
 
 
 def _guishi_take_item_operation_id(event, user_id, goods_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"guishi-item-take:{event_id}:{user_id}"
     timestamp = runtime_clock.now().strftime("%Y%m%d%H%M%S%f")
@@ -612,18 +595,14 @@ def _guishi_take_item_operation_id(event, user_id, goods_id):
 
 
 def _guishi_order_operation_id(event, order_type, user_id, item_id, price, quantity):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"guishi-order:{order_type}:{event_id}:{user_id}"
     return f"guishi-order:{order_type}:{user_id}:{item_id}:{price}:{quantity}:{runtime_ids.new_id()}"
 
 
 def _guishi_cancel_operation_id(event, order_type, user_id, order_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         if order_type == "qiugou":
             return f"guishi-cancel:{order_type}:{event_id}:{user_id}"
@@ -743,9 +722,7 @@ def _resume_guishi_match_reply(order_id):
 
 
 def _auction_queue_operation_id(event, action, user_id, item_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"auction-queue:{action}:{event_id}:{user_id}:{item_id}"
     timestamp = runtime_clock.now().strftime("%Y%m%d%H%M%S%f")
@@ -753,9 +730,7 @@ def _auction_queue_operation_id(event, action, user_id, item_id):
 
 
 def _auction_pending_claim_operation_id(event, user_id, auction_id):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     scope = str(auction_id or "all")
     if event_id:
         return f"auction-claim:{event_id}:{user_id}:{scope}"
@@ -763,9 +738,7 @@ def _auction_pending_claim_operation_id(event, user_id, auction_id):
 
 
 def _auction_session_operation_id(event, action):
-    event_id = str(
-        getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-    ).strip()
+    event_id = command_message_id(event)
     if event_id:
         return f"auction-session:{action}:{event_id}"
     return f"auction-session:{action}:{runtime_ids.new_id()}"
