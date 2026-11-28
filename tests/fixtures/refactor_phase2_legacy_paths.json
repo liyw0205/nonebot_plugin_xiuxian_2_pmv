@@ -2,12 +2,12 @@
   "schema": 1,
   "scope_id": "phase2-default-runtime-legacy-paths-v1",
   "frozen_on": "2026-10-04",
-  "frozen_entries_file": "docs/refactor_phase2_legacy_path_items.json",
+  "frozen_entries_file": "tests/fixtures/refactor_phase2_legacy_path_items.json",
   "frozen_membership_sha256": "7787a74a3e0c15c220a5f257921693b14706ef23b224bac9f3dad55a1ff51fac",
   "profile": "NoneBot driver initialized, production plugin startup, default environment; XIUXIAN_WEB_STATUS defaults to true.",
   "scope_boundary": "This is the finite frozen v1 completion denominator, not a claim that every default legacy registration in the repository is listed. The identity hash binds each stable id/kind/entry/source identity; status and reviewed call-graph evidence evolve without changing membership. The gate statically derives an AST startup import closure and reports unlisted command candidates to backlog without adding them to v1 membership. This is source analysis, not an observed live runtime registration count; dynamic imports, conditional registrations, and non-command callbacks still require explicit review. The 40 legacy job items prove the default manifest registry and admin scheduler API path; direct APScheduler decorator callbacks are a separate path and are not implied for every manifest job.",
   "source_snapshot": {
-    "path": "docs/refactor_inventory.json",
+    "path": "tests/fixtures/refactor_inventory.json",
     "fields": [
       "commands",
       "legacy_jobs",
@@ -116,7 +116,7 @@
         "xiuxian/xiuxian_web/__init__.py imports route modules -> Flask @app.route registers each route",
         "register_legacy_startup(start_web_server_on_startup) -> start_web_server -> _web_enabled -> make_server(host, port, app)",
         "web_enabled_from_env uses XIUXIAN_WEB_STATUS default true",
-        "Per-route decisions are tracked in docs/refactor_phase2_legacy_path_items.json; the 22 frozen /messages entries comprise 18 owner-routed, 3 compatibility and 1 send blocker, and do not close the wider legacy route family"
+        "Per-route decisions are tracked in tests/fixtures/refactor_phase2_legacy_path_items.json; the 22 frozen /messages entries comprise 18 owner-routed, 3 compatibility and 1 send blocker, and do not close the wider legacy route family"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/__init__.py:27-38,48-66,88-92",
@@ -124,7 +124,7 @@
         "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
         "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
         "scripts/export_refactor_inventory.py:41-70",
-        "docs/refactor_phase2_legacy_path_items.json",
+        "tests/fixtures/refactor_phase2_legacy_path_items.json",
         "tests/test_phase2_legacy_path_gate.py",
         "tests/test_web_stickers_routes.py"
       ]

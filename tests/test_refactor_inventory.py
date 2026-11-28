@@ -46,7 +46,7 @@ class RefactorInventoryTests(unittest.TestCase):
                 )
 
     def test_checked_in_inventory_matches_source(self) -> None:
-        path = ROOT / "docs" / "refactor_inventory.json"
+        path = ROOT / "tests" / "fixtures" / "refactor_inventory.json"
         checked_in = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(checked_in, self._current_inventory())
 

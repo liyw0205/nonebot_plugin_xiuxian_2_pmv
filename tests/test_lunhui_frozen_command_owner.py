@@ -118,7 +118,7 @@ def _calls(node: ast.AST) -> list[ast.Call]:
 
 def _frozen_items() -> dict[str, dict]:
     payload = json.loads(
-        (ROOT / "docs/refactor_phase2_legacy_path_items.json").read_text(encoding="utf-8")
+        (ROOT / "tests/fixtures/refactor_phase2_legacy_path_items.json").read_text(encoding="utf-8")
     )
     return {item["id"]: item for item in payload["items"]}
 

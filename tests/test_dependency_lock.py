@@ -48,7 +48,7 @@ class DocumentedMigrationCountTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             docs = Path(directory) / "docs"
             docs.mkdir(parents=True)
-            (docs / "refactor_architecture.md").write_text(
+            (docs / "configuration.md").write_text(
                 f"启动、CLI 迁移和恢复演练共用完整 {stale} 项清单。", encoding="utf-8"
             )
             original_root = architecture.ROOT

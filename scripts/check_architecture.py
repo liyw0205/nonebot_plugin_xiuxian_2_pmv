@@ -451,7 +451,7 @@ def check_refactored_web_templates_modular() -> list[str]:
 
 
 def check_feature_contracts() -> list[str]:
-    """Check the required vertical-slice files and documentation skeleton."""
+    """Check slice structure and the public user/API documentation contract."""
     errors: list[str] = []
     required = (
         "manifest.py",
@@ -467,12 +467,8 @@ def check_feature_contracts() -> list[str]:
         "## 用户流程",
         "## 命令与别名",
         "## Web API",
-        "## 数据模型与迁移",
-        "## 事务与失败回滚",
         "## 定时任务",
         "## 配置项",
-        "## 适配器差异",
-        "## 测试与手工验收",
     )
     for directory in sorted((PACKAGE / "features").iterdir()):
         if not directory.is_dir() or directory.name.startswith("_") or directory.name == "__pycache__":
@@ -483,6 +479,9 @@ def check_feature_contracts() -> list[str]:
         tests = tuple((directory / "tests").glob("test_*.py")) if (directory / "tests").is_dir() else ()
         if not tests:
             errors.append(f"{directory.relative_to(ROOT)}/tests has no test_*.py")
+        # These owners expose no user command, HTTP API or operator setting.
+        if directory.name in {"player_state", "game_events"}:
+            continue
         documentation = ROOT / "docs" / "features" / f"{directory.name}.md"
         if not documentation.is_file():
             errors.append(f"missing feature documentation: {documentation.relative_to(ROOT)}")
@@ -529,8 +528,6 @@ def check_manifest_documentation() -> list[str]:
             identifiers.extend(f"{method.upper()} {route.path}" for method in route.methods)
         identifiers.extend(job.id for job in feature.jobs)
         identifiers.extend(config.name for config in feature.config)
-        if feature.migration_version:
-            identifiers.append(feature.migration_version)
         for identifier in identifiers:
             if identifier not in source:
                 errors.append(f"{documentation.relative_to(ROOT)} does not name {identifier}")
@@ -602,20 +599,6 @@ def check_documented_permission_levels() -> list[str]:
             continue
         errors.extend(_documented_permission_drift(documentation, feature))
     return errors
-
-
-def check_adr_coverage() -> list[str]:
-    """Keep the long-lived architecture decisions auditable in ADR files."""
-    directory = ROOT / "docs" / "adr"
-    source = "\n".join(path.read_text(encoding="utf-8") for path in directory.glob("*.md")) if directory.is_dir() else ""
-    topics = {
-        "multiple databases": ("多数据库", "DatabaseCatalog"),
-        "frontend and API version": ("前端", "/api/v1"),
-        "compatibility period": ("兼容周期", "完整发布周期"),
-        "ledger retention": ("流水", "备份过期"),
-        "remote downtime window": ("远端", "停机窗口"),
-    }
-    return [f"ADR coverage missing: {name}" for name, terms in topics.items() if not all(term in source for term in terms)]
 
 
 def check_remote_smoke_contract() -> list[str]:
@@ -751,7 +734,7 @@ def check_documented_migration_count() -> list[str]:
     """
     import re
 
-    docs = [ROOT / "docs" / "refactor_architecture.md", ROOT / "docs" / "refactor_baseline.md"]
+    docs = sorted((ROOT / "docs").rglob("*.md"))
     pattern = re.compile(r"(\d+)\s*项(?:迁移)?(?:dry-run|清单)")
     try:
         _ensure_nonebot_initialized()
@@ -786,9 +769,9 @@ def check_completion_audit_contract() -> list[str]:
 
 def check_refactor_inventory() -> list[str]:
     """Ensure the P0 command/data inventory is present and reproducible."""
-    path = ROOT / "docs" / "refactor_inventory.json"
+    path = ROOT / "tests" / "fixtures" / "refactor_inventory.json"
     if not path.is_file():
-        return ["docs/refactor_inventory.json is missing"]
+        return ["tests/fixtures/refactor_inventory.json is missing"]
     try:
         # The exporter reads live manifests, so a standalone audit run has to
         # initialize the framework before the first plugin import.
@@ -867,7 +850,6 @@ def main() -> int:
             "refactored_web_templates": check_refactored_web_templates_modular(),
             "feature_contracts": check_feature_contracts(),
             "manifest_documentation": check_manifest_documentation(),
-            "adr_coverage": check_adr_coverage(),
             "remote_smoke_contract": check_remote_smoke_contract(),
             "browser_smoke_contract": check_browser_smoke_contract(),
             "compatibility_gate_contract": check_compatibility_gate_contract(),

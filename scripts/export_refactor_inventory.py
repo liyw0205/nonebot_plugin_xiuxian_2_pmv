@@ -19,7 +19,7 @@ from typing import Any, Iterable
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
-OUTPUT = ROOT / "docs" / "refactor_inventory.json"
+OUTPUT = ROOT / "tests" / "fixtures" / "refactor_inventory.json"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

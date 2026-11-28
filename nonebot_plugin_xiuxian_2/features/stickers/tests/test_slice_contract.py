@@ -121,12 +121,12 @@ class StickerSliceContractTests(unittest.TestCase):
             self.assertIs(getattr(application, class_name), application.StickerApplication)
             self.assertTrue(callable(getattr(application.StickerApplication, attribute)))
 
-    def test_documentation_names_the_declared_bounds(self) -> None:
+    def test_documentation_describes_public_endpoints(self) -> None:
         repository_root = Path(__file__).resolve().parents[4]
         text = (repository_root / "docs" / "features" / "stickers.md").read_text(encoding="utf-8")
         self.assertIn(FEATURE.title, text)
-        for name in (*SCHEMA_NAMES, *JOB_SCHEMA_NAMES):
-            self.assertIn(name, text, name)
+        for method, path, _target in web.LEGACY_ROUTES:
+            self.assertIn(f"{method} {path}", text)
 
 
 if __name__ == "__main__":

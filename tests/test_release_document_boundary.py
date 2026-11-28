@@ -9,19 +9,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class ReleaseDocumentBoundaryTests(unittest.TestCase):
     def test_internal_quality_inputs_are_excluded_without_hiding_user_docs(self) -> None:
+        import subprocess
+
         attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
         excluded = {
-            "docs/current_project_status.md",
-            "docs/refactor_baseline.md",
-            "docs/refactor_inventory.json",
-            "docs/refactor_phase2_legacy_paths.json",
-            "docs/refactor_phase2_legacy_path_items.json",
-            "docs/full_refactor_progress.md",
-            "docs/refactor_slice_execution_protocol.md",
+            "tests/fixtures/refactor_inventory.json",
+            "tests/fixtures/refactor_phase2_legacy_paths.json",
+            "tests/fixtures/refactor_phase2_legacy_path_items.json",
         }
         for path in excluded:
             with self.subTest(path=path):
                 self.assertIn(f"{path} export-ignore", attributes)
+                self.assertTrue((ROOT / path).is_file())
+
+        self.assertIn("/doc/", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
+        self.assertEqual(subprocess.check_output(["git", "ls-files", "doc/"], cwd=ROOT), b"")
+        for path in ("docs/current_project_status.md", "docs/refactor_baseline.md",
+                     "docs/full_refactor_progress.md", "docs/refactor_slice_execution_protocol.md"):
+            self.assertFalse((ROOT / path).exists(), path)
 
         for path in (
             "docs/installation.md",

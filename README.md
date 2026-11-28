@@ -143,17 +143,16 @@ http://服务器地址:5888/
 | [物品 ID](docs/items.md) | 类型、ID 范围和品阶 |
 | [物品系统](docs/buff.md) | 功法、神通、装备、丹药和材料 |
 
-### 贡献与架构
+### 接口与运维
 
 | 文档 | 说明 |
 |:-----|:-----|
 | [开发与交付](CONTRIBUTING.md) | 测试、提交边界和发布要求 |
-| [架构与功能接入规范](docs/refactor_architecture.md) | 分层边界、数据迁移、前后端验收和功能接入模板 |
 | [插件模块索引](nonebot_plugin_xiuxian_2/xiuxian/README.md) | 目录职责 |
 | [跨适配器兼容层](docs/adapter_compat.md) | 消息段、事件和发送门面 |
-| [Matcher 路由兼容层](docs/on_compat.md) | 路由机制和注册约束 |
-| [消息通道约定](docs/message_channel.md) | 文案与发送通道 |
-| [数据与 Web 治理](docs/database_web_governance.md) | SQLite、迁移和 Web 安全 |
+| [命令路由配置](docs/on_compat.md) | 空前缀匹配与路由开关 |
+| [消息呈现](docs/message_channel.md) | Markdown、纯文本与发送回退 |
+| [数据与 Web 运维](docs/database_web_governance.md) | 备份、恢复、迁移和 Web 安全 |
 
 ## 数据目录
 

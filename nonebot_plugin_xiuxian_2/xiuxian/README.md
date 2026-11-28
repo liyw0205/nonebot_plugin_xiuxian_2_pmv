@@ -60,7 +60,7 @@
 
 用户向说明见仓库根目录：
 
-- [README.md](../../../README.md)
-- [docs/media_parser.md](../../../docs/media_parser.md)
-- [docs/web_panel.md](../../../docs/web_panel.md)
-- [docs/gameplay_notes.md](../../../docs/gameplay_notes.md)
+- [README.md](../../README.md)
+- [docs/media_parser.md](../../docs/media_parser.md)
+- [docs/web_panel.md](../../docs/web_panel.md)
+- [docs/gameplay_notes.md](../../docs/gameplay_notes.md)

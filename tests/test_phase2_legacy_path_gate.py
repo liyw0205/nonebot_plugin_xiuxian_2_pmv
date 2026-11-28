@@ -120,7 +120,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         report = load_phase2_scope_report(include_items=True)
         family = next(item for item in report["items"] if item["id"] == "legacy.matcher.non_command_dispatch")
-        summary = json.loads((root / "docs/refactor_phase2_legacy_paths.json").read_text(encoding="utf-8"))
+        summary = json.loads((root / "tests/fixtures/refactor_phase2_legacy_paths.json").read_text(encoding="utf-8"))
         declared = next(item for item in summary["explicit_paths"] if item["id"] == family["id"])
         self.assertEqual(family["status"], "已迁移")
         for field in ("status", "reason", "call_graph", "evidence"):
@@ -378,7 +378,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
     def test_loaded_report_rebinds_stale_command_lines_without_writing_frozen_items(self):
         root = Path(__file__).resolve().parents[1]
-        items_path = root / "docs/refactor_phase2_legacy_path_items.json"
+        items_path = root / "tests/fixtures/refactor_phase2_legacy_path_items.json"
         original_items = items_path.read_bytes()
         report = load_phase2_scope_report(include_items=True)
         item = next(item for item in report["items"] if item["id"] == "command:title:称号帮助")
@@ -856,7 +856,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         # the derived counts 661->662 and 347->348 without changing membership.
         self.assertEqual(report["default_legacy_command_count"], 662)
         self.assertEqual(report["default_legacy_command_backlog_count"], 348)
-        scope_path = Path(__file__).resolve().parents[1] / "docs/refactor_phase2_legacy_paths.json"
+        scope_path = Path(__file__).resolve().parents[1] / "tests/fixtures/refactor_phase2_legacy_paths.json"
         scope = json.loads(scope_path.read_text(encoding="utf-8"))
         inventory_drift_count = sum(len(entries) for entries in report["source_inventory_added"].values())
         self.assertEqual(

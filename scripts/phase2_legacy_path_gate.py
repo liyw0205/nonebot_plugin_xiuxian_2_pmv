@@ -16,8 +16,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
-SCOPE_PATH = ROOT / "docs" / "refactor_phase2_legacy_paths.json"
-ITEMS_PATH = ROOT / "docs" / "refactor_phase2_legacy_path_items.json"
+SCOPE_PATH = ROOT / "tests" / "fixtures" / "refactor_phase2_legacy_paths.json"
+ITEMS_PATH = ROOT / "tests" / "fixtures" / "refactor_phase2_legacy_path_items.json"
 VALID_STATUSES = frozenset({"已迁移", "允许保留的兼容路径", "不可达", "受阻"})
 _COMMAND_PACKAGE_NAMES = {"illusion": "xiuxian_Illusion", "interactive": "xiuxian_Interactive"}
 _PLUGIN_MODULE_EXCLUSIONS = frozenset(
