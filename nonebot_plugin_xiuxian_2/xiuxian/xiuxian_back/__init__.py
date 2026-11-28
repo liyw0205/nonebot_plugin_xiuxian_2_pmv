@@ -93,6 +93,8 @@ from .backpack_render import (
     _build_backpack_md_with_sections,
     _build_backpack_fallback_with_sections,
     _paginate_sections,
+    build_backpack_plain_page,
+    build_backpack_markdown_page,
     get_skill_type,
     format_basic_info,
     format_number,
@@ -2356,25 +2358,13 @@ async def main_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
             await handle_send(bot, event, empty_notice(keyword))
             await main_back.finish()
 
-        page_sections, current_page, total_pages = _paginate_sections(
-            sections, current_page, per_page=15
-        )
-
-        md_text = _build_backpack_md_with_sections(
+        md_text, fallback_text = build_backpack_markdown_page(
+            sections=sections,
             title=f"{user_info['user_name']}的背包",
-            sections=page_sections,
+            command="我的背包",
+            keyword=keyword,
             current_page=current_page,
-            total_pages=total_pages,
             show_use_btn=True,
-            next_cmd=next_page_command("我的背包", keyword, current_page, total_pages)
-        )
-        fallback_text = _build_backpack_fallback_with_sections(
-            title=f"{user_info['user_name']}的背包",
-            sections=page_sections,
-            current_page=current_page,
-            total_pages=total_pages,
-            show_use_btn=True,
-            next_cmd=next_page_command("我的背包", keyword, current_page, total_pages)
         )
         await handle_send(bot, event, md_text, native_markdown=True, fallback_msg=fallback_text)
         await main_back.finish()
@@ -2388,23 +2378,9 @@ async def main_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         await handle_send(bot, event, empty_notice(keyword))
         await main_back.finish()
 
-    per_page = 15
-    total_pages = (len(msg_list) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-
-    start_idx = (current_page - 1) * per_page
-    end_idx = start_idx + per_page
-    paged_items = msg_list[start_idx:end_idx]
-
-    title_display = f"【{title}】"
-    final_msg = []
-    final_msg.extend(paged_items)
-    final_msg.append(f"\n第 {current_page}/{total_pages} 页")
-
-    if total_pages > 1:
-        next_page_cmd = next_page_command("我的背包", keyword, current_page, total_pages)
-        final_msg.append(f"输入 {next_page_cmd} 查看下一页")
-    page = ["翻页", next_page_command("我的背包", keyword, current_page, total_pages), "使用", "使用", "查看", "查看效果", f"{current_page}/{total_pages}"]
+    final_msg, title_display, page = build_backpack_plain_page(
+        msg_list, title, "我的背包", keyword, current_page,
+    )
     await send_msg_handler(bot, event, '背包', bot.self_id, final_msg, title=title_display, page=page)
     await main_back.finish()
 
@@ -2431,25 +2407,13 @@ async def danyao_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             await handle_send(bot, event, empty_notice(keyword, "丹药背包"))
             await danyao_back.finish()
 
-        page_sections, current_page, total_pages = _paginate_sections(
-            sections, current_page, per_page=15
-        )
-
-        md_text = _build_backpack_md_with_sections(
+        md_text, fallback_text = build_backpack_markdown_page(
+            sections=sections,
             title=f"{user_info['user_name']}的丹药背包",
-            sections=page_sections,
+            command="丹药背包",
+            keyword=keyword,
             current_page=current_page,
-            total_pages=total_pages,
             show_use_btn=True,
-            next_cmd=next_page_command("丹药背包", keyword, current_page, total_pages)
-        )
-        fallback_text = _build_backpack_fallback_with_sections(
-            title=f"{user_info['user_name']}的丹药背包",
-            sections=page_sections,
-            current_page=current_page,
-            total_pages=total_pages,
-            show_use_btn=True,
-            next_cmd=next_page_command("丹药背包", keyword, current_page, total_pages)
         )
         await handle_send(bot, event, md_text, native_markdown=True, fallback_msg=fallback_text)
         await danyao_back.finish()
@@ -2463,23 +2427,9 @@ async def danyao_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await handle_send(bot, event, empty_notice(keyword, "丹药背包"))
         await danyao_back.finish()
 
-    per_page = 15
-    total_pages = (len(msg_list) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-
-    start_idx = (current_page - 1) * per_page
-    end_idx = start_idx + per_page
-    paged_items = msg_list[start_idx:end_idx]
-
-    title_display = f"【{title}】"
-    final_msg = []
-    final_msg.extend(paged_items)
-    final_msg.append(f"\n第 {current_page}/{total_pages} 页")
-
-    if total_pages > 1:
-        next_page_cmd = next_page_command("丹药背包", keyword, current_page, total_pages)
-        final_msg.append(f"输入 {next_page_cmd} 查看下一页")
-    page = ["翻页", next_page_command("丹药背包", keyword, current_page, total_pages), "使用", "使用", "查看", "查看效果", f"{current_page}/{total_pages}"]
+    final_msg, title_display, page = build_backpack_plain_page(
+        msg_list, title, "丹药背包", keyword, current_page,
+    )
     await send_msg_handler(bot, event, '丹药背包', bot.self_id, final_msg, title=title_display, page=page)
     await danyao_back.finish()
 
@@ -2506,25 +2456,13 @@ async def yaocai_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             await handle_send(bot, event, empty_notice(keyword, "药材背包"))
             await yaocai_back.finish()
 
-        page_sections, current_page, total_pages = _paginate_sections(
-            sections, current_page, per_page=15
-        )
-
-        md_text = _build_backpack_md_with_sections(
+        md_text, fallback_text = build_backpack_markdown_page(
+            sections=sections,
             title=f"{user_info['user_name']}的药材背包",
-            sections=page_sections,
+            command="药材背包",
+            keyword=keyword,
             current_page=current_page,
-            total_pages=total_pages,
             show_use_btn=False,  # 药材不显示“使用”
-            next_cmd=next_page_command("药材背包", keyword, current_page, total_pages)
-        )
-        fallback_text = _build_backpack_fallback_with_sections(
-            title=f"{user_info['user_name']}的药材背包",
-            sections=page_sections,
-            current_page=current_page,
-            total_pages=total_pages,
-            show_use_btn=False,
-            next_cmd=next_page_command("药材背包", keyword, current_page, total_pages)
         )
         await handle_send(bot, event, md_text, native_markdown=True, fallback_msg=fallback_text)
         await yaocai_back.finish()
@@ -2538,23 +2476,9 @@ async def yaocai_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await handle_send(bot, event, empty_notice(keyword, "药材背包"))
         await yaocai_back.finish()
 
-    per_page = 15
-    total_pages = (len(msg_list) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-
-    start_idx = (current_page - 1) * per_page
-    end_idx = start_idx + per_page
-    paged_items = msg_list[start_idx:end_idx]
-
-    title_display = f"【{title}】"
-    final_msg = []
-    final_msg.extend(paged_items)
-    final_msg.append(f"\n第 {current_page}/{total_pages} 页")
-
-    if total_pages > 1:
-        next_page_cmd = next_page_command("药材背包", keyword, current_page, total_pages)
-        final_msg.append(f"输入 {next_page_cmd} 查看下一页")
-    page = ["翻页", next_page_command("药材背包", keyword, current_page, total_pages), "使用", "使用", "查看", "查看效果", f"{current_page}/{total_pages}"]
+    final_msg, title_display, page = build_backpack_plain_page(
+        msg_list, title, "药材背包", keyword, current_page,
+    )
     await send_msg_handler(bot, event, '药材背包', bot.self_id, final_msg, title=title_display, page=page)
     await yaocai_back.finish()
 
@@ -2581,25 +2505,9 @@ async def my_equipment_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         await handle_send(bot, event, empty_notice(keyword, "装备"))
         await my_equipment.finish()
     
-    # 分页处理
-    per_page = 15
-    total_pages = (len(msg_list) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-    
-    # 构建消息
-    start_idx = (current_page - 1) * per_page
-    end_idx = start_idx + per_page
-    paged_items = msg_list[start_idx:end_idx]
-    
-    title_display = f"【{title}】"
-    final_msg = []
-    final_msg.extend(paged_items)
-    final_msg.append(f"\n第 {current_page}/{total_pages} 页")
-    
-    if total_pages > 1:
-        next_page_cmd = next_page_command("我的装备", keyword, current_page, total_pages)
-        final_msg.append(f"输入 {next_page_cmd} 查看下一页")
-    page = ["翻页", next_page_command("我的装备", keyword, current_page, total_pages), "使用", "使用", "查看", "查看效果", f"{current_page}/{total_pages}"]
+    final_msg, title_display, page = build_backpack_plain_page(
+        msg_list, title, "我的装备", keyword, current_page,
+    )
     await send_msg_handler(bot, event, '我的装备', bot.self_id, final_msg, title=title_display, page=page)
     await my_equipment.finish()
 
@@ -2626,25 +2534,9 @@ async def yaocai_detail_back_(bot: Bot, event: GroupMessageEvent | PrivateMessag
         await handle_send(bot, event, empty_notice(keyword, "药材背包详情"))
         await yaocai_detail_back.finish()
     
-    # 分页处理
-    per_page = 15
-    total_pages = (len(msg_list) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-    
-    # 构建消息
-    start_idx = (current_page - 1) * per_page
-    end_idx = start_idx + per_page
-    paged_items = msg_list[start_idx:end_idx]
-    
-    title_display = f"【{title}】"
-    final_msg = []
-    final_msg.extend(paged_items)
-    final_msg.append(f"\n第 {current_page}/{total_pages} 页")
-    
-    if total_pages > 1:
-        next_page_cmd = next_page_command("药材背包详情", keyword, current_page, total_pages)
-        final_msg.append(f"输入 {next_page_cmd} 查看下一页")
-    page = ["翻页", next_page_command("药材背包详情", keyword, current_page, total_pages), "使用", "使用", "查看", "查看效果", f"{current_page}/{total_pages}"]
+    final_msg, title_display, page = build_backpack_plain_page(
+        msg_list, title, "药材背包详情", keyword, current_page,
+    )
     await send_msg_handler(bot, event, '药材背包详情', bot.self_id, final_msg, title=title_display, page=page)
     await yaocai_detail_back.finish()
 

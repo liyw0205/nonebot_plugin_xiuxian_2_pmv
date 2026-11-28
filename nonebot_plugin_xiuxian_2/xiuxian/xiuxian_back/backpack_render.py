@@ -1,10 +1,43 @@
 from typing import Any
 from urllib.parse import quote
 
+from ...features.base.keyword_page import next_page_command
 from ..xiuxian_config import convert_rank, added_ranks as _added_ranks
 
 
 _ADDED_RANKS = _added_ranks()
+
+
+def build_backpack_plain_page(
+    rows: list[str], title: str, command: str, keyword: str, current_page: int,
+) -> tuple[list[str], str, list[str]]:
+    per_page = 15
+    total_pages = (len(rows) + per_page - 1) // per_page
+    current_page = max(1, min(current_page, total_pages))
+    start = (current_page - 1) * per_page
+    final_msg = list(rows[start:start + per_page])
+    final_msg.append(f"\n第 {current_page}/{total_pages} 页")
+    next_cmd = next_page_command(command, keyword, current_page, total_pages)
+    if total_pages > 1:
+        final_msg.append(f"输入 {next_cmd} 查看下一页")
+    page = ["翻页", next_cmd, "使用", "使用", "查看", "查看效果", f"{current_page}/{total_pages}"]
+    return final_msg, f"【{title}】", page
+
+
+def build_backpack_markdown_page(
+    sections: list[tuple[str, list[dict]]], title: str, command: str,
+    keyword: str, current_page: int, show_use_btn: bool = True,
+) -> tuple[str, str]:
+    page_sections, current_page, total_pages = _paginate_sections(sections, current_page, per_page=15)
+    next_cmd = next_page_command(command, keyword, current_page, total_pages)
+    return (
+        _build_backpack_md_with_sections(
+            title, page_sections, current_page, total_pages, show_use_btn, next_cmd,
+        ),
+        _build_backpack_fallback_with_sections(
+            title, page_sections, current_page, total_pages, show_use_btn, next_cmd,
+        ),
+    )
 
 
 def _build_backpack_md_with_sections(
