@@ -7,6 +7,7 @@ import json
 import requests
 import sqlite3
 import subprocess
+from contextlib import closing
 from urllib.parse import quote, urlparse
 import tempfile
 import shutil
@@ -15,6 +16,7 @@ from pathlib import Path, PurePosixPath
 from nonebot.log import logger
 from ...paths import get_paths
 from ...features.updater.application import UpdateApplication, is_valid_release_tag
+from ...core.numeric import register_numeric_functions
 
 from . import db_backend
 from ..xiuxian_config import XiuConfig, Xiu_Plugin
@@ -26,6 +28,19 @@ CORE_SQLITE_DATABASES = (
     "player.db",
     "trade.db",
 )
+
+
+class _SQLiteIntegrityError(sqlite3.DatabaseError):
+    pass
+
+
+def _sqlite_needs_recovery(error):
+    code = getattr(error, "sqlite_errorcode", 0) or 0
+    return isinstance(error, _SQLiteIntegrityError) or (code & 0xff) in {
+        sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB,
+    }
+
+
 def _safe_leaf_name(filename) -> str:
     name = Path(str(filename or "")).name
     if not name or name in {".", ".."} or "\x00" in name:
@@ -1027,20 +1042,33 @@ class UpdateManager:
     def _sqlite_db_names(self):
         return list(CORE_SQLITE_DATABASES)
 
-    def _validate_sqlite_file(self, db_path: Path):
-        """校验 SQLite 文件可读，避免把损坏库恢复到线上。"""
-        conn = None
+    @staticmethod
+    def _open_backup_sqlite(db_path: Path, *, read_only=False):
+        target = f"{db_path.resolve().as_uri()}?mode=ro" if read_only else db_path
+        conn = sqlite3.connect(target, uri=read_only, timeout=30)
         try:
-            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-            row = conn.execute("PRAGMA quick_check").fetchone()
-            if row and str(row[0]).lower() == "ok":
-                return True, ""
-            return False, f"quick_check={row[0] if row else '无结果'}"
+            register_numeric_functions(conn)
+            return conn
+        except Exception:
+            conn.close()
+            raise
+
+    def _check_sqlite_file(self, db_path: Path, *, full=False):
+        check = "integrity_check" if full else "quick_check"
+        with closing(self._open_backup_sqlite(db_path, read_only=True)) as conn:
+            rows = conn.execute(f"PRAGMA {check}").fetchall()
+        if rows != [("ok",)]:
+            raise _SQLiteIntegrityError(
+                check + "=" + "; ".join(str(row[0]) for row in rows or [("无结果",)])
+            )
+
+    def _validate_sqlite_file(self, db_path: Path, *, full=False):
+        """常规保持 quick_check；抢救产物额外校验全部索引。"""
+        try:
+            self._check_sqlite_file(db_path, full=full)
+            return True, ""
         except sqlite3.DatabaseError as e:
             return False, str(e)
-        finally:
-            if conn is not None:
-                conn.close()
 
     def _sqlite_sidecar_paths(self, db_path: Path):
         return [db_path.with_name(f"{db_path.name}-wal"), db_path.with_name(f"{db_path.name}-shm")]
@@ -1122,17 +1150,15 @@ class UpdateManager:
         """纯 Python 逐表抢救：用于 sqlite3 CLI 不可用或 .recover 失败时。"""
         src_conn = None
         dst_conn = None
-        temp_dir = Path(tempfile.mkdtemp())
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_dir = Path(tempfile.mkdtemp(dir=dst_path.parent))
         temp_db = temp_dir / dst_path.name
         table_stats = []
         failed_objects = []
         try:
-            src_conn = sqlite3.connect(src_path, timeout=30)
+            src_conn = self._open_backup_sqlite(src_path, read_only=True)
             src_conn.row_factory = sqlite3.Row
-            dst_conn = sqlite3.connect(temp_db, timeout=30)
-            # Rebuilt expression indexes reference the project's numeric UDFs.
-            from ...core.numeric import register_numeric_functions
-            register_numeric_functions(dst_conn)
+            dst_conn = self._open_backup_sqlite(temp_db)
             dst_conn.execute("PRAGMA journal_mode=DELETE")
             dst_conn.execute("PRAGMA synchronous=OFF")
             dst_conn.execute("PRAGMA foreign_keys=OFF")
@@ -1189,10 +1215,14 @@ class UpdateManager:
                     dst_conn.execute(sql)
                 except Exception as e:
                     failed_objects.append(f"{obj_type} {name}: {e}")
-                    logger.warning(f"[DB恢复] 重建 {obj_type} {name} 失败，已跳过: {e}")
+                    logger.warning(f"[DB恢复] 重建 {obj_type} {name} 失败: {e}")
             dst_conn.commit()
 
-            ok, msg = self._validate_sqlite_file(temp_db)
+            if failed_objects or any(skipped for _table, _copied, skipped in table_stats):
+                return False, "Python 抢救不完整: " + "; ".join(
+                    failed_objects + [f"table {table}: {skipped} 行不可读" for table, _copied, skipped in table_stats if skipped]
+                )
+            ok, msg = self._validate_sqlite_file(temp_db, full=True)
             if not ok:
                 return False, f"Python 抢救后校验失败: {msg}"
 
@@ -1202,15 +1232,6 @@ class UpdateManager:
             dst_path.parent.mkdir(parents=True, exist_ok=True)
             os.replace(temp_db, dst_path)
 
-            skipped_summary = {
-                table: skipped
-                for table, _copied, skipped in table_stats
-                if skipped
-            }
-            if skipped_summary:
-                logger.warning(f"[DB恢复] {src_path.name} 抢救完成但有不可读行/空洞: {skipped_summary}")
-            if failed_objects:
-                logger.warning(f"[DB恢复] {src_path.name} 抢救时跳过对象: {'; '.join(failed_objects)}")
             return True, ""
         except Exception as e:
             return False, f"Python 抢救失败: {e}"
@@ -1228,23 +1249,23 @@ class UpdateManager:
             logger.warning("[DB恢复] 未找到 sqlite3 命令，改用 Python 逐表抢救")
             return self._python_salvage_sqlite_db(src_path, dst_path)
 
-        temp_dir = Path(tempfile.mkdtemp())
+        dst_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_dir = Path(tempfile.mkdtemp(dir=dst_path.parent))
         try:
             sql_path = temp_dir / "recover.sql"
-            dst_path.parent.mkdir(parents=True, exist_ok=True)
-            dst_path.unlink(missing_ok=True)
+            recovered_path = temp_dir / dst_path.name
 
             recover_errors = []
             for recover_cmd in (".recover --ignore-freelist", ".recover"):
                 with open(sql_path, "w", encoding="utf-8") as sql_file:
                     result = subprocess.run(
-                        [sqlite_bin, str(src_path), recover_cmd],
+                        [sqlite_bin, "-readonly", str(src_path), recover_cmd],
                         stdout=sql_file,
                         stderr=subprocess.PIPE,
                         text=True,
                         timeout=300,
                     )
-                if sql_path.exists() and sql_path.stat().st_size > 0:
+                if result.returncode == 0 and sql_path.exists() and sql_path.stat().st_size > 0:
                     break
                 recover_errors.append(result.stderr.strip() or f"{recover_cmd} 无输出")
             else:
@@ -1252,23 +1273,31 @@ class UpdateManager:
                 logger.warning(f"[DB恢复] {msg}，改用 Python 逐表抢救")
                 return self._python_salvage_sqlite_db(src_path, dst_path)
 
-            with open(sql_path, "r", encoding="utf-8") as sql_file:
-                load_result = subprocess.run(
-                    [sqlite_bin, str(dst_path)],
-                    stdin=sql_file,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    timeout=300,
-            )
-            if load_result.returncode != 0:
-                msg = load_result.stderr.strip() or ".recover SQL 导入失败"
-                logger.warning(f"[DB恢复] {msg}，改用 Python 逐表抢救")
-                return self._python_salvage_sqlite_db(src_path, dst_path)
+            # The CLI cannot register Python collations/UDFs. Use it only to
+            # extract pages; import each complete SQL statement with our rules.
+            with closing(self._open_backup_sqlite(recovered_path)) as conn:
+                with sql_path.open(encoding="utf-8") as sql_file:
+                    statement = ""
+                    for line in sql_file:
+                        start = 0
+                        for offset, char in enumerate(line):
+                            if char != ";":
+                                continue
+                            statement += line[start:offset + 1]
+                            start = offset + 1
+                            if sqlite3.complete_statement(statement):
+                                conn.execute(statement)
+                                statement = ""
+                        statement += line[start:]
+                    if statement.strip():
+                        conn.execute(statement)
+                conn.commit()
 
-            ok, msg = self._validate_sqlite_file(dst_path)
+            ok, msg = self._validate_sqlite_file(recovered_path, full=True)
             if not ok:
                 logger.warning(f"[DB恢复] .recover 后校验失败，改用 Python 逐表抢救: {msg}")
                 return self._python_salvage_sqlite_db(src_path, dst_path)
+            os.replace(recovered_path, dst_path)
             return True, ""
         except subprocess.TimeoutExpired:
             logger.warning("[DB恢复] .recover 执行超时，改用 Python 逐表抢救")
@@ -1281,28 +1310,31 @@ class UpdateManager:
 
     def _snapshot_sqlite_db(self, src_path: Path, dst_path: Path):
         """使用 SQLite backup API 生成一致性快照，兼容 WAL 写入中的数据库。"""
-        src_conn = None
-        dst_conn = None
         try:
             dst_path.parent.mkdir(parents=True, exist_ok=True)
-            src_conn = sqlite3.connect(src_path, timeout=30)
-            dst_conn = sqlite3.connect(dst_path, timeout=30)
-            src_conn.backup(dst_conn)
-            dst_conn.commit()
-        except sqlite3.DatabaseError as e:
-            logger.warning(f"[DB恢复] {src_path.name} 快照失败，尝试 .recover 抢救: {e}")
-            return self._recover_sqlite_db(src_path, dst_path)
-        finally:
-            if dst_conn is not None:
-                dst_conn.close()
-            if src_conn is not None:
-                src_conn.close()
-
-        ok, msg = self._validate_sqlite_file(dst_path)
-        if not ok:
-            logger.warning(f"[DB恢复] {src_path.name} 快照校验失败，尝试 .recover 抢救: {msg}")
-            return self._recover_sqlite_db(src_path, dst_path)
-        return True, ""
+            with tempfile.TemporaryDirectory(dir=dst_path.parent) as directory:
+                temporary = Path(directory) / dst_path.name
+                try:
+                    with (
+                        closing(self._open_backup_sqlite(src_path, read_only=True)) as src_conn,
+                        closing(self._open_backup_sqlite(temporary)) as dst_conn,
+                    ):
+                        src_conn.backup(dst_conn)
+                        dst_conn.commit()
+                    self._check_sqlite_file(temporary)
+                except sqlite3.DatabaseError as e:
+                    # Missing SQL functions/collations, locks and permissions
+                    # are environment failures, not evidence of corrupt pages.
+                    if not _sqlite_needs_recovery(e):
+                        return False, f"{src_path.name} 快照或校验失败（未执行抢救）: {e}"
+                    logger.warning(f"[DB恢复] {src_path.name} 快照损坏，尝试 .recover 抢救: {e}")
+                    ok, msg = self._recover_sqlite_db(src_path, temporary)
+                    if not ok:
+                        return False, msg
+                os.replace(temporary, dst_path)
+            return True, ""
+        except (OSError, sqlite3.DatabaseError) as e:
+            return False, f"{src_path.name} 快照失败: {e}"
 
     def _close_database_handles(self, db_names: list[str]):
         try:
