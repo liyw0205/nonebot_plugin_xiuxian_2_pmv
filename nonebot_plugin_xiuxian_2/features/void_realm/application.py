@@ -1,0 +1,59 @@
+"""Trusted command application: versions and expiry precede every transition."""
+
+import time
+import uuid
+
+from .content import CONTENT_VERSION
+from .schemas import Rejection
+from .repository import VoidRealmRepository
+from .run import new_run, transition
+
+
+class VoidRealmApplication:
+    def __init__(self, repository: VoidRealmRepository, *, clock=None, seed_factory=None):
+        self.repository = repository
+        self.clock = clock or time.time
+        self.seed_factory = seed_factory or (lambda: uuid.uuid4().hex)
+
+    def current(self, owner):
+        return self.repository.active(owner)
+
+    def execute(self, owner, operation, command, args=None, *, run_id="", version=0,
+                issued_at=None, content_version=CONTENT_VERSION, display_name="旅人"):
+        args = dict(args or {})
+        now = int(self.clock())
+        request = {"command": command, "args": args, "run_id": run_id, "version": version,
+                   "issued_at": issued_at, "content_version": content_version}
+
+        def apply(active, uow):
+            if content_version != CONTENT_VERSION:
+                raise Rejection("button_content_version_expired", content_version)
+            if issued_at is not None and (not isinstance(issued_at, int) or isinstance(issued_at, bool) or issued_at > now + 30 or now - issued_at > 900):
+                raise Rejection("button_expired")
+            if command == "start":
+                if active is not None:
+                    raise Rejection("active_run_exists", active[0].id)
+                if run_id or version:
+                    raise Rejection("stale_state", run_id)
+                new_id = uuid.uuid5(uuid.NAMESPACE_URL, owner + "/" + operation).hex
+                run, gains = new_run(new_id, owner, self.seed_factory(), display_name, args.get("difficulty", "normal"))
+                return [(run, 0)], gains, {"status": "success", "run_id": run.id, "command": command}
+            if active is None:
+                raise Rejection("active_run_missing")
+            run, actual_version = active
+            if run_id != run.id:
+                raise Rejection("wrong_run", run_id)
+            if not isinstance(version, int) or isinstance(version, bool) or version != actual_version:
+                raise Rejection("stale_state", run_id)
+            if command == "restart":
+                old, old_gains = transition(run, "end", {"confirmed": args.get("confirmed")})
+                new_id = uuid.uuid5(uuid.NAMESPACE_URL, owner + "/" + operation).hex
+                new, gains = new_run(new_id, owner, self.seed_factory(), display_name, args.get("difficulty", "normal"))
+                return [(old, actual_version), (new, 0)], old_gains + gains, {"status": "success", "run_id": new.id, "command": command}
+            updated, gains = transition(run, command, args)
+            result = {"status": "success", "run_id": updated.id, "command": command}
+            if updated.phase == "terminal":
+                result["summary"] = updated.summary
+            return [(updated, actual_version)], gains, result
+
+        return self.repository.operate(owner, operation, request, now, apply)

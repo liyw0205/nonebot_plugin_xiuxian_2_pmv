@@ -17,6 +17,8 @@ from .bootstrap.legacy import run_legacy_shutdown, run_legacy_startup
 from .bootstrap.platform_manifest import FEATURE as PLATFORM_WEB_FEATURE
 from .features.daily_fortune.manifest import FEATURE as DAILY_FORTUNE_FEATURE
 from .features.daily_fortune.migrations import apply_daily_fortune
+from .features.void_realm.manifest import FEATURE as VOID_REALM_FEATURE
+from .features.void_realm.migrations import MIGRATION as VOID_REALM_MIGRATION
 from .features.illusion.manifest import FEATURE as ILLUSION_FEATURE
 from .features.illusion.migrations import apply_illusion, apply_illusion_state
 from .features.impart.migrations import (
@@ -477,6 +479,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("economy_ledger.001", "economy_ledger_read_indexes", apply_economy_ledger_read_indexes),
         Migration("economy_ledger.002", "economy_log_canonical_schema", apply_economy_log_schema),
         Migration("economy_ledger.003", "economy_operations", apply_economy_operations),
+        VOID_REALM_MIGRATION,
         Migration("fusion.002", "fusion_operation_tables", apply_fusion_operations),
         Migration("game_events.001", "game_event_statistics_projection", apply_game_event_statistics_player),
         Migration("game_events.002", "dongfu_harvest_statistics_projection", apply_dongfu_harvest_statistics_player),
@@ -898,6 +901,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
     if DUNGEON_FEATURE.key not in disabled:
         registry.register(DUNGEON_FEATURE)
     registry.register(ECONOMY_LEDGER_FEATURE)
+    if VOID_REALM_FEATURE.key not in disabled:
+        registry.register(VOID_REALM_FEATURE)
     if GAME_EVENTS_FEATURE.key not in disabled:
         registry.register(GAME_EVENTS_FEATURE)
     if ILLUSION_FEATURE.key not in disabled:
@@ -1499,6 +1504,20 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             "auction.bid.effects": context.services["auction"].reconcile_outbox_event,
             "auction.settlement.effects": context.services["auction_settlement"].reconcile_outbox_event,
         }
+        from .features.void_realm.application import VoidRealmApplication
+        from .features.void_realm.commands import VoidRealmCommands
+        from .features.void_realm.names import DisplayNames
+        from .features.void_realm.pvp import VoidRealmPvpApplication
+        from .features.void_realm.repository import VoidRealmRepository
+
+        void_repository = VoidRealmRepository(context.database.path("game_db"))
+        void_clock = lambda: context.clock.now().timestamp()
+        void_pve = VoidRealmApplication(void_repository, clock=void_clock)
+        void_pvp = VoidRealmPvpApplication(void_repository, clock=void_clock)
+        context.services.update(
+            void_realm=VoidRealmCommands(void_pve, void_pvp, DisplayNames(context.database.path("game_db"))),
+            void_realm_pvp=void_pvp,
+        )
         phase_state["repositories"] = True
 
     async def ensure_jobs() -> None:
@@ -1522,20 +1541,34 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                         clock=context.clock,
                         ids=context.ids,
                     )
+                elif feature.key == VOID_REALM_FEATURE.key:
+                    from .features.void_realm.jobs import advance_pending
+                    handler = lambda scheduled_at=None: advance_pending(context.services["void_realm_pvp"], scheduled_at)
                 else:
                     handler = None
                 context.jobs.register_manifest(job, handler=handler)
         context.job_executor = JobExecutor(context.jobs)
+        import asyncio
+        from .features.void_realm.jobs import automatic_worker
+
         # Compatibility modules register callbacks explicitly with the
         # bootstrap bridge.  They are executed once after all new runtime
         # resources are ready, never as import-time driver hooks.
         if context.legacy_startup:
             await run_legacy_startup()
+        context.services["void_realm_worker"] = asyncio.create_task(automatic_worker(context.services["void_realm_pvp"]))
         phase_state["jobs"] = True
 
     async def shutdown_jobs() -> None:
+        import asyncio
+        from contextlib import suppress
         from .features.sign_in.clock import reset_sign_in_clock
 
+        worker = (context.services or {}).pop("void_realm_worker", None)
+        if worker is not None:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
         if context.legacy_startup:
             await run_legacy_shutdown()
         token = (context.services or {}).pop("sign_in_clock_token", None)
@@ -1692,6 +1725,9 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
             lifecycle.raise_startup_error()
         holder.update(context=context, lifecycle=lifecycle, readiness=readiness)
         register_migrated_matchers(driver, holder)
+        if "void_realm" in context.services:
+            from .adapters.nonebot.void_realm import register_void_realm_matchers
+            register_void_realm_matchers(driver, holder)
         from .features.bank.clock import set_bank_clock
         holder["bank_clock_token"] = set_bank_clock(context.clock)
         if context.services.get("bank_first_use") is not None:

@@ -1003,8 +1003,32 @@
     },
     {
       "aliases": [],
+      "feature": "void_realm",
+      "name": "幻境PVP",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "illusion",
       "name": "幻境寻心",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "void_realm",
+      "name": "幻境帮助",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "void_realm",
+      "name": "幻境战绩",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "void_realm",
+      "name": "幻境榜",
       "permission": "user"
     },
     {
@@ -2475,6 +2499,12 @@
     },
     {
       "aliases": [],
+      "feature": "void_realm",
+      "name": "虚空幻境",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "compensation",
       "name": "补偿列表",
       "permission": "user"
@@ -3460,6 +3490,14 @@
     "user_nicknames",
     "user_tribulation",
     "user_xiuxian",
+    "void_realm_builds",
+    "void_realm_catalog",
+    "void_realm_invites",
+    "void_realm_matches",
+    "void_realm_operations",
+    "void_realm_profiles",
+    "void_realm_pvp_active",
+    "void_realm_runs",
     "web_audit",
     "work_abort_cleanup_operations",
     "work_active_snapshots",
@@ -3572,6 +3610,7 @@
     "trade",
     "training",
     "updater",
+    "void_realm",
     "work",
     "world_events",
     "xiuxian_activity",
@@ -3839,6 +3878,12 @@
       "id": "spirit_vein_schedule",
       "owner": "compatibility",
       "schedule": "legacy"
+    },
+    {
+      "feature": "void_realm",
+      "id": "void_realm.pvp",
+      "owner": "void_realm",
+      "schedule": "interval:3s"
     },
     {
       "feature": "legacy_scheduler",
