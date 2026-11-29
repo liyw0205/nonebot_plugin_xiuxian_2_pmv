@@ -4,7 +4,7 @@
 
 安装器默认下载最新正式版，资产名为 `project.tar.gz`；如需固定版本，可设置
 `XIUXIAN_RELEASE_TAG=vX.Y.Z`。下载时会尝试测速通过的加速源，并校验归档；加速源不可用时
-回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 `v1.3.23`。
+回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 `v1.3.24`。
 
 安装器下载地址：
 `https://github.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/releases/latest/download/project.tar.gz`。
@@ -88,6 +88,21 @@ xiu2 update
 ```
 
 安装脚本与插件包分开更新。Linux 管理命令 `xiu2 update` 会自动下载最新安装器；如果直接运行已保存的 `bash /root/install.sh update`，请先从上方地址更新该脚本，也可直接使用 `curl | bash -s -- update`。
+
+### 数据库备份失败时升级
+
+v1.3.24 修复了更新备份和恢复连接缺少 `xiuxian_integer` 排序规则及整数函数的问题。
+旧版遇到 `no such collation sequence: xiuxian_integer` 时，会在下载新版之前因备份失败退出；
+反复执行游戏内 `版本更新` 或 Web 更新不能自行取得修复。这条错误本身不表示数据库损坏。
+
+优先使用 Linux 安装器或 `xiu2 update`，它们不调用旧插件进程的数据库备份门禁。
+先停机，把 `.env`、凭据、配置和全部数据冷备到新的受限目录并校验副本，保留已有备份。
+随后使用上方更新命令安装 v1.3.24，再按原服务管理方式启动并确认版本。
+
+需要保留现有安装时，也可由管理员在停机冷备后，仅同步正式 v1.3.24 中的
+`nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/download_xiuxian_data.py`，校验文件后重启，
+再执行游戏内更新。该源码补丁兼容 v1.3.22/v1.3.23 的对应依赖；不要只覆盖运行中的源码而不重启。
+无需删除索引、跳过校验或抢救生产库。
 
 常用管理命令：
 
