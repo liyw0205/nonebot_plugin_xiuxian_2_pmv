@@ -149,7 +149,9 @@ class XiuConfig:
         self.img_compression_limit = 90
         # 图片压缩率，0为不压缩，最高100，jpeg请调低压缩率
         self.img_type = "webp"
-        # 图片类型，webp或者jpeg，如果机器人的图片消息不显示请使用jpeg
+        # 图片格式：webp（默认）/jpeg/jpg/png，忽略大小写和首尾空格；QQ建议jpeg。
+        # 个人图JPEG固定Q90/4:4:4、WebP固定Q90，不使用img_compression_limit。
+        # 个人图无效格式按webp处理，WebP不可用时降级JPEG；图片不显示时改用jpeg。
         self.img_send_type = "io"
         # 图片发送类型io或者base64，官方bot建议base64
 

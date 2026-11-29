@@ -12,8 +12,9 @@ from pathlib import Path
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from nonebot.log import logger
 from ...paths import get_paths
-from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError, features
 
+from ..xiuxian_config import XiuConfig
 from .download import get_avatar_by_user_id_and_save
 
 TEXT_PATH = get_paths().data / "info_img"
@@ -267,9 +268,36 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
             min_size=23,
         )
 
+    return _encode_user_info(img)
+
+
+def _encode_user_info(img: Image.Image) -> bytes:
+    image_type = str(XiuConfig().img_type).strip().lower()
+    if image_type == "jpg":
+        image_type = "jpeg"
+    if image_type not in {"png", "jpeg", "webp"}:
+        logger.warning("修仙信息图片 img_type 无效，使用默认 webp 格式")
+        image_type = "webp"
+
+    # Keep the existing opaque RGB output and readable text in lossy formats.
     final_img = img.convert("RGB")
     result_buffer = BytesIO()
-    final_img.save(result_buffer, format="PNG", optimize=True)
+    if image_type == "png":
+        final_img.save(result_buffer, format="PNG", optimize=True)
+        return result_buffer.getvalue()
+    if image_type == "webp":
+        if features.check("webp"):
+            try:
+                final_img.save(result_buffer, format="WEBP", quality=90, method=4)
+                return result_buffer.getvalue()
+            except (OSError, ValueError, KeyError) as exc:
+                logger.warning(f"修仙信息 WebP 编码失败，降级为 JPEG: {exc}")
+                result_buffer = BytesIO()
+        else:
+            logger.warning("Pillow 未提供 WebP 编码支持，修仙信息图片降级为 JPEG")
+    final_img.save(
+        result_buffer, format="JPEG", quality=90, subsampling=0, optimize=True
+    )
     return result_buffer.getvalue()
 
 

@@ -99,7 +99,6 @@ class OperationsConsoleSliceManifestTests(unittest.TestCase):
                 self.assertIn(heading, text, f"{documentation} is missing {heading}")
             for _method, path, target in legacy_routes:
                 self.assertIn(path, text, f"{documentation} omits {path}")
-                self.assertIn(target, text, f"{documentation} omits {target}")
 
     def test_every_legacy_delegation_resolves_publicly(self) -> None:
         """A recorded delegation must be a real public application method."""

@@ -1,8 +1,7 @@
 """gap/next_power 锚定的未知境界必须 fail-closed，而不是回退 current 锚定。
 
 `percent_exp_reward` 曾在 `stage_power_gap(level) <= 0` 时静默回退 `current` 锚定，
-于是境界名漂移/写错时，单次奖励重新变成「累计修为 × 百分比」——正是文档
-`docs/features/xiuxian_progression.md` 指出的后期崩塌源。本套件把根因锁死：
+于是境界名漂移/写错时，单次奖励重新变成「累计修为 × 百分比」。本套件检查：
 未知**字符串**境界名返回 0；int/float 境界序号与 None 保持 current 锚定的历史语义。
 """
 

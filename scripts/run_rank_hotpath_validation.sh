@@ -32,7 +32,7 @@ case ${1:-} in
                 tests/test_info_user_lazy_reader.py
                 tests/test_info_profile_reuse.py
             )
-            if [[ -f docs/refactor_phase2_legacy_path_items.json ]]; then
+            if [[ -f tests/fixtures/refactor_phase2_legacy_path_items.json ]]; then
                 tests+=(tests/test_info_frozen_command_owner.py::InfoFrozenCommandOwnerTests::test_text_and_image_handlers_share_the_same_projection)
             fi
             "$python" -m pytest -q "${tests[@]}"

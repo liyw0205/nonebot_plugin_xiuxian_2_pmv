@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.inventory import read_inventory_rows
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,8 @@ class AlchemyResult:
     user_id: str
     reward_stone: int
     consumed: tuple[tuple[int, int], ...]
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -52,8 +55,8 @@ class AlchemySqlRepository:
             raise ValueError("alchemy reward and consumed items must be positive")
         payload = self._payload(user_id, reward_stone, consumed)
 
-        def result(status: str) -> AlchemyResult:
-            return AlchemyResult(status, user_id, reward_stone, consumed)
+        def result(status: str, *, reason: str = "", subject: str = "") -> AlchemyResult:
+            return AlchemyResult(status, user_id, reward_stone, consumed, reason, subject)
 
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             previous = uow.query_one(
@@ -73,11 +76,11 @@ class AlchemySqlRepository:
                 for row in uow.query_all("PRAGMA table_info(back)")
             }
             state_expression = "COALESCE(state, 0)" if "state" in columns else "0"
-            for goods_id, quantity in consumed:
-                row = uow.query_one(
-                    f"SELECT goods_num, {state_expression} AS state FROM back WHERE user_id=? AND goods_id=?",
-                    (user_id, goods_id),
-                )
+            rows = read_inventory_rows(
+                uow, user_id, (goods_id for goods_id, _ in consumed),
+                projection="available", has_state="state" in columns,
+            )
+            for (_, quantity), row in zip(consumed, rows):
                 if row is None or int(row["goods_num"] or 0) - int(row["state"] or 0) < quantity:
                     return result("item_insufficient")
 
@@ -97,18 +100,23 @@ class AlchemySqlRepository:
                     (*params, user_id, goods_id, quantity),
                 )
                 if updated.rowcount != 1:
-                    return result("item_insufficient")
+                    uow.connection.rollback()
+                    return result("item_insufficient", reason="item_write_rejected", subject="item")
 
             granted = uow.execute(
                 "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?",
                 (reward_stone, user_id),
             )
             if granted.rowcount != 1:
-                return result("user_missing")
-            uow.execute(
+                uow.connection.rollback()
+                return result("user_missing", reason="alchemy_stone_write_rejected", subject="actor")
+            recorded = uow.execute(
                 "INSERT INTO alchemy_operations(operation_id,payload,user_id,reward_stone,consumed) VALUES(?,?,?,?,?)",
                 (operation_id, payload, user_id, reward_stone, json.dumps(consumed)),
             )
+            if recorded.rowcount != 1:
+                uow.connection.rollback()
+                return result("state_changed", reason="back_operation_write_rejected", subject="operation")
             return result("applied")
 
 

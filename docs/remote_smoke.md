@@ -1,8 +1,7 @@
 # 远端后端冒烟
 
-`docs/refactor_architecture.md` 的 8.3 要求在受控服务器上按“备份 -> 迁移
-dry-run -> 隔离旧实例 -> 启动 -> 健康检查 -> 只读命令 -> 可回滚写操作 ->
-查看 operation ledger -> 恢复旧实例”的顺序验收。仓库提供
+在受控服务器上按“备份 -> 迁移 dry-run -> 隔离旧实例 -> 启动 -> 健康检查 ->
+只读命令 -> 可回滚写操作 -> 查看 operation ledger -> 恢复旧实例”的顺序验收。仓库提供
 `scripts/remote_smoke.sh`，但不会猜测远端项目目录、服务管理器或进程名。
 
 执行前必须显式设置 `REMOTE_PROJECT_DIR`、`REMOTE_DATA_DIR`、旧实例停止命令、

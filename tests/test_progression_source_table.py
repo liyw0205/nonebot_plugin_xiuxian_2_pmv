@@ -1,10 +1,4 @@
-"""修为奖励来源总表防漂移：文档声明必须与代码一致。
-
-`docs/features/xiuxian_progression.md` 登记了全部 `percent_exp_reward` 调用点的
-锚点、÷3 压制与压制开关。本套件从代码里重新解析这些调用，逐项与文档声明比对，
-任何一方单独改动都会失败——避免再次出现「文档说 gap、代码是 current」的漂移
-（世界BOSS 曾经如此）。
-"""
+"""修为奖励调用点与冻结代码契约保持一致，防止锚点及压制规则漂移。"""
 
 from __future__ import annotations
 
@@ -17,14 +11,12 @@ import nonebot
 nonebot.init()
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
-DOC = Path(__file__).resolve().parents[1] / "docs" / "features" / "xiuxian_progression.md"
 
 ANCHOR_RE = re.compile(r"""anchor\s*=\s*["']([a-z_]+)["']""")
 SUPPRESS_RE = re.compile(r"apply_rank_suppress\s*=\s*(\w+)")
 
 # 文件 -> 按源码出现顺序的契约列表 (anchor, divide_by_three, apply_rank_suppress)。
 # 契约不绑定绝对行号：同一文件内新增无关代码不应让本表漂移。
-# 人类可读的行号只保留在 docs/features/xiuxian_progression.md。
 EXPECTED: dict[str, list[tuple[str, bool, str]]] = {
     "compatibility/base_breakthrough_effects.py": [("gap", False, "False")],
     "features/boss/exp_reward.py": [("gap", True, "default")],
@@ -209,21 +201,6 @@ class ProgressionSourceTableTests(unittest.TestCase):
                     self.assertLess(index, len(calls), f"{path} 缺少第 {index} 处调用点")
                     line, _anchor, div3, _supp = calls[index]
                     self.assertTrue(div3, f"{path}:{line} 缺少 ÷3 压制")
-
-    def test_document_lists_every_registered_site(self) -> None:
-        text = DOC.read_text(encoding="utf-8")
-        for path, contracts in EXPECTED.items():
-            with self.subTest(path=path):
-                self.assertIn(f"`{path}:", text, "总表未写出该调用点所在文件")
-                self.assertGreaterEqual(
-                    text.count(f"`{path}:"),
-                    len(contracts),
-                    "总表列出的调用点数少于代码",
-                )
-
-    def test_document_states_no_current_anchor_rule(self) -> None:
-        text = DOC.read_text(encoding="utf-8")
-        self.assertIn("绝不使用 `current` 锚定发放修为", text)
 
     def test_boss_reward_is_wired_from_documented_helper(self) -> None:
         src = (PACKAGE / "xiuxian" / "xiuxian_boss" / "__init__.py").read_text(

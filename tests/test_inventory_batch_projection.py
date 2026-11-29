@@ -75,6 +75,37 @@ class InventoryBatchProjectionTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 read_inventory_rows(uow, "u", [1])
 
+    def test_available_keeps_point_read_affinity_first_row_and_old_state_schema(self):
+        for affinity in ("INTEGER", "TEXT", ""):
+            for has_state in (False, True):
+                with self.subTest(affinity=affinity, state=has_state), DatabaseUnitOfWork(self.database) as uow:
+                    self.seed(uow, affinity=affinity)
+                    if has_state:
+                        uow.execute("ALTER TABLE back ADD COLUMN state INTEGER")
+                        uow.execute("UPDATE back SET state=2 WHERE goods_num=7")
+                    ids = [1, "01", 2, 999, 1, "1"]
+                    expression = "COALESCE(state,0)" if has_state else "0"
+                    expected = [uow.query_one(
+                        f"SELECT goods_num,{expression} AS state FROM back WHERE user_id=? AND goods_id=?",
+                        ("u", item_id)) for item_id in ids]
+                    self.assertEqual(read_inventory_rows(uow, "u", ids, projection="available", has_state=has_state), expected)
+                    self.assertEqual(read_inventory_rows(uow, "u", [1], projection="available", has_state=has_state), expected[:1])
+                    uow.execute("DROP TABLE back")
+
+    def test_available_400_401_boundary_and_same_transaction_connection(self):
+        with DatabaseUnitOfWork(self.database) as uow:
+            self.seed(uow, index="UNIQUE")
+            connection = uow.connection
+            for size, queries in ((400, 1), (401, 2)):
+                with self.subTest(size=size), patch.object(uow, "query_all", wraps=uow.query_all) as query:
+                    actual = read_inventory_rows(uow, "u", [1] * size, projection="available", has_state=False)
+                    self.assertEqual(actual, [{"goods_num": 7, "state": 0}] * size)
+                    self.assertEqual(query.call_count, queries)
+                    self.assertLessEqual(max(len(call.args[1]) for call in query.call_args_list), 801)
+                    self.assertIs(uow.connection, connection)
+            with self.assertRaises(sqlite3.OperationalError):
+                read_inventory_rows(uow, "u", [1], projection="available", has_state=True)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,7 +20,6 @@ with redirect_stdout(sys.stderr):
     try:
         from check_architecture import (  # type: ignore[import-not-found]
             _ensure_nonebot_initialized,
-            check_adr_coverage,
             check_all_web_endpoints_have_permission,
             check_browser_smoke_contract,
             check_compatibility_gate_contract,
@@ -49,7 +48,6 @@ with redirect_stdout(sys.stderr):
     except ModuleNotFoundError:  # importing as ``scripts.refactor_completion_audit``
         from scripts.check_architecture import (
             _ensure_nonebot_initialized,
-            check_adr_coverage,
             check_all_web_endpoints_have_permission,
             check_browser_smoke_contract,
             check_compatibility_gate_contract,
@@ -95,8 +93,7 @@ def _static_requirements() -> dict[str, list[Check]]:
             lambda: _missing_files(
                 "P0 baseline files",
                 ROOT / "requirements.lock",
-                ROOT / "docs" / "refactor_baseline.md",
-                ROOT / "docs" / "refactor_inventory.json",
+                ROOT / "tests" / "fixtures" / "refactor_inventory.json",
                 ROOT / "tests" / "bootstrap.py",
             ),
             check_dependency_lock,
@@ -108,7 +105,7 @@ def _static_requirements() -> dict[str, list[Check]]:
         "P3": [check_feature_contracts, check_manifest_documentation, check_migrated_legacy_entrypoints],
         "P4": [check_legacy_repository_placeholders, check_migrated_command_inventory, check_migrated_command_aliases],
         "P5": [check_refactored_web_templates_modular, check_all_web_endpoints_have_permission],
-        "P6": [check_legacy_scheduler_manifest_alignment, check_remote_smoke_contract, check_browser_smoke_contract, check_compatibility_gate_contract, check_adr_coverage],
+        "P6": [check_legacy_scheduler_manifest_alignment, check_remote_smoke_contract, check_browser_smoke_contract, check_compatibility_gate_contract],
     }
 
 

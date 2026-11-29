@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.inventory import prepare_back_consumption
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,8 @@ class StoneRewardResult:
     quantity: int
     rewards: tuple[int, ...] = ()
     reward_type: str = ""
+    reason: str = ""
+    subject: str = ""
 
     @property
     def total_stone(self) -> int:
@@ -60,6 +63,7 @@ class StoneRewardSqlRepository:
             result_quantity: int = quantity,
             result_rewards: tuple[int, ...] = fixed_rewards,
             result_reward_type: str = reward_type,
+            *, reason: str = "", subject: str = "",
         ) -> StoneRewardResult:
             return StoneRewardResult(
                 status,
@@ -68,6 +72,8 @@ class StoneRewardSqlRepository:
                 int(result_quantity),
                 tuple(result_rewards),
                 str(result_reward_type),
+                reason=reason,
+                subject=subject,
             )
 
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
@@ -98,31 +104,28 @@ class StoneRewardSqlRepository:
                 return result("item_insufficient")
 
             columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
-            updates = ["goods_num=goods_num-?"]
-            params: list[object] = [quantity]
-            if "bind_num" in columns:
-                updates.append("bind_num=MIN(COALESCE(bind_num, 0), goods_num-?)")
-                params.append(quantity)
-            for column in ("update_time", "action_time"):
-                if column in columns:
-                    updates.append(f"{column}=CURRENT_TIMESTAMP")
+            set_sql, params = prepare_back_consumption(
+                columns, quantity, bind_mode="clamp", track_usage=False, touch_times=True,
+            )
             consumed = uow.execute(
-                f"UPDATE back SET {', '.join(updates)} "
+                f"UPDATE back SET {set_sql} "
                 "WHERE user_id=? AND goods_id=? AND goods_num>=?",
                 (*params, user_id, item_id, quantity),
             )
+            if consumed.rowcount != 1:
+                uow.connection.rollback()
+                return result("item_changed", reason="item_write_rejected", subject="item")
             granted = uow.execute(
                 "UPDATE user_xiuxian SET "
                 "stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) "
                 "WHERE user_id=?",
                 (sum(fixed_rewards), user_id),
             )
-            if consumed.rowcount != 1:
-                return result("item_changed")
             if granted.rowcount != 1:
-                return result("user_changed")
+                uow.connection.rollback()
+                return result("user_changed", reason="stone_item_reward_write_rejected", subject="actor")
 
-            uow.execute(
+            recorded = uow.execute(
                 "INSERT INTO stone_item_reward_operations "
                 "(operation_id,user_id,reward_type,item_id,quantity,rewards_json,total_stone) "
                 "VALUES(?,?,?,?,?,?,?)",
@@ -136,6 +139,9 @@ class StoneRewardSqlRepository:
                     sum(fixed_rewards),
                 ),
             )
+            if recorded.rowcount != 1:
+                uow.connection.rollback()
+                return result("state_changed", reason="back_operation_write_rejected", subject="operation")
             return result("applied")
 
 

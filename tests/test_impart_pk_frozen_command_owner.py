@@ -24,7 +24,7 @@ def _handler_line(handler_name: str) -> int:
 
 class ImpartPkFrozenCommandOwnerTests(unittest.TestCase):
     def test_frozen_commands_have_reviewed_owner_or_compatibility_edges(self) -> None:
-        if not (ROOT / "docs/refactor_phase2_legacy_path_items.json").is_file():
+        if not (ROOT / "tests/fixtures/refactor_phase2_legacy_path_items.json").is_file():
             self.skipTest("frozen Phase 2 list is intentionally absent from this worktree")
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}

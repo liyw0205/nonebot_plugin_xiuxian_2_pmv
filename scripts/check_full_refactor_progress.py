@@ -5735,24 +5735,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "stone_exit=" in buff_closing_handler
                 and "buff_application.calculate_closing_reward(" in buff_closing_handler
             ),
-            "closing_reward_scope_backlog_and_virtual_world_excluded": all(
-                token in (
-                    (ROOT / "docs" / "features" / "buff.md").read_text(encoding="utf-8")
-                    + (ROOT / "docs" / "full_refactor_progress.md").read_text(encoding="utf-8")
-                    + (ROOT / "docs" / "refactor_slice_execution_protocol.md").read_text(encoding="utf-8")
-                )
-                for token in (
-                    "scope_id=phase3-player-lifecycle-v2",
-                    "buff-closing-settle:",
-                    "虚神界出关",
-                    "跨事务恢复",
-                )
-            ),
-            "closing_reward_phase2_membership_unchanged": (
-                "Phase 2 `496`" in (ROOT / "docs" / "refactor_slice_execution_protocol.md").read_text(encoding="utf-8")
-                and "7787a74a3e0c15c220a5f257921693b14706ef23b224bac9f3dad55a1ff51fac"
-                in (ROOT / "docs" / "refactor_slice_execution_protocol.md").read_text(encoding="utf-8")
-            ),
             "closing_settlement_application_owned": "buff_application.closing_settle(" in buff_facade,
             "closing_settlement_replay_application_owned": (
                 "buff_application.closing_replay(" in buff_facade
@@ -5790,25 +5772,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 "if not event_id" in buff_application_source
                 and "if not event_id:" in buff_application_source
                 and "Historical receipts predate the outbox" in buff_application_source
-            ),
-            "closing_effects_scope_backlog_and_virtual_world_excluded": all(
-                token in (
-                    (ROOT / "docs" / "features" / "buff.md").read_text(encoding="utf-8")
-                    + (ROOT / "docs" / "full_refactor_progress.md").read_text(encoding="utf-8")
-                    + (ROOT / "docs" / "refactor_slice_execution_protocol.md").read_text(encoding="utf-8")
-                )
-                for token in (
-                    "scope_id=phase3-player-lifecycle-v3",
-                    "command:buff:出关:effects-reconcile",
-                    "虚神界出关",
-                    "game CAS",
-                    "跨库恢复",
-                )
-            ),
-            "closing_effects_phase2_membership_unchanged": (
-                "Phase 2 `496`" in (ROOT / "docs" / "refactor_slice_execution_protocol.md").read_text(encoding="utf-8")
-                and "7787a74a3e0c15c220a5f257921693b14706ef23b224bac9f3dad55a1ff51fac"
-                in (ROOT / "docs" / "refactor_slice_execution_protocol.md").read_text(encoding="utf-8")
             ),
             "closing_effects_migrations_routed": (
                 '"buff.008"' in plugin

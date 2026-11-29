@@ -137,8 +137,6 @@ class RefactorProgressTests(unittest.TestCase):
         self.assertTrue(buff["closing_effects_application_feature_owned"])
         self.assertTrue(buff["closing_effects_default_runtime_feature_owned"])
         self.assertTrue(buff["closing_effects_legacy_receipts_remain_explicit"])
-        self.assertTrue(buff["closing_effects_scope_backlog_and_virtual_world_excluded"])
-        self.assertTrue(buff["closing_effects_phase2_membership_unchanged"])
 
     def test_progress_report_tracks_normal_closing_enter_scope(self) -> None:
         buff = _slice_status()["buff"]
@@ -157,8 +155,6 @@ class RefactorProgressTests(unittest.TestCase):
         self.assertTrue(buff["closing_reward_replay_before_snapshot_reads"])
         self.assertTrue(buff["closing_reward_operation_identity_event_stable"])
         self.assertTrue(buff["closing_reward_stone_alias_uses_same_application_path"])
-        self.assertTrue(buff["closing_reward_scope_backlog_and_virtual_world_excluded"])
-        self.assertTrue(buff["closing_reward_phase2_membership_unchanged"])
 
     def test_closing_replay_gate_rejects_missing_or_early_stage_without_breaking_report(self) -> None:
         facade = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.inventory import prepare_back_consumption
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,8 @@ class RecoveryItemResult:
     mp_after: int
     stamina_before: int
     stamina_after: int
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -63,13 +66,15 @@ class RecoveryItemSqlRepository:
         if mode not in {"hp_mp", "full", "stamina"}:
             raise ValueError("unsupported recovery mode")
 
-        def result(status: str, values=None) -> RecoveryItemResult:
+        def result(status: str, values=None, *, reason: str = "", subject: str = "") -> RecoveryItemResult:
             values = values or (quantity, 0, 0, 0, 0, 0, 0)
             return RecoveryItemResult(
                 status,
                 user_id,
                 item_id,
                 *(int(value) for value in values),
+                reason=reason,
+                subject=subject,
             )
 
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
@@ -128,26 +133,17 @@ class RecoveryItemSqlRepository:
                 stamina_after = min(stamina_before + stamina_gain, max_stamina)
 
             columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
-            updates = ["goods_num=goods_num-?"]
-            params: list[object] = [quantity]
-            if "day_num" in columns:
-                updates.append("day_num=COALESCE(day_num, 0)+?")
-                params.append(quantity)
-            if "all_num" in columns:
-                updates.append("all_num=COALESCE(all_num, 0)+?")
-                params.append(quantity)
-            if "bind_num" in columns:
-                updates.append(
-                    "bind_num=CASE WHEN goods_num-?=0 THEN 0 "
-                    "WHEN COALESCE(bind_num, 0)>=? THEN COALESCE(bind_num, 0)-? "
-                    "ELSE MIN(COALESCE(bind_num, 0), goods_num-?) END"
-                )
-                params.extend((quantity, quantity, quantity, quantity))
+            set_sql, params = prepare_back_consumption(
+                columns, quantity, bind_mode="consume_first", track_usage=True, touch_times=False,
+            )
             consumed = uow.execute(
-                f"UPDATE back SET {', '.join(updates)} "
+                f"UPDATE back SET {set_sql} "
                 "WHERE user_id=? AND goods_id=? AND goods_num>=?",
                 (*params, user_id, item_id, quantity),
             )
+            if consumed.rowcount != 1:
+                uow.connection.rollback()
+                return result("state_changed", reason="item_write_rejected", subject="item")
             if mode == "stamina":
                 updated = uow.execute(
                     "UPDATE user_xiuxian SET user_stamina=? WHERE user_id=?",
@@ -158,8 +154,9 @@ class RecoveryItemSqlRepository:
                     "UPDATE user_xiuxian SET hp=?,mp=?,atk=? WHERE user_id=?",
                     (hp_after, mp_after, atk_after_value, user_id),
                 )
-            if consumed.rowcount != 1 or updated.rowcount != 1:
-                return result("state_changed")
+            if updated.rowcount != 1:
+                uow.connection.rollback()
+                return result("state_changed", reason="recovery_write_rejected", subject="actor")
 
             values = (
                 quantity,
@@ -170,13 +167,16 @@ class RecoveryItemSqlRepository:
                 stamina_before,
                 stamina_after,
             )
-            uow.execute(
+            recorded = uow.execute(
                 "INSERT INTO recovery_item_operations "
                 "(operation_id,user_id,item_id,quantity,mode,hp_before,hp_after,"
                 "mp_before,mp_after,stamina_before,stamina_after) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 (operation_id, user_id, item_id, values[0], mode, *values[1:]),
             )
+            if recorded.rowcount != 1:
+                uow.connection.rollback()
+                return result("state_changed", reason="back_operation_write_rejected", subject="operation")
             return result("applied", values)
 
 

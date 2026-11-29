@@ -1,41 +1,29 @@
 # Interactive rewards
 
-## 范围与 owner
-The frozen Phase 2 Interactive queue contains 21 default commands. Seventeen only select local text or format local time before sending through the shared message adapter; they remain compatibility commands and do not need duplicate application methods. `早安`、`晚安`、`给点修为` and `给点灵石` use `InteractiveApplication` for their greeting/reward records and asset changes.
-
-`check_user` is a shared admission boundary for avatar/profile resolution and blackhouse checks. Interactive owns the four command effects, not those cross-feature guards. The old `今日运势` matcher is suppressed; the user-facing command is registered by the separate DailyFortune feature and is not one of these 21 frozen legacy paths.
-
 ## 用户流程
-The compatibility command module remains the entry facade during the release period. Stateful reward results are committed by the application before the shared message adapter sends the reply.
+
+通过下列命令或接口使用本功能。
 
 ## 命令与别名
-The historical package owns command names during the compatibility release. New names are added only through this feature manifest.
+
+问候别名包含 `hi`。
+
+可用入口见下方清单；未列聊天命令的功能通过 Web 面板使用。
 
 ## Web API
-No new HTTP route is exposed in this migration slice. Existing URLs remain served by the legacy web adapter.
 
-## 数据模型与迁移
-Migration `interactive.001` creates the Interactive reward/greeting/fortune projections in `game_db`; the shared operation ledger is provisioned by the core migration. Request handling does not create schema. Historical table names remain readable for compatibility.
-
-## 事务与失败回滚
-Mutating calls carry an `operation_id` and are recorded in the operation ledger in the same transaction as the reward projection. Disable the feature flag or restore the pre-migration backup to roll back.
+无新增独立 HTTP 接口，历史 Web URL 保持兼容。
 
 ## 定时任务
-No new scheduled jobs. Legacy jobs stay registered through the compatibility scheduler.
+
+沿用既有调度，无新增独立任务。
 
 ## 配置项
-`interactive_enabled` controls the application boundary and defaults to true.
 
-## 适配器差异
-Command and web adapters translate transport input into the application DTO; business code does not import NoneBot or Flask.
-
-## 测试与手工验收
-The feature progress gate checks all 17 message-only handlers, all four application delegates, migration/service wiring, and the separate DailyFortune matcher. The application test initializes both feature and core schemas and repeats an `exp_settle` operation ID to verify a single asset effect and replay.
-
-## 灰度开关、回滚和已知限制
-The old service import path remains for one complete release cycle; the compatibility hit counter determines when it is safe to remove the facade. `interactive_enabled` disables the feature registry entry and its lifecycle resources, but the legacy command facade still calls `InteractiveApplication`; it is not a behavioral rollback switch. Roll back by restoring the pre-migration database and matching code version.
+`interactive_enabled`
 
 ## Manifest 清单
+
 - `command: 互动`
 - `command: 今天吃什么`
 - `alias: 吃什么`

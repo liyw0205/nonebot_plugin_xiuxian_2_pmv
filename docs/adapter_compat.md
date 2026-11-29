@@ -365,45 +365,12 @@ async def notify_group(bot, group_id: str):
     await send_group_message(bot, group_id=group_id, message="主动通知")
 ```
 
-## 内置上游适配器源码策略
+## 内置适配器来源
 
-上游适配器源码内置在独立 vendored 命名空间中，不直接改写上游文件：
-
-- 上游来源固定为 `https://github.com/nonebot/adapter-qq` 与 `https://github.com/nonebot/adapter-onebot`。
-- 两个上游仓库均为 MIT 许可证，内置时必须保留对应 `LICENSE`、上游仓库地址、锁定的 tag 或 commit。
-- vendored 代码放在 `nonebot_plugin_xiuxian_2/xiuxian/xiuxian_adapter/`，避免把上游实现散落到兼容层。
-- `adapter_compat.py` 继续作为事件、消息段与会话语义的统一入口；本项目内优先通过 `xiuxian_adapter.qq` 和 `xiuxian_adapter.onebot` 保留 vendored 行为，独立复用时可回退到 `nonebot.adapters.qq` 与 `nonebot.adapters.onebot.v11` 标准路径。
-- 当前内置范围是上游运行时源码、`LICENSE` 和 `UPSTREAM` 记录；不提交 tests、website、CI 等开发文件。
-- 更新流程必须是“记录上游版本 -> 更新 vendored 目录 -> 跑编译和消息发送回归 -> 更新本节版本记录”，不能手工零散复制文件。
-
-当前目录边界：
-
-```text
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_adapter/
-  README.md
-  __init__.py
-  onebot.py
-  qq.py
-  vendor/
-    adapter_qq/
-      UPSTREAM
-      LICENSE
-      nonebot/adapters/qq/
-    adapter_onebot/
-      UPSTREAM
-      LICENSE
-      nonebot/adapters/onebot/
-```
-
-`UPSTREAM` 文件至少记录：
-
-- upstream repository
-- upstream tag or commit
-- vendored date
-- local changes
-- update command
-
-当前状态：已内置 `adapter-qq 1.7.1` 与 `adapter-onebot 2.4.6` 的运行时源码。`xiuxian_adapter.ensure_vendored_adapters()` 会扩展 `nonebot.adapters.__path__`，使上游原始包路径 `nonebot.adapters.qq` 与 `nonebot.adapters.onebot` 可以解析到内置源码。
+当前内置 `adapter-qq 1.7.1` 与 `adapter-onebot 2.4.6`，来源分别为
+<https://github.com/nonebot/adapter-qq> 和 <https://github.com/nonebot/adapter-onebot>，均使用 MIT 许可证。
+版本、来源和本地修改记录见 `xiuxian/xiuxian_adapter/vendor/` 下各适配器的 `UPSTREAM` 与 `LICENSE`。
+内置版本与外部版本的选择和诊断见 [适配器说明](../nonebot_plugin_xiuxian_2/xiuxian/xiuxian_adapter/README.md)。
 
 ## 注意事项
 
@@ -411,5 +378,3 @@ nonebot_plugin_xiuxian_2/xiuxian/xiuxian_adapter/
 2. `MessageSegment.file()` 在 OneBot v11 下可能按图片兼容处理，具体能力取决于协议端。
 3. QQ `msg_seq` 冲突会自动重试，但业务侧仍应避免短时间大量重复发送。
 4. `patch_bot_inplace` 会替换或包装 bot 的事件发送方法；如果外部也包装发送接口，需要注意加载顺序。
-5. `adapter_compat.py` 属于运行时代码，本文档只记录项目约定，实际行为以源码为准。
-6. 新增 Web、广播、统计、审计类功能时优先新增独立模块，不要把业务功能继续塞入 `adapter_compat.py`。

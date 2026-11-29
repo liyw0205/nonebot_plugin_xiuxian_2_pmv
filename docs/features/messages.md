@@ -10,41 +10,18 @@
 
 ## 命令与别名
 
-无命令，`commands.py` 声明 `COMMANDS = ()`，本切片不注册 matcher；全仓 `rg "on_command|on_message|on_matcher|on_regex|on_startswith"` 在本目录零命中。参数层有两个事实上的别名：贴纸令牌同时接受 `sticker` 与 `sticker_token`，`active_send` 的真值拼写固定为 `ACTIVE_SEND_TRUE_VALUES`（`1/true/yes/on`，大小写不敏感、去空白）。
+可用入口见下方清单；未列聊天命令的功能通过 Web 面板使用。
 
 ## Web API
 
-`web.py` 的 `ROUTES` 为空；当前实际入口仍由旧 Web 模块注册，权限为
-`xiuxian/xiuxian_web/access.py:106` 的 `WebPermission.MESSAGE`，POST 需要 CSRF：
+- `POST /api/messages/send`
 
-- `POST /api/messages/send` → `WebMessageSendApplication.send`（注册点 `xiuxian/xiuxian_web/messages.py:487`，JSON 与 multipart 在 `:494-499` 分流，`:501-503` 经 `_message_send_application().send` 进入本切片，工厂在 `:69-82` 注入 11 个端口）
-
-同文件的兄弟 `/api/messages/*` 由其他模块负责：历史与撤回走日志模块，群备注、会话置顶和配置走管理模块，`/api/messages/broadcast*` 仍由兼容广播模块处理。新适配器侧 `GET /api/v1/messages` 与 `/messages`（`adapters/web/blueprints/messages.py`）目前只提供列表页面和模板，不是该发送接口的替代入口。
-
-## 数据模型与迁移
-
-无数据表、无迁移，`migrations.py` 声明 `MIGRATIONS = ()`；`grep -E "CREATE TABLE|ALTER TABLE|sqlite3|db_backend|migration"` 在本目录（排除 tests）零命中。`messages` 表确实存在，但 DDL 与读写都在别处：建表 `xiuxian/xiuxian_utils/message_db.py:285`、补列 `:321`、写入 `:610`（入口 `xiuxian/adapter_message_records.py`）、读取 `features/logs/message_reply_repository.py`，库路径 owner 是 `paths.py:41`。契约都在 `schemas.py`：允许的媒体类型 `ALLOWED_MEDIA_TYPES`、场景 `SCENES`、发送模式 `SEND_MODES` 与 `DEFAULT_SEND_MODE`、主动发送真值 `ACTIVE_SEND_TRUE_VALUES`、贴纸强制的媒体类型 `STICKER_MEDIA_TYPE`，以及响应信封 `MessageSendResult`（旧控制台仍在解析它的 dict 形状）。
-
-## 事务与失败回滚
-
-判定失败一律直接返回 `MessageSendResult.failure`，不带部分状态：非法 `media_type`、缺 `adapter`、非法 `scene`、缺 `target_id`、内容与媒体全空都会在这里被拒。贴纸分支若解析不到本地文件直接拒绝，并把 `media_type` 强制成 `STICKER_MEDIA_TYPE`、清空文本、退回普通模式，避免贴纸与文本混排产生歧义。引用解析只在“给了 `quote_message_id`、不是 `REFIDX` 前缀、且没有显式 `reply_message_id`/`quote_reference_id`”时才接管，markdown 模式会主动清掉引用相关字段。本切片没有自己的补偿逻辑：投递失败由传输端口决定，OB11 markdown 分支在直接调用 API 成功后才写发送记录，因此记录与实际投递同生同死。
+同文件的兄弟 `/api/messages/*` 由其他模块负责：历史与撤回走日志模块，群备注、会话置顶和配置走管理模块，`/api/messages/broadcast*` 仍由兼容广播模块处理。新适配器侧 `GET /api/v1/messages` 与 `/messages`目前只提供列表页面和模板，不是该发送接口的替代入口。
 
 ## 定时任务
 
-无任务，`jobs.py` 声明 `JOBS = ()`。名字相近的 `reset_message_rate_limits` 归 scheduler 的 legacy 清单（`compatibility/legacy_manifest.py:46` → `compatibility/legacy_jobs.py:36` → `xiuxian/xiuxian_utils/lay_out.py` 的限速重置），不调用本切片。
+无独立定时任务。
 
 ## 配置项
 
-本切片不读配置键、不读环境变量、不声明 `ConfigSpec`。与发送相关的键都由端口实现方持有：上传落盘目录与配额在 `xiuxian/xiuxian_web/core.py:429-431`（`WEB_UPLOAD_CACHE`、上限 128 个、1 小时），消息库存量键 `message_db_max_size_mb`、`message_group_keep_days`、`message_private_keep_days` 在 `xiuxian/xiuxian_utils/message_db.py:168-174` 且写入口属 `admin` 切片，鉴权键 `superusers` 与端口变量 `XIUXIAN_WEB_PORT` 在 `core.py:415`、`:418`。
-
-## 适配器差异
-
-适配器差异集中在三处，全部经端口隔离：OneBot V11 的 Markdown 主动发送使用合并转发，
-普通发送使用对应的 `send_group_msg`/`send_private_msg`；QQ 的 Markdown 使用原生消息段，
-引用需要把 `REFIDX` 令牌换回真实消息 ID，失败时降级为普通发送；QQ 主动发送使用
-`send_to_group`/`send_to_c2c` 等适配器接口。实现文件是 `send_application.py`，
-`application.py` 只做兼容门面；这些边界由单元测试和适配器契约测试覆盖。
-
-## 测试与手工验收
-
-`python -B -m pytest -p no:cacheprovider nonebot_plugin_xiuxian_2/features/messages/tests -q` 覆盖参数校验、引用解析、贴纸分支、markdown 清理、上传文件与两种适配器的投递路径（8 例，全部使用假端口）；同目录 `tests/test_slice_contract.py` 是 unittest，断言契约单一来源、四个端口的标注、门面与冻结实现是同一对象、空表面与单条 `LEGACY_ROUTES`。本目录既有测试是 pytest 函数式写法，`unittest discover` 收集不到，两条命令都要跑。顶层 `tests/test_web_message_send_routes.py` 与 `tests/test_source_quality.py`、`tests/test_phase2_legacy_path_gate.py` 覆盖旧 handler 必须调用 `_message_send_application().send` 这一绑定。手工验收：在只挂一个适配器的实例分别发送纯文本、贴纸与带引用的消息，确认失败分支只返回错误信封且不落上传文件，成功分支在历史列表里出现记录。
+`XIUXIAN_WEB_PORT`

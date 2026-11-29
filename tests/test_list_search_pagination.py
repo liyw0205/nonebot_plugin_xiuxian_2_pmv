@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import ast
 import unittest
 from pathlib import Path
 from urllib.parse import quote
@@ -194,24 +195,27 @@ class SourceContractTests(unittest.TestCase):
         self.assertNotIn('f"饰品背包 {current_page + 1}"', ACC_SRC)
 
     def test_every_backpack_view_carries_keyword(self) -> None:
-        for command in ("我的背包", "丹药背包", "药材背包", "我的装备", "药材背包详情"):
+        handlers = {node.name: node for node in ast.parse(BACK_SRC).body if isinstance(node, ast.AsyncFunctionDef)}
+        for name, command in (("main_back_", "我的背包"), ("danyao_back_", "丹药背包"), ("yaocai_back_", "药材背包"), ("my_equipment_", "我的装备"), ("yaocai_detail_back_", "药材背包详情")):
             with self.subTest(command=command):
-                self.assertIn(
-                    f'next_page_command("{command}", keyword, current_page, total_pages)', BACK_SRC
-                )
+                calls = [node for node in ast.walk(handlers[name]) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "build_backpack_plain_page"]
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(ast.literal_eval(calls[0].args[2]), command)
+                self.assertEqual(ast.unparse(calls[0].args[3]), "keyword")
+                self.assertEqual(ast.unparse(calls[0].args[4]), "current_page")
                 self.assertNotIn(f'f"{command} {{current_page + 1}}"', BACK_SRC)
                 self.assertNotIn(f'f"{command} {{page + 1}}"', BACK_SRC)
 
     def test_backpack_md_next_cmd_passes_keyword(self) -> None:
-        # 我的背包/丹药背包/药材背包 的 MD 与回落两条路径都要保留关键词
-        for command in ("我的背包", "丹药背包", "药材背包"):
+        handlers = {node.name: node for node in ast.parse(BACK_SRC).body if isinstance(node, ast.AsyncFunctionDef)}
+        for name, command in (("main_back_", "我的背包"), ("danyao_back_", "丹药背包"), ("yaocai_back_", "药材背包")):
             with self.subTest(command=command):
-                self.assertEqual(
-                    BACK_SRC.count(
-                        f'next_cmd=next_page_command("{command}", keyword, current_page, total_pages)'
-                    ),
-                    2,
-                )
+                calls = [node for node in ast.walk(handlers[name]) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "build_backpack_markdown_page"]
+                self.assertEqual(len(calls), 1)
+                values = {kw.arg: kw.value for kw in calls[0].keywords}
+                self.assertEqual(ast.literal_eval(values["command"]), command)
+                self.assertEqual(ast.unparse(values["keyword"]), "keyword")
+                self.assertEqual(ast.unparse(values["current_page"]), "current_page")
 
     def test_sect_shop_pagination_carries_keyword(self) -> None:
         self.assertIn('next_page_command("宗门商店", keyword, page, total_pages)', SECT_SRC)
