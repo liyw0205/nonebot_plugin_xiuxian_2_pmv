@@ -58,8 +58,8 @@ def setup(steps, **kwargs):
     return app, transport
 
 
-def net_row(song_id="478507889"):
-    return {"id": song_id, "name": "卡农", "artist": ["原演奏者"]}
+def net_row(song_id="478507889", *, cover="https://img.invalid/search.jpg"):
+    return {"id": song_id, "name": "卡农", "artist": ["原演奏者"], "pic": cover}
 
 
 def qq_row(song_id="12", mid="mid12"):

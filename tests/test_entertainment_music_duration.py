@@ -36,7 +36,8 @@ class MusicDurationTests(unittest.TestCase):
                 self.assertIsNone(source_duration({"interval": value}, "vkeys", "qq"))
 
     def test_duration_survives_actual_search_dto_session_page_selection_and_resolution(self):
-        rows = [{"id": i, "name": "卡农", "duration": 300751} for i in range(1, 22)]
+        rows = [{"id": i, "name": "卡农", "duration": 300751,
+                 "album": {"picUrl": "https://img.invalid/album.jpg"}} for i in range(1, 22)]
         app, http = setup([(GD, TimeoutError()), (NET_SEARCH, Response({"code": 200, "result": {"songs": rows}})),
                            (NET_URL, Response({"code": 200, "data": [{"id": 12, "code": 200, "url": "https://cdn.invalid/12", "time": 300751, "freeTrialInfo": None}]})),
                            ("https://cdn.invalid/12", audio())])

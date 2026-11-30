@@ -7,6 +7,7 @@ import math
 import threading
 import time
 import traceback
+from collections import OrderedDict
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
@@ -20,9 +21,15 @@ VKEYS = "https://api.vkeys.cn/v2/music/"
 QQ_SEARCH = "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp"
 QQ_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 NET_SEARCH = "https://music.163.com/api/search/get/web"
+NET_DETAIL = "https://music.163.com/api/song/detail"
 NET_URL = "https://music.163.com/api/song/enhance/player/url"
 MUSIC_BUDGET_SECONDS = 18.0
 _MAX_JSON = 512 * 1024
+_LIST_COVER_TIMEOUT = 1.5
+_LIST_COVER_MAX_BYTES = 256 * 1024
+_COVER_CACHE_SIZE = 1024
+_COVER_CACHE_TTL = 15 * 60
+_COVER_MISS_TTL = 45
 _REASONS = {
     "unavailable": "音乐接口暂时不可用，请稍后重试",
     "budget": "点歌接口响应超时，请稍后重试",
@@ -92,11 +99,21 @@ def _cover(row, source, platform):
     return next((url for value in values if (url := _cover_url(value))), "")
 
 
+def _netease_id(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return ""
+    value = str(value)
+    if not value.isascii() or not value.isdigit() or len(value) > 20:
+        return ""
+    return str(int(value)) if int(value) > 0 else ""
+
+
 class MusicSourceRouter:
     def __init__(self, queries: EntertainmentExternalQueryProvider, *, clock=time.monotonic):
         self.queries, self.clock = queries, clock
         self._lock = threading.Lock()
         self._cooldowns: dict[tuple[str, str], float] = {}
+        self._cover_cache: OrderedDict[str, tuple[str, float]] = OrderedDict()
 
     def _sources(self, platform, api_base):
         sources = ["txqq", "vkeys", "official"] if platform == "qq" else ["gd", "official", "vkeys"]
@@ -251,6 +268,8 @@ class MusicSourceRouter:
                 songs = self._catalog(source, platform, keyword, limit, budget, api_base)
                 songs = [song for song in songs if song["id"]]
                 if songs:
+                    if platform == "netease":
+                        self._optional_list_covers(songs, budget)
                     return songs
                 empty += 1
             except Exception as exc:
@@ -262,6 +281,53 @@ class MusicSourceRouter:
         if empty:
             return []
         raise MusicSourceError("unavailable", stage="search")
+
+    def _optional_list_covers(self, songs, budget):
+        pending = {}
+        now = self.clock()
+        with self._lock:
+            for song in songs:
+                song_id = _netease_id(song.get("song_id"))
+                if _cover_url(song.get("cover_url")) or not song_id:
+                    continue
+                cached = self._cover_cache.get(song_id)
+                if cached is not None and cached[1] > now:
+                    song["cover_url"] = cached[0]
+                else:
+                    self._cover_cache.pop(song_id, None)
+                    pending.setdefault(song_id, []).append(song)
+        if not pending or not self._ready("netease", "official", "list_cover"):
+            return
+        try:
+            # One metadata request for the whole list, sharing the search deadline.
+            payload = self._json(
+                NET_DETAIL, budget, params={"ids": json.dumps(list(pending), separators=(",", ":"))},
+                headers={"Referer": "https://music.163.com/"},
+                max_bytes=_LIST_COVER_MAX_BYTES, timeout_cap=_LIST_COVER_TIMEOUT,
+            )
+            rows = payload.get("songs") if isinstance(payload, dict) else None
+            if not isinstance(rows, list):
+                raise MusicSourceError("invalid")
+            covers = {}
+            for row in rows[:50]:
+                if not isinstance(row, dict):
+                    continue
+                song_id = _netease_id(row.get("id"))
+                if song_id in pending:
+                    covers[song_id] = _cover(row, "official", "netease")
+            now = self.clock()
+            with self._lock:
+                for song_id, candidates in pending.items():
+                    cover = covers.get(song_id, "")
+                    ttl = _COVER_CACHE_TTL if cover else _COVER_MISS_TTL
+                    self._cover_cache[song_id] = (cover, now + ttl)
+                    self._cover_cache.move_to_end(song_id)
+                    for song in candidates:
+                        song["cover_url"] = cover
+                while len(self._cover_cache) > _COVER_CACHE_SIZE:
+                    self._cover_cache.popitem(last=False)
+        except Exception as exc:
+            self._failure("netease", "official", "list_cover", exc)
 
     @staticmethod
     def _same(selected, candidate):

@@ -2,23 +2,28 @@ from __future__ import annotations
 
 import unittest
 
-from nonebot_plugin_xiuxian_2.features.entertainment.music_sources import MusicSourceRouter
+from nonebot_plugin_xiuxian_2.features.entertainment.music_sources import NET_DETAIL, MusicSourceRouter
 from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.music_utils import build_song_markdown_text
 from tests.test_entertainment_music_sources import (
-    GD, NET_SEARCH, NET_URL, VKEYS, Response, audio, net_row, setup,
+    GD, NET_SEARCH, NET_URL, VKEYS, Response, audio, net_row as source_row, setup,
 )
+
+
+def net_row(song_id="478507889"):
+    return source_row(song_id, cover="")
 
 
 class MusicCoverTests(unittest.TestCase):
     def test_gd_pic_id_survives_search_session_page_and_selected_resolution(self):
         rows = [{**net_row(str(i)), "pic_id": str(109951163699673300 + i)} for i in range(1, 31)]
         app, http = setup([(GD, Response(rows)),
+                           (NET_DETAIL, Response({"code": 200, "songs": []})),
                            (GD, Response({"url": "https://cdn.invalid/12.mp3"})),
                            ("https://cdn.invalid/12.mp3", audio()),
                            (GD, Response({"url": "https://img.invalid/12.jpg"}))])
         songs = app.search("起风了")
         self.assertEqual(len(songs), 30)
-        self.assertEqual(len(http.calls), 1)
+        self.assertEqual(len(http.calls), 2)
         app.save_selection("fixture-user", songs, "netease")
         self.assertEqual(app.set_selection_page("fixture-user", 2)["page"], 2)
         selected = app.select_song("fixture-user", 12)
@@ -31,7 +36,7 @@ class MusicCoverTests(unittest.TestCase):
         self.assertLessEqual(sum(http.calls[-1][2]["timeout"]), 1.5)
         self.assertIn("https://img.invalid/12.jpg", build_song_markdown_text(
             result["name"], result["artists"], cover_url=result["cover_url"]))
-        self.assertEqual(len(http.calls), 4)
+        self.assertEqual(len(http.calls), 5)
         self.assertFalse(http.steps)
         self.assertTrue(all(response.closed for response in http.responses))
 
@@ -47,12 +52,13 @@ class MusicCoverTests(unittest.TestCase):
         for value in (None, "", "bad", "12/34", "1" * 129):
             with self.subTest(pic_id=value):
                 app, http = setup([(GD, Response([{**net_row(), "pic_id": value}])),
+                                   (NET_DETAIL, Response({"songs": []})),
                                    (GD, Response({"url": "https://cdn.invalid/full"})),
                                    ("https://cdn.invalid/full", audio())])
                 result = app.resolve_song(app.search("卡农")[0])
                 self.assertEqual(result["audio_url"], "https://cdn.invalid/full")
                 self.assertEqual(result["cover_url"], "")
-                self.assertEqual(len(http.calls), 3)
+                self.assertEqual(len(http.calls), 4)
 
     def test_optional_cover_failures_never_retry_or_discard_verified_audio(self):
         cases = [TimeoutError(), Response({}), Response({"url": ""}),
@@ -66,12 +72,13 @@ class MusicCoverTests(unittest.TestCase):
         for response in cases:
             with self.subTest(response=type(response).__name__):
                 app, http = setup([(GD, Response([{**net_row(), "pic_id": "123"}])),
+                                   (NET_DETAIL, Response({"songs": []})),
                                    (GD, Response({"url": "https://cdn.invalid/full"})),
                                    ("https://cdn.invalid/full", audio()), (GD, response)])
                 result = app.resolve_song(app.search("卡农")[0])
                 self.assertEqual((result["audio_url"], result["cover_url"], result["resolved_source"]),
                                  ("https://cdn.invalid/full", "", "gd"))
-                self.assertEqual(len(http.calls), 4)
+                self.assertEqual(len(http.calls), 5)
                 self.assertTrue(all(item.closed for item in http.responses))
 
     def test_official_album_variants_and_vkeys_cover_are_mapped_without_extra_io(self):
@@ -96,6 +103,7 @@ class MusicCoverTests(unittest.TestCase):
             with self.subTest(stage=cover_stage):
                 row = {**net_row(), "cover": "https://img.invalid/fallback.jpg"}
                 app, http = setup([(GD, Response([{**net_row(), "pic_id": "123"}])),
+                    (NET_DETAIL, Response({"songs": []})),
                     (GD, TimeoutError()), (NET_URL, TimeoutError()),
                     (VKEYS + "netease", Response({"data": [row if cover_stage == "catalog" else net_row()]})),
                     (VKEYS + "netease", Response({"data": {
@@ -104,11 +112,12 @@ class MusicCoverTests(unittest.TestCase):
                 result = app.resolve_song(app.search("卡农")[0])
                 self.assertEqual((result["id"], result["resolved_source"], result["cover_url"]),
                                  ("478507889", "vkeys", "https://img.invalid/fallback.jpg"))
-                self.assertEqual(len(http.calls), 6)
+                self.assertEqual(len(http.calls), 7)
 
     def test_optional_cover_shares_remaining_audio_deadline(self):
         now = [0.0]
         app, http = setup([(GD, Response([{**net_row(), "pic_id": "123"}])),
+                           (NET_DETAIL, Response({"songs": []})),
                            (GD, Response({"url": "https://cdn.invalid/full"})),
                            ("https://cdn.invalid/full", audio())], now=now, advance=0)
         song = app.search("卡农")[0]
@@ -116,7 +125,7 @@ class MusicCoverTests(unittest.TestCase):
         result = app.resolve_song(song)
         self.assertEqual(result["audio_url"], "https://cdn.invalid/full")
         self.assertEqual(result["cover_url"], "")
-        self.assertEqual(len(http.calls), 3)
+        self.assertEqual(len(http.calls), 4)
 
 
 if __name__ == "__main__":
