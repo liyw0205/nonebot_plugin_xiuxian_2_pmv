@@ -52,7 +52,8 @@ class EntertainmentMusicApplicationTests(unittest.TestCase):
         app = EntertainmentMusicApplication(queries)  # type: ignore[arg-type]
         app.set_config("song_limit", "21")
 
-        songs = app.search("track", "netease")
+        # Legacy platforms retain their existing paging contract.
+        songs = app.search("track", "kuwo")
 
         self.assertEqual(len(songs), 21)
         self.assertEqual([call[1]["page"] for call in queries.calls], [1, 2, 3])
@@ -75,7 +76,7 @@ class EntertainmentMusicApplicationTests(unittest.TestCase):
         )
         app = EntertainmentMusicApplication(queries, clock=lambda: now[0])  # type: ignore[arg-type]
 
-        songs = app.search("track")
+        songs = app.search("track", "kuwo")
 
         self.assertEqual(len(songs), 20)
         self.assertEqual(len(queries.calls), 2)

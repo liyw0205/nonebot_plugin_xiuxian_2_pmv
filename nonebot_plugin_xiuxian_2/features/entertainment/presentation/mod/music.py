@@ -1,4 +1,6 @@
 from ..command import *
+from nonebot.params import Command
+from ...music_sources import MusicSourceError
 from .music_utils import (
     build_song_list_page_text,
     send_song_rich,
@@ -8,7 +10,7 @@ from .music_utils import (
 music_search_cmd = on_command(
     "点歌",
     aliases={
-        "QQ点歌", "网易点歌", "网易云点歌", "酷狗点歌", "酷我点歌",
+        "QQ点歌", "网易点歌", "网易云点歌", "酷我点歌",
         "百度点歌", "一听点歌", "咪咕点歌", "荔枝点歌", "蜻蜓点歌",
         "喜马点歌", "5sing原创", "5sing翻唱", "全民K歌"
     },
@@ -57,7 +59,8 @@ async def music_help_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         "**平台点歌**\n"
         "- `网易点歌 晴天`\n"
         "- `QQ点歌 夜曲`\n\n"
-        "> 搜索到多首歌时，先返回列表，再用 `选歌 1` 播放。"
+        "> 搜索到多首歌时，先返回列表，再用 `选歌 1` 播放。\n"
+        "> QQ音乐和网易云音乐会自动尝试备用接口；付费或版权受限歌曲可能无法播放。"
     )
     await send_help_message(
         bot, event,
@@ -70,15 +73,13 @@ async def music_help_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
 
 
 @music_search_cmd.handle(parameterless=[Cooldown(cd_time=3)])
-async def music_search_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    raw_msg = str(event.get_message()).strip()
-    if not raw_msg:
-        await music_search_cmd.finish()
-
-    parts = raw_msg.split(maxsplit=1)
-    cmd = parts[0].strip()
-
-    if len(parts) < 2 or not parts[1].strip():
+async def music_search_cmd_(
+    bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
+    args: Message = CommandArg(), command: tuple[str, ...] = Command(),
+):
+    cmd = command[-1]
+    keyword = args.extract_plain_text().strip()
+    if not keyword:
         await handle_send(
             bot, event,
             "【点歌】\n"
@@ -91,7 +92,6 @@ async def music_search_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         )
         await music_search_cmd.finish()
 
-    keyword = parts[1].strip()
     cfg = entertainment_application.music.load_config()
     platform = entertainment_application.music.detect_platform(
         cmd, fallback=cfg["default_platform"]
@@ -106,10 +106,11 @@ async def music_search_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
             timeout=25,
         )
     except Exception as e:
-        logger.warning(f"点歌搜索失败: {e}")
+        logger.warning(f"点歌 stage=search error_type={type(e).__name__}")
+        error_text = str(e) if isinstance(e, (MusicSourceError, ValueError)) else "音乐接口暂时不可用，请稍后重试"
         await handle_send(
             bot, event,
-            f"点歌搜索失败：{e}",
+            f"点歌搜索失败：{error_text}",
             md_type="娱乐",
             k1="重试", v1=quote(f"{cmd} {keyword}", safe=""),
             k2="随机语音", v2=quote("随机语音", safe=""),
@@ -130,7 +131,7 @@ async def music_search_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
 
     # 只有一首时直接发送（模板MD/原生MD/普通图文 + 音频）
     if len(songs) == 1:
-        ok, tip = await send_song_rich(bot, event, songs[0])
+        ok, tip = await _resolve_and_send(bot, event, songs[0])
         if not ok:
             await handle_send(
                 bot, event,
@@ -287,7 +288,7 @@ async def music_select_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     if selected_song is None:
         await music_select_cmd.finish()
 
-    ok, tip = await send_song_rich(bot, event, selected_song)
+    ok, tip = await _resolve_and_send(bot, event, selected_song)
     if not ok:
         await handle_send(
             bot, event,
@@ -299,6 +300,20 @@ async def music_select_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         )
 
     await music_select_cmd.finish()
+
+
+async def _resolve_and_send(bot, event, song):
+    try:
+        resolved = await run_blocking_io(
+            entertainment_application.music.resolve_song, song, timeout=22,
+        )
+    except MusicSourceError as exc:
+        return False, str(exc)
+    except Exception as exc:
+        logger.warning(f"点歌 stage=resolve error_type={type(exc).__name__}")
+        return False, "音乐接口暂时不可用，请稍后重试"
+    # Transport/permission failures are delivery failures, never source retries.
+    return await send_song_rich(bot, event, resolved)
 
 
 @music_config_cmd.handle(parameterless=[Cooldown(cd_time=2)])

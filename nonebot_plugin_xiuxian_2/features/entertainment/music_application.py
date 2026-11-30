@@ -9,6 +9,8 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from .external_query import EntertainmentExternalQueryProvider
+from .music_sources import MusicSourceRouter
+from .music_duration import valid_duration_seconds
 
 DEFAULT_MUSIC_CONFIG = {
     "default_platform": "netease",
@@ -19,7 +21,7 @@ DEFAULT_MUSIC_CONFIG = {
 }
 MUSIC_PLATFORMS = frozenset(
     {
-        "qq", "netease", "kugou", "kuwo", "baidu", "1ting", "migu",
+        "qq", "netease", "kuwo", "baidu", "1ting", "migu",
         "lizhi", "qingting", "ximalaya", "5singyc", "5singfc", "kg",
     }
 )
@@ -35,7 +37,6 @@ MUSIC_SELECT_MAX_SESSION_BYTES = 512 * 1024
 _PLATFORM_ALIASES = {
     "qq": ("qq点歌", "qq音乐"),
     "netease": ("网易点歌", "网易云点歌", "网易云音乐"),
-    "kugou": ("酷狗点歌", "酷狗音乐"),
     "kuwo": ("酷我点歌", "酷我音乐"),
     "baidu": ("百度点歌", "百度音乐"),
     "1ting": ("一听点歌", "一听音乐"),
@@ -65,9 +66,12 @@ class EntertainmentMusicApplication:
         self._lock = threading.RLock()
         self._config = dict(DEFAULT_MUSIC_CONFIG)
         self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._sources = MusicSourceRouter(external_queries, clock=clock)
 
     @staticmethod
     def detect_platform(cmd: str, fallback: str = "netease") -> str:
+        if fallback == "kugou":
+            fallback = "netease"
         cmd_lower = cmd.strip().lower()
         if cmd_lower in {"点歌", "音乐", "music"}:
             return fallback
@@ -78,7 +82,10 @@ class EntertainmentMusicApplication:
 
     def load_config(self) -> dict[str, Any]:
         with self._lock:
-            return dict(self._config)
+            config = dict(self._config)
+            if config["default_platform"] == "kugou":
+                config["default_platform"] = "netease"
+            return config
 
     def set_config(self, key: str, value: str) -> tuple[bool, str]:
         if key not in DEFAULT_MUSIC_CONFIG:
@@ -97,6 +104,8 @@ class EntertainmentMusicApplication:
                 value = parsed
             elif key == "default_platform":
                 value = str(value).strip().lower()
+                if value == "kugou":
+                    value = "netease"
                 if value not in MUSIC_PLATFORMS:
                     return False, f"不支持的点歌平台：{value}"
             else:
@@ -124,7 +133,7 @@ class EntertainmentMusicApplication:
         return text[:limit]
 
     @classmethod
-    def _song_dto(cls, item: dict[str, Any], platform: str) -> dict[str, str]:
+    def _song_dto(cls, item: dict[str, Any], platform: str) -> dict[str, Any]:
         artists = item.get("author") or item.get("artists") or "未知歌手"
         if isinstance(artists, list):
             artists = ", ".join(str(value) for value in artists[:8])
@@ -132,17 +141,24 @@ class EntertainmentMusicApplication:
             "id": cls._bounded_text(item.get("songid") or item.get("id"), 256),
             "name": cls._bounded_text(item.get("title") or item.get("name"), 256, "未知歌曲"),
             "artists": cls._bounded_text(artists, 256, "未知歌手"),
-            "audio_url": cls._bounded_text(item.get("url") or item.get("link_audio") or item.get("audio") or item.get("audio_url"), 2048),
+            "audio_url": cls._bounded_text(item.get("url") or item.get("link_audio") or item.get("audio") or item.get("audio_url"), 4096),
             "cover_url": cls._bounded_text(item.get("pic") or item.get("cover") or item.get("cover_url"), 2048),
             "page_url": cls._bounded_text(item.get("link") or item.get("page") or item.get("page_url"), 2048),
             "platform": cls._bounded_text(item.get("type") or platform, 64),
-            "lyrics": cls._bounded_text(item.get("lrc"), 8192),
+            "lyrics": cls._bounded_text(item.get("lrc") or item.get("lyrics"), 8192),
         }
         if fields["cover_url"].startswith("http://"):
             fields["cover_url"] = "https://" + fields["cover_url"][7:]
+        for key, limit in (("source", 32), ("song_id", 256), ("mid", 256),
+                           ("keyword", 128), ("source_index", 4), ("resolved_source", 32)):
+            if key in item:
+                fields[key] = cls._bounded_text(item[key], limit)
+        duration = valid_duration_seconds(item.get("duration_seconds"))
+        if duration is not None:
+            fields["duration_seconds"] = duration
         return fields
 
-    def search(self, keyword: str, platform: str | None = None) -> list[dict[str, str]]:
+    def search(self, keyword: str, platform: str | None = None) -> list[dict[str, Any]]:
         keyword = str(keyword).strip()
         if not keyword or len(keyword) > 128:
             raise ValueError("点歌关键词长度必须为 1~128 个字符")
@@ -151,6 +167,10 @@ class EntertainmentMusicApplication:
         if platform not in MUSIC_PLATFORMS:
             platform = str(config["default_platform"])
         limit = min(MUSIC_SEARCH_MAX_LIMIT, int(config["song_limit"]))
+        if platform in {"qq", "netease"}:
+            return [self._song_dto(song, platform) for song in self._sources.search(
+                keyword, platform, limit, str(config["api_base"]),
+            )]
         max_pages = min(
             MUSIC_SEARCH_MAX_PAGES,
             max(1, math.ceil(limit / MUSIC_SEARCH_PAGE_SIZE)),
@@ -219,6 +239,12 @@ class EntertainmentMusicApplication:
                 break
 
         return [self._song_dto(item, platform) for item in raw_items[:limit]]
+
+    def resolve_song(self, song: dict[str, Any]) -> dict[str, Any]:
+        """Resolve only the selected identity; never fetch audio for the result list."""
+        if song.get("platform") not in {"qq", "netease"}:
+            return dict(song)
+        return self._sources.resolve(song, str(self.load_config()["api_base"]))
 
     def save_selection(
         self,

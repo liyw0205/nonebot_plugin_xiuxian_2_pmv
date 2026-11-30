@@ -1,4 +1,5 @@
 from typing import Any
+import traceback
 
 from nonebot.log import logger
 
@@ -7,6 +8,16 @@ from .....infrastructure.messaging.delivery import delivery_service
 from .....infrastructure.config.main import XiuConfig
 from .....adapters.nonebot.markdown import build_md_command_link
 from .....adapters.nonebot.markdown import escape_markdown_text
+from ...music_duration import duration_progress
+
+
+def _log_delivery_error(song, stage, exc):
+    logger.warning(
+        f"点歌 source={song.get('resolved_source') or song.get('source', 'legacy')} "
+        f"stage=delivery/{stage} error_type={type(exc).__name__}\n"
+        + "; ".join(f"{frame.filename}:{frame.lineno}:{frame.name}"
+                    for frame in traceback.extract_tb(exc.__traceback__))
+    )
 
 
 # =========================
@@ -111,8 +122,12 @@ def build_song_plain_text(
     platform: str = "",
     song_id: str = "",
     lyrics: str = "",
+    duration_seconds: Any = None,
 ) -> str:
     lines = ["【点歌】", f"歌名：{song_name}", f"歌手：{artists}"]
+    progress = duration_progress(duration_seconds)
+    if progress:
+        lines.append(progress)
     if platform:
         lines.append(f"来源：{platform}")
     if song_id:
@@ -134,6 +149,7 @@ def build_song_markdown_text(
     song_id: str = "",
     page_url: str = "",
     lyrics: str = "",
+    duration_seconds: Any = None,
 ) -> str:
     """选歌结果卡片：大封面 + 信息；有歌词则代码框放全文（去时间轴，一行一行）。"""
     retry_link = build_md_command_link("再搜此歌", f"点歌 {song_name}")
@@ -145,6 +161,9 @@ def build_song_markdown_text(
         lines.append("")
     lines.append(f"> **歌名**：{escape_markdown_text(song_name)}")
     lines.append(f"> **歌手**：{escape_markdown_text(artists)}")
+    progress = duration_progress(duration_seconds)
+    if progress:
+        lines.append(progress)
     if platform:
         lines.append(f"> **来源**：{escape_markdown_text(platform)}")
     if song_id:
@@ -188,7 +207,8 @@ async def send_song_rich(bot: Bot, event, song: dict) -> tuple[bool, str]:
     lyrics = str(song.get("lyrics") or "")
 
     text_msg = build_song_plain_text(
-        song_name, artists, platform=platform, song_id=song_id, lyrics=lyrics
+        song_name, artists, platform=platform, song_id=song_id, lyrics=lyrics,
+        duration_seconds=song.get("duration_seconds"),
     )
     md_msg = build_song_markdown_text(
         song_name,
@@ -198,6 +218,7 @@ async def send_song_rich(bot: Bot, event, song: dict) -> tuple[bool, str]:
         song_id=song_id,
         page_url=str(page_url or ""),
         lyrics=lyrics,
+        duration_seconds=song.get("duration_seconds"),
     )
 
     # ===== 1) 原生 MD 卡片（封面图 + 字段）=====
@@ -219,11 +240,11 @@ async def send_song_rich(bot: Bot, event, song: dict) -> tuple[bool, str]:
                     await handle_audio_send(bot, event, audio_url)
                     return True, "发送成功"
                 except Exception as e:
-                    logger.warning(f"点歌音频发送失败：{e}")
-                    return False, f"【{song_name} - {artists}】音频发送失败：{e}"
+                    _log_delivery_error(song, "audio", e)
+                    return False, "音频发送失败，请联系管理员检查适配器权限、上传或网络状态"
             return False, f"【{song_name} - {artists}】无可用音频链接"
         except Exception as e:
-            logger.warning(f"点歌 Markdown 卡片发送失败，准备降级：{e}")
+            _log_delivery_error(song, "markdown", e)
 
     # ===== 2) 封面 + 文本同条发送 =====
     if cover_url:
@@ -235,12 +256,12 @@ async def send_song_rich(bot: Bot, event, song: dict) -> tuple[bool, str]:
                     await handle_audio_send(bot, event, audio_url)
                     return True, "发送成功"
                 except Exception as e:
-                    logger.warning(f"点歌音频发送失败：{e}")
-                    return False, f"【{song_name} - {artists}】音频发送失败：{e}"
+                    _log_delivery_error(song, "audio", e)
+                    return False, "音频发送失败，请联系管理员检查适配器权限、上传或网络状态"
             return False, f"【{song_name} - {artists}】无可用音频链接"
 
         except Exception as e:
-            logger.warning(f"点歌图文发送失败，准备降级文本：{e}")
+            _log_delivery_error(song, "picture", e)
 
     # ===== 3) 普通文本 =====
     try:
@@ -252,15 +273,14 @@ async def send_song_rich(bot: Bot, event, song: dict) -> tuple[bool, str]:
 
         return False, f"【{song_name} - {artists}】无可用音频链接"
     except Exception as e:
-        logger.warning(f"点歌 普通图文发送失败: {e}")
-        return False, f"【{song_name} - {artists}】发送失败：{e}"
+        _log_delivery_error(song, "text_or_audio", e)
+        return False, "歌曲发送失败，请联系管理员检查适配器权限、上传或网络状态"
 
 
 def get_platform_display_name(platform: str) -> str:
     mapping = {
         "qq": "QQ音乐",
         "netease": "网易云音乐",
-        "kugou": "酷狗音乐",
         "kuwo": "酷我音乐",
         "baidu": "百度音乐",
         "1ting": "一听音乐",
