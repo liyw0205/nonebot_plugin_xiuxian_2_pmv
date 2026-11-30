@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.infrastructure.messaging import text_image as utils
 
 
 class ImageRenderingIoTests(unittest.IsolatedAsyncioTestCase):

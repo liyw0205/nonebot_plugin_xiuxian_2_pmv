@@ -8,6 +8,7 @@ nonebot.init()
 
 from nonebot_plugin_xiuxian_2.adapters.web import core
 from nonebot_plugin_xiuxian_2.adapters.web import logs as logs_routes
+from nonebot_plugin_xiuxian_2.adapters.web import server  # noqa: F401
 
 
 class LogsApplicationFake:

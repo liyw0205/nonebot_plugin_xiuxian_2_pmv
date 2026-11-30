@@ -179,13 +179,17 @@ class AdminRuntimeGateMutationTests(unittest.TestCase):
             "catalog_application": "features/admin/item_catalog_application.py",
             "catalog_repository": "features/admin/item_catalog_repository.py",
             "utils": 'adapters/nonebot/message_helpers.py',
+            "identity": "adapters/nonebot/player_checks.py",
+            "state": "features/admin/impersonation_state.py",
+            "logs": "infrastructure/observability/player_logs.py",
+            "statistics": "features/info/statistics_service.py",
             "impersonation_application": "features/admin/impersonation_application.py",
             "impersonation_repository": "features/admin/impersonation_repository.py",
         }
         cls.sources = {name: (PACKAGE / path).read_text(encoding="utf-8") for name, path in files.items()}
 
     def test_avatar_priority_rejects_reversed_or_missing_identity_edges(self):
-        source = self.sources["utils"]
+        source = self.sources["identity"]
         avatar = "_player_avatar().get_active_user_id(original_user_id)"
         impersonation = "get_impersonating_target(original_user_id)"
         self.assertTrue(_avatar_identity_priority(source))
@@ -211,7 +215,7 @@ class AdminRuntimeGateMutationTests(unittest.TestCase):
             ("catalog_repository", "return self._load(strict=True)", "return self._load(strict=False)", catalog),
             ("catalog_repository", "self._state = (items, sources)",
              "self._state = ({}, {})\n            self._state = (items, sources)", catalog),
-            ("utils", "_impersonating_users = impersonation_application.mapping", "_impersonating_users = {}", impersonation),
+            ("state", "_impersonating_users = impersonation_application.mapping", "_impersonating_users = {}", impersonation),
             ("impersonation_application", "return self.repository\n", "return self.repository.snapshot()\n", impersonation),
             ("rift", "_sync_world_projection(SimpleNamespace(**current_state), save_legacy=False)",
              "_sync_world_projection(result.state, save_legacy=False)", rift),

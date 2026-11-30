@@ -143,7 +143,7 @@ class AuctionDatabaseStatusTests(unittest.TestCase):
     def test_runtime_source_has_no_session_json_projection(self) -> None:
         trade_root = Path(auction_utils.__file__).parent
         utils_source = (trade_root / "auction_utils.py").read_text(encoding="utf-8")
-        service_source = (trade_root / "auction_service.py").read_text(
+        service_source = (trade_root.parent / "auction_service.py").read_text(
             encoding="utf-8"
         )
 

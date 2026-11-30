@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import ast
 import unittest
 from pathlib import Path
 
@@ -106,33 +107,23 @@ def scan_calls() -> dict[str, list[tuple[int, str, bool, str]]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "tests" in path.parts:
             continue
-        src = _code_only(path.read_text(encoding="utf-8", errors="ignore"))
+        src = path.read_text(encoding="utf-8", errors="ignore")
         rel = str(path.relative_to(PACKAGE))
-        for match in re.finditer(r"percent_exp_reward\s*\(", src):
-            head = src[max(0, match.start() - 16):match.start()]
-            if head.rstrip().endswith("def"):
+        for node in sorted(ast.walk(ast.parse(src)), key=lambda item: getattr(item, "lineno", 0)):
+            if not isinstance(node, ast.Call):
                 continue
-            i, depth, buf = match.end(), 1, []
-            while i < len(src) and depth:
-                ch = src[i]
-                if ch == "(":
-                    depth += 1
-                elif ch == ")":
-                    depth -= 1
-                if depth:
-                    buf.append(ch)
-                i += 1
-            body = " ".join("".join(buf).split())
-            if body.count(",") < 1:  # 文档字符串里的示例，不是调用
+            name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+            if not name.endswith("percent_exp_reward"):
                 continue
-            anchor = ANCHOR_RE.search(body)
-            suppress = SUPPRESS_RE.search(body)
-            line = src[:match.start()].count("\n") + 1
+            keywords = {item.arg: item.value for item in node.keywords}
+            anchor = keywords.get("anchor")
+            divide = keywords.get("divide_by_three")
+            suppress = keywords.get("apply_rank_suppress")
             found.setdefault(rel, []).append((
-                line,
-                anchor.group(1) if anchor else "current",
-                "divide_by_three=True" in body.replace(" ", ""),
-                suppress.group(1) if suppress else "default",
+                node.lineno,
+                anchor.value if isinstance(anchor, ast.Constant) else "current",
+                isinstance(divide, ast.Constant) and divide.value is True,
+                ast.unparse(suppress) if suppress is not None else "default",
             ))
     return found
 
@@ -206,7 +197,7 @@ class ProgressionSourceTableTests(unittest.TestCase):
         src = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(
             encoding="utf-8"
         )
-        self.assertIn("from ...features.boss.exp_reward import boss_exp_reward", src)
+        self.assertIn("from ..exp_reward import boss_exp_reward", src)
         self.assertIn("boss_exp_reward(", src)
 
 

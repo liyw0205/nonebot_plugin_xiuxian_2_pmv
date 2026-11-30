@@ -628,20 +628,26 @@ def _admin_runtime_owner_status(sources: dict[str, str]) -> dict[str, object]:
         "impersonation_uses_real_identity_and_one_atomic_shared_mapping": (
             expression("handlers", None, "admin_impersonation_application = AdminImpersonationApplication()")
             and expression("handlers", "impersonate_user_command_", "admin_user_id = str(event.get_user_id())")
-            and expression("utils", None, "impersonation_application = AdminImpersonationApplication()")
-            and len(assignments("utils", None, "_impersonating_users")) == 1
-            and expression("utils", None, "_impersonating_users = impersonation_application.mapping")
-            and expression("utils", "get_impersonating_target", "return impersonation_application.get_target(str(user_id))")
+            and expression("state", None, "impersonation_application = AdminImpersonationApplication()")
+            and len(assignments("state", None, "_impersonating_users")) == 1
+            and all(not assignments(source, None, "_impersonating_users") for source in
+                    ("handlers", "identity", "utils", "logs", "statistics"))
+            and expression("state", None, "_impersonating_users = impersonation_application.mapping")
+            and expression("state", "get_impersonating_target", "return impersonation_application.get_target(str(user_id))")
             and expression("impersonation_application", "__init__", "repository if repository is not None else default_impersonation_repository")
             and expression("impersonation_application", "mapping", "return self.repository")
             and expression("impersonation_repository", None, "default_impersonation_repository = AdminImpersonationRepository()")
             and all(any(isinstance(node, ast.With) and any(ast.unparse(item.context_expr) == "self._lock" for item in node.items)
                         for node in nodes("impersonation_repository", method)) for method in ("get", "set", "cancel"))
-            and all(calls("utils", function, "get_impersonating_target") for function in
-                    ("check_user", "check_user_type", "check_user_md_type", "handle_pic_msg_send",
-                     "log_message", "get_logs", "get_statistics_data", "update_statistics_value"))
+            and all(calls(source, function, "get_impersonating_target") for source, function in (
+                ("identity", "check_user"), ("identity", "check_user_type"),
+                ("utils", "check_user_md_type"), ("utils", "handle_pic_msg_send"),
+                ("logs", "log_message"), ("logs", "get_logs"),
+                ("statistics", "get_statistics_data"), ("statistics", "update_statistics_value"),
+            ))
             and not any(isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name)
-                        and node.value.id == "_impersonating_users" for source in ("handlers", "utils")
+                        and node.value.id == "_impersonating_users" for source in
+                        ("handlers", "state", "identity", "utils", "logs", "statistics")
                         for node in nodes(source))
         ),
         "manual_rift_success_projects_current_world_not_historical_receipt": (
@@ -2069,6 +2075,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "catalog_application": "features/admin/item_catalog_application.py",
             "catalog_repository": "features/admin/item_catalog_repository.py",
             "utils": 'adapters/nonebot/message_helpers.py',
+            "identity": "adapters/nonebot/player_checks.py",
+            "state": "features/admin/impersonation_state.py",
+            "logs": "infrastructure/observability/player_logs.py",
+            "statistics": "features/info/statistics_service.py",
             "impersonation_application": "features/admin/impersonation_application.py",
             "impersonation_repository": "features/admin/impersonation_repository.py",
         }.items()},
@@ -4337,13 +4347,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 for source in (tianti_training_repository, tianti_settlement_repository, sect_fairyland_claim_repository)
             ) and "INSERT INTO" in tianti_training_writer,
             "settlement_default_repository_is_feature_owned": "TiantiSettlementSqlRepository(" in tianti_settlement_application and "LegacyTiantiSettlementRepository" not in tianti_settlement_application,
-            "gain_display_rules_are_feature_owned": "from ...features.tianti_training.presentation import" in tianti_facade and "calc_tianti_gain_rate" not in tianti_facade,
+            "gain_display_rules_are_feature_owned": "from ...tianti_training.presentation import" in tianti_facade and "calc_tianti_gain_rate" not in tianti_facade,
             "settlement_and_display_share_rules": all(
                 name in tianti_settlement_repository and name in tianti_presentation
                 for name in ("calc_qiaoxue_bonus", "medicine_bath_active", "get_sect_fairyland_bonus", "parse_tianti_time")
             ) and "_parse_tianti_time" in tianti_training_repository and "_get_sect_fairyland_bonus" in tianti_training_repository,
             "profile_cap_query_feature_owned": "tianti_training_application.profile_cap(data)" in tianti_facade and "transaction_service import" not in tianti_facade and "def profile_cap(" in tianti_training_application,
-            "sect_bonus_display_is_feature_owned": "from ...features.tianti_training.presentation import get_sect_fairyland_bonus" in sect_facade,
+            "sect_bonus_display_is_feature_owned": "from ...tianti_training.presentation import get_sect_fairyland_bonus" in sect_facade,
             "legacy_profile_write_through_is_named": "Legacy write-through getter" in tianti_data,
             "legacy_transaction_adapters_remain_explicit": "class LegacyTiantiTrainingRepository" in tianti_training_repository and "class LegacyTiantiSettlementRepository" in tianti_settlement_repository,
             "legacy_training_adapter_is_per_operation": "def _service(self, operation: str)" in tianti_training_repository and "def _services(" not in tianti_training_repository,

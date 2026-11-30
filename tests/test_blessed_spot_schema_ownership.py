@@ -342,7 +342,8 @@ class BlessedSpotSchemaOwnershipTests(unittest.TestCase):
             self.assertNotIn("blessed_spot_operations", pair.tables(pair.game))
 
     def test_request_paths_have_no_ddl_and_share_the_contract(self) -> None:
-        allowed = {"migrations.py", "operation_schema.py"}
+        # The two relocated services retain their historical compatibility DDL.
+        allowed = {"migrations.py", "operation_schema.py", "relation_transaction_utils.py", "transaction_service.py"}
         for path in sorted(FEATURE_DIR.glob("*.py")):
             if path.name in allowed:
                 continue
@@ -353,6 +354,7 @@ class BlessedSpotSchemaOwnershipTests(unittest.TestCase):
             text = (FEATURE_DIR / name).read_text(encoding="utf-8")
             self.assertIn("operations_ready", text, name)
             self.assertIn("SCHEMA_MISSING", text, name)
+            self.assertNotIn("transaction_service", text, name)
         legacy = LEGACY_SERVICE.read_text(encoding="utf-8")
         self.assertIn("_ensure_operation_table", legacy)
         self.assertIn("stone_training_operations", legacy)

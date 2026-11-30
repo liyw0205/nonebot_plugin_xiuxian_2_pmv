@@ -248,7 +248,7 @@ class ArenaChallengeSettlementTests(unittest.TestCase):
         self.assertIn("random.seed(operation_id)", helper)
         opponent = source[source.index("async def find_arena_opponent"):]
         self.assertIn("arena_opponent_application.find(str(user_id), operation_id)", opponent)
-        owner = (source_path.parents[2] / "features/arena/opponent_application.py").read_text(encoding="utf-8")
+        owner = (source_path.parents[1] / "opponent_application.py").read_text(encoding="utf-8")
         self.assertIn("random.Random(operation_id).choice", owner)
 
     def feature_settle(self, operation="feature-challenge", **overrides):

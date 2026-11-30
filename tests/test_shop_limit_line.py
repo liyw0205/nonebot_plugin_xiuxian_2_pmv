@@ -166,7 +166,7 @@ class ShopLimitWiringTests(unittest.TestCase):
                 source = _read(relative)
                 body = _handler_body(source, marker)
                 self.assertIn("shop_limit_line(", body)
-                self.assertIn("features.base.shop_limit import shop_limit_line", source)
+                self.assertIn("from ...base.shop_limit import shop_limit_line", source)
                 self.assertNotIn("每周限购：{", body, "不得再手写限购字面量")
 
     def test_sect_shop_supplies_the_purchased_count_from_the_repository(self):

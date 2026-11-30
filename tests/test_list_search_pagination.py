@@ -170,7 +170,7 @@ class AccessoryRenderTests(unittest.TestCase):
 class SourceContractTests(unittest.TestCase):
     def test_pet_renderers_use_shared_page_command(self) -> None:
         self.assertIn(
-            "from ...features.base.keyword_page import next_page_command, page_command", PET_SRC
+            "from ...base.keyword_page import next_page_command, page_command", PET_SRC
         )
         # 纯文本/分页文本路径用 page 变量，MD 与纯文本路径用 current_page；都经 next_page_command 钳制
         self.assertIn("next_page_command('宠物背包', keyword, page, total_pages)", PET_SRC)
@@ -185,7 +185,7 @@ class SourceContractTests(unittest.TestCase):
 
     def test_accessory_renderers_use_shared_page_command(self) -> None:
         self.assertIn(
-            "from ...features.base.keyword_page import next_page_command, page_command", ACC_SRC
+            "from ...base.keyword_page import next_page_command, page_command", ACC_SRC
         )
         self.assertGreaterEqual(
             ACC_SRC.count('next_page_command("饰品背包", keyword, current_page, total_pages)'), 3
