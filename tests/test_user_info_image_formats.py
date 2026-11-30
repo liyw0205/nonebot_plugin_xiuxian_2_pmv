@@ -15,7 +15,7 @@ from PIL import Image, ImageFont, JpegImagePlugin, features
 
 
 ROOT = Path(__file__).resolve().parents[1]
-XIUXIAN = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian"
+PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 
 
 def _load_functions(path, names, namespace, class_name=None):
@@ -37,7 +37,7 @@ def _load_functions(path, names, namespace, class_name=None):
 def _encoder_namespace(image_type="webp"):
     config = SimpleNamespace(img_type=image_type, img_compression_limit=90)
     return _load_functions(
-        XIUXIAN / "xiuxian_info" / "draw_user_info.py", {"_encode_user_info"},
+        (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/draw_user_info.py', {"_encode_user_info"},
         {"Image": Image, "BytesIO": io.BytesIO, "features": features,
          "XiuConfig": lambda: config, "logger": Mock()},
     )
@@ -65,7 +65,7 @@ class UserInfoImageFormatTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(decoded.tobytes(), image.convert("RGB").tobytes())
 
     def test_default_stays_webp_and_invalid_format_uses_the_same_fallback(self):
-        tree = ast.parse((XIUXIAN / "xiuxian_config.py").read_text(encoding="utf-8"))
+        tree = ast.parse((PACKAGE / "infrastructure/config/main.py").read_text(encoding="utf-8"))
         default = next(ast.literal_eval(node.value) for node in ast.walk(tree)
                        if isinstance(node, ast.Assign) and any(
                            isinstance(target, ast.Attribute) and target.attr == "img_type"
@@ -128,7 +128,7 @@ class UserInfoImageFormatTests(unittest.IsolatedAsyncioTestCase):
             get_avatar_by_user_id_and_save=AsyncMock(return_value="avatar"),
             _render_user_info=Mock(side_effect=lambda img, *_: namespace["_encode_user_info"](img)),
         )
-        _load_functions(XIUXIAN / "xiuxian_info" / "draw_user_info.py", {
+        _load_functions((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/draw_user_info.py', {
             "draw_user_info_img", "draw_user_info_img_with_default_bg", "_draw_user_info_common"
         }, namespace)
         for name in ("draw_user_info_img", "draw_user_info_img_with_default_bg"):
@@ -145,7 +145,7 @@ class SharedImageFormatCompatibilityTests(unittest.IsolatedAsyncioTestCase):
             asset = Path(directory) / "background.png"
             Image.new("RGB", (100, 100), "white").save(asset)
             config = SimpleNamespace(img_type="webp", img_send_type="io", img_compression_limit=90)
-            namespace = _load_functions(XIUXIAN / "xiuxian_utils" / "utils.py", {
+            namespace = _load_functions(ROOT / "nonebot_plugin_xiuxian_2/infrastructure/messaging/text_image.py", {
                 "save", "save_image_with_compression"
             }, {"io": io, "BytesIO": io.BytesIO, "Image": Image, "ImageFont": ImageFont,
                 "ImageDraw": __import__("PIL.ImageDraw", fromlist=["ImageDraw"]),
@@ -178,7 +178,7 @@ class ImageBytesAdapterTests(unittest.TestCase):
         from nonebot.adapters.qq import MessageSegment as QQSegment
         from nonebot.adapters.onebot.v11 import MessageSegment as OBSegment
 
-        namespace = _load_functions(XIUXIAN / "adapter_compat.py", {
+        namespace = _load_functions(PACKAGE / "adapters/nonebot/event_bridge.py", {
             "image", "_qq_file_image", "_to_bytes", "_is_url"
         }, {"BytesIO": io.BytesIO, "Path": Path, "urlparse": urlparse,
             "HAS_QQ": True, "HAS_OB11": True, "QQMessageSegment": QQSegment,

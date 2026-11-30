@@ -8,13 +8,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.transaction_service import PetReleaseService
+from nonebot_plugin_xiuxian_2.features.pet.transaction_service import PetReleaseService
 from tests.test_db_backend import db_backend
 
 
 class PetReleaseServiceTests(unittest.TestCase):
     def test_pet_facade_has_no_default_release_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_pet
+        from nonebot_plugin_xiuxian_2.features.pet.presentation import pet_commands as xiuxian_pet
 
         self.assertFalse(hasattr(xiuxian_pet, "_pet_release_service_instance"))
 

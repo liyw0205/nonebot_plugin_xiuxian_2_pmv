@@ -3,10 +3,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
     process_read_cache,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import (
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import (
     XIUXIAN_IMPART_BUFF,
 )
 
@@ -40,7 +40,7 @@ def test_public_impart_rank_is_a_shared_snapshot_but_core_rank_read_stays_live(t
 
     try:
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle._sql_message",
+            "nonebot_plugin_xiuxian_2.infrastructure.database.game_storage._sql_message",
             return_value=user_manager,
         ):
             first = XIUXIAN_IMPART_BUFF.get_impart_rank_display(manager)

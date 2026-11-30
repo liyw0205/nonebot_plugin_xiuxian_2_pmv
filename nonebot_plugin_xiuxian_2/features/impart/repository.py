@@ -23,7 +23,7 @@ class ImpartRepository(ServicePort):
         game_database: str | Path | None = None,
         player_database: str | Path | None = None,
     ) -> None:
-        super().__init__("impart", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart")
+        super().__init__("impart", "nonebot_plugin_xiuxian_2.features.impart.presentation.impart_commands")
         self.database = str(database)
         self.game_database = str(game_database or database)
         self.player_database = str(player_database or database)

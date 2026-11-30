@@ -12,7 +12,7 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.core.errors import DomainError, OperationConflictError
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like, bind_sqlite_param
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+from nonebot_plugin_xiuxian_2.features.activity import service
 from tests.test_activity_event_replay import _configure_activity
 
 

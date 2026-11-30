@@ -15,7 +15,7 @@ def _setup(probe, actor="900001"):
     )
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
     from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     probe.clear_cooldowns()
     game, player = probe.context.paths.game_db, probe.context.paths.player_db

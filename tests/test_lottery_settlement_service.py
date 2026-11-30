@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import (
     LotterySettlementService,
 )
 from tests.test_db_backend import db_backend
@@ -238,10 +238,9 @@ class LotterySettlementServiceTests(unittest.TestCase):
 
     def test_production_entry_uses_stable_transactional_lottery_operation(self) -> None:
         base_path = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
         )
-        source = (base_path / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         sign_handler = source.split("async def sign_in_", 1)[1].split(
             "async def hongyun_", 1
         )[0]
@@ -258,7 +257,7 @@ class LotterySettlementServiceTests(unittest.TestCase):
         self.assertNotIn("lottery_settlement_service =", source)
         self.assertIn("_lottery_application().snapshot(", source)
         self.assertNotIn("lottery_settlement_service.get_snapshot", source)
-        transaction_source = (base_path / "transaction_service.py").read_text(encoding="utf-8")
+        transaction_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             base_path.parents[1] / "compatibility" / "legacy_base_lottery.py"
         ).read_text(encoding="utf-8")

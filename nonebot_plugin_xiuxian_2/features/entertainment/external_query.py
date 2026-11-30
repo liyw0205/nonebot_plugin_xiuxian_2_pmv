@@ -6,7 +6,7 @@ import threading
 import time
 from typing import Any
 
-from ...xiuxian.xiuxian_utils.http_proxy import HttpClient
+from ...infrastructure.http.proxy import HttpClient
 
 DEFAULT_JSON_RESPONSE_MAX_BYTES = 2 * 1024 * 1024
 DEFAULT_TEXT_RESPONSE_MAX_BYTES = 256 * 1024

@@ -34,7 +34,7 @@ def context():
     import nonebot
 
     nonebot.init()
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+    from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     event = SimpleNamespace(message_id=998999, get_user_id=lambda: "900001")
@@ -49,7 +49,7 @@ def context():
 def test_actual_helper_reasons_and_handler_content_survive_adapters(result_kind):
     from nonebot.exception import FinishedException
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     module, qq, event = context()
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))

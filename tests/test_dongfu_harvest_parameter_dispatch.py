@@ -44,8 +44,8 @@ def test_harvest_guard_preserves_specific_reasons_through_message_adapters():
 
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("洞府收获 1", "900001", 970499)
@@ -93,7 +93,7 @@ def test_harvest_guard_preserves_specific_reasons_through_message_adapters():
 
 def test_receipt_replay_supports_legacy_rewards_and_rejects_malformed_numbers():
     from unittest.mock import patch
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     with patch.object(module.items, "get_data_by_item_id", return_value={"name": "旧药材", "type": "药材"}):
         snapshot = module._harvest_snapshot_from_receipt("u", "old", {

@@ -1,28 +1,4 @@
-"""Regression coverage for the pet-UID collision that aborted ``砸蛋`` in production.
-
-Log evidence (``/root/xiu2/logs/xiu2.log-20261103-033001.gz``, 2026-11-01, seven
-occurrences for ``砸蛋10``)::
-
-    File ".../xiuxian/xiuxian_pet/transaction_service.py", line 461, in hatch
-        conn.execute(
-    File ".../xiuxian/xiuxian_utils/db_backend.py", line 249, in execute
-    sqlite3.IntegrityError: UNIQUE constraint failed: player_pet_item.user_id,
-    player_pet_item.uid
-
-Root cause: every new pet got ``pet_<epoch_seconds>_<randint(1000, 9999)>``, so a
-ten-egg batch rolled inside one second collided on roughly 0.5% of batches.  The
-colliding INSERT aborted the whole cross-database transaction, so the player saw
-a bare failure with no explanation.
-
-Fix under test:
-
-* ``new_pet_uid`` (``xiuxian_utils/pet_system.py``) keeps the ``pet_<digits>_<digits>``
-  shape but allocates from a per-process token plus a per-second sequence, so two
-  pets created in the same second can never share a UID.
-* every writer of ``player_pet_item`` turns a residual ``UNIQUE`` violation into
-  the typed ``uid_conflict`` status and rolls back, so nothing is charged,
-  no egg is consumed, and no receipt is written.
-"""
+'Regression coverage for the pet-UID collision that aborted ``砸蛋`` in production.\n\nLog evidence (``/root/xiu2/logs/xiu2.log-20261103-033001.gz``, 2026-11-01, seven\noccurrences for ``砸蛋10``)::\n\n    File ".../features/pet/transaction_service.py", line 461, in hatch\n        conn.execute(\n    File ".../infrastructure/database/backend.py", line 249, in execute\n    sqlite3.IntegrityError: UNIQUE constraint failed: player_pet_item.user_id,\n    player_pet_item.uid\n\nRoot cause: every new pet got ``pet_<epoch_seconds>_<randint(1000, 9999)>``, so a\nten-egg batch rolled inside one second collided on roughly 0.5% of batches.  The\ncolliding INSERT aborted the whole cross-database transaction, so the player saw\na bare failure with no explanation.\n\nFix under test:\n\n* ``new_pet_uid`` (``xiuxian_utils/pet_system.py``) keeps the ``pet_<digits>_<digits>``\n  shape but allocates from a per-process token plus a per-second sequence, so two\n  pets created in the same second can never share a UID.\n* every writer of ``player_pet_item`` turns a residual ``UNIQUE`` violation into\n  the typed ``uid_conflict`` status and rolls back, so nothing is charged,\n  no egg is consumed, and no receipt is written.\n'
 
 from __future__ import annotations
 
@@ -41,7 +17,7 @@ from nonebot_plugin_xiuxian_2.features.back.pet_egg_repository import PetEggUseS
 from nonebot_plugin_xiuxian_2.features.pet.migrations import apply_pet_hatch
 from nonebot_plugin_xiuxian_2.features.pet.repository import PetHatchSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import pet_system
+from nonebot_plugin_xiuxian_2.features.pet import storage as pet_system
 
 
 class _FixedClock:

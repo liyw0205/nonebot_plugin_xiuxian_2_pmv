@@ -8,20 +8,20 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.boss.transaction_service import (
     WorldBossManualSpawnService,
 )
 
 
 def test_boss_facade_defers_manual_spawn_service_construction():
     world_boss = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss"
+        "nonebot_plugin_xiuxian_2.features.boss.presentation.boss_commands"
     )
     assert world_boss._world_boss_manual_spawn_service_instance is None
 
 
 def test_world_boss_manual_spawn_uses_feature_application():
-    source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+    source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     text = source.read_text(encoding="utf-8")
     assert "boss_application.spawn(" in text
 
@@ -146,7 +146,7 @@ def test_operation_failure_rolls_back_boss_state(tmp_path):
 
 
 def test_random_and_appointed_entries_share_transaction_without_side_paths():
-    path = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+    path = 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     with open(path, encoding="utf-8") as source_file:
         text = source_file.read()
     helper = text[

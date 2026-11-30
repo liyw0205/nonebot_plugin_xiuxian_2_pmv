@@ -19,7 +19,7 @@ class LegacyNatalTreasureRepository:
         self.game_database = str(game_database)
 
     def _service(self, name: str):
-        from ...xiuxian.xiuxian_natal_treasure.transaction_service import (
+        from .transaction_service import (
             AwakenService, EffectUpgradeService, EngravingService, ForgetEffectService,
             NatalTrainingService, ReawakenService,
         )

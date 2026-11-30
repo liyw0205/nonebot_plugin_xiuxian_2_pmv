@@ -7,13 +7,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import OrdinaryTribulationService
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import OrdinaryTribulationService
 from tests.test_db_backend import db_backend
 
 
 def test_breakthrough_facade_defers_ordinary_tribulation_service_construction():
     breakthrough = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.breakthrough_tribulation"
+        "nonebot_plugin_xiuxian_2.features.base.presentation.breakthrough_tribulation"
     )
     assert breakthrough._ordinary_tribulation_service_instance is None
 

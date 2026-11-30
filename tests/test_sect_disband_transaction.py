@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectDisbandResult,
     SectDisbandService,
     SectInactiveDisbandResult,
@@ -28,7 +28,7 @@ class SectDisbandServiceTests(unittest.TestCase):
         self.assertIs(SectInactiveDisbandResult, CompatibilitySectInactiveDisbandResult)
 
     def test_sect_facade_no_longer_constructs_disband_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect_plugin
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect_plugin
 
         self.assertFalse(hasattr(sect_plugin, "_sect_disband_service"))
 
@@ -124,8 +124,7 @@ class SectDisbandServiceTests(unittest.TestCase):
 
     def test_confirm_entry_uses_feature_application_without_legacy_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def sect_disband2_confirm")
         end = source.index("@sect_power_top.handle", start)

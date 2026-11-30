@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ...paths import get_paths
-from ...xiuxian.xiuxian_entertainment.media_parser.config import (
+from .presentation.media_parser.config import (
     default_raw_config,
     media_parser_cache_dir,
 )

@@ -42,8 +42,8 @@ def test_real_dongfu_build_parameters_and_writes():
 
 def test_build_failure_reason_survives_onebot_and_qq_formatters():
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("建设洞府", "900001", 973099)

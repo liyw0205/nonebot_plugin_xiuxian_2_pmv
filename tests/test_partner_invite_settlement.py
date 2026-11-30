@@ -6,15 +6,15 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerCultivationService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerProtectionService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerCultivationService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerProtectionService
 from tests.test_db_backend import db_backend
 
 
 class PartnerInviteSettlementTests(unittest.TestCase):
     def test_partner_facade_defers_invite_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         self.assertIsNone(partner._partner_invite_service_instance)
 

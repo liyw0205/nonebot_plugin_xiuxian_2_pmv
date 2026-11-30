@@ -51,8 +51,8 @@ def _assert_real_dongfu_status_view_parameters():
 
 
 def _assert_status_failure_message_survives_onebot_and_qq_formatters():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("我的洞府", "900001", 973499)

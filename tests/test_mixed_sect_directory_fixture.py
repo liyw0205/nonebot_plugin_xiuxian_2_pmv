@@ -77,9 +77,9 @@ class SectDirectoryFixtureTests(unittest.TestCase):
         self.assertEqual(384, len(messages))
 
     def test_seven_command_names_resolve_to_exactly_one_real_matcher_and_handler(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        trees = [ast.parse((root / module / "__init__.py").read_text(encoding="utf-8"))
-                 for module in ("xiuxian_sect", "xiuxian_base")]
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+        trees = [ast.parse((root / f"features/{module}/presentation/{module}_commands.py").read_text(encoding="utf-8"))
+                 for module in ("sect", "base")]
         self.assertEqual(7, len(fixture.COMMANDS))
         for _, command in fixture.COMMANDS:
             matches = [(tree, node.targets[0].id) for tree in trees for node in ast.walk(tree)
@@ -203,12 +203,12 @@ class SectDirectoryFixtureTests(unittest.TestCase):
         repository = AdminItemCatalogRepository(paths)
         repository.ensure_loaded()
         raw = {kind: json.loads(path.read_text(encoding="utf-8")) for kind, path in paths.items()}
-        tree = ast.parse((root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py")
+        tree = ast.parse(((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py')
                          .read_text(encoding="utf-8"))
         ranks = next(ast.literal_eval(node.value) for node in tree.body if isinstance(node, ast.Assign)
                      and any(isinstance(target, ast.Name) and target.id == "buffrankkey"
                              for target in node.targets))
-        config_tree = ast.parse((root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sectconfig.py")
+        config_tree = ast.parse(((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sectconfig.py')
                                 .read_text(encoding="utf-8"))
         config = next(ast.literal_eval(node.value) for node in config_tree.body
                       if isinstance(node, ast.Assign) and any(

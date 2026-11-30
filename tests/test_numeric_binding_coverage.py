@@ -28,8 +28,8 @@ from nonebot_plugin_xiuxian_2.core.numeric import (
     bind_sqlite_param,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind import (
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.number_binding import (
     as_int_like,
     number_count,
     sql_num,

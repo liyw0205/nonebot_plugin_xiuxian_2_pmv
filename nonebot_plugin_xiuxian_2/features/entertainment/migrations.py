@@ -30,8 +30,7 @@ MAX_LEGACY_ROOM_TOTAL_BYTES = 128 * 1024 * 1024
 
 
 def _legacy_room_directory() -> Path:
-    package_root = Path(__file__).resolve().parents[2]
-    return package_root / "xiuxian" / "xiuxian_entertainment" / "mod" / "data" / "rooms"
+    return Path(__file__).resolve().parent / "presentation" / "mod" / "data" / "rooms"
 
 
 def _room_identity(data: dict[str, Any]) -> tuple[str, str, str] | None:
@@ -235,8 +234,7 @@ NEWAPI_HISTORY_TABLE = "entertainment_newapi_checkin_history"
 
 
 def _legacy_newapi_directories() -> tuple[Path, Path]:
-    package_root = Path(__file__).resolve().parents[2]
-    module_data = package_root / "xiuxian" / "xiuxian_entertainment" / "mod" / "data"
+    module_data = Path(__file__).resolve().parent / "presentation" / "mod" / "data"
     return module_data / "newapi_bindings", module_data / "newapi_checkin_history"
 
 

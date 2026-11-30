@@ -7,8 +7,7 @@ from unittest.mock import Mock
 class BackFacadeLazyReaderTests(unittest.TestCase):
     def test_back_facade_defers_sql_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)

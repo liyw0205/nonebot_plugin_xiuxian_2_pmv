@@ -245,11 +245,7 @@ class StoneFlowViewTests(unittest.TestCase):
     # ------------------------------------------------------- handler 源合同
     def test_handler_source_contract(self) -> None:
         path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_base"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
         )
         source = path.read_text(encoding="utf-8")
         tree = ast.parse(source)

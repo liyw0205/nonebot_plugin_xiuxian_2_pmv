@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminExpAdjustmentService,
 )
 from tests.test_db_backend import db_backend
@@ -14,13 +14,13 @@ from tests.test_db_backend import db_backend
 
 class AdminExpAdjustmentTransactionTests(unittest.TestCase):
     def test_admin_exp_adjustment_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         text = source.read_text(encoding="utf-8")
         handler = text[text.index("async def adjust_exp_command_"):text.index("@zaohua_xiuxian.handle")]
         self.assertIn("admin_asset_application.adjust_exp(", text)
         self.assertNotIn("_admin_exp_adjustment_service().adjust(", handler)
     def test_admin_facade_defers_exp_adjustment_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_admin
+        from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as xiuxian_admin
 
         self.assertIsNone(xiuxian_admin._admin_exp_adjustment_service_instance)
 
@@ -88,7 +88,7 @@ class AdminExpAdjustmentTransactionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM economy_log").fetchone()[0], 0)
 
     def test_real_entry_uses_service_without_legacy_exp_updates(self):
-        path = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        path = 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         with open(path, encoding="utf-8") as source_file:
             text = source_file.read()
         handler = text[text.index("async def adjust_exp_command_"):text.index("@zaohua_xiuxian.handle")]

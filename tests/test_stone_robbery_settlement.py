@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import (
     StoneRobberySettlementService,
 )
 from tests.test_db_backend import db_backend
@@ -17,14 +17,14 @@ from tests.test_db_backend import db_backend
 
 def test_base_facade_does_not_construct_robbery_compatibility_service():
     base = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base"
+        "nonebot_plugin_xiuxian_2.features.base.presentation.base_commands"
     )
     assert not hasattr(base, "_stone_robbery_service_instance")
 
 
 def test_stone_robbery_handler_uses_base_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("@rob_stone.handle"):source.index("@view_logs.handle")]
     assert "base_application.get_stone_robbery_result(" in handler

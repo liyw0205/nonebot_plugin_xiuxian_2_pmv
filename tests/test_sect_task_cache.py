@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils
+from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils
 
 
 class _TaskManager:
@@ -97,8 +97,8 @@ class SectTaskProjectionTests(unittest.TestCase):
 
     def test_task_handlers_have_no_undefined_membership_service(self) -> None:
         package = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
-        facade = (package / "xiuxian/xiuxian_sect/__init__.py").read_text(encoding="utf-8")
-        helpers = (package / "xiuxian/xiuxian_sect/sect_member_utils.py").read_text(encoding="utf-8")
+        facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+        helpers = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py').read_text(encoding="utf-8")
 
         self.assertNotIn("sect_membership_service", facade)
         self.assertNotIn("membership_service", helpers)

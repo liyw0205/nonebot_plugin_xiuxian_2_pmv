@@ -8,13 +8,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.transaction_service import AlchemyService
+from nonebot_plugin_xiuxian_2.features.back.transaction_service import AlchemyService
 from tests.test_db_backend import db_backend
 
 
 class AlchemyServiceTests(unittest.TestCase):
     def test_back_facade_defers_alchemy_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
 
         self.assertIsNone(xiuxian_back._alchemy_service_instance)
 

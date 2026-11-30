@@ -16,7 +16,7 @@ try:
 except ValueError:  # pragma: no cover - import-order dependent
     nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.boss_limit import (
+from nonebot_plugin_xiuxian_2.features.boss.boss_limit import (
     DAILY_BATTLE_COUNT,
     DAILY_INTEGRAL_LIMIT,
     DAILY_STONE_LIMIT,
@@ -24,7 +24,7 @@ from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.boss_limit import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-BOSS_MODULE = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_boss" / "__init__.py"
+BOSS_MODULE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
 
 
 class DailyQuotaLineTests(unittest.TestCase):

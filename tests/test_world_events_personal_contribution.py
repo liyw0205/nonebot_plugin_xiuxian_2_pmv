@@ -168,7 +168,7 @@ class PersonalContributionWiringTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         root = Path(__file__).resolve().parents[1]
         cls.source = (
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_world_events" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py'
         ).read_text(encoding="utf-8")
 
     def test_status_message_appends_the_personal_panel(self) -> None:

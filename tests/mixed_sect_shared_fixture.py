@@ -76,7 +76,7 @@ def _raw_value(value):
 
 
 def _number(value):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
     return number_to(value)
 
 
@@ -203,12 +203,12 @@ def _assign_members(actors, population, sect_ids, *, members_per_sect=MEMBERS_PE
 
 
 def _period():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as xiuxian_sect
     return xiuxian_sect.sect_application.current_task_period()
 
 
 def _rules():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as xiuxian_sect
 
     config = xiuxian_sect.config
     unit, cost = int(config["等级建设度"]), int(config["LEVLECOST"]["0"])
@@ -270,7 +270,7 @@ def _read_oracles(actors, user_rows, sect_rows, rules, tasks):
 
 def seed(context, managers, *, participants=PARTICIPANTS):
     from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     if participants != PARTICIPANTS:
         raise ValueError("sect shared requires exactly 128 existing participants")

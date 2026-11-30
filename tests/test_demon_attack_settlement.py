@@ -16,7 +16,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_demon_attack_settlement impor
     DemonAttackSettlementResult as LegacyDemonAttackSettlementResult,
     DemonAttackSettlementService as LegacyDemonAttackSettlementService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
     DemonAttackSettlementResult as TransactionDemonAttackSettlementResult,
     DemonAttackSettlementService as TransactionDemonAttackSettlementService,
 )
@@ -262,7 +262,7 @@ def test_failure_rolls_back_state_stats_and_operation(tmp_path):
 
 
 def test_real_entry_uses_feature_owned_replay_and_settlement():
-    source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_world_events/__init__.py").read_text(
+    source = Path('nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py').read_text(
         encoding="utf-8"
     )
     start = source.index("async def attack_demon_invasion_")

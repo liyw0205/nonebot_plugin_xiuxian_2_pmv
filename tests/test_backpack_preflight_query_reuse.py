@@ -20,7 +20,7 @@ class MixelixirPreflightQueryReuseTests(unittest.TestCase):
         except ValueError:
             nonebot.init()
         cls.module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_mixelixir"
+            "nonebot_plugin_xiuxian_2.features.mixelixir.presentation.mixelixir_commands"
         )
 
     def setUp(self) -> None:
@@ -125,10 +125,10 @@ class FusionPreflightQueryReuseTests(unittest.TestCase):
         except ValueError:
             nonebot.init()
         cls.module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_fusion"
+            "nonebot_plugin_xiuxian_2.features.fusion.presentation.fusion_commands"
         )
         cls.back_util = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.back_util"
+            "nonebot_plugin_xiuxian_2.features.back.presentation.back_util"
         )
 
     def setUp(self) -> None:

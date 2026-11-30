@@ -30,8 +30,8 @@ def test_real_accelerate_parameters_writes_time_boundaries_recovery_and_replay()
 def test_accelerate_known_rejections_keep_specific_reasons_in_message_adapters():
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("洞府催熟 1", "900001", 970699)

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-NB_PATH = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "numeric_bind.py"
+NB_PATH = ROOT / "nonebot_plugin_xiuxian_2" / "infrastructure" / "database" / "number_binding.py"
 
 
 def _load_nb():
@@ -30,7 +30,7 @@ def _load_nb():
             if k.startswith("nonebot_plugin_xiuxian_2"):
                 del sys.modules[k]
         return importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind"
+            "nonebot_plugin_xiuxian_2.infrastructure.database.number_binding"
         )
     return mod
 

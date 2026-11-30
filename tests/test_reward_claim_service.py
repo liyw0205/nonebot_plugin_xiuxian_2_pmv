@@ -11,7 +11,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.compensation.transaction_service import (
     RewardClaimService,
 )
 from tests.test_db_backend import db_backend
@@ -19,14 +19,14 @@ from tests.test_db_backend import db_backend
 
 def test_reward_facade_defers_reward_service_construction():
     rewards = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.reward_service"
+        "nonebot_plugin_xiuxian_2.features.package_reward.grants"
     )
     assert rewards._reward_service_instance is None
 
 
 def test_reward_facade_uses_lazy_singleton_wrapper():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/reward_service.py"
+        "nonebot_plugin_xiuxian_2/features/package_reward/grants.py"
     ).read_text(encoding="utf-8")
     assert "_reward_service_instance = None" in source
     assert "def _reward_service()" in source
@@ -36,7 +36,7 @@ def test_reward_facade_uses_lazy_singleton_wrapper():
 
 def test_reward_items_use_feature_owned_inventory_writer():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/reward_service.py"
+        "nonebot_plugin_xiuxian_2/features/package_reward/grants.py"
     ).read_text(encoding="utf-8")
     assert "PlayerInventoryApplication" in source
     assert "self.inventory_application.grant_item(" in source
@@ -45,7 +45,7 @@ def test_reward_items_use_feature_owned_inventory_writer():
 
 def test_reward_service_defers_legacy_connection_and_item_catalog():
     rewards = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.reward_service"
+        "nonebot_plugin_xiuxian_2.features.package_reward.grants"
     )
     economy = SimpleNamespace(
         grant_stone=lambda user_id, amount: SimpleNamespace(

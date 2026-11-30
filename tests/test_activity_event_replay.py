@@ -10,8 +10,8 @@ from nonebot_plugin_xiuxian_2.features.activity.migrations import (
     apply_activity_state_schema,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_pass
+from nonebot_plugin_xiuxian_2.features.activity import service
+from nonebot_plugin_xiuxian_2.features.activity import activity_pass
 
 
 def _configure_activity(monkeypatch, database: Path, activities):

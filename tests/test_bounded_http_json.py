@@ -9,7 +9,7 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy import HttpClient
+from nonebot_plugin_xiuxian_2.infrastructure.http.proxy import HttpClient
 
 
 class _Response:
@@ -35,7 +35,7 @@ def test_get_json_streams_and_closes_bounded_response() -> None:
     client = HttpClient(retries=0)
 
     with patch(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call",
+        "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call",
         return_value=response,
     ) as request:
         result = client.get_json(
@@ -57,7 +57,7 @@ def test_get_json_rejects_large_content_length_and_closes_response() -> None:
     client = HttpClient(retries=0)
 
     with patch(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call",
+        "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call",
         return_value=response,
     ):
         with pytest.raises(ValueError, match="size limit"):
@@ -76,7 +76,7 @@ def test_get_json_rejects_streamed_overflow_without_content_length() -> None:
     client = HttpClient(retries=0)
 
     with patch(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call",
+        "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call",
         return_value=response,
     ):
         with pytest.raises(ValueError, match="while streaming"):
@@ -90,7 +90,7 @@ def test_get_json_rejects_streamed_overflow_without_content_length() -> None:
 
 
 def test_entertainment_json_helper_passes_response_limit() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment import command
+    from nonebot_plugin_xiuxian_2.features.entertainment.presentation import command
 
     with patch.object(
         command.entertainment_application.external_query_provider.http_client,
@@ -109,8 +109,7 @@ def test_entertainment_json_helper_passes_response_limit() -> None:
 
 def test_steam_compatibility_path_sets_a_bounded_response_limit() -> None:
     source = (
-        Path(__file__).resolve().parents[1]
-        / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/steam_plus_one.py"
+        (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/steam_plus_one.py'
     ).read_text(encoding="utf-8")
     tree = ast.parse(source)
 

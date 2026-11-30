@@ -3,15 +3,15 @@ import unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerCultivationService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerProtectionService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.relation_utils import safe_int
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import number_count
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerCultivationService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerProtectionService
+from nonebot_plugin_xiuxian_2.features.buff.relation_utils import safe_int
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import number_count
 from tests.test_db_backend import db_backend
 
 class Tests(unittest.TestCase):
  def test_partner_facade_defers_cultivation_service_construction(self):
-  from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+  from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
   self.assertIsNone(partner._partner_cultivation_application_instance)
 
  def setUp(self):

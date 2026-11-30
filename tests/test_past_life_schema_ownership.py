@@ -47,7 +47,7 @@ from tests.test_db_backend import db_backend
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 FEATURE_DIR = PACKAGE / "features" / "past_life"
-LEGACY_DIR = PACKAGE / "xiuxian" / "xiuxian_past_life"
+LEGACY_DIR = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life'
 
 STATE = {
     "state": 2, "stage": 3, "revision": 1, "alloc": {}, "accumulated": {},

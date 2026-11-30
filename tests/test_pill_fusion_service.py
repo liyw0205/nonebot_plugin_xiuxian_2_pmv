@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import (
     PillFusionService,
 )
 from tests.test_db_backend import db_backend
@@ -17,13 +17,13 @@ from tests.test_db_backend import db_backend
 
 def test_breakthrough_facade_defers_pill_fusion_service_construction():
     breakthrough = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.breakthrough_tribulation"
+        "nonebot_plugin_xiuxian_2.features.base.presentation.breakthrough_tribulation"
     )
     assert breakthrough._pill_fusion_service_instance is None
 
 
 def test_fusion_production_uses_feature_application():
-    source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_fusion/__init__.py"
+    source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/presentation/fusion_commands.py'
     text = source.read_text(encoding="utf-8")
     assert "fusion_application.execute(" in text or "fusion_application.apply(" in text
     assert "_fusion_service().apply(" not in text

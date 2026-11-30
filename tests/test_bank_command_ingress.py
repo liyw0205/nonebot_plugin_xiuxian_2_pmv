@@ -13,7 +13,7 @@ import tests  # Establish isolated paths before importing plugin modules.
 import pytest
 
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply, report_exception
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply, report_exception
 from nonebot_plugin_xiuxian_2.features.bank.account_application import BankDepositApplication
 from nonebot_plugin_xiuxian_2.features.bank.account_info_application import BankAccountInfoApplication
 from nonebot_plugin_xiuxian_2.features.bank.account_interest_application import BankInterestApplication
@@ -25,7 +25,7 @@ from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_account
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
-FACADE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_bank/__init__.py"
+FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py'
 NOW = datetime(2026, 10, 7, 12)
 DEPOSIT = "\u5b58\u7075\u77f3"
 WITHDRAW = "\u53d6\u7075\u77f3"

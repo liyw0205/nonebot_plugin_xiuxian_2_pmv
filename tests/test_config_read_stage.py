@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 from tests.test_sect_read_stage import Finished, load
 
 
-ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+ROOT = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
 
 
 def setUpModule():
@@ -27,7 +27,7 @@ async def finish():
 
 class RootConfigReadStageTests(unittest.TestCase):
     def test_root_generation_keeps_random_sequence_and_default_calls_read_fresh(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import xiuxian_json_config as module
+        from nonebot_plugin_xiuxian_2.features.base import cultivation_rules as module
 
         data = {"root": {"type_rate": 1, "type_flag": [1, 2], "type_list": ["a", "b", "c"]}}
         generator = module.XiuxianJsonDate()
@@ -70,7 +70,7 @@ class RootConfigReadStageTests(unittest.TestCase):
                     "jsondata": SimpleNamespace(root_data=reader, level_data=lambda: {"realm": {"spend": 1}}),
                     "_sql_message": lambda: SimpleNamespace(get_root_rate=lambda *args: 1),
                 }
-                load(ROOT / "xiuxian_base/__init__.py", {handler}, namespace)
+                load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py', {handler}, namespace)
                 event = SimpleNamespace(get_user_id=lambda: "sender", get_plaintext=lambda: "最好")
                 state = {"user_id": "u", "sender_id": "sender", "root_reroll_operation_id": "operation",
                          "root_reroll_snapshot": profile, "linggen_options": [("a", "A"), ("b", "B")] * 5}
@@ -88,7 +88,7 @@ class RootConfigReadStageTests(unittest.TestCase):
 
 class SectPositionConfigReadStageTests(unittest.TestCase):
     def test_member_text_and_markdown_reuse_positions_and_reload_next_request(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as helpers
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as helpers
 
         for markdown in (False, True):
             with self.subTest(markdown=markdown):
@@ -117,7 +117,7 @@ class SectPositionConfigReadStageTests(unittest.TestCase):
                     "delivery_service": SimpleNamespace(reply=reply),
                     "send_msg_handler": sender, "sect_users": SimpleNamespace(finish=finish),
                 }
-                load(ROOT / "xiuxian_sect/__init__.py", {"sect_users_"}, namespace)
+                load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py', {"sect_users_"}, namespace)
                 for index, title in enumerate(("Member", "Updated")):
                     with self.assertRaises(Finished):
                         asyncio.run(namespace["sect_users_"](None, None, None))

@@ -33,7 +33,7 @@ class LegacyAuctionSettlementEffects:
         occurred_at: str,
         replayed: bool,
     ) -> None:
-        from ..xiuxian.xiuxian_utils.utils import number_to
+        from ..core.number_format import number_to
 
         auction_id = str(settlement["auction_id"])
         item_id = int(settlement["item_id"])
@@ -112,7 +112,7 @@ class LegacyAuctionSettlementEffects:
             increments=increments,
             occurred_at=occurred_at,
         )
-        legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+        legacy_utils = sys.modules.get(__package__.rsplit(".compatibility", 1)[0] + ".infrastructure.database.player_data_access")
         invalidate = getattr(legacy_utils, "invalidate_player_data_cache", None)
         if callable(invalidate):
             invalidate("statistics", increments)
@@ -126,7 +126,7 @@ class LegacyAuctionSettlementEffects:
             return
         writer = self.game_event_writer
         if writer is None:
-            from ..xiuxian.xiuxian_utils.game_events import safe_record_game_event
+            from ..features.world_events.game_events import safe_record_game_event
 
             writer = safe_record_game_event
         result = writer(

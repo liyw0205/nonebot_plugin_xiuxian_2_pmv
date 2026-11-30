@@ -10,7 +10,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_dungeon_reward import (
     DungeonRewardResult,
     DungeonRewardService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonRewardResult as ShimDungeonRewardResult,
     DungeonRewardService as ShimDungeonRewardService,
 )

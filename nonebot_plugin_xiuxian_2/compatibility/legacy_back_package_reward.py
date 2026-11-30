@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from threading import RLock
 
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 
 
 @dataclass(frozen=True)

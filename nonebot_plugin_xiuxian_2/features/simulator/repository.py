@@ -7,7 +7,7 @@ from .._service_port import ServicePort
 
 class SimulatorRepository(ServicePort):
     def __init__(self, database: str | Path) -> None:
-        super().__init__("simulator", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_simulator")
+        super().__init__("simulator", "")
         self.database = str(database)
 
 

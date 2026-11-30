@@ -1,17 +1,4 @@
-"""玩家自己的宗门贡献收支（只读）。
-
-宗门贡献是玩家实际付出灵石换来的个人额度：`宗门捐献` 加、`宗门商店兑换` 减、
-宗门设施升级等也走同一列。`economy_log.sect_contribution_delta` 由这些真实写路径
-持续记录（`xiuxian/xiuxian_sect/__init__.py` 的 `donate` / `shop_exchange` /
-`fairyland_upgrade` / `elixir_room_upgrade`），但玩家此前只能看到
-`user_xiuxian.sect_contribution` 这一个当前余额，看不到"最近怎么变的"。
-
-本模块给出一条只读聚合视图：近 7 天获得/消耗/净额、主要来源与去向各前 3、
-最近 5 笔明细，以及当前贡献余额与所属宗门。
-
-时间窗**只用下界**：`economy_log.created_at` 由各写入方提供，UTC 与本地时区混用，
-加上界会把「刚刚发生」的本地时间行误判为未来而丢弃（灵石流水切片已实测过该陷阱）。
-"""
+'玩家自己的宗门贡献收支（只读）。\n\n宗门贡献是玩家实际付出灵石换来的个人额度：`宗门捐献` 加、`宗门商店兑换` 减、\n宗门设施升级等也走同一列。`economy_log.sect_contribution_delta` 由这些真实写路径\n持续记录（`features/sect/presentation/sect_commands.py` 的 `donate` / `shop_exchange` /\n`fairyland_upgrade` / `elixir_room_upgrade`），但玩家此前只能看到\n`user_xiuxian.sect_contribution` 这一个当前余额，看不到"最近怎么变的"。\n\n本模块给出一条只读聚合视图：近 7 天获得/消耗/净额、主要来源与去向各前 3、\n最近 5 笔明细，以及当前贡献余额与所属宗门。\n\n时间窗**只用下界**：`economy_log.created_at` 由各写入方提供，UTC 与本地时区混用，\n加上界会把「刚刚发生」的本地时间行误判为未来而丢弃（灵石流水切片已实测过该陷阱）。\n'
 
 from __future__ import annotations
 

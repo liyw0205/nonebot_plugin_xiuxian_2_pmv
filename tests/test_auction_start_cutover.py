@@ -9,7 +9,7 @@ nonebot.init()
 
 def test_default_auction_start_path_uses_session_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     ).read_text(encoding="utf-8")
     assert "start_auction_process" not in source
     assert "def _start_auction_with_application" in source
@@ -18,10 +18,8 @@ def test_default_auction_start_path_uses_session_application():
 
 
 def test_start_adapter_preserves_schedule_and_success_contract():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import (
-        _start_auction_with_application,
-        auction_config,
-    )
+    from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import _start_auction_with_application
+    from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import auction_config
 
     application = SimpleNamespace(
         start=lambda operation_id, *, system_items_config, duration_hours: SimpleNamespace(
@@ -30,7 +28,7 @@ def test_start_adapter_preserves_schedule_and_success_contract():
     )
     with (
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_session_start_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_session_start_application",
             return_value=application,
         ),
         patch.object(

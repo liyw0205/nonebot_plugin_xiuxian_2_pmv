@@ -377,10 +377,10 @@ class MyAuctionWiringTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         root = Path(__file__).resolve().parents[1]
         cls.command_source = (
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_trade" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         cls.help_source = (
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_trade" / "trade_help.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_help.py'
         ).read_text(encoding="utf-8")
 
     def test_handler_merges_the_personal_snapshot_into_my_auction(self) -> None:

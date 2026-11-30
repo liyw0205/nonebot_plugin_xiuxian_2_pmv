@@ -1,13 +1,4 @@
-"""Ports the scheduler administration owner needs.
-
-``SchedulerAdminManager`` is the whole dependency of
-``SchedulerAdminApplication``.  In production the implementation is the legacy
-``SchedulerJobManager`` (``features/scheduler/apscheduler_manager.py``), reached
-through the re-export in ``xiuxian/xiuxian_scheduler/job_manager.py``; the Web
-layer injects it via ``runtime.build_scheduler_admin_application``.  Keeping the
-Protocol here states that the use case depends on a manager port, not on
-APScheduler.
-"""
+'Ports the scheduler administration owner needs.\n\n``SchedulerAdminManager`` is the whole dependency of\n``SchedulerAdminApplication``.  In production the implementation is the legacy\n``SchedulerJobManager`` (``features/scheduler/apscheduler_manager.py``), reached\nthrough the re-export in ``features/scheduler/job_manager.py``; the Web\nlayer injects it via ``runtime.build_scheduler_admin_application``.  Keeping the\nProtocol here states that the use case depends on a manager port, not on\nAPScheduler.\n'
 
 from __future__ import annotations
 

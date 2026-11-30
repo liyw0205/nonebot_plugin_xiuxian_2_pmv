@@ -16,10 +16,11 @@ import pytest
 from nonebot_plugin_xiuxian_2.features.admin.application import AdminApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_admin_blackhouse_status import prepare_database
+from nonebot_plugin_xiuxian_2.bootstrap.entrypoints import command_feature_identity
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-ADMIN = ROOT / "xiuxian_admin/__init__.py"
+ROOT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
 
 
 def _load_functions(path, names, namespace):
@@ -42,7 +43,7 @@ def application(tmp_path):
 
 
 def _facade(application):
-    return _load_functions(ROOT / "blackhouse.py", (
+    return _load_functions(ROOT / "adapters/nonebot/blackhouse.py", (
         "_application", "_normalize_user_id", "is_user_blackhoused",
         "is_users_blackhoused", "prime_user_blackhouse_status",
         "list_blackhoused_users", "ban_user", "unban_user",
@@ -58,7 +59,7 @@ def _route(application, *, lookup=None):
     admin = type("AdminMatcher", (), {"module_name": "plugin.xiuxian_admin"})
     game = type("GameMatcher", (), {"module_name": "plugin.xiuxian_base"})
     unregistered = type("UnregisteredMatcher", (), {"module_name": "other.plugin"})
-    namespace = _load_functions(ROOT / "on_compat.py", (
+    namespace = _load_functions(ROOT / "adapters/nonebot/matchers.py", (
         "_event_user_id", "_filter_blackhoused_matchers",
         "_matcher_exempt_command_disable", "_xiuxian_submodule_from_matcher",
     ), {
@@ -67,6 +68,7 @@ def _route(application, *, lookup=None):
         "prime_user_blackhouse_status": lookup or _facade(application)["prime_user_blackhouse_status"],
         "is_users_blackhoused": _facade(application)["is_users_blackhoused"],
         "logger": Mock(),
+        "command_feature_identity": command_feature_identity,
     })
     return namespace["_filter_blackhoused_matchers"], (admin, game, unregistered)
 

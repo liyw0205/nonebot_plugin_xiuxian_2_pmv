@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .. import WebMessageSendApplication
-from ....xiuxian.messaging import SendResult
+from ....infrastructure.messaging.delivery_exports import SendResult
 
 
 class ReplyRepositoryFake:

@@ -82,7 +82,7 @@ class LegacyWorkClaimRepository:
         task_index: int,
         started_at: str,
     ) -> Any:
-        from ...xiuxian.xiuxian_work.transaction_service import WorkClaimService
+        from .transaction_service import WorkClaimService
 
         return WorkClaimService(self.database).claim(
             operation_id, user_id, expected_count, expected_offer, task_index, started_at
@@ -106,7 +106,7 @@ class LegacyWorkSettlementRepository:
         success_kind: str = "",
         item_msg: str = "",
     ) -> Any:
-        from ...xiuxian.xiuxian_work.transaction_service import WorkSettlementService
+        from .transaction_service import WorkSettlementService
 
         return WorkSettlementService(self.database).settle(
             operation_id,

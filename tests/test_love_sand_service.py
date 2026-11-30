@@ -5,7 +5,7 @@ from pathlib import Path
 import nonebot
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.transaction_service import LoveSandUseService
+from nonebot_plugin_xiuxian_2.features.impart.transaction_service import LoveSandUseService
 from nonebot_plugin_xiuxian_2.features.impart.migrations import (
     apply_impart_exact_crystal_balances,
     apply_impart_exact_crystal_game_receipts,
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend
 
 class LoveSandUseServiceTests(unittest.TestCase):
     def test_impart_facade_no_longer_exposes_legacy_love_sand_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as xiuxian_impart
 
         self.assertFalse(hasattr(xiuxian_impart, "_love_sand_service_instance"))
 
@@ -58,19 +58,19 @@ class LoveSandUseServiceTests(unittest.TestCase):
         with db_backend.connection(self.impart) as conn: self.assertEqual(conn.execute("SELECT stone_num FROM xiuxian_impart").fetchone()[0], 7)
 
     def test_love_sand_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py'
         text = source.read_text(encoding="utf-8")
         handler = text[text.index("async def use_love_sand"):text.index("@impart_back.handle")]
         self.assertIn("impart_application.love_sand(", handler)
 
     def test_card_compose_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py'
         text = source.read_text(encoding="utf-8")
         handler = text[text.index("async def impart_compose_"):text.index("@impart_disassemble.handle")]
         self.assertIn("impart_application.compose(", handler)
 
     def test_card_disassemble_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py'
         text = source.read_text(encoding="utf-8")
         handler = text[text.index("async def impart_disassemble_"):]
         self.assertIn("impart_application.disassemble(", handler)

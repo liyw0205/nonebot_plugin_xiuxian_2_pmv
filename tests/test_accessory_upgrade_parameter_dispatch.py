@@ -46,8 +46,8 @@ class AccessoryUpgradeParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot_plugin_xiuxian_2.features.back.accessory_upgrade_domain import AccessoryUpgradeChange
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         uid, material_uid = "isolated-main-ring", "isolated-material-ring"
         main = {

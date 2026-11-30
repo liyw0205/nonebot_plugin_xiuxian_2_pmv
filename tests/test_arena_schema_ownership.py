@@ -50,7 +50,7 @@ from tests.test_db_backend import db_backend
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 FEATURE_DIR = PACKAGE / "features" / "arena"
-LEGACY_DIR = PACKAGE / "xiuxian" / "xiuxian_arena"
+LEGACY_DIR = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena'
 
 TODAY = date(2026, 9, 15)
 

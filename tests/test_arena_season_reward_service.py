@@ -26,7 +26,7 @@ from nonebot_plugin_xiuxian_2.features.arena.season_reward_application import Ar
 
 class ArenaSeasonRewardServiceTests(unittest.TestCase):
     def test_arena_scheduler_uses_feature_season_reward_application(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_arena
+        from nonebot_plugin_xiuxian_2.features.arena.presentation import arena_commands as xiuxian_arena
 
         source = Path(xiuxian_arena.__file__).read_text(encoding="utf-8")
         start = source.index("async def reset_arena_daily_challenges")
@@ -230,7 +230,7 @@ class ArenaSeasonRewardServiceTests(unittest.TestCase):
             "state_changed", "arena_season_reward_receipt_write_rejected", "receipt"
         ))
         self.assertEqual(before, self.snapshot())
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_arena
+        from nonebot_plugin_xiuxian_2.features.arena.presentation import arena_commands as xiuxian_arena
 
         with patch.object(xiuxian_arena, "arena_season_reward_application", self.service):
             with self.assertRaisesRegex(ArenaSeasonRewardResetError, "arena_season_reward_receipt_write_rejected: receipt"):

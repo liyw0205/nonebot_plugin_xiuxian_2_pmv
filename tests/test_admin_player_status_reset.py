@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminPlayerStatusResetService,
 )
 from tests.test_db_backend import db_backend
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend
 
 def test_admin_facade_defers_player_status_service_construction():
     admin = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin"
+        "nonebot_plugin_xiuxian_2.features.admin.presentation.admin_commands"
     )
     assert admin._admin_player_status_reset_service_instance is None
     assert admin._admin_player_status_batch_reset_service_instance is None
@@ -126,8 +126,7 @@ class AdminPlayerStatusResetTests(unittest.TestCase):
 
     def test_production_single_entry_uses_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def restate_")
         handler = source[start:source.index("@set_xiuxian.handle", start)]

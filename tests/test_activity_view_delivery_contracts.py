@@ -41,21 +41,17 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_activity as activity_module
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as activity_module
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
 
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDLERS_PATH = (
-    ROOT
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_activity"
-    / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
 )
 
 

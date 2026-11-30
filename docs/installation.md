@@ -100,7 +100,7 @@ v1.3.24 修复了更新备份和恢复连接缺少 `xiuxian_integer` 排序规�
 随后使用上方更新命令安装 v1.3.24，再按原服务管理方式启动并确认版本。
 
 需要保留现有安装时，也可由管理员在停机冷备后，仅同步正式 v1.3.24 中的
-`nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/download_xiuxian_data.py`，校验文件后重启，
+`nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py`，校验文件后重启，
 再执行游戏内更新。该源码补丁兼容 v1.3.22/v1.3.23 的对应依赖；不要只覆盖运行中的源码而不重启。
 无需删除索引、跳过校验或抢救生产库。
 

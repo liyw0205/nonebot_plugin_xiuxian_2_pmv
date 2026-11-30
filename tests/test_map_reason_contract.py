@@ -9,8 +9,8 @@ from nonebot_plugin_xiuxian_2.features.map.schemas import (
     MapInteractiveActionResult,
     MapMissionClaimResult,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_map import _interactive_start_message
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+from nonebot_plugin_xiuxian_2.features.map.presentation.map_commands import _interactive_start_message
 
 
 class MapReasonContractTests(unittest.TestCase):

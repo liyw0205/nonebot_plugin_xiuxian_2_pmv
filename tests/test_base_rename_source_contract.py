@@ -9,7 +9,7 @@ def test_base_rename_defaults_to_feature_owned_repository():
 
 def test_base_rename_replay_and_schema_are_feature_owned():
     root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
-    facade = (root / "xiuxian/xiuxian_base/__init__.py").read_text(encoding="utf-8")
+    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
     repository = (root / "features/base/rename_repository.py").read_text(encoding="utf-8")
     assert "base_application.get_rename_result(" in facade
     assert "_player_rename_service" not in facade
@@ -22,7 +22,7 @@ def test_base_rename_replay_and_schema_are_feature_owned():
 
 def test_admin_rename_default_writer_uses_base_application():
     root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
-    facade = (root / "xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = facade[facade.index("@admin_rename_cmd.handle") : facade.index("# GM加灵石")]
     assert "admin_base_application.rename(" in handler
     assert '_admin_operation_id(event, "user-rename", target_user_id)' in handler

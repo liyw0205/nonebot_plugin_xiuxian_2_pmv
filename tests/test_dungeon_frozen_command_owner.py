@@ -8,7 +8,7 @@ from scripts.phase2_legacy_path_gate import load_phase2_scope_report
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+SOURCE = 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
 
 
 def _handler_line(handler_name: str) -> int:

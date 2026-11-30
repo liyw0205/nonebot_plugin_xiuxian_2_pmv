@@ -25,7 +25,7 @@ def register(case):
           "真实创建/邀请/加入和隔离双库，固定业务时间", "十类原因/subject、整笔回滚、同消息恢复和永久重放",
           group="dungeon-team-leave-parameters")
     async def leave_write_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -99,7 +99,7 @@ def register(case):
     async def leave_normal(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -162,7 +162,7 @@ def register(case):
           "隔离库业务先提交，再注入发送异常", "定位号/原日志保留，实际已离队且原消息可零写重放",
           group="dungeon-team-leave-parameters")
     async def leave_reply_failure(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 离队回复队", number=975400)

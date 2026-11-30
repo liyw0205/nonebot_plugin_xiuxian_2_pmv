@@ -44,7 +44,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 ROOT = Path(__file__).resolve().parents[1]
 TRADE_SOURCE = (
-    ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_trade" / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
 ).read_text(encoding="utf-8")
 
 

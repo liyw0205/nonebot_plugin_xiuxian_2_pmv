@@ -27,13 +27,12 @@ nonebot.init()
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = ROOT / "nonebot_plugin_xiuxian_2"
-XIUXIAN = PKG / "xiuxian"
 
-BASE_SRC = (XIUXIAN / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
-SECT_SRC = (XIUXIAN / "xiuxian_sect" / "__init__.py").read_text(encoding="utf-8")
-BACK_SRC = (XIUXIAN / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
-TRADE_HELP_SRC = (XIUXIAN / "xiuxian_trade" / "trade_help.py").read_text(encoding="utf-8")
-TIANTI_SRC = (XIUXIAN / "xiuxian_tianti" / "__init__.py").read_text(encoding="utf-8")
+BASE_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
+SECT_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+BACK_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+TRADE_HELP_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_help.py').read_text(encoding="utf-8")
+TIANTI_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
 
 
 def slice_between(source: str, start: str, end: str = '""".strip()') -> str:
@@ -250,7 +249,7 @@ class HelpDiscoverabilityTests(unittest.TestCase):
 
     # ------------------------------------------------------------ 分页
     def test_sect_help_still_paginates(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import (
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers import (
             paginate_text_blocks,
         )
 
@@ -263,7 +262,7 @@ class HelpDiscoverabilityTests(unittest.TestCase):
 
     def test_new_entry_is_reachable_through_pagination(self) -> None:
         """新条目必须能在某一页被看到，不能因为分页被截断丢失。"""
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import (
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers import (
             paginate_text_blocks,
         )
 

@@ -6,8 +6,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[4]
-COMMANDS_PATH = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/newapi_commands.py"
-STORE_PATH = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/newapi_store.py"
+COMMANDS_PATH = (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py'
+STORE_PATH = (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py'
 
 
 def _function(source: str, name: str) -> ast.FunctionDef | ast.AsyncFunctionDef:

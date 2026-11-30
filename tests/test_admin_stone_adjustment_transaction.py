@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminStoneAdjustmentService,
 )
 from nonebot_plugin_xiuxian_2.features.admin_asset.stone_repository import AdminStoneSqlRepository
@@ -93,7 +93,7 @@ class AdminStoneAdjustmentTransactionTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM economy_log").fetchone()[0], 0)
 
     def test_real_single_user_entry_uses_service_without_legacy_update(self):
-        path = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        path = 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         with open(path, encoding="utf-8") as source_file:
             text = source_file.read()
         handler = text[text.index("async def ccll_command_"):text.index("@adjust_exp_command.handle")]

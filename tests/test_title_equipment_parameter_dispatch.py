@@ -39,8 +39,8 @@ class TitleEquipmentParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot.exception import FinishedException
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as title
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as title
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         event = SimpleNamespace(message_id=970960, get_user_id=lambda: "900001")
         qq_bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))

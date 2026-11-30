@@ -6,13 +6,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import ActivityPointShopPurchaseService
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import ActivityPointShopPurchaseService
 from tests.test_db_backend import db_backend
 
 
 class ActivityPointShopPurchaseTests(unittest.TestCase):
     def test_activity_service_defers_point_shop_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self.assertIsNone(service._point_shop_purchase_service_instance)
 

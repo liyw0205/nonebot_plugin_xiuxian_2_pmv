@@ -135,7 +135,7 @@ def test_single_reset_keeps_oversized_numeric_receipt_values(tmp_path: Path) -> 
 
 
 def test_default_single_handler_routes_snapshot_and_reset_through_application() -> None:
-    source_path = Path(__file__).parents[3] / "xiuxian" / "xiuxian_admin" / "__init__.py"
+    source_path = (Path(__file__).parents[3]) / 'features/admin/presentation/admin_commands.py'
     source = source_path.read_text(encoding="utf-8")
     start = source.index("async def restate_")
     handler = source[start:source.index("@set_xiuxian.handle", start)]

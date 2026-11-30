@@ -12,7 +12,7 @@ try:
 except ValueError:
     nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
 
 class PartnerCultivationReadStageTests(unittest.IsolatedAsyncioTestCase):

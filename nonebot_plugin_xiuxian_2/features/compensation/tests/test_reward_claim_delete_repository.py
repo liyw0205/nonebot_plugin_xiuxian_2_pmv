@@ -17,7 +17,7 @@ from ..migrations import (
 )
 from ..reward_claim_repository import CompensationRewardClaimSqlRepository
 from ....infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from ....xiuxian.xiuxian_compensation import common as compensation_common
+from ..presentation import common as compensation_common
 
 
 class CompensationRewardClaimDeleteTests(unittest.TestCase):

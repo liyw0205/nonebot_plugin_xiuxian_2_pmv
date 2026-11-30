@@ -5,7 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ..features.world_events.domain import SpiritVeinLifecycleResult
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 from .legacy_demon_event_lifecycle import (
     INTEGER_FIELDS,
     JSON_FIELDS,

@@ -8,8 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from threading import RLock
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_utils.utils import number_to
+from ..infrastructure.database import backend as db_backend
+from ..core.number_format import number_to
 
 
 @dataclass(frozen=True)

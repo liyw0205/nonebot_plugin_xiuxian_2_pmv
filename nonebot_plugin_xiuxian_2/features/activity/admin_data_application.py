@@ -7,13 +7,13 @@ from .admin_data_repository import ActivityAdminDataSqlRepository
 
 
 def _today_str() -> str:
-    from ...xiuxian.xiuxian_activity.activity_storage import today_str
+    from .activity_storage import today_str
 
     return today_str()
 
 
 def _now_str() -> str:
-    from ...xiuxian.xiuxian_activity.activity_storage import now_str
+    from .activity_storage import now_str
 
     return now_str()
 
@@ -36,7 +36,7 @@ class ActivityAdminDataApplication:
     def _config(self) -> dict[str, Any]:
         if self.config_loader is not None:
             return self.config_loader()
-        from ...xiuxian.xiuxian_activity.activity_config import load_config
+        from .presentation.activity_config import load_config
 
         return load_config()
 
@@ -47,19 +47,19 @@ class ActivityAdminDataApplication:
         user_id: str | None = None,
         limit: Any = 10,
     ) -> dict[str, Any]:
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             _activity_config_key,
             _activity_elapsed_days,
             activity_runtime_state,
             activity_state,
         )
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .activity_rules import (
             _activity_pass_config,
             _task_scope_key,
             get_activity_tasks,
             get_gameplay_activities,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int, _clean_text
+        from .activity_utils import _as_int, _clean_text
 
         config = self._config()
         key_filter = _clean_text(activity_key)
@@ -181,8 +181,8 @@ class ActivityAdminDataApplication:
         return result
 
     def reset(self, scope: str | None, activity_key: str | None = None) -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import _activity_config_key
-        from ...xiuxian.xiuxian_activity.activity_utils import _clean_text
+        from .presentation.activity_config import _activity_config_key
+        from .activity_utils import _clean_text
 
         deleted = self.repository.reset(
             _clean_text(scope, "activity"),
@@ -200,9 +200,9 @@ class ActivityAdminDataApplication:
         word_char: str | None,
         amount: Any,
     ) -> dict[str, Any]:
-        from ...xiuxian.xiuxian_activity.activity_config import _activity_config_key
-        from ...xiuxian.xiuxian_activity.activity_rules import _activity_pass_config, get_gameplay_activities
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int, _clean_text
+        from .presentation.activity_config import _activity_config_key
+        from .activity_rules import _activity_pass_config, get_gameplay_activities
+        from .activity_utils import _as_int, _clean_text
 
         kind = _clean_text(adjust_type)
         uid = _clean_text(user_id)

@@ -88,7 +88,7 @@ class RiftDemonTokenRepositoryTests(unittest.TestCase):
             self.assertEqual(tuple(conn.execute('SELECT "existing_stat","秘境打怪","秘境次数" FROM statistics WHERE user_id=\'u\'').fetchone()), (7, 1, 1))
 
     def test_preexisting_legacy_operation_replays_with_the_same_payload(self) -> None:
-        from ....xiuxian.xiuxian_rift.transaction_service import RiftDemonTokenBattleSettlementService
+        from ..transaction_service import RiftDemonTokenBattleSettlementService
 
         legacy = RiftDemonTokenBattleSettlementService(self.game_db, self.player_db)
         first = legacy.settle("legacy-op", "u", 20018, self.rift, self.user, 3, self.outcome, 1000)

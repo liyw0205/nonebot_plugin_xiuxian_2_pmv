@@ -255,13 +255,13 @@
         "Legacy AdminPlayerStatusResetService remains only behind the separate legacy batch-reset helper/service; the default single-player handler has no edge to it"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py:272,1569-1605",
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:278,1575-1611",
         "nonebot_plugin_xiuxian_2/features/admin/application.py:12-35",
         "nonebot_plugin_xiuxian_2/features/admin/player_status_reset_repository.py:24-196",
         "nonebot_plugin_xiuxian_2/features/admin/migrations.py:149-192",
         "nonebot_plugin_xiuxian_2/features/_legacy_migrated.py:123",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py:104-120",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/transaction_service.py:2663-2674,2887-2902"
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:110-126",
+        "nonebot_plugin_xiuxian_2/features/admin/transaction_service.py:2663-2674,2887-2902"
       ]
     },
     {
@@ -275,7 +275,7 @@
         "AdminApplication.reset_player_status_batch -> AdminPlayerStatusBatchResetSqlRepository.reset -> bounded SQL target page"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py:1517-1568",
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:1523-1574",
         "nonebot_plugin_xiuxian_2/features/admin/application.py:32-45",
         "nonebot_plugin_xiuxian_2/features/admin/player_status_batch_repository.py:38-100"
       ]
@@ -291,7 +291,7 @@
         "TitleApplication -> feature-owned repository"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py:95-104,222-273",
+        "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:95-104,222-273",
         "nonebot_plugin_xiuxian_2/features/title/application.py"
       ]
     },
@@ -306,7 +306,7 @@
         "TitleApplication -> feature-owned repository"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py:95-104,276-311",
+        "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:95-104,276-311",
         "nonebot_plugin_xiuxian_2/features/title/application.py"
       ]
     },
@@ -321,7 +321,7 @@
         "TitleApplication -> feature-owned repository"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py:79-92,314-332",
+        "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:79-92,314-332",
         "nonebot_plugin_xiuxian_2/features/title/application.py"
       ]
     },
@@ -339,16 +339,16 @@
         "background worker -> snapshot.iter_user_ids -> get_user_unlocked_titles -> _run_title_action('grant') -> TitleApplication.execute -> player_db TitleRepository"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py:102,58-75,492-560",
+        "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:102,58-75,492-560",
         "nonebot_plugin_xiuxian_2/features/title/application.py:194-211",
         "nonebot_plugin_xiuxian_2/features/title/repository.py:14-111",
         "nonebot_plugin_xiuxian_2/infrastructure/database/uow.py:17-38,87-92",
         "nonebot_plugin_xiuxian_2/infrastructure/database/backup_capacity.py:28-90",
         "nonebot_plugin_xiuxian_2/bootstrap/lifecycle.py:15-22,76-100",
         "nonebot_plugin_xiuxian_2/plugin.py:1235-1240",
-        "nonebot_plugin_xiuxian_2/xiuxian/on_compat.py:631-640,798-800",
-        "nonebot_plugin_xiuxian_2/xiuxian/blackhouse.py:147-155",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py:94-134,204-228,4603-4607,4638",
+        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:631-640,798-800",
+        "nonebot_plugin_xiuxian_2/adapters/nonebot/blackhouse.py:147-155",
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py:94-134,204-228,4603-4607,4638",
         "nonebot_plugin_xiuxian_2/features/title/application.py:56-153"
       ]
     },
@@ -363,7 +363,7 @@
         "_title_transaction_service definition -> no production caller"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py:39,51-55",
+        "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:39,51-55",
         "repository search for _title_transaction_service() has no production call site"
       ]
     },
@@ -394,12 +394,12 @@
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/xiuxian/on_compat.py:69-82,135-139,214-227,486-537,789-971",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py:80,82",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/empty_fallback.py:12-28",
+        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:69-82,135-139,214-227,486-537,789-971",
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:86,88",
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/empty_fallback.py:12-28",
         "nonebot_plugin_xiuxian_2/features/fallback/application.py:79-134",
         "nonebot_plugin_xiuxian_2/features/fallback/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/__init__.py:44-70,241-359,565-711,716-912,945-1010",
+        "nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py:49-75,246-364,570-716,721-917,950-1015",
         "nonebot_plugin_xiuxian_2/features/work/application.py:30-145,175-285",
         "nonebot_plugin_xiuxian_2/features/work/reward_application.py",
         "nonebot_plugin_xiuxian_2/features/work/effects.py",
@@ -410,8 +410,8 @@
         "nonebot_plugin_xiuxian_2/features/work/work_item_use_application.py",
         "nonebot_plugin_xiuxian_2/features/work/abort_cleanup_application.py",
         "nonebot_plugin_xiuxian_2/compatibility/legacy_work_offer_json.py",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/reward_data_source.py:58-88,90-106,127-167",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/work_handle.py:8,76-87",
+        "nonebot_plugin_xiuxian_2/features/work/reward_data_source.py:58-88,90-106,127-167",
+        "nonebot_plugin_xiuxian_2/features/work/work_handle.py:8,76-87",
         "nonebot_plugin_xiuxian_2/features/work/refresh_repository.py:94-142,155-184",
         "nonebot_plugin_xiuxian_2/features/work/refresh_application.py:28-37",
         "nonebot_plugin_xiuxian_2/features/work/claim_repository.py:23-155",
@@ -422,7 +422,7 @@
         "nonebot_plugin_xiuxian_2/features/work/tests/test_reward_application.py",
         "nonebot_plugin_xiuxian_2/features/work/tests/test_reminder_application.py",
         "tests/test_work_refresh_settlement.py:83-175",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_bank/__init__.py",
+        "nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py",
         "nonebot_plugin_xiuxian_2/features/bank/command_application.py",
         "nonebot_plugin_xiuxian_2/features/bank/command_receipt_repository.py",
         "nonebot_plugin_xiuxian_2/features/bank/command_replies.py",
@@ -434,11 +434,11 @@
         "nonebot_plugin_xiuxian_2/features/bank/interest_rules.py",
         "nonebot_plugin_xiuxian_2/features/bank/tests/test_bank_command_application.py",
         "tests/test_bank_command_ingress.py",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/__init__.py:40",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/media_parse_link.py:18-104",
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:40",
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/media_parse_link.py:18-104",
         "nonebot_plugin_xiuxian_2/features/entertainment/media_parser_messages.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_media_parser_messages.py",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/group_welcome.py:25,34,37-49",
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py:25,34,37-49",
         "nonebot_plugin_xiuxian_2/features/group_lifecycle/notice_application.py:77,240",
         "tests/test_group_lifecycle_notice_application.py"
       ]

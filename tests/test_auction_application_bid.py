@@ -9,7 +9,7 @@ from nonebot_plugin_xiuxian_2.features.auction.application import AuctionBidAppl
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
 from nonebot_plugin_xiuxian_2.features.auction.migrations import apply_auction_bid_operations, apply_auction_settlement
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.repository import TradeRepository
+from nonebot_plugin_xiuxian_2.features.trade.trade_repository import TradeRepository
 from tests.test_db_backend import db_backend
 
 

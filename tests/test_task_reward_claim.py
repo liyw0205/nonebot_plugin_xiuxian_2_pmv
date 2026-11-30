@@ -13,7 +13,7 @@ nonebot.init()
 
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.tasks.migrations import apply_task_claim, apply_task_progress
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.tasks.transaction_service import (
     TaskRewardClaimService,
 )
 from tests.test_db_backend import db_backend
@@ -25,7 +25,7 @@ class TaskRewardClaimTests(unittest.TestCase):
             TaskRewardClaimResult as CompatibilityResult,
             TaskRewardClaimService as CompatibilityService,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.tasks.transaction_service import (
             TaskRewardClaimResult as LegacyResult,
             TaskRewardClaimService as LegacyService,
         )
@@ -242,9 +242,9 @@ class TaskRewardClaimTests(unittest.TestCase):
                 self.assertEqual(tables, set())
 
     def test_production_claim_entry_uses_feature_claim_application(self) -> None:
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        manager_source = (root / "xiuxian_tasks/task_data.py").read_text(encoding="utf-8")
-        entry_source = (root / "xiuxian_tasks/__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+        manager_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py').read_text(encoding="utf-8")
+        entry_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/presentation/tasks_commands.py').read_text(encoding="utf-8")
         self.assertIn("self.claim_application.claim_rewards(", manager_source)
         self.assertNotIn("TaskRewardClaimService", manager_source)
         self.assertNotIn("grant_reward(", manager_source)

@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivityCollectExchangeService,
 )
 from tests.test_db_backend import db_backend
@@ -16,7 +16,7 @@ from tests.test_db_backend import db_backend
 
 class ActivityCollectExchangeTests(unittest.TestCase):
     def test_activity_service_defers_collect_exchange_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self.assertIsNone(service._activity_collect_exchange_service_instance)
 

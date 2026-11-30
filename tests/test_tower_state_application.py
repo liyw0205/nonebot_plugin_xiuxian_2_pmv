@@ -41,8 +41,8 @@ def test_feature_tower_state_application_initializes_once_with_injected_clock(tm
 
 
 def test_tower_limit_defaults_to_feature_state_application():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_tower"
-    source = (root / "tower_limit.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")
 
     assert "TowerStateApplication" in source
     assert "TowerStateService" not in source
@@ -53,7 +53,7 @@ def test_feature_tower_state_path_uses_uow_clock_and_migration_owned_schema():
     root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
     repository = (root / "features" / "tower" / "state_repository.py").read_text(encoding="utf-8")
     application = (root / "features" / "tower" / "state_application.py").read_text(encoding="utf-8")
-    limit = (root / "xiuxian" / "xiuxian_tower" / "tower_limit.py").read_text(encoding="utf-8")
+    limit = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")
 
     assert "DatabaseUnitOfWork" in repository
     assert all(token not in repository for token in ("xiuxian_utils", "db_backend", "date.today", "datetime.now", "CREATE TABLE"))
@@ -293,11 +293,10 @@ def test_tower_rankings_query_only_top_fifty_with_stable_tie_order(tmp_path):
 
 
 def test_tower_global_floor_reset_scheduler_and_admin_entries_have_stable_identity():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2" / "xiuxian"
-    limit = (root / "xiuxian_tower" / "tower_limit.py").read_text(encoding="utf-8")
-    facade = (root / "xiuxian_tower" / "__init__.py").read_text(encoding="utf-8")
-    scheduler = (root / "xiuxian_scheduler" / "__init__.py").read_text(encoding="utf-8")
-    admin = (root / "xiuxian_admin" / "__init__.py").read_text(encoding="utf-8")
+    limit = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")
+    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py').read_text(encoding="utf-8")
+    scheduler = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py').read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
 
     assert "PlayerDataManager" not in limit
     assert "update_all_records" not in limit

@@ -7,7 +7,7 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.features.dungeon import team_presentation
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     TeamInviteResponseResult,
     build_invite_response_message,
     build_kick_team_message,
@@ -30,7 +30,7 @@ from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import
 
 class DungeonTeamCommandServiceTests(unittest.TestCase):
     def test_presenters_keep_legacy_import_identity(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import transaction_service
+        from nonebot_plugin_xiuxian_2.features.dungeon import transaction_service
 
         for name in (
             "TeamInviteResponseResult",

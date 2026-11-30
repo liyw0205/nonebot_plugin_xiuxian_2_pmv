@@ -36,7 +36,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database.maintenance import (
     reclaim_space,
 )
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_state import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_state import (
     INTEGER_FIELDS,
     PAST_LIFE_FIELDS,
     encode_field,
@@ -252,7 +252,7 @@ class HistoricalCompactionTests(CompactionFixture):
 
         # Operation ids still replay through the real readers.
         from nonebot_plugin_xiuxian_2.features.pet.repository import PetHatchSqlRepository
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.past_life.transaction_service import (
             PastLifeChoiceService,
         )
 

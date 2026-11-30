@@ -8,7 +8,7 @@ import pytest
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.features.world_events.application import DemonWaveRefreshApplication
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
     DemonWaveRefreshService,
     STATE_FIELDS,
 )
@@ -19,7 +19,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_demon_wave_refresh import (
 
 def test_world_events_facade_uses_feature_application_for_wave_refresh():
     world_events = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events"
+        "nonebot_plugin_xiuxian_2.features.world_events.presentation.world_events_commands"
     )
     assert isinstance(world_events.demon_wave_refresh_application, DemonWaveRefreshApplication)
     assert not hasattr(world_events, "_demon_wave_refresh_service")
@@ -105,7 +105,7 @@ def test_refresh_verification_failure_rolls_back_state_and_operation(tmp_path):
 
 
 def test_real_refresh_entry_uses_feature_application():
-    text = open("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_world_events/__init__.py", encoding="utf-8").read()
+    text = open('nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py', encoding="utf-8").read()
     body = text[text.index("def _refresh_defeated_demon_bosses"):text.index("@scheduler.scheduled_job", text.index("def _refresh_defeated_demon_bosses"))]
     assert "demon_wave_refresh_application.refresh(" in body
     assert "demon_wave_refresh_application.replay(" in body

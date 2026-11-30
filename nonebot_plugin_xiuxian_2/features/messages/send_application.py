@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Mapping
 
-from ...xiuxian.messaging import SendRequest
+from ...infrastructure.messaging.delivery_exports import SendRequest
 from .repository import (
     MessageReplyLookupPort,
     MessageTransportPort,

@@ -5,8 +5,7 @@ import unittest
 class PartnerStorageLazyReaderTests(unittest.TestCase):
     def test_partner_storage_defers_player_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/partner_storage.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/partner_storage.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_player_data_manager_instance = None", source)
         self.assertIn("def _player_data_manager(", source)

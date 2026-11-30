@@ -199,7 +199,7 @@ class LegacyTiantiSettlementRepository:
 
     def settle(self, operation_id: str, user_id: str, settled_at: datetime, *, sect_fairyland_level: int = 0) -> Any:
         try:
-            from ...xiuxian.xiuxian_tianti.transaction_service import TiantiSettlementService
+            from ..tianti.transaction_service import TiantiSettlementService
         except (ImportError, RuntimeError, ValueError):
             return {"status": "not_ready", "detail": {}}
         return TiantiSettlementService(self.player_database).settle(

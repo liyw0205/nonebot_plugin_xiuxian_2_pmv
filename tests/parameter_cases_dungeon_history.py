@@ -26,7 +26,7 @@ def register(case):
           "隔离双库，真实intent/prepare/settle，无战斗或奖励替身", "回执实际落库且查询显示本次结果，重复/别名完整两库零写",
           group="dungeon-history-parameters")
     async def actual_settlement(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with live_manager() as (_, manager):
             status = manager.get_player_status("900001")
@@ -65,7 +65,7 @@ def register(case):
     async def window_summary(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         for index in range(11):
             add_history(probe, f"valid-{index}", stamp=f"2026-11-19 12:00:{index:02d}", layer=index + 1,
@@ -119,7 +119,7 @@ def register(case):
           "隔离schema保留合法及坏时间的成功历史行", "坏时间不计入/不展示，合法记录仍可见，历史和两库均不改写",
           group="dungeon-history-parameters")
     async def invalid_time(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         add_history(probe, "valid-time", message="合法时间结果", layer=2, battles=1)
         add_history(probe, "corrupt-time", stamp="not-a-time", message="非法时间结果", layer=999)

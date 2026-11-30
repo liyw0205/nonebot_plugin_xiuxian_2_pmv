@@ -18,7 +18,7 @@ from .sharing_preferences_repository import DufangSharingPreferencesSqlRepositor
 
 class DufangRepository(ServicePort):
     def __init__(self, database: str | Path, player_database: str | Path | None = None) -> None:
-        super().__init__("dufang", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dufang")
+        super().__init__("dufang", "nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands")
         self.database = str(database)
         self.player_database = None if player_database is None else str(player_database)
         self.share = (

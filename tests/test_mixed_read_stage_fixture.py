@@ -44,9 +44,9 @@ class MixedReadStageFixtureTests(unittest.TestCase):
         self.assertEqual(saved, manifest())
 
     def test_all_command_names_have_exactly_one_real_registered_handler(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
         trees = [ast.parse((root / relative).read_text(encoding="utf-8")) for relative in
-                 ("xiuxian_base/__init__.py", "xiuxian_buff/__init__.py", "xiuxian_buff/partner.py")]
+                 ('features/base/presentation/base_commands.py', 'features/buff/presentation/buff_commands.py', 'features/buff/presentation/partner.py')]
         for _, command in fixture.COMMANDS:
             matches = [(tree, node.targets[0].id) for tree in trees for node in ast.walk(tree)
                        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)

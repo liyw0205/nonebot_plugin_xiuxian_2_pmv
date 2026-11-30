@@ -18,7 +18,7 @@ from nonebot_plugin_xiuxian_2.features.arena.state_repository import ArenaStateR
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
-ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_arena"
+ROOT = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena'
 
 
 def _load(path, names, namespace):
@@ -35,7 +35,7 @@ def _load(path, names, namespace):
 
 
 def limit(application):
-    namespace = _load(ROOT / "arena_limit.py", {"ArenaLimit"}, {})
+    namespace = _load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/arena_limit.py', {"ArenaLimit"}, {})
     return namespace["ArenaLimit"](application)
 
 
@@ -49,8 +49,8 @@ def run_handler(name, rules):
 
     sender = AsyncMock()
     history = Mock(return_value=())
-    namespace = _load(ROOT / "__init__.py", {name}, {
-        "__package__": "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena",
+    namespace = _load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py', {name}, {
+        "__package__": "nonebot_plugin_xiuxian_2.features.arena.presentation",
         "arena_limit": rules, "assign_bot": AsyncMock(return_value=(None, None)),
         "check_user": lambda event: (True, {"user_id": "u", "user_name": "Viewer"}, ""),
         "handle_send": sender, "number_to": str, "ARENA_CHALLENGE_BUY_COST": 2000000,

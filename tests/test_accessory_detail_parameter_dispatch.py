@@ -32,8 +32,8 @@ class AccessoryDetailParameterDispatchTests(unittest.TestCase):
 
     def test_detail_onebot_qq_and_fallback_preserve_uid_and_location(self):
         from tests.test_accessory_readonly_messages import _capture_route, _delivery_config
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         for uid, location in (("adapter-accessory-1", "已装备（手镯）"), ("adapter-accessory-2", "背包")):
             with self.subTest(uid=uid):

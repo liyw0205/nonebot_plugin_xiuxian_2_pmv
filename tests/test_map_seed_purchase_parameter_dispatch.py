@@ -47,8 +47,8 @@ def test_registered_seed_purchase_parameters_and_sqlite_recovery():
 
 def test_seed_purchase_known_reason_survives_onebot_and_qq_formatters():
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     data = module._load_map_data()

@@ -7,14 +7,14 @@ nonebot.init()
 
 
 def test_activity_boss_facade_defers_item_raid_settlement_service_construction():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+    from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
     assert activity_boss._activity_boss_item_raid_settlement_service_instance is None
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivityBossItemRaidSettlementService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_boss import _fixed_item_damage
+from nonebot_plugin_xiuxian_2.features.activity.activity_boss import _fixed_item_damage
 
 
 def create_database(tmp_path, inventory=4):
@@ -94,7 +94,7 @@ def test_insufficient_inventory_and_operation_failure_roll_back(tmp_path):
 
 def test_real_entry_passes_event_operation_to_item_service():
     text = open(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/__init__.py", encoding="utf-8"
+        'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', encoding="utf-8"
     ).read()
     handler = text[text.index("@activity_boss_atk_cmd.handle"):text.index("@activity_boss_claim_cmd.handle")]
     assert '"activity_boss.use_item_on_boss", operation_id, uid' in handler

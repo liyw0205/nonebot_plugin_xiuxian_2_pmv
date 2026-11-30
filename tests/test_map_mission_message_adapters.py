@@ -12,8 +12,8 @@ nonebot.init()
 def test_map_mission_rejection_survives_onebot_and_qq_message_modes():
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
     from nonebot_plugin_xiuxian_2.features.map.schemas import MapMissionClaimResult
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     reason = "map_mission_claim_receipt_write_rejected"

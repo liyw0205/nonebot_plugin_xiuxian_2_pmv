@@ -10,7 +10,7 @@ from threading import RLock
 from typing import Callable
 
 from ..features.sign_in.domain import lottery_prize, lottery_tier
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 
 @dataclass(frozen=True)
 class LotteryWinner:

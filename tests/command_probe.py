@@ -46,7 +46,7 @@ def isolate_source(source_root: Path | None = None) -> Path:
         else:
             raise AssertionError(f"refusing to remove unowned command source: {source_copy}")
     destination = source_copy / source.name
-    static_assets = {source / "xiuxian" / "xiuxian_activity" / "activity_config.json"}
+    static_assets = {source / "features/activity/presentation/activity_config.json"}
 
     def ignore(directory, names):
         return [name for name in names if name == "__pycache__" or not (
@@ -62,15 +62,15 @@ def isolate_source(source_root: Path | None = None) -> Path:
         shutil.rmtree(source_copy)
         raise
     sys.path.insert(0, str(destination.parent))
-    required = destination / "xiuxian" / "xiuxian_info"
-    if not (required / "__init__.py").is_file() or not (required / "user_info.py").is_file():
+    required = (source_copy / source.name) / 'features/info'
+    if not ((source_copy / source.name) / 'features/info/presentation/info_commands.py').is_file() or not ((source_copy / source.name) / 'features/info/presentation/user_info.py').is_file():
         raise RuntimeError(f"fixture command source is incomplete: {required}")
     return destination
 
 
 def _import_info_from_fixture(source_root: Path):
     """Import the required command package and reject a suppressed partial load."""
-    module_name = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info"
+    module_name = "nonebot_plugin_xiuxian_2.features.info.presentation.info_commands"
     try:
         module = importlib.import_module(module_name)
     except Exception as exc:
@@ -173,7 +173,7 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
     if not minimal_map:
         _import_info_from_fixture(source_root)
     from nonebot_plugin_xiuxian_2.bootstrap.context import build_runtime_context
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import (
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import (
         PlayerDataManager, TradeDataManager, XIUXIAN_IMPART_BUFF, XiuxianDateManage,
     )
 
@@ -182,7 +182,7 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
     trade = TradeDataManager()
     impart = XIUXIAN_IMPART_BUFF()
     from nonebot_plugin_xiuxian_2.adapters.nonebot.gateway import NoneBotMessageGateway
-    from nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery import delivery_service
+    from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import delivery_service
 
     context = build_runtime_context(
         data_dir=tests._data_dir, legacy_startup=False,
@@ -193,7 +193,7 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_player_state_schema
         from nonebot_plugin_xiuxian_2.infrastructure.database.message_store import apply_message_store_schema
         from nonebot_plugin_xiuxian_2.infrastructure.database.uow import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as xiuxian_map
 
         if not Path(xiuxian_map.__file__).resolve().is_relative_to(source_root.resolve()):
             raise RuntimeError(f"map matcher resolved outside fixture source: {xiuxian_map.__file__}")
@@ -232,18 +232,18 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
             game.create_user(uid, "金", "天灵根", 1000, "2026-11-11 00:00:00", name)
         game.conn.execute("UPDATE user_xiuxian SET stone=1000000, exp=100000, hp=1000, mp=1000, atk=100, user_stamina=100")
         game.conn.commit()
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import pet_system
+    from nonebot_plugin_xiuxian_2.features.pet import storage as pet_system
 
     pet_system._ensure_pet_storage()
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_buff
+    from nonebot_plugin_xiuxian_2.features.buff.presentation import buff_commands as xiuxian_buff
 
     if skip_training_wait:
         xiuxian_buff.asyncio = ImmediateTrainingWait()
     # Legacy JSON consumers keep their real implementation but write only fixtures.
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Illusion.IllusionData import IllusionData
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base import xiangyuan
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.mentor_exp_cd import mentor_exp_cd
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.impart_pk import impart_pk
+    from nonebot_plugin_xiuxian_2.features.illusion.presentation.IllusionData import IllusionData
+    from nonebot_plugin_xiuxian_2.features.base.presentation import xiangyuan
+    from nonebot_plugin_xiuxian_2.features.buff.presentation.mentor_exp_cd import mentor_exp_cd
+    from nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk import impart_pk
 
     legacy = tests._data_dir / "diagnostic-legacy"
     legacy.mkdir(exist_ok=True)
@@ -258,7 +258,7 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
 def inventory():
     from nonebot.matcher import matchers
     from nonebot.rule import CommandRule, FullmatchRule, StartswithRule, RegexRule
-    from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _MATCHER_ROUTES, _PRIMARY_COMMAND_NAMES
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _MATCHER_ROUTES, _PRIMARY_COMMAND_NAMES
 
     result = []
     for priority in sorted(matchers):
@@ -304,8 +304,8 @@ class FixtureSnapshot:
         if minimal_map:
             self.json_stores = []
         else:
-            from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.mentor_exp_cd import mentor_exp_cd
-            from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.impart_pk import impart_pk
+            from nonebot_plugin_xiuxian_2.features.buff.presentation.mentor_exp_cd import mentor_exp_cd
+            from nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk import impart_pk
 
             self.json_stores = [(store, deepcopy(store.data)) for store in (mentor_exp_cd, impart_pk)]
         for path in root.rglob("*.db"):
@@ -315,7 +315,7 @@ class FixtureSnapshot:
             self.databases[path] = memory
 
     def restore(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.lay_out import _shutdown_cooldown_runtimes, limit_all_data
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.cooldown import _shutdown_cooldown_runtimes, limit_all_data
 
         _shutdown_cooldown_runtimes()
         limit_all_data.clear()
@@ -379,7 +379,7 @@ async def run_case(
     from nonebot.matcher import matchers
     from nonebot.message import check_and_run_matcher
     from nonebot.rule import TrieRule
-    from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _CURRENT_EVENT, _route_event
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _CURRENT_EVENT, _route_event
     from nonebot_plugin_xiuxian_2.infrastructure.messaging import MessageGatewayAdapter
 
     uid = "900099" if scenario == "unregistered_player" else "900001"
@@ -504,7 +504,7 @@ async def run_case(
                 if isinstance(exc, ProbeBlocked):
                     blocked.append(str(exc))
                 elif exc is not None:
-                    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import report_exception
+                    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import report_exception
 
                     report_exception(entry["command"], exc, phase="未捕获后台异常", event=event)
         _CURRENT_EVENT.reset(token)
@@ -526,7 +526,7 @@ async def check_routes(entries):
     from nonebot.matcher import matchers
     from nonebot.message import _check_matcher
     from nonebot.rule import TrieRule
-    from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _CURRENT_EVENT
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _CURRENT_EVENT
 
     bot = Bot(Adapter(nonebot.get_driver()), "900000")
     rows = []

@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.auction_jobs import (
+from nonebot_plugin_xiuxian_2.features.trade.auction_jobs import (
     get_auction_job_failure_count,
     reset_auction_job_failure_counts,
     run_auction_job,

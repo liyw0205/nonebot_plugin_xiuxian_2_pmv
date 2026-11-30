@@ -23,7 +23,7 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.paths import configure_paths, reset_paths_for_test
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.two_exp_cd import TWO_EXP_CD
+from nonebot_plugin_xiuxian_2.features.buff.presentation.two_exp_cd import TWO_EXP_CD
 
 
 class TwoExpCdSelfHealTests(unittest.TestCase):

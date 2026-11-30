@@ -5,8 +5,7 @@ import unittest
 class BossLimitLazyReaderTests(unittest.TestCase):
     def test_boss_limit_defers_player_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/boss_limit.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/boss_limit.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_player_data_manager_instance = None", source)
         self.assertIn("def _player_data_manager(", source)
@@ -14,16 +13,14 @@ class BossLimitLazyReaderTests(unittest.TestCase):
         self.assertIn("_player_data_manager().get_fields(", source)
         self.assertIn("_player_data_manager().update_or_write_data(", source)
         facade = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("boss_application.weekly_purchases(user_id)", facade)
         self.assertNotIn("boss_limit.get_weekly_purchases(", facade)
 
     def test_world_boss_daily_limit_handlers_use_feature_snapshot(self):
         facade = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
         ).read_text(encoding="utf-8")
         self.assertEqual(facade.count("boss_application.daily_limit_snapshot(user_id)"), 2)
         self.assertEqual(facade.count("today_battle_count = daily_limits.battle_count"), 2)

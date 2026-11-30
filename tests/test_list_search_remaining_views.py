@@ -120,7 +120,7 @@ class TypedArgTests(unittest.TestCase):
 
 class BossShopSearchTests(unittest.TestCase):
     def _run(self, text: str) -> dict:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss as module
+        from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as module
 
         captured: dict = {}
 
@@ -184,7 +184,7 @@ class BossShopSearchTests(unittest.TestCase):
 
 class TowerShopSearchTests(unittest.TestCase):
     def _run(self, text: str) -> dict:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tower as module
+        from nonebot_plugin_xiuxian_2.features.tower.presentation import tower_commands as module
 
         captured: dict = {}
 
@@ -232,7 +232,7 @@ class TowerShopSearchTests(unittest.TestCase):
 
 class TrainingShopSearchTests(unittest.TestCase):
     def _run(self, text: str) -> dict:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         captured: dict = {}
 
@@ -277,7 +277,7 @@ class TrainingShopSearchTests(unittest.TestCase):
 
 class ImpartBagSearchTests(unittest.TestCase):
     def _run(self, text: str) -> dict:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
 
         captured: dict = {}
 
@@ -358,7 +358,7 @@ class XianshiViewSearchTests(unittest.TestCase):
         return rows
 
     def _run(self, text: str, *, markdown: bool = False) -> dict:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_trade as module
+        from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as module
 
         captured: dict = {}
 
@@ -438,7 +438,7 @@ class BackItemViewSearchTests(unittest.TestCase):
         return rows
 
     def _run(self, text: str) -> dict:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as module
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as module
 
         captured: dict = {}
 
@@ -496,18 +496,18 @@ class BackItemViewSearchTests(unittest.TestCase):
 
 
 class SourceContractTests(unittest.TestCase):
-    XIUXIAN = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+    XIUXIAN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
 
     def test_no_literal_command_page_buttons_remain(self) -> None:
         root = self.XIUXIAN
         offenders = []
         for name, old in (
-            ("xiuxian_boss/__init__.py", 'f"世界BOSS商店 {page + 1}"'),
-            ("xiuxian_tower/__init__.py", 'f"通天塔商店 {page + 1}"'),
-            ("xiuxian_training/__init__.py", 'f"历练商店 {page + 1}"'),
-            ("xiuxian_impart/__init__.py", 'f"传承背包 {page + 1}"'),
-            ("xiuxian_trade/__init__.py", 'f"仙肆查看{item_type} {current_page + 1}"'),
-            ("xiuxian_back/__init__.py", 'f"查看修仙界物品{item_type} {current_page + 1}"'),
+            ('features/boss/presentation/boss_commands.py', 'f"世界BOSS商店 {page + 1}"'),
+            ('features/tower/presentation/tower_commands.py', 'f"通天塔商店 {page + 1}"'),
+            ('features/training/presentation/training_commands.py', 'f"历练商店 {page + 1}"'),
+            ('features/impart/presentation/impart_commands.py', 'f"传承背包 {page + 1}"'),
+            ('features/trade/presentation/trade_commands.py', 'f"仙肆查看{item_type} {current_page + 1}"'),
+            ('features/back/presentation/back_commands.py', 'f"查看修仙界物品{item_type} {current_page + 1}"'),
         ):
             if old in (root / name).read_text(encoding="utf-8"):
                 offenders.append(name)
@@ -516,16 +516,16 @@ class SourceContractTests(unittest.TestCase):
     def test_six_views_use_the_shared_parser_and_page_builder(self) -> None:
         """六个视图必须共用 keyword_page，不能各自写一套解析/翻页拼接。"""
         for name in (
-            "xiuxian_boss/__init__.py",
-            "xiuxian_tower/__init__.py",
-            "xiuxian_training/__init__.py",
-            "xiuxian_impart/__init__.py",
-            "xiuxian_trade/__init__.py",
-            "xiuxian_back/__init__.py",
+            'features/boss/presentation/boss_commands.py',
+            'features/tower/presentation/tower_commands.py',
+            'features/training/presentation/training_commands.py',
+            'features/impart/presentation/impart_commands.py',
+            'features/trade/presentation/trade_commands.py',
+            'features/back/presentation/back_commands.py',
         ):
             source = (self.XIUXIAN / name).read_text(encoding="utf-8")
             with self.subTest(file=name):
-                self.assertIn("from ...features.base.keyword_page import (", source)
+                self.assertIn("from ...base.keyword_page import (", source)
                 self.assertIn("page_command(", source)
                 self.assertIn("matches_keyword(", source)
 
@@ -533,12 +533,12 @@ class SourceContractTests(unittest.TestCase):
         """帮助文本必须写明关键词入口，否则玩家只知道页码用法。"""
         root = self.XIUXIAN
         cases = (
-            ("xiuxian_trade/trade_help.py", "- 仙肆查看 类型 [关键词] [页码]"),
-            ("xiuxian_back/__init__.py", "- 查看修仙界物品+类型 [关键词] [页码]"),
-            ("xiuxian_boss/__init__.py", "- 世界BOSS商店 [关键词|页码]"),
-            ("xiuxian_tower/__init__.py", "- 通天塔商店 [关键词|页码]"),
-            ("xiuxian_training/__init__.py", "- 历练商店 [关键词|页码]"),
-            ("xiuxian_impart/__init__.py", "- 传承背包 [关键词|页码]"),
+            ('features/trade/presentation/trade_help.py', "- 仙肆查看 类型 [关键词] [页码]"),
+            ('features/back/presentation/back_commands.py', "- 查看修仙界物品+类型 [关键词] [页码]"),
+            ('features/boss/presentation/boss_commands.py', "- 世界BOSS商店 [关键词|页码]"),
+            ('features/tower/presentation/tower_commands.py', "- 通天塔商店 [关键词|页码]"),
+            ('features/training/presentation/training_commands.py', "- 历练商店 [关键词|页码]"),
+            ('features/impart/presentation/impart_commands.py', "- 传承背包 [关键词|页码]"),
         )
         for name, entry in cases:
             source = (root / name).read_text(encoding="utf-8")

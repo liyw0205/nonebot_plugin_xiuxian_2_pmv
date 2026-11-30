@@ -48,7 +48,7 @@ def register(case):
     @case("admin-create-item-target-count", "创造力量", "真实物品名 数量2 真实道号", "虚构超级用户与目标，背包空余",
           "只给目标2件真实物品、回执持久化且重放不重复", group="admin-parameters")
     async def create(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_admin as m
+        from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as m
         name = m.items.get_data_by_item_id(7001)["name"]
         text = await probe.command("创造力量", f"创造力量 {name} 2 诊断对手", actor="900003", number=990004)
         assert probe.managers[0].goods_num("900002", 7001) == 2, text
@@ -86,7 +86,7 @@ def register(case):
     for kind in ("stone", "item"):
         def build(kind):
             async def run(probe):
-                from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_admin as m
+                from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as m
                 from nonebot_plugin_xiuxian_2.features.admin_asset.application import AdminAssetApplication
                 from nonebot_plugin_xiuxian_2.core.errors import OperationConflictError
                 app = AdminAssetApplication(probe.context.paths.game_db)

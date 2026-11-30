@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_puppet.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.puppet.transaction_service import (
     PuppetHarvestReward,
     PuppetHarvestService,
 )
@@ -23,7 +23,7 @@ LAST_HARVEST = "2026-07-10 12:00:00"
 class PuppetHarvestServiceTests(unittest.TestCase):
     def test_puppet_facade_uses_application_for_status_and_bounded_scheduler_reads(self):
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_puppet/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("puppet_application.get_status(", source)
         self.assertIn("puppet_application.set_enabled(", source)
@@ -33,7 +33,7 @@ class PuppetHarvestServiceTests(unittest.TestCase):
         self.assertNotIn("_puppet_harvest_service", source)
 
     def test_puppet_harvest_scheduler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_puppet/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py'
         text = source.read_text(encoding="utf-8")
         self.assertIn("puppet_application.harvest(", text)
         self.assertNotIn("_puppet_harvest_service().harvest(", text)

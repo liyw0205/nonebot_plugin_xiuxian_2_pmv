@@ -6,13 +6,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.transaction_service import RiftTerminationService
+from nonebot_plugin_xiuxian_2.features.rift.transaction_service import RiftTerminationService
 from tests.test_db_backend import db_backend
 
 
 class RiftTerminationServiceTests(unittest.TestCase):
     def test_rift_facade_removes_legacy_termination_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_rift
+        from nonebot_plugin_xiuxian_2.features.rift.presentation import rift_commands as xiuxian_rift
 
         self.assertFalse(hasattr(xiuxian_rift, "_rift_termination_service_instance"))
 

@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonTeamExitService,
 )
 from tests.test_db_backend import db_backend
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend
 
 class DungeonMemberLeaveTests(unittest.TestCase):
     def test_dungeon_facade_has_no_legacy_team_service_factories(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon_plugin
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon_plugin
 
         self.assertFalse(hasattr(dungeon_plugin, "_dungeon_team_transaction_service"))
         self.assertFalse(hasattr(dungeon_plugin, "_dungeon_team_exit_service"))
@@ -172,8 +172,7 @@ class DungeonMemberLeaveTests(unittest.TestCase):
 
     def test_production_leave_handler_uses_transaction_service_without_split_writes(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def leave_team_handler")
         end = source.index("@kick_team_cmd.handle", start)

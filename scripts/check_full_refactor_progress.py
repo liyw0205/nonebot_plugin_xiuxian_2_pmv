@@ -219,7 +219,7 @@ def _counts() -> dict[str, int]:
     counts["transaction_service_lines"] = sum(
         len(sources[path].splitlines()) for path in transaction_files
     )
-    handle = PACKAGE / "xiuxian" / "xiuxian_utils" / "xiuxian2_handle.py"
+    handle = PACKAGE / "infrastructure" / "database" / "game_storage.py"
     counts["xiuxian2_handle_bytes"] = handle.stat().st_size if handle.is_file() else 0
     return counts
 
@@ -280,7 +280,7 @@ def _has_production_call(*names: str, excluding: set[Path] | None = None) -> boo
 
 
 def _has_production_bank_savef_import() -> bool:
-    facade = PACKAGE / "xiuxian" / "xiuxian_bank" / "__init__.py"
+    facade = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py'
     writer = PACKAGE / "compatibility" / "legacy_bank_account_storage.py"
     for path, _, bank_savef_import in _production_ast_index():
         if path in {facade, writer}:
@@ -1076,9 +1076,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
         ), "")
 
-    base = (PACKAGE / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
+    base = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
     base_root_reroll_handler = base[base.index("@restart.handle"):base.index("@rank.handle")]
-    interactive_facade = (PACKAGE / "xiuxian" / "xiuxian_Interactive" / "__init__.py").read_text(encoding="utf-8")
+    interactive_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/interactive/presentation/interactive_commands.py').read_text(encoding="utf-8")
     interactive_application_source = (PACKAGE / "features" / "interactive" / "application.py").read_text(encoding="utf-8")
     interactive_repository_source = (PACKAGE / "features" / "interactive" / "repository.py").read_text(encoding="utf-8")
     interactive_migrations_source = (PACKAGE / "features" / "interactive" / "migrations.py").read_text(encoding="utf-8")
@@ -1150,11 +1150,11 @@ def _slice_status() -> dict[str, dict[str, object]]:
     interactive_help_source = ast.get_source_segment(
         interactive_facade, interactive_functions.get("handle_interaction")
     ) or ""
-    legacy_handle = (PACKAGE / "xiuxian" / "xiuxian_utils" / "xiuxian2_handle.py").read_text(encoding="utf-8")
+    legacy_handle = (PACKAGE / "infrastructure" / "database" / "game_storage.py").read_text(encoding="utf-8")
     wishing_stone_writer = legacy_handle.split("def convert_stone_to_wishing_stone", 1)[1].split(
         "def add_impart_exp_day", 1
     )[0]
-    base_transaction = (PACKAGE / "xiuxian" / "xiuxian_base" / "transaction_service.py").read_text(encoding="utf-8")
+    base_transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py').read_text(encoding="utf-8")
     base_application_source = (PACKAGE / "features" / "base" / "application.py").read_text(encoding="utf-8")
     base_rename_repository = (PACKAGE / "features" / "base" / "rename_repository.py").read_text(encoding="utf-8")
     base_theft_repository = (PACKAGE / "features" / "base" / "theft_repository.py").read_text(encoding="utf-8")
@@ -1169,9 +1169,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
     base_stamina_application = (PACKAGE / "features" / "base" / "stamina_application.py").read_text(encoding="utf-8")
     base_stamina_repository = (PACKAGE / "features" / "base" / "stamina_repository.py").read_text(encoding="utf-8")
     player_state_repository = (PACKAGE / "features" / "player_state" / "repository.py").read_text(encoding="utf-8")
-    layout_source = (PACKAGE / "xiuxian" / "xiuxian_utils" / "lay_out.py").read_text(encoding="utf-8")
-    breakthrough_facade = (PACKAGE / "xiuxian" / "xiuxian_base" / "breakthrough_tribulation.py").read_text(encoding="utf-8")
-    xiangyuan_facade = (PACKAGE / "xiuxian" / "xiuxian_base" / "xiangyuan.py").read_text(encoding="utf-8")
+    layout_source = (PACKAGE / "adapters" / "nonebot" / "cooldown.py").read_text(encoding="utf-8")
+    breakthrough_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(encoding="utf-8")
+    xiangyuan_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/xiangyuan.py').read_text(encoding="utf-8")
     base_migrations = (PACKAGE / "features" / "base" / "migrations.py").read_text(encoding="utf-8")
     base_manifest = (PACKAGE / "features" / "base" / "manifest.py").read_text(encoding="utf-8")
     stone_contest_compatibility = (PACKAGE / "compatibility" / "legacy_base_stone_contest.py").read_text(encoding="utf-8")
@@ -1185,9 +1185,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
     tribulation_state_migration_compatibility = (PACKAGE / "compatibility" / "legacy_base_tribulation_state_migration.py").read_text(encoding="utf-8")
     adapter = (PACKAGE / "adapters" / "nonebot" / "commands.py").read_text(encoding="utf-8")
     web = (PACKAGE / "adapters" / "web" / "api.py").read_text(encoding="utf-8")
-    legacy_transaction = (PACKAGE / "xiuxian" / "xiuxian_base" / "transaction_service.py").read_text(encoding="utf-8")
-    tianti_facade = (PACKAGE / "xiuxian" / "xiuxian_tianti" / "__init__.py").read_text(encoding="utf-8")
-    tianti_data = (PACKAGE / "xiuxian" / "xiuxian_tianti" / "tianti_data.py").read_text(encoding="utf-8")
+    legacy_transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py').read_text(encoding="utf-8")
+    tianti_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
+    tianti_data = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/tianti_data.py').read_text(encoding="utf-8")
     tianti_presentation = (PACKAGE / "features" / "tianti_training" / "presentation.py").read_text(encoding="utf-8")
     tianti_training_repository = (PACKAGE / "features" / "tianti_training" / "repository.py").read_text(encoding="utf-8")
     tianti_training_application = (PACKAGE / "features" / "tianti_training" / "application.py").read_text(encoding="utf-8")
@@ -1229,8 +1229,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
     sign_daily_reset_repository = (PACKAGE / "features" / "sign_in" / "daily_reset_repository.py").read_text(encoding="utf-8")
     sign_daily_reset_tests = (PACKAGE / "features" / "sign_in" / "tests" / "test_daily_reset_repository.py").read_text(encoding="utf-8")
     sign_in_docs = (ROOT / "docs" / "features" / "sign_in.md").read_text(encoding="utf-8")
-    tasks_entry = (PACKAGE / "xiuxian" / "xiuxian_tasks" / "task_data.py").read_text(encoding="utf-8")
-    tasks_transaction = (PACKAGE / "xiuxian" / "xiuxian_tasks" / "transaction_service.py").read_text(encoding="utf-8")
+    tasks_entry = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py').read_text(encoding="utf-8")
+    tasks_transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/transaction_service.py').read_text(encoding="utf-8")
     tasks_legacy_transactions = (PACKAGE / "compatibility" / "legacy_task_transactions.py").read_text(encoding="utf-8")
     tasks_claim = tasks_legacy_transactions[
         tasks_legacy_transactions.index("class TaskRewardClaimService") : tasks_legacy_transactions.index(
@@ -1239,8 +1239,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
     ]
     tasks_claim_application = (PACKAGE / "features" / "tasks" / "application.py").read_text(encoding="utf-8")
     tasks_claim_repository = (PACKAGE / "features" / "tasks" / "claim_repository.py").read_text(encoding="utf-8")
-    tasks_entry = (PACKAGE / "xiuxian" / "xiuxian_tasks" / "task_data.py").read_text(encoding="utf-8")
-    tasks_command = (PACKAGE / "xiuxian" / "xiuxian_tasks" / "__init__.py").read_text(encoding="utf-8")
+    tasks_entry = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py').read_text(encoding="utf-8")
+    tasks_command = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/presentation/tasks_commands.py').read_text(encoding="utf-8")
     tasks_progress = (PACKAGE / "features" / "tasks" / "progress.py").read_text(encoding="utf-8")
     tasks_read_states_start = tasks_progress.index("    def read_states(")
     tasks_read_states = tasks_progress[
@@ -1255,30 +1255,30 @@ def _slice_status() -> dict[str, dict[str, object]]:
     compensation_legacy_migrated = (PACKAGE / "features" / "_legacy_migrated.py").read_text(encoding="utf-8")
     compensation_reward_definition_repository = (PACKAGE / "features" / "compensation" / "reward_definition_repository.py").read_text(encoding="utf-8")
     compensation_definition_service = (
-        (PACKAGE / "xiuxian" / "xiuxian_compensation" / "transaction_service.py")
+        ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/transaction_service.py')
         .read_text(encoding="utf-8")
         .split("class RewardClaimService", 1)[0]
     )
-    compensation_redeem_code = (PACKAGE / "xiuxian" / "xiuxian_compensation" / "redeem_code.py").read_text(encoding="utf-8")
-    compensation_reward_center = (PACKAGE / "xiuxian" / "xiuxian_web" / "reward_center.py").read_text(encoding="utf-8")
-    compensation_invitation = (PACKAGE / "xiuxian" / "xiuxian_compensation" / "invitation.py").read_text(encoding="utf-8")
-    compensation_common = (PACKAGE / "xiuxian" / "xiuxian_compensation" / "common.py").read_text(encoding="utf-8")
+    compensation_redeem_code = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py').read_text(encoding="utf-8")
+    compensation_reward_center = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/reward_center.py').read_text(encoding="utf-8")
+    compensation_invitation = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/invitation.py').read_text(encoding="utf-8")
+    compensation_common = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(encoding="utf-8")
     compensation_reward_writer = compensation_common.split("def send_reward_to_user", 1)[1].split(
         "def format_reward_delivery", 1
     )[0]
     plugin = (PACKAGE / "plugin.py").read_text(encoding="utf-8")
     info_attribute_application = (PACKAGE / "features" / "info" / "attribute_application.py").read_text(encoding="utf-8")
     info_attribute_compatibility = (PACKAGE / "compatibility" / "legacy_player_attributes.py").read_text(encoding="utf-8")
-    info_utils = (PACKAGE / "xiuxian" / "xiuxian_utils" / "utils.py").read_text(encoding="utf-8")
-    info_user_handler = (PACKAGE / "xiuxian" / "xiuxian_info" / "user_info.py").read_text(encoding="utf-8")
-    buff_handler = (PACKAGE / "xiuxian" / "xiuxian_buff" / "__init__.py").read_text(encoding="utf-8")
-    player_fight = (PACKAGE / "xiuxian" / "xiuxian_utils" / "player_fight.py").read_text(encoding="utf-8")
-    json_config = (PACKAGE / "xiuxian" / "xiuxian_utils" / "xiuxian_json_config.py").read_text(encoding="utf-8")
-    title_data_source = (PACKAGE / "xiuxian" / "xiuxian_title" / "title_data.py").read_text(encoding="utf-8")
+    info_utils = (PACKAGE / "adapters" / "nonebot" / "player_checks.py").read_text(encoding="utf-8")
+    info_user_handler = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py').read_text(encoding="utf-8")
+    buff_handler = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8")
+    player_fight = (PACKAGE / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
+    json_config = (PACKAGE / "features" / "base" / "cultivation_rules.py").read_text(encoding="utf-8")
+    title_data_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/title_data.py').read_text(encoding="utf-8")
     title_application_source = (PACKAGE / "features" / "title" / "application.py").read_text(encoding="utf-8")
     title_repository_source = (PACKAGE / "features" / "title" / "repository.py").read_text(encoding="utf-8")
     title_eligibility_source = (PACKAGE / "features" / "title" / "eligibility.py").read_text(encoding="utf-8")
-    title_handler_facade_source = (PACKAGE / "xiuxian" / "xiuxian_title" / "__init__.py").read_text(encoding="utf-8")
+    title_handler_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py').read_text(encoding="utf-8")
     title_condition_readers = title_data_source[
         title_data_source.index("def check_condition_for_user") : title_data_source.index(
             "def check_and_unlock_titles"
@@ -1294,11 +1294,11 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "    def ensure_schema("
         )
     ]
-    arena = (PACKAGE / "xiuxian" / "xiuxian_arena" / "__init__.py").read_text(encoding="utf-8")
-    arena_transaction_service = (PACKAGE / "xiuxian" / "xiuxian_arena" / "transaction_service.py").read_text(encoding="utf-8")
+    arena = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(encoding="utf-8")
+    arena_transaction_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/transaction_service.py').read_text(encoding="utf-8")
     arena_legacy_transaction_service = (PACKAGE / "compatibility" / "legacy_arena_transactions.py").read_text(encoding="utf-8")
     arena_repository = (PACKAGE / "features" / "arena" / "repository.py").read_text(encoding="utf-8")
-    arena_limit = (PACKAGE / "xiuxian" / "xiuxian_arena" / "arena_limit.py").read_text(encoding="utf-8")
+    arena_limit = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/arena_limit.py').read_text(encoding="utf-8")
     arena_owner_sources = {
         "handlers": arena, "repository": arena_repository, "plugin": plugin,
         **{name: (PACKAGE / "features/arena" / filename).read_text(encoding="utf-8") for name, filename in {
@@ -1307,13 +1307,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "migrations": "migrations.py",
         }.items()},
     }
-    tower_facade = (PACKAGE / "xiuxian" / "xiuxian_tower" / "__init__.py").read_text(encoding="utf-8")
-    tower_limit = (PACKAGE / "xiuxian" / "xiuxian_tower" / "tower_limit.py").read_text(encoding="utf-8")
+    tower_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py').read_text(encoding="utf-8")
+    tower_limit = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")
     tower_state_application = (PACKAGE / "features" / "tower" / "state_application.py").read_text(encoding="utf-8")
     tower_state_repository = (PACKAGE / "features" / "tower" / "state_repository.py").read_text(encoding="utf-8")
     tower_migrations = (PACKAGE / "features" / "tower" / "migrations.py").read_text(encoding="utf-8")
-    tower_scheduler = (PACKAGE / "xiuxian" / "xiuxian_scheduler" / "__init__.py").read_text(encoding="utf-8")
-    tower_admin = (PACKAGE / "xiuxian" / "xiuxian_admin" / "__init__.py").read_text(encoding="utf-8")
+    tower_scheduler = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py').read_text(encoding="utf-8")
+    tower_admin = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     tower_reset_facade = tower_facade[
         tower_facade.index("async def reset_tower_floors(") : tower_facade.index("@tower_boss_info.handle")
     ]
@@ -1323,9 +1323,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
     tower_reset_admin = tower_admin[
         tower_admin.index("async def tower_reset_(") : tower_admin.index("@boss_reset.handle", tower_admin.index("async def tower_reset_("))
     ]
-    training_limit = (PACKAGE / "xiuxian" / "xiuxian_training" / "training_limit.py").read_text(encoding="utf-8")
-    training_facade = (PACKAGE / "xiuxian" / "xiuxian_training" / "__init__.py").read_text(encoding="utf-8")
-    training_events = (PACKAGE / "xiuxian" / "xiuxian_training" / "training_events.py").read_text(encoding="utf-8")
+    training_limit = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py').read_text(encoding="utf-8")
+    training_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/presentation/training_commands.py').read_text(encoding="utf-8")
+    training_events = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_events.py').read_text(encoding="utf-8")
     training_event_resolver = (PACKAGE / "features" / "training" / "event_resolver.py").read_text(encoding="utf-8")
     training_application = (PACKAGE / "features" / "training" / "application.py").read_text(encoding="utf-8")
     training_repository = (PACKAGE / "features" / "training" / "repository.py").read_text(encoding="utf-8")
@@ -1337,10 +1337,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
     training_purchase_repository = (PACKAGE / "features" / "training" / "purchase_repository.py").read_text(encoding="utf-8")
     training_reset_repository = (PACKAGE / "features" / "training" / "reset_repository.py").read_text(encoding="utf-8")
     training_migrations = (PACKAGE / "features" / "training" / "migrations.py").read_text(encoding="utf-8")
-    work_facade = (PACKAGE / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(encoding="utf-8")
-    work_handle_source = (PACKAGE / "xiuxian" / "xiuxian_work" / "work_handle.py").read_text(encoding="utf-8")
-    workmake_source = (PACKAGE / "xiuxian" / "xiuxian_work" / "workmake.py").read_text(encoding="utf-8")
-    work_reward_source = (PACKAGE / "xiuxian" / "xiuxian_work" / "reward_data_source.py").read_text(encoding="utf-8")
+    work_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(encoding="utf-8")
+    work_handle_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/work_handle.py').read_text(encoding="utf-8")
+    workmake_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/workmake.py').read_text(encoding="utf-8")
+    work_reward_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/reward_data_source.py').read_text(encoding="utf-8")
     work_claim_repository = (PACKAGE / "features" / "work" / "claim_repository.py").read_text(encoding="utf-8")
     work_claim_application_source = (PACKAGE / "features" / "work" / "application.py").read_text(encoding="utf-8")
     work_refresh_application_source = (PACKAGE / "features" / "work" / "refresh_application.py").read_text(encoding="utf-8")
@@ -1359,7 +1359,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     work_abort_legacy = (PACKAGE / "compatibility" / "legacy_work_abort_cleanup.py").read_text(encoding="utf-8")
     work_legacy_refresh = (PACKAGE / "compatibility" / "legacy_work_refresh.py").read_text(encoding="utf-8")
     work_plugin_source = (PACKAGE / "plugin.py").read_text(encoding="utf-8")
-    work_transaction_shim = (PACKAGE / "xiuxian" / "xiuxian_work" / "transaction_service.py").read_text(encoding="utf-8")
+    work_transaction_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/transaction_service.py').read_text(encoding="utf-8")
     work_accelerate_handler = work_facade[
         work_facade.index("async def use_work_order") : work_facade.index(
             "async def use_work_capture_order", work_facade.index("async def use_work_order")
@@ -1388,8 +1388,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "work_daily_refresh_application = WorkDailyRefreshResetApplication("
         )
     ]
-    activity_service = (PACKAGE / "xiuxian" / "xiuxian_activity" / "service.py").read_text(encoding="utf-8")
-    activity_commands = (PACKAGE / "xiuxian" / "xiuxian_activity" / "__init__.py").read_text(encoding="utf-8")
+    activity_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
+    activity_commands = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py').read_text(encoding="utf-8")
     activity_application = (PACKAGE / "features" / "activity" / "application.py").read_text(encoding="utf-8")
     activity_read_model_application = (PACKAGE / "features" / "activity" / "read_model_application.py").read_text(encoding="utf-8")
     activity_read_model_repository = (PACKAGE / "features" / "activity" / "read_model_repository.py").read_text(encoding="utf-8")
@@ -1399,19 +1399,19 @@ def _slice_status() -> dict[str, dict[str, object]]:
     activity_admin_data_tests = (ROOT / "tests" / "test_activity_admin_data.py").read_text(encoding="utf-8")
     activity_config_application = (PACKAGE / "features" / "activity" / "config_application.py").read_text(encoding="utf-8")
     activity_config_repository = (PACKAGE / "features" / "activity" / "config_repository.py").read_text(encoding="utf-8")
-    activity_config_event_service = (PACKAGE / "xiuxian" / "xiuxian_activity" / "config_event_service.py").read_text(encoding="utf-8")
-    activity_web = (PACKAGE / "xiuxian" / "xiuxian_web" / "activity.py").read_text(encoding="utf-8")
+    activity_config_event_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/config_event_service.py').read_text(encoding="utf-8")
+    activity_web = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/activity.py').read_text(encoding="utf-8")
     activity_config_tests = (ROOT / "tests" / "test_activity_config_application.py").read_text(encoding="utf-8")
     activity_config_event_tests = (ROOT / "tests" / "test_activity_config_event_service.py").read_text(encoding="utf-8")
-    web_pages = (PACKAGE / "xiuxian" / "xiuxian_web" / "pages.py").read_text(encoding="utf-8")
-    web_pages_access = (PACKAGE / "xiuxian" / "xiuxian_web" / "access.py").read_text(encoding="utf-8")
+    web_pages = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/pages.py').read_text(encoding="utf-8")
+    web_pages_access = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/access.py').read_text(encoding="utf-8")
     web_pages_tests = (ROOT / "tests" / "test_web_auth.py").read_text(encoding="utf-8")
     updater_application = (PACKAGE / "features" / "updater" / "application.py").read_text(encoding="utf-8")
     updater_application_tests = (PACKAGE / "features" / "updater" / "tests" / "test_application.py").read_text(encoding="utf-8")
     updater_manager_tests = (PACKAGE / "features" / "updater" / "tests" / "test_manager_adapter.py").read_text(encoding="utf-8")
-    updater_status = (PACKAGE / "xiuxian" / "xiuxian_status" / "__init__.py").read_text(encoding="utf-8")
-    updater_web_core = (PACKAGE / "xiuxian" / "xiuxian_web" / "core.py").read_text(encoding="utf-8")
-    updater_page_template = (PACKAGE / "xiuxian" / "xiuxian_web" / "templates" / "update.html").read_text(encoding="utf-8")
+    updater_status = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py').read_text(encoding="utf-8")
+    updater_web_core = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(encoding="utf-8")
+    updater_page_template = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/update.html').read_text(encoding="utf-8")
     updater_web_tests = (ROOT / "tests" / "test_updater_web.py").read_text(encoding="utf-8")
     plugin_backup_application = (PACKAGE / "features" / "plugin_backups" / "application.py").read_text(encoding="utf-8")
     plugin_backup_repository = (PACKAGE / "features" / "plugin_backups" / "repository.py").read_text(encoding="utf-8")
@@ -1430,9 +1430,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
     plugin_backup_creation_tests = (PACKAGE / "features" / "plugin_backups" / "tests" / "test_creation.py").read_text(encoding="utf-8")
     manual_backup_application = (PACKAGE / "features" / "manual_backups" / "application.py").read_text(encoding="utf-8")
     manual_backup_tests = (PACKAGE / "features" / "manual_backups" / "tests" / "test_application.py").read_text(encoding="utf-8")
-    plugin_backup_manager = (PACKAGE / "xiuxian" / "xiuxian_utils" / "download_xiuxian_data.py").read_text(encoding="utf-8")
-    backup_routes = (PACKAGE / "xiuxian" / "xiuxian_web" / "backups.py").read_text(encoding="utf-8")
-    backup_page_template = (PACKAGE / "xiuxian" / "xiuxian_web" / "templates" / "backups.html").read_text(encoding="utf-8")
+    plugin_backup_manager = (PACKAGE / "infrastructure" / "filesystem" / "game_resources.py").read_text(encoding="utf-8")
+    backup_routes = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/backups.py').read_text(encoding="utf-8")
+    backup_page_template = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/backups.html').read_text(encoding="utf-8")
     database_backup_application = (PACKAGE / "features" / "database_backups" / "application.py").read_text(encoding="utf-8")
     database_backup_repository = (PACKAGE / "features" / "database_backups" / "repository.py").read_text(encoding="utf-8")
     database_backup_tests = "\n".join(
@@ -1497,13 +1497,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
     activity_boss_rank_claim_repository = (PACKAGE / "features" / "activity_reward" / "boss_rank_claim_repository.py").read_text(encoding="utf-8")
     activity_reward_migrations = (PACKAGE / "features" / "activity_reward" / "migrations.py").read_text(encoding="utf-8")
     activity_state_migrations = (PACKAGE / "features" / "activity" / "migrations.py").read_text(encoding="utf-8")
-    activity_storage = (PACKAGE / "xiuxian" / "xiuxian_activity" / "activity_storage.py").read_text(encoding="utf-8")
-    activity_transaction_service = (PACKAGE / "xiuxian" / "xiuxian_activity" / "transaction_service.py").read_text(encoding="utf-8")
-    activity_web_core = (PACKAGE / "xiuxian" / "xiuxian_web" / "core.py").read_text(encoding="utf-8")
-    activity_web_database = (PACKAGE / "xiuxian" / "xiuxian_web" / "database.py").read_text(encoding="utf-8")
-    activity_boss_transaction_service = (PACKAGE / "xiuxian" / "xiuxian_boss" / "transaction_service.py").read_text(encoding="utf-8")
-    activity_boss_entry = (PACKAGE / "xiuxian" / "xiuxian_boss" / "__init__.py").read_text(encoding="utf-8")
-    activity_claim_compatibility_source = (PACKAGE / "xiuxian" / "xiuxian_activity" / "transaction_service.py").read_text(encoding="utf-8")
+    activity_storage = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/activity_storage.py').read_text(encoding="utf-8")
+    activity_transaction_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/transaction_service.py').read_text(encoding="utf-8")
+    activity_web_core = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(encoding="utf-8")
+    activity_web_database = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/database.py').read_text(encoding="utf-8")
+    activity_boss_transaction_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/transaction_service.py').read_text(encoding="utf-8")
+    activity_boss_entry = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
+    activity_claim_compatibility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/transaction_service.py').read_text(encoding="utf-8")
     activity_task_claim_compatibility = activity_claim_compatibility_source[
         activity_claim_compatibility_source.index("class ActivityTaskClaimService:"):
         activity_claim_compatibility_source.index("class ActivityPassClaimService:")
@@ -1523,7 +1523,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     boss_rank_claim_compatibility = boss_reward_claim_compatibility[
         boss_reward_claim_compatibility.index("    def claim_rank("):
     ]
-    activity_boss_source = (PACKAGE / "xiuxian" / "xiuxian_activity" / "activity_boss.py").read_text(encoding="utf-8")
+    activity_boss_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/activity_boss.py').read_text(encoding="utf-8")
     activity_boss_claim_router = activity_boss_source[
         activity_boss_source.index("def claim_boss_rewards("):
     ]
@@ -1537,10 +1537,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
     ]
     activity_claim_runners = (PACKAGE / "compatibility" / "legacy_activity_claim_steps.py").read_text(encoding="utf-8")
     activity_command_repository = (PACKAGE / "features" / "activity" / "repository.py").read_text(encoding="utf-8")
-    dungeon_facade = (PACKAGE / "xiuxian" / "xiuxian_dungeon" / "__init__.py").read_text(encoding="utf-8")
-    dungeon_team_manager = (PACKAGE / "xiuxian" / "xiuxian_dungeon" / "team_manager.py").read_text(encoding="utf-8")
+    dungeon_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text(encoding="utf-8")
+    dungeon_team_manager = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py').read_text(encoding="utf-8")
     dungeon_invite_compatibility = (PACKAGE / "compatibility" / "legacy_dungeon_team_invite_mapping.py").read_text(encoding="utf-8")
-    dungeon_transaction_shim = (PACKAGE / "xiuxian" / "xiuxian_dungeon" / "transaction_service.py").read_text(encoding="utf-8")
+    dungeon_transaction_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/transaction_service.py').read_text(encoding="utf-8")
     dungeon_team_legacy_transactions = (PACKAGE / "compatibility" / "legacy_dungeon_team_transactions.py").read_text(encoding="utf-8")
     dungeon_team_presentation = (PACKAGE / "features" / "dungeon" / "team_presentation.py").read_text(encoding="utf-8")
     dungeon_reset_compatibility = (PACKAGE / "compatibility" / "legacy_dungeon_reset.py").read_text(encoding="utf-8")
@@ -1556,7 +1556,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     dungeon_migrations = (PACKAGE / "features" / "dungeon" / "migrations.py").read_text(encoding="utf-8")
     dungeon_reset_repository = (PACKAGE / "features" / "dungeon" / "reset_repository.py").read_text(encoding="utf-8")
     dungeon_application = (PACKAGE / "features" / "dungeon" / "application.py").read_text(encoding="utf-8")
-    dungeon_manager = (PACKAGE / "xiuxian" / "xiuxian_dungeon" / "dungeon_manager.py").read_text(encoding="utf-8")
+    dungeon_manager = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_manager.py').read_text(encoding="utf-8")
     dungeon_explore_resolution = (PACKAGE / "features" / "dungeon" / "explore_resolution.py").read_text(encoding="utf-8")
     dungeon_explore_encounters = (PACKAGE / "features" / "dungeon" / "explore_encounters.py").read_text(encoding="utf-8")
     dungeon_explore_rewards = (PACKAGE / "features" / "dungeon" / "explore_rewards.py").read_text(encoding="utf-8")
@@ -1565,8 +1565,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
         dungeon_manager.index("    def get_player_status(")
     ]
     dungeon_reset_clock_tests = (ROOT / "tests" / "test_dungeon_reset_clock_boundary.py").read_text(encoding="utf-8")
-    dungeon_player_fight = (PACKAGE / "xiuxian" / "xiuxian_utils" / "player_fight.py").read_text(encoding="utf-8")
-    bank_facade = (PACKAGE / "xiuxian" / "xiuxian_bank" / "__init__.py").read_text(encoding="utf-8")
+    dungeon_player_fight = (PACKAGE / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
+    bank_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
     bank_handler = bank_facade[bank_facade.index("async def bank_") : bank_facade.index("def savef")]
     bank_web_application = (PACKAGE / "features" / "bank" / "application.py").read_text(encoding="utf-8")
     bank_account_info_application = (PACKAGE / "features" / "bank" / "account_info_application.py").read_text(encoding="utf-8")
@@ -1592,16 +1592,16 @@ def _slice_status() -> dict[str, dict[str, object]]:
     bank_legacy_account_repository = (PACKAGE / "features" / "bank" / "legacy_account_repository.py").read_text(encoding="utf-8")
     bank_legacy_account_storage = (PACKAGE / "compatibility" / "legacy_bank_account_storage.py").read_text(encoding="utf-8")
     bank_jobs = (PACKAGE / "features" / "bank" / "jobs.py").read_text(encoding="utf-8")
-    map_facade = (PACKAGE / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+    map_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
     map_application = (PACKAGE / "features" / "map" / "application.py").read_text(encoding="utf-8")
     map_reward_resolver = (PACKAGE / "features" / "map" / "rewards.py").read_text(encoding="utf-8")
     map_static_data = (PACKAGE / "features" / "map" / "static_data.py").read_text(encoding="utf-8")
     map_battle_adapter = (PACKAGE / "compatibility" / "legacy_map_battle.py").read_text(encoding="utf-8")
-    player_fight = (PACKAGE / "xiuxian" / "xiuxian_utils" / "player_fight.py").read_text(encoding="utf-8")
+    player_fight = (PACKAGE / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
     map_combat_handler = map_facade[
         map_facade.index("async def _process_node_combat") : map_facade.index("def _get_explore_status")
     ]
-    map_legacy_shim = (PACKAGE / "xiuxian" / "xiuxian_map" / "transaction_service.py").read_text(encoding="utf-8")
+    map_legacy_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/transaction_service.py').read_text(encoding="utf-8")
     map_compatibility = (PACKAGE / "compatibility" / "legacy_map_transactions.py").read_text(encoding="utf-8")
     map_repository = (PACKAGE / "features" / "map" / "repository.py").read_text(encoding="utf-8")
     map_interactive_start_tests = (PACKAGE / "features" / "map" / "tests" / "test_map_interactive_start_repository.py").read_text(encoding="utf-8")
@@ -1621,8 +1621,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
     game_event_statistics_source = (PACKAGE / "features" / "game_events" / "statistics.py").read_text(encoding="utf-8")
     game_event_migrations_source = (PACKAGE / "features" / "game_events" / "migrations.py").read_text(encoding="utf-8")
     combat_settlement_repository = (PACKAGE / "features" / "combat_settlement" / "repository.py").read_text(encoding="utf-8")
-    sect_facade = (PACKAGE / "xiuxian" / "xiuxian_sect" / "__init__.py").read_text(encoding="utf-8")
-    sect_member_utils = (PACKAGE / "xiuxian" / "xiuxian_sect" / "sect_member_utils.py").read_text(encoding="utf-8")
+    sect_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+    sect_member_utils = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py').read_text(encoding="utf-8")
     sect_elixir_claim_handler = sect_facade[
         sect_facade.index("async def sect_elixir_get_") : sect_facade.index("@sect_buff_info.handle")
     ]
@@ -1640,19 +1640,19 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "@sect_fairyland_claim.handle", sect_facade.index("async def sect_fairyland_upgrade_")
         )
     ]
-    sect_weekly_commands = (PACKAGE / "xiuxian" / "xiuxian_sect" / "sect_weekly_commands.py").read_text(encoding="utf-8")
-    sect_weekly_manager = (PACKAGE / "xiuxian" / "xiuxian_sect" / "sect_weekly.py").read_text(encoding="utf-8")
+    sect_weekly_commands = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_weekly_commands.py').read_text(encoding="utf-8")
+    sect_weekly_manager = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_weekly.py').read_text(encoding="utf-8")
     sect_weekly_progress_repository = (PACKAGE / "features" / "sect" / "weekly_progress_repository.py").read_text(encoding="utf-8")
     sect_fairyland_application = (PACKAGE / "features" / "sect_fairyland" / "application.py").read_text(encoding="utf-8")
     sect_fairyland_repository = (PACKAGE / "features" / "sect_fairyland" / "claim_repository.py").read_text(encoding="utf-8")
-    sect_fairyland_legacy_state = (PACKAGE / "xiuxian" / "xiuxian_sect" / "sect_fairyland.py").read_text(encoding="utf-8")
+    sect_fairyland_legacy_state = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_fairyland.py').read_text(encoding="utf-8")
     sect_fairyland_upgrade_repository = (PACKAGE / "features" / "sect" / "fairyland_repository.py").read_text(encoding="utf-8")
     sect_fairyland_compatibility = (PACKAGE / "features" / "sect_fairyland" / "repository.py").read_text(encoding="utf-8")
-    sect_transaction_service = (PACKAGE / "xiuxian" / "xiuxian_sect" / "transaction_service.py").read_text(encoding="utf-8")
+    sect_transaction_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/transaction_service.py').read_text(encoding="utf-8")
     sect_membership_legacy_service = (PACKAGE / "compatibility" / "legacy_sect_membership.py").read_text(encoding="utf-8")
-    sect_membership_legacy_shim = (PACKAGE / "xiuxian" / "xiuxian_sect" / "membership_service.py").read_text(encoding="utf-8")
+    sect_membership_legacy_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/membership_service.py').read_text(encoding="utf-8")
     sect_fairyland_legacy_service = (PACKAGE / "compatibility" / "legacy_sect_fairyland_claim.py").read_text(encoding="utf-8")
-    sect_fairyland_legacy_shim = (PACKAGE / "xiuxian" / "xiuxian_sect" / "fairyland_claim_service.py").read_text(encoding="utf-8")
+    sect_fairyland_legacy_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/fairyland_claim_service.py').read_text(encoding="utf-8")
     sect_elixir_legacy_service = (PACKAGE / "compatibility" / "legacy_sect_elixir_claim.py").read_text(encoding="utf-8")
     sect_member_join_legacy_service = (PACKAGE / "compatibility" / "legacy_sect_member_join.py").read_text(encoding="utf-8")
     sect_shop_legacy_service = (PACKAGE / "compatibility" / "legacy_sect_shop_purchase.py").read_text(encoding="utf-8")
@@ -1680,19 +1680,19 @@ def _slice_status() -> dict[str, dict[str, object]]:
     sect_manual_disband_repository = (PACKAGE / "features" / "sect" / "manual_disband_repository.py").read_text(encoding="utf-8")
     sect_migrations = (PACKAGE / "features" / "sect" / "migrations.py").read_text(encoding="utf-8")
     entertainment_application = (PACKAGE / "features" / "entertainment" / "application.py").read_text(encoding="utf-8")
-    entertainment_facade = (PACKAGE / "xiuxian" / "xiuxian_entertainment" / "mod" / "newapi_store.py").read_text(encoding="utf-8")
+    entertainment_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py').read_text(encoding="utf-8")
     entertainment_guess_application = (PACKAGE / "features" / "entertainment" / "guess_application.py").read_text(encoding="utf-8")
     entertainment_guess_repository = (PACKAGE / "features" / "entertainment" / "guess_repository.py").read_text(encoding="utf-8")
     entertainment_migrations = (PACKAGE / "features" / "entertainment" / "migrations.py").read_text(encoding="utf-8")
-    entertainment_number = (PACKAGE / "xiuxian" / "xiuxian_entertainment" / "mod" / "guess_number.py").read_text(encoding="utf-8")
-    entertainment_puzzle = (PACKAGE / "xiuxian" / "xiuxian_entertainment" / "mod" / "guess_number_puzzle.py").read_text(encoding="utf-8")
-    partner_facade = (PACKAGE / "xiuxian" / "xiuxian_buff" / "partner.py").read_text(encoding="utf-8")
+    entertainment_number = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number.py').read_text(encoding="utf-8")
+    entertainment_puzzle = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number_puzzle.py').read_text(encoding="utf-8")
+    partner_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
     partner_cultivation_application = (PACKAGE / "features" / "buff" / "partner_cultivation_application.py").read_text(encoding="utf-8")
     partner_cultivation_repository = (PACKAGE / "features" / "buff" / "partner_cultivation_repository.py").read_text(encoding="utf-8")
     buff_migrations = (PACKAGE / "features" / "buff" / "migrations.py").read_text(encoding="utf-8")
     pvp_repository = (PACKAGE / "features" / "buff" / "pvp_repository.py").read_text(encoding="utf-8")
-    natal_facade = (PACKAGE / "xiuxian" / "xiuxian_natal_treasure" / "__init__.py").read_text(encoding="utf-8")
-    world_events_facade = (PACKAGE / "xiuxian" / "xiuxian_world_events" / "__init__.py").read_text(encoding="utf-8")
+    natal_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
+    world_events_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py').read_text(encoding="utf-8")
     world_events_plugin = (PACKAGE / "plugin.py").read_text(encoding="utf-8")
     world_events_application = (PACKAGE / "features" / "world_events" / "application.py").read_text(encoding="utf-8")
     world_events_repository = (PACKAGE / "features" / "world_events" / "repository.py").read_text(encoding="utf-8")
@@ -1701,13 +1701,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
     world_events_lifecycle_repository = (PACKAGE / "features" / "world_events" / "lifecycle_repository.py").read_text(encoding="utf-8")
     world_events_wave_repository = (PACKAGE / "features" / "world_events" / "wave_refresh_repository.py").read_text(encoding="utf-8")
     world_events_migrations = (PACKAGE / "features" / "world_events" / "migrations.py").read_text(encoding="utf-8")
-    world_events_transaction = (PACKAGE / "xiuxian" / "xiuxian_world_events" / "transaction_service.py").read_text(encoding="utf-8")
+    world_events_transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/transaction_service.py').read_text(encoding="utf-8")
     world_events_attack_compatibility = (PACKAGE / "compatibility" / "legacy_demon_attack_settlement.py").read_text(encoding="utf-8")
     world_events_lifecycle_compatibility = (PACKAGE / "compatibility" / "legacy_demon_event_lifecycle.py").read_text(encoding="utf-8")
     world_events_wave_compatibility = (PACKAGE / "compatibility" / "legacy_demon_wave_refresh.py").read_text(encoding="utf-8")
     world_events_spirit_compatibility = (PACKAGE / "compatibility" / "legacy_spirit_vein_lifecycle.py").read_text(encoding="utf-8")
     world_events_claim_compatibility = (PACKAGE / "compatibility" / "legacy_demon_claim.py").read_text(encoding="utf-8")
-    rift_facade = (PACKAGE / "xiuxian" / "xiuxian_rift" / "__init__.py").read_text(encoding="utf-8")
+    rift_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
     rift_event_handler = rift_facade[
         rift_facade.index("async def _roll_rift_event") : rift_facade.index(
             "async def _roll_rift_boss_event", rift_facade.index("async def _roll_rift_event")
@@ -1718,12 +1718,12 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "@complete_rift.handle", rift_facade.index("async def _roll_rift_boss_event")
         )
     ]
-    rift_jsondata = (PACKAGE / "xiuxian" / "xiuxian_rift" / "jsondata.py").read_text(encoding="utf-8")
+    rift_jsondata = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/jsondata.py').read_text(encoding="utf-8")
     rift_application = (PACKAGE / "features" / "rift" / "application.py").read_text(encoding="utf-8")
     rift_domain = (PACKAGE / "features" / "rift" / "domain.py").read_text(encoding="utf-8")
-    rift_make = (PACKAGE / "xiuxian" / "xiuxian_rift" / "riftmake.py").read_text(encoding="utf-8")
-    rift_player_fight = (PACKAGE / "xiuxian" / "xiuxian_utils" / "player_fight.py").read_text(encoding="utf-8")
-    rift_attributes = (PACKAGE / "xiuxian" / "xiuxian_utils" / "xiuxian2_handle.py").read_text(encoding="utf-8")
+    rift_make = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py').read_text(encoding="utf-8")
+    rift_player_fight = (PACKAGE / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
+    rift_attributes = (PACKAGE / "infrastructure" / "database" / "game_storage.py").read_text(encoding="utf-8")
     rift_cooldown_repository = (PACKAGE / "features" / "rift" / "cooldown_repository.py").read_text(encoding="utf-8")
     rift_generation_repository = (PACKAGE / "features" / "rift" / "generation_repository.py").read_text(encoding="utf-8")
     rift_key_event_repository = (PACKAGE / "features" / "rift" / "key_event_repository.py").read_text(encoding="utf-8")
@@ -1732,15 +1732,15 @@ def _slice_status() -> dict[str, dict[str, object]]:
     rift_termination_repository = (PACKAGE / "features" / "rift" / "termination_repository.py").read_text(encoding="utf-8")
     rift_speedup_repository = (PACKAGE / "features" / "rift" / "speedup_repository.py").read_text(encoding="utf-8")
     rift_migrations = (PACKAGE / "features" / "rift" / "migrations.py").read_text(encoding="utf-8")
-    back_facade = (PACKAGE / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
-    back_accessory_facade = (PACKAGE / "xiuxian" / "xiuxian_back" / "accessory.py").read_text(encoding="utf-8")
-    back_util_facade = (PACKAGE / "xiuxian" / "xiuxian_back" / "back_util.py").read_text(encoding="utf-8")
+    back_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+    back_accessory_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py').read_text(encoding="utf-8")
+    back_util_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
     back_application_source = (PACKAGE / "features" / "back" / "application.py").read_text(encoding="utf-8")
     daily_pill_reset_application = (PACKAGE / "features" / "back" / "daily_pill_usage_reset_application.py").read_text(encoding="utf-8")
     daily_pill_reset_repository = (PACKAGE / "features" / "back" / "daily_pill_usage_reset_repository.py").read_text(encoding="utf-8")
     beg_application = (PACKAGE / "features" / "beg" / "application.py").read_text(encoding="utf-8")
     beg_command_sources = {
-        "facade": (PACKAGE / "xiuxian/xiuxian_beg/__init__.py").read_text(encoding="utf-8"),
+        "facade": ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/beg/presentation/beg_commands.py').read_text(encoding="utf-8"),
         "command": (PACKAGE / "features/beg/command_application.py").read_text(encoding="utf-8"),
         "reads": (PACKAGE / "features/beg/command_repository.py").read_text(encoding="utf-8"),
         "application": beg_application,
@@ -1748,9 +1748,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
     }
     beg_daily_reset_repository = (PACKAGE / "features" / "beg" / "daily_reset_repository.py").read_text(encoding="utf-8")
     beg_daily_reset_tests = (PACKAGE / "features" / "beg" / "tests" / "test_daily_reset_repository.py").read_text(encoding="utf-8")
-    past_life_events_facade = (PACKAGE / "xiuxian" / "xiuxian_past_life" / "past_life_events.py").read_text(encoding="utf-8")
-    past_life_command_facade = (PACKAGE / "xiuxian" / "xiuxian_past_life" / "__init__.py").read_text(encoding="utf-8")
-    dufang_facade = (PACKAGE / "xiuxian" / "xiuxian_dufang" / "__init__.py").read_text(encoding="utf-8")
+    past_life_events_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/past_life_events.py').read_text(encoding="utf-8")
+    past_life_command_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py').read_text(encoding="utf-8")
+    dufang_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py').read_text(encoding="utf-8")
     dufang_unseal_handler = dufang_facade[
         dufang_facade.index("async def unseal_(bot"):dufang_facade.index("# 尘封之物类型")
     ]
@@ -1766,27 +1766,27 @@ def _slice_status() -> dict[str, dict[str, object]]:
     backup_capacity_source = (PACKAGE / "infrastructure" / "database" / "backup_capacity.py").read_text(encoding="utf-8")
     backup_service_source = (PACKAGE / "infrastructure" / "database" / "backup.py").read_text(encoding="utf-8")
     backup_web_source = (PACKAGE / "adapters" / "web" / "blueprints" / "backups.py").read_text(encoding="utf-8")
-    avatar_facade = (PACKAGE / "xiuxian" / "xiuxian_info" / "avatar.py").read_text(encoding="utf-8")
-    avatar_utils = (PACKAGE / "xiuxian" / "xiuxian_utils" / "utils.py").read_text(encoding="utf-8")
-    avatar_base_facade = (PACKAGE / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
+    avatar_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py').read_text(encoding="utf-8")
+    avatar_utils = (PACKAGE / "adapters" / "nonebot" / "player_checks.py").read_text(encoding="utf-8")
+    avatar_base_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
     avatar_repository = (PACKAGE / "features" / "info" / "avatar_repository.py").read_text(encoding="utf-8")
     avatar_migrations = (PACKAGE / "features" / "info" / "migrations.py").read_text(encoding="utf-8")
     legacy_migrated_source = (PACKAGE / "features" / "_legacy_migrated.py").read_text(encoding="utf-8")
-    fusion_facade = (PACKAGE / "xiuxian" / "xiuxian_fusion" / "__init__.py").read_text(encoding="utf-8")
+    fusion_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/presentation/fusion_commands.py').read_text(encoding="utf-8")
     fusion_repository = (PACKAGE / "features" / "fusion" / "repository.py").read_text(encoding="utf-8")
     fusion_settlement_repository = (PACKAGE / "features" / "fusion" / "settlement_repository.py").read_text(encoding="utf-8")
     fusion_migrations = (PACKAGE / "features" / "fusion" / "migrations.py").read_text(encoding="utf-8")
-    fusion_compatibility = (PACKAGE / "xiuxian" / "xiuxian_fusion" / "fusion_service.py").read_text(encoding="utf-8")
-    title_facade = (PACKAGE / "xiuxian" / "xiuxian_title" / "__init__.py").read_text(encoding="utf-8")
-    base_facade = (PACKAGE / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
-    puppet_facade = (PACKAGE / "xiuxian" / "xiuxian_puppet" / "__init__.py").read_text(encoding="utf-8")
+    fusion_compatibility = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/fusion_service.py').read_text(encoding="utf-8")
+    title_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py').read_text(encoding="utf-8")
+    base_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
+    puppet_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py').read_text(encoding="utf-8")
     puppet_application_source = (PACKAGE / "features" / "puppet" / "application.py").read_text(encoding="utf-8")
     puppet_status_repository_source = (PACKAGE / "features" / "puppet" / "status_repository.py").read_text(encoding="utf-8")
     puppet_migrations_source = (PACKAGE / "features" / "puppet" / "migrations.py").read_text(encoding="utf-8")
     puppet_status_tests = (PACKAGE / "features" / "puppet" / "tests" / "test_status_repository.py").read_text(encoding="utf-8")
     plugin_source = (PACKAGE / "plugin.py").read_text(encoding="utf-8")
-    pet_facade = (PACKAGE / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
-    trade_facade = (PACKAGE / "xiuxian" / "xiuxian_trade" / "__init__.py").read_text(encoding="utf-8")
+    pet_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
+    trade_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
     trade_application_source = (PACKAGE / "features" / "trade" / "application.py").read_text(encoding="utf-8")
     trade_manifest_source = (PACKAGE / "features" / "trade" / "manifest.py").read_text(encoding="utf-8")
     trade_web_source = (PACKAGE / "features" / "trade" / "web.py").read_text(encoding="utf-8")
@@ -1799,7 +1799,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     trade_xianshi_schema_adapter = (PACKAGE / "compatibility" / "legacy_xianshi_schema.py").read_text(encoding="utf-8")
     trade_feature_repository = (PACKAGE / "features" / "trade" / "repository.py").read_text(encoding="utf-8")
     legacy_trade_auction_compatibility = (PACKAGE / "compatibility" / "legacy_trade_auction_sessions.py").read_text(encoding="utf-8")
-    trade_auction_transactions = (PACKAGE / "xiuxian" / "xiuxian_trade" / "transaction_service.py").read_text(encoding="utf-8")
+    trade_auction_transactions = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(encoding="utf-8")
     auction_settlement_source = (PACKAGE / "features" / "auction" / "settlement.py").read_text(encoding="utf-8")
     trade_legacy_guishi_compatibility = (PACKAGE / "compatibility" / "legacy_guishi_stone.py").read_text(encoding="utf-8")
     trade_deposit_handler = trade_facade[
@@ -1897,8 +1897,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "@my_auction.handle", trade_facade.index("async def auction_add_(")
         )
     ]
-    boss_facade = (PACKAGE / "xiuxian" / "xiuxian_boss" / "__init__.py").read_text(encoding="utf-8")
-    reward_service_source = (PACKAGE / "xiuxian" / "xiuxian_utils" / "reward_service.py").read_text(encoding="utf-8")
+    boss_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
+    reward_service_source = (PACKAGE / "features" / "package_reward" / "grants.py").read_text(encoding="utf-8")
     boss_application = (PACKAGE / "features" / "boss" / "application.py").read_text(encoding="utf-8")
     boss_purchase_application = (PACKAGE / "features" / "boss" / "purchase_command_application.py").read_text(encoding="utf-8")
     boss_purchase_command_repository = (PACKAGE / "features" / "boss" / "purchase_command_repository.py").read_text(encoding="utf-8")
@@ -1927,7 +1927,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "    @staticmethod\n    def _record", boss_purchase_repository.index("class BossPurchaseSqlRepository")
         )
     ]
-    buff_facade = (PACKAGE / "xiuxian" / "xiuxian_buff" / "__init__.py").read_text(encoding="utf-8")
+    buff_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8")
     buff_closing_enter_handler = buff_facade[
         buff_facade.index("async def in_closing_") : buff_facade.index(
             "@out_closing.handle", buff_facade.index("async def in_closing_")
@@ -1955,10 +1955,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
     buff_normalize_experience_handler = buff_facade[
         buff_facade.index("@del_exp_decimal.handle") : buff_facade.index("@daily_info.handle")
     ]
-    impart_facade = (PACKAGE / "xiuxian" / "xiuxian_impart" / "__init__.py").read_text(encoding="utf-8")
+    impart_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py').read_text(encoding="utf-8")
     impart_catalog = (PACKAGE / "features" / "impart" / "catalog.py").read_text(encoding="utf-8")
     impart_draw_repository = (PACKAGE / "features" / "impart" / "draw_repository.py").read_text(encoding="utf-8")
-    impart_legacy_utils = (PACKAGE / "xiuxian" / "xiuxian_impart" / "impart_uitls.py").read_text(encoding="utf-8")
+    impart_legacy_utils = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/impart_uitls.py').read_text(encoding="utf-8")
     impart_prayer_repository = (PACKAGE / "features" / "impart" / "prayer_repository.py").read_text(encoding="utf-8")
     impart_migrations = (PACKAGE / "features" / "impart" / "migrations.py").read_text(encoding="utf-8")
     impart_prayer_handler = impart_facade[
@@ -1969,12 +1969,12 @@ def _slice_status() -> dict[str, dict[str, object]]:
     impart_paid_draw_handler = impart_facade[
         impart_facade.index("async def impart_draw2_") : impart_facade.index("async def use_wishing_stone")
     ]
-    mixelixir_facade = (PACKAGE / "xiuxian" / "xiuxian_mixelixir" / "__init__.py").read_text(encoding="utf-8")
+    mixelixir_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py').read_text(encoding="utf-8")
     mixelixir_application = (PACKAGE / "features" / "mixelixir" / "application.py").read_text(encoding="utf-8")
     mixelixir_daily_reset = (PACKAGE / "features" / "mixelixir" / "daily_reset_repository.py").read_text(encoding="utf-8")
-    mixelixir_scheduler = (PACKAGE / "xiuxian" / "xiuxian_scheduler" / "__init__.py").read_text(encoding="utf-8")
-    dongfu_facade = (PACKAGE / "xiuxian" / "xiuxian_dongfu" / "__init__.py").read_text(encoding="utf-8")
-    dongfu_legacy_shim = (PACKAGE / "xiuxian" / "xiuxian_dongfu" / "transaction_service.py").read_text(encoding="utf-8")
+    mixelixir_scheduler = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py').read_text(encoding="utf-8")
+    dongfu_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py').read_text(encoding="utf-8")
+    dongfu_legacy_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/transaction_service.py').read_text(encoding="utf-8")
     dongfu_compatibility = (PACKAGE / "compatibility" / "legacy_dongfu_transactions.py").read_text(encoding="utf-8")
     dongfu_migrations = (PACKAGE / "features" / "dongfu" / "migrations.py").read_text(encoding="utf-8")
     dongfu_status_repository = (PACKAGE / "features" / "dongfu" / "status_repository.py").read_text(encoding="utf-8")
@@ -2011,20 +2011,20 @@ def _slice_status() -> dict[str, dict[str, object]]:
     dongfu_infiltration_handler = dongfu_facade[
         dongfu_facade.index("@infiltrate_dongfu.handle") :
     ]
-    impart_pk_facade = (PACKAGE / "xiuxian" / "xiuxian_impart_pk" / "__init__.py").read_text(encoding="utf-8")
-    admin_facade = (PACKAGE / "xiuxian" / "xiuxian_admin" / "__init__.py").read_text(encoding="utf-8")
+    impart_pk_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py').read_text(encoding="utf-8")
+    admin_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     admin_config_handlers = admin_facade[
         admin_facade.index("@set_xiuxian.handle") : admin_facade.index("@xiuxian_updata_level.handle")
     ]
-    admin_welcome = (PACKAGE / "xiuxian" / "xiuxian_admin" / "group_welcome.py").read_text(encoding="utf-8")
+    admin_welcome = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py').read_text(encoding="utf-8")
     admin_config_application = (PACKAGE / "features" / "admin" / "config_application.py").read_text(encoding="utf-8")
     admin_config_repository = (PACKAGE / "features" / "admin" / "config_repository.py").read_text(encoding="utf-8")
-    admin_config_compat = (PACKAGE / "xiuxian" / "xiuxian_config.py").read_text(encoding="utf-8")
+    admin_config_compat = (PACKAGE / "infrastructure" / "config" / "main.py").read_text(encoding="utf-8")
     admin_config_tests = (ROOT / "tests" / "test_admin_config_owner.py").read_text(encoding="utf-8")
     admin_mutation_tests = (ROOT / "tests" / "test_admin_mutation_results.py").read_text(encoding="utf-8")
     xiangyuan_clear_tests = (ROOT / "tests" / "test_xiangyuan_clear_all.py").read_text(encoding="utf-8")
-    admin_event_debug = (PACKAGE / "xiuxian" / "xiuxian_admin" / "event_debug.py").read_text(encoding="utf-8")
-    admin_command_controls = (PACKAGE / "xiuxian" / "xiuxian_admin" / "command_controls.py").read_text(encoding="utf-8")
+    admin_event_debug = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/event_debug.py').read_text(encoding="utf-8")
+    admin_command_controls = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py').read_text(encoding="utf-8")
     admin_event_debug_tests = (ROOT / "tests" / "test_admin_event_debug_compat.py").read_text(encoding="utf-8")
     admin_output_tests = (ROOT / "tests" / "test_admin_output_commands_compat.py").read_text(encoding="utf-8")
     admin_all_apply_handler = output_function(admin_command_controls, "all_apply_cmd_")
@@ -2033,15 +2033,15 @@ def _slice_status() -> dict[str, dict[str, object]]:
         for name in ("blackhouse_", "unblackhouse_", "view_blackhouse_")
     }
     admin_blackhouse_repository = (PACKAGE / "features/admin/blackhouse_repository.py").read_text(encoding="utf-8")
-    admin_blackhouse_compat = (PACKAGE / "xiuxian/blackhouse.py").read_text(encoding="utf-8")
-    admin_blackhouse_router = (PACKAGE / "xiuxian/on_compat.py").read_text(encoding="utf-8")
+    admin_blackhouse_compat = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/blackhouse.py').read_text(encoding="utf-8")
+    admin_blackhouse_router = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py').read_text(encoding="utf-8")
     admin_blackhouse_status_tests = (ROOT / "tests/test_admin_blackhouse_status.py").read_text(encoding="utf-8")
     admin_blackhouse_routing_tests = (ROOT / "tests/test_admin_blackhouse_routing.py").read_text(encoding="utf-8")
     admin_blackhouse_migration_tests = (ROOT / "tests/test_admin_blackhouse_migration.py").read_text(encoding="utf-8")
     admin_blackhouse_repository_tests = (PACKAGE / "features/admin/tests/test_blackhouse_repository.py").read_text(encoding="utf-8")
     admin_command_application = (PACKAGE / "features/admin/command_control_application.py").read_text(encoding="utf-8")
     admin_command_repository = (PACKAGE / "features/admin/command_control_repository.py").read_text(encoding="utf-8")
-    admin_command_compat = (PACKAGE / "xiuxian/command_disable.py").read_text(encoding="utf-8")
+    admin_command_compat = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/command_control.py').read_text(encoding="utf-8")
     admin_command_handlers = {
         name: output_function(admin_command_controls, name)
         for name in ("cmd_disable_", "cmd_enable_", "cmd_list_")
@@ -2052,10 +2052,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
         "application": (PACKAGE / "features/admin/broadcast_application.py").read_text(encoding="utf-8"),
         "repository": (PACKAGE / "features/admin/broadcast_repository.py").read_text(encoding="utf-8"),
         "history": (PACKAGE / "features/admin/broadcast_history_repository.py").read_text(encoding="utf-8"),
-        "facade": (PACKAGE / "xiuxian/broadcast_manager.py").read_text(encoding="utf-8"),
+        "facade": ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/broadcast.py').read_text(encoding="utf-8"),
         "handlers": admin_facade,
-        "web": (PACKAGE / "xiuxian/xiuxian_web/messages.py").read_text(encoding="utf-8"),
-        "events": (PACKAGE / "xiuxian/__init__.py").read_text(encoding="utf-8"),
+        "web": ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/messages.py').read_text(encoding="utf-8"),
+        "events": ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/events.py').read_text(encoding="utf-8"),
         "entry_tests": (ROOT / "tests/test_admin_broadcast.py").read_text(encoding="utf-8"),
         "core_tests": (PACKAGE / "features/admin/tests/test_broadcast_application.py").read_text(encoding="utf-8"),
         "history_tests": (PACKAGE / "features/admin/tests/test_broadcast_history_repository.py").read_text(encoding="utf-8"),
@@ -2063,12 +2063,12 @@ def _slice_status() -> dict[str, dict[str, object]]:
     admin_runtime_sources = {
         "handlers": admin_facade,
         **{name: (PACKAGE / path).read_text(encoding="utf-8") for name, path in {
-            "rift": "xiuxian/xiuxian_rift/__init__.py",
+            "rift": 'features/rift/presentation/rift_commands.py',
             "rift_application": "features/rift/application.py",
-            "catalog_facade": "xiuxian/xiuxian_utils/item_json.py",
+            "catalog_facade": 'infrastructure/config/item_catalog.py',
             "catalog_application": "features/admin/item_catalog_application.py",
             "catalog_repository": "features/admin/item_catalog_repository.py",
-            "utils": "xiuxian/xiuxian_utils/utils.py",
+            "utils": 'adapters/nonebot/message_helpers.py',
             "impersonation_application": "features/admin/impersonation_application.py",
             "impersonation_repository": "features/admin/impersonation_repository.py",
         }.items()},
@@ -2136,7 +2136,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     admin_accessory_adjustment = admin_asset_application[
         admin_asset_application.index("    def adjust_accessory(") : admin_asset_application.index("    def grant_item(")
     ]
-    field_list_source = (PACKAGE / "xiuxian" / "xiuxian_utils" / "player_data_manager.py").read_text(encoding="utf-8")
+    field_list_source = (PACKAGE / "infrastructure" / "database" / "player_data_manager.py").read_text(encoding="utf-8")
     return {
         "interactive": {
             "static_commands_remain_message_only": (
@@ -2227,8 +2227,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and 'DELETE FROM reward_claim_counters WHERE reward_type=? AND record_id=?' in compensation_reward_definition_repository
             ),
             "claim_delete_admin_handlers_handle_failure": all(
-                "if not result.succeeded:" in (PACKAGE / "xiuxian" / "xiuxian_compensation" / name).read_text(encoding="utf-8")
-                and "_compensation_operation_id(event, \"delete\"" in (PACKAGE / "xiuxian" / "xiuxian_compensation" / name).read_text(encoding="utf-8")
+                "if not result.succeeded:" in (PACKAGE / "features/compensation/presentation" / name).read_text(encoding="utf-8")
+                and "_compensation_operation_id(event, \"delete\"" in (PACKAGE / "features/compensation/presentation" / name).read_text(encoding="utf-8")
                 for name in ("gift_package.py", "redeem_code.py")
             ),
             "redeem_entry_handles_schema_missing": 'result.status == "schema_missing"' in compensation_redeem_code,
@@ -3128,7 +3128,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and '"home": WebPermission.READ' in web_pages_access
                 and '"logout": WebPermission.READ' in web_pages_access
                 and '"update": WebPermission.UPDATE' in web_pages_access
-                and "def _validate_csrf_token():" in (PACKAGE / "xiuxian" / "xiuxian_web" / "core.py").read_text(encoding="utf-8")
+                and "def _validate_csrf_token():" in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(encoding="utf-8")
             ),
             "browser_session_and_static_http_contracts_are_tested": (
                 "def test_login_accepts_configured_superuser" in web_pages_tests
@@ -3495,8 +3495,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 "ActivityBossSettlementSqlRepository(database)" in activity_command_repository
                 and "_run_activity_action(" in activity_commands
                 and "def _settle_boss(" in activity_command_repository
-                and "from ...xiuxian.xiuxian_activity.activity_boss import fight_cooperative_boss" not in activity_command_repository
-                and "from ...xiuxian.xiuxian_activity.activity_boss import use_item_on_boss" not in activity_command_repository
+                and "from ...features.activity.activity_boss import fight_cooperative_boss" not in activity_command_repository
+                and "from ...features.activity.activity_boss import use_item_on_boss" not in activity_command_repository
             ),
             "boss_settlement_atomic_replay_conflict_cas_and_rollback": (
                 "DatabaseUnitOfWork(self.database, immediate=True)" in activity_boss_settlement_repository
@@ -3516,8 +3516,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "operation_id=operation_id" in activity_command_repository
             ),
             "boss_legacy_settlement_default_path_isolated": (
-                "from ...xiuxian.xiuxian_activity.activity_boss import fight_cooperative_boss" not in activity_command_repository
-                and "from ...xiuxian.xiuxian_activity.activity_boss import use_item_on_boss" not in activity_command_repository
+                "from ...features.activity.activity_boss import fight_cooperative_boss" not in activity_command_repository
+                and "from ...features.activity.activity_boss import use_item_on_boss" not in activity_command_repository
                 and "ActivityBossCoopSettlementService" in activity_transaction_service
             ),
             "status": "activity boss status/rank reads and cooperative/item settlement owned by feature repositories",
@@ -3665,13 +3665,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "xiuxian_dungeon.transaction_service import" not in dungeon_invite_compatibility
             ),
             "team_presentation_feature_owned": (
-                "from ...features.dungeon.team_presentation import" in dungeon_facade
+                "from ..team_presentation import" in dungeon_facade
                 and "class TeamViewResult" in dungeon_team_presentation
                 and "def build_team_view_message" in dungeon_team_presentation
                 and "class TeamViewResult" not in dungeon_transaction_shim
             ),
             "team_presentation_legacy_identity_preserved": (
-                "from ...features.dungeon.team_presentation import" in dungeon_transaction_shim
+                "from .team_presentation import" in dungeon_transaction_shim
                 and "TeamInviteResponseResult" in dungeon_transaction_shim
             ),
             "legacy_dungeon_reset_service_isolated": (
@@ -3690,7 +3690,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "legacy_dungeon_session_imports_explicit": (
                 "from ...compatibility.legacy_dungeon_session import DungeonSessionService" in dungeon_repository
-                and "from ...xiuxian.xiuxian_dungeon.transaction_service import DungeonSessionService" not in dungeon_repository
+                and "from ...features.dungeon.transaction_service import DungeonSessionService" not in dungeon_repository
             ),
             "session_exit_application_owned": (
                 "dungeon_application.session_operation(" in dungeon_facade
@@ -3710,7 +3710,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "legacy_dungeon_purchase_imports_explicit": (
                 "from ...compatibility.legacy_dungeon_purchase import DungeonPurchaseService" in dungeon_repository
-                and "from ...xiuxian.xiuxian_dungeon.transaction_service import DungeonPurchaseService" not in dungeon_repository
+                and "from ...features.dungeon.transaction_service import DungeonPurchaseService" not in dungeon_repository
                 and "from .legacy_dungeon_purchase import DungeonPurchaseResult" in dungeon_compatibility_facade
             ),
             "legacy_dungeon_explore_service_isolated": (
@@ -3722,7 +3722,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "legacy_dungeon_explore_imports_explicit": (
                 "from ...compatibility.legacy_dungeon_explore import DungeonExploreOperationService" in dungeon_repository
-                and "from ...xiuxian.xiuxian_dungeon.transaction_service import DungeonExploreOperationService" not in dungeon_repository
+                and "from ...features.dungeon.transaction_service import DungeonExploreOperationService" not in dungeon_repository
             ),
             "legacy_dungeon_reward_service_isolated": (
                 "class DungeonRewardService" in dungeon_reward_compatibility
@@ -4035,10 +4035,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "legacy_json_sync_imports_only_missing_game_accounts": (
                 "BankAccountImportApplication" in bank_import_application
-                and "importer.import_if_missing(" in (PACKAGE / "xiuxian" / "xiuxian_buff" / "__init__.py").read_text(encoding="utf-8")
+                and "importer.import_if_missing(" in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8")
                 and "self.repository.existing_account(uow, user_id) is not None" in bank_import_application
                 and "self.repository.create_account(" in bank_import_application
-                and "update_or_write_data(" not in (PACKAGE / "xiuxian" / "xiuxian_buff" / "__init__.py").read_text(encoding="utf-8").split("def _migrate_bank_data_sync", 1)[1].split("@migrate_bank_data.handle", 1)[0]
+                and "update_or_write_data(" not in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8").split("def _migrate_bank_data_sync", 1)[1].split("@migrate_bank_data.handle", 1)[0]
             ),
             "account_writes_require_startup_schema": (
                 bank_account_applications.count("self.repository.assert_schema_ready(uow)") == 4
@@ -4244,7 +4244,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                     ) + 4500
                 ]
             ),
-            "map_dtos_feature_owned": "features.map.schemas import" in map_facade and "class MapInteractiveActionResult" in (PACKAGE / "features" / "map" / "schemas.py").read_text(encoding="utf-8"),
+            "map_dtos_feature_owned": "from ..schemas import" in map_facade and "class MapInteractiveActionResult" in (PACKAGE / "features" / "map" / "schemas.py").read_text(encoding="utf-8"),
             "status": "map_actions_with_interactive_cooldown_recovery_combat_runner_and_reward_resolution_feature_owned_with_explicit_legacy_adapters",
         },
         "tianti": {
@@ -4967,8 +4967,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "equip_replay_application_owned": "title_application.get_result(" in title_facade,
             "legacy_equip_replay_disabled": "# 先回放：成功后 equipped 变化会挡住同事件幂等。\n    prior = _title_transaction_service().get_result(" not in title_facade,
             "legacy_unequip_replay_disabled": "operation_id = _title_operation_id(event, \"unequip\", str(user_id))\n    prior = _title_transaction_service().get_result(" not in title_facade,
-            "unlock_batch_application_owned": "title_application.execute(" in (PACKAGE / "xiuxian" / "xiuxian_title" / "title_data.py").read_text(encoding="utf-8"),
-            "legacy_unlock_batch_disabled": "_title_transaction_service().unlock_batch(" not in (PACKAGE / "xiuxian" / "xiuxian_title" / "title_data.py").read_text(encoding="utf-8"),
+            "unlock_batch_application_owned": "title_application.execute(" in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/title_data.py').read_text(encoding="utf-8"),
+            "legacy_unlock_batch_disabled": "_title_transaction_service().unlock_batch(" not in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/title_data.py').read_text(encoding="utf-8"),
             "title_state_read_application_owned": (
                 "title_application.get_state(" in title_state_readers
                 and "def get_state(" in title_application_source
@@ -5369,7 +5369,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "skill_replace_application_owned": "pet_application.skill_replace(" in pet_facade,
             "legacy_skill_replace_disabled": "_pet_skill_replace_service().replace(" not in pet_facade,
             "pet_transaction_compatibility_isolated": (
-                "class PetTravelClaimService" not in (PACKAGE / "xiuxian" / "xiuxian_pet" / "transaction_service.py").read_text(encoding="utf-8")
+                "class PetTravelClaimService" not in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/transaction_service.py').read_text(encoding="utf-8")
                 and "class PetTravelClaimService" in (PACKAGE / "compatibility" / "legacy_pet_transactions.py").read_text(encoding="utf-8")
                 and "transaction_service" not in pet_facade
             ),
@@ -5391,7 +5391,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "claim_projection_receipts_and_migrations_owned": (
                 "PRIMARY KEY(event_id,event_key)" in game_event_migrations_source
                 and "INSERT INTO game_event_statistics_events" in game_event_statistics_source
-                and "record_task_progress_event_strict(" in (PACKAGE / "xiuxian" / "xiuxian_utils" / "game_events.py").read_text(encoding="utf-8")
+                and "record_task_progress_event_strict(" in (PACKAGE / "features" / "world_events" / "game_events.py").read_text(encoding="utf-8")
                 and "activity_event_operations" in (PACKAGE / "features" / "activity" / "migrations.py").read_text(encoding="utf-8")
             ),
             "claim_projection_runtime_and_cli_reconcile_owned": (
@@ -5429,14 +5429,14 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "legacy_xianshi_clear_disabled": "xianshi_repository.clear_all_xianshi_listings(" not in xianshi_clear_handler,
             "purchase_application_owned": "trade_application.purchase(" in trade_facade,
             "legacy_purchase_disabled": "_xianshi_purchase_service().purchase(" not in trade_facade,
-            "purchase_default_repository_direct": "self.xianshi_purchase_repository.purchase(" in trade_application_source and "xiuxian.xiuxian_trade.repository" not in trade_application_source,
+            "purchase_default_repository_direct": "self.xianshi_purchase_repository.purchase(" in trade_application_source and "features.trade.trade_repository" not in trade_application_source,
             "purchase_compatibility_repository_direct": "XianshiPurchaseSqlRepository" in trade_feature_repository and ".purchase(" in trade_feature_repository and "XianshiPurchaseService" not in trade_feature_repository,
             "purchase_repository_feature_owned": "class XianshiPurchaseSqlRepository" in trade_xianshi_purchase_transactions and "DatabaseUnitOfWork(self.database, immediate=True)" in trade_xianshi_purchase_transactions,
             "xianshi_query_application_owned": "trade_application.xianshi_get_items(" in trade_facade and "XianshiQuerySqlRepository" in trade_application_source,
             "xianshi_query_repository_read_only": "DatabaseUnitOfWork(self.database, read_only=True)" in trade_xianshi_query_repository and "CREATE TABLE" not in trade_xianshi_query_repository,
             "legacy_xianshi_query_disabled": "xianshi_repository.get_xianshi_items(" not in trade_facade,
             "legacy_trade_repository_runtime_disabled": "from .repository import TradeRepository" not in trade_facade and "xianshi_repository = TradeRepository(" not in trade_facade,
-            "legacy_xianshi_schema_adapter_explicit": "LegacyXianshiSchemaAdapter" in trade_facade and "from ..xiuxian.xiuxian_trade.repository import TradeRepository" in trade_xianshi_schema_adapter,
+            "legacy_xianshi_schema_adapter_explicit": "LegacyXianshiSchemaAdapter" in trade_facade and "from ..features.trade.trade_repository import TradeRepository" in trade_xianshi_schema_adapter,
             "auction_compatibility_binding_feature_owned": "bind_auction_repository(_auction_bid_repository, _auction_session_service)" in trade_facade,
             "guishi_compatibility_repository_direct": "GuishiDepositSqlRepository(" in trade_feature_repository and "GuishiWithdrawSqlRepository(" in trade_feature_repository and "GuishiStoneService" not in trade_feature_repository,
             "guishi_legacy_service_isolated": "class GuishiStoneService" not in trade_auction_transactions and "class LegacyGuishiStoneService" in trade_legacy_guishi_compatibility,
@@ -5474,7 +5474,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "settlement_application_owned": "AuctionSettlementSqlRepository" in auction_settlement,
             "settlement_effects_owned": "AuctionSettlementEffects" in auction_settlement and "self.effects.on_settlement(" in auction_settlement and "self.outbox.append(" in auction_settlement and "recover_started_operation" in auction_settlement and "auction_settlement_statistics_events" in auction_settlement_statistics and "safe_record_game_event" in auction_settlement_compat,
             "settlement_outbox_reconcile_owned": '"auction.settlement.effects": context.services["auction_settlement"].reconcile_outbox_event' in plugin and '"auction.settlement.effects": settlement.reconcile_outbox_event' in cli_source and 'outbox_handlers.setdefault("auction.settlement.effects", settlement.reconcile_outbox_event)' in web_app_source,
-            "settlement_projection_ids_idempotent": "log_auction_event_once" in auction_settlement_compat and "skip_statistics\": True" in auction_settlement_compat and "season_rank_event_receipts" in (PACKAGE / "xiuxian" / "xiuxian_utils" / "season_rank_service.py").read_text(encoding="utf-8") and "event_id" in (PACKAGE / "xiuxian" / "xiuxian_utils" / "economy_log.py").read_text(encoding="utf-8"),
+            "settlement_projection_ids_idempotent": "log_auction_event_once" in auction_settlement_compat and "skip_statistics\": True" in auction_settlement_compat and "season_rank_event_receipts" in (PACKAGE / "features" / "base" / "season_rank_service.py").read_text(encoding="utf-8") and "event_id" in (PACKAGE / "infrastructure" / "observability" / "economy_log.py").read_text(encoding="utf-8"),
             "settlement_started_operation_recoverable": "recover_started_operation = True" in auction_settlement and 'status != "duplicate" or recover_started_operation' in auction_settlement,
             "settlement_compat_effects_disabled": "if settlement_application is not None:\n        logger.info(\"拍卖已结束，结算及副作用事件已提交！\")\n        return auction_results" in trade_auction_transactions,
             "legacy_settlement_disabled": "repository=LegacyAuctionSettlementRepository(" not in plugin,
@@ -5853,7 +5853,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "card_catalog_does_not_import_legacy_package": (
                 "ast.literal_eval(statement.value)" in impart_catalog
                 and '"xiuxian_impart" / "impart_all.py"' in impart_catalog
-                and "from ...xiuxian.xiuxian_impart.impart_all" not in impart_catalog
+                and "from ...features.impart.impart_all" not in impart_catalog
             ),
             "draw_schema_migrations_are_database_routed": (
                 'Migration("impart.006", "impart_draw_operations"' in plugin
@@ -6330,8 +6330,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
         "admin_runtime_owner": _admin_runtime_owner_status(admin_runtime_sources),
         "admin_qqid_owner": _admin_qqid_owner_status({
             name: (PACKAGE / path).read_text(encoding="utf-8") for name, path in {
-                "handlers": "xiuxian/xiuxian_admin/__init__.py",
-                "compatibility": "xiuxian/xiuxian_utils/id_migration.py",
+                "handlers": 'features/admin/presentation/admin_commands.py',
+                "compatibility": 'infrastructure/database/id_migration.py',
                 "application": "features/admin/qqid_application.py",
                 "candidate": "features/admin/qqid_candidate_repository.py",
                 "batch": "features/admin/qqid_batch_repository.py",

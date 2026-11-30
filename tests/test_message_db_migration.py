@@ -13,7 +13,7 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.paths import configure_paths
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.infrastructure.database.message_store import apply_message_store_schema
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import message_db
+from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
 
 
 def _create_legacy_database(path: Path, value: str = "legacy") -> None:

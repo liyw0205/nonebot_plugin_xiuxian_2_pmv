@@ -8,9 +8,9 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory_helpers
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+from nonebot_plugin_xiuxian_2.features.back import accessory_helpers
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
 
 def _fixture_data():

@@ -168,7 +168,7 @@ def test_incremental_capacity_check_accounts_for_current_spool_and_preserves_res
 
 def test_default_all_grant_uses_snapshot_without_legacy_full_list_or_reordering() -> None:
     package_root = Path(__file__).resolve().parents[4] / "nonebot_plugin_xiuxian_2"
-    source_path = package_root / "xiuxian" / "xiuxian_title" / "__init__.py"
+    source_path = (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py'
     source = source_path.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(source_path))
     handler = next(

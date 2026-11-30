@@ -13,7 +13,7 @@ def register(case):
           "真实创建/邀请/加入及隔离双库，固定业务时钟", "具体原因/subject、完整回滚、原消息恢复/replay",
           group="dungeon-team-kick-parameters")
     async def kick_write_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -86,7 +86,7 @@ def register(case):
     async def kick_normal(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -144,7 +144,7 @@ def register(case):
           group="dungeon-team-kick-parameters")
     async def kick_replay(probe):
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 移除重放队", number=976350)
@@ -175,7 +175,7 @@ def register(case):
           "隔离实际业务已提交，mock 发送异常", "定位号/原异常保留、实际已移除且原消息重放零写",
           group="dungeon-team-kick-parameters")
     async def kick_reply_failure(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 移除回复队", number=976400)

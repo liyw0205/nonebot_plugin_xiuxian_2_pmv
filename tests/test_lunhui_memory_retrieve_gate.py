@@ -9,8 +9,7 @@ def _load_convert_rank():
     text = (
         Path(__file__).parents[1]
         / "nonebot_plugin_xiuxian_2"
-        / "xiuxian"
-        / "xiuxian_config.py"
+        / "infrastructure" / "config" / "main.py"
     ).read_text(encoding="utf-8")
     start = text.index("def convert_rank")
     end = text.index("\ndef added_ranks", start)
@@ -50,11 +49,7 @@ def test_dirty_memory_level_zero_not_in_ranks():
 
 def test_can_retrieve_source_guards_dirty_level():
     text = (
-        Path(__file__).parents[1]
-        / "nonebot_plugin_xiuxian_2"
-        / "xiuxian"
-        / "xiuxian_lunhui"
-        / "__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/lunhui/presentation/lunhui_commands.py'
     ).read_text(encoding="utf-8")
     assert 'old_level in (None, "", 0, "0")' in text
     assert "印记境界：" in text

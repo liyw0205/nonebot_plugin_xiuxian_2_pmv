@@ -11,14 +11,12 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.compensation.transaction_service import (
     CompensationDefinitionConflict,
     CompensationDefinitionService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation import (
-    common as compensation_common,
-)
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.compensation.presentation import common as compensation_common
+from nonebot_plugin_xiuxian_2.features.compensation.transaction_service import (
     RewardClaimService,
 )
 from tests.test_db_backend import db_backend
@@ -632,11 +630,10 @@ class CompensationDefinitionServiceTests(unittest.TestCase):
 
     def test_production_compensation_paths_use_application_repository(self) -> None:
         root = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_compensation"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation'
         )
-        common = (root / "common.py").read_text(encoding="utf-8")
-        compensation = (root / "compensation.py").read_text(encoding="utf-8")
+        common = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(encoding="utf-8")
+        compensation = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/compensation.py').read_text(encoding="utf-8")
         reward_definitions = (
             Path(__file__).parents[1]
             / "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py"

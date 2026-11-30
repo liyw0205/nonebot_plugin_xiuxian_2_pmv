@@ -17,7 +17,7 @@ def register(case):
         outcome="rejection",
     )
     async def invalid_amount(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dufang as module
+        from nonebot_plugin_xiuxian_2.features.dufang.presentation import dufang_commands as module
 
         probe.player(stone=1_000_000_000, user_stamina=100)
         paths = probe.context.paths
@@ -50,7 +50,7 @@ def register(case):
         group="dufang-bet",
     )
     async def new_plan_keeps_cost(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dufang as module
+        from nonebot_plugin_xiuxian_2.features.dufang.presentation import dufang_commands as module
 
         probe.player(stone=1_000_000_000, user_stamina=100)
         game = probe.context.paths.game_db

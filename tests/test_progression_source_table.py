@@ -25,23 +25,23 @@ EXPECTED: dict[str, list[tuple[str, bool, str]]] = {
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    "xiuxian/xiuxian_Illusion/__init__.py": [("gap", True, "default")],
-    "xiuxian/xiuxian_buff/partner.py": [
+    'features/illusion/presentation/illusion_commands.py': [("gap", True, "default")],
+    'features/buff/presentation/partner.py': [
         ("gap", False, "default"),
         ("gap", False, "False"),
     ],
-    "xiuxian/xiuxian_past_life/past_life_events.py": [("gap", True, "default")],
-    "xiuxian/xiuxian_sect/__init__.py": [
+    'features/past_life/past_life_events.py': [("gap", True, "default")],
+    'features/sect/presentation/sect_commands.py': [
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    "xiuxian/xiuxian_tower/tower_battle.py": [
+    'features/tower/presentation/tower_battle.py': [
         ("gap", True, "default"),
         ("gap", True, "default"),
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    "xiuxian/xiuxian_world_events/__init__.py": [("gap", False, "default")],
+    'features/world_events/presentation/world_events_commands.py': [("gap", False, "default")],
 }
 
 # 高频玩法必须 ÷3 压制（文件 -> 该文件内的调用序号）。
@@ -49,10 +49,10 @@ REQUIRE_DIV3: dict[str, tuple[int, ...]] = {
     "features/boss/exp_reward.py": (0,),
     "features/training/event_planner.py": (0,),
     "features/training/event_resolver.py": (0, 1),
-    "xiuxian/xiuxian_Illusion/__init__.py": (0,),
-    "xiuxian/xiuxian_past_life/past_life_events.py": (0,),
-    "xiuxian/xiuxian_sect/__init__.py": (0, 1),
-    "xiuxian/xiuxian_tower/tower_battle.py": (0, 1, 2, 3),
+    'features/illusion/presentation/illusion_commands.py': (0,),
+    'features/past_life/past_life_events.py': (0,),
+    'features/sect/presentation/sect_commands.py': (0, 1),
+    'features/tower/presentation/tower_battle.py': (0, 1, 2, 3),
 }
 
 
@@ -203,7 +203,7 @@ class ProgressionSourceTableTests(unittest.TestCase):
                     self.assertTrue(div3, f"{path}:{line} 缺少 ÷3 压制")
 
     def test_boss_reward_is_wired_from_documented_helper(self) -> None:
-        src = (PACKAGE / "xiuxian" / "xiuxian_boss" / "__init__.py").read_text(
+        src = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("from ...features.boss.exp_reward import boss_exp_reward", src)

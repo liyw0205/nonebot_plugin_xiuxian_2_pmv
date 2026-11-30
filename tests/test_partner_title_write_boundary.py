@@ -15,7 +15,7 @@ def _ready_title_database(database: Path) -> None:
 
 
 def test_partner_mentor_title_grant_uses_title_application_and_is_idempotent(tmp_path: Path) -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+    from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
     database = tmp_path / "player.db"
     _ready_title_database(database)
@@ -40,9 +40,7 @@ def test_partner_mentor_title_grant_uses_title_application_and_is_idempotent(tmp
 
 
 def test_partner_title_writer_no_longer_uses_player_data_manager() -> None:
-    source = Path(__file__).parents[1] / (
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/partner.py"
-    )
+    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py'
     text = source.read_text(encoding="utf-8")
     assert "_mentor_title_application().grant(" in text
     assert "_player_data_manager().update_or_write_data(" not in text

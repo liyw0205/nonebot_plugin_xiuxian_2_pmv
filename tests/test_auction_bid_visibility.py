@@ -227,7 +227,7 @@ class AuctionMyBidsWiringTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         root = Path(__file__).resolve().parents[1]
         cls.command_source = (
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_trade" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         cls.application_source = (
             root / "nonebot_plugin_xiuxian_2" / "features" / "auction" / "application.py"

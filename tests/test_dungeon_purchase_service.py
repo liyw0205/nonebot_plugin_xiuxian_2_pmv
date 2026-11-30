@@ -18,7 +18,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_dungeon_purchase import (
     DungeonPurchaseResult,
     DungeonPurchaseService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonPurchaseResult as ShimDungeonPurchaseResult,
     DungeonPurchaseService as ShimDungeonPurchaseService,
 )
@@ -26,7 +26,7 @@ from nonebot_plugin_xiuxian_2.features.dungeon.application import DungeonApplica
 from tests.test_db_backend import db_backend
 
 dungeon_plugin = importlib.import_module(
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon"
+    "nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands"
 )
 
 

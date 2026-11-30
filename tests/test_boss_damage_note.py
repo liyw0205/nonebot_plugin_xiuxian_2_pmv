@@ -19,7 +19,7 @@ from nonebot_plugin_xiuxian_2.features.boss.schemas import boss_damage_note
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = REPO_ROOT / "nonebot_plugin_xiuxian_2"
-BOSS_MODULE = "xiuxian/xiuxian_boss/__init__.py"
+BOSS_MODULE = 'features/boss/presentation/boss_commands.py'
 
 
 def _read(relative: str) -> str:

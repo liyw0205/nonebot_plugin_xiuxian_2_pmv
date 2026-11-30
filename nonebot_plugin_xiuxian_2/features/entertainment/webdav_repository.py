@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from xml.etree import ElementTree as ET
 
-from ...xiuxian.xiuxian_utils.http_proxy import (
+from ...infrastructure.http.proxy import (
     HttpClient,
     http_client as default_http_client,
 )

@@ -13,7 +13,7 @@ def plain_text_fallback(content: str) -> str:
     rest of the plugin instead of inventing a second stripper.
     """
 
-    from ...xiuxian.xiuxian_utils.message_markdown import strip_md_command_links
+    from .markdown import strip_md_command_links
 
     return strip_md_command_links(content)
 

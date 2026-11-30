@@ -11,10 +11,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.team_manager import (
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation.team_manager import (
     PersistentTeamInviteMapping,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonTeamTransactionService,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_dungeon_team_transactions import (
@@ -30,7 +30,7 @@ from tests.test_db_backend import db_backend
 
 class DungeonTeamLifecycleServiceTests(unittest.TestCase):
     def test_transaction_service_and_dtos_keep_legacy_import_identity(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import transaction_service
+        from nonebot_plugin_xiuxian_2.features.dungeon import transaction_service
 
         self.assertIs(DungeonTeamTransactionService, LegacyDungeonTeamTransactionService)
         self.assertIs(transaction_service.DungeonTeamExitService, LegacyDungeonTeamExitService)
@@ -166,7 +166,7 @@ class DungeonTeamLifecycleServiceTests(unittest.TestCase):
 
     def test_team_manager_reexports_legacy_mapping_identity(self) -> None:
         from nonebot_plugin_xiuxian_2.compatibility import legacy_dungeon_team_invite_mapping
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import team_manager
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import team_manager
 
         self.assertIs(
             team_manager.PersistentTeamInviteMapping,

@@ -101,7 +101,7 @@ def download_video_local(
 ) -> Path:
     """Download a supported video to the feature cache with an atomic bounded write."""
     from ...paths import get_paths
-    from ...xiuxian.xiuxian_entertainment.media_parser.config import media_parser_cache_dir
+    from .presentation.media_parser.config import media_parser_cache_dir
 
     cache = media_parser_cache_dir() / "videos"
     cache.mkdir(parents=True, exist_ok=True)

@@ -28,7 +28,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database.economy import (
 from tests.test_db_backend import db_backend
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "economy_log.py"
+SOURCE = ROOT / "nonebot_plugin_xiuxian_2" / "infrastructure" / "observability" / "economy_log.py"
 
 
 class StartupOwnershipTests(unittest.TestCase):
@@ -82,7 +82,7 @@ class RequestPathTests(unittest.TestCase):
                 apply_economy_log_schema(uow)
             with DatabaseUnitOfWork(str(database), read_only=True) as uow:
                 before = indexes(uow)
-            from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import economy_log as module
+            from nonebot_plugin_xiuxian_2.infrastructure.observability import economy_log as module
 
             with db_backend.connection(database) as conn:
                 before_tables = {

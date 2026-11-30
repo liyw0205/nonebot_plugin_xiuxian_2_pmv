@@ -69,8 +69,9 @@ def apply_compensation_invitation_snapshot_migration(
     package_root = Path(__file__).resolve().parents[2]
     legacy_dir = (
         package_root
-        / "xiuxian"
-        / "xiuxian_compensation"
+        / "features"
+        / "compensation"
+        / "presentation"
         / "compensation_data"
         / "invitation_data"
     )
@@ -194,8 +195,9 @@ def apply_compensation_definition_schema(
     package_root = Path(__file__).resolve().parents[2]
     legacy_dir = (
         package_root
-        / "xiuxian"
-        / "xiuxian_compensation"
+        / "features"
+        / "compensation"
+        / "presentation"
         / "compensation_data"
         / "compensation"
     )
@@ -333,7 +335,7 @@ def apply_compensation_reward_catalog_schema(
 ) -> None:
     """Create SQL-owned gift/redeem catalogs and import their snapshots once."""
     package_root = Path(__file__).resolve().parents[2]
-    legacy_root = package_root / "xiuxian" / "xiuxian_compensation" / "compensation_data"
+    legacy_root = package_root / "features" / "compensation" / "presentation" / "compensation_data"
     paths = {
         "礼包": (
             Path(

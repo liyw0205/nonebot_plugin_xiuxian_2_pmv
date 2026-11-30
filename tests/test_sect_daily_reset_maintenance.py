@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectDailyResetResult,
     SectDailyResetMaintenanceService,
     SectMaintenanceOutcome,
@@ -28,7 +28,7 @@ class SectDailyResetMaintenanceTests(unittest.TestCase):
         self.assertIs(SectMaintenanceOutcome, CompatibilitySectMaintenanceOutcome)
 
     def test_sect_facade_does_not_wire_daily_reset_legacy_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect_plugin
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect_plugin
 
         self.assertFalse(hasattr(sect_plugin, "_sect_daily_reset_maintenance_service_instance"))
         self.assertFalse(hasattr(sect_plugin, "_sect_daily_reset_maintenance_service"))
@@ -145,7 +145,7 @@ class SectDailyResetMaintenanceTests(unittest.TestCase):
 
     def test_production_entry_has_no_legacy_partial_commit_path(self) -> None:
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[source.index("async def resetusertask") : source.index(
             "async def auto_handle_inactive_sect_owners"

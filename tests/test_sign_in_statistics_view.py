@@ -259,8 +259,7 @@ class SignInStatisticsViewTests(unittest.TestCase):
 class HandlerSourceContractTests(unittest.TestCase):
     def test_command_and_handler(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_base"
-                  / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         tree = ast.parse(source)
         matchers = {}
         for node in ast.walk(tree):

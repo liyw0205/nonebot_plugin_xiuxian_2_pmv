@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.back.transaction_service import (
     BreakthroughRateItemService,
 )
 from tests.test_db_backend import db_backend
@@ -16,7 +16,7 @@ from tests.test_db_backend import db_backend
 
 class BreakthroughRateItemServiceTests(unittest.TestCase):
     def test_back_util_defers_breakthrough_rate_item_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import back_util
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
 
         self.assertIsNone(back_util._breakthrough_rate_item_service_instance)
 

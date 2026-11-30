@@ -22,7 +22,7 @@ from nonebot_plugin_xiuxian_2.features.beg.tests import test_beg_application as 
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
-FACADE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_beg/__init__.py"
+FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/beg/presentation/beg_commands.py'
 CREATED = datetime(2026, 9, 12, 8, 30)
 REPLAY = "\u5df2\u7ecf\u5904\u7406"
 CONFLICT = "\u51b2\u7a81"

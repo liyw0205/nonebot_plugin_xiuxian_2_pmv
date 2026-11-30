@@ -13,7 +13,7 @@ from .. import LogsApplication
 from ..file_repository import LogFileRepository
 from ..message_repository import MessageLogsRepository
 from ....infrastructure.database import DatabaseUnitOfWork
-from ....xiuxian.xiuxian_web import messages as web_messages
+from ....adapters.web import messages as web_messages
 
 
 class LogsApplicationTests(unittest.TestCase):

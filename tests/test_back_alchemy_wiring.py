@@ -28,7 +28,7 @@ class BackAlchemyWiringTests(unittest.TestCase):
             lifecycle, _, context = build_lifecycle(context)
             await lifecycle.start()
             try:
-                from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
+                from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
 
                 self.assertIs(xiuxian_back.back_application, context.services["back"])
                 self.assertEqual(context.services["back"].alchemy_application.__class__.__name__, "AlchemyApplication")

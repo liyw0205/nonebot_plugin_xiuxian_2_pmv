@@ -1,6 +1,6 @@
 """Pet parameters use real content and persisted owned UIDs."""
 def system():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import pet_system
+    from nonebot_plugin_xiuxian_2.features.pet import storage as pet_system
     return pet_system
 
 
@@ -16,7 +16,7 @@ def seed_pet(probe, uid="900001", *, bag_count=1):
 
 
 def feed_item(probe):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
     item_id = int(next(iter(Items().get_data_by_item_type("药材"))))
     return item_id, probe.grant_item(item_id, 10)
 
@@ -26,7 +26,7 @@ def register(case):
           "到期奖励与游历清除同事务落库，重复领取不重复发奖", group="pet-recovery")
     async def travel_return(probe):
         from unittest.mock import patch
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_pet as m
+        from nonebot_plugin_xiuxian_2.features.pet.presentation import pet_commands as m
         from nonebot_plugin_xiuxian_2.features.pet.application import PetApplication
         seed_pet(probe)
         pets = system()
@@ -107,7 +107,7 @@ def register(case):
         before = seed_pet(probe)
         target = before["bag"][0]
         pets = system()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+        from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
         definition = Items().get_data_by_item_id(pets.PET_RELEASE_REFUND_ITEM_ID)
         refund = pets.calc_pet_release_refund(target, definition)[0]
         text = await probe.command("放生宠物", "放生宠物 " + target["uid"])

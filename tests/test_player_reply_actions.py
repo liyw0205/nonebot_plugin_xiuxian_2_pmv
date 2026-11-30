@@ -15,10 +15,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian import adapter_compat
-from nonebot_plugin_xiuxian_2.xiuxian.messaging import delivery as delivery_module
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot import event_bridge as adapter_compat
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import delivery as delivery_module
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     build_md_command_link,
 )
 
@@ -102,7 +102,7 @@ async def _send_as_qq(operation):
 
 class PlayerReplyActionPayloadTests(unittest.IsolatedAsyncioTestCase):
     async def test_cultivation_records_entry_and_subhelp_reach_qq_payload(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_base as base
+        from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
 
         async def send_main(bot, event):
             await utils.send_help_message(
@@ -171,7 +171,7 @@ class PlayerReplyActionPayloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(detail_commands), len(set(detail_commands)))
 
     async def test_cultivation_records_help_keeps_readable_onebot_fallback(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_base as base
+        from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
 
         sent = AsyncMock()
         bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
@@ -230,7 +230,7 @@ class PlayerReplyActionPayloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, (links + [command for _, command in buttons]).count("我的修仙信息"))
 
     async def test_dungeon_subhelp_keeps_context_links_without_duplicate_shortcuts(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import __dungeon_help__
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands import __dungeon_help__
 
         async def send(bot, event):
             await utils.send_help_message(
@@ -281,7 +281,7 @@ class PlayerReplyActionPayloadTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_activity_center_actions_reach_the_final_qq_payload_once(self):
         from tests.test_activity_center_delivery_contract import _center_text
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
             strip_md_command_links,
         )
 

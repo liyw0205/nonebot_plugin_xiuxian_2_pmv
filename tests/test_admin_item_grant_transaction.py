@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminItemGrantService,
 )
 from tests.test_db_backend import db_backend
@@ -101,8 +101,7 @@ class AdminItemGrantTransactionTests(unittest.TestCase):
 
     def test_production_entry_uses_service_for_target_and_self_only(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         ).read_text(encoding="utf-8")
         self.assertGreaterEqual(source.count("admin_item_grant_service.grant("), 2)
         self.assertIn('target and str(target).lower() == "all"', source)

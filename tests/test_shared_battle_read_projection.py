@@ -16,9 +16,10 @@ def _modules():
         nonebot.get_driver()
     except ValueError:
         nonebot.init(command_start={"", "/"}, log_level="ERROR")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure import natal_data
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift import riftmake
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import player_fight, xiuxian2_handle
+    from nonebot_plugin_xiuxian_2.features.natal_treasure import natal_data
+    from nonebot_plugin_xiuxian_2.features.rift.presentation import riftmake
+    from nonebot_plugin_xiuxian_2.features.combat_settlement import engine as player_fight
+    from nonebot_plugin_xiuxian_2.infrastructure.database import game_storage as xiuxian2_handle
 
     return player_fight, xiuxian2_handle, natal_data, riftmake
 
@@ -190,7 +191,7 @@ class SharedBattleReadProjectionTests(unittest.TestCase):
 class NatalBattleProjectionTests(unittest.TestCase):
     def setUp(self):
         _, _, self.natal, _ = _modules()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import player_data_manager
+        from nonebot_plugin_xiuxian_2.infrastructure.database import player_data_manager
 
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

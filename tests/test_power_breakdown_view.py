@@ -235,7 +235,7 @@ class PowerBreakdownTests(unittest.TestCase):
     # -------------------------------------------------- 10. 命令与帮助
     def test_command_help_and_manifest_contract(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        base = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
+        base = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         manifest = (root / "nonebot_plugin_xiuxian_2" / "features" / "base" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn('on_command("战力拆解"', base)
         self.assertIn('aliases={"我的战力", "战力明细"}', base)

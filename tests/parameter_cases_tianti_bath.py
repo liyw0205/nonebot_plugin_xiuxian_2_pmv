@@ -87,7 +87,7 @@ def register(case):
         group="tianti-bath-parameters",
     )
     async def arguments_window_and_replay(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tianti as module
+        from nonebot_plugin_xiuxian_2.features.tianti.presentation import tianti_commands as module
 
         user_id = "900001"
         now = NOW
@@ -165,8 +165,8 @@ def register(case):
         group="tianti-bath-parameters",
     )
     async def cap_and_pre_settlement(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tianti as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+        from nonebot_plugin_xiuxian_2.features.tianti.presentation import tianti_commands as module
+        from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
         user_id = "900001"
         now = NOW
@@ -219,7 +219,7 @@ def register(case):
         group="tianti-bath-parameters",
     )
     async def receipt_ignore_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tianti as module
+        from nonebot_plugin_xiuxian_2.features.tianti.presentation import tianti_commands as module
 
         user_id = "900001"
         now = NOW

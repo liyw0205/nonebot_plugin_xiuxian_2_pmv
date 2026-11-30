@@ -42,7 +42,7 @@ def test_real_dongfu_help_manifest_usage_and_read_only_contract(dongfu_help_prob
 
 
 def test_dongfu_help_message_survives_onebot_qq_markdown_and_fallback(dongfu_help_probe):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     event = SimpleNamespace(message_id=974510, get_user_id=lambda: "900001")
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))

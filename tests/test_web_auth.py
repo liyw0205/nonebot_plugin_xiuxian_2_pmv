@@ -7,9 +7,12 @@ from unittest.mock import patch
 import nonebot
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import app
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core, pages, scheduler, system
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import reward_center
+from nonebot_plugin_xiuxian_2.adapters.web.server import app
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import pages
+from nonebot_plugin_xiuxian_2.adapters.web import scheduler
+from nonebot_plugin_xiuxian_2.adapters.web import system
+from nonebot_plugin_xiuxian_2.adapters.web import reward_center
 class WebLoginRouteTests(unittest.TestCase):
     def setUp(self) -> None:
         app.config.update(TESTING=True, SECRET_KEY="test-secret")

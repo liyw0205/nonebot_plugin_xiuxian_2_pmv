@@ -22,17 +22,15 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.activity.read_model_repository import (
     ActivityReadModelSqlRepository,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import (
-    activity_config,
-    activity_rules,
-    service,
-)
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.features.activity import activity_rules
+from nonebot_plugin_xiuxian_2.features.activity import service
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
     process_read_cache,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import app
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import activity as web_activity
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core as web_core
+from nonebot_plugin_xiuxian_2.adapters.web.server import app
+from nonebot_plugin_xiuxian_2.adapters.web import activity as web_activity
+from nonebot_plugin_xiuxian_2.adapters.web import core as web_core
 
 
 class ActivityAdminDataTests(unittest.TestCase):

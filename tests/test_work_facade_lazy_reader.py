@@ -5,8 +5,7 @@ import unittest
 class WorkFacadeLazyReaderTests(unittest.TestCase):
     def test_work_facade_defers_sql_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
@@ -18,8 +17,7 @@ class WorkFacadeLazyReaderTests(unittest.TestCase):
 
     def test_reminder_adapter_uses_feature_scheduler_and_status_application(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py'
         ).read_text(encoding="utf-8")
         status_reader = source.split("def get_user_work_status(", 1)[1].split(
             "async def get_work_status_message", 1
@@ -37,8 +35,7 @@ class WorkFacadeLazyReaderTests(unittest.TestCase):
 
     def test_facade_uses_central_offer_reader_instead_of_direct_json_reads(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py'
         ).read_text(encoding="utf-8")
 
         self.assertNotIn("readf(", source)

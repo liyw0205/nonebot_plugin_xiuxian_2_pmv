@@ -24,7 +24,7 @@ from nonebot.params import CommandArg
 from nonebot.exception import FinishedException
 
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import (
     BUSY_FAILURE_TEXT,
     CONFLICT_FAILURE_TEXT,
     GENERIC_FAILURE_TEXT,
@@ -37,11 +37,11 @@ from nonebot_plugin_xiuxian_2.xiuxian.command_guard import (
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
 
 GUARDED = (
-    ("xiuxian/xiuxian_impart_pk/__init__.py", "impart_pk_in_closing_", "虚神界闭关"),
-    ("xiuxian/xiuxian_buff/partner.py", "two_exp_invite_", "双修"),
-    ("xiuxian/xiuxian_impart/__init__.py", "impart_draw_", "传承祈愿"),
-    ("xiuxian/xiuxian_buff/__init__.py", "del_exp_decimal_", "抑制黑暗动乱"),
-    ("xiuxian/xiuxian_buff/__init__.py", "daily_info_", "日常"),
+    ('features/impart_pk/presentation/impart_pk_commands.py', "impart_pk_in_closing_", "虚神界闭关"),
+    ('features/buff/presentation/partner.py', "two_exp_invite_", "双修"),
+    ('features/impart/presentation/impart_commands.py', "impart_draw_", "传承祈愿"),
+    ('features/buff/presentation/buff_commands.py', "del_exp_decimal_", "抑制黑暗动乱"),
+    ('features/buff/presentation/buff_commands.py', "daily_info_", "日常"),
 )
 
 
@@ -67,7 +67,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         async def handler(bot, event):
             raise DomainError("dungeon_explore_resources_write_rejected", "isolated rejection", {"subject": "900002"})
 
-        with patch("nonebot_plugin_xiuxian_2.xiuxian.command_guard.report_exception") as reporter:
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception") as reporter:
             await handler(None, None)
         reporter.assert_not_called()
         self.assertEqual(len(recorder.calls), 1)
@@ -81,7 +81,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         async def handler(bot, event):
             raise OperationConflictError("fixture", "trade.fast_purchase.plan")
 
-        with patch("nonebot_plugin_xiuxian_2.xiuxian.command_guard.report_exception") as reporter:
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception") as reporter:
             await handler(None, None)
         reporter.assert_not_called()
         self.assertIn("不同内容", recorder.calls[-1][2])
@@ -95,7 +95,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         async def handler(bot, event):
             raise known
 
-        with patch("nonebot_plugin_xiuxian_2.xiuxian.command_guard.report_exception", return_value="unexpected") as reporter:
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception", return_value="unexpected") as reporter:
             await handler(None, None)
             reporter.assert_not_called()
             self.assertIn("历史思恋结晶", recorder.calls[-1][2])
@@ -192,8 +192,8 @@ class RegisteredMatcherTests(unittest.IsolatedAsyncioTestCase):
     def test_registered_handlers_keep_their_injected_parameters(self) -> None:
         from nonebot.dependencies.utils import get_typed_signature
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import daily_info
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands import daily_info
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         for matcher in (daily_info, partner.two_exp_invite):
             handler = matcher.handlers[0]
@@ -244,7 +244,7 @@ class GuardCoverageContractTests(unittest.TestCase):
 
     def test_no_duplicate_guard_implementation_in_pet_module(self) -> None:
         pet = (
-            PACKAGE / "xiuxian" / "xiuxian_pet" / "failure_reply.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/failure_reply.py'
         ).read_text(encoding="utf-8")
         # 两种入口共享安全异常映射，保留宠物调用接口。
         self.assertIn("guard_pet_handler", pet)

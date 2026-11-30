@@ -5,7 +5,7 @@ ROOT = Path(__file__).parents[1]
 
 
 def test_default_activity_pass_claim_uses_feature_application_and_registered_schema():
-    service = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/service.py").read_text(encoding="utf-8")
+    service = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
     plugin = (ROOT / "nonebot_plugin_xiuxian_2/plugin.py").read_text(encoding="utf-8")
     cli = (ROOT / "nonebot_plugin_xiuxian_2/cli.py").read_text(encoding="utf-8")
     assert "claim_application = _activity_pass_claim_application()" in service
@@ -18,7 +18,7 @@ def test_default_activity_pass_claim_uses_feature_application_and_registered_sch
 
 
 def test_legacy_pass_claim_facade_cannot_attach_or_create_request_schema():
-    source = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/transaction_service.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/transaction_service.py').read_text(encoding="utf-8")
     facade = source[
         source.index("class ActivityPassClaimService:"):
         source.index("class ActivityPointShopPurchaseResult:")

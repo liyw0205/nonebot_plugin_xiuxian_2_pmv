@@ -7,7 +7,7 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.compatibility.legacy_dungeon_session import DungeonSessionService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonSessionResult as ShimDungeonSessionResult,
     DungeonSessionService as ShimDungeonSessionService,
 )
@@ -130,8 +130,7 @@ class DungeonSessionServiceTests(unittest.TestCase):
 
     def test_exit_handler_replays_before_reading_mutable_dungeon_state(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[
             source.index("async def handle_dungeon_exit") : source.index(

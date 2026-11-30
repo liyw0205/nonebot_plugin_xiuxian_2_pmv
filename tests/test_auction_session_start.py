@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.trade.presentation.transaction_service import (
     AuctionSessionService,
 )
 from nonebot_plugin_xiuxian_2.features.auction.session_start_application import (
@@ -26,7 +26,7 @@ from tests.test_db_backend import db_backend
 
 def test_trade_facade_defers_auction_session_service_construction():
     trade = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade"
+        "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands"
     )
     assert trade._auction_session_service_instance is None
     assert trade._auction_session_start_application_instance is None
@@ -34,7 +34,7 @@ def test_trade_facade_defers_auction_session_service_construction():
 
 def test_auction_session_uses_lazy_game_trade_resolver():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     ).read_text(encoding="utf-8")
     assert "_auction_session_service_instance = None" in source
     assert "def _auction_session_service(" in source

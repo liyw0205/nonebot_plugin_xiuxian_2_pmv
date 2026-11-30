@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.registration_batch import (
+from nonebot_plugin_xiuxian_2.features.base.registration_batch import (
     RegistrationBatcher,
     RegistrationRequest,
 )

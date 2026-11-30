@@ -8,7 +8,7 @@ from tests.parameter_cases_map_help import _database_projection
 
 
 def _seed_status(probe, *, realm, heaven, node_id, visited=None, actor="900001"):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     module.map_application.save_status(actor, realm, heaven, node_id, visited or [node_id])
 
@@ -37,7 +37,7 @@ def register(case):
           "玩家有随包地图中的规范位置", "精确展示实际节点；game/player/trade/impart业务数据不变",
           group="map-position")
     async def canonical_display(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]
@@ -71,7 +71,7 @@ def register(case):
           "随机源固定，第二步使用地图配置中的青石天旧别名", "初始化/规范化后真实map_status与回复一致",
           group="map-position")
     async def initialize_and_normalize(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]
@@ -104,7 +104,7 @@ def register(case):
           group="map-position", outcome="recovery")
     async def write_recovery(probe):
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]
@@ -162,7 +162,7 @@ def register(case):
           group="map-position", outcome="recovery")
     async def repair_recovery(probe):
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm, (legacy, heaven) = next((realm, next(iter(aliases.items())))
@@ -209,7 +209,7 @@ def register(case):
     async def read_recovery(probe):
         from nonebot_plugin_xiuxian_2.features.map import repository
         from nonebot_plugin_xiuxian_2.infrastructure.database.uow import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]

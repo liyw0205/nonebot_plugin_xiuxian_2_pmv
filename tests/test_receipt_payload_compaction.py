@@ -41,7 +41,7 @@ from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import (
     WorldBossFullRefreshSqlRepository,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_state import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_state import (
     PAST_LIFE_FIELDS,
     INTEGER_FIELDS,
     encode_field,
@@ -121,7 +121,7 @@ class PastLifePayloadCompactionTests(unittest.TestCase):
             conn.execute(
                 "CREATE TABLE past_life(user_id TEXT PRIMARY KEY," + ",".join(definitions) + ")"
             )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.past_life.transaction_service import (
             PastLifeChoiceService,
         )
 

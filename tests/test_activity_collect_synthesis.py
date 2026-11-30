@@ -27,8 +27,9 @@ from nonebot_plugin_xiuxian_2.features.activity.collect_synthesis import synthes
 from nonebot_plugin_xiuxian_2.features.activity.collect_synthesis_repository import ActivityCollectSynthesisSqlRepository
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema, apply_collect_synthesis
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_activity as commands
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config, service
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.features.activity import service
 from tests import test_activity_view_delivery_contracts as _delivery
 
 
@@ -402,8 +403,8 @@ class CollectSynthesisTests(unittest.TestCase):
             patch.object(commands, "assign_bot", AsyncMock()),
             patch.object(commands, "_ensure_user", AsyncMock(return_value=(True, {"user_id": "u"}, ""))),
             patch.object(commands, "handle_send", AsyncMock(side_effect=RuntimeError("send failure"))),
-            patch("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils.handle_send", AsyncMock()) as fallback,
-            patch("nonebot_plugin_xiuxian_2.xiuxian.command_guard.logger") as logger,
+            patch("nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers.handle_send", AsyncMock()) as fallback,
+            patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.logger") as logger,
         ):
             asyncio.run(handler("bot", SimpleNamespace(message_id="send", get_user_id=lambda: "u"), SimpleNamespace(extract_plain_text=lambda: "福 运")))
             self.assertEqual({"福": 1, "运": 1}, self.balances())

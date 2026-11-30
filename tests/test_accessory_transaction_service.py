@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.back.transaction_service import (
     AccessoryTransactionService,
 )
 from tests.test_db_backend import db_backend
@@ -17,14 +17,13 @@ from tests.test_db_backend import db_backend
 
 class AccessoryTransactionServiceTests(unittest.TestCase):
     def test_accessory_facade_defers_transaction_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
+        from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
 
         self.assertIsNone(accessory._accessory_transaction_service_instance)
 
     def test_accessory_facade_defers_sql_manager_construction(self):
         source = Path(
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
@@ -633,8 +632,7 @@ class AccessoryTransactionServiceTests(unittest.TestCase):
 
     def test_real_lock_and_unlock_handlers_use_feature_application(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         lock_handler = source.split("@lock_accessory_affix.handle", 1)[1].split(
             "@unlock_accessory_affix.handle", 1
@@ -652,8 +650,7 @@ class AccessoryTransactionServiceTests(unittest.TestCase):
 
     def test_real_upgrade_handler_uses_feature_application(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         handler = source.split("@upgrade_accessory.handle", 1)[1].split(
             "@accessory_preset.handle", 1
@@ -666,8 +663,7 @@ class AccessoryTransactionServiceTests(unittest.TestCase):
 
     def test_real_decompose_handler_uses_feature_application(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         handler = source.split("@decompose_accessory.handle", 1)[1].split(
             "@quick_decompose_accessory.handle", 1
@@ -678,8 +674,7 @@ class AccessoryTransactionServiceTests(unittest.TestCase):
 
     def test_real_batch_decompose_handler_uses_feature_application(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         handler = source.split("@quick_decompose_accessory.handle", 1)[1].split(
             "@upgrade_accessory.handle", 1
@@ -689,8 +684,7 @@ class AccessoryTransactionServiceTests(unittest.TestCase):
 
     def test_real_wash_handler_uses_feature_application(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         handler = source.split("@wash_accessory.handle", 1)[1].split(
             "@decompose_accessory.handle", 1
@@ -702,15 +696,14 @@ class AccessoryTransactionServiceTests(unittest.TestCase):
     def test_real_preset_handlers_use_feature_application(self) -> None:
         root = Path(__file__).parents[1]
         source = (
-            root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py'
         ).read_text(encoding="utf-8")
         save_handler = source.split("@accessory_preset.handle", 1)[1].split(
             "@quick_equip_accessory.handle", 1
         )[0]
         equip_handler = source.split("@quick_equip_accessory.handle", 1)[1]
         helpers = (
-            root
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory_helpers.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/accessory_helpers.py'
         ).read_text(encoding="utf-8")
 
         self.assertIn("_preset_application().save", save_handler)

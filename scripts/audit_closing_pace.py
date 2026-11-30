@@ -33,7 +33,7 @@ def _find_data_dir() -> Path:
 
 
 def _read_closing_exp(default: int = 270) -> int:
-    text = (PKG / "xiuxian_config.py").read_text(encoding="utf-8")
+    text = (PKG.parent / "infrastructure/config/main.py").read_text(encoding="utf-8")
     m = re.search(r"self\.closing_exp\s*=\s*(\d+)", text)
     return int(m.group(1)) if m else default
 
@@ -106,7 +106,7 @@ def _xu_growth():
     """Load card_bonus by file path (avoid package __init__ requiring NoneBot)."""
     import importlib.util
 
-    path = PKG / "xiuxian_impart" / "card_bonus.py"
+    path = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/impart_card_bonus.py'
     spec = importlib.util.spec_from_file_location("_audit_xu_card_bonus", path)
     if spec is None or spec.loader is None:
         raise SystemExit(f"cannot load {path}")
@@ -212,7 +212,7 @@ def main() -> int:
         import importlib.util
         import json as _json
 
-        npath = PKG / "xiuxian_utils" / "numeric_bind.py"
+        npath = PKG.parent / "infrastructure/database/number_binding.py"
         spec = importlib.util.spec_from_file_location("_audit_fate_nb", npath)
         fmod = importlib.util.module_from_spec(spec)
         assert spec and spec.loader

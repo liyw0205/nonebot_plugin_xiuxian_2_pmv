@@ -14,7 +14,7 @@ from nonebot.exception import FinishedException
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.rift.transaction_service import (
     RiftSettlementService,
 )
 from nonebot_plugin_xiuxian_2.features.rift.application import RiftApplication
@@ -25,11 +25,11 @@ from tests.test_db_backend import db_backend
 
 class RiftSettlementServiceTests(unittest.TestCase):
     def test_rift_completion_uses_feature_application(self):
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py").read_text(encoding="utf-8")
+        source = Path("nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py").read_text(encoding="utf-8")
         handler = source[source.index("async def complete_rift"):source.index("async def _use_rift_speedup")]
         self.assertIn("rift_application.settle(", handler)
     def test_rift_facade_removes_legacy_settlement_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_rift
+        from nonebot_plugin_xiuxian_2.features.rift.presentation import rift_commands as xiuxian_rift
 
         self.assertFalse(hasattr(xiuxian_rift, "_rift_settlement_service_instance"))
 
@@ -301,7 +301,7 @@ class RiftSettlementServiceTests(unittest.TestCase):
 
 
     def test_registered_settlement_command_retries_after_receipt_rejection(self):
-        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift")
+        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands")
         with DatabaseUnitOfWork(self.game_db) as uow:
             apply_rift_settlement_operations(uow)
         application = RiftApplication(self.game_db, self.player_db)

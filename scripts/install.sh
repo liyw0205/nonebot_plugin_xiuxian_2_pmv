@@ -27,7 +27,7 @@ TEMP_OLD_CONFIG_DATA="" # 临时文件用于存储旧配置
 CURRENT_PROJECT_VERSION="unknown" # 用于备份文件名的版本号
 
 # xiuxian_config.py 的正确路径 (相对路径)
-XIUXIAN_CONFIG_PATH_REL="src/plugins/nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py"
+XIUXIAN_CONFIG_PATH_REL="src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
 XIUXIAN_CONFIG_PATH_ABS="" # 运行时会根据 $DIR 赋值
 
 # Linux 安装/运行默认保持历史环境；命令行 --venv 优先于显式环境变量。
@@ -556,6 +556,10 @@ replace_plugin_source() {
     ensure_dir "$staging_dir" || return 1
     cp -a "$source_dir/." "$staging_dir/" || { rm -rf "$staging_dir"; return 1; }
 
+    if [[ -d "$target_dir" && -f "$staging_dir/infrastructure/filesystem/layout_upgrade.py" ]]; then
+        "$VENV_PATH/bin/python" "$staging_dir/infrastructure/filesystem/layout_upgrade.py" \
+            "$target_dir" "$staging_dir" || { rm -rf "$staging_dir"; return 1; }
+    fi
     if [[ -d "$target_dir" ]]; then
         mv "$target_dir" "$previous_dir" || { rm -rf "$staging_dir"; return 1; }
     fi
@@ -689,7 +693,8 @@ backup_before_update() {
     fi
 
     # 2. xiuxian_config.py 配置备份 (模仿 Python backup_all_configs)
-    local CONFIG_FILE_PATH="$XIUXIAN_CONFIG_PATH_ABS"
+    local CONFIG_FILE_PATH
+    CONFIG_FILE_PATH="$(current_config_path)"
     local CONFIG_BACKUP_NAME="config_backup_${TIMESTAMP}.json"
     show_progress "创建 xiuxian_config.py 配置快照: ${CONFIG_BACKUP_NAME}"
 
@@ -727,12 +732,22 @@ backup_before_update() {
 }
 
 # 提取当前 xiuxian_config.py 中的配置项，以便更新后恢复
+current_config_path() {
+    local current="${XIUXIAN_CONFIG_PATH_ABS:-$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py}"
+    local historical="$DIR/src/plugins/nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py"
+    if [[ -f "$current" ]]; then
+        printf '%s\n' "$current"
+    else
+        printf '%s\n' "$historical"
+    fi
+}
+
 extract_old_config_values() {
-    local config_file="$XIUXIAN_CONFIG_PATH_ABS"
+    local config_file
+    config_file="$(current_config_path)"
     if [ -f "$config_file" ]; then
         TEMP_OLD_CONFIG_DATA=$(mktemp)
-        # 提取整个 `self.var = value` 行，包括缩进和等号周围的空格
-        grep -E "^[[:space:]]+self\.[a-zA-Z0-9_]+[[:space:]]*=" "$config_file" > "$TEMP_OLD_CONFIG_DATA"
+        cp -- "$config_file" "$TEMP_OLD_CONFIG_DATA" || return 1
         ui_print "green" "✓ 旧配置值已提取到临时文件。"
     else
         ui_print "yellow" "警告: 未找到 xiuxian_config.py，跳过旧配置提取。"
@@ -741,28 +756,13 @@ extract_old_config_values() {
 
 # 将之前提取的配置项写入新的 xiuxian_config.py 文件
 apply_old_config_values() {
-    local new_config_file="$XIUXIAN_CONFIG_PATH_ABS"
-    if [ -f "$TEMP_OLD_CONFIG_DATA" ] && [ -f "$new_config_file" ]; then
+    local new_config_file="${XIUXIAN_CONFIG_PATH_ABS:-$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py}"
+    local migrator="$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/upgrade.py"
+    if [[ -n "${TEMP_OLD_CONFIG_DATA:-}" && -f "$TEMP_OLD_CONFIG_DATA" ]]; then
+        [[ -f "$new_config_file" && -f "$migrator" ]] || return 1
         show_progress "应用旧配置到新的 xiuxian_config.py"
 
-        while IFS= read -r old_config_line; do
-            # 从旧配置行中提取变量名和原始值（包含空格）
-            local var_name=$(echo "$old_config_line" | sed -E 's/^[[:space:]]*self\.([a-zA-Z0-9_]+)[[:space:]]*=.*/\1/')
-            local var_value_raw=$(echo "$old_config_line" | sed -E 's/^[[:space:]]*self\.[a-zA-Z0-9_]+[[:space:]]*=(.*)/\1/')
-
-            # 去除值两端的空格，确保插入时不会有冗余空格
-            local var_value=$(echo "$var_value_raw" | sed -E 's/^[[:space:]]*//;s/[[:space:]]*$//')
-
-            # 对最终值进行转义，以防止 sed 命令中的特殊字符问题
-            local escaped_var_value=$(echo "$var_value" | sed 's/[\/&]/\\&/g')
-
-            # 使用 sed 替换新文件中的对应行
-            # 模式解释：
-            # (^[[:space:]]*self\.${var_name})        -> 捕获行首到变量名的部分 (包括缩进)
-            # [[:space:]]*=[[:space:]]*(.*)          -> 匹配等号和其周围的任意空格，以及等号后的所有内容
-            # \1 = ${escaped_var_value}              -> 用捕获的前缀、一个空格、等号、一个空格和处理后的值进行替换
-            sed -i -E "s|(^[[:space:]]*self\.${var_name})[[:space:]]*=[[:space:]]*(.*)|\1 = ${escaped_var_value}|" "$new_config_file"
-        done < "$TEMP_OLD_CONFIG_DATA"
+        python3 "$migrator" "$TEMP_OLD_CONFIG_DATA" "$new_config_file" || return 1
 
         rm -f "$TEMP_OLD_CONFIG_DATA"
         show_status "旧配置应用" "success"
@@ -1097,8 +1097,8 @@ fi
 if [[ "$ACTION" == "update" ]]; then
     backup_before_update || ui_print "yellow" "警告: 更新前备份可能不完整。"
     # 只有在配置文件存在时才尝试提取旧配置
-    if [ -f "$XIUXIAN_CONFIG_PATH_ABS" ]; then
-        extract_old_config_values || ui_print "yellow" "警告: 旧配置提取失败，可能无法完全恢复配置。"
+    if [ -f "$(current_config_path)" ]; then
+        extract_old_config_values || { ui_print "red" "旧配置快照失败，停止更新。"; exit 127; }
     else
         ui_print "yellow" "警告: xiuxian_config.py 不存在，跳过旧配置提取。"
     fi

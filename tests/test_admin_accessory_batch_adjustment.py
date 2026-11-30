@@ -10,7 +10,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminAccessoryBatchAdjustmentService,
 )
 from tests.test_db_backend import db_backend
@@ -227,8 +227,7 @@ class AdminAccessoryBatchAdjustmentTests(unittest.TestCase):
 
     def test_production_all_branches_use_batch_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("admin_asset_application.grant_accessory_batch(", source)
         self.assertIn("admin_asset_application.destroy_accessory_batch(", source)

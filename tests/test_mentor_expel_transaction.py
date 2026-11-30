@@ -7,13 +7,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import MentorExpelService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import MentorExpelService
 from tests.test_db_backend import db_backend
 
 
 class MentorExpelTests(unittest.TestCase):
     def test_partner_facade_defers_mentor_expel_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         self.assertIsNone(partner._mentor_expel_service_instance)
 

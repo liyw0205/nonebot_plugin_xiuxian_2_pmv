@@ -5,8 +5,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NUMBER = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/guess_number.py"
-PUZZLE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/guess_number_puzzle.py"
+NUMBER = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number.py'
+PUZZLE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number_puzzle.py'
 
 
 def _handler(path: Path, matcher: str) -> ast.AsyncFunctionDef:

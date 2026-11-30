@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.periods import (
+from nonebot_plugin_xiuxian_2.core.periods import (
     format_duration_compact,
     format_duration_full,
     format_remaining_time,

@@ -79,8 +79,8 @@ def test_read_state_does_not_create_or_normalize_persisted_weekly_state(tmp_path
 
 
 def test_training_limit_defaults_to_feature_state_application():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_training"
-    source = (root / "training_limit.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training'
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py').read_text(encoding="utf-8")
 
     assert "TrainingStateApplication" in source
     assert "TrainingStateService" not in source

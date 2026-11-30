@@ -175,7 +175,7 @@ class LegacyNumericReadModelsTests(unittest.TestCase):
 
     def test_player_rank_consumers_use_numeric_order_and_filtering(self):
         from tests.test_db_backend import db_backend
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
         with db_backend.transaction(self.game) as conn:
             conn.execute('CREATE TABLE user_xiuxian(user_id TEXT,user_name TEXT,level TEXT,exp,stone,power)')
             conn.executemany('INSERT INTO user_xiuxian VALUES(%s,%s,%s,%s,%s,%s)', [
@@ -210,7 +210,7 @@ class LegacyNumericReadModelsTests(unittest.TestCase):
 
     def test_impart_rank_tie_uses_canonical_stone_order(self):
         from tests.test_db_backend import db_backend
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XIUXIAN_IMPART_BUFF
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XIUXIAN_IMPART_BUFF
         with db_backend.transaction(self.game) as conn:
             conn.execute('CREATE TABLE xiuxian_impart(user_id TEXT,impart_lv INTEGER,stone_num TEXT)')
             conn.executemany('INSERT INTO xiuxian_impart VALUES(%s,10,%s)', [('small','900'), ('science','1e3'), ('large','100000000000000000001'), ('larger','100000000000000000002')])
@@ -222,7 +222,7 @@ class LegacyNumericReadModelsTests(unittest.TestCase):
 
     def test_season_rank_uses_numeric_order_and_exact_rank_parameters(self):
         from tests.test_db_backend import db_backend
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import season_rank_service as ranks
+        from nonebot_plugin_xiuxian_2.features.base import season_rank_service as ranks
         with db_backend.transaction(self.game) as conn:
             conn.execute('CREATE TABLE season_rank(rank_key TEXT,mode TEXT,period_key TEXT,rank_type TEXT,user_id TEXT,sect_id INTEGER,score TEXT,extra TEXT,updated_at TEXT)')
             conn.execute('CREATE TABLE user_xiuxian(user_id TEXT,user_name TEXT)')

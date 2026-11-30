@@ -31,7 +31,7 @@ from nonebot_plugin_xiuxian_2.features.boss.exp_reward import (
     EXP_BUFF_SCALE,
     boss_exp_reward,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind import (
+from nonebot_plugin_xiuxian_2.infrastructure.database.number_binding import (
     percent_exp_reward,
     rank_suppress_factor,
     stage_power_gap,
@@ -152,11 +152,7 @@ class BossExpRewardAnchorTests(unittest.TestCase):
 
     def test_boss_no_longer_hand_rolls_current_anchor(self) -> None:
         src = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_boss"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("boss_exp_reward(", src)
         # 旧手写公式必须消失（current 锚定的膨胀源）

@@ -3,7 +3,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[1]
 SOURCE = (
-    ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+    ROOT / "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
 ).read_text(encoding="utf-8")
 
 

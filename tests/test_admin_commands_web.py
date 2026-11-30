@@ -9,8 +9,8 @@ from flask import session
 
 nonebot.init()
 
-core = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web.core")
-routes = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web.commands")
+core = importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web.core")
+routes = importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web.commands")
 
 
 def _admin_client():

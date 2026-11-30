@@ -18,8 +18,8 @@ class BuffInfoQueryReuseTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        cls.buff = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff")
-        cls.handle = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle")
+        cls.buff = importlib.import_module("nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands")
+        cls.handle = importlib.import_module("nonebot_plugin_xiuxian_2.infrastructure.database.game_storage")
 
     def test_all_slots_share_one_live_read_and_next_request_refreshes(self):
         slots = ("main_buff", "sub_buff", "effect1_buff", "effect2_buff", "sec_buff")

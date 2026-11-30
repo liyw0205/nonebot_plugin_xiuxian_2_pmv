@@ -6,11 +6,7 @@ import unittest
 
 
 SOURCE = (
-    Path(__file__).resolve().parents[1]
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_status"
-    / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py'
 )
 
 

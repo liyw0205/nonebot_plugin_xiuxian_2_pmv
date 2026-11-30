@@ -11,7 +11,7 @@ def test_legacy_auction_session_service_is_confined_to_rollback_adapter():
     root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
     repository = (root / "features/trade/repository.py").read_text(encoding="utf-8")
     compatibility = (root / "compatibility/legacy_trade_auction_sessions.py").read_text(encoding="utf-8")
-    transaction_service = (root / "xiuxian/xiuxian_trade/transaction_service.py").read_text(encoding="utf-8")
+    transaction_service = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(encoding="utf-8")
 
     assert "AuctionSessionService" not in repository
     assert "LegacyTradeAuctionSessionAdapter" in repository
@@ -34,12 +34,12 @@ def test_legacy_settlement_adapter_uses_feature_repository_without_old_dependenc
 def test_legacy_auction_bid_adapter_uses_feature_repository_without_old_trade_repository():
     root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
     source = (root / "features/auction/repository.py").read_text(encoding="utf-8")
-    trade_facade = (root / "xiuxian/xiuxian_trade/__init__.py").read_text(
+    trade_facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(
         encoding="utf-8"
     )
 
     assert "AuctionBidSqlRepository" in source
-    assert "xiuxian.xiuxian_trade.repository" not in source
+    assert "features.trade.trade_repository" not in source
     assert "TradeRepository(" not in source
     assert "auction_repository=_auction_bid_repository" in trade_facade
 
@@ -53,7 +53,7 @@ def test_xianshi_purchase_default_and_compatibility_paths_are_feature_owned():
     )
 
     assert "self.xianshi_purchase_repository.purchase(" in application
-    assert "xiuxian.xiuxian_trade.repository" not in application
+    assert "features.trade.trade_repository" not in application
     assert "XianshiPurchaseSqlRepository" in repository
     assert "TradeRepository" not in repository
     assert "class XianshiPurchaseSqlRepository" in purchase
@@ -66,7 +66,7 @@ def test_xianshi_queries_are_feature_owned_and_read_only():
     repository = (root / "features/trade/xianshi_query_repository.py").read_text(
         encoding="utf-8"
     )
-    facade = (root / "xiuxian/xiuxian_trade/__init__.py").read_text(encoding="utf-8")
+    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
 
     assert "XianshiQuerySqlRepository" in application
     assert "self.xianshi_query_repository.get_items(" in application
@@ -81,12 +81,12 @@ def test_xianshi_queries_are_feature_owned_and_read_only():
 
 def test_trade_facade_keeps_legacy_schema_import_explicit_and_out_of_runtime_graph():
     root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
-    facade = (root / "xiuxian/xiuxian_trade/__init__.py").read_text(encoding="utf-8")
+    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
     adapter = (root / "compatibility/legacy_xianshi_schema.py").read_text(encoding="utf-8")
 
     assert "from .repository import TradeRepository" not in facade
     assert "xianshi_repository = TradeRepository(" not in facade
     assert "LegacyXianshiSchemaAdapter" in facade
     assert "LegacyXianshiSchemaAdapter" in adapter
-    assert "from ..xiuxian.xiuxian_trade.repository import TradeRepository" in adapter
+    assert "from ..features.trade.trade_repository import TradeRepository" in adapter
     assert "bind_auction_repository(_auction_bid_repository, _auction_session_service)" in facade

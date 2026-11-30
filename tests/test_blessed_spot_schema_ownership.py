@@ -42,8 +42,8 @@ from tests.test_db_backend import db_backend
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 FEATURE_DIR = PACKAGE / "features" / "buff"
-LEGACY_SERVICE = PACKAGE / "xiuxian" / "xiuxian_buff" / "transaction_service.py"
-HANDLERS = PACKAGE / "xiuxian" / "xiuxian_buff" / "__init__.py"
+LEGACY_SERVICE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/transaction_service.py'
+HANDLERS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
 
 
 class Pair:

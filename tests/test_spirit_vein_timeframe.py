@@ -26,8 +26,8 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import spirit_vein as spirit_vein_utils
-import nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events as world_events
+from nonebot_plugin_xiuxian_2.features.map import spirit_vein as spirit_vein_utils
+import nonebot_plugin_xiuxian_2.features.world_events.presentation.world_events_commands as world_events
 
 NOW = datetime(2026, 11, 8, 23, 39, 35, tzinfo=timezone.utc)
 
@@ -221,7 +221,7 @@ class ClosingChainCallerTests(unittest.TestCase):
 
     def test_closing_handler_uses_the_same_bonus_helper(self) -> None:
         """handler 里 `_apply_spirit_vein_exp_bonus` 就是 spirit_vein 的实现。"""
-        import nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk as impart_pk
+        import nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk_commands as impart_pk
 
         self.assertIs(
             impart_pk._apply_spirit_vein_exp_bonus,
@@ -230,7 +230,7 @@ class ClosingChainCallerTests(unittest.TestCase):
 
     def test_closing_handler_symbol_runs_the_real_chain(self) -> None:
         """通过 handler 实际使用的符号执行整链，不再出现 naive/aware 崩溃。"""
-        import nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk as impart_pk
+        import nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk_commands as impart_pk
 
         with patch.object(
             world_events, "_load_state", return_value=_active("2026-11-08 23:50:00")

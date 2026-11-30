@@ -13,7 +13,7 @@ class LegacyBuffRepository:
         self.game_database, self.player_database = str(game_database), str(player_database)
 
     def invoke(self, action: str, operation_id: str, user_id: str, **kwargs: Any) -> Any:
-        from ...xiuxian.xiuxian_buff.transaction_service import (
+        from .transaction_service import (
             BlessedSpotService, ClosingSettlementService, NormalPvpSettlementService,
             NormalTrainingLifecycleService, StoneTrainingSettlementService,
         )

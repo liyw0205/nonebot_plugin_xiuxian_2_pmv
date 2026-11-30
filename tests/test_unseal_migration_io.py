@@ -10,9 +10,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dufang import (
-    _migrate_unseal_data_sync,
-)
+from nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands import _migrate_unseal_data_sync
 
 
 class UnsealMigrationIoTests(unittest.TestCase):
@@ -60,10 +58,10 @@ class UnsealMigrationIoTests(unittest.TestCase):
 
             with (
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dufang.save_unseal_data"
+                    "nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands.save_unseal_data"
                 ) as save_data,
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dufang.save_sharing_users"
+                    "nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands.save_sharing_users"
                 ) as save_users,
             ):
                 result = _migrate_unseal_data_sync(players, sharing_path)
@@ -90,8 +88,8 @@ class UnsealMigrationIoTests(unittest.TestCase):
             sharing_path.write_text(json.dumps({"users": "1001"}), encoding="utf-8")
 
             with (
-                patch("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dufang.save_unseal_data"),
-                patch("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dufang.save_sharing_users") as save_users,
+                patch("nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands.save_unseal_data"),
+                patch("nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands.save_sharing_users") as save_users,
             ):
                 result = _migrate_unseal_data_sync(players, sharing_path)
 

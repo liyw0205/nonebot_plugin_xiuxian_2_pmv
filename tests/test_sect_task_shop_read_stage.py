@@ -49,7 +49,7 @@ class SectTaskShopReadStageTests(unittest.TestCase):
             "get_user_sect_task", "refresh_user_sect_task"}, {
             "_TASK_NOT_PROVIDED": object(), "sect_application": self.app,
             "config": {"宗门任务": self.task_config, "每日宗门任务次上限": 3}})
-        self.result_failure = load(ROOT.parent / "command_guard.py", {
+        self.result_failure = load(ROOT.parents[1] / "adapters/nonebot/command_guard.py", {
             "result_failure", "_subject_label"}, {
             "reason_text": reason_text,
             "report_exception": Mock(side_effect=AssertionError("unmapped refusal")),
@@ -85,7 +85,7 @@ class SectTaskShopReadStageTests(unittest.TestCase):
 
     def run_shop(self, matcher, event=1):
         namespace, sender, pages = self.namespace()
-        tree = ast.parse((ROOT / "__init__.py").read_text(encoding="utf-8"))
+        tree = ast.parse((ROOT / "presentation/sect_commands.py").read_text(encoding="utf-8"))
         nodes = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)
                  and any(isinstance(decorator, ast.Call)
                          and isinstance(decorator.func, ast.Attribute)
@@ -96,7 +96,7 @@ class SectTaskShopReadStageTests(unittest.TestCase):
         self.assertEqual(1, len(nodes))
         node = nodes[0]
         node.decorator_list = []
-        exec(compile(ast.Module(body=[node], type_ignores=[]), str(ROOT / "__init__.py"),
+        exec(compile(ast.Module(body=[node], type_ignores=[]), str(ROOT / "presentation/sect_commands.py"),
                      "exec", flags=__future__.annotations.compiler_flag), namespace)
         args = SimpleNamespace(extract_plain_text=lambda: "9" if matcher == "sect_buy" else "")
         with self.assertRaises(Finished):
@@ -105,7 +105,7 @@ class SectTaskShopReadStageTests(unittest.TestCase):
 
     def run_refresh(self, event=1):
         namespace, sender, _ = self.namespace()
-        load(ROOT / "__init__.py", {
+        load(ROOT / "presentation/sect_commands.py", {
             "_daily_sect_task", "_task_claim_replay", "_refresh_sect_task"}, namespace)
         with self.assertRaises(Finished):
             asyncio.run(namespace["_refresh_sect_task"](None, event))

@@ -4,7 +4,8 @@ import nonebot
 
 nonebot.init()
 
-from ....xiuxian.xiuxian_map import _pick_explore_event, _roll_explore_event
+from ..presentation.map_commands import _pick_explore_event
+from ..presentation.map_commands import _roll_explore_event
 
 
 class FixedExploreRandom:

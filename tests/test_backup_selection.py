@@ -10,9 +10,7 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.features.plugin_backups.creation_repository import (
     _is_transient_data_file,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import (
-    download_xiuxian_data as backup_module,
-)
+from nonebot_plugin_xiuxian_2.infrastructure.filesystem import game_resources as backup_module
 
 
 class BackupSelectionTests(unittest.TestCase):

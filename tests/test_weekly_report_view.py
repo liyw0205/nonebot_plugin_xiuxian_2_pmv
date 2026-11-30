@@ -235,7 +235,7 @@ class WeeklyReportTests(unittest.TestCase):
 
     # -------------------------------------------------- 10. 命令与帮助
     def test_command_and_help_are_registered(self) -> None:
-        base = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_base" / "__init__.py"
+        base = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
         src = base.read_text(encoding="utf-8")
         self.assertIn('on_command("修行周报"', src)
         self.assertIn('aliases={"我的周报", "本周修行"}', src)

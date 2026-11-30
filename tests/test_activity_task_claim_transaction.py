@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import ActivityTaskClaimService
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import ActivityTaskClaimService
 from nonebot_plugin_xiuxian_2.features.activity_reward.migrations import apply_activity_task_claim
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.infrastructure.database import ReconcileService
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend
 
 class ActivityTaskClaimTransactionTests(unittest.TestCase):
     def test_activity_service_defers_task_claim_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self.assertIsNone(service._activity_task_claim_application_instance)
 

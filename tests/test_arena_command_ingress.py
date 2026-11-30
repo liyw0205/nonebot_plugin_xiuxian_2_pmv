@@ -33,7 +33,7 @@ from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_dat
 
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
-FACADE = PACKAGE / "xiuxian/xiuxian_arena/__init__.py"
+FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py'
 RESULTS = PACKAGE / "compatibility/legacy_arena_transactions.py"
 NOW = datetime(2026, 10, 7, 12, tzinfo=timezone.utc)
 SUCCESS = "\u6210\u529f\u5151\u6362"
@@ -152,7 +152,7 @@ def _handlers(context):
         "check_rank_requirement", "find_arena_opponent", "set_arena_opponent_cache",
         "get_arena_opponent_cache", "clear_arena_opponent_cache",
     })
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure, report_exception
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure, report_exception
 
     namespace.update(result_failure=result_failure, report_exception=report_exception)
 
@@ -213,7 +213,7 @@ def test_purchase_receipt_rejection_replies_specific_reason_and_recovers(tmp_pat
 
 
 def test_purchase_reason_reply_keeps_onebot_qq_markdown_and_send_failure_contracts():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     async def run_contracts():
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):

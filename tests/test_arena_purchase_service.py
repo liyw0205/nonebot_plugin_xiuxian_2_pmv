@@ -10,7 +10,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena.transaction_service import ArenaPurchaseService
+from nonebot_plugin_xiuxian_2.features.arena.transaction_service import ArenaPurchaseService
 from tests.test_db_backend import db_backend
 
 

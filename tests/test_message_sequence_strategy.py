@@ -4,7 +4,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.messaging.reliability import MessageSequenceStrategy
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.reliability import MessageSequenceStrategy
 
 
 class FixedRandom:

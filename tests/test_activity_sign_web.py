@@ -61,7 +61,7 @@ class ActivitySignWebTests(unittest.TestCase):
     def test_admin_route_delegates_to_existing_sign_action_and_replays(self) -> None:
         client = self._client()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_sign",
+            "nonebot_plugin_xiuxian_2.features.activity.service.claim_sign",
             return_value=(True, "活动签到成功\n累计签到：3 天"),
         ) as claim_sign:
             first = client.post(
@@ -81,7 +81,7 @@ class ActivitySignWebTests(unittest.TestCase):
     def test_business_rejection_is_returned_as_conflict_without_retrying(self) -> None:
         client = self._client()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_sign",
+            "nonebot_plugin_xiuxian_2.features.activity.service.claim_sign",
             return_value=(False, "今日已经领取过活动签到"),
         ) as claim_sign:
             response = client.post(
@@ -93,7 +93,7 @@ class ActivitySignWebTests(unittest.TestCase):
         claim_sign.assert_called_once()
 
     def test_route_uses_real_settlement_and_does_not_grant_twice_on_replay(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         client = self._client()
         config = {
@@ -197,7 +197,7 @@ class ActivitySignWebTests(unittest.TestCase):
 
         application = ActivityApplication(self.database)
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_sign",
+            "nonebot_plugin_xiuxian_2.features.activity.service.claim_sign",
             side_effect=recover,
         ) as claim_sign:
             outcome = application.execute(

@@ -17,7 +17,7 @@ from nonebot_plugin_xiuxian_2.features.sect.member_repository import SectMemberS
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
-ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect"
+ROOT = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
 
 
 def load(path, names, namespace):
@@ -57,7 +57,7 @@ class SectReadFixture(unittest.TestCase):
                         "user_id TEXT,sect_id INTEGER,practice_type TEXT,from_level INTEGER,"
                         "to_level INTEGER,stone_cost INTEGER,materials_cost INTEGER)")
         self.app = SectApplication(self.database)
-        self.helpers = load(ROOT / "sect_member_utils.py",
+        self.helpers = load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py',
                             {"get_sect_level", "sect_level_from_scale"}, {
                                 "sect_application": self.app, "config": {"等级建设度": 5000000}})
         self.message = 1
@@ -92,7 +92,7 @@ class SectReadFixture(unittest.TestCase):
         for matcher in ("upatkpractice", "uphppractice", "upmppractice", "my_sect",
                         "sect_buildings", "sect_position_update"):
             namespace[matcher] = SimpleNamespace(finish=finish)
-        load(ROOT / "__init__.py", {name}, namespace)
+        load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py', {name}, namespace)
         args = (None, self.message)
         if "practice" in name:
             args += (SimpleNamespace(extract_plain_text=lambda: count),)

@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from nonebot_plugin_xiuxian_2.features.sect.directory_repository import SectDirectorySqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.db_migrations import (
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_migrations import (
     _create_sect_owner_numeric_index,
     run_core_migrations,
 )

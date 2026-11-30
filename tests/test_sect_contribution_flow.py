@@ -1,14 +1,4 @@
-"""玩家「我的宗门贡献流水」视图（只读个人贡献收支）。
-
-宗门贡献是玩家用灵石换来的个人额度：`宗门捐献` 加、`宗门商店兑换` 减、宗门设施升级
-也走同一列。`economy_log.sect_contribution_delta` 由这些真实写路径持续记录
-（`xiuxian/xiuxian_sect/__init__.py` 的 donate / shop_exchange / fairyland_upgrade /
-elixir_room_upgrade，以及社团任务结算），但玩家此前只能看到
-`user_xiuxian.sect_contribution` 这一个当前余额。
-
-本套件用**真实 `economy_log` 列集**（15 列，含 `sect_contribution_delta`）钉住聚合口径、
-时间窗、玩家隔离、分段省略与降级行为。
-"""
+'玩家「我的宗门贡献流水」视图（只读个人贡献收支）。\n\n宗门贡献是玩家用灵石换来的个人额度：`宗门捐献` 加、`宗门商店兑换` 减、宗门设施升级\n也走同一列。`economy_log.sect_contribution_delta` 由这些真实写路径持续记录\n（`features/sect/presentation/sect_commands.py` 的 donate / shop_exchange / fairyland_upgrade /\nelixir_room_upgrade，以及社团任务结算），但玩家此前只能看到\n`user_xiuxian.sect_contribution` 这一个当前余额。\n\n本套件用**真实 `economy_log` 列集**（15 列，含 `sect_contribution_delta`）钉住聚合口径、\n时间窗、玩家隔离、分段省略与降级行为。\n'
 
 from __future__ import annotations
 
@@ -282,8 +272,7 @@ class ContributionFlowTests(unittest.TestCase):
 class HandlerSourceContractTests(unittest.TestCase):
     def test_command_and_handler(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_sect"
-                  / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         tree = ast.parse(source)
         matchers = {}
         for node in ast.walk(tree):

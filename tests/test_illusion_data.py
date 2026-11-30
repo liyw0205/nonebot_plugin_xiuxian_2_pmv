@@ -10,11 +10,11 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Illusion.IllusionData import (
+from nonebot_plugin_xiuxian_2.features.illusion.presentation.IllusionData import (
     DEFAULT_QUESTIONS,
     IllusionData,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Illusion import _select_random_item
+from nonebot_plugin_xiuxian_2.features.illusion.presentation.illusion_commands import _select_random_item
 
 
 class IllusionDataTests(unittest.TestCase):
@@ -106,13 +106,13 @@ class IllusionDataTests(unittest.TestCase):
                 return None
 
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Illusion._items",
+            "nonebot_plugin_xiuxian_2.features.illusion.presentation.illusion_commands._items",
             None,
         ), patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Illusion.Items",
+            "nonebot_plugin_xiuxian_2.features.illusion.presentation.illusion_commands.Items",
             return_value=EmptyCatalog(),
         ), patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Illusion.random.choice",
+            "nonebot_plugin_xiuxian_2.features.illusion.presentation.illusion_commands.random.choice",
             side_effect=["功法", "20001"],
         ):
             self.assertIsNone(_select_random_item("结丹境初期"))

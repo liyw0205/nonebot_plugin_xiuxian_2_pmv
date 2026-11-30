@@ -54,8 +54,8 @@ class AccessoryPresetParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot_plugin_xiuxian_2.features.back.accessory_preset_domain import AccessoryPresetChange
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         user_id = "900001"
         event = SimpleNamespace(message_id=970690, get_user_id=lambda: user_id)

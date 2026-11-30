@@ -1010,7 +1010,7 @@ class LegacyTiantiTrainingRepository:
         self.player_database = str(player_database)
 
     def _service(self, operation: str):
-        from ...xiuxian.xiuxian_tianti.transaction_service import (
+        from ..tianti.transaction_service import (
             MedicineBathService,
             QiaoxueService,
             StoneTrainingService,

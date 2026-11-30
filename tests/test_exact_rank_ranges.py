@@ -6,10 +6,10 @@ import tempfile
 import unittest
 
 from nonebot_plugin_xiuxian_2.core.numeric import sqlite_int_sort_key
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.db_migrations import run_core_migrations
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import ProcessReadCache, process_read_cache, shared_snapshot_key
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_migrations import run_core_migrations
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import ProcessReadCache, process_read_cache, shared_snapshot_key
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
 
 
 class ExactRankRangeTests(unittest.TestCase):

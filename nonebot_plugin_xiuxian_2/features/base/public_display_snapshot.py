@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, TypeVar
 from uuid import uuid4
 
-from ...xiuxian.xiuxian_utils.shared_read_cache import (
+from ...infrastructure.cache.shared_read_cache import (
     process_read_cache,
     shared_snapshot_key,
 )

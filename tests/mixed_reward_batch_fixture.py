@@ -61,7 +61,7 @@ class _RequestRandom:
         self.streams = {}
 
     def choice(self, values):
-        from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _CURRENT_EVENT
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _CURRENT_EVENT
         event = _CURRENT_EVENT.get()
         number = int(getattr(event, "message_id", 0))
         if not MESSAGE_BASE <= number < MESSAGE_BASE + 300_000:
@@ -177,10 +177,10 @@ def _frozen(paths):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as runtime
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import convert_rank, added_ranks
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as runtime
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.config.main import convert_rank, added_ranks
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = sect.seed(context, managers, participants=participants)
     actors, catalog, config = manifest["actors"], Items(), runtime.config

@@ -17,7 +17,7 @@ class LegacyBankRepository:
         self.player_database = str(player_database)
 
     def _services(self):
-        from ...xiuxian.xiuxian_bank.transaction_service import (
+        from .transaction_service import (
             BankDepositService, BankInterestService, BankUpgradeService, BankWithdrawalService,
         )
         return (

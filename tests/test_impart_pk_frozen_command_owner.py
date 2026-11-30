@@ -8,7 +8,7 @@ from scripts.phase2_legacy_path_gate import load_phase2_scope_report
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/__init__.py"
+SOURCE = 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
 OWNER_TEST = "tests/test_impart_pk_frozen_command_owner.py"
 
 

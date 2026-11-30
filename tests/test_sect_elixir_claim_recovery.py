@@ -268,7 +268,7 @@ def test_committed_reward_before_diagnostic_failure_recovers_without_awarding_ag
 @pytest.mark.parametrize('error', [DomainError('sect_elixir_user_write_rejected', 'private sql', {'subject': 'u1'}),
                                  RuntimeError('private sql'), DomainError('unmapped_test_code', 'private sql')])
 def test_real_handler_known_unknown_reply_and_failed_delivery_propagation(error):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as module
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as module
     event = SimpleNamespace(get_user_id=lambda: 'u1')
     send = AsyncMock()
     with patch.object(module, '_claim_sect_elixir', AsyncMock(side_effect=error)), \
@@ -288,7 +288,7 @@ def test_real_handler_known_unknown_reply_and_failed_delivery_propagation(error)
 
 @pytest.mark.parametrize('flow', [FinishedException(), ProcessException()])
 def test_normal_matcher_flow_is_not_converted_to_failure(flow):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as module
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as module
     with patch.object(module, '_claim_sect_elixir', AsyncMock(side_effect=flow)), patch.object(module, 'handle_send', AsyncMock()) as send:
         with pytest.raises(type(flow)) as caught:
             asyncio.run(module.sect_elixir_get_(None, None))

@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.transaction_service import BatchItemUseService
+from nonebot_plugin_xiuxian_2.features.back.transaction_service import BatchItemUseService
 from nonebot_plugin_xiuxian_2.features.back.pet_egg_repository import PetEggUseSqlRepository
 from nonebot_plugin_xiuxian_2.features.back.migrations import apply_pet_egg_use
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
@@ -19,12 +19,12 @@ from tests.test_db_backend import db_backend
 
 class BatchItemUseServiceTests(unittest.TestCase):
     def test_back_facade_defers_batch_item_use_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
 
         self.assertIsNone(xiuxian_back._batch_item_use_service_instance)
 
     def test_pet_egg_entry_uses_feature_application(self):
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def use_pet_egg_item"):source.index("async def use_pet_eggs") if "async def use_pet_eggs" in source else len(source)]
         self.assertIn("back_application.use_pet_eggs(", handler)
         self.assertIn("pets=rolled_pets", handler)

@@ -15,7 +15,7 @@ class TrainingRepository(ServicePort):
         *,
         clock: Any | None = None,
     ) -> None:
-        super().__init__("training", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_training", handlers={
+        super().__init__("training", "nonebot_plugin_xiuxian_2.features.training.presentation.training_commands", handlers={
             "event_apply": self._event_apply,
             "purchase": self._purchase,
             "reset": self._reset,
@@ -37,7 +37,7 @@ class TrainingRepository(ServicePort):
     def _services():
         # Compatibility is an explicit fallback only when the composition
         # root did not provide a player database (for old maintenance calls).
-        from ...xiuxian.xiuxian_training.transaction_service import (
+        from .transaction_service import (
             TrainingEventService,
             TrainingPurchaseService,
             TrainingResetService,

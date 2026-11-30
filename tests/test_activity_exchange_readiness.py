@@ -138,7 +138,7 @@ class ExchangeReadinessTests(unittest.TestCase):
         """The sibling must not alter the legacy-equal base view."""
         from unittest.mock import patch
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self._seed({"福": 1}, {"福禄": 0})
         application = self._application()

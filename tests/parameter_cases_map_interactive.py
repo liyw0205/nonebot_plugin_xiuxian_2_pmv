@@ -21,7 +21,7 @@ def _setup(probe, action_type="采集", wanted_node_type=None):
     )
     from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     probe.clear_cooldowns()
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
@@ -564,7 +564,7 @@ def register(case):
         assert probe.rows(probe.context.paths.game_db, "SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (ACTOR,)) == [(2,)]
         assert not probe.rows(probe.context.paths.player_db, "SELECT 1 FROM map_interactive_actions WHERE user_id=? AND status='active'", (ACTOR,))
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_map import DAILY_LIMIT_CONFIG
+        from nonebot_plugin_xiuxian_2.features.map.presentation.map_commands import DAILY_LIMIT_CONFIG
 
         module, _, _, _ = _setup(probe, "采集", "灵林")
         cap = int(DAILY_LIMIT_CONFIG["gather"])

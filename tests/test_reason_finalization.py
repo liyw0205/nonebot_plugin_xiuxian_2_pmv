@@ -20,14 +20,14 @@ from nonebot_plugin_xiuxian_2.features.sect.creation_repository import SectCreat
 from nonebot_plugin_xiuxian_2.features.sect.migrations import apply_sect_operations
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply, result_failure
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply, result_failure
 from nonebot_plugin_xiuxian_2.features.admin_asset.application import AdminAssetApplication
 from nonebot_plugin_xiuxian_2.features.admin_asset.migrations import apply_admin_stone_adjustment
 from nonebot_plugin_xiuxian_2.features.activity_reward.boss_rank_claim_repository import ActivityBossRankClaimRepository
 from nonebot_plugin_xiuxian_2.features.activity_reward.boss_rank_claim_application import ActivityBossRankClaimApplication
 from nonebot_plugin_xiuxian_2.features.activity_reward.boss_milestone_claim_repository import ActivityBossMilestoneClaimRepository
 from nonebot_plugin_xiuxian_2.features.activity_reward.boss_milestone_claim_application import ActivityBossMilestoneClaimApplication
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 from tests import test_accessory_upgrade_application as _accessory
 
 
@@ -116,7 +116,7 @@ class SectCreationRollbackTests(unittest.TestCase):
 
 class FinalReplyTests(unittest.TestCase):
     def test_unexplained_fresh_rejection_is_never_labeled_as_legacy(self):
-        with patch("nonebot_plugin_xiuxian_2.xiuxian.command_guard.report_exception", return_value="unmapped") as report:
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception", return_value="unmapped") as report:
             self.assertEqual(result_failure("操作", {"status": "state_changed"}), "unmapped")
         self.assertIn("state_changed", str(report.call_args.args[1]))
         self.assertNotIn("state_changed", REASONS)

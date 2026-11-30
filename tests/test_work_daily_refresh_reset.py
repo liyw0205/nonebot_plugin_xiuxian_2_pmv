@@ -13,7 +13,7 @@ from nonebot_plugin_xiuxian_2.features.work.maintenance_application import (
 )
 from nonebot_plugin_xiuxian_2.features.work.migrations import apply_work_daily_refresh_reset
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.work.transaction_service import (
     WorkDailyRefreshResetService,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_work_daily_refresh_reset import (
@@ -27,7 +27,7 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
         self.assertIs(WorkDailyRefreshResetService, LegacyWorkDailyRefreshResetService)
 
     def test_work_facade_defers_daily_refresh_reset_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         source = Path(xiuxian_work.__file__).read_text(encoding="utf-8")
         handler = source.split("async def resetrefreshnum", 1)[1].split(
@@ -194,8 +194,7 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
 
     def test_production_reset_entry_uses_batch_service(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_work/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py'
         ).read_text(encoding="utf-8")
         handler = source.split("async def resetrefreshnum", 1)[1].split(
             "async def _send_work_reminder", 1

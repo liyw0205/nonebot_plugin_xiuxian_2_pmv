@@ -73,7 +73,7 @@ class CommonCurrencyPrecisionTests(unittest.TestCase):
         from types import SimpleNamespace
         from nonebot_plugin_xiuxian_2.features.economy_ledger.migrations import apply_economy_log_schema
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import economy_log
+        from nonebot_plugin_xiuxian_2.infrastructure.observability import economy_log
 
         with DatabaseUnitOfWork(str(self.database), immediate=True) as uow:
             apply_economy_log_schema(uow)

@@ -1,15 +1,4 @@
-"""Web surface of the configuration-backup owner.
-
-``ROUTES`` stays empty because the new adapter registry does not serve these
-paths yet: every request is still registered by the legacy Flask module
-``xiuxian/xiuxian_web/backups.py``, which performs its own admin session and
-CSRF checks before delegating to :class:`ConfigBackupApplication`.
-``LEGACY_ROUTES`` records that delegation surface so a later adapter cutover can
-move the declarations here instead of rediscovering them.
-
-Every target is written as ``<ApplicationClass>.<method>`` so a contract test can
-resolve it against the public surface of this package.
-"""
+'Web surface of the configuration-backup owner.\n\n``ROUTES`` stays empty because the new adapter registry does not serve these\npaths yet: every request is still registered by the legacy Flask module\n``adapters/web/backups.py``, which performs its own admin session and\nCSRF checks before delegating to :class:`ConfigBackupApplication`.\n``LEGACY_ROUTES`` records that delegation surface so a later adapter cutover can\nmove the declarations here instead of rediscovering them.\n\nEvery target is written as ``<ApplicationClass>.<method>`` so a contract test can\nresolve it against the public surface of this package.\n'
 
 ROUTES = ()
 LEGACY_ROUTES = (

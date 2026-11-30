@@ -9,7 +9,7 @@ nonebot.init()
 
 def test_default_auction_settlement_paths_use_feature_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     ).read_text(encoding="utf-8")
     assert "end_auction_process" not in source
     assert "def _end_auction_with_application" in source
@@ -19,9 +19,7 @@ def test_default_auction_settlement_paths_use_feature_application():
 
 
 def test_settlement_adapter_passes_item_types_and_returns_records():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import (
-        _end_auction_with_application,
-    )
+    from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import _end_auction_with_application
 
     query = SimpleNamespace(
         get_current_auction=lambda: [{"item_id": 7}],
@@ -36,23 +34,23 @@ def test_settlement_adapter_passes_item_types_and_returns_records():
     )
     with (
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_query_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_query_application",
             return_value=query,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_session_service",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_session_service",
             return_value=session,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_settlement_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_settlement_application",
             return_value=settlement,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.items",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands.items",
             SimpleNamespace(get_data_by_item_id=lambda item_id: {"type": "装备"}),
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.auction_config.get_auction_rules",
+            "nonebot_plugin_xiuxian_2.features.trade.auction_config.get_auction_rules",
             return_value={"fee_rate": 0.1},
         ),
     ):

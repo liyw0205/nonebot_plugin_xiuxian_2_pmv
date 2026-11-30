@@ -10,11 +10,11 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Mapping
 
-from ...xiuxian.xiuxian_activity.activity_config import (
+from .presentation.activity_config import (
     _activity_stages_config,
     parse_time,
 )
-from ...xiuxian.xiuxian_activity.activity_utils import _clean_text
+from .activity_utils import _clean_text
 
 NOT_STARTED = "未开始"
 IN_PROGRESS = "进行中"

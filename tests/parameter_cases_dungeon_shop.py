@@ -12,7 +12,7 @@ def register(case):
           group="dungeon-shop-parameters")
     async def catalogue_readonly(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
         from tests import command_probe
 
         expected = []

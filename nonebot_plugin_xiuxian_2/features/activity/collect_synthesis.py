@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from ...core.numeric import as_int_like
 from ...core.player_reasons import reason_text
-from ...xiuxian.xiuxian_utils.activity_helpers import as_bool
+from .helpers import as_bool
 
 
 def synthesis_cost(activity: dict) -> int:
@@ -24,7 +24,7 @@ def reject(reason: str, message: str = "") -> dict:
 
 def synthesis_hints(activity: dict, inventory: dict, claims: dict) -> list[str]:
     from collections import Counter
-    from ...xiuxian.xiuxian_utils.message_markdown import build_md_command_link
+    from ...adapters.nonebot.markdown import build_md_command_link
 
     cost = synthesis_cost(activity)
     if not cost:
@@ -59,10 +59,10 @@ def synthesize(repository, operation_id: str, user_id: str, query: str) -> dict:
     if previous is not None:
         return previous
 
-    from ...xiuxian.xiuxian_activity.activity_config import (
+    from .presentation.activity_config import (
         _now_dt, activity_runtime_state, activity_state, load_config, parse_time,
     )
-    from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
+    from .activity_rules import get_gameplay_activities
 
     parts = query.split(maxsplit=2)
     if len(parts) < 2 or len(parts[0]) != 1 or len(parts[1]) != 1:

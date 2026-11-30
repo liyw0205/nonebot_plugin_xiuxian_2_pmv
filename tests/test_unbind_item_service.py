@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.back.transaction_service import (
     UnbindItemService,
 )
 from tests.test_db_backend import db_backend
@@ -16,7 +16,7 @@ from tests.test_db_backend import db_backend
 
 class UnbindItemServiceTests(unittest.TestCase):
     def test_back_facade_defers_unbind_item_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
 
         self.assertIsNone(xiuxian_back._unbind_item_service_instance)
 

@@ -22,9 +22,7 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.features.entertainment.schemas import (
     NewApiCheckinTarget,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import (
-    newapi_commands,
-)
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_commands
 
 
 def _target() -> NewApiCheckinTarget:

@@ -17,7 +17,7 @@ class LegacyXianshiSchemaAdapter:
         self.max_goods_num = max(1, int(max_goods_num))
 
     def initialize(self, legacy_database: str | Path) -> None:
-        from ..xiuxian.xiuxian_trade.repository import TradeRepository
+        from ..features.trade.trade_repository import TradeRepository
 
         TradeRepository(
             self.game_database,

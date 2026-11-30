@@ -10,9 +10,9 @@ from unittest.mock import Mock
 
 from nonebot_plugin_xiuxian_2.features.info.profile_application import PlayerProfileApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.repositories import UserRepository
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_repositories import UserRepository
 
-ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+ROOT = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
 
 
 def load_functions(path, names, namespace, *, before_operation=False, return_names=()):
@@ -47,7 +47,7 @@ class TargetProfileReuseTests(unittest.TestCase):
                             [("active", "actor"), ("first", "same"), ("second", "same"), ("raw", "mentioned")])
         self.application = Mock(wraps=PlayerProfileApplication(self.database))
         self.env = {"_player_profile": lambda: self.application}
-        load_functions(ROOT / "xiuxian_utils/utils.py",
+        load_functions((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/player_checks.py',
                        {"get_target_profile", "get_user_profile", "get_user_profile_by_name"}, self.env)
         self.resolve = self.env["get_target_profile"]
 
@@ -98,7 +98,7 @@ class TargetProfileReuseTests(unittest.TestCase):
             ("rob_stone_", "user_2", "user_mes", "first"),
         ):
             self.env[handler[:-1]] = SimpleNamespace(finish=finish)
-            load_functions(ROOT / "xiuxian_base/__init__.py", {handler}, self.env,
+            load_functions((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py', {handler}, self.env,
                            before_operation=True, return_names=(target, actor))
             for name, mention, expected in (("same", None, "first"), ("", "raw", "raw"),
                                             ("same", "raw", expected_both), ("absent", "raw", "raw" if handler == "give_stone_" else None),
@@ -143,7 +143,7 @@ class TargetProfileReuseTests(unittest.TestCase):
         env = {"assign_bot": assign_bot, "check_user": lambda event: (True, repository.get_by_id("active"), ""),
                "get_at_user_id": lambda message: message.mention, "_sql_message": lambda: manager,
                "get_player_attributes": Mock(side_effect=repository.get_by_id), "_initialize_player_state": initialize}
-        load_functions(ROOT / "xiuxian_buff/__init__.py", {"qc_"}, env,
+        load_functions((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py', {"qc_"}, env,
                        before_operation=True, return_names=("base1", "base2"))
         message = SimpleNamespace(mention=None, extract_plain_text=lambda: "same")
         first, target = asyncio.run(env["qc_"](None, None, message))

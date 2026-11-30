@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectOpenJoinService,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_join_state import (
@@ -20,7 +20,7 @@ class SectOpenJoinServiceTests(unittest.TestCase):
         self.assertIs(SectOpenJoinService, CompatibilitySectOpenJoinService)
 
     def test_sect_facade_does_not_wire_open_join_legacy_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect_plugin
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect_plugin
 
         self.assertFalse(hasattr(sect_plugin, "_sect_open_join_service_instance"))
         self.assertFalse(hasattr(sect_plugin, "_sect_open_join_service"))
@@ -84,8 +84,7 @@ class SectOpenJoinServiceTests(unittest.TestCase):
 
     def test_production_entry_uses_service_without_direct_update(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def sect_open_join_")
         end = source.index("@sect_close_mountain.handle", start)

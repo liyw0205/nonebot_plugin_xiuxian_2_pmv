@@ -66,11 +66,11 @@ class SharedQueryPlanTests(unittest.TestCase):
         self.assertEqual(384, len(numbers))
 
     def test_each_target_has_one_real_primary_matcher_and_one_handler(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
         for _, command, _ in fixture.COMMANDS:
             matches = []
-            for module in ("xiuxian_buff", "xiuxian_back"):
-                tree = ast.parse((root / module / "__init__.py").read_text(encoding="utf-8"))
+            for module in ("buff", "back"):
+                tree = ast.parse((root / f"features/{module}/presentation/{module}_commands.py").read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
                     if (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
                             and isinstance(node.value.func, ast.Name) and node.value.func.id == "on_command"

@@ -5,8 +5,8 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.relation_utils import (
+from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
+from nonebot_plugin_xiuxian_2.features.buff.relation_utils import (
     _parse_datetime,
     remaining_whole_count,
     whole_count_limit,

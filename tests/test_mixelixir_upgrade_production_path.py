@@ -318,11 +318,7 @@ class UpgradeHandlerContractTests(unittest.TestCase):
 
     def handler_source(self) -> str:
         return (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_mixelixir"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py'
         ).read_text(encoding="utf-8")
 
     def test_harvest_level_handler_passes_the_wallet_snapshot(self) -> None:

@@ -13,9 +13,9 @@ from nonebot_plugin_xiuxian_2.features.plugin_config.application import (
 )
 from nonebot_plugin_xiuxian_2.features.plugin_config import schema as config_schema
 from nonebot_plugin_xiuxian_2.features.plugin_config import runtime as config_runtime
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import config as config_routes
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.download_xiuxian_data import (
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import config as config_routes
+from nonebot_plugin_xiuxian_2.infrastructure.filesystem.game_resources import (
     UpdateManager,
 )
 

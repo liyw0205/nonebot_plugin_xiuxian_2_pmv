@@ -3,7 +3,7 @@ from tests.parameter_cases_assets import balances, backpack
 
 
 def sect_module():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as xiuxian_sect
     return xiuxian_sect
 
 
@@ -58,7 +58,7 @@ def register(case):
         assert "该操作号已用于不同内容" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
             bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11" if onebot else "QQ"))
@@ -121,7 +121,7 @@ def register(case):
         assert "已经完成" in inherit_replay, inherit_replay
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900002")
         adapter_contracts = 0
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
@@ -200,7 +200,7 @@ def register(case):
         assert "冲突" in conflict or "不同" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         adapter_contracts = 0
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
@@ -329,7 +329,7 @@ def register(case):
         assert "该操作号已用于不同内容" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900002")
         adapter_contracts = 0
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
@@ -425,7 +425,7 @@ def register(case):
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_shop_purchase_operations") == [(0,)]
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         adapter_contracts = 0
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
@@ -484,7 +484,7 @@ def register(case):
         database = probe.context.paths.game_db
         module = sect_module()
         item_id = next(iter(module.config["商店商品"]))
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import XiuConfig
+        from nonebot_plugin_xiuxian_2.infrastructure.config.main import XiuConfig
         max_goods_num = XiuConfig().max_goods_num
         probe.grant_item(int(item_id), max_goods_num)
         probe.player(sect_contribution=10**12)
@@ -522,7 +522,7 @@ def register(case):
         assert balances(probe) == after and probe.rows(database, "SELECT sect_scale,sect_materials FROM sects WHERE sect_id=?", (sid,)) == saved
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
             bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11" if onebot else "QQ"))
@@ -574,7 +574,7 @@ def register(case):
         assert "该操作号已用于不同内容" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         contracts = 0
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
@@ -643,7 +643,7 @@ def register(case):
         assert "已经完成" in replay and "被" not in replay, replay
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         contracts = 0
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
@@ -737,7 +737,7 @@ def register(case):
         assert probe.rows(probe.context.paths.game_db, "SELECT sect_name,sect_used_stone FROM sects WHERE sect_id=?", (sid,)) == before
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         event = SimpleNamespace(get_user_id=lambda: "900001")
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):
             bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11" if onebot else "QQ"))
@@ -869,7 +869,7 @@ def register(case):
     @case("body-bath-herb-combination", "炼体药浴", "当前时段真实药材名x数量组合", "当前时窗有效的合法药材、背包库存、炼体档案",
           "消耗指定药材且实际药浴上下文和回执持久化", group="sect-body-parameters")
     async def bath(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tianti as module
+        from nonebot_plugin_xiuxian_2.features.tianti.presentation import tianti_commands as module
         from nonebot_plugin_xiuxian_2.features.tianti_training.repository import TiantiBreakthroughSqlRepository
         TiantiBreakthroughSqlRepository(probe.context.paths.player_db).ensure_profile("900001")
         slot = module._medicine_bath_slot(module.runtime_clock.now().hour)

@@ -24,7 +24,7 @@ class LegacyAdminStoneRepository:
     def adjust(self, operation_id: str, operator_id: str, user_id: str, expected_stone: int,
                requested_delta: int, *, target_name: str = "") -> Any:
         try:
-            from ...xiuxian.xiuxian_admin.transaction_service import AdminStoneAdjustmentService
+            from ..admin.transaction_service import AdminStoneAdjustmentService
         except (ImportError, RuntimeError, ValueError):
             return {"status": "not_ready"}
         return AdminStoneAdjustmentService(self.database).adjust(
@@ -47,7 +47,7 @@ class LegacyAdminItemRepository:
               item_name: str, item_type: str, quantity: int, expected_quantity: int,
               max_goods_num: int, *, target_name: str = "") -> Any:
         try:
-            from ...xiuxian.xiuxian_admin.transaction_service import AdminItemGrantService
+            from ..admin.transaction_service import AdminItemGrantService
         except (ImportError, RuntimeError, ValueError):
             return {"status": "not_ready"}
         return AdminItemGrantService(self.database).grant(

@@ -4,7 +4,7 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import message_db
+from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
 
 
 class MessageDbQueueBudgetTests(unittest.TestCase):

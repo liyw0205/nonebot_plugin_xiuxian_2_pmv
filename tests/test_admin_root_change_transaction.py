@@ -6,21 +6,21 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminRootChangeService,
 )
 
 
 def test_admin_facade_no_longer_constructs_legacy_root_change_service():
     admin = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin"
+        "nonebot_plugin_xiuxian_2.features.admin.presentation.admin_commands"
     )
     assert not hasattr(admin, "_admin_root_change_service")
     assert not hasattr(admin, "_admin_root_change_service_instance")
 
 def test_admin_root_change_uses_feature_application():
     from pathlib import Path
-    source = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
     text = source.read_text(encoding="utf-8")
     handler = text[text.index("async def gmm_command_"):text.index("@hmll.handle")]
     assert "_adjust_admin_root(" in handler
@@ -102,7 +102,7 @@ def test_fate_root_uses_snapshot_name_and_operation_failure_rolls_back(tmp_path)
 
 def test_admin_root_change_entry_uses_feature_mapping_and_application():
     source = open(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py",
+        'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py',
         encoding="utf-8",
     ).read()
     handler = source[source.index("async def gmm_command_"):source.index("@cz.handle", source.index("async def gmm_command_"))]

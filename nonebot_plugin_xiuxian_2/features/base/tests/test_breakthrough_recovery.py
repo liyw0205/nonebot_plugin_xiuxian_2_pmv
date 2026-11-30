@@ -270,14 +270,14 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
 
     def test_real_planner_freezes_partner_then_mentor_amount_and_no_trigger(self):
         random = Mock(return_value=1)
-        prefix = "nonebot_plugin_xiuxian_2.xiuxian."
+        prefix = "nonebot_plugin_xiuxian_2."
         modules = {
-            prefix + "xiuxian_buff.partner": SimpleNamespace(
+            prefix + "features.buff.presentation.partner": SimpleNamespace(
                 MENTOR_BREAKTHROUGH_REWARD_LIMIT=27, MENTOR_HISTORY_LIMIT=50,
                 _mentor_breakthrough_reward_rate=lambda _: 0.01, runtime_random=SimpleNamespace(randint=random),
             ),
-            prefix + "xiuxian_utils.numeric_bind": SimpleNamespace(percent_exp_reward=lambda *args, **kwargs: 100),
-            prefix + "xiuxian_utils.utils": SimpleNamespace(number_to=str),
+            prefix + "infrastructure.database.number_binding": SimpleNamespace(percent_exp_reward=lambda *args, **kwargs: 100),
+            prefix + "adapters.nonebot.message_helpers": SimpleNamespace(number_to=str),
         }
         with patch.dict(sys.modules, modules), DatabaseUnitOfWork(self.game, immediate=True) as uow:
             plans = self.effects.plan_relations(uow, self.expected, "after", "2026-10-02 12:00:00")
@@ -290,8 +290,8 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
             self.assertEqual(plans[0]["reward_exp"], 100)
 
     def test_relation_planner_does_not_import_legacy_partner_manager(self):
-        partner_module = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.partner"
-        numeric_module = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind"
+        partner_module = "nonebot_plugin_xiuxian_2.features.buff.presentation.partner"
+        numeric_module = "nonebot_plugin_xiuxian_2.infrastructure.database.number_binding"
         defaults = self.effects._relation_defaults
         defaults.update(
             runtime_random=SimpleNamespace(randint=lambda *_: 1),
@@ -311,15 +311,15 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.assertEqual([plan["kind"] for plan in plans], ["partner", "mentor"])
 
     def test_default_power_and_cap_read_only_configuration_not_database_managers(self):
-        prefix = "nonebot_plugin_xiuxian_2.xiuxian."
+        prefix = "nonebot_plugin_xiuxian_2."
         fate = Mock(return_value=3)
         modules = {
-            prefix + "xiuxian_utils.data_source": SimpleNamespace(jsondata=SimpleNamespace(
+            prefix + "infrastructure.config.game_catalog": SimpleNamespace(jsondata=SimpleNamespace(
                 level_data=lambda: {"before": {"spend": 2}, "after": {"power": 10000}},
                 root_data=lambda: {"root": {"type_speeds": 1.5}, "命运道果": {"type_speeds": 1}, "永恒道果": {"type_speeds": 2}},
             )),
-            prefix + "xiuxian_utils.numeric_bind": SimpleNamespace(compute_fate_root_rate=fate),
-            prefix + "xiuxian_config": SimpleNamespace(XiuConfig=lambda: SimpleNamespace(level=["before", "after"], closing_exp_upper_limit=2)),
+            prefix + "infrastructure.database.number_binding": SimpleNamespace(compute_fate_root_rate=fate),
+            prefix + "infrastructure.config.main": SimpleNamespace(XiuConfig=lambda: SimpleNamespace(level=["before", "after"], closing_exp_upper_limit=2)),
         }
         with patch.dict(sys.modules, modules):
             self.assertEqual(_power_for(self.expected, 100), 300)
@@ -455,7 +455,7 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
             RLock=RLock, dataclass=dataclass, db_backend=db_backend,
             _as_int_like_num=int, _sql_num_nonneg=lambda value: max(int(value), 0),
         )
-        root = Path(__file__).parents[3] / "xiuxian/xiuxian_buff"
+        root = (Path(__file__).parents[3]) / 'features/buff'
         # Execute the real attached legacy transaction with isolated numeric ports.
         for filename, select in (
             ("relation_transaction_utils.py", lambda node: isinstance(node, ast.FunctionDef)),
@@ -477,7 +477,7 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='m'")["exp"], 10100)
 
     def test_expired_rebind_check_never_writes_a_stale_mentor_snapshot(self):
-        source = Path(__file__).parents[3] / "xiuxian/xiuxian_buff/partner.py"
+        source = (Path(__file__).parents[3]) / 'features/buff/presentation/partner.py'
         node = next(node for node in ast.parse(source.read_text()).body if isinstance(node, ast.FunctionDef) and node.name == "_get_pair_rebind_remaining")
         save = Mock(side_effect=AssertionError("read must not write"))
         namespace = dict(

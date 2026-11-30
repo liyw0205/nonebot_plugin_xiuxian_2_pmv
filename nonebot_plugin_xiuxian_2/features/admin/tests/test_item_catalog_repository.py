@@ -15,7 +15,7 @@ import pytest
 def load_catalog_modules(monkeypatch, data_root, *, legacy=False):
     prefix = "_isolated_admin_item_catalog"
     package = Path(__file__).parents[3]
-    for suffix in ("", ".features", ".features.admin", ".xiuxian", ".xiuxian.xiuxian_utils"):
+    for suffix in ("", ".features", ".features.admin", ".infrastructure", ".infrastructure.config"):
         module = ModuleType(prefix + suffix)
         module.__path__ = []
         monkeypatch.setitem(sys.modules, module.__name__, module)
@@ -31,7 +31,7 @@ def load_catalog_modules(monkeypatch, data_root, *, legacy=False):
         log = ModuleType("nonebot.log")
         log.logger = SimpleNamespace(info=lambda *args: None, warning=lambda *args: None, error=lambda *args: None)
         monkeypatch.setitem(sys.modules, "nonebot.log", log)
-        files["legacy"] = ("xiuxian.xiuxian_utils.item_json", package / "xiuxian/xiuxian_utils/item_json.py")
+        files["legacy"] = ("infrastructure.config.item_catalog", (Path(__file__).parents[3]) / 'infrastructure/config/item_catalog.py')
     for key, (suffix, path) in files.items():
         spec = importlib.util.spec_from_file_location(prefix + "." + suffix, path)
         module = importlib.util.module_from_spec(spec)

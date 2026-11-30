@@ -51,7 +51,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_db_backend import db_backend
 
 ROOT = Path(__file__).resolve().parents[1]
-FACADE = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_impart_pk" / "__init__.py"
+FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
 FEATURE = ROOT / "nonebot_plugin_xiuxian_2" / "features" / "impart_pk"
 
 

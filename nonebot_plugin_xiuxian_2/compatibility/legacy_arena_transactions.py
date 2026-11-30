@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from threading import RLock
 from datetime import date, datetime
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 from datetime import date
 
 ARENA_FIELDS = (

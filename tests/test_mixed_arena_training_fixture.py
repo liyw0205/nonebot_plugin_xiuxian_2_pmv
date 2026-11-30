@@ -34,7 +34,7 @@ def manifest():
 def reply(request):
     expected, key = request["expected_arena_training"], request["key"]
     if key.startswith("training_"):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+        from nonebot_plugin_xiuxian_2.core.number_format import number_to
         label, unit = (("历练完成次数", "次") if expected["field"] == "completed" else ("历练积分", "点"))
         return ("\n".join(f"第{index}位 | {row['name']} | {number_to(row['value'])}"
                           for index, row in enumerate(expected["top"], 1))
@@ -75,10 +75,10 @@ class ArenaTrainingPlanTests(unittest.TestCase):
             self.assertGreater(len({row["actor"] for row in plan}), 56)
 
     def test_target_command_names_are_real_primary_matchers(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
         names = []
-        for feature in ("xiuxian_arena", "xiuxian_training"):
-            tree = ast.parse((root / feature / "__init__.py").read_text(encoding="utf-8"))
+        for feature in ("arena", "training"):
+            tree = ast.parse((root / f"features/{feature}/presentation/{feature}_commands.py").read_text(encoding="utf-8"))
             names += [node.args[0].value for node in ast.walk(tree)
                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                       and node.func.id == "on_command" and node.args

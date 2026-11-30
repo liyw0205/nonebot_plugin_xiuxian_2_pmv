@@ -63,7 +63,7 @@ def register(case):
           "真实发布保存完整快照，查询期间只改变运行配置", "显示当前权威快照，配置漂移/旧消息不覆盖发布，查询双库零写",
           group="dungeon-info-parameters")
     async def publication_snapshot(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.dungeon_manager import DungeonTemplate
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_manager import DungeonTemplate
 
         with live_manager() as (module, manager):
             manager.get_dungeon_progress()

@@ -43,7 +43,7 @@ def _display_name(row) -> str:
 
 
 def _activity_projection(config):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
+    from nonebot_plugin_xiuxian_2.features.activity.activity_rules import get_gameplay_activities
 
     projected = json.loads(json.dumps(config))
     extensions = projected.setdefault("extensions", {})
@@ -144,8 +144,8 @@ def _oracle(paths, actors, activity_key):
 def seed(context, managers, *, participants=PARTICIPANTS):
     if participants != PARTICIPANTS:
         raise ValueError("activity rank traffic requires the existing 128 participant set")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = player.seed(context, managers, participants=participants)
     config_path = activity_config.CONFIG_PATH.resolve(strict=True)
@@ -248,7 +248,7 @@ def classify_result(request, result):
     text = "\n".join(map(str, result.get("replies", ()))).replace("\r\n", "\n").replace("\r", "\n")
     expected = request["expected_activity"]
     from nonebot_plugin_xiuxian_2.features.activity.rank import position_text, value_text
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
     if key == "activity_boss_display":
         oracle_rows = expected.get("top")

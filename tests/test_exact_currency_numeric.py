@@ -52,7 +52,7 @@ class ExactCurrencyNumericTests(unittest.TestCase):
             self.assertEqual("stone_invalid_numeric_value", caught.exception.details["reason"])
 
     def test_receipt_precision_refusals_keep_field_and_party_in_reply(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
 
         fields = {"bank_receipt_deposited": "灵庄存取金额回执",
                   "bank_receipt_interest": "灵庄利息回执",
@@ -89,15 +89,15 @@ for name in ("src", "src.plugins") if prefix.startswith("src.") else ():
     package = types.ModuleType(name)
     package.__path__ = []
     sys.modules[name] = package
-for suffix in ("", ".core", ".xiuxian", ".xiuxian.xiuxian_utils"):
+for suffix in ("", ".core"):
     name = prefix + suffix
     package = types.ModuleType(name)
     package.__path__ = [str(root.joinpath(*suffix.strip(".").split("."))) if suffix else str(root)]
     sys.modules[name] = package
 numeric = importlib.import_module(prefix + ".core.numeric")
 errors = importlib.import_module(prefix + ".core.errors")
-repositories = importlib.import_module(prefix + ".xiuxian.xiuxian_utils.repositories")
-backend = importlib.import_module(prefix + ".xiuxian.xiuxian_utils.db_backend")
+repositories = importlib.import_module(prefix + ".infrastructure.database.game_repositories")
+backend = importlib.import_module(prefix + ".infrastructure.database.backend")
 spec = importlib.util.spec_from_file_location("source_numeric", root / "core/numeric.py")
 source = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(source)

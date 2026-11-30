@@ -19,13 +19,13 @@ class PluginConfigApplication:
     ) -> None:
         self._config_factory = config_factory or self._default_config_factory
         self._config_file = Path(config_file) if config_file else (
-            get_paths().package_root / "xiuxian" / "xiuxian_config.py"
+            get_paths().package_root / "infrastructure" / "config" / "main.py"
         )
         self._writer = writer
 
     @staticmethod
     def _default_config_factory():
-        from ...xiuxian.xiuxian_config import XiuConfig
+        from ...infrastructure.config.main import XiuConfig
 
         return XiuConfig()
 
@@ -96,7 +96,7 @@ class PluginConfigApplication:
     ) -> tuple[bool, str]:
         writer = self._writer
         if writer is None:
-            from ...xiuxian.xiuxian_utils.config_literal import write_config_values
+            from ...infrastructure.config.literal import write_config_values
 
             writer = write_config_values
         field_types = {

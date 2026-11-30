@@ -22,16 +22,14 @@ from nonebot_plugin_xiuxian_2.infrastructure.database.economy_operations import 
     ECONOMY_OPERATIONS_COLUMNS,
     operations_ready,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import repositories
+from nonebot_plugin_xiuxian_2.infrastructure.database import game_repositories as repositories
 from tests.test_db_backend import db_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_PATH = (
     ROOT
     / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_utils"
-    / "repositories.py"
+    / "infrastructure" / "database" / "game_repositories.py"
 )
 
 

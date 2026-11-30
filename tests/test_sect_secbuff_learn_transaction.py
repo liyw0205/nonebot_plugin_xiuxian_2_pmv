@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectSecBuffLearnService,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_secondary_buff_learn import (
@@ -86,8 +86,7 @@ class SectSecBuffLearnServiceTests(unittest.TestCase):
 
     def test_handler_uses_service_without_old_writes(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def sect_secbuff_learn_")
         end = source.index("@upatkpractice.handle", start)

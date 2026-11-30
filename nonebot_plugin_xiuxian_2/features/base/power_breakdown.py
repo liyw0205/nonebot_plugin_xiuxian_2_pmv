@@ -51,8 +51,8 @@ def _int(value: Any) -> int:
 
 def _default_root_rate(root_type: str, root_level: Any) -> float:
     """与 `XiuxianDateManage.get_root_rate` 同语义的默认实现（延迟导入配置）。"""
-    from ...xiuxian.xiuxian_utils import jsondata
-    from ...xiuxian.xiuxian_utils.numeric_bind import compute_fate_root_rate
+    from ...infrastructure.config.game_catalog import jsondata
+    from ...infrastructure.database.number_binding import compute_fate_root_rate
 
     data = jsondata.root_data()
     if root_type == "命运道果":
@@ -66,7 +66,7 @@ def _default_root_rate(root_type: str, root_level: Any) -> float:
 
 
 def _default_level_data() -> dict[str, dict[str, Any]]:
-    from ...xiuxian.xiuxian_utils import jsondata
+    from ...infrastructure.config.game_catalog import jsondata
 
     return jsondata.level_data()
 

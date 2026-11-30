@@ -14,7 +14,7 @@ from nonebot_plugin_xiuxian_2.adapters.web.app import create_app
 from nonebot_plugin_xiuxian_2.adapters.web.economy_ledger_csv import build_csv_response
 from nonebot_plugin_xiuxian_2.bootstrap import build_runtime_context
 from nonebot_plugin_xiuxian_2.features.economy_ledger.repository import ECONOMY_LOG_FIELDS
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web.access import WebPermission, resolve_endpoint_permission
+from nonebot_plugin_xiuxian_2.adapters.web.access import WebPermission, resolve_endpoint_permission
 
 
 class EconomyLedgerWebTests(unittest.TestCase):

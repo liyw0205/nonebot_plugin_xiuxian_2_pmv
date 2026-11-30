@@ -5,7 +5,7 @@ import importlib
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.transaction_service import ImpartBattleBatchService
+from nonebot_plugin_xiuxian_2.features.impart_pk.transaction_service import ImpartBattleBatchService
 from nonebot_plugin_xiuxian_2.features.impart.migrations import apply_impart_exact_crystal_balances
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_db_backend import db_backend
@@ -13,14 +13,14 @@ from tests.test_db_backend import db_backend
 
 def test_impart_facade_defers_battle_batch_service_construction():
     impart = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk"
+        "nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk_commands"
     )
     assert impart._impart_battle_batch_service_instance is None
 
 
 def test_impart_battle_handler_uses_lazy_dual_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def impart_pk_now_"):source.index("async def impart_pk_exp_")]
     assert "_impart_battle_batch_service().get_pk_num(" in handler

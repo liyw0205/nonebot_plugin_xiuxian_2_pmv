@@ -20,8 +20,8 @@ from nonebot_plugin_xiuxian_2.features.admin.command_control_repository import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-CONTROLS = ROOT / "xiuxian_admin/command_controls.py"
+ROOT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
+CONTROLS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py'
 REGISTRY = {"灵石": "xiuxian_base", "修仙签到": "xiuxian_base", "指令禁用": "xiuxian_admin"}
 ALIASES = {"钱包": "灵石", "签到": "修仙签到", "管理禁用": "指令禁用"}
 
@@ -48,7 +48,7 @@ def repository(tmp_path):
 
 
 def _compat(repository):
-    return _functions(ROOT / "command_disable.py", {
+    return _functions(ROOT / "adapters/nonebot/command_control.py", {
         "AdminCommandControlApplication": lambda *args, **kwargs: AdminCommandControlApplication(repository),
         "COMMAND_DISABLE_EXEMPT_MODULE": "xiuxian_admin", "logger": Mock(),
         "get_paths": lambda: SimpleNamespace(data=repository.path.parent),
@@ -100,7 +100,7 @@ def _router(repository):
     admin = type("AdminMatcher", (), {"module_name": "plugin.xiuxian_admin"})
     game = type("GameMatcher", (), {"module_name": "plugin.xiuxian_base"})
     outside = type("OutsideMatcher", (), {"module_name": "other.plugin"})
-    namespace = _functions(ROOT / "on_compat.py", {
+    namespace = _functions(ROOT / "adapters/nonebot/matchers.py", {
         **_compat(repository), "logger": Mock(),
         "_COMMAND_DISABLE_EXEMPT_SUBMODULE": "xiuxian_admin",
         "_COMMAND_SUBMODULES": {admin: "xiuxian_admin", game: "xiuxian_base"},
@@ -116,7 +116,7 @@ def _router(repository):
 
 def test_default_application_and_compatibility_facade_share_configured_owner(repository, monkeypatch):
     monkeypatch.setattr(command_control_application, "get_paths", lambda: SimpleNamespace(data=repository.path.parent))
-    facade = _functions(ROOT / "command_disable.py", {
+    facade = _functions(ROOT / "adapters/nonebot/command_control.py", {
         "AdminCommandControlApplication": AdminCommandControlApplication,
         "COMMAND_DISABLE_EXEMPT_MODULE": "xiuxian_admin",
     })
@@ -223,7 +223,7 @@ def test_real_index_rebuild_preserves_flags_and_publishes_aliases_after_sync(rep
             self.rebuild = Mock()
 
     provider = Provider()
-    namespace = _functions(ROOT / "on_compat.py", {
+    namespace = _functions(ROOT / "adapters/nonebot/matchers.py", {
         **_compat(repository),
         "_collect_registered_command_registry": lambda: REGISTRY,
         "_collect_alias_to_primary_map": lambda: aliases,

@@ -9,12 +9,12 @@ from nonebot_plugin_xiuxian_2.core.numeric import (
     register_numeric_functions,
     sqlite_int_sort_key,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.db_migrations import (
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_migrations import (
     _migration_20261126_0002_independent_numeric_rank_generation,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
 
 
 class _RecordedConnection:

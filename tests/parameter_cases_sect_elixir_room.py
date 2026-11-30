@@ -21,7 +21,7 @@ def register(case):
         return costs, sid, database
 
     async def transport_contract(reply):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         event = SimpleNamespace(get_user_id=lambda: "900001")
         for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):

@@ -15,7 +15,7 @@ async def concurrent_commands(entry, requests):
     from nonebot.message import _check_matcher, check_and_run_matcher
     from nonebot.rule import TrieRule
     from nonebot_plugin_xiuxian_2.infrastructure.messaging import MessageGatewayAdapter
-    from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _CURRENT_EVENT
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _CURRENT_EVENT
     from tests.command_probe import _boundary_denials, make_event, ProbeBlocked
     from tests.parameter_exception_watch import watch_handler_catches
 

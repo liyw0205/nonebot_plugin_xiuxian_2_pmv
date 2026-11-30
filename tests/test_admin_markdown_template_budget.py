@@ -8,7 +8,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-HELPERS = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/admin_helpers.py"
+HELPERS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_helpers.py'
 
 
 def _load_parser():

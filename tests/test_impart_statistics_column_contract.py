@@ -295,11 +295,7 @@ class HandlerSourceContractTests(unittest.TestCase):
 
     def test_matchers_and_call_sites(self) -> None:
         path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_impart_pk"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
         )
         source = path.read_text(encoding="utf-8")
         self.assertIn('on_command("虚神界闭关"', source)

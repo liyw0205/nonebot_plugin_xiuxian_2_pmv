@@ -354,11 +354,7 @@ class PuppetFieldViewTests(unittest.TestCase):
 
     def test_handler_uses_feature_read_model(self) -> None:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_puppet"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def puppet_info_handler")
         end = source.find("\n\n\n", start)

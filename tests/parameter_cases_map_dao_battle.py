@@ -14,7 +14,7 @@ def _setup(probe):
     from nonebot_plugin_xiuxian_2.features.base.migrations import apply_base_stamina_operations
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
     from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as xiuxian_map
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     with DatabaseUnitOfWork(game) as uow:

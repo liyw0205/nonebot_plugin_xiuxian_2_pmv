@@ -558,7 +558,7 @@ async def _profile_probe(args: argparse.Namespace) -> dict:
         entry = next(item for item in probe.inventory() if item["command"] == COMMAND)
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         info_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.user_info"
+            "nonebot_plugin_xiuxian_2.features.info.presentation.user_info"
         )
         profile_repository = importlib.import_module(
             "nonebot_plugin_xiuxian_2.features.info.profile_repository"
@@ -687,7 +687,7 @@ async def _config_probe(args: argparse.Namespace) -> dict:
         entry = next(item for item in probe.inventory() if item["command"] == COMMAND)
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         info_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.user_info"
+            "nonebot_plugin_xiuxian_2.features.info.presentation.user_info"
         )
         result = {
             "command": COMMAND,
@@ -807,7 +807,7 @@ async def _base_probe(args: argparse.Namespace) -> dict:
         entry = next(item for item in probe.inventory() if item["command"] == COMMAND)
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         info_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.user_info"
+            "nonebot_plugin_xiuxian_2.features.info.presentation.user_info"
         )
         data_dir = fixture / "data" / "xiuxian"
         result = {
@@ -1022,7 +1022,7 @@ async def _state_probe(args: argparse.Namespace) -> dict:
         entry = next(item for item in probe.inventory() if item["command"] == STATE_COMMAND)
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         state_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff"
+            "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands"
         )
         uow_module = importlib.import_module(
             "nonebot_plugin_xiuxian_2.infrastructure.database.uow"
@@ -1171,10 +1171,10 @@ async def _buff_probe(args: argparse.Namespace) -> dict:
         entry = next(item for item in probe.inventory() if item["command"] == COMMAND)
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         info_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.user_info"
+            "nonebot_plugin_xiuxian_2.features.info.presentation.user_info"
         )
         buff_data_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.buff_data"
+            "nonebot_plugin_xiuxian_2.features.buff.buff_catalog"
         )
         uow_module = importlib.import_module(
             "nonebot_plugin_xiuxian_2.infrastructure.database.uow"
@@ -1321,10 +1321,10 @@ async def _title_probe(args: argparse.Namespace) -> dict:
         entry = next(item for item in probe.inventory() if item["command"] == COMMAND)
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         info_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.user_info"
+            "nonebot_plugin_xiuxian_2.features.info.presentation.user_info"
         )
         title_package = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title"
+            "nonebot_plugin_xiuxian_2.features.title.presentation.title_commands"
         )
         uow_module = importlib.import_module(
             "nonebot_plugin_xiuxian_2.infrastructure.database.uow"
@@ -1437,7 +1437,7 @@ async def _compact_rank_probe(args: argparse.Namespace) -> dict:
     report = args.report.resolve()
     with _fixture_context(fixture, report) as probe:
         db_backend = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.db_backend"
+            "nonebot_plugin_xiuxian_2.infrastructure.database.backend"
         )
         original_connect = db_backend.connect
 
@@ -1527,7 +1527,7 @@ async def _smoke(args: argparse.Namespace) -> dict:
         )
         state_entry = next(item for item in probe.inventory() if item["command"] == STATE_COMMAND)
         state_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff"
+            "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands"
         )
         snapshot = probe.FixtureSnapshot(probe.tests._data_dir, managers)
         cases = []

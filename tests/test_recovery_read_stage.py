@@ -15,7 +15,7 @@ from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_account
 from nonebot_plugin_xiuxian_2.features.mixelixir.application import MixelixirApplication
 from nonebot_plugin_xiuxian_2.features.mixelixir.migrations import apply_mixelixir_refine_claim
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
 
 class RecoveryReadStageTests(unittest.TestCase):

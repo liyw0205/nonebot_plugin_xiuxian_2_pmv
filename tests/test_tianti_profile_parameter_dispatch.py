@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
 
 def test_my_tianti_status_uses_real_matcher_and_reports_profile_read_failure():

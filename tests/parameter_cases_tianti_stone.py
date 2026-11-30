@@ -296,7 +296,7 @@ def register(case):
         group="tianti-stone-parameters",
     )
     async def amount_cap_and_cold_profile(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tianti as module
+        from nonebot_plugin_xiuxian_2.features.tianti.presentation import tianti_commands as module
 
         user_id = "900001"
         game, player = probe.context.paths.game_db, probe.context.paths.player_db

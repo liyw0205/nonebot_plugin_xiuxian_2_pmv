@@ -12,13 +12,13 @@ from nonebot_plugin_xiuxian_2.features.activity_reward.migrations import apply_a
 from nonebot_plugin_xiuxian_2.features.activity_reward.pass_claim_application import ActivityPassClaimApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, ReconcileService
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import ActivityPassClaimService
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import ActivityPassClaimService
 from tests.test_db_backend import db_backend
 
 
 class ActivityPassClaimTransactionTests(unittest.TestCase):
     def test_activity_service_defers_pass_claim_application_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self.assertIsNone(service._activity_pass_claim_application_instance)
 
@@ -185,7 +185,7 @@ class ActivityPassClaimTransactionTests(unittest.TestCase):
             ).fetchone()[0])
 
     def test_default_claim_command_resumes_the_stable_child_operation_id(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service as activity_service
+        from nonebot_plugin_xiuxian_2.features.activity import service as activity_service
 
         finalize = self.application.repository._finalize_legacy_state
 

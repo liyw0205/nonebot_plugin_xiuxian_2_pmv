@@ -141,7 +141,7 @@ def test_competing_task_charges_preserve_receipts_and_snapshot(stamina, same_key
 @pytest.mark.parametrize('delivery_fails', [True, False])
 def test_shared_cooldown_preserves_specific_charge_refusal_and_failed_delivery(reason, delivery_fails):
     nonebot.init()
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import lay_out
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import cooldown as lay_out
     class PrivateEvent:
         user_id = 'user'
         def get_user_id(self):

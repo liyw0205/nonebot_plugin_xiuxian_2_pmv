@@ -10,7 +10,8 @@ from unittest.mock import patch
 import nonebot
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core, system
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import system
 
 
 class CacheFileDownloadRouteTests(unittest.TestCase):

@@ -120,9 +120,9 @@ class LiveReadFixtureTests(unittest.TestCase):
             fixture.request_plan(saved, "pure", 128)
 
     def test_four_commands_resolve_to_one_real_matcher_and_handler(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
         trees = [ast.parse((root / path).read_text(encoding="utf-8")) for path in (
-            "xiuxian_back/__init__.py", "xiuxian_base/breakthrough_tribulation.py", "xiuxian_buff/__init__.py")]
+            'features/back/presentation/back_commands.py', 'features/base/presentation/breakthrough_tribulation.py', 'features/buff/presentation/buff_commands.py')]
         for command in [name for _, name in fixture.COMMANDS] + ["灵石修炼"]:
             matches = [(tree, node.targets[0].id) for tree in trees for node in ast.walk(tree)
                        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)

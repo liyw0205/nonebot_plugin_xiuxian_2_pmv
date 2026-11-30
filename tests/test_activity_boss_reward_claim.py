@@ -11,7 +11,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import BossRewardClaimService
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import BossRewardClaimService
 from nonebot_plugin_xiuxian_2.features.activity_reward.migrations import (
     apply_activity_boss_milestone_claim,
     apply_activity_boss_rank_claim,
@@ -51,7 +51,7 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
     def tearDown(self): self.tmp.cleanup()
 
     def test_composite_claim_uses_stable_child_operation_ids(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
         with (
             patch.object(activity_boss, "claim_boss_milestone_reward", return_value=(True, "进度奖励")) as milestone,
@@ -67,7 +67,7 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
         rank.assert_called_once_with("u", "", "activity:boss-claim:u:message-1:rank")
 
     def test_targeted_claim_uses_matching_stable_child_operation_id(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
         with patch.object(activity_boss, "claim_boss_rank_reward", return_value=(True, "排行奖励")) as rank:
             self.assertEqual(
@@ -277,7 +277,7 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
             self.assertEqual("applied", conn.execute("SELECT status FROM operation_ledger WHERE operation_id='cli-retry'").fetchone()[0])
 
     def test_default_claim_command_resumes_the_stable_child_operation_id(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
         finalize = self.application.repository._finalize_legacy_state
 
@@ -430,7 +430,7 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
             self.assertEqual(2, conn.execute("SELECT goods_num FROM back WHERE goods_id=101").fetchone()[0])
 
     def test_default_rank_command_resumes_stable_child_id(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
         finalize = self.rank_application.repository._finalize_legacy_state
 

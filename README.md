@@ -153,7 +153,7 @@ http://服务器地址:5888/
 | 文档 | 说明 |
 |:-----|:-----|
 | [开发与交付](CONTRIBUTING.md) | 测试、提交边界和发布要求 |
-| [插件模块索引](nonebot_plugin_xiuxian_2/xiuxian/README.md) | 目录职责 |
+| [插件模块索引](nonebot_plugin_xiuxian_2/README.md) | 目录职责 |
 | [跨适配器兼容层](docs/adapter_compat.md) | 消息段、事件和发送门面 |
 | [命令路由配置](docs/on_compat.md) | 空前缀匹配与路由开关 |
 | [消息呈现](docs/message_channel.md) | Markdown、纯文本与发送回退 |

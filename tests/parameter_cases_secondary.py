@@ -7,7 +7,7 @@ def register(case):
     @case("inventory-item-name-read", "查看修仙界物品", "随包真实物品名", "真实物品目录",
           "按实际名称返回物品详情且资产不变", group="secondary-parameters")
     async def item_read(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as module
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as module
         item_id = next(iter(module.items.get_data_by_item_type("丹药")))
         name = module.items.get_data_by_item_id(item_id)["name"]
         before = balances(probe)
@@ -29,7 +29,7 @@ def register(case):
     @case("title-info-real-name", "称号详情", "随包真实称号名", "称号配置实际存在",
           "返回实际称号详情和获取条件，不写玩家状态", group="secondary-parameters")
     async def title_info(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title as module
         title = next(iter(module.get_all_titles().values()))
         name = title["name"] if isinstance(title, dict) else title.name
         text = await probe.command("称号详情", "称号详情 " + name)
@@ -94,7 +94,7 @@ def register(case):
     @case("impart-card-image-real-name", "传承卡图", "随包真实卡名", "传承卡图目录已加载",
           "按真实卡名返回图片或降级属性，资产不变", group="secondary-parameters")
     async def impart_card_image(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
         card_name = next(iter(module.impart_application.card_definitions()))
         before = balances(probe)
         text = await probe.command("传承卡图", "传承卡图 " + card_name)

@@ -3,9 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Mapping
 
-from ...xiuxian.xiuxian_config import convert_rank
-from ...xiuxian.xiuxian_utils.numeric_bind import percent_exp_reward
-from ...xiuxian.xiuxian_utils.utils import number_to
+from ...infrastructure.config.main import convert_rank
+from ...infrastructure.database.number_binding import percent_exp_reward
+from ...core.number_format import number_to
 from .event_resolver import TrainingEvents
 
 

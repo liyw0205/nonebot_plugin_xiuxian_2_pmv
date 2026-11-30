@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 from ....infrastructure.database import DatabaseUnitOfWork, OutboxStore
 from ....compatibility.base_breakthrough_effects import LegacyDirectBreakthroughEffects
-from ....xiuxian.command_guard import result_failure
+from ....adapters.nonebot.command_guard import result_failure
 from ...game_events.migrations import apply_game_event_statistics_player
 from ..application import BaseApplication
 from ..migrations import (
@@ -92,7 +92,7 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
             record_level_up_result=self.statistics,
             trigger_breakthrough_relation_rewards=self.relations, handle_send=self.send,
         )
-        source = Path(__file__).parents[3] / "xiuxian/xiuxian_base/breakthrough_tribulation.py"
+        source = (Path(__file__).parents[3]) / 'features/base/presentation/breakthrough_tribulation.py'
         tree = ast.parse(source.read_text(encoding="utf-8"))
         names = {
             "_breakthrough_operation_id", "configure_direct_breakthrough_application",

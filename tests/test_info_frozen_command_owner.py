@@ -27,25 +27,25 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
         items = {item["id"]: item for item in report["items"]}
         expected = {
             "command:info:我的修仙信息": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/user_info.py",
+                'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py',
                 "xiuxian_message_",
                 "允许保留的兼容路径",
                 "shared get_user_xiuxian_info projection -> PlayerProfileApplication, TitleApplication, and PlayerActivityApplication wrappers; sect display uses SectInfoSqlRepository.get_name_by_id (sect_name-only projection) without financial normalization; legacy attribute/rank/root/buff/relationship/natal readers remain",
             ),
             "command:info:我的修仙信息图片版": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/user_info.py",
+                'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py',
                 "xiuxian_message_img_",
                 "允许保留的兼容路径",
                 "shared get_user_xiuxian_info projection -> PlayerProfileApplication, TitleApplication, and PlayerActivityApplication wrappers; sect display uses SectInfoSqlRepository.get_name_by_id (sect_name-only projection) without financial normalization; legacy attribute/rank/root/buff/relationship/natal readers remain",
             ),
             "command:info:身外化身": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/avatar.py",
+                'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py',
                 "avatar_switch_cmd_",
                 "已迁移",
                 "get_user_profile/PlayerProfileApplication for main/avatar identity reads -> init_avatar_if_needed/toggle_avatar -> PlayerAvatarApplication",
             ),
             "command:info:更新日志": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/changelog_command.py",
+                'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py',
                 "changelog_",
                 "允许保留的兼容路径",
                 "get_commits/create_changelog_image via asyncio.to_thread -> handle_pic_send",
@@ -75,7 +75,7 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
 
     def test_text_and_image_handlers_share_the_same_projection(self) -> None:
         source = (
-            ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/user_info.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py'
         ).read_text(encoding="utf-8")
         tree = ast.parse(source)
         handlers = {node.name: node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)}
@@ -111,7 +111,7 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
 
     def test_avatar_command_and_id_generation_use_profile_owner(self) -> None:
         source = (
-            ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/avatar.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py'
         ).read_text(encoding="utf-8")
         handler = source[
             source.index("async def avatar_switch_cmd_("):
@@ -128,8 +128,7 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
 
     def test_changelog_handler_keeps_external_work_off_the_event_loop(self) -> None:
         source = (
-            ROOT
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/changelog_command.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py'
         ).read_text(encoding="utf-8")
         handler = source[source.index("async def changelog_("):]
         self.assertIn("asyncio.to_thread(get_commits, page)", handler)

@@ -12,7 +12,7 @@ nonebot.init()
 
 from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_accounts
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import _migrate_bank_data_sync
+from nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands import _migrate_bank_data_sync
 
 
 class BankMigrationIoTests(unittest.TestCase):

@@ -5,8 +5,7 @@ import unittest
 class SectMemberUtilsLazyReaderTests(unittest.TestCase):
     def test_sect_member_utils_requires_feature_application(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sect_member_utils.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("XiuxianDateManage", source)
         self.assertNotIn("_sql_message(", source)

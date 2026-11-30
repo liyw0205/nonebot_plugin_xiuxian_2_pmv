@@ -28,12 +28,12 @@ def _import_numeric_bind():
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
     # fresh import path
-    if "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind" in sys.modules:
+    if "nonebot_plugin_xiuxian_2.infrastructure.database.number_binding" in sys.modules:
         return importlib.reload(
-            sys.modules["nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind"]
+            sys.modules["nonebot_plugin_xiuxian_2.infrastructure.database.number_binding"]
         )
     return importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind"
+        "nonebot_plugin_xiuxian_2.infrastructure.database.number_binding"
     )
 
 

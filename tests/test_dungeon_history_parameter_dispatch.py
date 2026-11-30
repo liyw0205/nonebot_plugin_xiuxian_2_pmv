@@ -34,8 +34,8 @@ def test_history_handler_content_survives_adapter_routes(has_history):
 
     nonebot.init()
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     summary = {"ok": has_history, "notice": "近7天没有副本探索记录。", "total": 1, "cleared": 1,
                "best_layer": 5, "battles": 2, "recent": [{"updated_at": "2026-11-19 12:00:00",

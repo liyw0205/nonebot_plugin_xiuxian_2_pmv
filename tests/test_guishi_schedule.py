@@ -19,12 +19,12 @@ try:
 except RuntimeError:
     pass
 
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_trade as trade
+from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as trade
 from nonebot_plugin_xiuxian_2.features.trade.guishi_cancel_repository import GuishiOrderCancelResult
 from nonebot_plugin_xiuxian_2.features.trade.guishi_expired_repository import GuishiExpiredOrderClearResult
 from nonebot_plugin_xiuxian_2.features.trade.guishi_match_repository import GuishiMatchResult
 from nonebot_plugin_xiuxian_2.compatibility.legacy_jobs import _TARGETS
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 from nonebot_plugin_xiuxian_2.bootstrap import build_runtime_context
 from nonebot_plugin_xiuxian_2.plugin import shutdown, startup
 
@@ -60,7 +60,7 @@ def test_guishi_jobs_are_registered_on_live_scheduler() -> None:
         ("auto_guishi_transactions", "auto_guishi_transactions_job"),
         ("clear_expired_baitan_orders", "clear_expired_baitan_orders_job"),
     ):
-        assert _TARGETS[job_id] == ("xiuxian.xiuxian_trade", handler)
+        assert _TARGETS[job_id] == ("features.trade.presentation.trade_commands", handler)
         assert scheduler.get_job(job_id) is not None
     trigger = scheduler.get_job("clear_expired_baitan_orders").trigger
     assert trigger.get_next_fire_time(None, _utc(17, 23, 59)) == _utc(18, 0)

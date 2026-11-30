@@ -6,8 +6,8 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import scheduler as scheduler_routes
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import scheduler as scheduler_routes
 
 
 CSRF_TOKEN = "scheduler-routes-csrf"

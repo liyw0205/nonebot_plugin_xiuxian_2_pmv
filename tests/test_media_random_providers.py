@@ -1,4 +1,4 @@
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod.anime_reaction import _pick_image_category
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.anime_reaction import _pick_image_category
 
 
 class FixedRandom:

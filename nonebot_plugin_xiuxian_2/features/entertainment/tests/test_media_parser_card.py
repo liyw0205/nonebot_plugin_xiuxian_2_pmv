@@ -11,7 +11,7 @@ import nonebot
 nonebot.init()
 
 from .... import paths
-from ....xiuxian.xiuxian_entertainment.media_parser import card
+from ..presentation.media_parser import card
 
 
 class MediaParserCardTests(unittest.TestCase):

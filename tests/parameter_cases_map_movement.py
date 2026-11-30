@@ -4,7 +4,7 @@ import json
 
 
 def _setup(probe):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     data = module._load_map_data()
     realm, heaven, source, target = next(

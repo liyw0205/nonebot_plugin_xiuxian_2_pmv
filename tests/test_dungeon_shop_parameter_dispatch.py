@@ -31,8 +31,8 @@ def test_shop_handler_catalogue_and_buttons_survive_adapter_routes():
 
     nonebot.init()
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     event = SimpleNamespace(message_id=997099, get_user_id=lambda: "900001")
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))

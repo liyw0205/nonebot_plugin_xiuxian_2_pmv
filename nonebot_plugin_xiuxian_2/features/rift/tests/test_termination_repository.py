@@ -228,7 +228,7 @@ class TestRiftTerminationRepository(unittest.TestCase):
 
     def test_termination_handler_uses_feature_application(self):
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[
             source.index("async def break_rift_(") : source.index("async def use_rift_key(")

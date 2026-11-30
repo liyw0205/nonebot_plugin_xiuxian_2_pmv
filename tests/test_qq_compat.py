@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.qq_compat import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.qq import (
     InteractionAckRuntime,
     InteractionAcknowledger,
     LifecycleStateRegistry,

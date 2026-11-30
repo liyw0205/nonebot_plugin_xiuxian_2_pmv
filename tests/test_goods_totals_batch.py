@@ -4,8 +4,8 @@ import sqlite3
 import tempfile
 import unittest
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
 
 
 class GoodsTotalsBatchTests(unittest.TestCase):

@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.player_data_manager import (
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.player_data_manager import (
     DocumentWriteRejected,
     PlayerDataManager,
 )
@@ -74,9 +74,10 @@ class TradeStatisticsBatchTests(unittest.TestCase):
         self.assertEqual(row[key], huge + 3)
         import nonebot
         nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        with (patch.object(utils, "_player_data_manager", return_value=self.manager),
-              patch.object(utils, "get_impersonating_target", return_value=None)):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+        from nonebot_plugin_xiuxian_2.features.info import statistics_service
+        with (patch.object(statistics_service, "_player_data_manager", return_value=self.manager),
+              patch.object(statistics_service, "get_impersonating_target", return_value=None)):
             displayed = utils.get_statistics_data("buyer", raise_errors=True)[key]
         self.assertEqual(displayed, huge + 3)
         self.assertEqual(utils.number_to(str(displayed)), utils.number_to(str(huge + 3)))
@@ -174,8 +175,8 @@ class TradeStatisticsAdapterTests(unittest.TestCase):
     def setUpClass(cls):
         import nonebot
         nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import trade_utils
+        from nonebot_plugin_xiuxian_2.features.info import statistics_service as utils
+        from nonebot_plugin_xiuxian_2.features.trade import trade_utils
         cls.utils, cls.trade_utils = utils, trade_utils
 
     def test_one_event_resolves_impersonation_and_updates_once(self):

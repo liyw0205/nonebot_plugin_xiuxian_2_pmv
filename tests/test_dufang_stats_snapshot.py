@@ -5,7 +5,7 @@ SOURCE_ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
 
 
 def test_default_unseal_info_handler_uses_feature_stats_snapshot():
-    source = (SOURCE_ROOT / "xiuxian" / "xiuxian_dufang" / "__init__.py").read_text(
+    source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py').read_text(
         encoding="utf-8"
     )
     start = source.index("async def unseal_message_")

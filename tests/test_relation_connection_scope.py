@@ -59,7 +59,7 @@ class RelationConnectionScopeTests(unittest.IsolatedAsyncioTestCase):
 
     def boundaries(self, stack, *, registered=True, expected_scope=None):
         from nonebot.exception import FinishedException
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         async def assign(**kwargs):
             self.assertIs(_CONNECTION_SCOPE.get(), expected_scope)

@@ -9,23 +9,23 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import (
     NormalPvpSettlementService,
 )
 from tests.test_db_backend import db_backend
 
 
 def test_buff_facade_uses_feature_owned_pvp_repository():
-    buff = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff")
+    buff = importlib.import_module("nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands")
     assert "NormalPvpSettlementService" not in Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
     ).read_text(encoding="utf-8")
     assert hasattr(buff.buff_application, "pvp_replay")
 
 
 def test_buff_pvp_handler_uses_lazy_dual_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def qc_"):source.index("async def reset_exp_")]
     assert "buff_application.pvp_replay(" in handler

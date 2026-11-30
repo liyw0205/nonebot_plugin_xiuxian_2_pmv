@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[4]
-COMMANDS = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/alist_webdav.py"
+COMMANDS = (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py'
 
 
 def _function(source: str, name: str):

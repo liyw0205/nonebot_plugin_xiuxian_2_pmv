@@ -14,7 +14,7 @@ def register(case):
         from unittest.mock import patch
 
         from nonebot.adapters.onebot.v11 import Message, PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         from tests import command_probe
 
         before = database_projection(probe)

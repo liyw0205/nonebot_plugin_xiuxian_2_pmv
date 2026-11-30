@@ -24,14 +24,14 @@ from tests.test_db_backend import db_backend
 
 def test_trade_facade_has_no_guishi_stone_service_getter():
     trade = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade"
+        "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands"
     )
     assert not hasattr(trade, "_guishi_stone_service_instance")
     assert not hasattr(trade, "_guishi_stone_service")
 
 
 def test_legacy_guishi_stone_shim_keeps_explicit_rollback_service():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.guishi_stone_service import (
+    from nonebot_plugin_xiuxian_2.features.trade.guishi_stone_service import (
         GuishiStoneService as ShimService,
     )
 
@@ -40,7 +40,7 @@ def test_legacy_guishi_stone_shim_keeps_explicit_rollback_service():
 
 def test_guishi_stone_handlers_use_feature_repositories():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     ).read_text(encoding="utf-8")
     start = source.index("async def guishi_deposit_")
     deposit_handler = source[start : source.index("@guishi_withdraw.handle", start)]

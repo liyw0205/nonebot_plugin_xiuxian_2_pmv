@@ -8,7 +8,7 @@ from .settlement_repository import FusionService
 
 class FusionRepository(ServicePort):
     def __init__(self, database: str | Path) -> None:
-        super().__init__("fusion", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_fusion")
+        super().__init__("fusion", "nonebot_plugin_xiuxian_2.features.fusion.presentation.fusion_commands")
         self.database = str(database)
         self.retry_started_actions = frozenset({"apply", "apply_batch"})
 

@@ -9,10 +9,10 @@ from unittest.mock import Mock, patch
 class PlayerProfileReadContractTest(unittest.TestCase):
     def test_check_user_uses_feature_owned_profile_reader(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "utils.py").read_text(encoding="utf-8")
+        source = (root / "nonebot_plugin_xiuxian_2" / "adapters" / "nonebot" / "player_checks.py").read_text(encoding="utf-8")
         start = source.index("def check_user(")
-        end = source.index("def get_impersonating_target", start)
-        boundary = source[start:end]
+        boundary = ast.unparse(next(node for node in ast.parse(source).body
+                                   if isinstance(node, ast.FunctionDef) and node.name == "check_user"))
         self.assertIn("get_user_profile(user_id_to_check)", boundary)
         self.assertNotIn("_sql_message().get_user_info_with_id", boundary)
         repository = (root / "nonebot_plugin_xiuxian_2" / "features" / "info" / "profile_repository.py").read_text(encoding="utf-8")
@@ -31,8 +31,8 @@ class PlayerProfileReadContractTest(unittest.TestCase):
         )
 
     def test_check_user_reads_blackhouse_once_for_same_effective_identity(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        from nonebot_plugin_xiuxian_2.xiuxian import blackhouse
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks as utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import blackhouse
 
         avatar = Mock()
         avatar.get_active_user_id.return_value = "same-user"
@@ -49,8 +49,8 @@ class PlayerProfileReadContractTest(unittest.TestCase):
         lookup.assert_called_once_with(("same-user",))
 
     def test_check_user_still_checks_original_identity_when_avatar_differs(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        from nonebot_plugin_xiuxian_2.xiuxian import blackhouse
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks as utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import blackhouse
 
         avatar = Mock()
         avatar.get_active_user_id.return_value = "active-avatar"
@@ -76,7 +76,7 @@ class PlayerProfileReadContractTest(unittest.TestCase):
 
     def test_base_handlers_use_profile_reader_for_lookup_only(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         self.assertIn("get_user_profile_by_name", source)
         tree = ast.parse(source)
         handlers = {node.name: node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)}
@@ -84,7 +84,7 @@ class PlayerProfileReadContractTest(unittest.TestCase):
             calls = [node for node in ast.walk(handlers[name])
                      if isinstance(node, ast.Call) and ast.unparse(node.func) == "get_target_profile"]
             self.assertEqual(len(calls), 1, name)
-        utility = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/utils.py").read_text(encoding="utf-8")
+        utility = (root / "nonebot_plugin_xiuxian_2/adapters/nonebot/player_checks.py").read_text(encoding="utf-8")
         target = next(node for node in ast.parse(utility).body
                       if isinstance(node, ast.FunctionDef) and node.name == "get_target_profile")
         self.assertIn("_player_profile().get_user_profile(mentioned_id)", ast.unparse(target))
@@ -94,7 +94,7 @@ class PlayerProfileReadContractTest(unittest.TestCase):
 
     def test_info_projection_uses_profile_reader_for_identity_fields(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_info" / "user_info.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py').read_text(encoding="utf-8")
         self.assertNotIn("_sql_message().get_user_real_info", source)
         tree = ast.parse(source)
         profile_calls = [node for node in ast.walk(tree)
@@ -123,10 +123,10 @@ class PlayerProfileReadContractTest(unittest.TestCase):
     def test_dynamic_attribute_reads_use_feature_application_boundary(self) -> None:
         root = Path(__file__).resolve().parents[1]
         sources = [
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_info" / "user_info.py",
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_buff" / "__init__.py",
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "player_fight.py",
-            root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "xiuxian_json_config.py",
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py',
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py',
+            root / "nonebot_plugin_xiuxian_2" / "features" / "combat_settlement" / "engine.py",
+            root / "nonebot_plugin_xiuxian_2" / "features" / "base" / "cultivation_rules.py",
         ]
         for path in sources:
             source = path.read_text(encoding="utf-8")
@@ -146,9 +146,9 @@ class PlayerProfileReadContractTest(unittest.TestCase):
 
     def test_activity_timestamp_uses_feature_owned_application(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "utils.py").read_text(encoding="utf-8")
+        source = (root / "nonebot_plugin_xiuxian_2" / "adapters" / "nonebot" / "player_checks.py").read_text(encoding="utf-8")
         start = source.index("def update_last_check_info_time(")
-        end = source.index("def _player_data_manager", start)
+        end = source.index("def configure_player_stamina_application", start)
         boundary = source[start:end]
         self.assertIn("_player_activity().update_last_check_info_time", boundary)
         self.assertIn("_player_activity().get_last_check_info_time", boundary)
@@ -156,7 +156,7 @@ class PlayerProfileReadContractTest(unittest.TestCase):
 
     def test_legacy_search_route_delegates_to_profile_application(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_web" / "system.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/system.py').read_text(encoding="utf-8")
         start = source.index("def search_users():")
         end = source.index("@app.route('/download/", start)
         boundary = source[start:end]

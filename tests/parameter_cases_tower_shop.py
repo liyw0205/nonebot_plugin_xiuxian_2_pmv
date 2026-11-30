@@ -123,8 +123,8 @@ def register(case):
     )
     async def catalog_and_page_queries_are_read_only(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.clock import SystemClock
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tower.tower_data import tower_data
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+        from nonebot_plugin_xiuxian_2.features.tower.tower_data import tower_data
+        from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
 
         definitions = tower_data.config["商店商品"]
         item_manager = Items()

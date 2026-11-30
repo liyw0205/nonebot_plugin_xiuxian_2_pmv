@@ -61,6 +61,8 @@ def test_archive_keeps_legacy_paths_and_skips_transient_and_cache_files(tmp_path
     (data / "cache" / "nested" / "large.bin").write_bytes(b"cache")
     (plugin / "xiuxian").mkdir(parents=True)
     (plugin / "xiuxian" / "module.py").write_text("value = 1", encoding="utf-8")
+    (plugin / "features" / "base").mkdir(parents=True)
+    (plugin / "features" / "base" / "module.py").write_text("value = 2", encoding="utf-8")
     (plugin / "font").mkdir()
     (plugin / "font" / "large.ttf").write_bytes(b"font")
 
@@ -82,6 +84,7 @@ def test_archive_keeps_legacy_paths_and_skips_transient_and_cache_files(tmp_path
         names = set(archive.namelist())
     assert "data/xiuxian/config.json" in names
     assert "src/plugins/nonebot_plugin_xiuxian_2/xiuxian/module.py" in names
+    assert "src/plugins/nonebot_plugin_xiuxian_2/features/base/module.py" in names
     assert not any("message.db" in name or "activity.db" in name for name in names)
     assert not any("/cache/" in name or "/font/" in name for name in names)
     assert all("cache" not in path.parts for path in visited)

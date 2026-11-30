@@ -8,13 +8,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dongfu.transaction_service import InfiltrateFailureService
+from nonebot_plugin_xiuxian_2.features.dongfu.transaction_service import InfiltrateFailureService
 from tests.test_db_backend import db_backend
 
 
 class InfiltrateFailureServiceTests(unittest.TestCase):
     def test_dongfu_facade_defers_infiltrate_failure_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu
+        from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as xiuxian_dongfu
 
         self.assertFalse(hasattr(xiuxian_dongfu, "_dongfu_infiltrate_failure_service_instance"))
 

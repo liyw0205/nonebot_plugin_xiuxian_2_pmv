@@ -241,11 +241,9 @@ class RuntimeConstantParityTests(unittest.TestCase):
         except ValueError:
             nonebot.init()
 
-        from ....xiuxian.xiuxian_entertainment.mod import (
-            gomoku,
-            half_ten,
-            minesweeper,
-        )
+        from ..presentation.mod import gomoku
+        from ..presentation.mod import half_ten
+        from ..presentation.mod import minesweeper
 
         self.assertEqual(gomoku.ROOM_TIMEOUT, GOMOKU_ROOM_TIMEOUT_SECONDS)
         self.assertEqual(gomoku.MOVE_TIMEOUT, GOMOKU_MOVE_TIMEOUT_SECONDS)

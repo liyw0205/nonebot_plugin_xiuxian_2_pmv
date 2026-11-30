@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_beg.transaction_service import BegDailyRewardService
+from nonebot_plugin_xiuxian_2.features.beg.transaction_service import BegDailyRewardService
 from nonebot_plugin_xiuxian_2.features.beg.migrations import apply_beg
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_db_backend import db_backend
@@ -53,7 +53,7 @@ class BegDailyRewardServiceTests(unittest.TestCase):
 
     def test_beg_facade_delegates_reads_and_activity_to_feature_command_owner(self):
         from pathlib import Path
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_beg/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/beg/presentation/beg_commands.py').read_text(encoding="utf-8")
         owner = Path("nonebot_plugin_xiuxian_2/features/beg/command_application.py").read_text(encoding="utf-8")
         self.assertIn("beg_command_application.execute(", source)
         self.assertIn("self.repository.profile(user_id)", owner)

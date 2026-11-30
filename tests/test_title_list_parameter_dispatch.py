@@ -34,8 +34,8 @@ def test_title_list_handler_and_buttons_survive_adapter_routes(state):
     nonebot.init()
     from nonebot.adapters.onebot.v11 import Message
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     definitions = module.get_all_titles()
     title_ids = list(definitions)[:12] if state == "page-two" else ["30001"] if state == "new-unlock" else []

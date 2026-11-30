@@ -7,7 +7,7 @@ class BegProgressContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         paths = {
-            "facade": "xiuxian/xiuxian_beg/__init__.py",
+            "facade": 'features/beg/presentation/beg_commands.py',
             "command": "features/beg/command_application.py",
             "reads": "features/beg/command_repository.py",
             "application": "features/beg/application.py",

@@ -58,20 +58,20 @@ SPECS = (
 )
 MATRIX_LIMITS: dict[str, int | str] | None = None
 MATRIX_MATCHER_MODULES = (
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.user_info",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly_commands",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.partner",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_training",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tower",
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life",
+    "nonebot_plugin_xiuxian_2.features.info.presentation.user_info",
+    "nonebot_plugin_xiuxian_2.features.base.presentation.base_commands",
+    "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands",
+    "nonebot_plugin_xiuxian_2.features.back.presentation.back_commands",
+    "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_commands",
+    "nonebot_plugin_xiuxian_2.features.arena.presentation.arena_commands",
+    "nonebot_plugin_xiuxian_2.features.boss.presentation.boss_commands",
+    "nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk_commands",
+    "nonebot_plugin_xiuxian_2.features.sect.presentation.sect_weekly_commands",
+    "nonebot_plugin_xiuxian_2.features.sect.presentation.sect_commands",
+    "nonebot_plugin_xiuxian_2.features.buff.presentation.partner",
+    "nonebot_plugin_xiuxian_2.features.training.presentation.training_commands",
+    "nonebot_plugin_xiuxian_2.features.tower.presentation.tower_commands",
+    "nonebot_plugin_xiuxian_2.features.past_life.presentation.past_life_commands",
 )
 
 if (
@@ -422,14 +422,14 @@ class DiskFixtureSnapshot:
             with ORIGINAL_CONNECT(path) as source, ORIGINAL_CONNECT(snapshot_path) as target:
                 source.backup(target, pages=256)
             self.databases[path] = snapshot_path
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.mentor_exp_cd import mentor_exp_cd
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.impart_pk import impart_pk
+        from nonebot_plugin_xiuxian_2.features.buff.presentation.mentor_exp_cd import mentor_exp_cd
+        from nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk import impart_pk
 
         self.json_stores = [(store, deepcopy(store.data)) for store in (mentor_exp_cd, impart_pk)]
 
     def restore(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.lay_out import _shutdown_cooldown_runtimes, limit_all_data
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.cooldown import _shutdown_cooldown_runtimes, limit_all_data
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
         _shutdown_cooldown_runtimes()
         limit_all_data.clear()
@@ -575,7 +575,7 @@ async def run_matrix(fixture: Path, report: Path, request_count: int) -> dict:
     probe.isolate_source()
     probe.install_boundary(boundary_root)
     _install_sql_timing()
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     context, managers = await probe.prepare(seed=False)
     # Ensure each statically inventoried handler module has registered its real

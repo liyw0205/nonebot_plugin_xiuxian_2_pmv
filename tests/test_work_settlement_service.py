@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import WorkSettlementService
+from nonebot_plugin_xiuxian_2.features.work.transaction_service import WorkSettlementService
 from nonebot_plugin_xiuxian_2.compatibility.legacy_work_settlement import (
     WorkSettlementService as LegacyWorkSettlementService,
 )

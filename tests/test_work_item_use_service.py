@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import WorkItemUseService
+from nonebot_plugin_xiuxian_2.features.work.transaction_service import WorkItemUseService
 from nonebot_plugin_xiuxian_2.compatibility.legacy_work_item_use import (
     WorkItemUseService as LegacyWorkItemUseService,
 )
@@ -20,7 +20,7 @@ class WorkItemUseServiceTests(unittest.TestCase):
         self.assertIs(WorkItemUseService, LegacyWorkItemUseService)
 
     def test_work_facade_no_longer_wires_legacy_item_use_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         self.assertFalse(hasattr(xiuxian_work, "_work_item_use_service"))
         self.assertTrue(hasattr(xiuxian_work, "work_item_use_application"))

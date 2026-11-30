@@ -38,7 +38,7 @@ class WorkRewardApplication:
     ) -> tuple[list[list[Any]], dict[str, Any]]:
         # Import lazily so importing the feature does not load the legacy
         # matcher or its NoneBot registration side effects.
-        from ...xiuxian.xiuxian_work.workmake import workmake
+        from .workmake import workmake
 
         generated = workmake(
             user_level,

@@ -16,7 +16,7 @@ class LegacyActivityRewardRepository:
 
     def claim_all(self, operation_id: str, user_id: str) -> Any:
         try:
-            from ...xiuxian.xiuxian_activity.service import claim_activity_rewards
+            from ..activity.service import claim_activity_rewards
         except (ImportError, RuntimeError, ValueError):
             return False, "活动兼容服务尚未就绪"
         return claim_activity_rewards(str(user_id), str(operation_id))

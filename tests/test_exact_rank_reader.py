@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.exact_rank_reader import ExactRankReader
+from nonebot_plugin_xiuxian_2.infrastructure.database.exact_rank_reader import ExactRankReader
 
 
 async def until(predicate):
@@ -129,9 +129,9 @@ class ExactRankReaderTests(unittest.IsolatedAsyncioTestCase):
         import queue
         import tempfile
         from pathlib import Path
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import exact_rank_reader
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+        from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+        from nonebot_plugin_xiuxian_2.infrastructure.database import exact_rank_reader
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
 
         with tempfile.TemporaryDirectory() as directory:
             for action in ("close", "reconnect"):

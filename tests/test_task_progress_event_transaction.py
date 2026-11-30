@@ -14,11 +14,11 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.tasks.migrations import apply_task_progress
 from nonebot_plugin_xiuxian_2.features.tasks.progress import TasksProgressRepository
 from nonebot_plugin_xiuxian_2.features.tasks.application import TaskProgressApplication
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.task_data import (
+from nonebot_plugin_xiuxian_2.features.tasks.task_data import (
     record_task_progress_event_strict,
     task_manager,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.transaction_service import TaskProgressEventService
+from nonebot_plugin_xiuxian_2.features.tasks.transaction_service import TaskProgressEventService
 
 
 PERIODS = {"daily": "2026-07-14", "weekly": "2026-W29"}
@@ -289,7 +289,7 @@ def test_legacy_transaction_module_reexports_compatibility_identity() -> None:
     from nonebot_plugin_xiuxian_2.compatibility.legacy_task_transactions import (
         LegacyTaskProgressEventService as CompatibilityService,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.transaction_service import (
+    from nonebot_plugin_xiuxian_2.features.tasks.transaction_service import (
         LegacyTaskProgressEventService as LegacyService,
     )
 
@@ -298,19 +298,19 @@ def test_legacy_transaction_module_reexports_compatibility_identity() -> None:
 
 
 def test_production_entries_use_batched_idempotent_task_events() -> None:
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-    task_source = (root / "xiuxian_tasks/task_data.py").read_text(encoding="utf-8")
-    event_source = (root / "xiuxian_utils/game_events.py").read_text(encoding="utf-8")
-    base_source = (root / "xiuxian_base/__init__.py").read_text(encoding="utf-8")
-    buff_source = (root / "xiuxian_buff/__init__.py").read_text(encoding="utf-8")
-    impart_source = (root / "xiuxian_impart_pk/__init__.py").read_text(encoding="utf-8")
-    work_source = (root / "xiuxian_work/__init__.py").read_text(encoding="utf-8")
-    work_effects_source = (root.parent / "features/work/effects.py").read_text(encoding="utf-8")
-    pet_source = (root / "xiuxian_pet/__init__.py").read_text(encoding="utf-8")
-    closing_effects_source = (root.parent / "compatibility/buff_closing_effects.py").read_text(encoding="utf-8")
-    task_repository_source = (root.parent / "features/sign_in/tasks.py").read_text(encoding="utf-8")
-    task_effects_source = (root.parent / "features/sign_in/task_effects.py").read_text(encoding="utf-8")
-    progress_repository_source = (root.parent / "features/tasks/progress.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+    task_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py').read_text(encoding="utf-8")
+    event_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/game_events.py').read_text(encoding="utf-8")
+    base_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
+    buff_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8")
+    impart_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py').read_text(encoding="utf-8")
+    work_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(encoding="utf-8")
+    work_effects_source = (root / "features/work/effects.py").read_text(encoding="utf-8")
+    pet_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
+    closing_effects_source = (root / "compatibility/buff_closing_effects.py").read_text(encoding="utf-8")
+    task_repository_source = (root / "features/sign_in/tasks.py").read_text(encoding="utf-8")
+    task_effects_source = (root / "features/sign_in/task_effects.py").read_text(encoding="utf-8")
+    progress_repository_source = (root / "features/tasks/progress.py").read_text(encoding="utf-8")
 
     assert "TaskProgressApplication(get_paths().player_db)" in task_source
     assert "TaskProgressEventService(" not in task_source
@@ -331,8 +331,8 @@ def test_production_entries_use_batched_idempotent_task_events() -> None:
     assert "claim_outcome = pet_application.claim_travel(" in travel_handler
     assert "operation_id=operation_id," in travel_handler
     assert "safe_record_game_event(" not in travel_handler
-    pet_application = (root.parent / "features/pet/application.py").read_text(encoding="utf-8")
-    pet_repository = (root.parent / "features/pet/repository.py").read_text(encoding="utf-8")
+    pet_application = (root / "features/pet/application.py").read_text(encoding="utf-8")
+    pet_repository = (root / "features/pet/repository.py").read_text(encoding="utf-8")
     assert "PetTravelClaimSqlRepository(self.game_database, self.player_database" in pet_application
     tree = ast.parse(pet_repository)
     owner = next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "PetTravelClaimSqlRepository")

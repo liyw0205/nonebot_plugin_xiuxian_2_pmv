@@ -10,7 +10,7 @@ from ..application import SectApplication
 
 class SectDirectoryRepositoryTests(unittest.TestCase):
     def test_public_power_snapshot_and_personal_composite_scale_read_freshness(self):
-        from ....xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+        from ....infrastructure.cache.shared_read_cache import process_read_cache
 
         process_read_cache.clear()
         self.addCleanup(process_read_cache.clear)

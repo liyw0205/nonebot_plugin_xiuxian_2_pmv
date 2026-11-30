@@ -10,7 +10,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminAccessoryAdjustmentService,
 )
 from tests.test_db_backend import db_backend
@@ -18,7 +18,7 @@ from tests.test_db_backend import db_backend
 
 def test_admin_facade_defers_accessory_service_construction():
     admin = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin"
+        "nonebot_plugin_xiuxian_2.features.admin.presentation.admin_commands"
     )
     assert admin.admin_asset_application is not None
     assert "_admin_accessory_adjustment_service_instance" not in vars(admin)
@@ -27,7 +27,7 @@ def test_admin_facade_defers_accessory_service_construction():
 
 def test_admin_accessory_commands_use_feature_owned_dual_database_services():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
     ).read_text(encoding="utf-8")
     assert "get_paths().game_db" in source
     assert "get_paths().player_db" in source
@@ -256,8 +256,7 @@ class AdminAccessoryAdjustmentTests(unittest.TestCase):
 
     def test_production_entry_has_no_direct_accessory_write(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         ).read_text(encoding="utf-8")
         self.assertGreaterEqual(source.count("_grant_admin_accessory("), 3)
         self.assertGreaterEqual(source.count("_destroy_admin_accessory("), 3)

@@ -13,10 +13,10 @@ from tests.parameter_cases_sect_daily import (
 
 
 def weekly_manager():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly import (
+    from nonebot_plugin_xiuxian_2.features.sect.sect_weekly import (
         SECT_WEEKLY_GOALS,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly_commands import (
+    from nonebot_plugin_xiuxian_2.features.sect.presentation.sect_weekly_commands import (
         sect_weekly_goal_manager,
     )
 
@@ -26,7 +26,7 @@ def weekly_manager():
 def task_week_key(task):
     from datetime import date
 
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.periods import get_weekly_key
+    from nonebot_plugin_xiuxian_2.core.periods import get_weekly_key
 
     return get_weekly_key(date.fromisoformat(str(task["period"])))
 
@@ -61,7 +61,7 @@ def weekly_snapshot(probe, sect_id, week_key):
 
 
 async def transport_contract(reply):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     event = SimpleNamespace(get_user_id=lambda: "900001")
     for onebot, markdown, send_fails in (
@@ -149,7 +149,7 @@ def register(case):
         after = weekly_snapshot(probe, sect_id, week_key)
         operation_id = "sect-weekly:986001:900001:all"
         command_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly_commands",
+            "nonebot_plugin_xiuxian_2.features.sect.presentation.sect_weekly_commands",
             fromlist=["_prepare_claim_goals"],
         )
         raw_goals = manager.list_goals(sect_id, week_key)
@@ -186,7 +186,7 @@ def register(case):
     )
     async def task_completion_progress(probe):
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         from tests.parameter_cases_auction import fire
         from apscheduler.events import EVENT_JOB_EXECUTED
 
@@ -310,7 +310,7 @@ def register(case):
     )
     async def task_hp_completion_progress(probe):
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         from tests.parameter_cases_auction import fire
         from tests.command_probe import run_case
         from apscheduler.events import EVENT_JOB_EXECUTED
@@ -445,7 +445,7 @@ def register(case):
     )
     async def task_hp_completion_success(probe):
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         from tests.parameter_cases_auction import fire
         from apscheduler.events import EVENT_JOB_EXECUTED
 
@@ -631,7 +631,7 @@ def register(case):
     )
     async def recovery(probe):
         import sqlite3
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+        from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
 
         module = sect_module()
         definitions, _manager = weekly_manager()
@@ -665,7 +665,7 @@ def register(case):
         assert len(probe.rows(game, "SELECT operation_id FROM sect_weekly_reward_operations")) == 1
 
         command_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly_commands",
+            "nonebot_plugin_xiuxian_2.features.sect.presentation.sect_weekly_commands",
             fromlist=["_prepare_claim_goals"],
         )
         goal = manager.list_goals(sect_id, week_key)[0]

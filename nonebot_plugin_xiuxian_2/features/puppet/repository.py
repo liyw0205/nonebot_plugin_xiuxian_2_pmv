@@ -16,7 +16,7 @@ class LegacyPuppetRepository:
         self.player_database = str(player_database)
 
     def _service(self):
-        from ...xiuxian.xiuxian_puppet.transaction_service import PuppetOperationService
+        from .transaction_service import PuppetOperationService
 
         return PuppetOperationService(self.game_database, self.player_database)
 
@@ -27,7 +27,7 @@ class LegacyPuppetRepository:
         return self._service().upgrade(*args, **kwargs)
 
     def harvest(self, operation_id: str, user_id: str, **kwargs: Any) -> Any:
-        from ...xiuxian.xiuxian_puppet.transaction_service import PuppetHarvestService
+        from .transaction_service import PuppetHarvestService
 
         service = PuppetHarvestService(
             self.game_database,

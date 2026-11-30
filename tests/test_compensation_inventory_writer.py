@@ -5,7 +5,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation import common
+from nonebot_plugin_xiuxian_2.features.compensation.presentation import common
 
 
 class _Economy:

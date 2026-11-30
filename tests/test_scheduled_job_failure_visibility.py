@@ -65,7 +65,7 @@ def _sect_snapshot(path):
 def test_sect_scheduled_rejection_reaches_scheduler_and_recovers_with_real_sqlite(tmp_path, branch):
     from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
     from nonebot_plugin_xiuxian_2.features.sect.migrations import apply_sect_operations
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
 
     database = tmp_path / "sect.db"
     _sect_database(database, branch)
@@ -112,7 +112,7 @@ def test_sect_scheduled_rejection_reaches_scheduler_and_recovers_with_real_sqlit
 def test_sect_daily_reset_rejection_reports_specific_reason_without_writes(tmp_path, failure):
     from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
     from nonebot_plugin_xiuxian_2.features.sect.migrations import apply_sect_operations
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
 
     database = tmp_path / "sect.db"
     _sect_database(database, "sole_owner")
@@ -147,8 +147,8 @@ def test_arena_daily_reward_rejection_is_scheduler_error_and_retries_idempotentl
         apply_arena_season_reward,
     )
     from nonebot_plugin_xiuxian_2.features.arena.season_reward_application import ArenaSeasonRewardApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_arena
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_scheduler as scheduler
+    from nonebot_plugin_xiuxian_2.features.arena.presentation import arena_commands as xiuxian_arena
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduler
 
     game, player = tmp_path / "arena-game.db", tmp_path / "arena-player.db"
     with DatabaseUnitOfWork(game, immediate=True) as uow:
@@ -202,8 +202,8 @@ def test_arena_daily_reward_rejection_is_scheduler_error_and_retries_idempotentl
 def test_arena_weekly_rank_rejection_is_scheduler_error_and_recovers(tmp_path):
     from nonebot_plugin_xiuxian_2.features.arena.migrations import apply_arena_state, apply_arena_weekly_rank_reduction
     from nonebot_plugin_xiuxian_2.features.arena.weekly_rank_application import ArenaWeeklyRankApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_arena
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_scheduler as scheduler
+    from nonebot_plugin_xiuxian_2.features.arena.presentation import arena_commands as xiuxian_arena
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduler
 
     database = tmp_path / "arena-weekly-player.db"
     with DatabaseUnitOfWork(database, immediate=True) as uow:
@@ -239,7 +239,7 @@ def test_arena_weekly_rank_rejection_is_scheduler_error_and_recovers(tmp_path):
 def test_sect_batch_preserves_successful_sects_and_reports_failed_subject(tmp_path):
     from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
     from nonebot_plugin_xiuxian_2.features.sect.migrations import apply_sect_operations
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
 
     database = tmp_path / "sect.db"
     _sect_database(database, "inherit")
@@ -269,7 +269,7 @@ def test_sect_batch_preserves_successful_sects_and_reports_failed_subject(tmp_pa
 def test_puppet_inner_rejection_or_write_failure_is_not_a_successful_job(tmp_path, failure):
     from nonebot_plugin_xiuxian_2.features.puppet.application import PuppetApplication
     from nonebot_plugin_xiuxian_2.features.puppet.migrations import apply_puppet_operations
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_puppet as puppet
+    from nonebot_plugin_xiuxian_2.features.puppet.presentation import puppet_commands as puppet
     from tests.test_puppet_harvest_production_path import real_player_schema, seed_player_row
 
     game, player = tmp_path / "game.db", tmp_path / "player.db"
@@ -329,7 +329,9 @@ def test_puppet_inner_rejection_or_write_failure_is_not_a_successful_job(tmp_pat
 def test_newapi_partial_batch_reports_inner_failure_and_preserves_actual_history(tmp_path, failure):
     from nonebot_plugin_xiuxian_2.features.entertainment.application import EntertainmentApplication
     from nonebot_plugin_xiuxian_2.features.entertainment.tests.newapi_fixtures import migrate_newapi_state
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import newapi_commands, newapi_scheduler, newapi_store
+    from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_commands
+    from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_scheduler
+    from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_store
 
     database = tmp_path / "game.db"
     migrate_newapi_state(database, tmp_path / "bindings", tmp_path / "history")
@@ -400,7 +402,7 @@ def test_newapi_partial_batch_reports_inner_failure_and_preserves_actual_history
 
 
 def test_puppet_harvest_scheduler_rethrows_repository_failure() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_puppet as puppet
+    from nonebot_plugin_xiuxian_2.features.puppet.presentation import puppet_commands as puppet
 
     with patch.object(
         puppet.puppet_application,
@@ -412,7 +414,7 @@ def test_puppet_harvest_scheduler_rethrows_repository_failure() -> None:
 
 
 def test_dungeon_invite_scheduler_rethrows_worker_failure() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
     worker = SimpleNamespace(run=AsyncMock(side_effect=RuntimeError("invite db unavailable")))
     with patch.object(dungeon, "team_invite_expiry_worker", worker):
@@ -421,7 +423,7 @@ def test_dungeon_invite_scheduler_rethrows_worker_failure() -> None:
 
 
 def test_dungeon_invite_scheduler_rethrows_explicit_failed_result() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
     worker = SimpleNamespace(
         run=AsyncMock(
@@ -438,7 +440,7 @@ def test_dungeon_invite_scheduler_rethrows_explicit_failed_result() -> None:
 
 
 def test_newapi_scheduler_rethrows_checkin_failure() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import newapi_scheduler
+    from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_scheduler
 
     with patch.object(
         newapi_scheduler,
@@ -450,7 +452,7 @@ def test_newapi_scheduler_rethrows_checkin_failure() -> None:
 
 
 def test_stamina_scheduler_rethrows_recovery_failure() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import lay_out
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import cooldown as lay_out
 
     with patch.object(
         lay_out,
@@ -462,7 +464,7 @@ def test_stamina_scheduler_rethrows_recovery_failure() -> None:
 
 
 def test_sect_maintenance_rethrows_outer_failure() -> None:
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
 
     with patch.object(
         sect.sect_application,

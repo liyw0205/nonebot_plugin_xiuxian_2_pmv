@@ -22,7 +22,7 @@ class BossPurchaseService:
         self.application = BossApplication(game_database, player_database)
         self._legacy = None
         if os.environ.get("XIUXIAN_BOSS_ENABLED", "true").strip().lower() in {"0", "false", "no", "off"}:
-            from ..xiuxian.xiuxian_boss.transaction_service import BossPurchaseService as Legacy
+            from ..features.boss.transaction_service import BossPurchaseService as Legacy
 
             self._legacy = Legacy(game_database, player_database)
 
@@ -30,7 +30,7 @@ class BossPurchaseService:
         _warn("BossPurchaseService")
         if self._legacy is not None:
             return self._legacy.purchase(*args, **kwargs)
-        from ..xiuxian.xiuxian_boss.transaction_service import BossPurchaseResult
+        from ..features.boss.transaction_service import BossPurchaseResult
 
         names = ("operation_id", "user_id", "item_id", "item_name", "item_type", "quantity", "unit_cost", "weekly_limit", "expected_integral", "expected_weekly_purchases", "max_goods_num", "today")
         values = dict(zip(names, args))
@@ -49,13 +49,13 @@ class WorldBossBattleSettlementService:
 
     def get_result(self, operation_id: str):
         _warn("WorldBossBattleSettlementService")
-        from ..xiuxian.xiuxian_boss.transaction_service import WorldBossBattleSettlementService as Legacy
+        from ..features.boss.transaction_service import WorldBossBattleSettlementService as Legacy
 
         return Legacy(self._game_database, self._player_database, self._activity_database).get_result(operation_id)
 
     def settle(self, *args: Any, **kwargs: Any):
         _warn("WorldBossBattleSettlementService")
-        from ..xiuxian.xiuxian_boss.transaction_service import WorldBossBattleSettlementResult
+        from ..features.boss.transaction_service import WorldBossBattleSettlementResult
 
         names = ("operation_id", "user_id", "expected_bosses", "settled_bosses", "boss_index", "expected_stamina", "stamina_cost", "expected_hp", "expected_mp", "final_hp", "final_mp", "expected_exp", "exp_reward", "expected_stone", "stone_reward", "expected_daily_stone", "expected_daily_integral", "expected_total_integral", "integral_reward", "expected_battle_count", "battle_limit", "expected_checked_at", "checked_at", "item", "max_goods_num", "actual_damage", "killed", "daily_period", "weekly_period", "activity_bosses")
         values = dict(zip(names, args))

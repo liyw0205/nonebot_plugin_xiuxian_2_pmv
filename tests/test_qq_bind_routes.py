@@ -5,8 +5,8 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.features.qq_bind import QqBindResponse
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import qq_bind_routes as routes
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import qq_bind_routes as routes
 
 
 def _admin_client():

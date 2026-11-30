@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ...xiuxian.xiuxian_utils.numeric_bind import parse_web_number
+from ...infrastructure.database.number_binding import parse_web_number
 from .repository import DatabaseConsoleRepository
 from .schemas import (
     BATCH_ADD_OPERATION,

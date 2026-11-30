@@ -6,13 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_sect.sect_fairyland import (
+from ..infrastructure.database import backend as db_backend
+from ..features.sect.sect_fairyland import (
     SECT_FAIRYLAND_CLAIM_TABLE,
     _fairyland_claim_key,
 )
-from ..xiuxian.xiuxian_tianti.tianti_data import TiantiDataManager
-from ..xiuxian.xiuxian_tianti.transaction_service import grant_tianti_settle_minutes
+from ..features.tianti.tianti_data import TiantiDataManager
+from ..features.tianti.transaction_service import grant_tianti_settle_minutes
 
 
 @dataclass(frozen=True)

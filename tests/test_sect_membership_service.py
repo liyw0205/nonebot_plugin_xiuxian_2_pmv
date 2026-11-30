@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectMembershipService,
 )
 from tests.test_db_backend import db_backend
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend
 
 def test_sect_facade_does_not_wire_the_legacy_membership_service():
     sect = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect"
+        "nonebot_plugin_xiuxian_2.features.sect.presentation.sect_commands"
     )
     assert not hasattr(sect, "_sect_membership_service")
     assert not hasattr(sect, "_sect_membership_service_instance")
@@ -29,10 +29,10 @@ class SectMembershipServiceTests(unittest.TestCase):
             SectMemberRemoval as CompatibilityResult,
             SectMembershipService as CompatibilityService,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.membership_service import (
+        from nonebot_plugin_xiuxian_2.features.sect.membership_service import (
             SectMembershipService as MembershipModuleService,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
             SectMemberRemoval as TransactionResult,
         )
 

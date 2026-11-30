@@ -5,7 +5,7 @@ occurrences) -- the only plugin-owned failure shape in the 10-day window that
 still had no user-visible answer after ``d64ce230``::
 
     11-01 20:20:25 [ERROR] nonebot | Running Matcher(type='message',
-        module=...xiuxian.xiuxian_pet, lineno=93) failed.
+        module=...features.pet.presentation.pet_commands, lineno=93) failed.
 
 ``lineno=93`` is ``pet_egg = on_command("砸蛋", ...)``: the matcher raised and the
 player received nothing at all.  Every one of the ten pet command handlers that
@@ -31,7 +31,7 @@ from nonebot.params import CommandArg
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError, ValidationError
 from nonebot_plugin_xiuxian_2.features.pet.migrations import apply_pet_hatch
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.failure_reply import (
+from nonebot_plugin_xiuxian_2.features.pet.presentation.failure_reply import (
     BUSY_FAILURE_TEXT,
     CONFLICT_FAILURE_TEXT,
     GENERIC_FAILURE_TEXT,
@@ -42,11 +42,7 @@ from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.failure_reply import (
 )
 
 PET_MODULE = (
-    Path(__file__).resolve().parents[1]
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_pet"
-    / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py'
 )
 
 

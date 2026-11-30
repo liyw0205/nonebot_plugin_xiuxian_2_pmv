@@ -14,9 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MOD_PATH = (
     ROOT
     / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_utils"
-    / "download_xiuxian_data.py"
+    / "infrastructure" / "filesystem" / "game_resources.py"
 )
 
 
@@ -169,7 +167,7 @@ class LocalBackupCleanupTests(unittest.TestCase):
                 text,
             )
         self.assertIn("_local_backup_keep_days", text)
-        cfg = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py").read_text(
+        cfg = (ROOT / "nonebot_plugin_xiuxian_2/infrastructure/config/main.py").read_text(
             encoding="utf-8"
         )
         self.assertIn("local_backup_keep_days = 10", cfg)

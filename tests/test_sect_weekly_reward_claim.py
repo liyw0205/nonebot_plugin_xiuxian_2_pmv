@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectWeeklyRewardClaimResult,
     SectWeeklyRewardClaimService,
 )
@@ -16,7 +16,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_weekly_reward_claim impo
     SectWeeklyRewardClaimResult as CompatibilitySectWeeklyRewardClaimResult,
     SectWeeklyRewardClaimService as CompatibilitySectWeeklyRewardClaimService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly import SectWeeklyGoalManager
+from nonebot_plugin_xiuxian_2.features.sect.sect_weekly import SectWeeklyGoalManager
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.weekly_progress_repository import SectWeeklyProgressSqlRepository
 from scripts.check_full_refactor_progress import _slice_status
@@ -31,10 +31,10 @@ def test_transaction_service_reexports_compatibility_implementation():
 
 def test_sect_weekly_facade_has_no_legacy_claim_service_dependency():
     weekly = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly_commands"
+        "nonebot_plugin_xiuxian_2.features.sect.presentation.sect_weekly_commands"
     )
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sect_weekly_commands.py"
+        'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_weekly_commands.py'
     ).read_text(encoding="utf-8")
     assert not hasattr(weekly, "_legacy_sect_weekly_reward_service")
     assert "SectWeeklyRewardClaimService" not in source
@@ -43,7 +43,7 @@ def test_sect_weekly_facade_has_no_legacy_claim_service_dependency():
 
 def test_sect_weekly_facade_does_not_construct_a_legacy_sql_manager():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sect_weekly_commands.py"
+        'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_weekly_commands.py'
     ).read_text(encoding="utf-8")
     assert "_sect_weekly_application().get_sect_info(sect_id)" in source
     assert "_sql_message" not in source
@@ -52,7 +52,7 @@ def test_sect_weekly_facade_does_not_construct_a_legacy_sql_manager():
 
 def test_sect_weekly_claim_uses_feature_application_without_legacy_fallback():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sect_weekly_commands.py"
+        'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_weekly_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[
         source.index("@sect_weekly_claim.handle"):
@@ -77,7 +77,7 @@ def test_sect_weekly_migrations_route_game_and_player_schema_separately():
 
 
 def test_sect_weekly_goal_manager_does_not_create_schema_during_requests():
-    source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sect_weekly.py").read_text(encoding="utf-8")
+    source = Path('nonebot_plugin_xiuxian_2/features/sect/sect_weekly.py').read_text(encoding="utf-8")
     assert "CREATE TABLE" not in source
     assert "ALTER TABLE" not in source
     repository = Path("nonebot_plugin_xiuxian_2/features/sect/weekly_progress_repository.py").read_text(encoding="utf-8")
@@ -87,7 +87,7 @@ def test_sect_weekly_goal_manager_does_not_create_schema_during_requests():
 
 
 def test_sect_weekly_progress_profile_read_uses_application():
-    source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/sect_weekly.py").read_text(encoding="utf-8")
+    source = Path('nonebot_plugin_xiuxian_2/features/sect/sect_weekly.py').read_text(encoding="utf-8")
     assert "_sect_application().get_user_profile(str(user_id))" in source
     assert "self._sql_message().get_user_info_with_id(" not in source
 
@@ -118,7 +118,7 @@ def test_sect_weekly_manager_delegates_progress_to_feature_application():
         )
         manager = SectWeeklyGoalManager()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly._sect_application",
+            "nonebot_plugin_xiuxian_2.features.sect.sect_weekly._sect_application",
             return_value=application,
         ):
             first = manager.record_event("u", "sect_task_complete", 14, {"sect_id": 1})

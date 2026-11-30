@@ -19,8 +19,8 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_db_backend import db_backend
 
 ROOT = Path(__file__).resolve().parents[1]
-ARENA = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_arena" / "__init__.py"
-HELP = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_base" / "__init__.py"
+ARENA = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py'
+HELP = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
 
 NOW = datetime(2026, 1, 10, 12, 0, 0)
 

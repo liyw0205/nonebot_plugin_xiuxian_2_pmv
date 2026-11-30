@@ -72,7 +72,7 @@ def _relation_layout(groups):
 
 
 def _write_relation_tables(paths, layout, high):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import MentorApplicationService
+    from nonebot_plugin_xiuxian_2.features.buff.transaction_service import MentorApplicationService
 
     applicants = strata.shared._rows(paths.game_db, "SELECT user_id FROM user_xiuxian "
                                     f"WHERE user_id NOT IN ({strata.shared._marks(layout['mentor'])}) "
@@ -135,8 +135,8 @@ def _relation_snapshot(paths):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.mentor_exp_cd import mentor_exp_cd
+    from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
+    from nonebot_plugin_xiuxian_2.features.buff.presentation.mentor_exp_cd import mentor_exp_cd
 
     if participants != PARTICIPANTS:
         raise ValueError("relation fixture requires exactly 128 existing participants")
@@ -307,7 +307,7 @@ def classify_result(request, result):
 
 
 def check_invariants(context, managers, manifest, results):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.mentor_exp_cd import mentor_exp_cd
+    from nonebot_plugin_xiuxian_2.features.buff.presentation.mentor_exp_cd import mentor_exp_cd
 
     checked = strata.check_invariants(context, managers, manifest, results)
     errors = list(checked["errors"])

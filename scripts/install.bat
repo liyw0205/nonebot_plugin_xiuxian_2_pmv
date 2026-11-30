@@ -292,7 +292,25 @@ if not exist "%DIR%\tmp\nonebot_plugin_xiuxian_2\__init__.py" (
     pause > nul
     goto zhuye
 )
-if exist "%DIR%\xiu2\src\plugins\nonebot_plugin_xiuxian_2" rmdir /s /q "%DIR%\xiu2\src\plugins\nonebot_plugin_xiuxian_2"
+set "OLD_PLUGIN=%DIR%\xiu2\src\plugins\nonebot_plugin_xiuxian_2"
+set "NEXT_PLUGIN=%DIR%\tmp\nonebot_plugin_xiuxian_2"
+set "OLD_CONFIG=!OLD_PLUGIN!\infrastructure\config\main.py"
+if not exist "!OLD_CONFIG!" set "OLD_CONFIG=!OLD_PLUGIN!\xiuxian\xiuxian_config.py"
+if exist "!OLD_CONFIG!" (
+    python "!NEXT_PLUGIN!\infrastructure\config\upgrade.py" "!OLD_CONFIG!" "!NEXT_PLUGIN!\infrastructure\config\main.py"
+    if errorlevel 1 (
+        echo Configuration migration failed; update cancelled.
+        pause >nul
+        goto zhuye
+    )
+)
+python "!NEXT_PLUGIN!\infrastructure\filesystem\layout_upgrade.py" "!OLD_PLUGIN!" "!NEXT_PLUGIN!"
+if errorlevel 1 (
+    echo State migration failed; update cancelled.
+    pause >nul
+    goto zhuye
+)
+if exist "!OLD_PLUGIN!" rmdir /s /q "!OLD_PLUGIN!"
 mkdir "%DIR%\xiu2\src\plugins\nonebot_plugin_xiuxian_2" 2>nul
 mkdir "%DIR%\xiu2\data" 2>nul
 if exist "%DIR%\tmp\nonebot_plugin_xiuxian_2" (

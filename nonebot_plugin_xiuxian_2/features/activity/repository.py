@@ -16,7 +16,7 @@ from .collect_synthesis_repository import ActivityCollectSynthesisSqlRepository
 
 class ActivityRepository(ServicePort):
     def __init__(self, database: str | Path) -> None:
-        super().__init__("activity", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity", handlers={
+        super().__init__("activity", "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_commands", handlers={
             "claim_activity_rewards": self._claim_all,
             "claim_activity_tasks": self._claim_tasks,
             "claim_activity_pass_rewards": self._claim_pass,
@@ -101,7 +101,7 @@ class ActivityRepository(ServicePort):
         }
 
     def _claim_tasks(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.service import claim_activity_tasks
+        from .service import claim_activity_tasks
         return self._call_detailed(
             claim_activity_tasks,
             str(kwargs.get("user_id", "")),
@@ -126,7 +126,7 @@ class ActivityRepository(ServicePort):
         )
 
     def _claim_pass(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.service import claim_activity_pass_rewards
+        from .service import claim_activity_pass_rewards
         return self._call_detailed(
             claim_activity_pass_rewards,
             str(kwargs.get("user_id", "")),
@@ -135,7 +135,7 @@ class ActivityRepository(ServicePort):
         )
 
     def _claim_sign(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.service import claim_sign
+        from .service import claim_sign
         return self._call_detailed(
             claim_sign,
             str(kwargs.get("user_id", "")),
@@ -144,7 +144,7 @@ class ActivityRepository(ServicePort):
         )
 
     def _claim_collect(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.service import claim_collect_phrase
+        from .service import claim_collect_phrase
         return self._redeem(claim_collect_phrase,
             str(kwargs.get("user_id", "")),
             str(kwargs.get("query", "")),
@@ -154,7 +154,7 @@ class ActivityRepository(ServicePort):
         )
 
     def _claim_shop(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.service import claim_point_shop_item
+        from .service import claim_point_shop_item
         return self._redeem(claim_point_shop_item,
             str(kwargs.get("user_id", "")),
             str(kwargs.get("query", "")),
@@ -172,7 +172,7 @@ class ActivityRepository(ServicePort):
             return {"status": "rejected", **exc.details, "message": exc.message}
 
     def _claim_boss(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.activity_boss import claim_boss_rewards
+        from .activity_boss import claim_boss_rewards
         return claim_boss_rewards(
             str(kwargs.get("user_id", "")),
             str(kwargs.get("query", "")),
@@ -190,8 +190,8 @@ class ActivityRepository(ServicePort):
 
     @staticmethod
     def _boss_activity(query: str, config: dict[str, Any]):
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
-        from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
+        from .presentation.activity_config import activity_state
+        from .activity_rules import get_gameplay_activities
 
         activities = [
             activity for activity in get_gameplay_activities(config)
@@ -215,9 +215,9 @@ class ActivityRepository(ServicePort):
 
         from ...infrastructure.database import DatabaseUnitOfWork
         from ...infrastructure.database.uow import LIVE_PROJECTION_READ_OWNER
-        from ...xiuxian.xiuxian_activity.activity_config import activity_runtime_state, load_config
-        from ...xiuxian.xiuxian_activity.activity_views import STAGE_FEATURES
-        from ...xiuxian.xiuxian_utils.utils import number_to
+        from .presentation.activity_config import activity_runtime_state, load_config
+        from .activity_views import STAGE_FEATURES
+        from ...adapters.nonebot.message_helpers import number_to
         import hashlib
 
         config = load_config()
@@ -364,7 +364,7 @@ class ActivityRepository(ServicePort):
         return True, text
 
     def _set_enabled(self, **kwargs: Any):
-        from ...xiuxian.xiuxian_activity.service import set_enabled
+        from .service import set_enabled
         return set_enabled(
             bool(kwargs.get("enabled")),
             kwargs.get("target"),

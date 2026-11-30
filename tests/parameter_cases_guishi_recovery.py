@@ -17,7 +17,7 @@ def register(case):
     )
     async def match_state_recovery(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         module, clock, application = setup(probe)
         _, name = herb(probe, "900002")
@@ -116,7 +116,7 @@ def register(case):
     )
     async def create_request_recovery(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         module, clock, application = setup(probe)
         item_id, name = herb(probe)

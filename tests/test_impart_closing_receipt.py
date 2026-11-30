@@ -103,7 +103,7 @@ class SettlementResultCarriesTheReceiptFieldsTests(unittest.TestCase):
 
 class ClosingReceiptWiringTests(unittest.TestCase):
     def setUp(self):
-        self.source = _read("xiuxian/xiuxian_impart_pk/__init__.py")
+        self.source = _read('features/impart_pk/presentation/impart_pk_commands.py')
 
     def test_applied_reply_appends_the_blessing_receipt(self):
         body = _handler_body(self.source, "impart_pk_out_closing_")

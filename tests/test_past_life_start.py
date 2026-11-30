@@ -10,13 +10,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_state import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_state import (
     INTEGER_FIELDS,
     PAST_LIFE_FIELDS,
     encode_field,
     new_default_state,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.past_life.transaction_service import (
     STATISTICS_FIELD,
     PastLifeStartResult,
     PastLifeStartService,
@@ -26,7 +26,7 @@ from tests.test_db_backend import db_backend
 
 class PastLifeStartTests(unittest.TestCase):
     def test_past_life_events_defers_start_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life import past_life_events
+        from nonebot_plugin_xiuxian_2.features.past_life import past_life_events
 
         self.assertIsNone(past_life_events._past_life_start_service_instance)
 
@@ -203,7 +203,7 @@ class PastLifeStartTests(unittest.TestCase):
     def test_engine_freezes_same_plan_for_same_operation(self):
         from unittest.mock import patch
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life import past_life_events
+        from nonebot_plugin_xiuxian_2.features.past_life import past_life_events
 
         class RecordingService:
             def __init__(self):

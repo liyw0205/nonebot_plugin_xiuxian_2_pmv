@@ -13,7 +13,7 @@ def _user_info_module():
         nonebot.get_driver()
     except ValueError:
         nonebot.init(command_start={"", "/"}, superusers={"900003"}, log_level="ERROR")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info import user_info
+    from nonebot_plugin_xiuxian_2.features.info.presentation import user_info
 
     return user_info
 
@@ -193,7 +193,7 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_configured_image_keeps_strict_impart_failure_and_sends_no_image(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         with ExitStack() as stack:
             module, mocks, _, _ = self.boundaries(stack)
@@ -215,7 +215,7 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
 
 class BuffProjectionReuseTests(unittest.TestCase):
     def test_buff_info_is_loaded_once_per_projection_instance(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import buff_data
+        from nonebot_plugin_xiuxian_2.features.buff import buff_catalog as buff_data
 
         handle = Mock()
         handle.get_user_buff.return_value = {
@@ -240,7 +240,7 @@ class BuffProjectionReuseTests(unittest.TestCase):
         handle.get_user_buff.assert_called_once_with("u-1")
 
     def test_new_projection_instance_reads_latest_buff_snapshot(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import buff_data
+        from nonebot_plugin_xiuxian_2.features.buff import buff_catalog as buff_data
 
         handle = Mock()
         handle.get_user_buff.side_effect = [
@@ -259,7 +259,7 @@ class BuffProjectionReuseTests(unittest.TestCase):
     def test_read_only_projection_does_not_initialize_missing_buff_row(self):
         from types import SimpleNamespace
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import buff_data
+        from nonebot_plugin_xiuxian_2.features.buff import buff_catalog as buff_data
 
         handle = SimpleNamespace(sql_message=Mock())
         handle.sql_message.get_user_buff_info.return_value = None
@@ -274,7 +274,7 @@ class BuffProjectionReuseTests(unittest.TestCase):
 
 class TitleProjectionReuseTests(unittest.TestCase):
     def test_explicit_title_snapshot_skips_state_query(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
+        from nonebot_plugin_xiuxian_2.features.title import title_data
 
         with (
             patch.object(title_data, "get_user_equipped_title") as state_reader,

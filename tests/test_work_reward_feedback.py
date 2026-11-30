@@ -23,7 +23,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_db_backend import db_backend
 
 ROOT = Path(__file__).resolve().parents[1]
-WORK_MODULE = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_work" / "__init__.py"
+WORK_MODULE = ROOT / "nonebot_plugin_xiuxian_2" / "features" / "work" / "presentation" / "work_commands.py"
 
 
 class RefreshCountLineTests(unittest.TestCase):

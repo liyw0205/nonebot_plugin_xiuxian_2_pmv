@@ -9,7 +9,7 @@ try:
 except ValueError:
     nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import external_api
+from nonebot_plugin_xiuxian_2.infrastructure.http import external_api
 
 
 class ExternalApiCacheTests(unittest.TestCase):

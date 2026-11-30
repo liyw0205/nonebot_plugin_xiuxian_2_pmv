@@ -1,15 +1,4 @@
-"""两处仍可达的指令崩溃：缺失传承行、空消息事件。
-
-两者都来自 10/30–11/08 线上的真实 traceback，且**在当前源码里仍然可达**
-（重启后没再触发 ≠ 已修复）：
-
-1. ``features/impart/card_bonus.py`` 在玩家没有 ``xiuxian_impart`` 行时
-   ``UPDATE`` 影响 0 行 → 抛 ``ValueError: impart user is missing``，
-   整条传承指令（抽卡/祈愿/合成）失败；
-2. ``xiuxian/on_compat.py`` 的 ``handle_event`` 包装层把空消息事件放行给
-   nonebot，``TrieRule.get_value`` 直接取 ``message[0]`` → ``IndexError``，
-   日志刷 ``Error while parsing command for event``。
-"""
+'两处仍可达的指令崩溃：缺失传承行、空消息事件。\n\n两者都来自 10/30–11/08 线上的真实 traceback，且**在当前源码里仍然可达**\n（重启后没再触发 ≠ 已修复）：\n\n1. ``features/impart/card_bonus.py`` 在玩家没有 ``xiuxian_impart`` 行时\n   ``UPDATE`` 影响 0 行 → 抛 ``ValueError: impart user is missing``，\n   整条传承指令（抽卡/祈愿/合成）失败；\n2. ``adapters/nonebot/matchers.py`` 的 ``handle_event`` 包装层把空消息事件放行给\n   nonebot，``TrieRule.get_value`` 直接取 ``message[0]`` → ``IndexError``，\n   日志刷 ``Error while parsing command for event``。\n'
 
 from __future__ import annotations
 
@@ -27,8 +16,8 @@ from nonebot_plugin_xiuxian_2.features.impart.card_bonus import (
     calculate_card_bonuses,
     refresh_card_bonuses,
 )
-from nonebot_plugin_xiuxian_2.xiuxian import on_compat
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
+from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers as on_compat
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
 
 DEFINITIONS = {
     "攻击卡": {"type": "impart_atk_per", "vale": 5},

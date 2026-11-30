@@ -85,9 +85,10 @@ def _frozen(paths):
 
 
 def _rules():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss, xiuxian_sect
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_weekly import SECT_WEEKLY_EVENT_MAP
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.season_rank_service import EVENT_SEASON_RANK_TYPES
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as xiuxian_boss
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as xiuxian_sect
+    from nonebot_plugin_xiuxian_2.features.sect.sect_weekly import SECT_WEEKLY_EVENT_MAP
+    from nonebot_plugin_xiuxian_2.features.base.season_rank_service import EVENT_SEASON_RANK_TYPES
 
     raw = xiuxian_boss.config["世界积分商品"].get(str(ITEM_ID))
     item = xiuxian_boss._items().get_data_by_item_id(ITEM_ID)
@@ -110,7 +111,7 @@ def _rules():
 
 def _set_feature_rows(paths, actors, owners, now, rules):
     from nonebot_plugin_xiuxian_2.features.title.migrations import apply_title_schema
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title.title_data import load_title_data
+    from nonebot_plugin_xiuxian_2.features.title.title_data import load_title_data
 
     population = ranks._seed_rank_tables(paths, actors, owners, now)
     with shared._uow(paths.game_db) as uow:
@@ -172,7 +173,7 @@ def _intervals(oracle, donors, buyers, rules):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = sect.seed(context, managers, participants=participants)
     now, actors, rules = datetime.now().replace(microsecond=0), manifest["actors"], _rules()
@@ -647,7 +648,7 @@ def check_invariants(context, managers, manifest, results):
         errors.append("V32 wallet/exp generation delta differs from committed donations")
     if ranks._identities(datetime.now()) != state["population"]["identities"]:
         errors.append("V32 season period changed during the frozen load")
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as xiuxian_boss
 
     if xiuxian_boss.boss_purchase_command_application.clock.now().date().isoformat() != state["rules"]["purchase_day"]:
         errors.append("V32 BOSS purchase business day changed during the frozen load")

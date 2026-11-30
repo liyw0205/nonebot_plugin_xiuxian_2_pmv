@@ -66,8 +66,8 @@ def test_feature_state_application_serializes_get_with_injected_lock(tmp_path):
 
 
 def test_arena_limit_defaults_to_feature_state_application():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_arena"
-    source = (root / "arena_limit.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena'
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/arena_limit.py').read_text(encoding="utf-8")
 
     assert "ArenaStateApplication" in source
     assert "ArenaStateService" not in source
@@ -89,8 +89,8 @@ def test_feature_state_application_reads_descending_ranking(tmp_path):
 
 
 def test_arena_limit_ranking_defaults_to_feature_state_application():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_arena"
-    source = (root / "arena_limit.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena'
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/arena_limit.py').read_text(encoding="utf-8")
 
     assert "state_application.ranking(limit)" in source
     assert "get_all_field_data(self.table_name, \"score\")" not in source

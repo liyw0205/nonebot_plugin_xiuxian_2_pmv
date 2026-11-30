@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.old_boss_info import (
+from nonebot_plugin_xiuxian_2.features.boss.presentation.old_boss_info import (
     OLD_BOSS_INFO,
 )
 
@@ -22,7 +22,7 @@ class BossStateStoreTests(unittest.TestCase):
         self.player_db = root / "player.sqlite3"
         # isolate world_boss_state from the live host database
         self._paths_patch = patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.old_boss_info.get_paths",
+            "nonebot_plugin_xiuxian_2.features.boss.presentation.old_boss_info.get_paths",
             return_value=type("P", (), {"player_db": self.player_db})(),
         )
         self._paths_patch.start()
@@ -72,7 +72,7 @@ class BossStateStoreTests(unittest.TestCase):
     def test_filesystem_errors_are_not_silently_swallowed(self) -> None:
         store = OLD_BOSS_INFO(self.path)
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.old_boss_info.update_json_file",
+            "nonebot_plugin_xiuxian_2.features.boss.presentation.old_boss_info.update_json_file",
             side_effect=OSError("disk unavailable"),
         ):
             with self.assertRaises(OSError):

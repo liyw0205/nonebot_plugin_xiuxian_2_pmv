@@ -13,8 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class MindStateHotpathTests(unittest.TestCase):
     def test_state_handler_reuses_checked_profile_and_buff_snapshot(self) -> None:
         source = (
-            ROOT
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[source.index("async def mind_state_(") : source.index("async def my_exp_")]
         self.assertIn("user_info = user_msg", handler)
@@ -36,7 +35,7 @@ class MindStateHotpathTests(unittest.TestCase):
         except ValueError:
             nonebot.init(command_start={"", "/"}, log_level="ERROR")
 
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_buff as module
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import buff_commands as module
 
         profile = {
             "user_id": "u-1",
@@ -84,7 +83,7 @@ class MindStateHotpathTests(unittest.TestCase):
         self.assertIn("筑基", handle_send.await_args.args[2])
 
     def test_base_attributes_accepts_matching_profile_without_sql_read(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import xiuxian2_handle
+        from nonebot_plugin_xiuxian_2.infrastructure.database import game_storage as xiuxian2_handle
 
         profile = {
             "user_id": "u-1",
@@ -109,7 +108,7 @@ class MindStateHotpathTests(unittest.TestCase):
         self.assertEqual(result["base_atk"], 10)
 
     def test_base_attributes_rejects_mismatched_snapshot_and_reads_requested_user(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import xiuxian2_handle
+        from nonebot_plugin_xiuxian_2.infrastructure.database import game_storage as xiuxian2_handle
 
         manager = Mock()
         manager.get_user_info_with_id.return_value = {

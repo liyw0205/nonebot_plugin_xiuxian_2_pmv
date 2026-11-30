@@ -273,7 +273,7 @@ def test_update_migrations_route_receipts_and_plan_to_intended_databases() -> No
 
 
 def test_default_handler_routes_id_update_through_admin_application() -> None:
-    source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    source = Path('nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = source.split("async def update_id_cmd_", 1)[1].split("@swap_id_cmd.handle", 1)[0]
     assert "admin_application.update_user_id" in handler
     assert "migrate_single_user_id" not in handler

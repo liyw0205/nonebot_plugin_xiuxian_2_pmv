@@ -6,8 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ....infrastructure.database import DatabaseUnitOfWork
-from ....xiuxian.xiuxian_utils import db_backend
-from ....xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from ....infrastructure.database import backend as db_backend
+from ....infrastructure.cache.shared_read_cache import process_read_cache
 from ...base.ranking_position import PersonalRank
 from ..application import TrainingApplication
 from ..leaderboard_repository import TrainingLeaderboardSqlRepository

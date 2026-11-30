@@ -37,11 +37,13 @@ from nonebot_plugin_xiuxian_2.infrastructure.database.message_store import (
     schema_ready,
 )
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend, message_db, season_rank_service
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
+from nonebot_plugin_xiuxian_2.features.base import season_rank_service
 
 ROOT = Path(__file__).resolve().parents[1]
-MESSAGE_DB_SOURCE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/message_db.py"
-SEASON_RANK_SOURCE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/season_rank_service.py"
+MESSAGE_DB_SOURCE = ROOT / "nonebot_plugin_xiuxian_2/infrastructure/database/message_archive.py"
+SEASON_RANK_SOURCE = ROOT / "nonebot_plugin_xiuxian_2/features/base/season_rank_service.py"
 
 
 class _SqlMessage:

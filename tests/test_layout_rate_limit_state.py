@@ -10,7 +10,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import lay_out
+from nonebot_plugin_xiuxian_2.adapters.nonebot import cooldown as lay_out
 
 
 class _Finished(BaseException):

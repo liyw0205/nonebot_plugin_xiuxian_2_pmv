@@ -37,7 +37,7 @@ def module_and_context():
     import nonebot
 
     nonebot.init()
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
     event = SimpleNamespace(message_id=996999, get_user_id=lambda: "900001")
     bot = SimpleNamespace(self_id="900000", adapter=SimpleNamespace(get_name=lambda: "QQ"))
@@ -87,7 +87,7 @@ def test_explore_handler_reply_survives_adapter_routes(reason):
     from nonebot.exception import FinishedException
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     module, qq, event = module_and_context()
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))

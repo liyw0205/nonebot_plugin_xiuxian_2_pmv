@@ -20,7 +20,7 @@ def test_default_composition_uses_migrated_admin_stone_repository():
 
 def test_global_stone_command_uses_resumable_feature_batch():
     root = Path(__file__).parents[1]
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = admin[admin.index("@gm_command.handle") : admin.index("# GM加思恋结晶")]
     plugin = (root / "nonebot_plugin_xiuxian_2/plugin.py").read_text(encoding="utf-8")
     manifest = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/manifest.py").read_text(encoding="utf-8")
@@ -41,7 +41,7 @@ def test_admin_exp_repository_has_no_request_time_ddl():
     manifest = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/manifest.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/exp_repository.py").read_text(encoding="utf-8")
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = admin[admin.index("@adjust_exp_command.handle") : admin.index("@zaohua_xiuxian.handle")]
     assert 'Migration("admin_asset.004", "admin_exp_adjustment_operations", apply_admin_exp_adjustment)' in plugin
     assert 'Migration("admin_asset.013", "admin_exp_batch_adjustment_operations", apply_admin_exp_batch_adjustment)' in plugin
@@ -54,7 +54,7 @@ def test_admin_exp_repository_has_no_request_time_ddl():
 
 def test_web_admin_command_routes_delegate_mutations_to_admin_asset_owner():
     root = Path(__file__).parents[1]
-    source = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/commands.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/commands.py').read_text(encoding="utf-8")
     assert "AdminAssetApplication(DATABASE)" in source
     assert "admin_asset_application.adjust_exp_all(" in source
     assert "admin_asset_application.adjust_stone_batch(" in source
@@ -74,7 +74,7 @@ def test_admin_item_destroy_repository_has_no_request_time_ddl():
     manifest = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/manifest.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/item_destroy_repository.py").read_text(encoding="utf-8")
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = admin[admin.index("@hmll.handle") : admin.index("@restate.handle")]
     assert 'Migration("admin_asset.005", "admin_item_destroy_operations", apply_admin_item_destroy)' in plugin
     assert 'migration_version="admin_asset.013"' in manifest
@@ -89,7 +89,7 @@ def test_admin_item_grant_repository_has_no_request_time_ddl():
     manifest = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/manifest.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/item_repository.py").read_text(encoding="utf-8")
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = admin[admin.index("@cz.handle") : admin.index("@hmll.handle")]
     assert 'Migration("admin_asset.006", "admin_item_grant_operations", apply_admin_item_grant)' in plugin
     assert 'migration_version="admin_asset.013"' in manifest
@@ -105,7 +105,7 @@ def test_admin_realm_changes_use_game_startup_schema_and_no_legacy_getters():
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
     level_repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/level_repository.py").read_text(encoding="utf-8")
     root_repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/root_repository.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     level_handler = admin[admin.index("async def zaohua_xiuxian_"):admin.index("@gmm_command.handle")]
     root_handler = admin[admin.index("async def gmm_command_"):admin.index("@cz.handle")]
     assert 'Migration("admin_asset.007", "admin_level_root_change_operations", apply_admin_realm_changes)' in plugin
@@ -122,7 +122,7 @@ def test_admin_realm_changes_use_game_startup_schema_and_no_legacy_getters():
 
 def test_legacy_realm_adaptation_uses_atomic_feature_repository():
     root = Path(__file__).parents[1]
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     application = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/application.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/legacy_realm_adaptation_repository.py").read_text(encoding="utf-8")
     handler = admin[admin.index("@xiuxian_updata_level.handle") : admin.index("@clear_xiangyuan.handle")]
@@ -141,7 +141,7 @@ def test_admin_impart_stone_uses_impart_balance_with_game_startup_receipt():
     manifest = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/manifest.py").read_text(encoding="utf-8")
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/impart_stone_repository.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = admin[admin.index("# GM加思恋结晶"):admin.index("@adjust_exp_command.handle")]
     assert 'Migration("admin_asset.008", "admin_impart_stone_operations", apply_admin_impart_stone_operations)' in plugin
     assert 'migration_version="admin_asset.013"' in manifest
@@ -163,7 +163,7 @@ def test_admin_accessory_single_adjustment_is_feature_owned_and_migrated():
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/accessory_repository.py").read_text(encoding="utf-8")
     application = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/application.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     assert 'Migration("admin_asset.009", "admin_accessory_operations", apply_admin_accessory_operations)' in plugin
     assert 'migration_version="admin_asset.013"' in manifest
     assert "def apply_admin_accessory_operations(" in migrations
@@ -184,7 +184,7 @@ def test_admin_accessory_batch_is_feature_owned_and_disk_preflighted():
     migrations = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py").read_text(encoding="utf-8")
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/accessory_batch_repository.py").read_text(encoding="utf-8")
     application = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/application.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     assert 'Migration("admin_asset.010", "admin_accessory_batch_operations", apply_admin_accessory_batch)' in plugin
     assert 'migration_version="admin_asset.013"' in manifest
     assert "def apply_admin_accessory_batch(" in migrations
@@ -205,7 +205,7 @@ def test_admin_impart_stone_batch_is_feature_owned_and_database_frozen():
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/impart_stone_batch_repository.py").read_text(encoding="utf-8")
     application = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/application.py").read_text(encoding="utf-8")
     legacy_application = (root / "nonebot_plugin_xiuxian_2/features/admin/application.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     handler = admin[admin.index("async def ccll_command_"):admin.index("@adjust_exp_command.handle")]
     assert 'Migration("admin_asset.011", "admin_impart_stone_batch_operations", apply_admin_impart_stone_batch)' in plugin
     assert 'migration_version="admin_asset.013"' in manifest
@@ -236,7 +236,7 @@ def test_admin_item_batch_is_feature_owned_and_does_not_materialize_roster():
     repository = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/item_batch_repository.py").read_text(encoding="utf-8")
     application = (root / "nonebot_plugin_xiuxian_2/features/admin_asset/application.py").read_text(encoding="utf-8")
     legacy_application = (root / "nonebot_plugin_xiuxian_2/features/admin/application.py").read_text(encoding="utf-8")
-    admin = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py").read_text(encoding="utf-8")
+    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     grant_handler = admin[admin.index("@cz.handle"):admin.index("@hmll.handle")]
     destroy_handler = admin[admin.index("@hmll.handle"):admin.index("@restate.handle")]
     grant_batch = grant_handler[grant_handler.index("operation_id = admin_asset_application.find_running_item_batch("):]

@@ -9,20 +9,20 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import StoneContestService
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import StoneContestService
 from tests.test_db_backend import db_backend
 
 
 def test_base_facade_does_not_construct_theft_compatibility_service():
     base = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base"
+        "nonebot_plugin_xiuxian_2.features.base.presentation.base_commands"
     )
     assert not hasattr(base, "_stone_contest_service_instance")
 
 
 def test_stone_theft_handler_uses_base_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("@steal_stone.handle"):source.index("@rob_stone.handle")]
     assert "base_application.get_stone_theft_result(" in handler

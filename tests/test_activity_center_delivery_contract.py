@@ -24,8 +24,8 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
 
@@ -182,11 +182,7 @@ class ActivityCenterDeliveryContractTests(unittest.TestCase):
 
     def test_center_handler_wires_shared_entry_with_fallback(self) -> None:
         source = (
-            ROOT
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_activity"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("@activity_center_cmd.handle")
         block = source[start : source.index("@", start + 1)]

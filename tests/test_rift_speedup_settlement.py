@@ -15,19 +15,19 @@ from nonebot_plugin_xiuxian_2.features.rift.application import RiftApplication
 from nonebot_plugin_xiuxian_2.features.rift.migrations import apply_rift_speedup_operations
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.transaction_service import RiftSpeedupService
+from nonebot_plugin_xiuxian_2.features.rift.transaction_service import RiftSpeedupService
 from tests.test_db_backend import db_backend
 
 
 class RiftSpeedupSettlementTests(unittest.TestCase):
     def test_rift_speedup_handler_uses_feature_application(self):
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def _use_rift_speedup"):]
         self.assertIn("rift_application.speedup(", handler)
 
     def test_handler_keeps_authoritative_rejection_when_payload_has_status(self):
         rift_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift",
+            "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",
             fromlist=["_use_rift_speedup"],
         )
         bot = SimpleNamespace(self_id="bot")
@@ -54,7 +54,7 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
 
     def test_item_handler_parameter_chain_preserves_normal_and_big_speedup_ratios(self):
         rift_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift",
+            "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",
             fromlist=["use_rift_speedup", "use_rift_big_speedup"],
         )
         bot = SimpleNamespace(self_id="bot")
@@ -86,7 +86,7 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
 
     def test_real_application_handler_persists_normal_and_big_speedup_operations(self):
         rift_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift",
+            "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",
             fromlist=["use_rift_speedup", "use_rift_big_speedup"],
         )
         with DatabaseUnitOfWork(self.database) as uow:
@@ -146,10 +146,10 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
 
     def test_registered_item_command_retries_after_receipt_rejection(self):
         back_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back", fromlist=["use_item"]
+            "nonebot_plugin_xiuxian_2.features.back.presentation.back_commands", fromlist=["use_item"]
         )
         rift_module = __import__(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift", fromlist=["use_rift_speedup"]
+            "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands", fromlist=["use_rift_speedup"]
         )
         registered = next(
             handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_

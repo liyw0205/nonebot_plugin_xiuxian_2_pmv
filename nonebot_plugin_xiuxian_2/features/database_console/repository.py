@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
-from ...xiuxian.xiuxian_utils.numeric_bind import format_plain_number
+from ...infrastructure.database.number_binding import format_plain_number
 from .schemas import (
     DEFAULT_PRIMARY_KEY,
     DEFAULT_TABLE_PAGE_SIZE,

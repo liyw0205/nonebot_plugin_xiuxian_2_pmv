@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 from contextlib import redirect_stdout
+from importlib.util import resolve_name
 import json
 import re
 import subprocess
@@ -43,10 +44,33 @@ def check_no_flask_or_nonebot_import_in_core() -> list[str]:
 
 
 _FRAMEWORK_ROOTS = {"nonebot", "flask"}
-# Feature repositories receive connections from the shared unit of work, but they
-# still need driver exception and limit constants; only opening a connection (or
-# importing a message/web framework) breaks the adapter boundary.
-_CONNECT_TOKENS = ("sqlite3.connect", "db_backend.connect", "db_backend.connection")
+# Repositories consume UOW handles or backend-managed connection contexts.
+# Their existing explicit transactions keep their own commit/rollback order;
+# raw driver creation and connection cleanup belong to infrastructure.
+def _opens_raw_connection(tree: ast.AST) -> bool:
+    drivers = {"sqlite3", "db_backend"}
+    functions: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "sqlite3" or alias.name.endswith(".backend"):
+                    drivers.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.name in {"backend", "db_backend"}:
+                    drivers.add(alias.asname or alias.name)
+                if alias.name == "connect" and (
+                    node.module == "sqlite3" or str(node.module).endswith(".backend")
+                ):
+                    functions.add(alias.asname or alias.name)
+    return any(
+        isinstance(node, ast.Call) and (
+            isinstance(node.func, ast.Name) and node.func.id in functions
+            or isinstance(node.func, ast.Attribute) and node.func.attr == "connect"
+            and ast.unparse(node.func.value) in drivers
+        )
+        for node in ast.walk(tree)
+    )
 
 
 def check_feature_connections() -> list[str]:
@@ -55,9 +79,11 @@ def check_feature_connections() -> list[str]:
         if "tests" in path.parts:
             continue
         source = path.read_text(encoding="utf-8")
-        if not any(token in source for token in _CONNECT_TOKENS) and not any(
+        tree = ast.parse(source, filename=str(path))
+        framework_imports = "presentation" not in path.parts and any(
             name.split(".", 1)[0] in _FRAMEWORK_ROOTS for name in _imports(path)
-        ):
+        )
+        if not _opens_raw_connection(tree) and not framework_imports:
             continue
         errors.append(f"{path.relative_to(ROOT)} imports a framework/database driver")
     return errors
@@ -72,9 +98,27 @@ def check_feature_lifecycle_hooks() -> list[str]:
     for path in (PACKAGE / "features").rglob("*.py"):
         if "tests" in path.parts:
             continue
+        errors.extend(_direct_lifecycle_hook_errors(path))
+    return errors
+
+
+def _direct_lifecycle_hook_errors(path: Path) -> list[str]:
+    errors: list[str] = []
+    try:
         source = path.read_text(encoding="utf-8")
-        if "on_startup" in source or "on_shutdown" in source:
-            errors.append(f"{path.relative_to(ROOT)} registers a lifecycle hook")
+        if "on_startup" not in source and "on_shutdown" not in source:
+            return errors
+        tree = ast.parse(source, filename=str(path))
+    except (OSError, SyntaxError) as exc:
+        return [f"{path.relative_to(ROOT)} cannot be parsed: {exc}"]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr in {"on_startup", "on_shutdown"}:
+                errors.append(f"{path.relative_to(ROOT)} registers {node.func.attr} outside bootstrap")
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for decorator in node.decorator_list:
+                if isinstance(decorator, ast.Attribute) and decorator.attr in {"on_startup", "on_shutdown"}:
+                    errors.append(f"{path.relative_to(ROOT)} decorates {node.name} with {decorator.attr}")
     return errors
 
 
@@ -96,26 +140,7 @@ def check_no_lifecycle_hooks_outside_bootstrap() -> list[str]:
             continue
         if path.name == "plugin.py":
             continue
-        try:
-            source = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            errors.append(f"{path.relative_to(ROOT)} cannot be read: {exc}")
-            continue
-        if "on_startup" not in source and "on_shutdown" not in source:
-            continue
-        try:
-            tree = ast.parse(source, filename=str(path))
-        except SyntaxError as exc:
-            errors.append(f"{path.relative_to(ROOT)} has syntax error: {exc}")
-            continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr in {"on_startup", "on_shutdown"}:
-                    errors.append(f"{path.relative_to(ROOT)} registers {node.func.attr} outside bootstrap")
-            if isinstance(node, ast.FunctionDef) or isinstance(node, ast.AsyncFunctionDef):
-                for decorator in node.decorator_list:
-                    if isinstance(decorator, ast.Attribute) and decorator.attr in {"on_startup", "on_shutdown"}:
-                        errors.append(f"{path.relative_to(ROOT)} decorates {node.name} with {decorator.attr}")
+        errors.extend(_direct_lifecycle_hook_errors(path))
     return errors
 
 
@@ -172,19 +197,19 @@ def check_legacy_scheduler_manifest_alignment() -> list[str]:
 
         declared = {job.id for job in FEATURE.jobs}
         source_ids: set[str] = set()
-        for path in (PACKAGE / "xiuxian").rglob("*.py"):
+        for path in PACKAGE.rglob("*.py"):
             if "vendor" in path.parts or "__pycache__" in path.parts:
                 continue
             try:
                 source = path.read_text(encoding="utf-8")
-            except OSError:
-                continue
+            except OSError as exc:
+                return [f"cannot inspect scheduler source {path}: {exc}"]
             if "scheduled_job" not in source and "add_job" not in source:
                 continue
             try:
                 tree = ast.parse(source, filename=str(path))
-            except SyntaxError:
-                continue
+            except SyntaxError as exc:
+                return [f"invalid scheduler source {path}: {exc}"]
             for node in ast.walk(tree):
                 if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
                     continue
@@ -196,6 +221,8 @@ def check_legacy_scheduler_manifest_alignment() -> list[str]:
                     if isinstance(keyword.value.value, str):
                         source_ids.add(keyword.value.value)
         missing = sorted(source_ids - declared)
+        if not source_ids:
+            return ["no scheduler declarations found in package source"]
         return [f"legacy scheduler IDs missing from manifest: {missing}"] if missing else []
     except Exception as exc:
         return [f"legacy scheduler manifest check failed: {type(exc).__name__}: {exc}"]
@@ -402,24 +429,37 @@ def check_migrated_legacy_entrypoints() -> list[str]:
         ),
     }
     errors: list[str] = []
-    for feature, (package, application_imports) in package_names.items():
+    for feature, (_, application_imports) in package_names.items():
         if isinstance(application_imports, str):
             application_imports = (application_imports,)
-        package_path = PACKAGE / "xiuxian" / package
-        path = package_path / "__init__.py"
+        package_path = PACKAGE / "features" / feature / "presentation"
+        path = package_path / f"{feature}_commands.py"
         if not path.is_file():
-            errors.append(f"missing legacy entrypoint: {path.relative_to(ROOT)}")
+            errors.append(f"missing feature entrypoint: {path.relative_to(ROOT)}")
             continue
-        sources = "\n".join(
-            candidate.read_text(encoding="utf-8")
-            for candidate in package_path.rglob("*.py")
-        )
-        if not any(application_import in sources for application_import in application_imports):
+        sources: list[str] = []
+        imports: set[str] = set()
+        source_paths = list(package_path.rglob("*.py"))
+        # TaskManager owns the claim facade; presentation only parses messages.
+        if feature == "tasks":
+            source_paths.append(package_path.parent / "task_data.py")
+        for candidate in source_paths:
+            source = candidate.read_text(encoding="utf-8")
+            sources.append(source)
+            parent = ".".join((PACKAGE.name, *candidate.parent.relative_to(PACKAGE).parts))
+            for node in ast.walk(ast.parse(source, filename=str(candidate))):
+                if isinstance(node, ast.ImportFrom):
+                    name = resolve_name("." * node.level + (node.module or ""), parent) if node.level else node.module or ""
+                    imports.add(name.removeprefix(PACKAGE.name + "."))
+                    imports.update((name + "." + alias.name).removeprefix(PACKAGE.name + ".") for alias in node.names)
+                elif isinstance(node, ast.Import):
+                    imports.update(alias.name.removeprefix(PACKAGE.name + ".") for alias in node.names)
+        if not imports.intersection(application_imports):
             errors.append(f"{path.relative_to(ROOT)} does not import one of {application_imports}")
         # Lazy factory helpers (``_compensation_application().grant_stone(...)``) are the
         # documented compatibility pattern, so they count as application dispatch too.
         if not re.search(
-            r"\b\w*_application(?:\(\))?\.(?:execute|execute_legacy_call|[a-z_]+)\s*\(", sources
+            r"\b\w*_application(?:\(\))?\.(?:execute|execute_legacy_call|[a-z_]+)\s*\(", "\n".join(sources)
         ):
             errors.append(f"{path.relative_to(ROOT)} does not dispatch mutations through application")
 

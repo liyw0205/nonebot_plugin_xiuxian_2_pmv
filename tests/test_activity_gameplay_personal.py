@@ -14,9 +14,9 @@ from nonebot_plugin_xiuxian_2.features.activity.application import ActivityAppli
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema
 from nonebot_plugin_xiuxian_2.features.activity.read_model_application import ActivityReadModelApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_activity as activity_module
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config import load_config
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as activity_module
+from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import load_config
+from nonebot_plugin_xiuxian_2.features.activity.activity_rules import get_gameplay_activities
 
 
 class TestActivityGameplayPersonal(unittest.TestCase):
@@ -121,11 +121,7 @@ class TestActivityGameplayPersonal(unittest.TestCase):
 
     def test_real_handler_wiring(self) -> None:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_activity"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("@activity_gameplay_cmd.handle")
         handler_source = source[start : source.index("@activity_sign_cmd.handle", start)]

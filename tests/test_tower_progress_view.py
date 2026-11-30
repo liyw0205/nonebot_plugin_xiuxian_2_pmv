@@ -126,11 +126,7 @@ class TowerProgressViewTests(unittest.TestCase):
 
     def test_tower_info_handler_renders_progress_and_keeps_existing_lines(self) -> None:
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_tower"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py'
         )
         source = source_path.read_text(encoding="utf-8")
         start = source.index("@tower_info.handle")

@@ -6,7 +6,7 @@ from .choice_repository import PastLifeChoiceSqlRepository
 from .reset_repository import PastLifeResetSqlRepository
 from .final_repository import PastLifeFinalSettlementSqlRepository
 class PastLifeRepository(ServicePort):
-    def __init__(self,database:str|Path,player_database:str|Path|None=None)->None: super().__init__('past_life','nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life'); self.database=str(database); self.player_database=str(player_database or database)
+    def __init__(self,database:str|Path,player_database:str|Path|None=None)->None: super().__init__('past_life','nonebot_plugin_xiuxian_2.features.past_life.presentation.past_life_commands'); self.database=str(database); self.player_database=str(player_database or database)
     def start(self,*,operation_id,user_id,**kwargs): return PastLifeStartSqlRepository(self.database,self.player_database).start(operation_id,user_id,**kwargs)
     def choice(self,*,operation_id,user_id,choice_idx,expected_state,final_state,response): return PastLifeChoiceSqlRepository(self.database,self.player_database).advance(operation_id,user_id,choice_idx,expected_state,final_state,response)
     def choice_result(self, operation_id, user_id=None): return PastLifeChoiceSqlRepository(self.database,self.player_database).get_result(operation_id, user_id)

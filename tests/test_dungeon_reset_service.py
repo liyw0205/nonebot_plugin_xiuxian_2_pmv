@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonResetResult,
     DungeonResetService,
 )
@@ -17,7 +17,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_dungeon_reset import (
     DungeonResetResult as LegacyDungeonResetResult,
     DungeonResetService as LegacyDungeonResetService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.dungeon_manager import (
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_manager import (
     DungeonManager,
     DungeonTemplate,
 )

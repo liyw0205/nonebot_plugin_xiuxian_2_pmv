@@ -3,7 +3,7 @@ from pathlib import Path
 
 def test_rift_boss_handlers_use_feature_battle_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
     ).read_text(encoding="utf-8")
     event_handler = source[
         source.index("async def _roll_rift_event") : source.index(
@@ -26,10 +26,10 @@ def test_rift_boss_asset_snapshot_is_an_explicit_engine_boundary():
         "nonebot_plugin_xiuxian_2/features/rift/domain.py"
     ).read_text(encoding="utf-8")
     facade = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
     ).read_text(encoding="utf-8")
     battle = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     assert "class RiftBossBattleAssetProvider" in resolver
     assert "player_asset_provider=get_rift_battle_player_assets" in facade
@@ -42,10 +42,10 @@ def test_rift_boss_engine_dependencies_are_explicitly_injected():
         "nonebot_plugin_xiuxian_2/features/rift/domain.py"
     ).read_text(encoding="utf-8")
     battle = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     facade = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     assert "boss_attribute_provider=None" in battle
     assert "boss_buff_provider=None" in battle
@@ -65,10 +65,10 @@ def test_rift_boss_engine_dependencies_are_explicitly_injected():
 
 def test_rift_boss_skill_asset_provider_avoids_legacy_global_cache():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     battle = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_boss_skill_data")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]
@@ -81,7 +81,7 @@ def test_rift_boss_skill_asset_provider_avoids_legacy_global_cache():
 
 def test_rift_boss_status_writeback_is_explicitly_disabled():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     provider_start = source.index("def ignore_rift_battle_boss_status_update")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]
@@ -92,7 +92,7 @@ def test_rift_boss_status_writeback_is_explicitly_disabled():
 
 def test_rift_boss_buff_generation_accepts_an_explicit_random_source():
     battle = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     provider = battle[battle.index("def generate_boss_buff"):battle.index("def load_json_file", battle.index("def generate_boss_buff"))]
     assert "def generate_boss_buff(boss, *, random_source=None)" in provider
@@ -104,10 +104,10 @@ def test_rift_boss_buff_generation_accepts_an_explicit_random_source():
 
 def test_rift_boss_player_snapshot_wires_item_lookup_provider():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     player_fight = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     assert "item_provider=get_rift_battle_item_data" in source
     assert "pet_provider=get_user_pet_for_battle" in source
@@ -125,7 +125,7 @@ def test_rift_boss_player_snapshot_wires_item_lookup_provider():
 
 def test_rift_boss_item_provider_is_on_demand_and_cache_free():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_item_data")
     provider = source[provider_start:source.index("def get_rift_battle_boss_skill_data", provider_start)]
@@ -137,9 +137,9 @@ def test_rift_boss_item_provider_is_on_demand_and_cache_free():
 
 def test_rift_boss_import_path_keeps_legacy_items_lazy():
     paths = (
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py",
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py",
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py",
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py',
     )
     for filename in paths:
         source = Path(filename).read_text(encoding="utf-8")
@@ -149,10 +149,10 @@ def test_rift_boss_import_path_keeps_legacy_items_lazy():
 
 def test_rift_boss_player_snapshot_wires_read_only_natal_provider():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     player_fight = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_natal_data")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]
@@ -166,10 +166,10 @@ def test_rift_boss_player_snapshot_wires_read_only_natal_provider():
 
 def test_rift_boss_final_attributes_wires_read_only_impart_provider():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     attributes = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_impart_data")
     provider = source[provider_start:source.index("def get_rift_battle_final_attributes", provider_start)]
@@ -184,10 +184,10 @@ def test_rift_boss_final_attributes_wires_read_only_impart_provider():
 
 def test_rift_boss_buff_info_provider_is_read_only():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     player_fight = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+        "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_buff_info")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]
@@ -195,7 +195,7 @@ def test_rift_boss_buff_info_provider_is_read_only():
     assert "buff_info_provider=None" in attributes
     assert "buff_data_info = buff_info_provider(user_id) or {}" in attributes
     assert "buff_info_provider=None" in Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
     ).read_text(encoding="utf-8")
     assert "DatabaseUnitOfWork(database, read_only=True)" in provider
     assert "CREATE TABLE" not in provider
@@ -204,10 +204,10 @@ def test_rift_boss_buff_info_provider_is_read_only():
 
 def test_rift_boss_accessory_provider_is_read_only():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     attributes = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_accessory_data")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]
@@ -220,10 +220,10 @@ def test_rift_boss_accessory_provider_is_read_only():
 
 def test_rift_boss_tianti_provider_is_read_only():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     attributes = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_tianti_data")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]
@@ -236,10 +236,10 @@ def test_rift_boss_tianti_provider_is_read_only():
 
 def test_rift_boss_base_provider_is_read_only():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     attributes = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+        "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
     ).read_text(encoding="utf-8")
     provider_start = source.index("def get_rift_battle_base_attributes")
     provider = source[provider_start:source.index("async def get_boss_battle_info", provider_start)]

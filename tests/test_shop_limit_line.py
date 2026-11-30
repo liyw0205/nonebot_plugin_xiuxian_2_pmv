@@ -153,11 +153,11 @@ class SectWeeklyPurchasedTests(unittest.TestCase):
 
 class ShopLimitWiringTests(unittest.TestCase):
     VIEWS = (
-        ("xiuxian/xiuxian_sect/__init__.py", "sect_shop", "宗门商店"),
-        ("xiuxian/xiuxian_boss/__init__.py", "boss_integral_store", "世界积分商店"),
-        ("xiuxian/xiuxian_tower/__init__.py", "tower_shop", "通天塔商店"),
-        ("xiuxian/xiuxian_training/__init__.py", "training_shop", "历练商店"),
-        ("xiuxian/xiuxian_arena/__init__.py", "arena_shop", "竞技场商店"),
+        ('features/sect/presentation/sect_commands.py', "sect_shop", "宗门商店"),
+        ('features/boss/presentation/boss_commands.py', "boss_integral_store", "世界积分商店"),
+        ('features/tower/presentation/tower_commands.py', "tower_shop", "通天塔商店"),
+        ('features/training/presentation/training_commands.py', "training_shop", "历练商店"),
+        ('features/arena/presentation/arena_commands.py', "arena_shop", "竞技场商店"),
     )
 
     def test_every_shop_renders_the_shared_limit_line(self):
@@ -170,7 +170,7 @@ class ShopLimitWiringTests(unittest.TestCase):
                 self.assertNotIn("每周限购：{", body, "不得再手写限购字面量")
 
     def test_sect_shop_supplies_the_purchased_count_from_the_repository(self):
-        source = _read("xiuxian/xiuxian_sect/__init__.py")
+        source = _read('features/sect/presentation/sect_commands.py')
         body = _handler_body(source, "sect_shop")
 
         self.assertIn("sect_application.weekly_shop_progress(", body)
@@ -178,7 +178,7 @@ class ShopLimitWiringTests(unittest.TestCase):
         self.assertIn("weekly_shop_progress.get(str(item_id), 0)", body)
 
     def test_sect_shop_does_not_break_its_keyword_paging_contract(self):
-        source = _read("xiuxian/xiuxian_sect/__init__.py")
+        source = _read('features/sect/presentation/sect_commands.py')
         body = _handler_body(source, "sect_shop")
 
         self.assertIn('next_page_command("宗门商店", keyword, page, total_pages)', body)
@@ -186,10 +186,10 @@ class ShopLimitWiringTests(unittest.TestCase):
 
     def test_purchase_paths_are_untouched(self):
         for relative, marker in (
-            ("xiuxian/xiuxian_sect/__init__.py", "sect_buy"),
-            ("xiuxian/xiuxian_boss/__init__.py", "boss_integral_use"),
-            ("xiuxian/xiuxian_tower/__init__.py", "tower_buy"),
-            ("xiuxian/xiuxian_training/__init__.py", "training_buy"),
+            ('features/sect/presentation/sect_commands.py', "sect_buy"),
+            ('features/boss/presentation/boss_commands.py', "boss_integral_use"),
+            ('features/tower/presentation/tower_commands.py', "tower_buy"),
+            ('features/training/presentation/training_commands.py', "training_buy"),
         ):
             with self.subTest(purchase=marker):
                 body = _handler_body(_read(relative), marker)

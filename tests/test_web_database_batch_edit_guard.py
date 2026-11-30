@@ -8,8 +8,8 @@ import tests  # Keep web-module imports on the isolated test data directory.
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import database as database_routes
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import database as database_routes
 
 
 class DatabaseBatchEditGuardTests(unittest.TestCase):

@@ -378,7 +378,8 @@ class AvatarIdentityResolutionTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        from ....xiuxian.xiuxian_utils import utils
+        from ....adapters.nonebot import player_checks as utils
+        from ...admin.impersonation_state import _impersonating_users
 
         class AvatarApplication:
             resolved: list[str] = []
@@ -402,15 +403,15 @@ class AvatarIdentityResolutionTests(unittest.TestCase):
             with patch.object(utils, "get_user_profile", side_effect=get_profile):
                 with patch.object(utils, "_sql_message", return_value=SqlMessage()):
                     with patch(
-                        "nonebot_plugin_xiuxian_2.xiuxian.blackhouse.is_users_blackhoused",
+                        "nonebot_plugin_xiuxian_2.adapters.nonebot.blackhouse.is_users_blackhoused",
                         return_value={"impersonated-id": False, "real-id": False},
                     ):
-                        utils._impersonating_users["real-id"] = "impersonated-id"
+                        _impersonating_users["real-id"] = "impersonated-id"
                         try:
                             is_user, profile, message = utils.check_user("real-id")
                             state_matches, _ = utils.check_user_type("real-id", 1)
                         finally:
-                            utils._impersonating_users.pop("real-id", None)
+                            _impersonating_users.pop("real-id", None)
 
         self.assertTrue(is_user)
         self.assertEqual(message, "")
@@ -426,7 +427,7 @@ class AvatarIdentityResolutionTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        from ....xiuxian.xiuxian_utils import utils
+        from ....adapters.nonebot import player_checks as utils
 
         class AvatarApplication:
             def get_active_user_id(self, _user_id: str) -> str:
@@ -439,7 +440,7 @@ class AvatarIdentityResolutionTests(unittest.TestCase):
                 return_value={"user_id": "avatar-id", "is_ban": 0},
             ):
                 with patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.blackhouse.is_users_blackhoused",
+                    "nonebot_plugin_xiuxian_2.adapters.nonebot.blackhouse.is_users_blackhoused",
                     return_value={"avatar-id": False, "real-id": False},
                 ):
                     is_user, profile, message = utils.check_user("real-id")
@@ -451,13 +452,13 @@ class AvatarIdentityResolutionTests(unittest.TestCase):
     def test_runtime_facades_do_not_write_or_read_active_id_through_legacy_manager(self) -> None:
         root = Path(__file__).parents[4]
         avatar_source = (
-            root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_info/avatar.py"
+            (Path(__file__).parents[4]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py'
         ).read_text(encoding="utf-8")
         utility_source = (
-            root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/utils.py"
+            root / "nonebot_plugin_xiuxian_2/adapters/nonebot/player_checks.py"
         ).read_text(encoding="utf-8")
         base_source = (
-            root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/__init__.py"
+            (Path(__file__).parents[4]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
         ).read_text(encoding="utf-8")
 
         self.assertIn("_player_avatar_application().toggle_active(", avatar_source)

@@ -130,11 +130,7 @@ class PetHatchProductionPathTests(unittest.TestCase):
     # ------------------------------------------------------ handler contract
     def test_handler_source_passes_operation_id_by_keyword(self) -> None:
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_pet"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py'
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         calls = [

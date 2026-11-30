@@ -17,7 +17,7 @@ from tests.parameter_cases_sect_body import sect_module, seed_sect, sect_rows
 
 @contextmanager
 def setup(probe):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_scheduler as scheduled
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduled
     module, database = sect_module(), probe.context.paths.game_db
     first = seed_sect(probe, members=False)
     sects = [first]
@@ -67,7 +67,7 @@ async def read_sect(probe, state, actor, materials, level):
 
 
 async def message_contract(reply, token):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     event = SimpleNamespace(get_user_id=lambda: '900001')
     for onebot, markdown, send_fails in ((True, True, False), (False, False, False),
                                         (False, True, False), (False, True, True)):
@@ -89,7 +89,7 @@ async def message_contract(reply, token):
 
 
 async def task_command(probe, command, *, number):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.lay_out import _shutdown_cooldown_runtimes
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.cooldown import _shutdown_cooldown_runtimes
     # Expire only the isolated probe timers; command guards and stamina still run.
     _shutdown_cooldown_runtimes()
     return await probe.command(command, number=number)
@@ -103,8 +103,9 @@ def register(case):
     async def stamina_recovery_handoff(probe):
         from nonebot_plugin_xiuxian_2.features.base.stamina_application import PlayerStaminaApplication
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import lay_out, utils
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import cooldown as lay_out
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks as utils
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         with setup(probe) as state:
             module = state.module
             app = SectApplication(state.database, clock=state.clock)
@@ -193,8 +194,8 @@ def register(case):
     async def task_stamina(probe):
         from nonebot_plugin_xiuxian_2.features.base.stamina_application import PlayerStaminaApplication
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks as utils
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         with setup(probe) as state:
             module = state.module
             app = SectApplication(state.database, clock=state.clock)
@@ -239,7 +240,7 @@ def register(case):
                 before = assets()
                 reply = await task_command(probe, '宗门任务完成', number=9831001)
                 assert '体力不足' in reply and assets() == before, reply
-                from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import lay_out
+                from nonebot_plugin_xiuxian_2.adapters.nonebot import cooldown as lay_out
                 with patch.object(lay_out, 'XiuConfig', return_value=SimpleNamespace(max_stamina=10, stamina_recovery_points=3)):
                     assert (await fire(lay_out.limit_all_stamina_)).code == EVENT_JOB_EXECUTED
                 assert probe.rows(state.database, "SELECT user_stamina FROM user_xiuxian WHERE user_id='900001'") == [(5,)]
@@ -248,7 +249,7 @@ def register(case):
                 entry = next(row for row in probe.entries if row['command'] == '宗门任务完成')
                 probe.seed(state.database, "CREATE TRIGGER refuse_stamina BEFORE INSERT ON player_stamina_operations BEGIN SELECT RAISE(ABORT,'isolated task stamina abort'); END")
                 before = assets()
-                from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.lay_out import _shutdown_cooldown_runtimes
+                from nonebot_plugin_xiuxian_2.adapters.nonebot.cooldown import _shutdown_cooldown_runtimes
                 _shutdown_cooldown_runtimes()
                 with patch.object(module, 'report_exception', return_value='任务失败（定位号：stamina-test）') as reported, watch_handler_catches(entry) as caught:
                     result = await run_case(entry, 'parameter', 9831001, input_text='宗门任务完成', actor='900001')
@@ -281,7 +282,7 @@ def register(case):
           group='sect-task-daily')
     async def task_lifecycle(probe):
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         with setup(probe) as state:
             module = state.module
             app = SectApplication(state.database, clock=state.clock)
@@ -367,7 +368,7 @@ def register(case):
           group='sect-task-daily')
     async def task_recovery(probe):
         from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect import sect_member_utils as member
+        from nonebot_plugin_xiuxian_2.features.sect import sect_member_utils as member
         from tests.command_probe import run_case
         from tests.parameter_exception_watch import watch_handler_catches
         with setup(probe) as state:

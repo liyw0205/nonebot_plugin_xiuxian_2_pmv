@@ -13,14 +13,14 @@ from ..eligibility import TitleEligibilityApplication
 
 
 def _load_title_data_without_plugin_registration():
-    package_name = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title"
+    package_name = "nonebot_plugin_xiuxian_2.features.title"
     module_name = f"{package_name}.title_data"
     if package_name in sys.modules:
         return importlib.import_module(module_name)
 
     package = ModuleType(package_name)
     package.__path__ = [
-        str(Path(__file__).resolve().parents[3] / "xiuxian" / "xiuxian_title")
+        str((Path(__file__).resolve().parents[3]) / 'features/title')
     ]
     sys.modules[package_name] = package
     try:

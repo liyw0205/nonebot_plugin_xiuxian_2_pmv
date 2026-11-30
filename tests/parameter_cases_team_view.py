@@ -27,7 +27,7 @@ def register(case):
     async def view_members(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         before = database_projection(probe)
         missing = await probe.command("查看队伍", number=978000)
@@ -77,7 +77,7 @@ def register(case):
           "真实创建/邀请及隔离历史记录，统一可控墙钟/业务钟", "只显示本人的有效未消费邀请，查询不消费或改写任何数据",
           group="dungeon-team-view-parameters")
     async def view_invites(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         with patch.object(module, "runtime_clock", clock()):

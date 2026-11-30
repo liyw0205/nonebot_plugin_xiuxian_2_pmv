@@ -9,7 +9,8 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.features.info import statistics_service
 
 
 class _StatisticsReader:
@@ -30,8 +31,8 @@ class _StatisticsReader:
 def test_statistics_empty_row_remains_an_empty_state():
     reader = _StatisticsReader()
     with (
-        patch.object(utils, "_player_data_manager", return_value=reader),
-        patch.object(utils, "get_impersonating_target", return_value=None),
+        patch.object(statistics_service, "_player_data_manager", return_value=reader),
+        patch.object(statistics_service, "get_impersonating_target", return_value=None),
     ):
         assert utils.get_statistics_data("u", raise_errors=True) == {}
 
@@ -40,9 +41,9 @@ def test_statistics_read_failure_preserves_specific_reason_and_cause():
     source_error = sqlite3.OperationalError("isolated statistics read refusal")
     reader = _StatisticsReader(error=source_error)
     with (
-        patch.object(utils, "_player_data_manager", return_value=reader),
-        patch.object(utils, "get_impersonating_target", return_value=None),
-        patch.object(utils.logger, "opt") as log_opt,
+        patch.object(statistics_service, "_player_data_manager", return_value=reader),
+        patch.object(statistics_service, "get_impersonating_target", return_value=None),
+        patch.object(statistics_service.logger, "opt") as log_opt,
     ):
         try:
             utils.get_statistics_data("u", raise_errors=True)

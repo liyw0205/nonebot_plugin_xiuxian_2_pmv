@@ -1,10 +1,4 @@
-"""Web surface of the database-backup owner.
-
-The concrete routes are still registered by the legacy Flask module
-``xiuxian/xiuxian_web/backups.py`` with its own admin and CSRF guards, so
-``ROUTES`` is empty until an adapter blueprint takes them over.
-``LEGACY_ROUTES`` names the ``Application.method`` each path delegates to.
-"""
+'Web surface of the database-backup owner.\n\nThe concrete routes are still registered by the legacy Flask module\n``adapters/web/backups.py`` with its own admin and CSRF guards, so\n``ROUTES`` is empty until an adapter blueprint takes them over.\n``LEGACY_ROUTES`` names the ``Application.method`` each path delegates to.\n'
 
 ROUTES = ()
 LEGACY_ROUTES = (

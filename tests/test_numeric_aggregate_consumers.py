@@ -101,7 +101,7 @@ class NumericAggregateConsumerTests(unittest.TestCase):
 
     def test_activity_shop_stock_and_compatibility_helpers_agree_above_int64(self):
         from tests.test_db_backend import db_backend
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
         with DatabaseUnitOfWork(self.database) as uow:
             uow.execute('CREATE TABLE activity_point_balance(activity_key TEXT,user_id TEXT,points INTEGER)')
             uow.execute('CREATE TABLE activity_point_purchase(activity_key TEXT,user_id TEXT,item_key TEXT,count INTEGER)')

@@ -157,8 +157,8 @@ class LegacyCrystalWriterTests(unittest.TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_legacy_attribute_and_bulk_writes_leave_historical_rows_unchanged(self):
-        from ....xiuxian.xiuxian_utils import db_backend
-        from ....xiuxian.xiuxian_utils.xiuxian2_handle import XIUXIAN_IMPART_BUFF
+        from ....infrastructure.database import backend as db_backend
+        from ....infrastructure.database.game_storage import XIUXIAN_IMPART_BUFF
 
         with db_backend.transaction(self.impart) as conn:
             conn.execute("UPDATE xiuxian_impart SET impart_lv=5,impart_num=7")

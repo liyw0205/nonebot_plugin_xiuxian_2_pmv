@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_beg.transaction_service import NoviceGiftClaimService
+from nonebot_plugin_xiuxian_2.features.beg.transaction_service import NoviceGiftClaimService
 from nonebot_plugin_xiuxian_2.features.beg.migrations import apply_beg
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema

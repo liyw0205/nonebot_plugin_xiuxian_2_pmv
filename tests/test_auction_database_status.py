@@ -10,10 +10,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import auction_config
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import auction_service
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import auction_utils
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import auction_config
+from nonebot_plugin_xiuxian_2.features.trade import auction_service
+from nonebot_plugin_xiuxian_2.features.trade.presentation import auction_utils
+from nonebot_plugin_xiuxian_2.features.trade.presentation.transaction_service import (
     AuctionSessionService,
 )
 from nonebot_plugin_xiuxian_2.features.auction.migrations import (

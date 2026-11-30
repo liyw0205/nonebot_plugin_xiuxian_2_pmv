@@ -5,12 +5,12 @@ import unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dongfu.transaction_service import InfiltrateSuccessService
+from nonebot_plugin_xiuxian_2.features.dongfu.transaction_service import InfiltrateSuccessService
 from tests.test_db_backend import db_backend
 
 class InfiltrateSuccessServiceTests(unittest.TestCase):
  def test_dongfu_facade_defers_infiltrate_success_service_construction(self):
-  from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu
+  from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as xiuxian_dongfu
   self.assertFalse(hasattr(xiuxian_dongfu, "_dongfu_infiltrate_success_service_instance"))
 
  def setUp(self):

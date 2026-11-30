@@ -23,12 +23,13 @@ class WorkSettlementEffects:
         # Maintenance startup builds the owner without loading command matchers.
         logger, statistics, progress = self._logger, self._statistics, self._progress
         if logger is None or statistics is None:
-            from ...xiuxian.xiuxian_utils.utils import log_message, update_statistics_value
+            from ...infrastructure.observability.player_logs import log_message
+            from ..info.statistics_service import update_statistics_value
 
             logger = logger or log_message
             statistics = statistics or update_statistics_value
         if progress is None:
-            from ...xiuxian.xiuxian_tasks.task_data import record_task_progress
+            from ..tasks.task_data import record_task_progress
 
             progress = record_task_progress
         self._logger = logger

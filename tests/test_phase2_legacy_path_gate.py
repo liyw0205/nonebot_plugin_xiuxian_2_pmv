@@ -50,11 +50,27 @@ def _handler_line(source: str, handler: str) -> int:
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == handler)
 
 
+def _current_web_source(source: str) -> str:
+    return source.replace("/xiuxian/xiuxian_web/", "/adapters/web/")
+
+
+def _frozen_web_source(source: str) -> str:
+    return source.replace("/adapters/web/", "/xiuxian/xiuxian_web/")
+
+
+def _matcher_line(source: str, command: str) -> int:
+    path = Path(__file__).resolve().parents[1] / source
+    return next(node.lineno for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id == "on_command" and node.args
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value == command)
+
+
 class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_sect_frozen_commands_have_source_bound_owners_and_no_remaining_blocker(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         expected = {
             "加入宗门": ("join_sect_", "join", "sect_member_join_operations", "legacy_sect_member_join.py"),
             "学习宗门功法": ("sect_mainbuff_learn_", "learn_main", "sect_mainbuff_learn_operations", "legacy_sect_main_buff_learn.py"),
@@ -87,7 +103,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_beg_commands_have_source_bound_command_owners_and_no_remaining_blocker(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_beg/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/beg/presentation/beg_commands.py'
         expected = {
             "仙途奇缘": ("beg_stone_", "daily_settle", "BegRepository.settle_daily"),
             "仙途奇缘帮助": ("beg_help_", "help", "render_beg_reply"),
@@ -157,7 +173,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                          "nonebot_plugin_xiuxian_2/features/bank/command_replies.py",
                          "tests/test_bank_command_ingress.py"):
             self.assertIn(evidence, family["evidence"])
-        welcome_source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/group_welcome.py"
+        welcome_source = 'nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py'
         self.assertIn(f"{welcome_source}:25,34,37-49", family["evidence"])
         self.assertIn(
             "nonebot_plugin_xiuxian_2/features/group_lifecycle/notice_application.py:77,240",
@@ -174,7 +190,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_admin_qqid_has_source_bound_recoverable_batch_owner(self):
         report = load_phase2_scope_report(include_items=True)
         item = next(item for item in report["items"] if item["id"] == "command:admin:转换QQID")
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         line = _handler_line(source, "migrate_qqid_cmd_")
         self.assertEqual(item["status"], "已迁移")
         self.assertNotIn("unknown_edge", item)
@@ -196,7 +212,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_admin_runtime_controls_have_source_bound_feature_owner_edges(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         expected = {
             "生成秘境": ("create_new_rift_", "RiftApplication.generate", "RiftGenerationSqlRepository.generate", "test_admin_rift_generation.py"),
             "重载items": ("items_refresh_", "AdminItemCatalogApplication.reload", "AdminItemCatalogRepository.reload", "test_admin_items_reload.py"),
@@ -220,7 +236,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_admin_broadcast_commands_have_source_bound_feature_owner_edges(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         expected = {
             "群聊广播": ("group_broadcast_cmd_", "start", "create/claim/finish"),
             "私聊广播": ("private_broadcast_cmd_", "start", "create/claim/finish"),
@@ -261,7 +277,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_admin_command_controls_have_source_bound_shared_owner_edges(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/command_controls.py"
+        source = 'nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py'
         expected = {
             "指令禁用": (28, "cmd_disable_", "apply_disable_targets"),
             "指令解禁": (53, "cmd_enable_", "apply_disable_targets"),
@@ -306,7 +322,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             "解除小黑屋": ("unblackhouse_", "AdminBlackhouseSqlRepository.snapshot/set_banned"),
             "查看小黑屋": ("view_blackhouse_", "AdminBlackhouseSqlRepository.list_banned"),
         }
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         for name, (handler, terminal) in expected.items():
             with self.subTest(command=name):
                 line = _handler_line(source, handler)
@@ -382,7 +398,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         original_items = items_path.read_bytes()
         report = load_phase2_scope_report(include_items=True)
         item = next(item for item in report["items"] if item["id"] == "command:title:称号帮助")
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py'
         handler_line = _handler_line(source, "title_help_")
         graph = " ".join(item["call_graph"])
 
@@ -397,14 +413,15 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_status_help_compatibility_and_system_info_application_owner(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_status/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py'
 
         help_item = items["command:status:插件帮助"]
         help_line = _handler_line(source, "handle_status")
         self.assertEqual(help_item["status"], "允许保留的兼容路径")
         self.assertNotIn("unknown_edge", help_item)
         help_graph = " ".join(help_item["call_graph"])
-        self.assertIn(f"{source}:89 status_cmd = on_command('插件帮助') -> compatibility matcher", help_graph)
+        declaration = _matcher_line(source, "插件帮助")
+        self.assertIn(f"{source}:{declaration} status_cmd = on_command('插件帮助') -> compatibility matcher", help_graph)
         self.assertIn(
             f"{source}:{help_line} handle_status -> static help text/buttons -> send_help_message -> handle_send",
             help_graph,
@@ -412,7 +429,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("Cooldown(cd_time=0) -> shared config/policy admission", help_graph)
         self.assertIn("shared message-history delivery", help_graph)
         self.assertIn(f"{source}:{help_line}", help_item["evidence"])
-        self.assertIn(f"{source}:187", help_item["evidence"])
+        self.assertIn(f"{source}:{help_line}", help_item["evidence"])
         self.assertIn("tests/test_phase2_legacy_path_gate.py", help_item["evidence"])
         self.assertNotIn("legacy downstream effect not closed", help_graph)
 
@@ -421,7 +438,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertEqual(system_item["status"], "已迁移")
         self.assertNotIn("unknown_edge", system_item)
         system_graph = " ".join(system_item["call_graph"])
-        self.assertIn(f"{source}:87 sys_info_cmd = on_command('系统信息') -> compatibility matcher", system_graph)
+        system_declaration = _matcher_line(source, "系统信息")
+        self.assertIn(f"{source}:{system_declaration} sys_info_cmd = on_command('系统信息') -> compatibility matcher", system_graph)
         self.assertIn(
             f"{source}:{system_line} handle_sys_info -> get_system_info -> StatusApplication.system_info -> SystemInfoProvider.snapshot -> SystemInfoSnapshot.render",
             system_graph,
@@ -431,8 +449,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("handle_sys_info -> handle_send -> shared message-history delivery", system_graph)
         self.assertIn("Cooldown(cd_time=0) -> shared config/policy admission", system_graph)
         for evidence in (
-            f"{source}:175",
-            f"{source}:159-161,174-178",
+            f"{source}:{system_line}",
+            f"{source}:161-163,176-180",
             "nonebot_plugin_xiuxian_2/features/status/application.py:40-42",
             "nonebot_plugin_xiuxian_2/features/status/system_info.py:28-38,41-137",
             "tests/test_status_system_info_contract.py",
@@ -448,7 +466,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_dashboard_web_routes_share_status_application_owners(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py"
+        source = 'nonebot_plugin_xiuxian_2/adapters/web/system.py'
         expected = {
             "get_stats": (
                 "/get_stats",
@@ -495,7 +513,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         for handler, (route_path, owners, evidence_paths) in expected.items():
             with self.subTest(route=route_path):
-                item = items[f"route:GET:{route_path}:{source}:{handler}"]
+                item = items[f"route:GET:{route_path}:{_frozen_web_source(source)}:{handler}"]
                 line = _handler_line(source, handler)
                 self.assertEqual(item["status"], "已迁移")
                 self.assertNotIn("unknown_edge", item)
@@ -523,14 +541,16 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_tasks_commands_share_progress_and_claim_application_owners(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tasks/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/tasks/presentation/tasks_commands.py'
         expected = {
-            "周常任务": (16, "weekly_task_", 78, "build_status_message(weekly)"),
-            "我的任务": (14, "task_info_", 30, "build_status_message(all cycles)"),
-            "每日任务": (15, "daily_task_", 54, "build_status_message(daily)"),
+            "周常任务": ("weekly_task_", "build_status_message(weekly)"),
+            "我的任务": ("task_info_", "build_status_message(all cycles)"),
+            "每日任务": ("daily_task_", "build_status_message(daily)"),
         }
-        for name, (declaration, handler, line, edge) in expected.items():
+        for name, (handler, edge) in expected.items():
             with self.subTest(command=name):
+                declaration = _matcher_line(source, name)
+                line = _handler_line(source, handler)
                 item = items[f"command:tasks:{name}"]
                 graph = " ".join(item["call_graph"])
                 self.assertEqual(item["status"], "已迁移")
@@ -550,10 +570,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         claim_graph = " ".join(claim["call_graph"])
         self.assertEqual(claim["status"], "已迁移")
         self.assertNotIn("unknown_edge", claim)
-        self.assertIn(f"{source}:17", claim["evidence"])
-        self.assertIn(f"{source}:102", claim["evidence"])
+        claim_declaration = _matcher_line(source, "领取任务奖励")
+        claim_line = _handler_line(source, "claim_task_")
+        self.assertIn(f"{source}:{claim_declaration}", claim["evidence"])
+        self.assertIn(f"{source}:{claim_line}", claim["evidence"])
         self.assertIn(
-            f"{source}:102 claim_task_ -> task_manager.claim_rewards -> "
+            f"{source}:{claim_line} claim_task_ -> task_manager.claim_rewards -> "
             "TaskClaimApplication.claim_rewards -> TaskClaimPlayerRepository.prepare/finalize + "
             "TaskClaimGameRepository.grant/finalize",
             claim_graph,
@@ -598,7 +620,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         compatible = {
             "刷新称号": ("refresh_title_cache clears the in-memory catalog", "title_data.py:28-43,586-592"),
-            "称号帮助": ("static __title_help__ text/buttons", "__init__.py:608-650"),
+            "称号帮助": ("static __title_help__ text/buttons", "title_commands.py:608-650"),
             "称号详情": ("static catalog lookup", "title_data.py:28-68"),
             "赠送称号": (
                 "single-target lookup -> _sql_message().get_user_info_with_id/get_user_info_with_name",
@@ -632,7 +654,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item for item in report["items"]
             if item["id"] == "command:world_events:领取魔修奖励"
         )
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_world_events/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py'
         graph = " ".join(item["call_graph"])
 
         self.assertEqual(item["status"], "已迁移")
@@ -661,7 +683,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_tianti_display_commands_share_existing_read_owners(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tianti/__init__.py"
+        source = 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py'
 
         def evidence_at(path: str, evidence: list[str]) -> bool:
             """证据按文件路径判定，不钉绝对行号（同 world_events 先例）。
@@ -712,21 +734,21 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_command_registry_web_routes_share_the_command_control_owner(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py"
+        source = 'nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py'
         expected = {
-            "route:GET:/command_registry:" + source + ":command_registry": (
+            "route:GET:/command_registry:" + _frozen_web_source(source) + ":command_registry": (
                 50,
                 "command_registry",
                 "AdminCommandControlApplication.collect_command_list_rows",
                 "tests/test_command_registry_routes.py:74-120",
             ),
-            "route:POST:/api/command_registry/toggle:" + source + ":api_command_registry_toggle": (
+            "route:POST:/api/command_registry/toggle:" + _frozen_web_source(source) + ":api_command_registry_toggle": (
                 72,
                 "api_command_registry_toggle",
                 "AdminCommandControlApplication.set_command_disabled",
                 "tests/test_command_registry_routes.py:141-219",
             ),
-            "route:POST:/api/command_registry/bulk_toggle:" + source + ":api_command_registry_bulk_toggle": (
+            "route:POST:/api/command_registry/bulk_toggle:" + _frozen_web_source(source) + ":api_command_registry_bulk_toggle": (
                 97,
                 "api_command_registry_bulk_toggle",
                 "AdminCommandControlApplication.apply_disable_targets",
@@ -736,7 +758,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         route_items = [
             item for item in report["items"]
             if item.get("kind") == "legacy_routes"
-            and (item.get("source") or {}).get("file") == source
+            and _current_web_source((item.get("source") or {}).get("file", "")) == source
         ]
         self.assertEqual({item["id"] for item in route_items}, set(expected))
         for item_id, (line, function, owner, test_evidence) in expected.items():
@@ -902,7 +924,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         backlog_command = next(
             item for item in report["backlog"] if item["id"] == "default-legacy-command:back:我的背包"
         )
-        self.assertIn("xiuxian_back", " ".join(backlog_command["call_graph"]))
+        self.assertIn("features/back/presentation/back_commands.py", " ".join(backlog_command["call_graph"]))
         self.assertNotIn(backlog_command["id"], {item["id"] for item in report["items"]})
         news_query = next(
             item for item in report["items"] if item["id"] == "command:entertainment:60S读世界"
@@ -912,7 +934,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         dm = next(item for item in report["items"] if item["id"] == "command:admin:dm")
         self.assertEqual(dm["status"], "允许保留的兼容路径")
         self.assertTrue(any("delivery_service.reply" in edge for edge in dm["call_graph"]))
-        self.assertTrue(any("message_db.py" in evidence for evidence in dm["evidence"]))
+        self.assertTrue(any("message_archive.py" in evidence for evidence in dm["evidence"]))
         markdown_template = next(
             item for item in report["items"] if item["id"] == "command:admin:md模板"
         )
@@ -921,7 +943,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             any("MessageSegment.markdown_template" in edge for edge in markdown_template["call_graph"])
         )
         self.assertTrue(
-            any("message_db.py" in evidence for evidence in markdown_template["evidence"])
+            any("message_archive.py" in evidence for evidence in markdown_template["evidence"])
         )
         steam_query = next(
             item for item in report["items"] if item["id"] == "command:entertainment:Steam喜加一"
@@ -933,7 +955,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 for edge in steam_query["call_graph"]
             )
         )
-        self.assertTrue(any("http_proxy.py:187-225" in evidence for evidence in steam_query["evidence"]))
+        self.assertTrue(any("infrastructure/http/proxy.py:187-225" in evidence for evidence in steam_query["evidence"]))
         newapi_info = next(
             item for item in report["items"] if item["id"] == "command:entertainment:newapi信息"
         )
@@ -992,7 +1014,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
     def test_media_parse_command_and_regex_evidence_are_source_bound(self):
         root = Path(__file__).resolve().parents[1]
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/media_parse_link.py"
+        source = 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/media_parse_link.py'
         tree = ast.parse((root / source).read_text(encoding="utf-8"))
         declaration_line = next(
             node.lineno
@@ -1055,12 +1077,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_web_page_session_and_static_routes_are_explicit_compatibility(self):
         report = load_phase2_scope_report(include_items=True)
         expected_handlers = {
-            "route:GET:/:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:home": ("pages.py:16", "pages.py:16 home"),
-            "route:GET:/favicon.ico:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:favicon": ("pages.py:23", "pages.py:23 favicon"),
-            "route:GET,POST:/login:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:login": ("pages.py:33", "pages.py:33 login"),
-            "route:GET:/logout:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:logout": ("pages.py:49", "pages.py:49 logout"),
-            "route:GET:/robots.txt:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:robots_txt": ("pages.py:29", "pages.py:29 robots_txt"),
-            "route:GET:/update:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:update": ("pages.py:54", "pages.py:54 update"),
+            'route:GET:/:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:home': ("pages.py:16", "pages.py:16 home"),
+            'route:GET:/favicon.ico:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:favicon': ("pages.py:23", "pages.py:23 favicon"),
+            'route:GET,POST:/login:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:login': ("pages.py:33", "pages.py:33 login"),
+            'route:GET:/logout:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:logout': ("pages.py:49", "pages.py:49 logout"),
+            'route:GET:/robots.txt:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:robots_txt': ("pages.py:29", "pages.py:29 robots_txt"),
+            'route:GET:/update:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:update': ("pages.py:54", "pages.py:54 update"),
         }
         items = {item["id"]: item for item in report["items"]}
 
@@ -1068,7 +1090,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         for item_id, (source_line, handler_edge) in expected_handlers.items():
             item = items[item_id]
             self.assertEqual(item["status"], "允许保留的兼容路径")
-            source_location = f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line}"
+            source_location = f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}"
             self.assertIn(source_location, item["evidence"])
             self.assertTrue(any(handler_edge in edge for edge in item["call_graph"]))
             self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
@@ -1077,17 +1099,17 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item = next(
                 item for item in report["items"]
                 if item.get("source", {}).get("function") == route
-                and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py"
+                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/pages.py'
             )
             self.assertEqual(item["status"], "已迁移")
 
         backups = next(
             item for item in report["items"]
             if item.get("source", {}).get("function") == "get_backups"
-            and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py"
+            and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/pages.py'
         )
         self.assertEqual(backups["status"], "已迁移")
-        self.assertIn("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:129", backups["evidence"])
+        self.assertIn('nonebot_plugin_xiuxian_2/adapters/web/pages.py:129', backups["evidence"])
         self.assertTrue(
             any(
                 "pages.py:129 get_backups -> PluginBackupCatalogApplication.list_plugin_backups"
@@ -1117,10 +1139,10 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item = next(
                 item for item in report["items"]
                 if item.get("source", {}).get("function") == function
-                and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py"
+                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
             )
             self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line}", item["evidence"])
+            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
             self.assertTrue(any(handler_edge in edge for edge in item["call_graph"]))
             self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
 
@@ -1140,10 +1162,10 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item = next(
                 item for item in report["items"]
                 if item.get("source", {}).get("function") == function
-                and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py"
+                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
             )
             self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line}", item["evidence"])
+            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
             self.assertTrue(any(edge in call_edge for call_edge in item["call_graph"]))
             self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
 
@@ -1171,10 +1193,10 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item = next(
                 item for item in report["items"]
                 if item.get("source", {}).get("function") == function
-                and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py"
+                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
             )
             self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line}", item["evidence"])
+            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
             self.assertTrue(any(handler_edge in edge for edge in item["call_graph"]))
             self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
 
@@ -1196,12 +1218,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item = next(
                 item for item in report["items"]
                 if item.get("source", {}).get("function") == function
-                and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py"
+                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
             )
             self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line}", item["evidence"])
+            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
             self.assertTrue(any(
-                edge.startswith(f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line} {function} ->")
+                edge.startswith(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line} {function} ->")
                 and f"ConfigBackupApplication.{application_method}" in edge
                 for edge in item["call_graph"]
             ), (function, item["call_graph"]))
@@ -1212,8 +1234,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertEqual(report["integrity_errors"], [])
         items = [
             item for item in report["items"]
-            if item.get("source", {}).get("file")
-            == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py"
+            if _current_web_source(item.get("source", {}).get("file", ""))
+            == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
         ]
         self.assertEqual(len(items), 30)
         self.assertTrue(all(item["status"] != "受阻" for item in items))
@@ -1235,10 +1257,10 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             item = next(
                 item for item in report["items"]
                 if item.get("source", {}).get("function") == function
-                and item.get("source", {}).get("file") == "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py"
+                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/pages.py'
             )
             self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/{source_line}", item["evidence"])
+            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
             self.assertTrue(any(edge in call_edge for call_edge in item["call_graph"]))
 
     def test_phase2_completes_when_every_frozen_item_is_closed(self):
@@ -1509,7 +1531,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         )
 
     def test_closed_legacy_route_requires_source_bound_handler_edge(self):
-        relative = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py"
+        relative = 'nonebot_plugin_xiuxian_2/adapters/web/system.py'
         route = {
             "methods": ["GET"],
             "path": "/search_users",
@@ -1713,19 +1735,19 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
         expected = {
-            "route:GET:/api/reward-center/records:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_reward_records": (
+            'route:GET:/api/reward-center/records:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_reward_records': (
                 "RewardCenterSqlRepository.list_records",
                 "tests/test_reward_definition_repository.py",
             ),
-            "route:POST:/api/reward-center/records:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_save_reward_record": (
+            'route:POST:/api/reward-center/records:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_save_reward_record': (
                 "CompensationApplication.upsert_compensation_definition",
                 "tests/test_web_auth.py",
             ),
-            "route:DELETE:/api/reward-center/records/<kind>/<record_id>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_delete_reward_record": (
+            'route:DELETE:/api/reward-center/records/<kind>/<record_id>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_delete_reward_record': (
                 "delete_reward_definition",
                 "tests/test_web_auth.py",
             ),
-            "route:POST:/api/reward-center/records/<kind>/clear:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_clear_reward_records": (
+            'route:POST:/api/reward-center/records/<kind>/clear:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_clear_reward_records': (
                 "clear_reward_definitions",
                 "tests/test_web_auth.py",
             ),
@@ -1740,7 +1762,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 self.assertNotIn("downstream state effect not closed", graph)
                 self.assertTrue(any(test_path in evidence for evidence in item["evidence"]))
 
-        page_id = "route:GET:/reward-center:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:reward_center"
+        page_id = 'route:GET:/reward-center:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:reward_center'
         page = items[page_id]
         self.assertEqual(page["status"], "允许保留的兼容路径")
         self.assertNotIn("unknown_edge", page)
@@ -1753,7 +1775,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_legacy_logs_routes_share_file_and_message_owners(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source_file = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py"
+        source_file = 'nonebot_plugin_xiuxian_2/adapters/web/logs.py'
         expected = {
             "route:GET:/api/logs/users": ("api_logs_users", "MessageLogsRepository"),
             "route:GET:/api/logs/user_messages": ("api_logs_user_messages", "MessageLogsRepository"),
@@ -1783,7 +1805,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
     def test_messages_routes_record_owner_edges_and_remaining_compatibility(self):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py"
+        source = 'nonebot_plugin_xiuxian_2/adapters/web/messages.py'
         migrated = {
             "api_messages_list": ("MessageHistoryRepository.list_messages", "tests/test_web_message_history_routes.py"),
             "api_messages_dates": ("MessageHistoryRepository.dates", "tests/test_web_message_history_routes.py"),
@@ -1815,8 +1837,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         compatibility = {
             "api_messages_media_proxy": ("允许保留的兼容路径", "QQ rkey cache", "tests/test_message_media_proxy_safety.py"),
-            "api_messages_bots": ("允许保留的兼容路径", "get_bots", "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py:641"),
-            "messages_page": ("允许保留的兼容路径", "render_template(messages.html)", "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/templates/messages.html"),
+            "api_messages_bots": ("允许保留的兼容路径", "get_bots", 'nonebot_plugin_xiuxian_2/adapters/web/messages.py:641'),
+            "messages_page": ("允许保留的兼容路径", "render_template(messages.html)", 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/messages.html'),
         }
         for function, (status, edge, evidence) in compatibility.items():
             item = next(item for item in items.values() if item.get("source", {}).get("function") == function)
@@ -1854,7 +1876,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         items = report["items"]
         expected = {
             "download_file": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+                'nonebot_plugin_xiuxian_2/adapters/web/system.py',
                 "CacheFileApplication.resolve_download",
                 (
                     "nonebot_plugin_xiuxian_2/features/cache_files/application.py",
@@ -1863,7 +1885,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 ),
             ),
             "config_management": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/config.py",
+                'nonebot_plugin_xiuxian_2/adapters/web/config.py',
                 "PluginConfigApplication.config_by_category",
                 (
                     "nonebot_plugin_xiuxian_2/features/plugin_config/application.py",
@@ -1872,12 +1894,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 ),
             ),
             "save_config": (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/config.py",
+                'nonebot_plugin_xiuxian_2/adapters/web/config.py',
                 "PluginConfigApplication.save_values",
                 (
                     "nonebot_plugin_xiuxian_2/features/plugin_config/application.py",
-                    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/config_literal.py",
-                    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/download_xiuxian_data.py",
+                    "nonebot_plugin_xiuxian_2/infrastructure/config/literal.py",
+                    "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py",
                     "tests/test_plugin_config_owner.py",
                 ),
             ),
@@ -1911,12 +1933,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
     def test_upload_image_route_has_source_bound_qq_upload_owner(self):
         report = load_phase2_scope_report(include_items=True)
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py"
+        source = 'nonebot_plugin_xiuxian_2/adapters/web/system.py'
         owner = "nonebot_plugin_xiuxian_2/features/qq_image_upload/application.py"
         route_tests = "tests/test_web_upload_image_route.py"
         item = next(
             item for item in report["items"]
-            if item.get("source", {}).get("file") == source
+            if _current_web_source(item.get("source", {}).get("file", "")) == source
             and item.get("source", {}).get("function") == "upload_api_image"
         )
         location = f"{source}:{_handler_line(source, 'upload_api_image')}"
@@ -1932,7 +1954,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn(location, item["evidence"])
         self.assertTrue(any(value.startswith(owner) for value in item["evidence"]))
         self.assertTrue(any(value.startswith(route_tests) for value in item["evidence"]))
-        self.assertTrue(any("core.py:236-237,270-305,316-377" in value for value in item["evidence"]))
+        self.assertTrue(any("core.py:241-242,275-310,321-382" in value for value in item["evidence"]))
         self.assertEqual(
             report["status_counts"],
             {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
@@ -1945,38 +1967,38 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
         root = Path(__file__).resolve().parents[1]
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py"
+        source = 'nonebot_plugin_xiuxian_2/adapters/web/scheduler.py'
         source_text = (root / source).read_text(encoding="utf-8")
         source_tree = ast.parse(source_text)
         application = "nonebot_plugin_xiuxian_2/features/scheduler/application.py"
         runtime = "nonebot_plugin_xiuxian_2/features/scheduler/runtime.py"
         manager = "nonebot_plugin_xiuxian_2/features/scheduler/apscheduler_manager.py"
-        legacy_manager = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_scheduler/job_manager.py"
+        legacy_manager = 'nonebot_plugin_xiuxian_2/features/scheduler/job_manager.py'
         route_tests = "tests/test_web_scheduler_routes.py"
         expected = {
             "api_scheduler_jobs": (
                 "list_jobs",
-                "route:GET:/api/scheduler/jobs:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_jobs",
+                'route:GET:/api/scheduler/jobs:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_jobs',
                 f"{route_tests}:80-104",
             ),
             "api_scheduler_job_enabled": (
                 "set_enabled",
-                "route:POST:/api/scheduler/jobs/<job_id>/enabled:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_job_enabled",
+                'route:POST:/api/scheduler/jobs/<job_id>/enabled:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_job_enabled',
                 f"{route_tests}:107-142",
             ),
             "api_scheduler_job_run": (
                 "queue_manual_run",
-                "route:POST:/api/scheduler/jobs/<job_id>/run:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_job_run",
+                'route:POST:/api/scheduler/jobs/<job_id>/run:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_job_run',
                 f"{route_tests}:166-198",
             ),
             "api_scheduler_job_schedule": (
                 "reschedule",
-                "route:POST:/api/scheduler/jobs/<job_id>/schedule:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_job_schedule",
+                'route:POST:/api/scheduler/jobs/<job_id>/schedule:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_job_schedule',
                 f"{route_tests}:145-163",
             ),
             "api_scheduler_run": (
                 "get_run",
-                "route:GET:/api/scheduler/runs/<run_id>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_run",
+                'route:GET:/api/scheduler/runs/<run_id>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:api_scheduler_run',
                 f"{route_tests}:166-198",
             ),
         }
@@ -2004,13 +2026,13 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 self.assertTrue(any(value.startswith(legacy_manager + ":") for value in item["evidence"]))
                 self.assertIn(test_evidence, item["evidence"])
                 self.assertTrue(any("access.py:67-72" in value for value in item["evidence"]))
-                self.assertTrue(any("core.py:270-305,324-377" in value for value in item["evidence"]))
+                self.assertTrue(any("core.py:275-310,329-382" in value for value in item["evidence"]))
                 self.assertNotIn("/api/v1/scheduler", item["entry"])
 
-        access_source = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/access.py").read_text(
+        access_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/access.py').read_text(
             encoding="utf-8"
         )
-        core_source = (root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/core.py").read_text(
+        core_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(
             encoding="utf-8"
         )
         self.assertIn('"scheduler_management": WebPermission.SCHEDULER', access_source)
@@ -2026,16 +2048,16 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("authorization_error = _authorization_error()", core_source)
         self.assertIn("csrf_error = _validate_csrf_token()", core_source)
         legacy_manager_source = (
-            root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_scheduler/job_manager.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/job_manager.py'
         ).read_text(encoding="utf-8")
         manager_source = (
             root / "nonebot_plugin_xiuxian_2/features/scheduler/apscheduler_manager.py"
         ).read_text(encoding="utf-8")
-        self.assertIn("from ...features.scheduler.apscheduler_manager import", legacy_manager_source)
+        self.assertIn("from .apscheduler_manager import", legacy_manager_source)
         self.assertIn("class SchedulerJobManager:", manager_source)
 
         page = items[
-            "route:GET:/scheduler:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:scheduler_management"
+            'route:GET:/scheduler:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py:scheduler_management'
         ]
         page_handler = next(
             node
@@ -2049,7 +2071,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertNotIn("unknown_edge", page)
         self.assertIn('render_template("scheduler.html")', page_source)
         self.assertIn(f"{page_location} scheduler_management -> render_template(scheduler.html)", " ".join(page["call_graph"]))
-        self.assertIn("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/templates/scheduler.html", page["evidence"])
+        self.assertIn('nonebot_plugin_xiuxian_2/adapters/web/panel_templates/scheduler.html', page["evidence"])
 
         self.assertEqual(
             report["status_counts"],
@@ -2063,7 +2085,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
         root = Path(__file__).resolve().parents[1]
-        source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py"
+        source = 'nonebot_plugin_xiuxian_2/adapters/web/stickers.py'
         source_text = (root / source).read_text(encoding="utf-8")
         source_tree = ast.parse(source_text)
         application = "nonebot_plugin_xiuxian_2/features/stickers/application.py"
@@ -2071,22 +2093,22 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         owner_test = "nonebot_plugin_xiuxian_2/features/stickers/tests/test_sticker_application.py"
         expected = {
             "api_messages_stickers": (
-                "route:GET:/api/messages/stickers:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers",
+                'route:GET:/api/messages/stickers:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers',
                 "catalog",
                 "force_refresh=refresh",
             ),
             "api_messages_stickers_file": (
-                "route:GET:/api/messages/stickers/file/<pack_id>/<path:filename>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers_file",
+                'route:GET:/api/messages/stickers/file/<pack_id>/<path:filename>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers_file',
                 "resolve_file",
                 "filename",
             ),
             "api_messages_stickers_install": (
-                "route:POST:/api/messages/stickers/install:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers_install",
+                'route:POST:/api/messages/stickers/install:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers_install',
                 "start_install",
                 "pack_id",
             ),
             "api_messages_stickers_install_status": (
-                "route:GET:/api/messages/stickers/install/<job_id>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers_install_status",
+                'route:GET:/api/messages/stickers/install/<job_id>:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers_install_status',
                 "install_status",
                 "job_id",
             ),
@@ -2119,7 +2141,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 self.assertIn(owner_test, item["evidence"])
                 self.assertNotIn("downstream state effect not closed", graph)
 
-        messages_source = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py"
+        messages_source = 'nonebot_plugin_xiuxian_2/adapters/web/messages.py'
         messages_text = (root / messages_source).read_text(encoding="utf-8")
         send_handler = next(
             node

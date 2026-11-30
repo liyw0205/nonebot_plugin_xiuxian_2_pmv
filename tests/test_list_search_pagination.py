@@ -30,10 +30,10 @@ from nonebot_plugin_xiuxian_2.features.base.keyword_page import (
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
-PET_SRC = (PACKAGE / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
-ACC_SRC = (PACKAGE / "xiuxian" / "xiuxian_back" / "accessory.py").read_text(encoding="utf-8")
-BACK_SRC = (PACKAGE / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
-SECT_SRC = (PACKAGE / "xiuxian" / "xiuxian_sect" / "__init__.py").read_text(encoding="utf-8")
+PET_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
+ACC_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py').read_text(encoding="utf-8")
+BACK_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+SECT_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
 
 
 def _args_of(command: str) -> str:
@@ -84,10 +84,8 @@ class PetRenderTests(unittest.TestCase):
     }
 
     def _builders(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet import (
-            _build_pet_bag_md_text,
-            _build_pet_bag_plain_text,
-        )
+        from nonebot_plugin_xiuxian_2.features.pet.presentation.pet_commands import _build_pet_bag_md_text
+        from nonebot_plugin_xiuxian_2.features.pet.presentation.pet_commands import _build_pet_bag_plain_text
 
         return _build_pet_bag_md_text, _build_pet_bag_plain_text
 
@@ -133,7 +131,7 @@ class AccessoryRenderTests(unittest.TestCase):
     ]
 
     def _render(self, keyword: str, page: int, per_page: int = 15):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.accessory_helpers import (
+        from nonebot_plugin_xiuxian_2.features.back.accessory_helpers import (
             _build_accessory_plain_text,
             _paginate_sections,
         )
@@ -249,7 +247,7 @@ class SectMemberFilterTests(unittest.TestCase):
     TITLES = {"1": "宗主", "2": "长老", "3": "内门"}
 
     def _filter(self, keyword: str, titles=None):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_member_utils import (
+        from nonebot_plugin_xiuxian_2.features.sect.sect_member_utils import (
             filter_sect_member_rows,
         )
 
@@ -274,7 +272,7 @@ class SectMemberFilterTests(unittest.TestCase):
         self.assertEqual(self._filter("长老", titles={}), [])
 
     def test_position_counts(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.sect_member_utils import (
+        from nonebot_plugin_xiuxian_2.features.sect.sect_member_utils import (
             count_sect_positions,
         )
 

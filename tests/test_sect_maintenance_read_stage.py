@@ -123,7 +123,7 @@ class SectMaintenanceReadStageTests(unittest.TestCase):
 
     def scheduled(self, branch):
         from tests.test_scheduled_job_failure_visibility import _sect_database, _execute_job
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
         _sect_database(self.database, branch)
         binding = patch.object(sect, "sect_application", self.app)
         binding.start()

@@ -15,7 +15,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.messaging import (
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import (
     MediaInput,
     MediaResolver,
     ResolvedMedia,
@@ -71,7 +71,7 @@ class MediaResolverTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(resolver, "resolve", new=AsyncMock(return_value=resolved)),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.media.MessageSegment.image",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.media.MessageSegment.image",
                 return_value="segment",
             ) as image,
         ):

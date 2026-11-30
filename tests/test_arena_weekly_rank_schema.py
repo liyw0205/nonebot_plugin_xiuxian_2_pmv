@@ -30,7 +30,7 @@ from tests.test_db_backend import db_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATURE = ROOT / "nonebot_plugin_xiuxian_2" / "features" / "arena"
-FACADE = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_arena" / "__init__.py"
+FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py'
 WEEK = "2026-W29"
 
 

@@ -8,14 +8,14 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_state import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_state import (
     INTEGER_FIELDS,
     PAST_LIFE_FIELDS,
     encode_field,
     new_default_state,
     normalize_state,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.past_life.transaction_service import (
     PastLifeResetService,
 )
 from tests.test_db_backend import db_backend
@@ -23,7 +23,7 @@ from tests.test_db_backend import db_backend
 
 class PastLifeResetTests(unittest.TestCase):
     def test_past_life_facade_defers_sql_manager_construction(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_past_life/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
         text = source.read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", text)
         self.assertIn("def _sql_message(", text)
@@ -32,12 +32,12 @@ class PastLifeResetTests(unittest.TestCase):
         self.assertNotIn("sql_message = XiuxianDateManage()", text)
 
     def test_past_life_facade_defers_reset_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_past_life
+        from nonebot_plugin_xiuxian_2.features.past_life.presentation import past_life_commands as xiuxian_past_life
 
         self.assertIsNone(xiuxian_past_life._past_life_reset_service_instance)
 
     def test_past_life_reset_one_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_past_life/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
         handler = source.read_text(encoding="utf-8").split("@reset_past_life_cmd.handle", 1)[1].split("# ═══ 工具函数", 1)[0]
         self.assertIn("past_life_application.reset_one(", handler)
         self.assertNotIn("_past_life_reset_service().reset_one(", handler)
@@ -257,11 +257,7 @@ class PastLifeResetTests(unittest.TestCase):
     def test_handler_has_no_legacy_reset_write_path(self):
         root = Path(__file__).resolve().parents[1]
         source = (
-            root
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_past_life"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[source.index("@reset_past_life_cmd.handle"):source.index("# ═══ 工具函数")]
         self.assertIn("past_life_application.reset_one(", handler)

@@ -134,8 +134,8 @@ def _expected_json_snapshot(manifest, requests):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+    from nonebot_plugin_xiuxian_2.features.activity.activity_rules import get_gameplay_activities
 
     manifest = cold.seed(context, managers, participants=participants)
     compatibility = _compatibility_hit_snapshot(context.paths, manifest["json_snapshot"])
@@ -251,7 +251,7 @@ def classify_result(request, result):
     if base["outcome"] in {"boundary", "timeout", "exception", "cooldown", "business_rejection"}:
         return base
     text = "\n".join(map(str, result.get("replies", ()))).replace("\r\n", "\n").replace("\r", "\n")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
     if (f"【{request['expected_boss_name']}】" in text
             and f"造成伤害 {number_to(request['expected_damage'])}（单次上限为首领血量 " in text
@@ -358,7 +358,7 @@ def _check_boss_rows(saved, current, requests, receipts, logs, ledgers):
 
 
 def _check_boss_replies(results, receipts, ledgers):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
     errors = []
     by_operation = {row["operation_id"]: row for row in receipts}

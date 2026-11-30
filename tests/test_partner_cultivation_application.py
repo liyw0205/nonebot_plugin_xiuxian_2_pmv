@@ -200,7 +200,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_ignored_affection_write_names_the_party_and_rolls_back_every_table(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
 
         self.legacy_affection_storage()
         for user_id, subject, label in (("a", "actor", "发起方"), ("b", "target", "目标方")):
@@ -262,7 +262,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
         with db_backend.connection(self.game) as conn:
             raw = conn.execute("SELECT exp FROM user_xiuxian WHERE user_id='b'").fetchone()[0]
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.relation_utils import safe_int
+        from nonebot_plugin_xiuxian_2.features.buff.relation_utils import safe_int
 
         return raw, safe_int(normalize_user_row({"exp": raw})["exp"])
 
@@ -320,7 +320,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_relation_integer_parser_preserves_scientific_text_and_defaults(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.relation_utils import safe_int
+        from nonebot_plugin_xiuxian_2.features.buff.relation_utils import safe_int
 
         self.assertEqual(10**29 + 1, safe_int("1.00000000000000000000000000001e29"))
         self.assertEqual(int(1e29), safe_int(1e29))
@@ -520,7 +520,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_partner_invite_create_ignore_is_detected_and_recoverable(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteService
+        from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteService
 
         service = PartnerInviteService(self.player)
         with db_backend.transaction(self.player) as conn:
@@ -545,7 +545,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_partner_invite_create_rewrite_is_not_reported_as_success(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteService
+        from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteService
 
         service = PartnerInviteService(self.player)
         with db_backend.transaction(self.player) as conn:
@@ -563,7 +563,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_partner_invite_resolve_ignore_is_specific_and_recoverable(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteService
+        from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteService
 
         service = PartnerInviteService(self.player)
         service.create("resolve-op", "a", "b", 2, now=1000)
@@ -587,7 +587,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_partner_invite_resolve_rewrite_is_a_specific_rejection(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteService
+        from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteService
 
         service = PartnerInviteService(self.player)
         service.create("resolve-rewrite", "a", "b", 2, now=1000)
@@ -611,7 +611,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_partner_invite_expiry_boundary_and_failed_persistence(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteService
+        from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteService
 
         service = PartnerInviteService(self.player)
         service.create("expiry-boundary", "a", "b", 1, ttl_seconds=10, now=1000)
@@ -659,7 +659,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
 
     def test_legacy_direct_operation_payload_remains_replay_compatible(self) -> None:
         self.ensure_nonebot_initialized()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.buff.transaction_service import (
             PartnerCultivationService,
         )
 
@@ -703,7 +703,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
     def test_legacy_usage_import_is_kept_without_request_time_ddl(self) -> None:
         self.ensure_nonebot_initialized()
         usage_module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.two_exp_cd"
+            "nonebot_plugin_xiuxian_2.features.buff.presentation.two_exp_cd"
         )
         tracker = usage_module.two_exp_cd
         previous_data = tracker.data

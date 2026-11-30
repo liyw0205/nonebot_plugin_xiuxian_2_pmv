@@ -11,7 +11,7 @@ def register(case):
           group="help-search-parameters")
     async def help_search_contracts(probe):
         from nonebot.adapters.onebot.v11 import Message, PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_base as base
+        from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
         from tests import command_probe
         from unittest.mock import patch
 

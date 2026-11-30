@@ -178,7 +178,7 @@ class BackpackCapacityTests(unittest.TestCase):
     # -------------------------------------------------- 7. 命令与帮助
     def test_command_help_and_manifest_contract(self) -> None:
         root = Path(__file__).resolve().parents[1]
-        back = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
+        back = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         manifest = (root / "nonebot_plugin_xiuxian_2" / "features" / "back" / "manifest.py").read_text(encoding="utf-8")
         self.assertIn("on_command('背包容量'", back)
         self.assertIn("aliases={'我的背包容量', '背包空间'}", back)

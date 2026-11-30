@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dongfu.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dongfu.transaction_service import (
     DongfuExpansionService,
 )
 from tests.test_db_backend import db_backend
@@ -16,12 +16,12 @@ from tests.test_db_backend import db_backend
 
 class DongfuExpansionServiceTests(unittest.TestCase):
     def test_dongfu_facade_defers_expansion_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu
+        from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as xiuxian_dongfu
 
         self.assertFalse(hasattr(xiuxian_dongfu, "_dongfu_expansion_service_instance"))
 
     def test_dongfu_expansion_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dongfu/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py'
         self.assertIn("dongfu_application.expand(", source.read_text(encoding="utf-8"))
 
     def setUp(self) -> None:

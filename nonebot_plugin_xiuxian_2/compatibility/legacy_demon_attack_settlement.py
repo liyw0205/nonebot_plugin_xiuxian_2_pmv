@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_utils.numeric_bind import as_int_like
+from ..infrastructure.database import backend as db_backend
+from ..infrastructure.database.number_binding import as_int_like
 
 
 def _json_value(value, default):

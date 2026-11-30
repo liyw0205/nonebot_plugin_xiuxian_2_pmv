@@ -6,18 +6,18 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.transaction_service import PetActiveSwitchService
+from nonebot_plugin_xiuxian_2.features.pet.transaction_service import PetActiveSwitchService
 from tests.test_db_backend import db_backend
 
 
 class PetActiveSwitchServiceTest(unittest.TestCase):
     def test_pet_active_switch_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_pet/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py'
         text = source.read_text(encoding="utf-8")
         self.assertIn("pet_application.switch(", text)
         self.assertNotIn("_pet_active_switch_service().switch(", text)
     def test_pet_facade_has_no_default_active_switch_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_pet
+        from nonebot_plugin_xiuxian_2.features.pet.presentation import pet_commands as xiuxian_pet
 
         self.assertFalse(hasattr(xiuxian_pet, "_pet_active_switch_service_instance"))
 

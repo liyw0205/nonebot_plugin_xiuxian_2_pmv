@@ -14,7 +14,7 @@ def _plain(text):
 
 
 def _seed_group(probe, count=0):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     data = module._load_map_data()
     realm = module._all_realms(data)[0]
@@ -56,7 +56,7 @@ def register(case):
         group="map-nearby-display",
     )
     async def sampling_and_readonly(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         _seed_group(probe, count=12)
         before = _business_projection(probe)

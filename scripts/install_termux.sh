@@ -514,6 +514,10 @@ replace_plugin_source() {
     rm -rf "$staging_dir" "$previous_dir"
     ensure_dir "$staging_dir"
     cp -a "$source_dir/." "$staging_dir/" || { rm -rf "$staging_dir"; return 1; }
+    if [[ -d "$target_dir" && -f "$staging_dir/infrastructure/filesystem/layout_upgrade.py" ]]; then
+        "$VENV_PATH/bin/python" "$staging_dir/infrastructure/filesystem/layout_upgrade.py" \
+            "$target_dir" "$staging_dir" || { rm -rf "$staging_dir"; return 1; }
+    fi
     if [[ -d "$target_dir" ]]; then
         mv "$target_dir" "$previous_dir" || { rm -rf "$staging_dir"; return 1; }
     fi
@@ -589,31 +593,34 @@ backup_before_update() {
     fi
 }
 
+current_config_path() {
+    local current="$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
+    local historical="$DIR/src/plugins/nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py"
+    if [[ -f "$current" ]]; then
+        printf '%s\n' "$current"
+    else
+        printf '%s\n' "$historical"
+    fi
+}
+
 extract_old_config_values() {
-    local config_file="$DIR/src/plugins/nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py"
+    local config_file="$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
+    config_file="$(current_config_path)"
     TEMP_OLD_CONFIG_DATA=""
     if [[ -f "$config_file" ]]; then
         TEMP_OLD_CONFIG_DATA="$(mktemp)"
-        grep -E '^[[:space:]]+self\.[a-zA-Z0-9_]+[[:space:]]*=' "$config_file" > "$TEMP_OLD_CONFIG_DATA" || true
+        cp -- "$config_file" "$TEMP_OLD_CONFIG_DATA" || return 1
         show_status "提取旧 xiuxian_config.py 配置" "success"
     fi
 }
 
 apply_old_config_values() {
-    local new_config_file="$DIR/src/plugins/nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py"
-    if [[ -n "${TEMP_OLD_CONFIG_DATA:-}" && -f "$TEMP_OLD_CONFIG_DATA" && -f "$new_config_file" ]]; then
+    local new_config_file="$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
+    local migrator="$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/upgrade.py"
+    if [[ -n "${TEMP_OLD_CONFIG_DATA:-}" && -f "$TEMP_OLD_CONFIG_DATA" ]]; then
+        [[ -f "$new_config_file" && -f "$migrator" ]] || return 1
         show_progress "恢复旧 xiuxian_config.py 配置"
-        while IFS= read -r old_config_line; do
-            local var_name
-            local var_value_raw
-            local var_value
-            local escaped_var_value
-            var_name="$(echo "$old_config_line" | sed -E 's/^[[:space:]]*self\.([a-zA-Z0-9_]+)[[:space:]]*=.*/\1/')"
-            var_value_raw="$(echo "$old_config_line" | sed -E 's/^[[:space:]]*self\.[a-zA-Z0-9_]+[[:space:]]*=(.*)/\1/')"
-            var_value="$(echo "$var_value_raw" | sed -E 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-            escaped_var_value="$(echo "$var_value" | sed 's/[\/&]/\\&/g')"
-            sed -i -E "s|(^[[:space:]]*self\.${var_name})[[:space:]]*=[[:space:]]*(.*)|\1 = ${escaped_var_value}|" "$new_config_file"
-        done < "$TEMP_OLD_CONFIG_DATA"
+        python "$migrator" "$TEMP_OLD_CONFIG_DATA" "$new_config_file" || return 1
         rm -f "$TEMP_OLD_CONFIG_DATA"
         show_status "恢复旧 xiuxian_config.py 配置" "success"
     fi
@@ -1035,7 +1042,7 @@ main() {
         write_pyproject
     else
         backup_before_update
-        extract_old_config_values
+        extract_old_config_values || exit 127
     fi
 
     install_release_files

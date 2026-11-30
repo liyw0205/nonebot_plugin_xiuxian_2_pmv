@@ -35,7 +35,7 @@ from nonebot_plugin_xiuxian_2.features.activity.gameplay_progress import (
 from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
 
@@ -269,11 +269,7 @@ class GameplayProgressConsistencyTests(unittest.TestCase):
 
     def test_help_documents_gameplay_detail_entries(self) -> None:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_activity"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('ACTIVITY_HELP = """') + len('ACTIVITY_HELP = """')
         help_text = source[start : source.index('"""', start)]

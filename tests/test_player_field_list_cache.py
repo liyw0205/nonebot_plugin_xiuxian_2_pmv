@@ -14,22 +14,22 @@ from tests.test_db_backend import db_backend
 
 
 # Load the real source without starting the legacy plugin package or its jobs.
-_package = ModuleType("nonebot_plugin_xiuxian_2._cache_tests.field_lists")
+_package = ModuleType("nonebot_plugin_xiuxian_2.infrastructure.database")
 _package.__path__ = []
-_package.db_backend = db_backend
-_cache_module = ModuleType(f"{_package.__name__}.shared_read_cache")
+_package.backend = db_backend
+_cache_module = ModuleType("nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache")
 _invalidate_snapshot_database = Mock()
 _cache_module.process_read_cache = SimpleNamespace(
     invalidate_snapshot_database=_invalidate_snapshot_database
 )
-_path = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_data_manager.py"
+_path = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/infrastructure/database/player_data_manager.py"
 _spec = importlib.util.spec_from_file_location(f"{_package.__name__}.manager", _path)
 module = importlib.util.module_from_spec(_spec)
 with patch.dict(
     sys.modules,
     {
         _package.__name__: _package,
-        f"{_package.__name__}.shared_read_cache": _cache_module,
+        _cache_module.__name__: _cache_module,
     },
 ):
     _spec.loader.exec_module(module)

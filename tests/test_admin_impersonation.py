@@ -16,8 +16,8 @@ from nonebot_plugin_xiuxian_2.features.admin.impersonation_repository import Adm
 
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
-ADMIN = PACKAGE / "xiuxian/xiuxian_admin/__init__.py"
-UTILS = PACKAGE / "xiuxian/xiuxian_utils/utils.py"
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
+UTILS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py'
 
 
 def _load(path, names, namespace):
@@ -222,7 +222,7 @@ def test_legacy_projection_get_reads_same_mapping_without_a_second_dictionary(ru
     _call(runtime, "named-user")
     namespace = _load(PACKAGE / "compatibility/buff_closing_effects.py", ("_statistics_user",), {
         "sys": SimpleNamespace(modules={
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils":
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers":
                 SimpleNamespace(_impersonating_users=runtime.application.mapping),
         }),
     })

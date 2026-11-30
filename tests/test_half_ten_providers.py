@@ -1,4 +1,4 @@
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import half_ten
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import half_ten
 
 
 class FixedClock:

@@ -193,7 +193,7 @@ def classify_result(request, result):
     text = "\n".join(map(str, result.get("replies", ()))).replace("\r\n", "\n").replace("\r", "\n")
     expected, key = request["expected_arena_training"], request["key"]
     if key.startswith("training_"):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+        from nonebot_plugin_xiuxian_2.core.number_format import number_to
         field = expected["field"]
         lines = [f"第{index}位 | {row['name']} | {number_to(row['value'])}\n"
                  for index, row in enumerate(expected["top"], 1)]

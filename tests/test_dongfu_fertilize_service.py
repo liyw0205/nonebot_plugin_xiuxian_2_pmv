@@ -5,16 +5,16 @@ import unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dongfu.transaction_service import DongfuFertilizeService
+from nonebot_plugin_xiuxian_2.features.dongfu.transaction_service import DongfuFertilizeService
 from tests.test_db_backend import db_backend
 
 class DongfuFertilizeServiceTests(unittest.TestCase):
  def test_dongfu_facade_defers_fertilize_service_construction(self):
-  from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu
+  from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as xiuxian_dongfu
   self.assertFalse(hasattr(xiuxian_dongfu, "_dongfu_fertilize_service_instance"))
 
  def test_dongfu_fertilize_uses_feature_application(self):
-  source=Path(__file__).resolve().parents[1]/"nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dongfu/__init__.py"; text=source.read_text(encoding="utf-8"); handler=text[text.index('operation_id = f"dongfu-fertilize:'):text.index("@dongfu_accelerate.handle")]; self.assertIn("dongfu_application.fertilize(",handler); self.assertNotIn("_dongfu_fertilize_service().get_result(",handler)
+  source=(Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py'; text=source.read_text(encoding="utf-8"); handler=text[text.index('operation_id = f"dongfu-fertilize:'):text.index("@dongfu_accelerate.handle")]; self.assertIn("dongfu_application.fertilize(",handler); self.assertNotIn("_dongfu_fertilize_service().get_result(",handler)
 
  def setUp(self):
   self.temp_dir=tempfile.TemporaryDirectory(); root=Path(self.temp_dir.name); self.game,self.player=root/"game.sqlite3",root/"player.sqlite3"; self.slots=[{"slot":1,"seed_id":21001,"fertilizer":0}]; self.expected=json.dumps(self.slots,ensure_ascii=False)

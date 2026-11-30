@@ -17,7 +17,7 @@ from nonebot.exception import MatcherException, ProcessException
 
 from ...core.errors import DomainError
 from ...core.result import ReplyPlan
-from ...xiuxian.command_guard import report_exception, result_failure, failure_reply
+from .command_guard import report_exception, result_failure, failure_reply
 from .context import CommandContext, context_from_event
 
 

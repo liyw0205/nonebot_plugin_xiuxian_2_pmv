@@ -18,7 +18,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Mapping
 
-from ...xiuxian.xiuxian_utils.cd_time import elapsed_minutes_from_cd_time
+from ...infrastructure.clock_parsing import elapsed_minutes_from_cd_time
 
 
 def _int(value: Any, default: int = 0) -> int:

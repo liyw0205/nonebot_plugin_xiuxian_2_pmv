@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from ....xiuxian.xiuxian_utils import download_xiuxian_data as updater_module
+from ....infrastructure.filesystem import game_resources as updater_module
 
 
 class UpdateManagerAdapterTests(unittest.TestCase):
@@ -105,6 +105,33 @@ class UpdateManagerAdapterTests(unittest.TestCase):
 
             self.assertEqual((data_dir / "version.txt").read_text(encoding="utf-8"), "v2.0.0")
             self.assertEqual(self.manager.current_version, "v2.0.0")
+
+    def test_directory_upgrade_keeps_custom_config_and_boss_state(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="updater-layout-") as directory:
+            root = Path(directory)
+            plugin_root = root / "installed"
+            old = plugin_root / "xiuxian"
+            (old / "xiuxian_boss").mkdir(parents=True)
+            (old / "xiuxian_config.py").write_text("class XiuConfig:\n def __init__(self):\n  self.limit = 37\n", encoding="utf-8")
+            (old / "xiuxian_boss/boss_info.json").write_text('{"hp":103}', encoding="utf-8")
+            release = root / "release"
+            config = release / "nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
+            config.parent.mkdir(parents=True)
+            config.write_text("class XiuConfig:\n def __init__(self):\n  self.limit = 100\n  self.added = True\n", encoding="utf-8")
+            (release / "data").mkdir()
+            archive = root / "release.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                tar.add(release / "nonebot_plugin_xiuxian_2", arcname="nonebot_plugin_xiuxian_2")
+                tar.add(release / "data", arcname="data")
+            paths = SimpleNamespace(data_root=root / "data", data=root / "data/xiuxian")
+            with patch.object(updater_module, "get_paths", return_value=paths), patch.object(updater_module, "Xiu_Plugin", plugin_root):
+                updated, message = self.manager.extract_update(archive, backup=False, release_tag="v2.0.0")
+            self.assertTrue(updated, message)
+            self.assertFalse(old.exists())
+            self.assertIn("self.limit = 37", (plugin_root / "infrastructure/config/main.py").read_text())
+            self.assertIn("self.added = True", (plugin_root / "infrastructure/config/main.py").read_text())
+            self.assertEqual((plugin_root / "features/boss/presentation/boss_info.json").read_text(), '{"hp":103}')
+            self.assertEqual((paths.data / "version.txt").read_text(), "v2.0.0")
 
     def test_plugin_backup_sqlite_restore_stages_on_destination_filesystem(self) -> None:
         with tempfile.TemporaryDirectory(prefix="updater-sqlite-restore-") as directory:

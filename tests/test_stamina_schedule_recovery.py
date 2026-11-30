@@ -16,7 +16,8 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_scheduled_job_failure_visibility import _execute_job
 
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import lay_out, utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot import cooldown as lay_out
+from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks as utils
 
 
 @pytest.fixture

@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 
 _STATUS_INTEGER_FIELDS = {"current_layer", "total_layers", "reset_generation"}
 _STATUS_FIELDS = (

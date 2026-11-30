@@ -1,12 +1,4 @@
-"""宠物背包与饰品背包的关键词筛选（补齐同类缺陷）。
-
-这两处是包内最后仍在用「`int(args)` 失败即第 1 页」的分页入口：
-- `xiuxian/xiuxian_pet/__init__.py`（宠物背包）
-- `xiuxian/xiuxian_back/accessory.py`（饰品背包）
-
-本套件钉住：页码/关键词解析、宠物按名称类字段过滤、饰品按段过滤、
-无命中提示与空列表提示可区分，以及两条 handler 的源合同与全包防回归。
-"""
+'宠物背包与饰品背包的关键词筛选（补齐同类缺陷）。\n\n这两处是包内最后仍在用「`int(args)` 失败即第 1 页」的分页入口：\n- `features/pet/presentation/pet_commands.py`（宠物背包）\n- `features/back/presentation/accessory.py`（饰品背包）\n\n本套件钉住：页码/关键词解析、宠物按名称类字段过滤、饰品按段过滤、\n无命中提示与空列表提示可区分，以及两条 handler 的源合同与全包防回归。\n'
 
 from __future__ import annotations
 
@@ -26,8 +18,8 @@ from nonebot_plugin_xiuxian_2.features.base.keyword_page import (
 from nonebot_plugin_xiuxian_2.features.back.backpack_search import filter_sections
 
 ROOT = Path(__file__).resolve().parents[1]
-PET_SRC = (ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
-ACC_SRC = (ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_back" / "accessory.py").read_text(encoding="utf-8")
+PET_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
+ACC_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py').read_text(encoding="utf-8")
 
 PET_ROWS = [
     {"form_name": "赤焰龙", "name": "龙", "rarity": "传说", "type": "攻击", "uid": "p1"},

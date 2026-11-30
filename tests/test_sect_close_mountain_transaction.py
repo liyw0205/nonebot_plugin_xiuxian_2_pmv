@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
     SectCloseMountainService,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_close_mountain import (
@@ -22,7 +22,7 @@ class SectCloseMountainServiceTests(unittest.TestCase):
         self.assertIs(SectCloseMountainService, CompatibilitySectCloseMountainService)
 
     def test_sect_facade_does_not_wire_close_mountain_legacy_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect_plugin
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect_plugin
 
         self.assertFalse(hasattr(sect_plugin, "_sect_close_mountain_service_instance"))
         self.assertFalse(hasattr(sect_plugin, "_sect_close_mountain_service"))
@@ -120,8 +120,7 @@ class SectCloseMountainServiceTests(unittest.TestCase):
 
     def test_manual_and_automatic_paths_use_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         auto_start = source.index("async def auto_handle_inactive_sect_owners")
         auto_end = source.index("@sect_help.handle", auto_start)

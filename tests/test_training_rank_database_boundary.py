@@ -9,7 +9,7 @@ from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.base.ranking_position import PersonalRank
 from nonebot_plugin_xiuxian_2.features.training.leaderboard_repository import TrainingLeaderboardSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
 
 class TrainingRankDatabaseBoundaryTests(unittest.TestCase):

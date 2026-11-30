@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import (
     XiangyuanSettlementService,
 )
 from tests.test_db_backend import db_backend
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend
 
 def test_xiangyuan_facade_defers_settlement_service_construction():
     xiangyuan = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.xiangyuan"
+        "nonebot_plugin_xiuxian_2.features.base.presentation.xiangyuan"
     )
     assert xiangyuan._xiangyuan_settlement_service_instance is None
     assert xiangyuan._items_instance is None
@@ -25,7 +25,7 @@ def test_xiangyuan_facade_defers_settlement_service_construction():
 
 def test_xiangyuan_facade_uses_lazy_dual_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/xiangyuan.py"
+        'nonebot_plugin_xiuxian_2/features/base/presentation/xiangyuan.py'
     ).read_text(encoding="utf-8")
     assert "_xiangyuan_settlement_service_instance = None" in source
     assert "def _xiangyuan_settlement_service(" in source
@@ -44,7 +44,7 @@ def test_xiangyuan_facade_uses_lazy_dual_database_service():
 
 def test_base_facade_does_not_construct_unused_item_catalog_at_import():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
     ).read_text(encoding="utf-8")
     assert "from ..xiuxian_utils.item_json import Items" not in source
     assert "items = Items()" not in source
@@ -52,7 +52,7 @@ def test_base_facade_does_not_construct_unused_item_catalog_at_import():
 
 def test_xiangyuan_facade_defers_sql_manager_construction():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/xiangyuan.py"
+        'nonebot_plugin_xiuxian_2/features/base/presentation/xiangyuan.py'
     ).read_text(encoding="utf-8")
     assert "_sql_message_instance = None" in source
     assert "def _sql_message(" in source

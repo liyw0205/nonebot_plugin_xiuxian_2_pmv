@@ -9,7 +9,7 @@ from typing import Any
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
-from ...xiuxian.xiuxian_utils.cd_time import cd_time_matches, is_blank_cd_time
+from ...infrastructure.clock_parsing import cd_time_matches, is_blank_cd_time
 
 
 class ClosingSettlementResult:

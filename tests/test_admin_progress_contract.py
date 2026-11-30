@@ -84,8 +84,8 @@ class AdminProgressContractTests(unittest.TestCase):
 class AdminQqidGateMutationTests(unittest.TestCase):
     def test_owner_gate_rejects_bypasses_and_request_schema_creation(self):
         files = {
-            "handlers": "xiuxian/xiuxian_admin/__init__.py",
-            "compatibility": "xiuxian/xiuxian_utils/id_migration.py",
+            "handlers": 'features/admin/presentation/admin_commands.py',
+            "compatibility": 'infrastructure/database/id_migration.py',
             "application": "features/admin/qqid_application.py",
             "candidate": "features/admin/qqid_candidate_repository.py",
             "batch": "features/admin/qqid_batch_repository.py",
@@ -127,10 +127,10 @@ class AdminBroadcastGateMutationTests(unittest.TestCase):
             "application": PACKAGE / "features/admin/broadcast_application.py",
             "repository": PACKAGE / "features/admin/broadcast_repository.py",
             "history": PACKAGE / "features/admin/broadcast_history_repository.py",
-            "facade": PACKAGE / "xiuxian/broadcast_manager.py",
-            "handlers": PACKAGE / "xiuxian/xiuxian_admin/__init__.py",
-            "web": PACKAGE / "xiuxian/xiuxian_web/messages.py",
-            "events": PACKAGE / "xiuxian/__init__.py",
+            "facade": (PACKAGE) / 'adapters/nonebot/broadcast.py',
+            "handlers": (PACKAGE) / 'features/admin/presentation/admin_commands.py',
+            "web": (PACKAGE) / 'adapters/web/messages.py',
+            "events": (PACKAGE) / 'adapters/nonebot/events.py',
             "entry_tests": ROOT / "tests/test_admin_broadcast.py",
             "core_tests": PACKAGE / "features/admin/tests/test_broadcast_application.py",
             "history_tests": PACKAGE / "features/admin/tests/test_broadcast_history_repository.py",
@@ -172,13 +172,13 @@ class AdminRuntimeGateMutationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         files = {
-            "handlers": "xiuxian/xiuxian_admin/__init__.py",
-            "rift": "xiuxian/xiuxian_rift/__init__.py",
+            "handlers": 'features/admin/presentation/admin_commands.py',
+            "rift": 'features/rift/presentation/rift_commands.py',
             "rift_application": "features/rift/application.py",
-            "catalog_facade": "xiuxian/xiuxian_utils/item_json.py",
+            "catalog_facade": 'infrastructure/config/item_catalog.py',
             "catalog_application": "features/admin/item_catalog_application.py",
             "catalog_repository": "features/admin/item_catalog_repository.py",
-            "utils": "xiuxian/xiuxian_utils/utils.py",
+            "utils": 'adapters/nonebot/message_helpers.py',
             "impersonation_application": "features/admin/impersonation_application.py",
             "impersonation_repository": "features/admin/impersonation_repository.py",
         }

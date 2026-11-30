@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import random
+import re
 from pathlib import Path
 from threading import RLock
 from types import SimpleNamespace
@@ -20,10 +21,12 @@ from nonebot_plugin_xiuxian_2.features.rift.application import RiftApplication
 from nonebot_plugin_xiuxian_2.features.rift.generation_repository import RiftGenerationSqlRepository
 from nonebot_plugin_xiuxian_2.features.rift.tests import test_generation_repository as generation_fixtures
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import GENERIC_FAILURE_TEXT, report_exception, result_failure
+from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-RIFT = ROOT / "xiuxian_rift"
+ROOT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
+RIFT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift'
 
 
 def _load_nodes(path, names, namespace):
@@ -56,25 +59,25 @@ def _flow(tmp_path, *, migration=True):
     async def send(bot, event, message, **kwargs):
         output.append(message)
 
-    rift_type = _load_nodes(RIFT / "riftmake.py", ("Rift",), {})["Rift"]
-    json_store = _load_nodes(ROOT / "xiuxian_utils/json_store.py", ("_path_lock", "save_json_file"), {
+    rift_type = _load_nodes((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py', ("Rift",), {})["Rift"]
+    json_store = _load_nodes((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/infrastructure/filesystem/json_store.py', ("_path_lock", "save_json_file"), {
         "Path": Path, "os": os, "json": json, "RLock": RLock,
         "_LOCKS_GUARD": RLock(), "_PATH_LOCKS": {},
     })
-    projection_namespace = _load_nodes(RIFT / "old_rift_info.py", ("OLD_RIFT_INFO", "MyEncoder"), {
+    projection_namespace = _load_nodes((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/old_rift_info.py', ("OLD_RIFT_INFO", "MyEncoder"), {
         "json": json, "datetime": datetime, "save_json_file": json_store["save_json_file"],
     })
     projection_type = projection_namespace["OLD_RIFT_INFO"]
     projection = projection_type.__new__(projection_type)
     projection.data_path = tmp_path / "rift_info.json"
     projection.data = {}
-    namespace = _load_nodes(RIFT / "__init__.py", (
+    namespace = _load_nodes((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py', (
         "create_rift", "_event_id", "_build_fixed_rift", "_rift_world_snapshot",
         "_rift_from_world_state", "_sync_world_projection", "_generation_outcome",
         "_normalise_rift_target_node", "get_rift_target_nodes", "format_rift_target_nodes",
         "assign_rift_trial_node", "build_rift_data", "build_rift_appear_msg",
     ), {
-        "__package__": "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift",
+        "__package__": "nonebot_plugin_xiuxian_2.features.rift.presentation",
         "SimpleNamespace": SimpleNamespace, "hashlib": hashlib, "random": random,
         "Rift": rift_type, "GLOBAL_RIFT_KEY": "global", "group_rift": {},
         "rift_application": application, "old_rift_info": projection,
@@ -86,8 +89,9 @@ def _flow(tmp_path, *, migration=True):
         }],
         "get_random_trial_node": lambda: None,
         "assign_bot": assign_bot, "handle_send": send, "logger": logger,
+        "report_exception": report_exception, "result_failure": result_failure,
     })
-    admin = _load_nodes(ROOT / "xiuxian_admin/__init__.py", ("create_new_rift_",), {
+    admin = _load_nodes((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py', ("create_new_rift_",), {
         "create_rift": namespace["create_rift"], "assign_bot": assign_bot,
     })
 
@@ -179,7 +183,8 @@ def test_conflicting_same_request_never_claims_generation_or_changes_state(flow)
     original = flow.projection.data_path.read_bytes()
     flow.namespace["config"]["rift"]["alpha"]["rank"] = 3
     message = flow.run()
-    assert "请求冲突" in message and "野生的" not in message
+    assert message == "生成秘境处理提示：" + reason_text("operation_conflict")
+    assert "野生的" not in message
     assert flow.current()["rift_data"]["rank"] == 1
     assert flow.projection.data_path.read_bytes() == original
     assert _generations(flow) == 1
@@ -189,7 +194,8 @@ def test_missing_schema_and_its_replay_are_explicit_without_rift_request_ddl(tmp
     flow = _flow(tmp_path, migration=False)
     for _ in range(2):
         message = flow.run()
-        assert "尚未就绪" in message and "野生的" not in message
+        assert message == "生成秘境：" + reason_text("schema_missing")
+        assert "野生的" not in message
     assert not flow.projection.data_path.exists()
     with DatabaseUnitOfWork(flow.database, read_only=True) as uow:
         assert uow.query_all("SELECT name FROM sqlite_master WHERE name LIKE 'rift_%'") == []
@@ -202,7 +208,8 @@ def test_receipt_storage_failure_rolls_back_world_without_success_reply(flow):
             "BEGIN SELECT RAISE(ABORT,'private-storage-detail'); END"
         )
     message = flow.run()
-    assert "生成请求未确认" in message and "野生的" not in message
+    assert re.fullmatch(re.escape("生成秘境处理提示：" + GENERIC_FAILURE_TEXT) + r"（定位号：[0-9a-f]{12}）", message)
+    assert "野生的" not in message
     assert "private-storage-detail" not in message
     assert flow.current() is None and _generations(flow) == 0
     assert not flow.projection.data_path.exists()

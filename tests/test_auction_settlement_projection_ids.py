@@ -12,7 +12,9 @@ from nonebot_plugin_xiuxian_2.features.auction.migrations import apply_auction_s
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.infrastructure.database.message_store import apply_season_rank_schema
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend, economy_log, season_rank_service
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.observability import economy_log
+from nonebot_plugin_xiuxian_2.features.base import season_rank_service
 
 
 class _SqlMessage:

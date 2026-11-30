@@ -114,7 +114,7 @@ def _directory_nodes(sects, owner_names, member_counts):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as xiuxian_sect
 
     manifest = base.seed(context, managers, participants=participants)
     database, catalog = context.paths.game_db, _catalog_selection(xiuxian_sect)

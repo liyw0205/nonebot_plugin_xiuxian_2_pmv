@@ -13,8 +13,8 @@ from nonebot_plugin_xiuxian_2.features.activity.config_application import (
 from nonebot_plugin_xiuxian_2.features.activity.config_repository import (
     ActivityConfigSqlRepository,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.config_event_service import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.features.activity.config_event_service import (
     ActivityConfigEventService,
 )
 

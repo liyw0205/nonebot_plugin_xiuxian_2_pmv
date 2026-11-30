@@ -14,7 +14,10 @@ from nonebot_plugin_xiuxian_2.features.plugin_backups import (
     InvalidPluginBackupFile,
     PluginBackupFileNotFound,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import app, backups, core, pages
+from nonebot_plugin_xiuxian_2.adapters.web.server import app
+from nonebot_plugin_xiuxian_2.adapters.web import backups
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import pages
 
 
 class FakeUpdateApplication:

@@ -11,27 +11,27 @@ nonebot.init()
 
 from tests.test_db_backend import db_backend
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.repository import TradeRepository
+from nonebot_plugin_xiuxian_2.features.trade.trade_repository import TradeRepository
 from nonebot_plugin_xiuxian_2.features.trade.repository import LegacyTradeFeatureRepository
 
 
 def test_trade_facade_has_no_xianshi_purchase_compatibility_service():
     trade = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade"
+        "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands"
     )
     assert not hasattr(trade, "_xianshi_purchase_service_instance")
 
 
 def test_xianshi_purchase_handler_uses_feature_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     ).read_text(encoding="utf-8")
     assert "trade_application.purchase(" in source
     assert "_xianshi_purchase_service().purchase(" not in source
 
 
 def test_xianshi_purchase_handler_has_no_legacy_service_import():
-    source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+    source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     text = source.read_text(encoding="utf-8")
     assert "trade_application.purchase(" in text
     assert "_xianshi_purchase_service().purchase(" not in text

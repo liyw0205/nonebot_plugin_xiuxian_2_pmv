@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import DungeonTeamTransactionService
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import DungeonTeamTransactionService
 from nonebot_plugin_xiuxian_2.features.dungeon.team_application import DungeonTeamApplication
 from nonebot_plugin_xiuxian_2.features.dungeon.migrations import (
     apply_dungeon_team,
@@ -21,16 +21,16 @@ from tests.test_db_backend import db_backend
 
 class DungeonTeamTransactionServiceTests(unittest.TestCase):
     def test_dungeon_facade_defers_team_transaction_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon_plugin
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon_plugin
 
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("dungeon_team_application", source)
         self.assertNotIn("_dungeon_team_transaction_service().create(", source)
         self.assertNotIn("_dungeon_team_transaction_service().invite(", source)
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/dungeon_manager.py"
+            'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_manager.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("PlayerDataManager", source)
         self.assertNotIn("_player_data_manager", source)

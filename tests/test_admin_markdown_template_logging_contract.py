@@ -6,7 +6,7 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ADMIN_MODULE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+ADMIN_MODULE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
 
 
 class AdminMarkdownTemplateLoggingContractTests(unittest.TestCase):

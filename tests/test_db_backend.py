@@ -10,9 +10,7 @@ from pathlib import Path
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
     / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_utils"
-    / "db_backend.py"
+    / "infrastructure" / "database" / "backend.py"
 )
 SPEC = importlib.util.spec_from_file_location("xiuxian_db_backend", MODULE_PATH)
 if SPEC is None or SPEC.loader is None:  # pragma: no cover

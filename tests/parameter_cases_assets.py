@@ -51,7 +51,7 @@ def register(case):
     async def special_success(probe):
         name = probe.grant_item(20020)
         before = balances(probe)
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as module
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as module
         with patch.object(module, "check_user", wraps=module.check_user) as check:
             text = await probe.command("道具使用", f"道具使用 {name} 2", number=920001)
         assert check.call_count == 1, check.call_count
@@ -67,7 +67,7 @@ def register(case):
                               ("extra", "2 extra"), ("over-limit", "101"), ("huge", "9" * 350)):
             def build(command, suffix):
                 async def run(probe):
-                    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as module
+                    from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as module
                     item_id = 20020 if command == "道具使用" else int(next(iter(module.items.get_data_by_item_type("礼包"))))
                     name = probe.grant_item(item_id)
                     actual_suffix = "1001" if command == "使用" and suffix == "101" else suffix
@@ -85,7 +85,7 @@ def register(case):
     @case("bag-package-huge-before-resolver", "使用", "真实礼包 超大数量", "合法礼包但仅5份库存；奖励解析器禁止进入",
           "数量或库存拒绝发生在奖励生成循环之前", group="bag-parameters", outcome="rejection")
     async def package_huge(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as module
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as module
         definitions = module.items.get_data_by_item_type("礼包")
         item_id = int(next(iter(definitions)))
         name = probe.grant_item(item_id)

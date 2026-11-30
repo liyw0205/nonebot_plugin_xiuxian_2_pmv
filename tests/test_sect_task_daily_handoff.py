@@ -295,7 +295,7 @@ def test_legacy_facade_shares_verified_transactions_and_specific_reasons(state, 
                                      ('sect_task_complete_', '_complete_sect_task')])
 @pytest.mark.parametrize('error', [DomainError('sect_task_data_invalid', 'private sql'), RuntimeError('private sql')])
 def test_real_handlers_keep_known_unknown_and_failed_delivery_contract(name, inner, error):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as module
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as module
     event = SimpleNamespace(get_user_id=lambda: 'user')
     send = AsyncMock()
     with patch.object(module, inner, AsyncMock(side_effect=error)), patch.object(module, 'handle_send', send):
@@ -312,7 +312,7 @@ def test_real_handlers_keep_known_unknown_and_failed_delivery_contract(name, inn
 
 @pytest.mark.parametrize('flow', [FinishedException(), ProcessException()])
 def test_task_normal_flow_passes_through(flow):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as module
+    from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as module
     for name, inner in (('sect_task_', '_claim_sect_task'), ('sect_task_refresh_', '_refresh_sect_task'),
                         ('sect_task_complete_', '_complete_sect_task')):
         with patch.object(module, inner, AsyncMock(side_effect=flow)), patch.object(module, 'handle_send', AsyncMock()) as send:

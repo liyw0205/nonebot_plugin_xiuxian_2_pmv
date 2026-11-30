@@ -69,6 +69,28 @@ class ReadOnlyDeclarationTests(unittest.TestCase):
 
 
 class FeatureConnectionRuleTests(unittest.TestCase):
+    def test_lifecycle_gate_checks_registration_instead_of_callback_names(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-lifecycle-") as directory:
+            root = Path(directory)
+            feature = root / "features" / "demo"
+            feature.mkdir(parents=True)
+            source = feature / "presentation.py"
+            source.write_text(
+                "@register_legacy_startup\n"
+                "async def reconcile_on_startup():\n    pass\n",
+                encoding="utf-8",
+            )
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                self.assertEqual(gates.check_feature_lifecycle_hooks(), [])
+                source.write_text(
+                    "@driver.on_startup\nasync def start():\n    pass\n"
+                    "driver.on_shutdown(stop)\n", encoding="utf-8",
+                )
+                errors = gates.check_feature_lifecycle_hooks()
+                self.assertEqual(len(errors), 2)
+                self.assertTrue(any("on_startup" in error for error in errors))
+                self.assertTrue(any("on_shutdown" in error for error in errors))
+
     def test_feature_tree_opens_no_connection_and_imports_no_framework(self) -> None:
         # The last hand-rolled connections (arena candidates, message recall and
         # QQID batches) moved to the shared unit of work, so this rule is now a
@@ -110,10 +132,36 @@ class FeatureConnectionRuleTests(unittest.TestCase):
 
     def test_feature_layer_does_not_import_the_message_framework(self) -> None:
         for path in (PACKAGE / "features").rglob("*.py"):
-            if "tests" in path.parts:
+            if "tests" in path.parts or "presentation" in path.parts:
                 continue
             roots = {name.split(".", 1)[0] for name in gates._imports(path)}
             self.assertNotIn("nonebot", roots, str(path.relative_to(ROOT)))
+
+    def test_presentation_owns_framework_imports_but_cannot_open_raw_connections(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-presentation-") as directory:
+            root = Path(directory)
+            feature = root / "features/demo"
+            presentation = feature / "presentation"
+            presentation.mkdir(parents=True)
+            (presentation / "commands.py").write_text("from nonebot import on_command\n", encoding="utf-8")
+            (feature / "repository.py").write_text("with db_backend.connection('demo.db') as conn:\n pass\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                self.assertEqual(gates.check_feature_connections(), [])
+                (presentation / "commands.py").write_text("conn = db_backend.connect('demo.db')\n", encoding="utf-8")
+                (feature / "application.py").write_text("from nonebot import on_command\n", encoding="utf-8")
+                reported = gates.check_feature_connections()
+            self.assertEqual(sorted(error.split(" ", 1)[0] for error in reported), ["features/demo/application.py", "features/demo/presentation/commands.py"])
+
+    def test_raw_connection_detection_handles_whitespace_and_import_aliases(self) -> None:
+        for source in (
+            "db_backend.connect ('demo.db')",
+            "import sqlite3 as driver\ndriver.connect('demo.db')",
+            "from sqlite3 import connect as open_db\nopen_db('demo.db')",
+            "from ...infrastructure.database import backend as driver\ndriver.connect('demo.db')",
+        ):
+            with self.subTest(source=source):
+                self.assertTrue(gates._opens_raw_connection(ast.parse(source)))
+        self.assertFalse(gates._opens_raw_connection(ast.parse("db_backend.connection('demo.db')")))
 
 
 class FacadeContractTests(unittest.TestCase):
