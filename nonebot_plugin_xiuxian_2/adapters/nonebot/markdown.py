@@ -1,6 +1,7 @@
 import ast
 import re
 from functools import lru_cache
+from itertools import chain
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -150,7 +151,11 @@ def _get_known_help_commands() -> frozenset[str]:
     """收集项目里真实注册过或明确作为按钮发送的命令。"""
     commands = set(_EXTRA_HELP_COMMANDS)
     root = Path(__file__).resolve().parents[2]
-    for py_file in root.rglob("*.py"):
+    sources = chain(
+        root.glob("features/*/presentation/**/*.py"),
+        (root / "adapters" / "nonebot" / "commands.py",),
+    )
+    for py_file in sources:
         if "__pycache__" in py_file.parts:
             continue
         try:
