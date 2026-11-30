@@ -150,7 +150,8 @@ class EntertainmentMusicApplication:
         if fields["cover_url"].startswith("http://"):
             fields["cover_url"] = "https://" + fields["cover_url"][7:]
         for key, limit in (("source", 32), ("song_id", 256), ("mid", 256),
-                           ("keyword", 128), ("source_index", 4), ("resolved_source", 32)):
+                           ("keyword", 128), ("source_index", 4), ("resolved_source", 32),
+                           ("pic_id", 128)):
             if key in item:
                 fields[key] = cls._bounded_text(item[key], limit)
         duration = valid_duration_seconds(item.get("duration_seconds"))

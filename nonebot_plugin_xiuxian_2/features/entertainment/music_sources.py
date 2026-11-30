@@ -45,8 +45,10 @@ class _Budget:
         self.deadline = clock() + MUSIC_BUDGET_SECONDS
         self.calls = 0
 
-    def timeout(self):
+    def timeout(self, *, max_seconds=None):
         remaining = self.deadline - self.clock()
+        if max_seconds is not None:
+            remaining = min(remaining, max_seconds)
         if remaining < 0.2 or self.calls >= 10:
             raise MusicSourceError("budget")
         self.calls += 1
@@ -67,6 +69,27 @@ def _business(payload: Any) -> Any:
     if isinstance(payload, dict) and payload.get("code") not in (None, 0, 200, "0", "200"):
         raise MusicSourceError("unavailable")
     return payload
+
+
+def _cover_url(value: Any) -> str:
+    if not isinstance(value, str) or len(value) > 2048 or any(char.isspace() or ord(char) < 32 for char in value):
+        return ""
+    try:
+        result = _url(value)
+        _ = urlsplit(result).port
+        return result
+    except (MusicSourceError, ValueError):
+        return ""
+
+
+def _cover(row, source, platform):
+    values = [row.get("pic"), row.get("cover")]
+    if source == "official" and platform == "netease":
+        for field in ("album", "al"):
+            album = row.get(field)
+            if isinstance(album, dict):
+                values.append(album.get("picUrl"))
+    return next((url for value in values if (url := _cover_url(value))), "")
 
 
 class MusicSourceRouter:
@@ -100,18 +123,20 @@ class MusicSourceRouter:
                                    for frame in traceback.extract_tb(exc.__traceback__)))
         return reason
 
-    def _json(self, url, budget, *, params=None, form=None, headers=None):
+    def _json(self, url, budget, *, params=None, form=None, headers=None,
+              max_bytes=_MAX_JSON, timeout_cap=None):
+        deadline = budget.deadline if timeout_cap is None else min(budget.deadline, self.clock() + timeout_cap)
         response = self.queries.http_client.request(
             "POST" if form is not None else "GET", url,
             **({"data": form} if form is not None else {"params": params}),
-            headers=headers or {}, timeout=budget.timeout(), stream=True,
+            headers=headers or {}, timeout=budget.timeout(max_seconds=timeout_cap), stream=True,
             allow_redirects=False, check_status=False,
         )
         try:
             if response.status_code != 200:
                 raise MusicSourceError("unavailable")
             payload = json.loads(_read_bounded_response(
-                response, _MAX_JSON, deadline=budget.deadline, clock=self.clock,
+                response, max_bytes, deadline=deadline, clock=self.clock,
             ))
             if not isinstance(payload, (dict, list)):
                 raise MusicSourceError("invalid")
@@ -203,9 +228,13 @@ class MusicSourceRouter:
                 "artists": str(artists or "未知歌手")[:256], "platform": platform,
                 "source": source, "keyword": keyword, "source_index": str(index),
                 "audio_url": str(row.get("url") or "")[:4096],
-                "cover_url": str(row.get("pic") or row.get("cover") or "")[:2048],
+                "cover_url": _cover(row, source, platform),
                 "page_url": str(row.get("link") or "")[:2048],
                 "lyrics": str(row.get("lrc") or "")[:8192]}
+        if source == "gd" and platform == "netease":
+            pic_id = str(row.get("pic_id") or "")
+            if pic_id.isascii() and pic_id.isdigit() and len(pic_id) <= 128:
+                song["pic_id"] = pic_id
         duration = source_duration(row, source, platform)
         if duration is not None:
             song["duration_seconds"] = duration
@@ -252,13 +281,13 @@ class MusicSourceRouter:
         platform = song["platform"]
         if source in {"txqq", "custom"}:
             candidate = song if song["source"] == source else self._match_catalog(source, song, budget, api_base)
-            return _url(candidate.get("audio_url")), candidate.get("duration_seconds")
+            return _url(candidate.get("audio_url")), candidate.get("duration_seconds"), candidate.get("cover_url", "")
         if source == "gd":
             payload = self._json(GD, budget, params={"types": "url", "source": "netease",
                                  "id": song["song_id"], "br": 128})
             if not payload.get("url"):
                 raise MusicSourceError("restricted")
-            return _url(payload["url"]), None
+            return _url(payload["url"]), None, ""
         if source == "vkeys":
             # Re-search and verify after choose: an index is never a song identity.
             candidate = self._match_catalog(source, song, budget, api_base)
@@ -274,7 +303,8 @@ class MusicSourceRouter:
                 raise MusicSourceError("restricted")
             if not data.get("url"):
                 raise MusicSourceError("audio")
-            return _url(data["url"]), resolved.get("duration_seconds")
+            return (_url(data["url"]), resolved.get("duration_seconds"),
+                    resolved.get("cover_url") or candidate.get("cover_url", ""))
         if platform == "qq":
             candidate = song if song.get("mid") else self._match_catalog("official", song, budget, api_base)
             if not candidate.get("mid"):
@@ -294,7 +324,8 @@ class MusicSourceRouter:
                 raise MusicSourceError("restricted")
             if not hosts:
                 raise MusicSourceError("invalid")
-            return _url(urljoin(_url(hosts[0]), row["purl"])), candidate.get("duration_seconds")
+            return (_url(urljoin(_url(hosts[0]), row["purl"])), candidate.get("duration_seconds"),
+                    candidate.get("cover_url", ""))
         payload = self._json(NET_URL, budget, params={"ids": json.dumps([int(song["song_id"])]), "br": 128000},
                              headers={"Referer": "https://music.163.com/"})
         row = next((row for row in payload.get("data", []) if str(row.get("id")) == song["song_id"]), None)
@@ -303,7 +334,24 @@ class MusicSourceRouter:
         _business(row)
         if row.get("freeTrialInfo") or not row.get("url"):
             raise MusicSourceError("restricted")
-        return _url(row["url"]), source_duration(row, "official", "netease", stage="resolve")
+        return (_url(row["url"]), source_duration(row, "official", "netease", stage="resolve"),
+                _cover(row, "official", "netease"))
+
+    def _optional_cover(self, song, budget):
+        if (song.get("source") != "gd" or song["platform"] != "netease"
+                or not song.get("pic_id") or not self._ready("netease", "gd", "cover")):
+            return ""
+        try:
+            payload = self._json(GD, budget, params={"types": "pic", "source": "netease",
+                                 "id": song["pic_id"], "size": 300},
+                                 max_bytes=16 * 1024, timeout_cap=1.5)
+            cover = _cover_url(payload.get("url")) if isinstance(payload, dict) else ""
+            if not cover:
+                raise MusicSourceError("invalid")
+            return cover
+        except Exception as exc:
+            self._failure("netease", "gd", "cover", exc)
+            return ""
 
     def _probe(self, url, budget):
         for _ in range(3):
@@ -344,10 +392,13 @@ class MusicSourceRouter:
                 errors.append("unavailable")
                 continue
             try:
-                url, duration = self._resolve(source, song, budget, api_base)
+                url, duration, cover = self._resolve(source, song, budget, api_base)
                 song.update(audio_url=self._probe(url, budget), resolved_source=source)
                 if duration is not None:
                     song["duration_seconds"] = duration
+                # Optional art cannot turn a successfully verified song into audio fallback.
+                song["cover_url"] = (_cover_url(song.get("cover_url")) or _cover_url(cover)
+                                     or self._optional_cover(song, budget))
                 return song
             except Exception as exc:
                 errors.append(self._failure(platform, source, "resolve", exc))
