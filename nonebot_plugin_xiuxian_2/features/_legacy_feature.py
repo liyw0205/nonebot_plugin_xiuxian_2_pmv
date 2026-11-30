@@ -44,7 +44,9 @@ class CompatibilityRepository:
     ) -> None:
         self.feature = str(feature)
         self.databases = tuple(str(item) for item in databases)
-        self.legacy_module = str(legacy_module or "")
+        package_root = __package__.rsplit(".features", 1)[0]
+        name = str(legacy_module or "")
+        self.legacy_module = package_root + name[len("nonebot_plugin_xiuxian_2"):] if name.startswith("nonebot_plugin_xiuxian_2.") else name
         self.handlers = {str(key).casefold(): value for key, value in (handlers or {}).items()}
 
     @staticmethod

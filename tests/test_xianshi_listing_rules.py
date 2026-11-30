@@ -9,7 +9,7 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.features.trade.xianshi_listing_repository import XianshiListingSqlRepository
 from nonebot_plugin_xiuxian_2.features.trade.xianshi_plan_listing_repository import XianshiPlanListingSqlRepository
 from nonebot_plugin_xiuxian_2.features.trade.xianshi_listing_rules import listing_fee, listing_id
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import get_fee_price
+from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import get_fee_price
 
 
 class XianshiListingRuleTests(unittest.TestCase):

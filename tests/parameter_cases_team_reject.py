@@ -13,7 +13,7 @@ def register(case):
     async def reject_replay(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 拒绝重放队", number=974100)
@@ -50,7 +50,7 @@ def register(case):
           group="dungeon-team-reject-parameters")
     async def reject_write_recovery(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -107,7 +107,7 @@ def register(case):
     async def reject_parameters(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -157,7 +157,7 @@ def register(case):
           "隔离库已提交，再注入发送失败", "回复错误可定位，拒绝仍已提交并能零写重放",
           group="dungeon-team-reject-parameters")
     async def reject_reply_failure(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 拒绝回复队", number=974160)

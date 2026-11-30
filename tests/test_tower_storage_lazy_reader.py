@@ -5,13 +5,11 @@ import unittest
 class TowerStorageLazyReaderTests(unittest.TestCase):
     def test_tower_defers_player_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tower/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("PlayerDataManager", source)
         limit = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tower/tower_limit.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py'
         ).read_text(encoding="utf-8")
         self.assertIn("tower_limit.ranking_snapshot_with_rank(", source)
         self.assertIn("return state_application.ranking_snapshot(field, limit)", limit)

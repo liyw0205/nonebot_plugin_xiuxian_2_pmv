@@ -118,11 +118,11 @@ class Probe:
                       + ",".join(f"{key}=?" for key in values) + " WHERE user_id=?", (*values.values(), uid))
 
     def clear_cooldowns(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.lay_out import _shutdown_cooldown_runtimes
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.cooldown import _shutdown_cooldown_runtimes
         _shutdown_cooldown_runtimes()
 
     def grant_item(self, item_id, quantity=5, uid="900001"):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+        from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
         definition = Items().get_data_by_item_id(item_id)
         assert definition, item_id
         self.managers[0].send_back(uid, item_id, definition["name"], definition["type"], quantity)
@@ -131,7 +131,7 @@ class Probe:
 
 @case("help-keyword", "修仙帮助", "关键词", "真实注册表，未构建帮助索引", "帮助检索命中实际签到命令")
 async def help_keyword(probe):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_base as base
+    from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
     base._HELP_SEARCH_ENTRIES = None
     text = await probe.command("修仙帮助", "修仙帮助 签到")
     assert "帮助检索" in text and "签到" in text, text
@@ -142,10 +142,10 @@ async def help_keyword(probe):
 @case("help-keyword-nested-install", "修仙帮助", "关键词", "与生产 src.plugins 一致的嵌套包身份", "从插件根包检索实际 manifest")
 async def help_keyword_nested(probe):
     import nonebot_plugin_xiuxian_2 as package
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_base as base
+    from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
     root_name = "src.plugins.nonebot_plugin_xiuxian_2"
     with patch.dict(sys.modules, {"src": ModuleType("src"), root_name: package}), \
-            patch.object(base, "__package__", root_name + ".xiuxian.xiuxian_base"), \
+            patch.object(base, "__package__", root_name + ".features.base.presentation.base_commands"), \
             patch.object(base, "_HELP_SEARCH_ENTRIES", None):
         text = await probe.command("修仙帮助", "修仙帮助 签到")
         assert "帮助检索" in text and base._HELP_SEARCH_ENTRIES, text
@@ -232,9 +232,9 @@ async def impart_prayer_consistent_rows(probe):
 @case("impart-closing-high-realm", "虚神界出关", "闭关上下文（无额外参数）", "最高合法境界、超 int64 修为、闭关60分钟、30祝福", "出关结算落库，type清零、祝福与回执一致")
 async def impart_closing(probe):
     from datetime import timedelta
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart_pk as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.data_source import jsondata
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import OtherSet
+    from nonebot_plugin_xiuxian_2.features.impart_pk.presentation import impart_pk_commands as module
+    from nonebot_plugin_xiuxian_2.infrastructure.config.game_catalog import jsondata
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import OtherSet
     levels = jsondata.level_data()
     level = max(levels, key=lambda name: int(OtherSet().set_closing_type(name)))
     probe.player(level=level, exp=10 ** 25, power=10 ** 25)
@@ -281,7 +281,7 @@ async def cultivation_direct(probe):
 
 @case("cultivation-invite-accept", "双修", "真实道号 次数 + 受邀方同意", "保护开启、资源/次数充足，邀请过期定时器边界受控", "邀请pending→accepted、双方修为和次数同事务提交")
 async def cultivation_invite(probe):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+    from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
     seed_cultivation(probe, "on")
     with patch.object(partner, "expire_invite", new=AsyncMock()):
         text = await probe.command("双修", "双修 诊断对手 2")

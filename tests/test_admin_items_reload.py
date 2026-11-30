@@ -11,7 +11,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ADMIN = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
 
 
 @pytest.fixture

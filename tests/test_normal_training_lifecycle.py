@@ -13,7 +13,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import NormalTrainingLifecycleService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import NormalTrainingLifecycleService
 from tests.test_db_backend import db_backend
 
 
@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_buff_training_handler_uses_feature_application_for_start_and_completion():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def up_exp_"):source.index("async def stone_exp_")]
     assert "buff_application.training_start(" in handler

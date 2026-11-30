@@ -16,7 +16,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork,
 from tests.test_sect_read_stage import Finished, load
 
 
-ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect"
+ROOT = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
 
 
 class SectCatalogReadStageTests(unittest.TestCase):
@@ -38,7 +38,7 @@ class SectCatalogReadStageTests(unittest.TestCase):
             uow.execute("CREATE TABLE BuffInfo(user_id TEXT PRIMARY KEY,sec_buff INTEGER)")
             uow.execute("INSERT INTO BuffInfo VALUES('u',0)")
         self.app, self.number = SectApplication(self.database), 0
-        self.helpers = load(ROOT / "sect_member_utils.py", {
+        self.helpers = load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py', {
             "sect_catalog_ids", "get_sect_mainbuff_id_list", "get_sect_secbuff_id_list",
             "set_sect_list"}, {"sect_application": self.app})
         self.items = {str(key): {"name": f"Item{key}", "level": "tier"}
@@ -80,7 +80,7 @@ class SectCatalogReadStageTests(unittest.TestCase):
         for matcher in ("sect_buff_info", "sect_buff_info2", "sect_mainbuff_get",
                         "sect_secbuff_get", "sect_secbuff_learn"):
             namespace[matcher] = SimpleNamespace(finish=finish)
-        load(ROOT / "__init__.py", {name}, namespace)
+        load((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py', {name}, namespace)
         self.number += 1
         args = (None, self.number)
         if name == "sect_secbuff_learn_":

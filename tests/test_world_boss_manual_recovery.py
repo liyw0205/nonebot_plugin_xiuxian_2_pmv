@@ -14,7 +14,7 @@ from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import (
     WorldBossManualSpawnResult, WorldBossManualSpawnSqlRepository,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss as boss
+from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as boss
 
 
 def spawn(repo, **changes):
@@ -177,7 +177,7 @@ def test_old_payload_without_request_replays_before_current_config_validation(st
 
 @pytest.mark.parametrize('target', ['state', 'receipt'])
 def test_legacy_manual_facade_uses_same_atomic_write_checks(state, target):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import WorldBossManualSpawnService
+    from nonebot_plugin_xiuxian_2.features.boss.transaction_service import WorldBossManualSpawnService
     repo = WorldBossManualSpawnService(state.database, lambda: CONFIG)
     table, event = ('world_boss_state', 'UPDATE') if target == 'state' else ('world_boss_manual_spawn_operations', 'INSERT')
     with DatabaseUnitOfWork(state.database) as uow:
@@ -225,7 +225,7 @@ def test_unknown_fault_and_normal_flow_and_failed_delivery_propagate(state, appo
 @pytest.mark.parametrize('onebot,markdown,send_fails', [(True, True, False), (False, False, False),
                                                      (False, True, False), (False, True, True)])
 def test_specific_rejection_survives_adapter_reply_and_markdown_fallback(state, reason, onebot, markdown, send_fails):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     result = WorldBossManualSpawnResult('state_changed', reason=reason, subject='subject-test')
     event = SimpleNamespace(message_id='manual-test', get_user_id=lambda: 'admin')
     args = SimpleNamespace(extract_plain_text=lambda: '练气境')

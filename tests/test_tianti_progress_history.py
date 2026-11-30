@@ -225,7 +225,7 @@ class ProgressHistoryTests(unittest.TestCase):
     # ---------------------------------------------------------------- wiring
     def test_handler_help_and_manifest_contract(self):
         root = Path(__file__).resolve().parents[1]
-        source = (root / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_tianti" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
         self.assertIn('"我的炼体记录", aliases={"炼体记录"}', source)
         self.assertIn("format_tianti_progress_history(summary)", source)
         self.assertIn('tianti_progress_history_application.summary(str(user_info["user_id"]))', source)

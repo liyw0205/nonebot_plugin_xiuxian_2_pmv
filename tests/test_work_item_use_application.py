@@ -152,7 +152,7 @@ class WorkItemUseApplicationTests(unittest.TestCase):
             )
 
     def test_new_application_replays_an_operation_written_by_legacy_service(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.work.transaction_service import (
             WorkItemUseService,
         )
 
@@ -265,7 +265,7 @@ class WorkItemUseApplicationTests(unittest.TestCase):
         self.assertEqual(duplicate.result_snapshot, {"offer": self.offer(90), "reward_multiplier": 3})
 
     def test_new_application_replays_legacy_capture_with_original_offer(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.work.transaction_service import (
             WorkItemUseService,
         )
 
@@ -385,8 +385,8 @@ class WorkItemUseApplicationTests(unittest.TestCase):
             nonebot.init()
 
     def test_registered_item_matcher_routes_20014_to_feature_application(self) -> None:
-        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back")
-        work_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work")
+        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.back.presentation.back_commands")
+        work_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.work.presentation.work_commands")
         registered_handler = next(
             handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_
         )
@@ -438,8 +438,8 @@ class WorkItemUseApplicationTests(unittest.TestCase):
         self.assertEqual((item_count, work_create_time), (1, "1970-01-01 00:00:00"))
 
     def test_registered_item_matcher_routes_20015_to_feature_application(self) -> None:
-        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back")
-        work_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work")
+        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.back.presentation.back_commands")
+        work_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.work.presentation.work_commands")
         registered_handler = next(
             handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_
         )

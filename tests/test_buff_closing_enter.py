@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 SOURCE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+    'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
 )
 
 

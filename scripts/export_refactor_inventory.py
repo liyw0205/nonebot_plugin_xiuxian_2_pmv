@@ -41,8 +41,8 @@ def _iter_python_files(root: Path) -> Iterable[Path]:
 
 def _legacy_routes() -> list[dict[str, Any]]:
     routes: list[dict[str, Any]] = []
-    web_root = PACKAGE / "xiuxian" / "xiuxian_web"
-    for path in _iter_python_files(web_root):
+    web_root = PACKAGE / "adapters" / "web"
+    for path in sorted(web_root.glob("*.py")):
         try:
             source = path.read_text(encoding="utf-8")
         except OSError:
@@ -83,7 +83,9 @@ def _legacy_routes() -> list[dict[str, Any]]:
 
 def _legacy_jobs() -> list[str]:
     ids: set[str] = set()
-    for path in _iter_python_files(PACKAGE / "xiuxian"):
+    for path in _iter_python_files(PACKAGE):
+        if "tests" in path.parts:
+            continue
         try:
             source = path.read_text(encoding="utf-8")
         except OSError:

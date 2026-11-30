@@ -6,10 +6,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE_PATH = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_lunhui/__init__.py"
+SOURCE_PATH = 'nonebot_plugin_xiuxian_2/features/lunhui/presentation/lunhui_commands.py'
 SOURCE = ROOT / SOURCE_PATH
 FEATURE = ROOT / "nonebot_plugin_xiuxian_2/features/lunhui"
-LEGACY = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_lunhui"
+LEGACY = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/lunhui'
 
 COMMANDS = {
     "轮回重修帮助": ("warring_help", "warring_help_"),
@@ -235,7 +235,7 @@ def test_reset_recall_and_settle_handlers_reach_their_feature_application_owners
     for service in ("CultivationResetService", "LunhuiRecallService", "LunhuiSettlementService"):
         assert _has_call(build_services, service)
 
-    service_tree = _tree(LEGACY / "transaction_service.py")
+    service_tree = _tree((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/lunhui/transaction_service.py')
     service_classes = {
         node.name: node for node in service_tree.body if isinstance(node, ast.ClassDef)
     }
@@ -295,7 +295,7 @@ def test_memory_display_uses_feature_reader_while_transactions_own_writes():
     assert "SELECT * FROM reincarnation_memory WHERE user_id=?" in repository_source
     assert "DatabaseUnitOfWork" in repository_source
 
-    service_tree = _tree(LEGACY / "transaction_service.py")
+    service_tree = _tree((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/lunhui/transaction_service.py')
     services = {node.name: node for node in service_tree.body if isinstance(node, ast.ClassDef)}
     recall_service = services["LunhuiRecallService"]
     recall_method = next(node for node in recall_service.body if isinstance(node, ast.FunctionDef) and node.name == "recall")

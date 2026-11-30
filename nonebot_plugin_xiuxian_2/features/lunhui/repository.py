@@ -14,14 +14,14 @@ class LunhuiRepository(ServicePort):
         self._reset_service = None
         self._recall_service = None
         self._settle_service = None
-        super().__init__("lunhui", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_lunhui", handlers={
+        super().__init__("lunhui", "nonebot_plugin_xiuxian_2.features.lunhui.presentation.lunhui_commands", handlers={
             "reset": self._reset,
             "recall": self._recall,
             "settle": self._settle,
         })
 
     def _build_services(self):
-        from ...xiuxian.xiuxian_lunhui.transaction_service import (
+        from .transaction_service import (
             CultivationResetService,
             LunhuiRecallService,
             LunhuiSettlementService,

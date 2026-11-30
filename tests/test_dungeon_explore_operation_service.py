@@ -16,17 +16,17 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_dungeon_explore import (
     DungeonExploreOperationResult,
     DungeonExploreOperationService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonExploreOperationResult as ShimDungeonExploreOperationResult,
     DungeonExploreOperationService as ShimDungeonExploreOperationService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.player_fight import (
+from nonebot_plugin_xiuxian_2.features.combat_settlement.engine import (
     resolve_final_user_statuses,
 )
 from tests.test_db_backend import db_backend
 
 dungeon_plugin = importlib.import_module(
-    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon"
+    "nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands"
 )
 
 
@@ -40,8 +40,7 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
 
     def test_dungeon_facade_defers_sql_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
@@ -484,8 +483,7 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
 
     def test_real_handler_replays_before_random_and_uses_single_service(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[
             source.index("async def handle_explore_dungeon") : source.index(

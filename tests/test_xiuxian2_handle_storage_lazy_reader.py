@@ -6,7 +6,7 @@ class Xiuxian2HandleStorageLazyReaderTests(unittest.TestCase):
     def test_core_manager_aliases_defer_construction(self):
         source = (
             Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+            / "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("_player_data_manager_instance = None", source)

@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.dungeon.transaction_service import (
     DungeonTeamExitService,
 )
 from tests.test_db_backend import db_backend
@@ -197,8 +197,7 @@ class DungeonKickDisbandTests(unittest.TestCase):
 
     def test_production_kick_and_disband_handlers_use_transaction_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         kick_start = source.index("async def kick_team_handler")
         disband_start = source.index("async def disband_team_handler")

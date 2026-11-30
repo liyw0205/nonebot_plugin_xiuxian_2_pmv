@@ -3,7 +3,7 @@ import json, tempfile, unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import DemonClaimService
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import DemonClaimService
 from nonebot_plugin_xiuxian_2.compatibility.legacy_demon_claim import (
     DemonClaimResult as CompatibilityDemonClaimResult,
     DemonClaimService as CompatibilityDemonClaimService,
@@ -12,7 +12,7 @@ from tests.test_db_backend import db_backend
 
 class DemonClaimServiceTests(unittest.TestCase):
     def test_transaction_module_reexports_compatibility_objects_by_identity(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import DemonClaimResult
+        from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import DemonClaimResult
 
         self.assertIs(DemonClaimService, CompatibilityDemonClaimService)
         self.assertIs(DemonClaimResult, CompatibilityDemonClaimResult)
@@ -21,7 +21,7 @@ class DemonClaimServiceTests(unittest.TestCase):
         import importlib
 
         world_events = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events"
+            "nonebot_plugin_xiuxian_2.features.world_events.presentation.world_events_commands"
         )
         self.assertFalse(hasattr(world_events, "_demon_claim_service_instance"))
         self.assertFalse(hasattr(world_events, "_demon_claim_service"))

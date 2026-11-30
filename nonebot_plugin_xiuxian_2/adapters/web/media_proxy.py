@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from ...xiuxian.xiuxian_utils.http_proxy import HttpClient, http_client
+from ...infrastructure.http.proxy import HttpClient, http_client
 
 MAX_MEDIA_PROXY_BYTES = 30 * 1024 * 1024
 MEDIA_PROXY_CHUNK_BYTES = 64 * 1024

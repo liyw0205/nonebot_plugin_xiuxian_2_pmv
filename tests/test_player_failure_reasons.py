@@ -12,8 +12,8 @@ nonebot.init()
 
 from nonebot.exception import FinishedException, PausedException, RejectedException
 from nonebot_plugin_xiuxian_2.core.errors import DomainError, OperationConflictError
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply, guard_command
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.failure_reply import guard_pet_handler
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply, guard_command
+from nonebot_plugin_xiuxian_2.features.pet.presentation.failure_reply import guard_pet_handler
 from tests import test_partner_cultivation_application as _partner
 from nonebot_plugin_xiuxian_2.features.impart.repository import ImpartRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork

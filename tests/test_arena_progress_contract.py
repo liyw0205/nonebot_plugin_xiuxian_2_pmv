@@ -7,7 +7,7 @@ class ArenaProgressContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         paths = {
-            "handlers": "xiuxian/xiuxian_arena/__init__.py",
+            "handlers": 'features/arena/presentation/arena_commands.py',
             "application": "features/arena/application.py",
             "repository": "features/arena/repository.py",
             "opponent_application": "features/arena/opponent_application.py",

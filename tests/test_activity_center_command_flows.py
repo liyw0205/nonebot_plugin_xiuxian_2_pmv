@@ -27,14 +27,14 @@ from nonebot_plugin_xiuxian_2.features.activity.center import (
     commands_for_status,
     resolve_status,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config import (
+from nonebot_plugin_xiuxian_2.features.activity import service
+from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import (
     activity_state,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVITY_MODULE = (
-    ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_activity" / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
 )
 
 GAMEPLAY_TYPES = ("collect_words", "event_points", "activity_boss")

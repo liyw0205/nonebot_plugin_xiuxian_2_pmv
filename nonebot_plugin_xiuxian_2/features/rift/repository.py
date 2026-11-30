@@ -13,7 +13,7 @@ class LegacyRiftRepository:
         self.game_database, self.player_database = str(game_database), str(player_database)
 
     def invoke(self, action: str, operation_id: str, user_id: str, **kwargs: Any) -> Any:
-        from ...xiuxian.xiuxian_rift.transaction_service import (
+        from .transaction_service import (
             RiftEntryService, RiftKeyEventSettlementService,
             RiftSettlementService, RiftSpeedupService, RiftTerminationService,
         )

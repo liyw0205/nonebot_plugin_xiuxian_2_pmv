@@ -9,13 +9,13 @@ from .closing_statistics import ClosingStatisticsRepository
 
 
 def _legacy_impersonated_user(user_id: str) -> str:
-    legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+    legacy_utils = sys.modules.get(__package__.rsplit(".features", 1)[0] + ".features.admin.impersonation_state")
     impersonating = getattr(legacy_utils, "_impersonating_users", {})
     return str(impersonating.get(str(user_id), user_id))
 
 
 def _default_task_progress(user_id: str, events, *, operation_id: str, occurred_at: str) -> Any:
-    from ...xiuxian.xiuxian_tasks.task_data import record_task_progress_event_strict
+    from ..tasks.task_data import record_task_progress_event_strict
 
     return record_task_progress_event_strict(
         user_id,
@@ -33,7 +33,7 @@ def _default_activity_event(
     event_id: str,
     occurred_at: str,
 ) -> Any:
-    from ...xiuxian.xiuxian_activity.service import record_activity_event
+    from ..activity.service import record_activity_event
 
     return record_activity_event(
         user_id,
@@ -45,7 +45,7 @@ def _default_activity_event(
 
 
 def _default_invalidate_cache(*_args: Any) -> None:
-    legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+    legacy_utils = sys.modules.get(__package__.rsplit(".features", 1)[0] + ".infrastructure.database.player_data_access")
     invalidate = getattr(legacy_utils, "invalidate_player_data_cache", None)
     if callable(invalidate):
         invalidate("statistics", ("闭关时长", "闭关修为", "闭关灵石消耗"))

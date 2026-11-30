@@ -99,7 +99,7 @@
 | `web_session_cookie_secure` | 关 | HTTPS 反向代理场景建议开启 |
 | `web_session_lifetime_minutes` | `720` | 登录会话有效期（分钟） |
 
-每个 Flask 端点必须在 `xiuxian_web/access.py` 声明权限类别。数据库写入、消息发送、备份恢复、更新、定时任务和终端分别使用独立权限类别；当前管理员登录后可访问对应类别。终端还需要二次确认，未声明端点一律拒绝。
+每个 Flask 端点必须在 `adapters/web/access.py` 声明权限类别。数据库写入、消息发送、备份恢复、更新、定时任务和终端分别使用独立权限类别；当前管理员登录后可访问对应类别。终端还需要二次确认，未声明端点一律拒绝。
 
 本机上传接口仅允许本地请求免登录；新 Web factory 的其它页面和 API 依赖管理员会话。`XIUXIAN_WEB_ADMIN_IDS` 为空时回退 `SUPERUSERS`，两者都为空则拒绝登录；兼容旧 Web 的本机免登录行为只在旧服务显式启用且仅适合受控调试环境。
 

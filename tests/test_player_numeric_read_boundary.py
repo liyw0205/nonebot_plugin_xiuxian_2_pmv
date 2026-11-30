@@ -8,7 +8,7 @@ from tests.test_player_field_list_cache import module
 from tests import test_partner_cultivation_transaction as partner_tests
 from tests.test_db_backend import db_backend
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner_storage
+from nonebot_plugin_xiuxian_2.features.buff import partner_storage
 
 
 class PlayerNumericReadBoundaryTests(unittest.TestCase):

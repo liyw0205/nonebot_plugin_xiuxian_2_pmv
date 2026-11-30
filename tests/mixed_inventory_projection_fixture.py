@@ -32,11 +32,11 @@ def phase_specs():
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_info_messages import (
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.features.back.item_info_messages import (
         get_weapon_info_msg, get_armor_info_msg,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.back_util import get_yaocai_info_msg
+    from nonebot_plugin_xiuxian_2.features.back.presentation.back_util import get_yaocai_info_msg
 
     manifest = base.seed(context, managers, participants=participants)
     actors, catalog = manifest["actors"], Items()

@@ -7,7 +7,7 @@ from pathlib import Path
 from ....core.errors import DomainError
 from ..application import BossApplication
 from ....infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from ....xiuxian.command_guard import result_failure
+from ....adapters.nonebot.command_guard import result_failure
 
 
 class _Repository:

@@ -44,7 +44,7 @@ class ParameterNumberDisplayTests(unittest.TestCase):
     def test_normal_and_oversized_asset_display(self):
         import nonebot
         nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+        from nonebot_plugin_xiuxian_2.core.number_format import number_to
         for value, expected in ((0, "0"), (9999, "9999"), (10000, "1万"),
                                 (12345, "1.23万"), (-100000000, "-1亿")):
             with self.subTest(value=value):

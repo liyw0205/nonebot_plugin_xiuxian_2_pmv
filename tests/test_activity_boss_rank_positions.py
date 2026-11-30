@@ -32,7 +32,7 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_repository import (
     ActivityReadModelSqlRepository,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
     process_read_cache,
 )
 from nonebot_plugin_xiuxian_2.features.activity.migrations import (

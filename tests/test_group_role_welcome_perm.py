@@ -10,8 +10,7 @@ from types import SimpleNamespace
 MODULE_PATH = (
     Path(__file__).parents[1]
     / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "adapter_compat.py"
+    / "adapters" / "nonebot" / "event_bridge.py"
 )
 
 
@@ -73,11 +72,7 @@ def test_extract_guild_roles_list():
 
 def test_welcome_commands_not_superuser_only():
     text = (
-        Path(__file__).parents[1]
-        / "nonebot_plugin_xiuxian_2"
-        / "xiuxian"
-        / "xiuxian_admin"
-        / "group_welcome.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py'
     ).read_text(encoding="utf-8")
     assert "permission=SUPERUSER" not in text.split("welcome_enable_cmd")[1].split("welcome_disable_cmd")[0]
     # both commands no SUPERUSER permission kw
@@ -89,11 +84,7 @@ def test_welcome_commands_not_superuser_only():
 
 def test_lifecycle_notice_uses_compat_registration():
     text = (
-        Path(__file__).parents[1]
-        / "nonebot_plugin_xiuxian_2"
-        / "xiuxian"
-        / "xiuxian_admin"
-        / "group_welcome.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py'
     ).read_text(encoding="utf-8")
     assert "from nonebot import on_notice" not in text
     assert "from ..on_compat import on_command, on_notice" in text

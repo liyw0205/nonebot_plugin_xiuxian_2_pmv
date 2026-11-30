@@ -205,7 +205,7 @@ class MaxConfigRenderingTests(unittest.TestCase):
         self.assertLess(longest, len(text))
 
     def test_plain_fallback_covers_every_entry(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
             strip_md_command_links,
         )
 

@@ -1,11 +1,4 @@
-"""Web surface of the scheduler administration owner.
-
-``ROUTES`` stays empty on purpose.  The five JSON paths below are still
-registered by the legacy Flask module ``xiuxian/xiuxian_web/scheduler.py`` behind
-the admin session and ``WebPermission.SCHEDULER``; declaring them here too would
-be a second owner for one path.  ``GET /scheduler`` renders ``scheduler.html``
-without reaching any use case, so it is not a delegation and is not listed.
-"""
+'Web surface of the scheduler administration owner.\n\n``ROUTES`` stays empty on purpose.  The five JSON paths below are still\nregistered by the legacy Flask module ``adapters/web/scheduler.py`` behind\nthe admin session and ``WebPermission.SCHEDULER``; declaring them here too would\nbe a second owner for one path.  ``GET /scheduler`` renders ``scheduler.html``\nwithout reaching any use case, so it is not a delegation and is not listed.\n'
 
 ROUTES = ()
 LEGACY_ROUTES = (

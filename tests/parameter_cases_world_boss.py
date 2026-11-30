@@ -14,8 +14,8 @@ from tests.parameter_cases_guishi_return import integrity
 @contextmanager
 def setup(probe):
     from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.old_boss_info import OLD_BOSS_INFO
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as module
+    from nonebot_plugin_xiuxian_2.features.boss.presentation.old_boss_info import OLD_BOSS_INFO
     clock = FixedClock(datetime(2026, 11, 17, 10, tzinfo=timezone.utc))
     config = dict(module.get_boss_config(), Boss生成时间参数={'hours': '1', 'minutes': '0'})
     app = BossApplication(probe.context.paths.game_db, probe.context.paths.player_db,
@@ -56,7 +56,7 @@ def manual_assets(probe):
 @contextmanager
 def purchase_setup(probe):
     from nonebot_plugin_xiuxian_2.features.boss.purchase_command_application import BossPurchaseCommandApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss as module
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     clock = FixedClock(datetime(2026, 11, 17, 10, tzinfo=timezone.utc))
@@ -671,7 +671,7 @@ def register(case):
           group='world-boss-daily-reset')
     async def daily_reset_lifecycle(probe):
         from apscheduler.events import EVENT_JOB_EXECUTED
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_scheduler as scheduled
+        from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduled
         from tests.command_probe import run_case
         with setup(probe) as state:
             player = probe.context.paths.player_db
@@ -719,7 +719,7 @@ def register(case):
     async def daily_reset_recovery(probe):
         from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
         from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_scheduler as scheduled
+        from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduled
         from tests.command_probe import run_case
         with setup(probe) as state:
             player = probe.context.paths.player_db

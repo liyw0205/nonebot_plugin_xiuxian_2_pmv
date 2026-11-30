@@ -58,12 +58,12 @@ class UnguardedCallSiteContractTests(unittest.TestCase):
     """所有「下一页」出口都必须钳制，不再直接把 page + 1 交给 page_command。"""
 
     FILES = (
-        "xiuxian/xiuxian_sect/__init__.py",
-        "xiuxian/xiuxian_trade/__init__.py",
-        "xiuxian/xiuxian_pet/__init__.py",
-        "xiuxian/xiuxian_back/__init__.py",
-        "xiuxian/xiuxian_back/backpack_render.py",
-        "xiuxian/xiuxian_back/accessory.py",
+        'features/sect/presentation/sect_commands.py',
+        'features/trade/presentation/trade_commands.py',
+        'features/pet/presentation/pet_commands.py',
+        'features/back/presentation/back_commands.py',
+        'features/back/backpack_render.py',
+        'features/back/presentation/accessory.py',
     )
 
     def test_no_page_command_with_unclamped_plus_one(self) -> None:
@@ -83,18 +83,18 @@ class UnguardedCallSiteContractTests(unittest.TestCase):
 
     def test_next_page_command_is_used_by_the_fixed_views(self) -> None:
         expectations = {
-            "xiuxian/xiuxian_sect/__init__.py": (
+            'features/sect/presentation/sect_commands.py': (
                 'next_page_command("宗门成员查看"',
                 'next_page_command("宗门商店"',
             ),
-            "xiuxian/xiuxian_trade/__init__.py": ('next_page_command("我的仙肆"',),
-            "xiuxian/xiuxian_pet/__init__.py": ("next_page_command('宠物背包'",),
-            "xiuxian/xiuxian_back/accessory.py": ('next_page_command("饰品背包"',),
-            "xiuxian/xiuxian_back/__init__.py": (
+            'features/trade/presentation/trade_commands.py': ('next_page_command("我的仙肆"',),
+            'features/pet/presentation/pet_commands.py': ("next_page_command('宠物背包'",),
+            'features/back/presentation/accessory.py': ('next_page_command("饰品背包"',),
+            'features/back/presentation/back_commands.py': (
                 'build_backpack_plain_page(',
                 'build_backpack_markdown_page(',
             ),
-            "xiuxian/xiuxian_back/backpack_render.py": (
+            'features/back/backpack_render.py': (
                 'next_page_command(command, keyword, current_page, total_pages)',
             ),
         }
@@ -105,7 +105,7 @@ class UnguardedCallSiteContractTests(unittest.TestCase):
                     self.assertIn(fragment, source)
 
     def test_single_page_views_do_not_advertise_another_page(self) -> None:
-        sect = (PACKAGE / "xiuxian/xiuxian_sect/__init__.py").read_text(encoding="utf-8")
+        sect = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         self.assertGreaterEqual(sect.count("if total_pages > 1:"), 2)
 
 

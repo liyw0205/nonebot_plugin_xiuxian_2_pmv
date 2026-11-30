@@ -31,10 +31,10 @@ def _rank(definition, ranks):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.data_source import jsondata
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import convert_rank
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.config.game_catalog import jsondata
+    from nonebot_plugin_xiuxian_2.infrastructure.config.main import convert_rank
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = inventory.seed(context, managers, participants=participants)
     actors, catalog = manifest["actors"], Items()

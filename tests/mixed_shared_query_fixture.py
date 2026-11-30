@@ -52,8 +52,8 @@ def _snapshot(paths):
 
 
 def _catalog():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.back_util import EQUIPMENT_RANK_ORDER
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.features.back.presentation.back_util import EQUIPMENT_RANK_ORDER
 
     catalog, selected = Items(), {}
     for category, amount in [(category, 1) for _, category, _ in SLOTS] + [("法器", 4), ("防具", 4)]:
@@ -76,7 +76,7 @@ def _catalog():
 
 
 def _equipment_blocks(catalog, amount, bound):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_info_messages import (
+    from nonebot_plugin_xiuxian_2.features.back.item_info_messages import (
         get_weapon_info_msg, get_armor_info_msg,
     )
 
@@ -92,7 +92,7 @@ def _equipment_blocks(catalog, amount, bound):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = player.seed(context, managers, participants=participants)
     actors, catalog = manifest["actors"], _catalog()

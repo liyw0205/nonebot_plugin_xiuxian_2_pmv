@@ -17,9 +17,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 MODULE_PATH = (
     Path(__file__).resolve().parents[1]
     / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_utils"
-    / "repositories.py"
+    / "infrastructure" / "database" / "game_repositories.py"
 )
 SPEC = importlib.util.spec_from_file_location("xiuxian_repositories", MODULE_PATH)
 if SPEC is None or SPEC.loader is None:  # pragma: no cover
@@ -132,7 +130,7 @@ class RepositoryTests(unittest.TestCase):
     def test_all_user_action_target_list_is_not_short_cached(self) -> None:
         from types import SimpleNamespace
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import (
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import (
             XiuxianDateManage,
         )
 
@@ -152,11 +150,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_all_user_accessory_actions_resolve_the_live_target_list(self) -> None:
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_admin"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         handlers = {

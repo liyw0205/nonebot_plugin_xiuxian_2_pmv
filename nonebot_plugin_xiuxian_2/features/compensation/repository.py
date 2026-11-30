@@ -81,7 +81,7 @@ class RewardCenterSqlRepository:
 
 class CompensationRepository(ServicePort):
     def __init__(self, database: str | Path) -> None:
-        super().__init__("compensation", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation")
+        super().__init__("compensation", "nonebot_plugin_xiuxian_2.features.compensation.presentation.compensation_commands")
         self.database = str(database)
         self.compensation_definitions = CompensationDefinitionSqlRepository(database)
         self.reward_definitions = CompensationRewardDefinitionSqlRepository(database)

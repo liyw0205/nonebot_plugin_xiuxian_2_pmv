@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from nonebot_plugin_xiuxian_2.features.group_lifecycle.notice_application import (
     GroupLifecycleNoticeApplication,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.qq_compat.lifecycle import LifecycleStateRegistry
+from nonebot_plugin_xiuxian_2.adapters.nonebot.qq.lifecycle import LifecycleStateRegistry
 
 
 class FakeQQEvent:

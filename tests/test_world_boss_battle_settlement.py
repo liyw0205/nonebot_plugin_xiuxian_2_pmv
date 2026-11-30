@@ -6,7 +6,7 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.boss.transaction_service import (
     WorldBossBattleSettlementService,
 )
 from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
@@ -59,7 +59,7 @@ def create_databases(tmp_path):
 
 
 def test_boss_facade_defers_battle_settlement_service_construction():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as xiuxian_boss
 
     assert xiuxian_boss._world_boss_battle_settlement_service_instance is None
 
@@ -385,7 +385,7 @@ def test_uncertain_battle_reply_survives_onebot_and_qq_delivery(
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, patch
 
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     reply = "本次世界BOSS讨伐暂时无法确认结果，请查询当前状态后再重试。定位号：abc123"
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: adapter_name))
@@ -424,7 +424,7 @@ def test_uncertain_battle_reply_survives_onebot_and_qq_delivery(
 
 
 def test_real_entry_uses_composite_service_without_segmented_side_paths():
-    path = "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+    path = 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     with open(path, encoding="utf-8") as source_file:
         text = source_file.read()
     handler = text[text.index("async def battle_"):text.index("@boss_info.handle")]

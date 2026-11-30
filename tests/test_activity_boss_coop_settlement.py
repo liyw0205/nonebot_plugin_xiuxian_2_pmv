@@ -7,11 +7,11 @@ nonebot.init()
 
 
 def test_activity_boss_facade_defers_coop_settlement_service_construction():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_boss
+    from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
     assert activity_boss._activity_boss_coop_settlement_service_instance is None
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivityBossCoopSettlementService,
 )
 
@@ -87,7 +87,7 @@ def test_operation_failure_rolls_back_all_boss_writes(tmp_path):
 
 def test_real_entry_passes_event_operation_to_coop_service():
     text = open(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/__init__.py", encoding="utf-8"
+        'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', encoding="utf-8"
     ).read()
     handler = text[text.index("@activity_boss_atk_cmd.handle"):text.index("@activity_boss_claim_cmd.handle")]
     assert '_activity_operation_id(event, "boss-item" if raw else "boss-coop", uid)' in handler

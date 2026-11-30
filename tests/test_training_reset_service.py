@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_training.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.training.transaction_service import (
     TrainingResetService,
 )
 
@@ -255,8 +255,7 @@ def test_duplicate_historical_user_rows_create_one_reset_target(tmp_path):
 def test_production_entry_uses_resumable_reset_service():
     root = Path(__file__).parents[1]
     source = (
-        root
-        / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
     ).read_text(encoding="utf-8")
     handler = source.split("async def training_reset_", 1)[1].split(
         "@tower_reset.handle", 1
@@ -265,7 +264,6 @@ def test_production_entry_uses_resumable_reset_service():
     assert "await spawn_admin_job(" in handler
     assert "training_limit.reset_limits(" not in handler
     limit_source = (
-        root
-        / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_training/training_limit.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py'
     ).read_text(encoding="utf-8")
     assert 'update_all_records("training", "last_time"' not in limit_source

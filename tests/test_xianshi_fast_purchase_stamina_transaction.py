@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.repository import TradeRepository
+from nonebot_plugin_xiuxian_2.features.trade.trade_repository import TradeRepository
 from tests.test_db_backend import db_backend
 
 
@@ -300,11 +300,7 @@ class XianshiFastPurchaseStaminaTransactionTests(unittest.TestCase):
 
     def test_fast_purchase_command_has_no_stamina_precharge_or_refund(self) -> None:
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_trade"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         )
         source = source_path.read_text(encoding="utf-8")
         start = source.index("@xianshi_fast_buy.handle")

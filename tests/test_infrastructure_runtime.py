@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.infrastructure import (
+from nonebot_plugin_xiuxian_2.infrastructure.runtime_services import (
     BackgroundJobQueue,
     QQEventDeduplicator,
     RuntimeMetrics,

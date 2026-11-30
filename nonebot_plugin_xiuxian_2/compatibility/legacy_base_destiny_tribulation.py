@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_buff.relation_transaction_utils import increment_stat
+from ..infrastructure.database import backend as db_backend
+from ..features.buff.relation_transaction_utils import increment_stat
 
 
 @dataclass(frozen=True)

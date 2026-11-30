@@ -111,7 +111,7 @@ def test_boss_integral_rank_missing_database_or_schema_is_read_only(tmp_path: Pa
 
 def test_reward_service_uses_boss_integral_application() -> None:
     source = Path(__file__).parents[1] / (
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/reward_service.py"
+        "nonebot_plugin_xiuxian_2/features/package_reward/grants.py"
     )
     text = source.read_text(encoding="utf-8")
     assert "BossIntegralApplication" in text
@@ -120,9 +120,7 @@ def test_reward_service_uses_boss_integral_application() -> None:
 
 
 def test_boss_integral_rank_handler_uses_feature_read_model() -> None:
-    source = Path(__file__).parents[1] / (
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
-    )
+    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     text = source.read_text(encoding="utf-8")
     start = text.index("@boss_integral_rank.handle")
     end = text.index("BOSSDROPSPATH =", start)
@@ -135,9 +133,7 @@ def test_boss_integral_rank_handler_uses_feature_read_model() -> None:
 
 
 def test_boss_integral_read_handlers_use_feature_snapshot() -> None:
-    source = Path(__file__).parents[1] / (
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
-    )
+    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     text = source.read_text(encoding="utf-8")
 
     # Exchange reads are owned by BossPurchaseCommandApplication; only the

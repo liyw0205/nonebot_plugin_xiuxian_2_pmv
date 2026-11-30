@@ -9,10 +9,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.adapter_compat import command_message_id
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as back
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_trade as trade
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
+from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import command_message_id
+from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as back
+from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as trade
+from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
 
 
 STAMP = "20261129123456789012"

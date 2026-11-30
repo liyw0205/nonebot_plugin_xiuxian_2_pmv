@@ -4,16 +4,16 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from ...xiuxian.adapter_compat import MessageSegment
-from ...xiuxian.qq_compat.lifecycle import apply_lifecycle_event, is_lifecycle_event
-from ...xiuxian.xiuxian_config import XiuConfig
-from ...xiuxian.xiuxian_utils.message_markdown import strip_md_command_links
-from ...xiuxian.xiuxian_utils.utils import handle_send
+from ...adapters.nonebot.event_bridge import MessageSegment
+from ...adapters.nonebot.qq.lifecycle import apply_lifecycle_event, is_lifecycle_event
+from ...infrastructure.config.main import XiuConfig
+from ...adapters.nonebot.markdown import strip_md_command_links
+from ...adapters.nonebot.message_helpers import handle_send
 
 logger = logging.getLogger(__name__)
 
 async def _assign_default_bot(**kwargs):
-    from ...xiuxian.xiuxian_utils.lay_out import assign_bot
+    from ...adapters.nonebot.cooldown import assign_bot
 
     return await assign_bot(**kwargs)
 

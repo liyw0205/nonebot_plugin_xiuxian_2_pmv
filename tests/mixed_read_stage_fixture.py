@@ -30,8 +30,8 @@ def phase_specs():
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind import compute_fate_root_rate
+    from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
+    from nonebot_plugin_xiuxian_2.infrastructure.database.number_binding import compute_fate_root_rate
 
     manifest = base.seed(context, managers, participants=participants)
     roots = partner.jsondata.root_data()

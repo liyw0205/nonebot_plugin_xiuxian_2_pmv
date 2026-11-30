@@ -8,7 +8,7 @@ from nonebot_plugin_xiuxian_2.features.buff.application import BuffApplication
 from nonebot_plugin_xiuxian_2.features.buff.closing_reward import ClosingRewardCalculator
 
 
-SOURCE = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py")
+SOURCE = Path('nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py')
 
 
 def _closing_handler_source() -> str:

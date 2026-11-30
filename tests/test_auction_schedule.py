@@ -85,7 +85,7 @@ def test_live_job_registration_cron_and_startup_callback():
     scheduler = getattr(bridge, '_scheduler', bridge)
     for job_id, callback in (('auto_start_auction', 'auto_start_auction_job'),
                              ('check_auction_end', 'check_auction_end_job')):
-        assert _TARGETS[job_id] == ('xiuxian.xiuxian_trade', callback)
+        assert _TARGETS[job_id] == ('features.trade.presentation.trade_commands', callback)
         assert scheduler.get_job(job_id) is not None
     assert trade.recover_orphan_auction_on_startup in legacy.startup_callbacks()
     config = trade.auction_config.get_auction_schedule()

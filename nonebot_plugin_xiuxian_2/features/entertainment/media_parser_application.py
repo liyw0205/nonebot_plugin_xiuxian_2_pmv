@@ -14,7 +14,7 @@ MEDIA_PARSE_MAX_LINKS = 3
 
 
 def format_media_meta_line(meta: dict[str, Any]) -> str:
-    from ...xiuxian.xiuxian_utils.status_card import media_fail_hint
+    from ..info.status_card import media_fail_hint
 
     platform = meta.get("platform") or meta.get("parser_name") or "未知"
     title = (meta.get("title") or "").strip()
@@ -101,7 +101,7 @@ class EntertainmentMediaParserApplication:
         self._blocking_runner = runner
 
     def _extract_supported_links(self, text: str) -> list[tuple[str, str]]:
-        from ...xiuxian.xiuxian_entertainment.media_parser.native import (
+        from .presentation.media_parser.native import (
             extract_supported_links,
         )
 
@@ -131,7 +131,7 @@ class EntertainmentMediaParserApplication:
             return False
 
     def _parse_sync(self, text: str) -> list[dict[str, Any]]:
-        from ...xiuxian.xiuxian_entertainment.media_parser.native import (
+        from .presentation.media_parser.native import (
             parse_text_native,
         )
 
@@ -150,10 +150,10 @@ class EntertainmentMediaParserApplication:
         return await self._blocking_runner(self._parse_sync, text, timeout=35)
 
     def _render_card_sync(self, meta: dict[str, Any]) -> str | None:
-        from ...xiuxian.xiuxian_entertainment.media_parser.card import (
+        from .presentation.media_parser.card import (
             render_media_card,
         )
-        from ...xiuxian.xiuxian_entertainment.media_parser.native import _use_proxy_for
+        from .presentation.media_parser.native import _use_proxy_for
 
         images, videos = collect_media_urls(meta)
         platform = str(meta.get("platform") or "")
@@ -170,7 +170,7 @@ class EntertainmentMediaParserApplication:
     def _prepare_media_urls(
         self, images: list[str], videos: list[str]
     ) -> tuple[list[str], list[str]]:
-        from ...xiuxian.xiuxian_entertainment.media_parser.native import (
+        from .presentation.media_parser.native import (
             dedupe_media_urls_by_object,
             sort_media_urls_by_quality,
         )

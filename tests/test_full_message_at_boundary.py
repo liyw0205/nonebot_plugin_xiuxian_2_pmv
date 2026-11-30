@@ -16,7 +16,7 @@ from nonebot.exception import IgnoredException
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/__init__.py"
+SOURCE = ROOT / "nonebot_plugin_xiuxian_2/adapters/nonebot/events.py"
 
 
 def load_boundary():

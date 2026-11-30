@@ -10,9 +10,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import season_rank_service as ranks
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.json_store import safe_json_loads
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from nonebot_plugin_xiuxian_2.features.base import season_rank_service as ranks
+from nonebot_plugin_xiuxian_2.infrastructure.filesystem.json_store import safe_json_loads
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 from tests.test_db_backend import db_backend
 
 

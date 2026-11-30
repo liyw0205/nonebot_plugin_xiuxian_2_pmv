@@ -1,26 +1,10 @@
-"""世界BOSS 讨伐的修为奖励（gap 锚定）。
-
-此前 `xiuxian_boss/__init__.py` 手写：
-
-```python
-now_exp = int(user_info['exp'] * exp_buff / 10000 * min(0.1 * max(user_rank // 3, 1), 1))
-```
-
-即「自身当前累计修为 × 百分比」。高频可重复玩法必须锚定「本境 → 下境」的 gap，
-否则单次奖励会随玩家累计修为一起膨胀，后期一次首领战就能推掉大段进度。
-世界BOSS 由体力驱动、可反复挑战，正属该形态。
-
-这里把公式收进纯函数并改用共享助手：
-`percent_exp_reward(..., divide_by_three=True, anchor="gap")`，百分比的数值来源
-（`exp_buff / 10000`）与压制口径（`min(0.1 × (rank//3), 1)`）都保持不变，
-只把锚点从 `current` 换成 `gap`。
-"""
+'世界BOSS 讨伐的修为奖励（gap 锚定）。\n\n此前 `features/boss/presentation/boss_commands.py` 手写：\n\n```python\nnow_exp = int(user_info[\'exp\'] * exp_buff / 10000 * min(0.1 * max(user_rank // 3, 1), 1))\n```\n\n即「自身当前累计修为 × 百分比」。高频可重复玩法必须锚定「本境 → 下境」的 gap，\n否则单次奖励会随玩家累计修为一起膨胀，后期一次首领战就能推掉大段进度。\n世界BOSS 由体力驱动、可反复挑战，正属该形态。\n\n这里把公式收进纯函数并改用共享助手：\n`percent_exp_reward(..., divide_by_three=True, anchor="gap")`，百分比的数值来源\n（`exp_buff / 10000`）与压制口径（`min(0.1 × (rank//3), 1)`）都保持不变，\n只把锚点从 `current` 换成 `gap`。\n'
 
 from __future__ import annotations
 
 from typing import Any
 
-from ...xiuxian.xiuxian_utils.numeric_bind import percent_exp_reward, stage_power_gap
+from ...infrastructure.database.number_binding import percent_exp_reward, stage_power_gap
 
 # exp_buff 是「万分比」配置：10000 表示 100%。
 EXP_BUFF_SCALE = 10000

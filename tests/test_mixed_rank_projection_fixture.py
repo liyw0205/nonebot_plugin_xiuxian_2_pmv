@@ -34,7 +34,7 @@ def manifest():
 def reply(request):
     if request["key"].startswith("training_"):
         return training_reply(request)
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
     expected = request["expected_rank_projection"]
     if request["key"] == "my_season_rank":
@@ -81,10 +81,10 @@ class RankProjectionPlanTests(unittest.TestCase):
         self.assertEqual(384, len(numbers))
 
     def test_registered_primary_names_and_invalid_shapes_fail_before_dispatch(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
         names = []
-        for module in ("xiuxian_base", "xiuxian_boss", "xiuxian_training"):
-            tree = ast.parse((root / module / "__init__.py").read_text(encoding="utf-8"))
+        for module in ("base", "boss", "training"):
+            tree = ast.parse((root / f"features/{module}/presentation/{module}_commands.py").read_text(encoding="utf-8"))
             names += [node.args[0].value for node in ast.walk(tree)
                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                       and node.func.id == "on_command" and node.args

@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure.transaction_service import NatalTrainingService
+from nonebot_plugin_xiuxian_2.features.natal_treasure.transaction_service import NatalTrainingService
 from tests.test_db_backend import db_backend
 
 
@@ -17,7 +17,7 @@ class NatalTrainingServiceTests(unittest.TestCase):
         from pathlib import Path
 
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_natal_treasure/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def natal_awaken_handler")
         end = source.index("async def natal_reawaken_handler", start)
@@ -26,13 +26,13 @@ class NatalTrainingServiceTests(unittest.TestCase):
         self.assertNotIn("_natal_awaken_service().awaken(", handler)
 
     def test_natal_facade_defers_training_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_natal_treasure
+        from nonebot_plugin_xiuxian_2.features.natal_treasure.presentation import natal_treasure_commands as xiuxian_natal_treasure
 
         self.assertIsNone(xiuxian_natal_treasure._natal_training_service_instance)
 
     def test_natal_facade_defers_sql_manager_construction(self):
         from pathlib import Path
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_natal_treasure/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
         self.assertIn("_sql_message().goods_num(", source)

@@ -23,8 +23,8 @@ from nonebot_plugin_xiuxian_2.features.impart.migrations import (
 from nonebot_plugin_xiuxian_2.features.impart_pk.application import ImpartPkApplication
 from nonebot_plugin_xiuxian_2.features.impart_pk.migrations import apply_impart_pk_operations, apply_impart_pk_closing_statistics
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
+from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
 
 class ColdStartTests(unittest.TestCase):

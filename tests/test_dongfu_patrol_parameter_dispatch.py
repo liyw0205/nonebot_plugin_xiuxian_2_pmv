@@ -31,8 +31,8 @@ class DongfuPatrolParameterDispatchTests(unittest.TestCase):
     def test_known_patrol_rejections_keep_subject_in_onebot_qq_messages(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         from tests.command_probe import make_event
 
         event = make_event("洞府巡山", "900001", 970899)

@@ -16,8 +16,8 @@ def _modules():
         nonebot.get_driver()
     except ValueError:
         nonebot.init(command_start={"", "/"}, log_level="ERROR")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure import natal_data
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import player_data_manager
+    from nonebot_plugin_xiuxian_2.features.natal_treasure import natal_data
+    from nonebot_plugin_xiuxian_2.infrastructure.database import player_data_manager
 
     return natal_data, player_data_manager
 

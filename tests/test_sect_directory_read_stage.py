@@ -59,7 +59,7 @@ class SectDirectoryReadStageTests(unittest.TestCase):
             "send_msg_handler": sender,
             "sect_list": SimpleNamespace(finish=finish),
         }
-        load(ROOT / "__init__.py", {"sect_list_"}, namespace)
+        load(ROOT / "presentation/sect_commands.py", {"sect_list_"}, namespace)
         with self.assertRaises(Finished):
             asyncio.run(namespace["sect_list_"](SimpleNamespace(self_id="bot"), None))
         self.assertEqual("宗门列表", sender.call_args.args[2])

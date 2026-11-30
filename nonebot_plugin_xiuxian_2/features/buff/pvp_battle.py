@@ -6,8 +6,8 @@ the existing battle engine inputs isolated while that engine is migrated.
 
 from __future__ import annotations
 
-from ...xiuxian.xiuxian_utils.fight_models import Entity
-from ...xiuxian.xiuxian_utils.player_fight import BattleSystem, apply_player_buffs, get_players_attributes
+from ...core.domain.combat.fight_models import Entity
+from ..combat_settlement.engine import BattleSystem, apply_player_buffs, get_players_attributes
 
 
 def calculate_battle(challenger_id, opponent_id, bot_id=0):

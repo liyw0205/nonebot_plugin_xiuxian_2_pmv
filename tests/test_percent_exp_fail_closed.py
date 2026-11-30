@@ -17,7 +17,7 @@ import nonebot
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMERIC_PATH = (
-    ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_utils" / "numeric_bind.py"
+    ROOT / "nonebot_plugin_xiuxian_2" / "infrastructure" / "database" / "number_binding.py"
 )
 
 
@@ -28,7 +28,7 @@ def _numeric():
         nonebot.init()
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    name = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind"
+    name = "nonebot_plugin_xiuxian_2.infrastructure.database.number_binding"
     if name in sys.modules:
         return importlib.reload(sys.modules[name])
     return importlib.import_module(name)

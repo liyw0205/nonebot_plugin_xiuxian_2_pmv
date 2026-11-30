@@ -1,4 +1,4 @@
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import minesweeper
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import minesweeper
 
 
 class FixedClock:

@@ -10,8 +10,8 @@ nonebot.init()
 
 class BackpackMarkdownQueryReuseTests(unittest.TestCase):
     def test_equipped_state_uses_the_loaded_inventory_rows(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import back_util
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as module
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
 
         class Manager:
             def __init__(self, include_state):

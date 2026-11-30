@@ -297,7 +297,7 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
                 nonlocal sequence
                 sequence += 1
                 event = PrivateMessageEvent.model_validate(dict(time=0, self_id=12345, post_type="message", sub_type="friend", message_type="private", user_id=user, message_id=ident or sequence, raw_message=raw, font=0, sender={"user_id": user, "nickname": "昵称"}, message=Message(raw)))
-                with patch("nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.delivery_service", delivery):
+                with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.delivery_service", delivery):
                     await matcher().run(bot, event, {"_prefix": {"command_arg": Message(raw)}})
 
             with sqlite3.connect(fixture.db) as conn:
@@ -380,7 +380,7 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
 
             async def send(raw, ident, index=0, user=10001):
                 event = PrivateMessageEvent.model_validate(dict(time=0, self_id=12345, post_type="message", sub_type="friend", message_type="private", user_id=user, message_id=ident, raw_message=raw, font=0, sender={"user_id": user, "nickname": "昵称"}, message=Message(raw)))
-                with patch("nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.delivery_service", delivery):
+                with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.delivery_service", delivery):
                     await matchers[index]().run(bot, event, {"_prefix": {"command_arg": Message(raw)}})
 
             await send("开始", 1)

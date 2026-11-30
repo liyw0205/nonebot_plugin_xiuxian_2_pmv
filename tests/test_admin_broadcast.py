@@ -19,11 +19,11 @@ from nonebot_plugin_xiuxian_2.features.admin.broadcast_application import AdminB
 from nonebot_plugin_xiuxian_2.features.admin.broadcast_history_repository import AdminBroadcastHistoryRepository
 from nonebot_plugin_xiuxian_2.features.admin.broadcast_repository import AdminBroadcastRepository, adapter_family
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.messaging.models import SendRequest, SendResult
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.models import SendRequest, SendResult
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-ADMIN = ROOT / "xiuxian_admin/__init__.py"
+ROOT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
 NOW = datetime(2026, 10, 7, 12)
 START_HANDLERS = ("group_broadcast_cmd_", "private_broadcast_cmd_", "global_broadcast_cmd_")
 HANDLERS = START_HANDLERS + ("view_broadcast_cmd_", "cancel_broadcast_cmd_", "clear_broadcast_cmd_")
@@ -62,7 +62,7 @@ def runtime(tmp_path):
     repository = AdminBroadcastRepository(now=lambda: NOW, id_factory=lambda: f"BC{next(sequence):08d}")
     config = SimpleNamespace(markdown_status=False)
     delivery = SimpleNamespace(send=AsyncMock(return_value=SendResult("out", None, {})))
-    namespace = _load(ROOT / "broadcast_manager.py", None, {
+    namespace = _load((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/broadcast.py', None, {
         "asyncio": asyncio, "datetime": datetime, "logger": Mock(),
         "AdminBroadcastHistoryRepository": AdminBroadcastHistoryRepository,
         "adapter_family": adapter_family,
@@ -97,7 +97,7 @@ def _handler(runtime, name, raw=""):
     namespace = dict(runtime.namespace, re=re, unescape=unescape, quote=quote, unquote=unquote,
                      assign_bot=AsyncMock(return_value=(runtime.bot, None)),
                      handle_send=send, CommandArg=lambda: None)
-    _load(ROOT / "xiuxian_admin/admin_helpers.py", (
+    _load((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_helpers.py', (
         "parse_broadcast_duration_and_content", "parse_clear_broadcast_kind", "fix_mqqapi_inlinecmd_links",
     ), namespace)
     _load(ADMIN, (name,), namespace)
@@ -243,7 +243,7 @@ def test_state_handler_failure_has_explicit_safe_reply(runtime, monkeypatch, han
 
 
 def test_web_creation_failure_is_not_success(runtime):
-    namespace = _load(ROOT / "xiuxian_web/messages.py", (
+    namespace = _load((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/messages.py', (
         "api_messages_broadcast", "api_messages_broadcast_status",
     ), dict(runtime.namespace,
             session={"admin_id": "admin"}, jsonify=lambda value: value, run_async=asyncio.run,

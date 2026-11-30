@@ -8,15 +8,14 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_map.transaction_service import MapResourceRewardService
+from nonebot_plugin_xiuxian_2.features.map.transaction_service import MapResourceRewardService
 from tests.test_db_backend import db_backend
 
 
 class MapResourceRewardServiceTests(unittest.TestCase):
     def test_map_facade_does_not_import_legacy_managers_or_transactions(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_map/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("XiuxianDateManage", source)
         self.assertNotIn("PlayerDataManager", source)

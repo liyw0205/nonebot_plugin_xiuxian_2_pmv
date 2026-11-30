@@ -18,5 +18,5 @@ def test_default_command_and_web_do_not_use_legacy_claim_coordinator():
     assert "ActivityClaimAllApplication(self.database).run(" in claim_all
     assert "service import claim_activity_rewards" not in claim_all
 
-    service = (root / "xiuxian/xiuxian_activity/service.py").read_text(encoding="utf-8")
+    service = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
     assert "activity_claim_all_application = ActivityClaimAllApplication(get_paths().game_db)" in service

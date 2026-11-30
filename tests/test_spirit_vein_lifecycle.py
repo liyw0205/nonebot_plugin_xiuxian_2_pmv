@@ -10,7 +10,7 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
     STATE_FIELDS,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_spirit_vein_lifecycle import (
@@ -25,14 +25,14 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import (
     MigrationRunner,
 )
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
     SpiritVeinLifecycleService,
 )
 
 
 def test_world_events_facade_uses_spirit_vein_feature_application():
     world_events = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events"
+        "nonebot_plugin_xiuxian_2.features.world_events.presentation.world_events_commands"
     )
     assert isinstance(
         world_events.spirit_vein_lifecycle_application,
@@ -43,7 +43,7 @@ def test_world_events_facade_uses_spirit_vein_feature_application():
 
 
 def test_legacy_lifecycle_imports_keep_identity():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+    from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
         SpiritVeinLifecycleResult,
     )
 
@@ -321,8 +321,7 @@ def test_invalid_time_window_is_rejected(tmp_path):
 
 def test_all_production_entries_use_lifecycle_operations():
     source = (
-        Path(__file__).parents[1]
-        / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_world_events/__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py'
     ).read_text(encoding="utf-8")
     assert "_save_state(state, SPIRIT_VEIN_EVENT_KEY)" not in source
 

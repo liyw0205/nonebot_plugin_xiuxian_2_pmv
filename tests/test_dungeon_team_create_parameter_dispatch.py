@@ -59,8 +59,8 @@ class DungeonTeamCreateParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot_plugin_xiuxian_2.features.dungeon.team_repository import TeamMutationResult
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import _team_mutation_message
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands import _team_mutation_message
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         event = SimpleNamespace(message_id=970690, get_user_id=lambda: "900001")
         result = TeamMutationResult(

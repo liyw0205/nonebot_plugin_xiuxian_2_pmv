@@ -49,8 +49,8 @@ def test_registered_fusion_parameters_and_receipt_recovery():
 def test_fusion_receipt_failure_reason_reaches_onebot_and_qq_adapters():
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("强行合成", "900001", 971001)

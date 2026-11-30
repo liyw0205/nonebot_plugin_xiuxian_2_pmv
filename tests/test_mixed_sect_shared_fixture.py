@@ -119,9 +119,9 @@ class SectSharedFixtureTests(unittest.TestCase):
         self.assertEqual(384, len(numbers))
 
     def test_all_command_names_resolve_to_single_real_primary_matcher_and_handler(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        trees = [ast.parse((root / module / "__init__.py").read_text(encoding="utf-8"))
-                 for module in ("xiuxian_sect", "xiuxian_base")]
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+        trees = [ast.parse((root / f"features/{module}/presentation/{module}_commands.py").read_text(encoding="utf-8"))
+                 for module in ("sect", "base")]
         for _, command in fixture.COMMANDS:
             matches = []
             for tree in trees:

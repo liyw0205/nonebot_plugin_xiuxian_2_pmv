@@ -144,7 +144,7 @@ class BossIntegralRankTests(_TempDatabaseTestCase):
         from nonebot_plugin_xiuxian_2.features.base.public_display_snapshot import (
             display_snapshot_freshness,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -261,7 +261,7 @@ class TowerRankTests(_TempDatabaseTestCase):
         self.assertEqual(1, application.rank_of("u2", "current_floor").rank)
 
     def test_public_snapshot_does_not_replace_the_live_viewer_rank(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -386,7 +386,7 @@ class ArenaRankTests(_TempDatabaseTestCase):
         schema_check.assert_called_once()
 
     def test_combined_snapshot_load_shares_schema_read_and_keeps_viewer_rank_live(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -496,7 +496,7 @@ class TrainingRankTests(_TempDatabaseTestCase):
         self.assertEqual(1, repository.rank_of("points", "u2").rank)
 
     def test_public_snapshot_tracks_both_databases_and_personal_rank_stays_live(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -620,11 +620,11 @@ class RankQueryCompositionTests(_TempDatabaseTestCase):
 
 class RankingViewWiringTests(unittest.TestCase):
     CASES = (
-        ("xiuxian/xiuxian_boss/__init__.py", "boss_integral_rank_", "世界BOSS积分排行榜"),
-        ("xiuxian/xiuxian_tower/__init__.py", "tower_rank_", "通天塔排行榜"),
-        ("xiuxian/xiuxian_tower/__init__.py", "tower_integral_rank_", "通天塔积分排行榜"),
-        ("xiuxian/xiuxian_training/__init__.py", "_training_rank_message", "历练排行榜"),
-        ("xiuxian/xiuxian_arena/__init__.py", "arena_ranking_", "竞技场排行榜"),
+        ('features/boss/presentation/boss_commands.py', "boss_integral_rank_", "世界BOSS积分排行榜"),
+        ('features/tower/presentation/tower_commands.py', "tower_rank_", "通天塔排行榜"),
+        ('features/tower/presentation/tower_commands.py', "tower_integral_rank_", "通天塔积分排行榜"),
+        ('features/training/presentation/training_commands.py', "_training_rank_message", "历练排行榜"),
+        ('features/arena/presentation/arena_commands.py', "arena_ranking_", "竞技场排行榜"),
     )
 
     def test_every_ranking_view_renders_the_shared_personal_line(self):
@@ -639,7 +639,7 @@ class RankingViewWiringTests(unittest.TestCase):
                 self.assertIn("ranking_position import personal_rank_line", source)
 
     def test_training_rank_message_still_starts_with_the_top_slice(self):
-        source = _read("xiuxian/xiuxian_training/__init__.py")
+        source = _read('features/training/presentation/training_commands.py')
         body = source[source.index("def _training_rank_message"):]
 
         self.assertIn("第{index}位 | ", body)
@@ -651,37 +651,37 @@ class RankingViewWiringTests(unittest.TestCase):
         self.assertIn("if viewer_id:", body, "无 viewer 时必须保持旧输出（可被旧调用方复用）")
 
     def test_handlers_pass_the_session_user_into_the_personal_line(self):
-        boss = _handler_body(_read("xiuxian/xiuxian_boss/__init__.py"), "boss_integral_rank_")
-        tower = _read("xiuxian/xiuxian_tower/__init__.py")
-        arena = _handler_body(_read("xiuxian/xiuxian_arena/__init__.py"), "arena_ranking_")
+        boss = _handler_body(_read('features/boss/presentation/boss_commands.py'), "boss_integral_rank_")
+        tower = _read('features/tower/presentation/tower_commands.py')
+        arena = _handler_body(_read('features/arena/presentation/arena_commands.py'), "arena_ranking_")
 
         self.assertIn('viewer_id = str(user_info["user_id"])', boss)
         self.assertIn('viewer_id = str(user_info["user_id"])', tower)
         self.assertIn("viewer_id = str(event.get_user_id())", arena)
 
     def test_views_keep_their_existing_top_slice_calls(self):
-        boss = _read("xiuxian/xiuxian_boss/__init__.py")
+        boss = _read('features/boss/presentation/boss_commands.py')
         self.assertIn("boss_integral_application.top_integrals_snapshot_with_rank(", boss)
-        tower = _read("xiuxian/xiuxian_tower/__init__.py")
+        tower = _read('features/tower/presentation/tower_commands.py')
         self.assertIn('tower_limit.ranking_snapshot_with_rank(\n        viewer_id, "current_floor"', tower)
         self.assertIn('tower_limit.ranking_snapshot_with_rank(viewer_id, "score")', tower)
         self.assertIn(
             "arena_limit.get_arena_ranking_with_rank(",
-            _read("xiuxian/xiuxian_arena/__init__.py"),
+            _read('features/arena/presentation/arena_commands.py'),
         )
-        training = _read("xiuxian/xiuxian_training/__init__.py")
+        training = _read('features/training/presentation/training_commands.py')
         self.assertIn("training_application.leaderboard_snapshot(field, limit=50)", training)
         self.assertIn("training_application.leaderboard_snapshot_with_rank(", training)
 
     def test_fanout_rank_views_batch_display_profile_reads(self):
         cases = (
-            ("xiuxian/xiuxian_arena/__init__.py", "arena_ranking_"),
-            ("xiuxian/xiuxian_boss/__init__.py", "boss_integral_rank_"),
-            ("xiuxian/xiuxian_impart_pk/__init__.py", "impart_top_"),
-            ("xiuxian/xiuxian_impart_pk/__init__.py", "impart_pk_list_"),
-            ("xiuxian/xiuxian_tower/__init__.py", "tower_rank_"),
-            ("xiuxian/xiuxian_tower/__init__.py", "tower_integral_rank_"),
-            ("xiuxian/xiuxian_buff/partner.py", "partner_rank_"),
+            ('features/arena/presentation/arena_commands.py', "arena_ranking_"),
+            ('features/boss/presentation/boss_commands.py', "boss_integral_rank_"),
+            ('features/impart_pk/presentation/impart_pk_commands.py', "impart_top_"),
+            ('features/impart_pk/presentation/impart_pk_commands.py', "impart_pk_list_"),
+            ('features/tower/presentation/tower_commands.py', "tower_rank_"),
+            ('features/tower/presentation/tower_commands.py', "tower_integral_rank_"),
+            ('features/buff/presentation/partner.py', "partner_rank_"),
         )
         for relative, marker in cases:
             with self.subTest(handler=marker):
@@ -693,7 +693,7 @@ class RankingViewWiringTests(unittest.TestCase):
                 )
                 self.assertNotIn("_sql_message().get_user_info_with_id(", body)
 
-        partner_source = _read("xiuxian/xiuxian_buff/partner.py")
+        partner_source = _read('features/buff/presentation/partner.py')
         mentor = _handler_body(partner_source, "mentor_rank_")
         self.assertIn('get_all_fields(\n            "statistics"', mentor)
         self.assertIn('get_all_fields(\n            "mentor"', mentor)
@@ -722,14 +722,14 @@ class RankingViewWiringTests(unittest.TestCase):
         self.assertNotIn("get_field_data(", partner)
 
     def test_arena_facade_delegates_rank_of_to_the_feature_application(self):
-        source = _read("xiuxian/xiuxian_arena/arena_limit.py")
+        source = _read('features/arena/arena_limit.py')
 
         self.assertIn("def rank_of(self, user_id):", source)
         self.assertIn("return state_application.rank_of(user_id)", source)
         self.assertIn("return state_application.ranking_with_rank(limit, user_id)", source)
 
     def test_tower_facade_delegates_rank_of_to_the_feature_application(self):
-        source = _read("xiuxian/xiuxian_tower/tower_limit.py")
+        source = _read('features/tower/tower_limit.py')
 
         self.assertIn('def rank_of(self, user_id, field: str = "current_floor"):', source)
         self.assertIn("return state_application.rank_of(user_id, field)", source)

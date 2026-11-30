@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tianti/__init__.py"
+SOURCE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py'
 PRESENTATION = ROOT / "nonebot_plugin_xiuxian_2/features/tianti_training/presentation.py"
 
 COMMANDS = {

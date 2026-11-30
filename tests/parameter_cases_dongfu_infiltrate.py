@@ -11,7 +11,7 @@ from tests.parameter_cases_dongfu_harvest import _database_projection
 def _seed(probe):
     from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
     from nonebot_plugin_xiuxian_2.features.dongfu.plant_slots import empty_plant_slot
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     visitor_slots = [empty_plant_slot(index) for index in range(1, 4)]

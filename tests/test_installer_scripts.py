@@ -229,6 +229,7 @@ class InstallerScriptTests(unittest.TestCase):
                     command = (
                         "set -e; export XIUXIAN_INSTALLER_LIBRARY_ONLY=1; "
                         f"source {self._quote(release_source / 'scripts' / installer)}; "
+                        f"VENV_PATH={self._quote(Path(sys.executable).parent.parent)}; "
                         f"DIR={self._quote(deployment)}; "
                         f"mkdir -p {self._quote(deployment / 'src/plugins')}; "
                         f"extract_release_resource {self._quote(archive)} {self._quote(extracted)} >/dev/null; "
@@ -240,7 +241,8 @@ class InstallerScriptTests(unittest.TestCase):
                         f"replace_plugin_source {self._quote(extracted / 'nonebot_plugin_xiuxian_2')}; "
                         "if validate_deployment; then exit 81; fi"
                     )
-                    subprocess.run(["bash", "-c", command], check=True, cwd=ROOT, capture_output=True, text=True)
+                    result = subprocess.run(["bash", "-c", command], cwd=ROOT, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_invalid_archive_fails_before_deployment(self) -> None:
         for name in ("install.sh", "install_termux.sh"):

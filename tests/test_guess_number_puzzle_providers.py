@@ -1,4 +1,4 @@
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod.guess_number_puzzle import (
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.guess_number_puzzle import (
     _encourage,
     _make_answer,
 )

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ...core.numeric import as_int_like
-from ...xiuxian.xiuxian_utils.shared_read_cache import process_read_cache, shared_snapshot_key
+from ...infrastructure.cache.shared_read_cache import process_read_cache, shared_snapshot_key
 from .ranking_position import PersonalRank
 
 

@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info.changelog_command import (
+from nonebot_plugin_xiuxian_2.features.info.presentation.changelog_command import (
     _delete_generated_image,
     _read_generated_image,
 )

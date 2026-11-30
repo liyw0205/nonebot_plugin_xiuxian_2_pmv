@@ -3,7 +3,7 @@ from pathlib import Path
 
 def test_rift_treasure_handler_uses_feature_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[
         source.index("async def _roll_rift_event") : source.index(

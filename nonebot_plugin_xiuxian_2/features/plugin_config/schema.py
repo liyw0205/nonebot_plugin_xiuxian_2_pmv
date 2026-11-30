@@ -1,4 +1,4 @@
-from ...xiuxian.xiuxian_config import convert_rank
+from ...infrastructure.config.main import convert_rank
 
 LEVELS = convert_rank("江湖好手")[1]
 

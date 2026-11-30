@@ -12,9 +12,9 @@ from nonebot.exception import FinishedException
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerProtectionResult
+from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerProtectionResult
 
 
 def _event() -> SimpleNamespace:

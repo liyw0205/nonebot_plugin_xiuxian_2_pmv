@@ -131,11 +131,7 @@ class HelpSearchTests(unittest.TestCase):
     # -------------------------------------------------- 8. 源合同
     def test_help_handler_uses_keyword_branch(self) -> None:
         base = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_base"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("keyword = args.extract_plain_text().strip()", base)
         self.assertIn("search_help_commands(keyword)", base)

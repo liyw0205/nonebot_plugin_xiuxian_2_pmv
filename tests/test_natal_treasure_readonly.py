@@ -16,7 +16,7 @@ except ValueError:
     nonebot.init(command_start={"", "/"}, log_level="ERROR")
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure import natal_data
+from nonebot_plugin_xiuxian_2.features.natal_treasure import natal_data
 
 
 def _paths(database: Path):

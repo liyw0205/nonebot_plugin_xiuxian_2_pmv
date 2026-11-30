@@ -9,7 +9,7 @@ nonebot.init()
 
 def test_default_auction_bid_handler_uses_feature_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
     ).read_text(encoding="utf-8")
     assert "    place_auction_bid," not in source
     assert "await place_auction_bid(" not in source
@@ -19,9 +19,7 @@ def test_default_auction_bid_handler_uses_feature_application():
 
 
 def test_bid_adapter_passes_snapshot_to_application():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import (
-        _place_auction_bid_with_application,
-    )
+    from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import _place_auction_bid_with_application
 
     query = SimpleNamespace(
         get_current_auction=lambda _auction_id: {
@@ -44,25 +42,25 @@ def test_bid_adapter_passes_snapshot_to_application():
     )
     with (
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.get_auction_status",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands.get_auction_status",
             return_value={"active": True},
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_query_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_query_application",
             return_value=query,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_bid_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_bid_application",
             return_value=application,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._sql_message",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._sql_message",
             return_value=SimpleNamespace(
                 get_user_info_with_id=lambda _user_id: {"stone": 1000, "user_name": "玩家"}
             ),
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.auction_config.get_auction_rules",
+            "nonebot_plugin_xiuxian_2.features.trade.auction_config.get_auction_rules",
             return_value={"min_bid_increment": 10, "min_increment_percent": 0.1},
         ),
     ):

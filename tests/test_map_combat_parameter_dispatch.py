@@ -75,8 +75,8 @@ def test_combat_failure_reason_survives_onebot_qq_plain_markdown_and_fallback():
     import asyncio
 
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     reason = "map_combat_settlement_receipt_write_rejected"
@@ -127,8 +127,8 @@ def test_dao_battle_failure_reason_survives_onebot_qq_plain_markdown_and_fallbac
     import asyncio
 
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     reason = "map_dao_battle_receipt_write_rejected"

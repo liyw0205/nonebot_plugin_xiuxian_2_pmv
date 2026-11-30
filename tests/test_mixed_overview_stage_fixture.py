@@ -51,8 +51,8 @@ class OverviewStageFixtureTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema
         from nonebot_plugin_xiuxian_2.features.activity.read_model_application import ActivityReadModelApplication
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+        from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+        from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -99,10 +99,10 @@ class OverviewStageFixtureTests(unittest.TestCase):
 
     def test_frozen_counts_actors_commands_and_cooldown_boundaries(self):
         saved, seen, numbers = manifest(), set(), set()
-        root = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
         command_names = []
-        for path in (root / "xiuxian_activity/__init__.py", root / "xiuxian_back/__init__.py",
-                     root / "xiuxian_buff/__init__.py"):
+        for path in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py',
+                     (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'):
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "on_command" and node.args:
                     command_names.append(ast.literal_eval(node.args[0]))
@@ -146,7 +146,7 @@ class OverviewStageFixtureTests(unittest.TestCase):
         })["outcome"])
 
     def test_native_markdown_fallback_checks_exact_inventory_fields_and_equipped_state(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import _build_backpack_fallback_with_sections
+        from nonebot_plugin_xiuxian_2.features.back.presentation.back_commands import _build_backpack_fallback_with_sections
 
         request = fixture.request_plan(manifest(), "pure", 128)[2]
         sections = [("法器", [{"goods_id": 1, "name": "Sword", "count": 20, "bind": 0,
@@ -175,7 +175,7 @@ class OverviewStageFixtureTests(unittest.TestCase):
             patch.object(fixture.transport, "_snapshot", return_value=oracle["inventory_snapshot"]),
             patch.object(fixture, "_activity_snapshot", return_value=oracle["activity_snapshot"]),
             patch.object(fixture.bounded, "_generation", return_value={"generation": 7}),
-            patch("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config.CONFIG_PATH") as config,
+            patch("nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config.CONFIG_PATH") as config,
             patch.object(fixture.hashlib, "sha256", return_value=SimpleNamespace(hexdigest=lambda: "digest")),
         ):
             config.read_bytes.return_value = b"isolated"

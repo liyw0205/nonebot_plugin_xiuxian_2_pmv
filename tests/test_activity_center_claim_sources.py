@@ -19,7 +19,7 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
 

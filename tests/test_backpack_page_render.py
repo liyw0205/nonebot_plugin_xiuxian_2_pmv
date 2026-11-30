@@ -10,8 +10,8 @@ from nonebot.exception import FinishedException
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back as back
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.backpack_render import (
+from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as back
+from nonebot_plugin_xiuxian_2.features.back.backpack_render import (
     _build_backpack_fallback_with_sections,
     _build_backpack_md_with_sections,
     build_backpack_markdown_page,
@@ -113,7 +113,7 @@ class BackpackPageHandlerTests(unittest.IsolatedAsyncioTestCase):
                     send_page.assert_not_awaited()
 
     async def test_markdown_failure_delivers_the_complete_paired_plain_text(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         sections = [("道具", [{"name": "灵物", "count": 1, "goods_type": "特殊道具"}])]
         md, fallback = build_backpack_markdown_page(sections, "甲的背包", "我的背包", "", 1)

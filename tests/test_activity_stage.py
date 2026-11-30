@@ -43,17 +43,17 @@ from nonebot_plugin_xiuxian_2.features.activity.stage_participation import (
     ActivityStageParticipationRepository,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import (
     _activity_stages_config,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
 
 NOW = datetime(2026, 10, 15, 12)
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVITY_MODULE = (
-    ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_activity" / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
 )
 
 ENDED_STAGE = {

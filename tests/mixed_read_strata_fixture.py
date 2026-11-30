@@ -177,7 +177,7 @@ def _seed_features(paths, actors):
     from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_accounts
     from nonebot_plugin_xiuxian_2.features.impart.migrations import apply_impart_base_schema
     from nonebot_plugin_xiuxian_2.features.impart.repository import ImpartRepository
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerProtectionService
+    from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerProtectionService
 
     with shared._uow(paths.game_db) as uow:
         apply_bank_accounts(uow)
@@ -221,7 +221,7 @@ def _seed_features(paths, actors):
 
 def seed(context, managers, *, participants=PARTICIPANTS):
     from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     if participants != PARTICIPANTS:
         raise ValueError("read strata requires exactly 128 existing participants")

@@ -12,7 +12,7 @@ def register(case):
           "错误配置不伪报成功且保留旧缓存；恢复有效配置后原命令刷新生效",
           group="title-refresh-parameters")
     async def refresh_cache_validation(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
+        from nonebot_plugin_xiuxian_2.features.title import title_data
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from unittest.mock import patch
         from tests import command_probe

@@ -10,7 +10,7 @@ from tests.parameter_cases_team_view import database_projection
 
 @contextmanager
 def live_manager():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
     with patch.object(module, "runtime_clock", clock()):
         manager = module._dungeon_manager()

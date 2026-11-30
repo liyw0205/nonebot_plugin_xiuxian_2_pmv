@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
-from ...xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from ...infrastructure.cache.shared_read_cache import process_read_cache
 
 
 _ACTIVITY_STATE_TABLES = frozenset(

@@ -23,9 +23,9 @@ from nonebot_plugin_xiuxian_2.features.activity.collect_exchange_repository impo
 from nonebot_plugin_xiuxian_2.features.activity.point_shop_purchase_repository import ActivityPointShopPurchaseSqlRepository
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_event_receipts, apply_activity_state_schema
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import ActivityCollectExchangeService, ActivityPointShopPurchaseService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_activity as commands
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import ActivityCollectExchangeService, ActivityPointShopPurchaseService
+from nonebot_plugin_xiuxian_2.features.activity import service
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
 from nonebot.exception import FinishedException
 
 
@@ -238,7 +238,7 @@ class ActivityRedemptionDeliveryTests(unittest.TestCase):
                     patch.object(commands, "assign_bot", AsyncMock()),
                     patch.object(commands, "_ensure_user", AsyncMock(return_value=(True, {"user_id": "u"}, ""))),
                     patch.object(commands, "handle_send", AsyncMock(side_effect=RuntimeError("delivery down"))),
-                    patch("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils.handle_send", AsyncMock()) as fallback,
+                    patch("nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers.handle_send", AsyncMock()) as fallback,
                 ):
                     asyncio.run(handler("bot", event, SimpleNamespace(extract_plain_text=lambda: query)))
                     self.assertIn("处理或回复", fallback.call_args.args[2])

@@ -24,9 +24,9 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-ADMIN = ROOT / "xiuxian_admin/__init__.py"
-COMPAT = ROOT / "xiuxian_utils/id_migration.py"
+ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
+ADMIN = ROOT / "features/admin/presentation/admin_commands.py"
+COMPAT = ROOT / "infrastructure/database/id_migration.py"
 
 
 def _functions(path, namespace, names):
@@ -101,7 +101,7 @@ def _assert_migrated(context, *, second="u2", receipt_count=1):
 def _compat(application=None):
     forbidden = Mock(side_effect=AssertionError("legacy write path must not execute"))
     return _functions(COMPAT, {
-        "__package__": "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils",
+        "__package__": "nonebot_plugin_xiuxian_2.infrastructure.database",
         "_qqid_application": application, "AdminQqidApplication": AdminQqidApplication,
         "logger": Mock(), "_ensure_id_target_columns_text": forbidden,
         "_collect_all_candidate_ids": forbidden, "_update_ids": forbidden,

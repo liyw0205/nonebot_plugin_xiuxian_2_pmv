@@ -8,7 +8,7 @@ from ..features.buff.closing_log import log_closing_event_once
 
 def _statistics_user(user_id: str) -> str:
     """Preserve the old helper for explicit compatibility callers."""
-    legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+    legacy_utils = sys.modules.get(__package__.rsplit(".compatibility", 1)[0] + ".features.admin.impersonation_state")
     impersonating = getattr(legacy_utils, "_impersonating_users", {})
     return str(impersonating.get(str(user_id), user_id))
 

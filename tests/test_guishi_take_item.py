@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.repository import TradeRepository
+from nonebot_plugin_xiuxian_2.features.trade.trade_repository import TradeRepository
 from nonebot_plugin_xiuxian_2.features.trade.migrations import apply_trade_guishi_take_item
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_db_backend import db_backend

@@ -33,7 +33,7 @@ from nonebot_plugin_xiuxian_2.features.activity_reward.migrations import (
     apply_activity_claim_all,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivityClaimAllService,
 )
 from tests.test_db_backend import db_backend

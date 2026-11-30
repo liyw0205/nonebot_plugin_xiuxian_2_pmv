@@ -6,8 +6,7 @@ import unittest
 class SchedulerFacadeLazyReaderTests(unittest.TestCase):
     def test_scheduler_defers_sql_manager_construction(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_scheduler/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
@@ -23,8 +22,7 @@ class SchedulerFacadeLazyReaderTests(unittest.TestCase):
 
     def test_stone_limit_reset_is_gated_by_legacy_handler(self):
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_scheduler/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py'
         ).read_text(encoding="utf-8")
         tree = ast.parse(source)
         legacy_setting = next(

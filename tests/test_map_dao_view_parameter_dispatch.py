@@ -25,8 +25,8 @@ def test_dao_view_read_failure_reason_survives_onebot_qq_plain_markdown_and_fall
     import asyncio
 
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("论道查看", "900001", 975899)

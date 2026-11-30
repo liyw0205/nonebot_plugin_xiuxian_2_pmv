@@ -10,9 +10,9 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.messaging import SendResult
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import messages as message_routes
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import SendResult
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import messages as message_routes
 
 
 class MessageReplyRepositoryFake:

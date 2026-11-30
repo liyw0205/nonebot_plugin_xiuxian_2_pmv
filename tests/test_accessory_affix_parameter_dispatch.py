@@ -43,8 +43,8 @@ class AccessoryAffixParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot_plugin_xiuxian_2.features.back.accessory_affix_domain import AccessoryAffixChange
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         user_id, uid = "900001", "fixture-accessory-01"
         bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))

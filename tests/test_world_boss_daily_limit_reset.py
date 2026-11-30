@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.boss.transaction_service import (
     WorldBossDailyLimitResetService,
 )
 from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import (
@@ -176,7 +176,7 @@ def test_feature_reset_reports_missing_startup_schema_without_creating_database(
 def test_scheduler_and_admin_entries_share_resumable_daily_service():
     root = Path(__file__).parents[1]
     boss_source = (
-        root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     ).read_text(encoding="utf-8")
     reset_entry = boss_source[
         boss_source.index("async def set_boss_limits_reset(") : boss_source.index(
@@ -188,10 +188,10 @@ def test_scheduler_and_admin_entries_share_resumable_daily_service():
     assert "boss_limit.reset_limits(" not in reset_entry
 
     scheduler_source = (
-        root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_scheduler/__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py'
     ).read_text(encoding="utf-8")
     admin_source = (
-        root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
     ).read_text(encoding="utf-8")
     assert 'set_boss_limits_reset)' in scheduler_source
     admin_handler = admin_source[
@@ -213,12 +213,12 @@ def test_scheduler_and_admin_entries_share_resumable_daily_service():
     assert "getattr(result, 'reason', '') or result.status" in reset_body
 
     limit_source = (
-        root / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/boss_limit.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/boss_limit.py'
     ).read_text(encoding="utf-8")
     assert "def reset_limits(" not in limit_source
 
 
 def test_boss_facade_defers_daily_limit_reset_service_construction():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as xiuxian_boss
 
     assert xiuxian_boss._world_boss_daily_limit_reset_service_instance is None

@@ -27,7 +27,7 @@ def log_closing_event_once(
     except ValueError as exc:
         raise ValueError("closing event has an invalid occurred_at") from exc
 
-    legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+    legacy_utils = sys.modules.get(__package__.rsplit(".features", 1)[0] + ".features.admin.impersonation_state")
     impersonating = getattr(legacy_utils, "_impersonating_users", {})
     target_user = str(impersonating.get(str(user_id), user_id) if resolve_impersonation else user_id)
     root = Path(players_dir)

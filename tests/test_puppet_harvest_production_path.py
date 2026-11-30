@@ -28,7 +28,7 @@ from nonebot_plugin_xiuxian_2.features.puppet.harvest_repository import (
 )
 from nonebot_plugin_xiuxian_2.features.puppet.migrations import apply_puppet_operations
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_puppet.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.puppet.transaction_service import (
     PuppetHarvestReward,
 )
 from tests.test_db_backend import db_backend
@@ -351,11 +351,7 @@ class HarvestWiringContractTests(unittest.TestCase):
 
     def handler_source(self) -> str:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_puppet"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def check_and_harvest")
         return source[start : source.index("@buy_puppet.handle()", start)]

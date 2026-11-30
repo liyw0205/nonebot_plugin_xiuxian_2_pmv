@@ -17,9 +17,9 @@ from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
 from nonebot_plugin_xiuxian_2.features.boss.migrations import apply_boss_player_schema
 from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossDailyLimitResetSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss as boss
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_scheduler as scheduled
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_admin as admin
+from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as boss
+from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduled
+from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as admin
 from tests.test_world_boss_refresh_recovery import fire
 
 
@@ -269,7 +269,7 @@ def test_live_registration_pending_retry_and_cron_boundary_then_actual_execution
 
 @pytest.mark.parametrize('step', ['operation', 'freeze', 'limit', 'target', 'progress'])
 def test_legacy_facade_uses_same_rejection_and_recovery_contract(state, step):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import WorldBossDailyLimitResetService
+    from nonebot_plugin_xiuxian_2.features.boss.transaction_service import WorldBossDailyLimitResetService
     service = WorldBossDailyLimitResetService(state.database, clock=state.clock)
     if step not in {'operation', 'freeze'}:
         assert service.reset(DAY, chunk_size=1).completed == 1
@@ -292,7 +292,7 @@ def test_legacy_facade_uses_same_rejection_and_recovery_contract(state, step):
                                                      (False, True, False), (False, True, True)])
 def test_known_failure_survives_admin_reply_and_adapter_fallback(state, reason, onebot, markdown, send_fails):
     from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossDailyLimitResetResult
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     result = WorldBossDailyLimitResetResult('state_changed', DAY, task_status='running', total=2, completed=1,
                                           reason=reason, subject='subject-test')
     args = SimpleNamespace(extract_plain_text=lambda: '')

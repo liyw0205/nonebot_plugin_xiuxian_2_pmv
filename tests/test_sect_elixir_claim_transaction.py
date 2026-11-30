@@ -4,7 +4,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import SectElixirClaimService
+from nonebot_plugin_xiuxian_2.features.sect.transaction_service import SectElixirClaimService
 from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_elixir_claim import (
     SectElixirClaimService as CompatibilitySectElixirClaimService,
 )
@@ -53,7 +53,7 @@ def test_already_claimed_does_not_grant_rewards(tmp_path):
 
 
 def test_elixir_handler_has_no_legacy_split_writes():
-    source = open("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_sect/__init__.py", encoding="utf-8").read()
+    source = open('nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py', encoding="utf-8").read()
     handler = source[source.index("async def sect_elixir_get_"):source.index("@sect_buff_info.handle")]
     assert "sect_application.claim_elixir(" in handler
     assert "sect_elixir_claim_service.claim(" not in handler

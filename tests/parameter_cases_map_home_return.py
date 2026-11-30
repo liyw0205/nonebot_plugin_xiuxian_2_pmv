@@ -4,7 +4,7 @@ import json
 
 
 def _prepare(probe, actor="900001", *, built=1, realm="仙界", heaven="九重天", node="home"):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     module.map_application.save_status(actor, "凡界", "一重天", "outside", ["outside"])

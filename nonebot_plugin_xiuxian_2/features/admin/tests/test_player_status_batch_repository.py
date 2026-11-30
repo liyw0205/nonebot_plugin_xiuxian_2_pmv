@@ -281,7 +281,7 @@ def test_application_and_default_handler_use_bounded_feature_batch(tmp_path: Pat
     result = app.reset_player_status_batch("app", "admin", 20)
     assert (result.status, result.total, result.completed) == ("applied", 1, 1)
 
-    facade = Path(__file__).parents[3] / "xiuxian" / "xiuxian_admin" / "__init__.py"
+    facade = (Path(__file__).parents[3]) / 'features/admin/presentation/admin_commands.py'
     source = facade.read_text(encoding="utf-8")
     compile(source, str(facade), "exec")
     start = source.index("async def restate_")

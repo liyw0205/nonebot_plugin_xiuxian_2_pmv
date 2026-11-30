@@ -17,10 +17,10 @@ from nonebot_plugin_xiuxian_2.features.dungeon.application import DungeonApplica
 from nonebot_plugin_xiuxian_2.features.dungeon.migrations import apply_dungeon_explore_player_schema
 from nonebot_plugin_xiuxian_2.features.dungeon.reset_repository import DungeonResetSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.dungeon_manager import DungeonManager, DungeonTemplate
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_manager import DungeonManager, DungeonTemplate
 
-manager_module = import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.dungeon_manager")
+manager_module = import_module("nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_manager")
 
 
 class Clock:

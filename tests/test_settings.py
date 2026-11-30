@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.infrastructure.settings import SettingsProvider
+from nonebot_plugin_xiuxian_2.infrastructure.config.runtime_settings import SettingsProvider
 
 
 class SettingsProviderTests(unittest.TestCase):

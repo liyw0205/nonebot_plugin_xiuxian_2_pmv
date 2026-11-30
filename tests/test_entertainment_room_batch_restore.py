@@ -178,12 +178,10 @@ class RestoreCoordinatorTests(unittest.TestCase):
     """The shared restore: one batch snapshot, then per-game expiry and re-arm."""
 
     def _modules(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import (
-            gomoku,
-            half_ten,
-            minesweeper,
-            room_restore,
-        )
+        from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import gomoku
+        from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import half_ten
+        from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import minesweeper
+        from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import room_restore
 
         return gomoku, half_ten, minesweeper, room_restore
 

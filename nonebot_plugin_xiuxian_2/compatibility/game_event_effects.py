@@ -36,7 +36,7 @@ class LegacyGameEventEffects:
         event_id = str(record.get("event_id", "")).strip()
         if not event_id:
             raise ValueError("game event outbox ID is required")
-        from ..xiuxian.xiuxian_utils.game_events import record_game_event
+        from ..features.world_events.game_events import record_game_event
 
         meta = dict(payload.get("meta") or {})
         meta.update(

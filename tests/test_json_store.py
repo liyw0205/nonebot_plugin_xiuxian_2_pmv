@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.json_store import (
+from nonebot_plugin_xiuxian_2.infrastructure.filesystem.json_store import (
     delete_json_file,
     load_json_file,
     save_json_file,

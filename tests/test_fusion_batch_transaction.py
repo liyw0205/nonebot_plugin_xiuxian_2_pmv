@@ -6,15 +6,15 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_fusion import parse_fusion_args
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_fusion.fusion_service import FusionService
+from nonebot_plugin_xiuxian_2.features.fusion.presentation.fusion_commands import parse_fusion_args
+from nonebot_plugin_xiuxian_2.features.fusion.fusion_service import FusionService
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from tests.test_db_backend import db_backend
 
 
 class FusionBatchTransactionTests(unittest.TestCase):
     def test_fusion_batch_production_uses_feature_application(self) -> None:
-        source = (Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_fusion/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/presentation/fusion_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def general_fusion("):source.index("@available_fusion.handle")]
         self.assertIn("fusion_application.apply_batch(", handler)
         self.assertNotIn("_fusion_service().apply_batch(", handler)

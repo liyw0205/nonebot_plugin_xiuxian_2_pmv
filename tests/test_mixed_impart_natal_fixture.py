@@ -116,9 +116,9 @@ class ImpartNatalFixtureTests(unittest.TestCase):
         self.assertEqual(saved, manifest())
 
     def test_six_routes_resolve_to_one_real_matcher_and_handler(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        trees = [ast.parse((root / module / "__init__.py").read_text(encoding="utf-8")) for module in (
-            "xiuxian_natal_treasure", "xiuxian_impart_pk", "xiuxian_base", "xiuxian_buff")]
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+        trees = [ast.parse((root / f"features/{module}/presentation/{module}_commands.py").read_text(encoding="utf-8")) for module in (
+            "natal_treasure", "impart_pk", "base", "buff")]
         for _, command in fixture.COMMANDS:
             matches = [(tree, node.targets[0].id) for tree in trees for node in ast.walk(tree)
                        if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)

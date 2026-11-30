@@ -13,9 +13,10 @@ from ..infrastructure.random_source import SystemRandom
 from .buff_closing_effects import log_closing_event_once
 
 
-_PARTNER_MODULE = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.partner"
-_NUMERIC_MODULE = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.numeric_bind"
-_UTILS_MODULE = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils"
+_PACKAGE_ROOT = __package__.rsplit(".compatibility", 1)[0]
+_PARTNER_MODULE = _PACKAGE_ROOT + ".features.buff.presentation.partner"
+_NUMERIC_MODULE = _PACKAGE_ROOT + ".infrastructure.database.number_binding"
+_UTILS_MODULE = _PACKAGE_ROOT + ".adapters.nonebot.message_helpers"
 _DEFAULT_MENTOR_BREAKTHROUGH_REWARD_LIMIT = 27
 _DEFAULT_MENTOR_HISTORY_LIMIT = 50
 
@@ -56,13 +57,13 @@ def direct_breakthrough_root_rate(row, roots=None, *, compute_fate_root_rate=Non
     if roots is None:
         roots = row.get("_direct_breakthrough_roots")
     if roots is None:
-        from ..xiuxian.xiuxian_utils.data_source import jsondata
+        from ..infrastructure.config.game_catalog import jsondata
 
         roots = jsondata.root_data()
     root_type = row["root_type"]
     if root_type == "命运道果":
         if compute_fate_root_rate is None:
-            from ..xiuxian.xiuxian_utils.numeric_bind import compute_fate_root_rate
+            from ..infrastructure.database.number_binding import compute_fate_root_rate
 
         return compute_fate_root_rate(row.get("root_level", 0), roots["永恒道果"]["type_speeds"], roots[root_type]["type_speeds"])
     return roots[root_type]["type_speeds"]
@@ -70,7 +71,7 @@ def direct_breakthrough_root_rate(row, roots=None, *, compute_fate_root_rate=Non
 
 def _power_for(row, exp, *, level_data=None, roots=None, compute_fate_root_rate=None):
     if level_data is None:
-        from ..xiuxian.xiuxian_utils.data_source import jsondata
+        from ..infrastructure.config.game_catalog import jsondata
 
         level_data = jsondata.level_data()
 
@@ -84,13 +85,13 @@ def _power_for(row, exp, *, level_data=None, roots=None, compute_fate_root_rate=
 
 def _cap_for(row, *, level_data=None, levels=None, closing_exp_upper_limit=None):
     if levels is None or closing_exp_upper_limit is None:
-        from ..xiuxian.xiuxian_config import XiuConfig
+        from ..infrastructure.config.main import XiuConfig
 
         config = XiuConfig()
         levels = config.level
         closing_exp_upper_limit = config.closing_exp_upper_limit
     if level_data is None:
-        from ..xiuxian.xiuxian_utils.data_source import jsondata
+        from ..infrastructure.config.game_catalog import jsondata
 
         level_data = jsondata.level_data()
     index = levels.index(row["level"])
@@ -99,7 +100,7 @@ def _cap_for(row, *, level_data=None, levels=None, closing_exp_upper_limit=None)
 
 
 def _refresh_titles(user_id):
-    from ..xiuxian.xiuxian_title.title_data import check_and_unlock_titles
+    from ..features.title.title_data import check_and_unlock_titles
 
     check_and_unlock_titles(user_id)
 
@@ -119,9 +120,9 @@ class LegacyDirectBreakthroughEffects:
         config = None
         if power_for is None or cap_for is None:
             try:
-                from ..xiuxian.xiuxian_config import XiuConfig, convert_rank
-                from ..xiuxian.xiuxian_utils.data_source import jsondata
-                from ..xiuxian.xiuxian_utils.numeric_bind import compute_fate_root_rate
+                from ..infrastructure.config.main import XiuConfig, convert_rank
+                from ..infrastructure.config.game_catalog import jsondata
+                from ..infrastructure.database.number_binding import compute_fate_root_rate
 
                 config = XiuConfig()
                 roots = jsondata.root_data()
@@ -243,7 +244,7 @@ class LegacyDirectBreakthroughEffects:
         self.statistics.record(
             event_id=event_id, user_id=user_id, increments=payload["statistics"], occurred_at=occurred_at,
         )
-        legacy = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+        legacy = sys.modules.get(_PACKAGE_ROOT + ".infrastructure.database.player_data_access")
         invalidate = getattr(legacy, "invalidate_player_data_cache", None)
         if callable(invalidate):
             invalidate("statistics", payload["statistics"])

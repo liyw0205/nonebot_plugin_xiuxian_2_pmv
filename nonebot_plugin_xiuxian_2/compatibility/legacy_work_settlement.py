@@ -8,8 +8,8 @@ from datetime import datetime
 from pathlib import Path
 from threading import RLock
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_utils.numeric_bind import operation_payload_matches
+from ..infrastructure.database import backend as db_backend
+from ..infrastructure.database.number_binding import operation_payload_matches
 
 
 @dataclass(frozen=True)
@@ -127,7 +127,7 @@ class WorkSettlementService:
                 if user is None:
                     conn.rollback()
                     return WorkSettlementResult("user_missing", 0, False)
-                from ..xiuxian.xiuxian_utils.cd_time import cd_time_matches
+                from ..infrastructure.clock_parsing import cd_time_matches
 
                 if work is None or int(work[0] or 0) != 2:
                     conn.rollback()

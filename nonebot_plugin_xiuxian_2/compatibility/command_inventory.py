@@ -1,10 +1,7 @@
-"""Read the historical command inventory without importing legacy modules.
+"""Read feature command declarations without importing matcher modules.
 
-The old packages still own matcher registration during the compatibility
-release.  Parsing their source here lets the new manifest declare the same
-surface without triggering NoneBot or opening a database at registry-build
-time.  This module is transitional and can be removed together with the last
-legacy package.
+Compatibility manifests retain their historical command identities while the
+unique implementations live in each feature's presentation package.
 """
 
 from __future__ import annotations
@@ -16,11 +13,7 @@ from pathlib import Path
 from ..bootstrap.registry import CommandSpec
 
 
-_ROOT = Path(__file__).resolve().parents[1] / "xiuxian"
-_PACKAGE_NAMES = {
-    "illusion": "xiuxian_Illusion",
-    "interactive": "xiuxian_Interactive",
-}
+_ROOT = Path(__file__).resolve().parents[1] / "features"
 
 # New vertical slices own these command names already.  Leaving them out of
 # the legacy manifest avoids declaring two owners during the release cycle.
@@ -43,9 +36,8 @@ _MIGRATED_NAMES = {
 
 
 def legacy_package_root(feature: str) -> Path:
-    """Return a legacy package path without importing the package."""
-    package_name = _PACKAGE_NAMES.get(str(feature), f"xiuxian_{feature}")
-    return _ROOT / package_name
+    """Resolve the command source while keeping the compatibility API stable."""
+    return _ROOT / str(feature) / "presentation"
 
 
 def _literal(value: ast.AST, default):

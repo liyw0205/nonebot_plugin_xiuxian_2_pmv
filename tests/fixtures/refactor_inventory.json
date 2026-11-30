@@ -3950,13 +3950,13 @@
     "data/xiuxian/装备/防具.json",
     "data/xiuxian/装备/饰品.json",
     "data/xiuxian/装备/饰品配置.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/activity_config.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_compensation/compensation_data/invitation_data/invitation_claimed.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_compensation/compensation_data/invitation_data/invitation_records.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_compensation/compensation_data/invitation_data/invitation_rewards.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/data/music_config.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/按钮模板/修仙帮助.json",
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/按钮模板/修炼.json"
+    "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_config.json",
+    "nonebot_plugin_xiuxian_2/features/compensation/presentation/compensation_data/invitation_data/invitation_claimed.json",
+    "nonebot_plugin_xiuxian_2/features/compensation/presentation/compensation_data/invitation_data/invitation_records.json",
+    "nonebot_plugin_xiuxian_2/features/compensation/presentation/compensation_data/invitation_data/invitation_rewards.json",
+    "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/data/music_config.json",
+    "nonebot_plugin_xiuxian_2/resources/messages/按钮模板/修仙帮助.json",
+    "nonebot_plugin_xiuxian_2/resources/messages/按钮模板/修炼.json"
   ],
   "legacy_jobs": [
     "auto_guishi_transactions",
@@ -4002,7 +4002,7 @@
   ],
   "legacy_routes": [
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "home",
       "methods": [
         "GET"
@@ -4010,7 +4010,7 @@
       "path": "/"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "activity_management",
       "methods": [
         "GET"
@@ -4018,7 +4018,7 @@
       "path": "/activity"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "api_activity_config",
       "methods": [
         "GET",
@@ -4027,7 +4027,7 @@
       "path": "/api/activity/config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "api_activity_data",
       "methods": [
         "GET"
@@ -4035,7 +4035,7 @@
       "path": "/api/activity/data"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "api_activity_data_adjust",
       "methods": [
         "POST"
@@ -4043,7 +4043,7 @@
       "path": "/api/activity/data/adjust"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "api_activity_data_reset",
       "methods": [
         "POST"
@@ -4051,7 +4051,7 @@
       "path": "/api/activity/data/reset"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "api_activity_gameplay_template",
       "methods": [
         "GET"
@@ -4059,7 +4059,7 @@
       "path": "/api/activity/gameplay-template/<template_key>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
       "function": "api_activity_template",
       "methods": [
         "GET"
@@ -4067,7 +4067,7 @@
       "path": "/api/activity/template/<template_key>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py",
       "function": "api_command_registry_bulk_toggle",
       "methods": [
         "POST"
@@ -4075,7 +4075,7 @@
       "path": "/api/command_registry/bulk_toggle"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py",
       "function": "api_command_registry_toggle",
       "methods": [
         "POST"
@@ -4083,7 +4083,7 @@
       "path": "/api/command_registry/toggle"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
       "function": "qq_bind_poll",
       "methods": [
         "POST"
@@ -4091,7 +4091,7 @@
       "path": "/api/config/qq-bind/poll"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
       "function": "qq_bind_qr",
       "methods": [
         "GET"
@@ -4099,7 +4099,7 @@
       "path": "/api/config/qq-bind/qr/<task_id>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
       "function": "qq_bind_restart",
       "methods": [
         "POST"
@@ -4107,7 +4107,7 @@
       "path": "/api/config/qq-bind/restart"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
       "function": "qq_bind_restart_capability",
       "methods": [
         "GET"
@@ -4115,7 +4115,7 @@
       "path": "/api/config/qq-bind/restart-capability"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
       "function": "qq_bind_start",
       "methods": [
         "POST"
@@ -4123,7 +4123,7 @@
       "path": "/api/config/qq-bind/start"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "api_dashboard_summary",
       "methods": [
         "GET"
@@ -4131,7 +4131,7 @@
       "path": "/api/dashboard/summary"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
       "function": "api_logs_files",
       "methods": [
         "GET"
@@ -4139,7 +4139,7 @@
       "path": "/api/logs/files"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
       "function": "api_logs_read",
       "methods": [
         "GET"
@@ -4147,7 +4147,7 @@
       "path": "/api/logs/read"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
       "function": "api_logs_tail",
       "methods": [
         "GET"
@@ -4155,7 +4155,7 @@
       "path": "/api/logs/tail"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
       "function": "api_logs_user_messages",
       "methods": [
         "GET"
@@ -4163,7 +4163,7 @@
       "path": "/api/logs/user_messages"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
       "function": "api_logs_users",
       "methods": [
         "GET"
@@ -4171,7 +4171,7 @@
       "path": "/api/logs/users"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_bots",
       "methods": [
         "GET"
@@ -4179,7 +4179,7 @@
       "path": "/api/messages/bots"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_broadcast",
       "methods": [
         "POST"
@@ -4187,7 +4187,7 @@
       "path": "/api/messages/broadcast"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_broadcast_status",
       "methods": [
         "GET"
@@ -4195,7 +4195,7 @@
       "path": "/api/messages/broadcast/status"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_config",
       "methods": [
         "GET"
@@ -4203,7 +4203,7 @@
       "path": "/api/messages/config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_config_save",
       "methods": [
         "POST"
@@ -4211,7 +4211,7 @@
       "path": "/api/messages/config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_dates",
       "methods": [
         "GET"
@@ -4219,7 +4219,7 @@
       "path": "/api/messages/dates"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_group_remark",
       "methods": [
         "POST"
@@ -4227,7 +4227,7 @@
       "path": "/api/messages/group_remark"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_list",
       "methods": [
         "GET"
@@ -4235,7 +4235,7 @@
       "path": "/api/messages/list"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_list_before",
       "methods": [
         "GET"
@@ -4243,7 +4243,7 @@
       "path": "/api/messages/list_before"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_list_since",
       "methods": [
         "GET"
@@ -4251,7 +4251,7 @@
       "path": "/api/messages/list_since"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_markdown_preview",
       "methods": [
         "POST"
@@ -4259,7 +4259,7 @@
       "path": "/api/messages/markdown_preview"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_media_proxy",
       "methods": [
         "GET"
@@ -4267,7 +4267,7 @@
       "path": "/api/messages/media_proxy"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_revoke",
       "methods": [
         "POST"
@@ -4275,7 +4275,7 @@
       "path": "/api/messages/revoke"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_send",
       "methods": [
         "POST"
@@ -4283,7 +4283,7 @@
       "path": "/api/messages/send"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_session_pin",
       "methods": [
         "POST"
@@ -4291,7 +4291,7 @@
       "path": "/api/messages/session_pin"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_sessions",
       "methods": [
         "GET"
@@ -4299,7 +4299,7 @@
       "path": "/api/messages/sessions"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "api_messages_sessions_since",
       "methods": [
         "GET"
@@ -4307,7 +4307,7 @@
       "path": "/api/messages/sessions_since"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
       "function": "api_messages_stickers",
       "methods": [
         "GET"
@@ -4315,7 +4315,7 @@
       "path": "/api/messages/stickers"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
       "function": "api_messages_stickers_file",
       "methods": [
         "GET"
@@ -4323,7 +4323,7 @@
       "path": "/api/messages/stickers/file/<pack_id>/<path:filename>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
       "function": "api_messages_stickers_install",
       "methods": [
         "POST"
@@ -4331,7 +4331,7 @@
       "path": "/api/messages/stickers/install"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
       "function": "api_messages_stickers_install_status",
       "methods": [
         "GET"
@@ -4339,7 +4339,7 @@
       "path": "/api/messages/stickers/install/<job_id>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
       "function": "api_reward_records",
       "methods": [
         "GET"
@@ -4347,7 +4347,7 @@
       "path": "/api/reward-center/records"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
       "function": "api_save_reward_record",
       "methods": [
         "POST"
@@ -4355,7 +4355,7 @@
       "path": "/api/reward-center/records"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
       "function": "api_delete_reward_record",
       "methods": [
         "DELETE"
@@ -4363,7 +4363,7 @@
       "path": "/api/reward-center/records/<kind>/<record_id>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
       "function": "api_clear_reward_records",
       "methods": [
         "POST"
@@ -4371,7 +4371,7 @@
       "path": "/api/reward-center/records/<kind>/clear"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
       "function": "api_scheduler_jobs",
       "methods": [
         "GET"
@@ -4379,7 +4379,7 @@
       "path": "/api/scheduler/jobs"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
       "function": "api_scheduler_job_enabled",
       "methods": [
         "POST"
@@ -4387,7 +4387,7 @@
       "path": "/api/scheduler/jobs/<job_id>/enabled"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
       "function": "api_scheduler_job_run",
       "methods": [
         "POST"
@@ -4395,7 +4395,7 @@
       "path": "/api/scheduler/jobs/<job_id>/run"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
       "function": "api_scheduler_job_schedule",
       "methods": [
         "POST"
@@ -4403,7 +4403,7 @@
       "path": "/api/scheduler/jobs/<job_id>/schedule"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
       "function": "api_scheduler_run",
       "methods": [
         "GET"
@@ -4411,7 +4411,7 @@
       "path": "/api/scheduler/runs/<run_id>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "backup_config",
       "methods": [
         "POST"
@@ -4419,7 +4419,7 @@
       "path": "/backup_config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "backups",
       "methods": [
         "GET"
@@ -4427,7 +4427,7 @@
       "path": "/backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "batch_delete_backups",
       "methods": [
         "POST"
@@ -4435,7 +4435,7 @@
       "path": "/batch_delete_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "batch_delete_cloud_backups",
       "methods": [
         "POST"
@@ -4443,7 +4443,7 @@
       "path": "/batch_delete_cloud_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "batch_delete_cloud_db_backups",
       "methods": [
         "POST"
@@ -4451,7 +4451,7 @@
       "path": "/batch_delete_cloud_db_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "batch_delete_db_backups",
       "methods": [
         "POST"
@@ -4459,7 +4459,7 @@
       "path": "/batch_delete_db_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
       "function": "batch_edit",
       "methods": [
         "POST"
@@ -4467,7 +4467,7 @@
       "path": "/batch_edit/<table_name>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "batch_sync_cloud_backups",
       "methods": [
         "POST"
@@ -4475,7 +4475,7 @@
       "path": "/batch_sync_cloud_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "batch_sync_cloud_db_backups",
       "methods": [
         "POST"
@@ -4483,7 +4483,7 @@
       "path": "/batch_sync_cloud_db_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "check_update",
       "methods": [
         "GET"
@@ -4491,7 +4491,7 @@
       "path": "/check_update"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "cloud_backup_config",
       "methods": [
         "POST"
@@ -4499,7 +4499,7 @@
       "path": "/cloud_backup_config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "cloud_restore_backup",
       "methods": [
         "POST"
@@ -4507,7 +4507,7 @@
       "path": "/cloud_restore_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "cloud_restore_config_backup",
       "methods": [
         "POST"
@@ -4515,7 +4515,7 @@
       "path": "/cloud_restore_config_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "cloud_restore_db_backup",
       "methods": [
         "POST"
@@ -4523,7 +4523,7 @@
       "path": "/cloud_restore_db_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py",
       "function": "command_registry",
       "methods": [
         "GET"
@@ -4531,7 +4531,7 @@
       "path": "/command_registry"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/commands.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/commands.py",
       "function": "commands",
       "methods": [
         "GET"
@@ -4539,7 +4539,7 @@
       "path": "/commands"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/config.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/config.py",
       "function": "config_management",
       "methods": [
         "GET"
@@ -4547,7 +4547,16 @@
       "path": "/config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/api.py",
+      "function": "daily_fortune",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "path": "/daily-fortune"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
       "function": "database",
       "methods": [
         "GET"
@@ -4555,7 +4564,7 @@
       "path": "/database"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "delete_backup",
       "methods": [
         "POST"
@@ -4563,7 +4572,7 @@
       "path": "/delete_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "delete_config_backup",
       "methods": [
         "POST"
@@ -4571,7 +4580,7 @@
       "path": "/delete_config_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "download_file",
       "methods": [
         "GET"
@@ -4579,7 +4588,7 @@
       "path": "/download/<path:filepath>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "download_backup",
       "methods": [
         "GET"
@@ -4587,7 +4596,7 @@
       "path": "/download_backup/<filename>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/economy_logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/economy_logs.py",
       "function": "economy_logs",
       "methods": [
         "GET"
@@ -4595,7 +4604,7 @@
       "path": "/economy_logs"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/economy_logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/economy_logs.py",
       "function": "economy_logs_export",
       "methods": [
         "GET"
@@ -4603,7 +4612,7 @@
       "path": "/economy_logs/export"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/commands.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/commands.py",
       "function": "execute_command",
       "methods": [
         "POST"
@@ -4611,7 +4620,7 @@
       "path": "/execute_command"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "export_config",
       "methods": [
         "POST"
@@ -4619,7 +4628,7 @@
       "path": "/export_config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "favicon",
       "methods": [
         "GET"
@@ -4627,7 +4636,7 @@
       "path": "/favicon.ico"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "get_backups",
       "methods": [
         "GET"
@@ -4635,7 +4644,7 @@
       "path": "/get_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "get_cloud_backups",
       "methods": [
         "GET"
@@ -4643,7 +4652,7 @@
       "path": "/get_cloud_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "get_cloud_config_backups",
       "methods": [
         "GET"
@@ -4651,7 +4660,7 @@
       "path": "/get_cloud_config_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "get_cloud_db_backups",
       "methods": [
         "GET"
@@ -4659,7 +4668,7 @@
       "path": "/get_cloud_db_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "get_config_backups",
       "methods": [
         "GET"
@@ -4667,7 +4676,7 @@
       "path": "/get_config_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "get_db_backups",
       "methods": [
         "GET"
@@ -4675,7 +4684,7 @@
       "path": "/get_db_backups"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "get_process_info",
       "methods": [
         "GET"
@@ -4683,7 +4692,7 @@
       "path": "/get_process_info"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "get_releases",
       "methods": [
         "GET"
@@ -4691,7 +4700,7 @@
       "path": "/get_releases"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "get_stats",
       "methods": [
         "GET"
@@ -4699,7 +4708,7 @@
       "path": "/get_stats"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "get_system_info_extended",
       "methods": [
         "GET"
@@ -4707,7 +4716,7 @@
       "path": "/get_system_info_extended"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "import_config",
       "methods": [
         "POST"
@@ -4715,7 +4724,7 @@
       "path": "/import_config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "login",
       "methods": [
         "GET",
@@ -4724,7 +4733,7 @@
       "path": "/login"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "logout",
       "methods": [
         "GET"
@@ -4732,7 +4741,7 @@
       "path": "/logout"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
       "function": "logs",
       "methods": [
         "GET"
@@ -4740,7 +4749,7 @@
       "path": "/logs"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "manual_backup",
       "methods": [
         "POST"
@@ -4748,7 +4757,7 @@
       "path": "/manual_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "manual_db_backup",
       "methods": [
         "POST"
@@ -4756,7 +4765,7 @@
       "path": "/manual_db_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
       "function": "messages_page",
       "methods": [
         "GET"
@@ -4764,7 +4773,7 @@
       "path": "/messages"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "perform_update",
       "methods": [
         "POST"
@@ -4772,7 +4781,7 @@
       "path": "/perform_update"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "restore_backup",
       "methods": [
         "POST"
@@ -4780,7 +4789,7 @@
       "path": "/restore_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "restore_config_backup",
       "methods": [
         "POST"
@@ -4788,7 +4797,7 @@
       "path": "/restore_config_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "restore_db_backup",
       "methods": [
         "POST"
@@ -4796,7 +4805,7 @@
       "path": "/restore_db_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
       "function": "reward_center",
       "methods": [
         "GET"
@@ -4804,7 +4813,7 @@
       "path": "/reward-center"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "robots_txt",
       "methods": [
         "GET"
@@ -4812,7 +4821,7 @@
       "path": "/robots.txt"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/config.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/config.py",
       "function": "save_config",
       "methods": [
         "POST"
@@ -4820,7 +4829,7 @@
       "path": "/save_config"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
       "function": "scheduler_management",
       "methods": [
         "GET"
@@ -4828,7 +4837,7 @@
       "path": "/scheduler"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "search_users",
       "methods": [
         "GET"
@@ -4836,7 +4845,7 @@
       "path": "/search_users"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "sync_cloud_backup",
       "methods": [
         "POST"
@@ -4844,7 +4853,7 @@
       "path": "/sync_cloud_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "sync_cloud_config_backup",
       "methods": [
         "POST"
@@ -4852,7 +4861,7 @@
       "path": "/sync_cloud_config_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
       "function": "sync_cloud_db_backup",
       "methods": [
         "POST"
@@ -4860,7 +4869,7 @@
       "path": "/sync_cloud_db_backup"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
       "function": "table_view",
       "methods": [
         "GET"
@@ -4868,7 +4877,7 @@
       "path": "/table/<table_name>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
       "function": "row_edit",
       "methods": [
         "GET",
@@ -4877,7 +4886,7 @@
       "path": "/table/<table_name>/<row_id>"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "terminal",
       "methods": [
         "GET"
@@ -4885,7 +4894,7 @@
       "path": "/terminal"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "terminal_confirm",
       "methods": [
         "GET",
@@ -4894,7 +4903,7 @@
       "path": "/terminal/confirm"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "terminal_output",
       "methods": [
         "GET"
@@ -4902,7 +4911,7 @@
       "path": "/terminal/output"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "terminal_pwd",
       "methods": [
         "GET"
@@ -4910,7 +4919,7 @@
       "path": "/terminal/pwd"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "terminal_write",
       "methods": [
         "POST"
@@ -4918,7 +4927,7 @@
       "path": "/terminal/write"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
       "function": "update",
       "methods": [
         "GET"
@@ -4926,7 +4935,7 @@
       "path": "/update"
     },
     {
-      "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
       "function": "upload_api_image",
       "methods": [
         "POST"

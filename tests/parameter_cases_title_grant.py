@@ -13,7 +13,7 @@ def register(case):
           "SUPERUSER真实matcher、合法道号、隔离game/player SQLite", "具体原因/称号subject，完整回滚，解除触发后原消息成功/replay",
           group="title-grant-parameters")
     async def write_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         faults = [
@@ -65,7 +65,7 @@ def register(case):
           "真实SUPERUSER命令、合法单人道号和隔离玩家库", "有定位号/traceback且无部分写，解除故障原消息恢复永久回执",
           group="title-grant-parameters")
     async def abort_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         probe.seed(player, "DELETE FROM title WHERE user_id='900001'")
@@ -183,7 +183,7 @@ def register(case):
           "失败目标保留具体原因，其余目标继续；解除拒写后同消息补发且重放零写",
           group="title-grant-all-parameters")
     async def all_target_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
         from tests.parameter_cases_team_view import database_projection
         from tests.parameter_cases_team_leave import integrity
 
@@ -266,7 +266,7 @@ def register(case):
     async def all_empty(probe):
         from tests.parameter_cases_team_view import database_projection
         from tests.parameter_cases_team_leave import integrity
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         game = probe.context.paths.game_db
         module.title_grant_target_application.repository.temp_directory = probe.context.paths.data_root
@@ -287,8 +287,8 @@ def register(case):
     async def all_startup_failure(probe):
         from unittest.mock import AsyncMock, patch
         from tests.parameter_cases_team_view import database_projection
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import bg_jobs
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+        from nonebot_plugin_xiuxian_2.infrastructure.scheduler import background_jobs as bg_jobs
 
         application = module.title_grant_target_application
         application.repository.temp_directory = probe.context.paths.data_root
@@ -325,7 +325,7 @@ def register(case):
         from unittest.mock import patch
         from tests.parameter_cases_team_view import database_projection
         from tests.parameter_cases_team_leave import integrity
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         application = module.title_grant_target_application
         application.repository.temp_directory = probe.context.paths.data_root
@@ -400,7 +400,7 @@ def register(case):
         from unittest.mock import patch
         from tests.parameter_cases_team_view import database_projection
         from tests.parameter_cases_team_leave import integrity
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         application = module.title_grant_target_application
         application.repository.temp_directory = probe.context.paths.data_root
@@ -466,7 +466,7 @@ def register(case):
     async def all_target_abort_recovery(probe):
         from tests.parameter_cases_team_view import database_projection
         from tests.parameter_cases_team_leave import integrity
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         module.title_grant_target_application.repository.temp_directory = probe.context.paths.data_root

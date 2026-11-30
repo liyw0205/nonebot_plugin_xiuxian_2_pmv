@@ -439,7 +439,7 @@ def test_application_and_repository_async_delegation(candidates, tmp_path):
 
 
 def test_matcher_awaits_feature_and_has_no_full_list_or_profile_loop():
-    source = (Path(__file__).resolve().parents[3] / "xiuxian/xiuxian_dongfu/__init__.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).resolve().parents[3]) / 'features/dongfu/presentation/dongfu_commands.py').read_text(encoding="utf-8")
     tree = ast.parse(source)
     helper = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "_get_random_dongfu_target")
     helper_source = ast.get_source_segment(source, helper)

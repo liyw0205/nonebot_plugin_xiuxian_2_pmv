@@ -15,7 +15,7 @@ class LegacyMixelixirRepository:
         self.player_database = str(player_database)
 
     def _services(self):
-        from ...xiuxian.xiuxian_mixelixir.transaction_service import MixelixirHarvestService, MixelixirSettlementService
+        from .transaction_service import MixelixirHarvestService, MixelixirSettlementService
 
         return MixelixirHarvestService(self.game_database, self.player_database), MixelixirSettlementService(self.game_database)
 

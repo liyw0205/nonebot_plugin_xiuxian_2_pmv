@@ -1,4 +1,4 @@
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod.pokemon_box import (
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.pokemon_box import (
     _normalize_pokemon_query,
 )
 

@@ -19,7 +19,7 @@ from .operation_receipt_repository import DongfuOperationReceiptSqlQueryReposito
 from .infiltration_plan_repository import DongfuInfiltrationPlanSqlRepository
 
 class DongfuRepository(ServicePort):
-    def __init__(self,database:str|Path,player_database:str|Path|None=None)->None: super().__init__('dongfu','nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dongfu'); self.database=str(database); self.player_database=str(player_database or database)
+    def __init__(self,database:str|Path,player_database:str|Path|None=None)->None: super().__init__('dongfu','nonebot_plugin_xiuxian_2.features.dongfu.presentation.dongfu_commands'); self.database=str(database); self.player_database=str(player_database or database)
     def accelerate(self,*a,**k): return DongfuAccelerateSqlRepository(self.database,self.player_database).accelerate(*a,**k)
     def fertilize(self,*a,**k): return DongfuFertilizeSqlRepository(self.database,self.player_database).fertilize(*a,**k)
     def patrol(self,*a,**k): return DongfuPatrolSqlRepository(self.database,self.player_database).patrol(*a,**k)

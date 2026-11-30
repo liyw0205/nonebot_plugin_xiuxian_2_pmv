@@ -21,7 +21,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_activity_claim_steps import (
 from nonebot_plugin_xiuxian_2.features.activity_reward.claim_all_repository import (
     ActivityClaimAllRepository,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivityClaimAllService,
 )
 
@@ -67,16 +67,16 @@ class ActivityClaimAllRunnerTests(unittest.TestCase):
             "nonebot_plugin_xiuxian_2.features.activity.rank_claim_application.ActivityRankClaimApplication",
             lambda database: _Recorder("rank"),
         ), patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_activity_tasks",
+            "nonebot_plugin_xiuxian_2.features.activity.service.claim_activity_tasks",
             _miss,
         ), patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_activity_pass_rewards",
+            "nonebot_plugin_xiuxian_2.features.activity.service.claim_activity_pass_rewards",
             _miss,
         ), patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_boss.claim_boss_milestone_reward",
+            "nonebot_plugin_xiuxian_2.features.activity.activity_boss.claim_boss_milestone_reward",
             _miss,
         ), patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_boss.claim_boss_rank_reward",
+            "nonebot_plugin_xiuxian_2.features.activity.activity_boss.claim_boss_rank_reward",
             _miss,
         ):
             service = ActivityClaimAllService(self.database)

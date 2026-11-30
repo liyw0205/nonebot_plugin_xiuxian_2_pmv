@@ -7,7 +7,7 @@ from tests.parameter_cases_team_view import database_projection
 
 
 def _seed_logs(user_id, count, marker):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     for index in range(count):
         utils.log_message(str(user_id), f"{marker}-{index:02d}")
@@ -76,7 +76,7 @@ def register(case):
           "两个玩家各自拥有隔离日志文件",
           "别名读取对应玩家内容，缺失日期沿用最近日志回退", group="log-view-parameters")
     async def date_alias_isolation(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         database_before = database_projection(probe)
         date, first_file = _seed_logs("900001", 1, "甲玩家日志")
@@ -119,7 +119,7 @@ def register(case):
           "空目录给出空态，坏历史保留具体读取失败回复且源文件不变",
           group="log-view-parameters", outcome="rejection")
     async def empty_and_corrupt(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         database_before = database_projection(probe)
         actor = "900099"

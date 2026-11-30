@@ -45,8 +45,8 @@ def test_grant_failure_reason_and_subject_survive_actual_helper_and_adapters(rea
     nonebot.init()
     from nonebot.adapters.onebot.v11 import Message
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     title = module.get_title_by_id("30101")
     result = SimpleNamespace(status="failed", reason=reason, subject="30101", title_id="30101")

@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 from nonebot_plugin_xiuxian_2.core.numeric import register_numeric_functions
 from nonebot_plugin_xiuxian_2.infrastructure.database import BackupService, DatabaseCatalog
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import download_xiuxian_data as updater
+from nonebot_plugin_xiuxian_2.infrastructure.filesystem import game_resources as updater
 
 
 class NumericBackupTests(unittest.TestCase):

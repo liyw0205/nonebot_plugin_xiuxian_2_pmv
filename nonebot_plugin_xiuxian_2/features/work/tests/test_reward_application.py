@@ -19,7 +19,7 @@ class WorkRewardApplicationTests(unittest.TestCase):
         clock = SimpleNamespace(now=lambda: datetime(2026, 10, 9, 12, tzinfo=timezone.utc))
         random_source = SimpleNamespace()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.workmake.workmake",
+            "nonebot_plugin_xiuxian_2.features.work.workmake.workmake",
             return_value={"采药": [80, 12, 5, 101, "成功", "失败"]},
         ) as workmake:
             task_list, offer = app.generate_offer(
@@ -46,7 +46,7 @@ class WorkRewardApplicationTests(unittest.TestCase):
                 return 3
 
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.workmake.workmake",
+            "nonebot_plugin_xiuxian_2.features.work.workmake.workmake",
             return_value={"采药": [80, 12, 5, 101, "成功", "失败"]},
         ):
             task_list, offer, multiplier = app.generate_capture_offer(

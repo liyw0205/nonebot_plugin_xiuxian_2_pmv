@@ -8,7 +8,7 @@ from tests.parameter_cases_assets import balances, backpack
 
 
 def trade_module():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_trade
+    from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as xiuxian_trade
     return xiuxian_trade
 
 

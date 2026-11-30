@@ -72,10 +72,12 @@ QQ_BOTS='
 插件行为配置位于：
 
 ```text
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py
+nonebot_plugin_xiuxian_2/infrastructure/config/main.py
 ```
 
 也可在 Web 面板 `/config` 修改。保存后需要重启 NoneBot 的配置，页面会提示。
+
+Linux 和 Termux 更新脚本会保留旧 `xiuxian/xiuxian_config.py` 或新入口中的自定义配置，再写入新路径。`data/xiuxian` 仍是运行数据目录，数据库和群配置 `config.json` 的位置不变。
 
 常用项：
 

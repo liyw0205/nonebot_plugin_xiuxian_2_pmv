@@ -5,7 +5,7 @@ import nonebot
 
 nonebot.init()
 
-from ....xiuxian.xiuxian_map import _init_player_map_status
+from ..presentation.map_commands import _init_player_map_status
 
 
 class FixedRandom:
@@ -17,7 +17,7 @@ class MapInitializationRandomTests(unittest.TestCase):
     def test_initial_position_uses_injected_random(self):
         data = {"凡界": {"heavens": {"一重天": [{"id": "n1"}]}}}
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_map.map_application.save_status",
+            "nonebot_plugin_xiuxian_2.features.map.presentation.map_commands.map_application.save_status",
             side_effect=lambda _user_id, realm, heaven, node_id, visited_nodes: {
                 "realm": realm,
                 "heaven": heaven,

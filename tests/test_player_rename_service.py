@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.base.transaction_service import (
     PlayerRenameService,
 )
 from tests.test_db_backend import db_backend
@@ -17,14 +17,14 @@ from tests.test_db_backend import db_backend
 
 def test_base_facade_does_not_construct_legacy_player_rename_service():
     base = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_base"
+        "nonebot_plugin_xiuxian_2.features.base.presentation.base_commands"
     )
     assert not hasattr(base, "_player_rename_service_instance")
 
 
 def test_player_rename_replay_reads_use_feature_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def remaname_"):source.index("@run_xiuxian.handle")]
     assert "base_application.get_rename_result(" in handler
@@ -34,14 +34,14 @@ def test_player_rename_replay_reads_use_feature_application():
 
 
 def test_player_rename_handlers_use_feature_application():
-    source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/__init__.py"
+    source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
     text = source.read_text(encoding="utf-8")
     assert "base_application.rename(" in text
 
 
 def test_player_rename_compatibility_implementation_is_isolated():
     root = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
-    transaction_source = (root / "xiuxian/xiuxian_base/transaction_service.py").read_text(encoding="utf-8")
+    transaction_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py').read_text(encoding="utf-8")
     compatibility_source = (root / "compatibility/legacy_base_player_rename.py").read_text(encoding="utf-8")
     assert "class PlayerRenameService" not in transaction_source
     assert "class PlayerRenameService" in compatibility_source

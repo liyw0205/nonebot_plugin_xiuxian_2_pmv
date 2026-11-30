@@ -32,8 +32,8 @@ def test_actual_achievement_check_helper_and_summary_survive_adapters(new_unlock
 
     nonebot.init()
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     definitions = module.get_all_titles()
     total = sum(bool(value["condition"]) for value in definitions.values())

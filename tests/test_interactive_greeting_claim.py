@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Interactive.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.interactive.transaction_service import (
     InteractiveGreetingClaimService,
 )
 from nonebot_plugin_xiuxian_2.features.interactive.migrations import apply_interactive
@@ -138,8 +138,7 @@ class InteractiveGreetingClaimTests(unittest.TestCase):
 
     def test_production_entries_use_greeting_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_Interactive/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/interactive/presentation/interactive_commands.py'
         ).read_text(encoding="utf-8")
         self.assertGreaterEqual(source.count('"greeting_claim", operation_id, user_id,'), 2)
         self.assertIn("interactive_application.cleanup_before(cutoff)", source)

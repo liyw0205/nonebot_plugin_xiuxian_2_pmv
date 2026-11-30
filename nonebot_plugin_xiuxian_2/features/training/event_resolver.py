@@ -1,9 +1,9 @@
 import random
-from ...xiuxian.xiuxian_config import convert_rank, base_rank
-from ...xiuxian.xiuxian_config import XiuConfig
-from ...xiuxian.xiuxian_utils.data_source import jsondata
-from ...xiuxian.xiuxian_utils.numeric_bind import percent_exp_reward
-from ...xiuxian.xiuxian_utils.utils import number_to
+from ...infrastructure.config.main import convert_rank, base_rank
+from ...infrastructure.config.main import XiuConfig
+from ...infrastructure.config.game_catalog import jsondata
+from ...infrastructure.database.number_binding import percent_exp_reward
+from ...core.number_format import number_to
 
 # 入世事件 - 侧重红尘历练、人际交往、宗门事务等
 # 完整入世事件组

@@ -27,7 +27,7 @@ from nonebot_plugin_xiuxian_2.features.boss.repository import BossPurchaseSqlRep
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 
 
-FACADE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
 TODAY = date(2026, 10, 7)
 ITEM_ID = 1
 ITEM_NAME = "灵草"
@@ -451,7 +451,7 @@ def test_purchase_reply_is_preserved_by_onebot_qq_markdown_and_fallback(
         assert "暂时无法确认结果" in reply
         assert "isolated purchase abort" not in reply
 
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11" if onebot else "QQ"))
     event = SimpleNamespace(get_user_id=lambda: "u")
@@ -515,7 +515,7 @@ def test_real_handler_reuses_one_idle_connection_per_database_and_closes_on_exit
 
 
 def test_receipt_reads_legacy_row_once_and_reuses_warm_structure_metadata(tmp_path, monkeypatch):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     context = _context(tmp_path, weekly=0)
     process_read_cache.clear()

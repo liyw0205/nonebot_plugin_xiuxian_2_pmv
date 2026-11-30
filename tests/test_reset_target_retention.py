@@ -41,7 +41,7 @@ from nonebot_plugin_xiuxian_2.features.work.maintenance_repository import (
 from nonebot_plugin_xiuxian_2.features.work.migrations import apply_work_daily_refresh_reset
 from nonebot_plugin_xiuxian_2.infrastructure.clock import SystemClock
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.boss.transaction_service import (
     WorldBossDailyLimitResetService,
 )
 

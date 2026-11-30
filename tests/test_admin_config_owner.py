@@ -13,10 +13,10 @@ import pytest
 
 from nonebot_plugin_xiuxian_2.features.admin.config_application import AdminConfigApplication
 from nonebot_plugin_xiuxian_2.features.admin.config_repository import AdminConfigRepository
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_config
+from nonebot_plugin_xiuxian_2.infrastructure.config import main as xiuxian_config
 
 
-ADMIN = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin"
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin'
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ def test_message_group_config_methods_preserve_legacy_behavior(config):
 
 
 def test_message_database_config_application_uses_existing_owner(tmp_path, monkeypatch):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import message_db
+    from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
 
     path = tmp_path / "message_db_config.json"
     monkeypatch.setattr(message_db, "_message_db_config_path", lambda: path)

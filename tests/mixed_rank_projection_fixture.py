@@ -62,9 +62,9 @@ def _snapshot(paths):
 
 
 def _identities(now):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.periods import get_season_key
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.season_service import build_season_rank_key
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.season_rank_service import (
+    from nonebot_plugin_xiuxian_2.core.periods import get_season_key
+    from nonebot_plugin_xiuxian_2.features.base.season_service import build_season_rank_key
+    from nonebot_plugin_xiuxian_2.features.base.season_rank_service import (
         DEFAULT_SEASON_RANK_TYPES, SEASON_RANK_MODES,
     )
 
@@ -255,7 +255,7 @@ def classify_result(request, result):
     classified = shared.classify_result(request, result)
     if classified["outcome"] in {"boundary", "timeout", "exception", "cooldown", "business_rejection"}:
         return classified
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
     text = "\n".join(map(str, result.get("replies", ()))).replace("\r\n", "\n").replace("\r", "\n")
     expected = request["expected_rank_projection"]

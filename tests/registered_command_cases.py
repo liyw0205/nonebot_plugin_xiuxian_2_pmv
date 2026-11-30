@@ -34,7 +34,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 await self.command(name)
 
     async def test_activity_collect_conversion_runs_registered_handler(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
+        from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 
         config = activity_config._load_default_config()
         key = config["gameplay_activities"][0]["key"]
@@ -102,7 +102,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["replies"])
 
     async def test_blessed_spot_purchase_charges_once(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_buff as buff
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import buff_commands as buff
 
         self.update_player(stone=buff.BLESSEDSPOTCOST + 100)
         await self.command("洞天福地购买")
@@ -134,7 +134,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("未找到可启明的宠物", "\n".join(result["replies"]))
 
     async def test_existing_pet_reroll_checks_item_then_applies(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import pet_system
+        from nonebot_plugin_xiuxian_2.features.pet import storage as pet_system
 
         pet = pet_system.create_pet_instance(next(iter(pet_system.load_pet_pool().values())))
         pet_system.grant_pet_as_active("900001", pet)
@@ -153,7 +153,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         TiantiBreakthroughSqlRepository(self.context.paths.player_db).ensure_profile("900001")
         with sqlite3.connect(self.context.paths.player_db) as conn:
             conn.execute("UPDATE tianti_info SET tianti_hp=1000 WHERE user_id='900001'")
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.lay_out import _shutdown_cooldown_runtimes
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.cooldown import _shutdown_cooldown_runtimes
 
         _shutdown_cooldown_runtimes()
         result = await self.command("冲窍", number=900101)
@@ -162,7 +162,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(int(conn.execute("SELECT tianti_hp FROM tianti_info WHERE user_id='900001'").fetchone()[0]), 900)
 
     async def test_season_rank_reads_weekly_fallback_without_hidden_exception(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_base as base
+        from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
 
         week = base.get_current_season("weekly").key
         with sqlite3.connect(self.context.paths.game_db) as conn:
@@ -199,7 +199,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(conn.execute("SELECT partner_id FROM partner WHERE user_id='900001'").fetchone()[0], "900002")
 
     async def test_changelog_empty_and_image_paths_preserve_finish_flow(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info import changelog_command as module
+        from nonebot_plugin_xiuxian_2.features.info.presentation import changelog_command as module
 
         with patch.object(module, "get_commits", return_value=[]):
             result = await self.command("更新日志")
@@ -209,7 +209,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             await self.command("更新日志")
 
     async def test_changelog_delivery_exception_remains_a_failed_diagnostic(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info import changelog_command as module
+        from nonebot_plugin_xiuxian_2.features.info.presentation import changelog_command as module
 
         with patch.object(module, "get_commits", return_value=[{"message": "fixture"}]), patch.object(module, "create_changelog_image", return_value=b"fixture-image"), patch.object(module, "handle_pic_send", side_effect=RuntimeError("fixture delivery down")):
             result = await self.command("更新日志", expected="exception")
@@ -230,7 +230,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.assets(), after)
 
     async def test_diagnostic_fails_even_when_command_guard_replies(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_buff as buff
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import buff_commands as buff
 
         self.update_player(exp=0)
         with patch.object(buff.buff_application, "stone_training", side_effect=ValueError("diagnostic injected failure")):
@@ -243,7 +243,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("Traceback" in error and "diagnostic injected failure" in error for error in result["errors"]))
 
     async def test_unhandled_exception_is_logged_with_command_actor_and_stack(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
 
         with patch.object(sect, "paginate_text_blocks", side_effect=ValueError("unhandled fixture failure")):
             result = await self.command("宗门帮助", expected="exception")
@@ -253,7 +253,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ValueError", log["exception"])
 
     async def test_unretrieved_background_failure_fails_the_diagnostic(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect
+        from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
 
         paginate = sect.paginate_text_blocks
 

@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-from ...xiuxian.xiuxian_utils.http_proxy import HttpClient
+from ...infrastructure.http.proxy import HttpClient
 
 MEDIA_PARSER_RESPONSE_MAX_BYTES = 4 * 1024 * 1024
 MEDIA_PARSER_REQUEST_TIMEOUT_SECONDS = 8.0

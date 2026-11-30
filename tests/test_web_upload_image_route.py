@@ -12,7 +12,8 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.features.qq_image_upload.application import (
     QqImageUploadApplication,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core, system
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import system
 
 
 CSRF_TOKEN = "web-upload-image-csrf"

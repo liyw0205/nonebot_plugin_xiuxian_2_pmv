@@ -27,7 +27,7 @@ def register(case):
             TiantiProfileReader,
         )
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+        from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
         player_database = probe.context.paths.player_db
         defaults = TiantiProfileReader(probe.context.paths.data).default_data()

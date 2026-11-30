@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
 
 def test_real_tower_shop_queries_all_boundaries_and_catalog_are_read_only():

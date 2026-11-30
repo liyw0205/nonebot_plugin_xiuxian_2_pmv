@@ -38,10 +38,10 @@ def _activity_snapshot(paths):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+    from nonebot_plugin_xiuxian_2.features.activity.activity_rules import get_gameplay_activities
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = inventory.seed(context, managers, participants=participants)
     paths, actors = context.paths, manifest["actors"]
@@ -196,7 +196,7 @@ def classify_result(request, result):
 
 
 def check_invariants(context, managers, manifest, results):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 
     checked = base.check_invariants(context, managers, manifest, results)
     errors, oracle = list(checked["errors"]), manifest["overview_stage"]

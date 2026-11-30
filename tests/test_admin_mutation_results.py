@@ -12,8 +12,8 @@ import pytest
 from nonebot_plugin_xiuxian_2.features.admin_asset.application import AdminAssetApplication
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-ADMIN = ROOT / "xiuxian_admin/__init__.py"
+ROOT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
 CASES = [
     ("_destroy_admin_item", "destroy_item", (None, "u", 101, {"name": "item"}, 1, 2, "name")),
     ("_adjust_admin_exp", "adjust_exp", (None, "u", 100, 10, "name")),
@@ -102,7 +102,7 @@ def test_real_boss_reset_loop_logs_failure_instead_of_completion():
     reset = _function("set_boss_limits_reset", {
         "boss_application": SimpleNamespace(reset_daily_limit=lambda *args, **kwargs: result),
         "logger": logger,
-    }, source=ROOT / "xiuxian_boss/__init__.py")
+    }, source=(Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py')
     assert asyncio.run(reset("2026-10-07")) is result
     logger.error.assert_called_once()
     logger.opt.assert_not_called()
@@ -115,5 +115,5 @@ def test_real_clear_all_facade_reports_rolled_back_failure(error):
     clear = _function("clear_all_xiangyuan", {
         "_xiangyuan_settlement_service": lambda: service,
         "XiuConfig": lambda: SimpleNamespace(max_goods_num=10),
-    }, source=ROOT / "xiuxian_base/xiangyuan.py")
+    }, source=(Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/xiangyuan.py')
     assert "已回滚" in asyncio.run(clear())

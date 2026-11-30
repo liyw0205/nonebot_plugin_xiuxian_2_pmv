@@ -29,7 +29,7 @@ def _int_assign(text: str, name: str, default: int | None = None) -> int:
 
 
 def _task_targets() -> dict[str, tuple[int, str]]:
-    text = (PKG / "xiuxian_tasks" / "task_data.py").read_text(encoding="utf-8")
+    text = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py').read_text(encoding="utf-8")
     out: dict[str, tuple[int, str]] = {}
     for m in re.finditer(
         r'key="(weekly_[^"]+)"[\s\S]*?desc="([^"]*)"[\s\S]*?target=(\d+)',
@@ -40,11 +40,11 @@ def _task_targets() -> dict[str, tuple[int, str]]:
 
 
 def _daily_caps() -> list[dict]:
-    work = (PKG / "xiuxian_work" / "__init__.py").read_text(encoding="utf-8")
-    sect = (PKG / "xiuxian_sect" / "sectconfig.py").read_text(encoding="utf-8")
-    mp = (PKG / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
-    boss = (PKG / "xiuxian_boss" / "__init__.py").read_text(encoding="utf-8")
-    cfg = (PKG / "xiuxian_config.py").read_text(encoding="utf-8")
+    work = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(encoding="utf-8")
+    sect = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sectconfig.py').read_text(encoding="utf-8")
+    mp = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
+    boss = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
+    cfg = (PKG.parent / "infrastructure/config/main.py").read_text(encoding="utf-8")
 
     work_n = _int_assign(work, "count")
     m = re.search(r'["\']每日宗门任务次上限["\']\s*:\s*(\d+)', sect)
@@ -100,7 +100,7 @@ def main() -> int:
         print(f"  {k}: target={t}  {desc}")
 
     # closing_exp spot
-    cfg = (PKG / "xiuxian_config.py").read_text(encoding="utf-8")
+    cfg = (PKG.parent / "infrastructure/config/main.py").read_text(encoding="utf-8")
     m = re.search(r"self\.closing_exp\s*=\s*(\d+)", cfg)
     if m:
         print()

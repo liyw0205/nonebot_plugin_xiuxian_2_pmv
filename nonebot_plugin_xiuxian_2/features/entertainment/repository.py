@@ -128,7 +128,7 @@ def _checkin_selector_indices(text: str, account_count: int) -> tuple[list[int] 
 
 class EntertainmentRepository(ServicePort):
     def __init__(self, database: str | Path, *, ledger: OperationLedger | None = None) -> None:
-        super().__init__("entertainment", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment")
+        super().__init__("entertainment", "nonebot_plugin_xiuxian_2.features.entertainment.presentation.entertainment_commands")
         self.database = Path(database)
         self.ledger = ledger or OperationLedger()
 

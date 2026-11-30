@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.back.transaction_service import (
     BackpackRepairService,
 )
 from tests.test_db_backend import db_backend
@@ -16,7 +16,7 @@ from tests.test_db_backend import db_backend
 
 class BackpackRepairServiceTests(unittest.TestCase):
     def test_back_facade_defers_backpack_repair_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
 
         self.assertIsNone(xiuxian_back._backpack_repair_service_instance)
 
@@ -211,8 +211,7 @@ class BackpackRepairServiceTests(unittest.TestCase):
 
     def test_real_handler_uses_repair_task_service(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py'
         ).read_text(encoding="utf-8")
         handler = source.split("@check_user_back.handle", 1)[1].split(
             "@compare_items.handle", 1

@@ -5,7 +5,7 @@ from tests.parameter_cases_dongfu_harvest import _database_projection
 
 def _seed(probe, *, level=4, node_type="矿脉", stone=100_000_000, item_count=4, bound_count=4):
     from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     probe.seed(

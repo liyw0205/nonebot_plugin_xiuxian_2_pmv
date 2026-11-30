@@ -21,8 +21,8 @@ def register(case):
           group="title-list-parameters")
     async def pages_readonly(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+        from nonebot_plugin_xiuxian_2.features.title import title_data
         from tests import command_probe
 
         definitions = json.loads(title_data.TITLE_JSONPATH.read_text(encoding="utf-8"))
@@ -86,7 +86,7 @@ def register(case):
           "真实称号资格与应用事务、不替换条件或应用", "新称号提示和持久化一致，成功后重复查询完整双库零写",
           group="title-list-parameters")
     async def actual_unlock(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         titles = eligible_player(probe, module)
         probe.clear_cooldowns()

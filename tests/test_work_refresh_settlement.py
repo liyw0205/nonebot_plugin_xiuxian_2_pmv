@@ -13,7 +13,7 @@ from nonebot.exception import FinishedException
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.work.transaction_service import (
     WorkRefreshSettlementService,
 )
 from tests.test_db_backend import db_backend
@@ -21,13 +21,13 @@ from tests.test_db_backend import db_backend
 
 class WorkRefreshSettlementTests(unittest.TestCase):
     def test_work_facade_uses_feature_refresh_application(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         self.assertTrue(hasattr(xiuxian_work, "work_refresh_application"))
         self.assertFalse(hasattr(xiuxian_work, "_work_refresh_service_instance"))
 
     def test_offer_projection_read_without_migration_does_not_create_schema(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import reward_data_source
+        from nonebot_plugin_xiuxian_2.features.work import reward_data_source
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -55,7 +55,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
         self.assertNotIn("work_offer_snapshots", tables)
 
     def test_legacy_json_fallback_is_not_imported_during_read(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import reward_data_source
+        from nonebot_plugin_xiuxian_2.features.work import reward_data_source
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -82,7 +82,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
         self.assertEqual(count, 0)
 
     def test_expired_offer_uses_feature_transition_and_json_only_projection(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import reward_data_source
+        from nonebot_plugin_xiuxian_2.features.work import reward_data_source
 
         offer = {
             "tasks": {"采药": {"time": 5}},
@@ -116,7 +116,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
         save.assert_called_once_with("u", expired, sync_snapshot=False)
 
     def test_expiration_conflict_preserves_a_new_unaccepted_offer(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import reward_data_source
+        from nonebot_plugin_xiuxian_2.features.work import reward_data_source
 
         stale = {
             "tasks": {"采药": {"time": 5}},
@@ -148,7 +148,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
         self.assertEqual(result, current)
 
     def test_offer_projection_write_without_migration_fails_without_creating_schema(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import reward_data_source
+        from nonebot_plugin_xiuxian_2.features.work import reward_data_source
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -171,7 +171,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
                 self.assertEqual(tables, [])
 
     def test_offer_generation_uses_supplied_profile_without_eager_item_cache(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import work_handle
+        from nonebot_plugin_xiuxian_2.features.work import work_handle
 
         observed = {}
 
@@ -198,7 +198,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
         self.assertFalse(hasattr(work_handle, "items"))
 
     def test_settlement_calculation_uses_supplied_active_snapshot(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work import work_handle
+        from nonebot_plugin_xiuxian_2.features.work import work_handle
 
         handler = object.__new__(work_handle.workhandle)
         offer = {
@@ -225,7 +225,7 @@ class WorkRefreshSettlementTests(unittest.TestCase):
 
 class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_registered_settlement_command_routes_real_parameter_to_settle_work(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         registered_handler = next(
             handler for handler in xiuxian_work.do_work.handlers if handler.call is xiuxian_work.do_work_
@@ -248,7 +248,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         settle.assert_awaited_once_with(fake_bot, event, "u", work_data)
 
     async def test_handler_passes_matching_feature_snapshot_to_reward_calculator(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         active = {
             "tasks": {"采药": {"rate": 80, "award": 10, "time": 5, "item_id": 0}},
@@ -303,7 +303,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(resolve.call_args.kwargs["offer_snapshot"], active)
 
     async def test_registered_abort_command_surfaces_cleanup_reason(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         registered_handler = next(
             handler for handler in xiuxian_work.do_work.handlers if handler.call is xiuxian_work.do_work_
@@ -336,7 +336,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("abort-reason-1", send.await_args.args[2])
 
     async def test_registered_reset_command_surfaces_cleanup_reason(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         registered_handler = next(
             handler for handler in xiuxian_work.do_work.handlers if handler.call is xiuxian_work.do_work_
@@ -367,7 +367,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("u", send.await_args.args[2])
 
     async def test_handler_surfaces_known_write_reason_and_subject(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         active = {
             "tasks": {"采药": {"rate": 80, "award": 10, "time": 5, "item_id": 0}},

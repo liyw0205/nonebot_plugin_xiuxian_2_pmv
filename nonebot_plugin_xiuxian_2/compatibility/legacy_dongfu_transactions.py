@@ -6,7 +6,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 from datetime import datetime
 
 @dataclass(frozen=True)

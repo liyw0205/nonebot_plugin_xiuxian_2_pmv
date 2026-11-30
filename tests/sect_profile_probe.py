@@ -12,7 +12,7 @@ async def main():
     _, managers = await prepare()
     game = managers[0]
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info import user_info
+    from nonebot_plugin_xiuxian_2.features.info.presentation import user_info
 
     entry, = [item for item in inventory() if "xiuxian_message_" in item["handlers"]]
     count = 0

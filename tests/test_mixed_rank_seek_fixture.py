@@ -33,7 +33,7 @@ class RankSeekFixtureTests(unittest.TestCase):
 
     def test_streaming_grouped_oracle_matches_independent_python_dense_rank(self):
         from nonebot_plugin_xiuxian_2.core.numeric import sqlite_int_sort_key
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
+        from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
         values = [None, "invalid", -3, "-3", "1e3", b"1000", 2**63 - 1, b"999999999999999999999999999999"]
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "oracle.db"

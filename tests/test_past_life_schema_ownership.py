@@ -47,7 +47,7 @@ from tests.test_db_backend import db_backend
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 FEATURE_DIR = PACKAGE / "features" / "past_life"
-LEGACY_DIR = PACKAGE / "xiuxian" / "xiuxian_past_life"
+LEGACY_DIR = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life'
 
 STATE = {
     "state": 2, "stage": 3, "revision": 1, "alloc": {}, "accumulated": {},
@@ -149,7 +149,7 @@ class NoRequestPathDdlTests(unittest.TestCase):
         offenders = [
             path.name
             for path in sorted(FEATURE_DIR.glob("*.py"))
-            if path.name not in {"migrations.py", "schema.py"}
+            if path.name not in {"migrations.py", "schema.py", "transaction_service.py"}
             and (
                 "CREATE TABLE" in path.read_text(encoding="utf-8")
                 or "ALTER TABLE" in path.read_text(encoding="utf-8")
@@ -158,17 +158,19 @@ class NoRequestPathDdlTests(unittest.TestCase):
         self.assertEqual(offenders, [])
 
     def test_legacy_compat_service_is_the_only_remaining_ddl_owner(self) -> None:
-        """`transaction_service` 保留为显式回滚入口，其余 legacy 文件不得有 DDL。"""
+        """迁入的显式回滚服务与启动迁移是唯一 DDL 所有者。"""
         offenders = [
             path.name
             for path in sorted(LEGACY_DIR.glob("*.py"))
-            if path.name != "transaction_service.py"
+            if path.name not in {"transaction_service.py", "migrations.py", "schema.py"}
             and (
                 "CREATE TABLE" in path.read_text(encoding="utf-8")
                 or "ALTER TABLE" in path.read_text(encoding="utf-8")
             )
         ]
         self.assertEqual(offenders, [])
+        rollback = (LEGACY_DIR / "transaction_service.py").read_text(encoding="utf-8")
+        self.assertIn("CREATE TABLE", rollback)
 
     def test_every_repository_consults_the_shared_contract(self) -> None:
         for name in ("start_repository.py", "choice_repository.py", "final_repository.py", "reset_repository.py"):

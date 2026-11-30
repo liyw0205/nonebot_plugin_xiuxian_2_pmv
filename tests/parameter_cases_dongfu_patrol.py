@@ -8,7 +8,7 @@ from tests.parameter_cases_dongfu_harvest import _database_projection
 
 def _seed(probe):
     from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     probe.seed(player, "INSERT INTO dongfu_status(user_id,built,node_type,patrol_date,patrol_count,patrol_guard) "
@@ -30,7 +30,7 @@ def _business(probe):
 
 async def _command(probe, *, number, now=None, text="洞府巡山", command="洞府巡山", abort=False,
                    reward_roll=0, stone_roll=100000, **kwargs):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     with (patch.object(module.runtime_clock, "now", return_value=now or datetime(2026, 11, 22, 12, tzinfo=timezone.utc)),
           patch.object(module.runtime_random, "random", return_value=reward_roll),
@@ -202,7 +202,7 @@ def register(case):
           "水域/灵息露达到XiuConfig.max_goods_num/固定掉落命中", "具体容量拒绝且体力、灵石、巡山、背包与回执均零写",
           group="dongfu-patrol", outcome="rejection")
     async def inventory_capacity(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import XiuConfig
+        from nonebot_plugin_xiuxian_2.infrastructure.config.main import XiuConfig
 
         _seed(probe)
         game, player = probe.context.paths.game_db, probe.context.paths.player_db

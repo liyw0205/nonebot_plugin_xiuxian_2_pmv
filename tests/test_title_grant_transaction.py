@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title.title_transaction_service import TitleTransactionService
+from nonebot_plugin_xiuxian_2.features.title.title_transaction_service import TitleTransactionService
 from nonebot_plugin_xiuxian_2.features.title.migrations import apply_title_schema
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema

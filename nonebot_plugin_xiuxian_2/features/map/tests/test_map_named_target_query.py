@@ -297,7 +297,7 @@ def test_application_delegates_to_bounded_find(nearby, monkeypatch):
 
 
 def load_handler(command, result):
-    source = (Path(__file__).resolve().parents[3] / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).resolve().parents[3]) / 'features/map/presentation/map_commands.py').read_text(encoding="utf-8")
     function = next(
         node for node in ast.parse(source).body
         if isinstance(node, ast.AsyncFunctionDef) and any(
@@ -319,7 +319,7 @@ def load_handler(command, result):
     async def send_dao_battle_outcome(bot, event, outcome):
         message = getattr(outcome, "message", "")
         if not outcome.ok and (outcome.data or {}).get("reason") != "position_changed":
-            from ....xiuxian.command_guard import result_failure
+            from ....adapters.nonebot.command_guard import result_failure
 
             message = result_failure("论道切磋", outcome)
         await handle_send(bot, event, message)

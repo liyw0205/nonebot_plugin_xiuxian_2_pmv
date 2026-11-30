@@ -19,7 +19,7 @@ from nonebot_plugin_xiuxian_2.features.boss.schemas import boss_damage_note
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = REPO_ROOT / "nonebot_plugin_xiuxian_2"
-BOSS_MODULE = "xiuxian/xiuxian_boss/__init__.py"
+BOSS_MODULE = 'features/boss/presentation/boss_commands.py'
 
 
 def _read(relative: str) -> str:
@@ -73,7 +73,7 @@ class BossDamageNoteWiringTests(unittest.TestCase):
         self.handler = self.source[start : self.source.index("class BossDrops", start)]
 
     def test_note_is_computed_from_the_same_operands_as_actual_damage(self):
-        self.assertIn("from ...features.boss.schemas import boss_damage_note", self.source)
+        self.assertIn("from ..schemas import boss_damage_note", self.source)
         self.assertIn(
             "damage_note = boss_damage_note(\n"
             "        total_damage, actual_damage, max_single_damage, boss_old_hp\n"

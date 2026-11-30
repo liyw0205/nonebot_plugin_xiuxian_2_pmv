@@ -22,11 +22,9 @@ try:
 except ValueError:
     nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import (
-    gomoku,
-    half_ten,
-    minesweeper,
-)
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import gomoku
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import half_ten
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import minesweeper
 
 
 class MemoryRoomApplication:

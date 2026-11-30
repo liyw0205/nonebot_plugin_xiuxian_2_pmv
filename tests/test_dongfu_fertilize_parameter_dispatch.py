@@ -32,8 +32,8 @@ def test_real_fertilize_parameters_writes_recovery_and_replay():
 def test_fertilize_known_rejections_preserve_reason_and_subject_in_message_adapters():
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("洞府施肥 1", "900001", 970599)
@@ -82,7 +82,7 @@ def test_fertilize_known_rejections_preserve_reason_and_subject_in_message_adapt
     datetime(2026, 11, 22, 20, tzinfo=timezone(timedelta(hours=8))),
 ))
 def test_plant_display_uses_the_stored_utc_frame_for_all_clock_offsets(now):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     slot = {"slot": 1, "seed_id": 21001, "fertilizer": 1, "plant_finish": "2026-11-22 13:00:00"}
     assert module._format_plant_slot(slot, now) == "1号灵田：青灵草种（剩余60分钟，肥力+1）"

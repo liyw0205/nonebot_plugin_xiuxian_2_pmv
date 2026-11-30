@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import ast
 import unittest
 from pathlib import Path
 
@@ -25,23 +26,23 @@ EXPECTED: dict[str, list[tuple[str, bool, str]]] = {
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    "xiuxian/xiuxian_Illusion/__init__.py": [("gap", True, "default")],
-    "xiuxian/xiuxian_buff/partner.py": [
+    'features/illusion/presentation/illusion_commands.py': [("gap", True, "default")],
+    'features/buff/presentation/partner.py': [
         ("gap", False, "default"),
         ("gap", False, "False"),
     ],
-    "xiuxian/xiuxian_past_life/past_life_events.py": [("gap", True, "default")],
-    "xiuxian/xiuxian_sect/__init__.py": [
+    'features/past_life/past_life_events.py': [("gap", True, "default")],
+    'features/sect/presentation/sect_commands.py': [
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    "xiuxian/xiuxian_tower/tower_battle.py": [
+    'features/tower/presentation/tower_battle.py': [
         ("gap", True, "default"),
         ("gap", True, "default"),
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    "xiuxian/xiuxian_world_events/__init__.py": [("gap", False, "default")],
+    'features/world_events/presentation/world_events_commands.py': [("gap", False, "default")],
 }
 
 # 高频玩法必须 ÷3 压制（文件 -> 该文件内的调用序号）。
@@ -49,10 +50,10 @@ REQUIRE_DIV3: dict[str, tuple[int, ...]] = {
     "features/boss/exp_reward.py": (0,),
     "features/training/event_planner.py": (0,),
     "features/training/event_resolver.py": (0, 1),
-    "xiuxian/xiuxian_Illusion/__init__.py": (0,),
-    "xiuxian/xiuxian_past_life/past_life_events.py": (0,),
-    "xiuxian/xiuxian_sect/__init__.py": (0, 1),
-    "xiuxian/xiuxian_tower/tower_battle.py": (0, 1, 2, 3),
+    'features/illusion/presentation/illusion_commands.py': (0,),
+    'features/past_life/past_life_events.py': (0,),
+    'features/sect/presentation/sect_commands.py': (0, 1),
+    'features/tower/presentation/tower_battle.py': (0, 1, 2, 3),
 }
 
 
@@ -106,33 +107,23 @@ def scan_calls() -> dict[str, list[tuple[int, str, bool, str]]]:
     for path in sorted(PACKAGE.rglob("*.py")):
         if "tests" in path.parts:
             continue
-        src = _code_only(path.read_text(encoding="utf-8", errors="ignore"))
+        src = path.read_text(encoding="utf-8", errors="ignore")
         rel = str(path.relative_to(PACKAGE))
-        for match in re.finditer(r"percent_exp_reward\s*\(", src):
-            head = src[max(0, match.start() - 16):match.start()]
-            if head.rstrip().endswith("def"):
+        for node in sorted(ast.walk(ast.parse(src)), key=lambda item: getattr(item, "lineno", 0)):
+            if not isinstance(node, ast.Call):
                 continue
-            i, depth, buf = match.end(), 1, []
-            while i < len(src) and depth:
-                ch = src[i]
-                if ch == "(":
-                    depth += 1
-                elif ch == ")":
-                    depth -= 1
-                if depth:
-                    buf.append(ch)
-                i += 1
-            body = " ".join("".join(buf).split())
-            if body.count(",") < 1:  # 文档字符串里的示例，不是调用
+            name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+            if not name.endswith("percent_exp_reward"):
                 continue
-            anchor = ANCHOR_RE.search(body)
-            suppress = SUPPRESS_RE.search(body)
-            line = src[:match.start()].count("\n") + 1
+            keywords = {item.arg: item.value for item in node.keywords}
+            anchor = keywords.get("anchor")
+            divide = keywords.get("divide_by_three")
+            suppress = keywords.get("apply_rank_suppress")
             found.setdefault(rel, []).append((
-                line,
-                anchor.group(1) if anchor else "current",
-                "divide_by_three=True" in body.replace(" ", ""),
-                suppress.group(1) if suppress else "default",
+                node.lineno,
+                anchor.value if isinstance(anchor, ast.Constant) else "current",
+                isinstance(divide, ast.Constant) and divide.value is True,
+                ast.unparse(suppress) if suppress is not None else "default",
             ))
     return found
 
@@ -203,10 +194,10 @@ class ProgressionSourceTableTests(unittest.TestCase):
                     self.assertTrue(div3, f"{path}:{line} 缺少 ÷3 压制")
 
     def test_boss_reward_is_wired_from_documented_helper(self) -> None:
-        src = (PACKAGE / "xiuxian" / "xiuxian_boss" / "__init__.py").read_text(
+        src = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(
             encoding="utf-8"
         )
-        self.assertIn("from ...features.boss.exp_reward import boss_exp_reward", src)
+        self.assertIn("from ..exp_reward import boss_exp_reward", src)
         self.assertIn("boss_exp_reward(", src)
 
 

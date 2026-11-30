@@ -128,12 +128,12 @@ def _training_oracle(manifest, actor):
 def seed(context, managers, *, participants=PARTICIPANTS):
     from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param, normalize_user_row
     from nonebot_plugin_xiuxian_2.features.impart.repository import ImpartRepository
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart_pk as world
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure.natal_data import NatalTreasure
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure import natal_config
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XIUXIAN_IMPART_BUFF
+    from nonebot_plugin_xiuxian_2.features.impart_pk.presentation import impart_pk_commands as world
+    from nonebot_plugin_xiuxian_2.features.natal_treasure.natal_data import NatalTreasure
+    from nonebot_plugin_xiuxian_2.features.natal_treasure import natal_config
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XIUXIAN_IMPART_BUFF
 
     manifest = base.seed(context, managers, participants=participants)
     actors, paths = manifest["actors"], context.paths
@@ -384,7 +384,7 @@ def _expected_changes(manifest, results, world_receipts, stone_receipts, ledgers
 
 
 def check_invariants(context, managers, manifest, results):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart_pk as world
+    from nonebot_plugin_xiuxian_2.features.impart_pk.presentation import impart_pk_commands as world
 
     paths, actors = context.paths, manifest["actors"]
     world_receipts = shared._rows(paths.game_db, "SELECT operation_id,payload,result_json FROM impart_training_operations "

@@ -41,8 +41,8 @@ class ArenaChallengeTicketIngressTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_registered_item_command_preserves_reason_and_recovers_after_receipt_rejection(self):
-        back_module = __import__("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back", fromlist=["use_item"])
-        arena_module = __import__("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena", fromlist=["use_arena_challenge_ticket"])
+        back_module = __import__("nonebot_plugin_xiuxian_2.features.back.presentation.back_commands", fromlist=["use_item"])
+        arena_module = __import__("nonebot_plugin_xiuxian_2.features.arena.presentation.arena_commands", fromlist=["use_arena_challenge_ticket"])
         registered = next(handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_)
         application = ArenaApplication(self.game, self.player, repository=ArenaChallengePurchaseSqlRepository(self.game, self.player))
         bot = SimpleNamespace(self_id="bot")
@@ -104,7 +104,7 @@ class ArenaChallengeTicketIngressTests(unittest.TestCase):
             self.assertEqual((1, 1), conn.execute("SELECT daily_challenges_used,daily_extra_challenges FROM arena").fetchone())
 
     def test_rejection_reply_keeps_onebot_qq_markdown_and_send_failure_contracts(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         async def run_contracts():
             for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):

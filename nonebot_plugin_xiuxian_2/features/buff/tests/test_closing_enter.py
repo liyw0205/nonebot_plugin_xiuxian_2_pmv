@@ -99,7 +99,7 @@ class ClosingEnterApplicationTests(unittest.TestCase):
 
     def _handler_replies(self, user_id):
         # Execute the real adapter without importing the legacy plugin graph.
-        source_path = Path(__file__).resolve().parents[3] / "xiuxian/xiuxian_buff/__init__.py"
+        source_path = (Path(__file__).resolve().parents[3]) / 'features/buff/presentation/buff_commands.py'
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         functions = []
         for node in tree.body:

@@ -7,13 +7,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.transaction_service import RiftDemonTokenBattleSettlementService
+from nonebot_plugin_xiuxian_2.features.rift.transaction_service import RiftDemonTokenBattleSettlementService
 from tests.test_db_backend import db_backend
 
 
 class RiftDemonTokenBattleSettlementTests(unittest.TestCase):
     def test_rift_boss_handler_uses_feature_application(self):
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def use_rift_boss"):source.index("async def _use_rift_speedup")]
         self.assertIn("rift_application.replay_demon_token_battle(", handler)
         self.assertIn("rift_application.settle_demon_token_battle(", handler)

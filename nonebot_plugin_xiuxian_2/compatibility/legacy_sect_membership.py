@@ -9,8 +9,8 @@ from pathlib import Path
 from threading import RLock
 from typing import Any, Iterable
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_utils.json_store import safe_json_dumps, safe_json_loads
+from ..infrastructure.database import backend as db_backend
+from ..infrastructure.filesystem.json_store import safe_json_dumps, safe_json_loads
 
 
 @dataclass(frozen=True)

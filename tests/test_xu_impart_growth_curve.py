@@ -14,18 +14,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 CARD_BONUS_PATH = (
-    ROOT
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_impart"
-    / "card_bonus.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/impart_card_bonus.py'
 )
 PK_INIT_PATH = (
-    ROOT
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_impart_pk"
-    / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
 )
 
 
@@ -79,7 +71,7 @@ def test_impart_pk_source_wires_growth_helpers():
     """Catch rename/import-path drift without loading full NoneBot pk module."""
     pk_src = PK_INIT_PATH.read_text(encoding="utf-8")
     assert (
-        "from ..xiuxian_impart.card_bonus import effective_xu_impart_exp_up, xu_impart_lv_bonus"
+        "from ...impart.impart_card_bonus import effective_xu_impart_exp_up, xu_impart_lv_bonus"
         in pk_src
     )
     assert "effective_xu_impart_exp_up(impart_exp_up_raw)" in pk_src

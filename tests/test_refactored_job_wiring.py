@@ -19,7 +19,8 @@ class RefactoredJobWiringTests(unittest.TestCase):
         real_import = importlib.import_module
 
         def import_target(name: str, package: str | None = None):
-            if name == "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_scheduler":
+            resolved = importlib.util.resolve_name(name, package) if name.startswith(".") else name
+            if resolved == "nonebot_plugin_xiuxian_2.features.scheduler.presentation.scheduler_commands":
                 return module
             return real_import(name, package)
 

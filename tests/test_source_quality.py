@@ -12,7 +12,7 @@ PROJECT_ROOT = SOURCE_ROOT.parent
 class SourceQualityTests(unittest.TestCase):
     def test_registration_uses_concurrent_insert_path(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_base" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def run_xiuxian_")
         end = source.index("@sign_in.handle", start)
@@ -57,7 +57,7 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_message_database_uses_centralized_path(self) -> None:
-        path = SOURCE_ROOT / "xiuxian" / "xiuxian_utils" / "message_db.py"
+        path = SOURCE_ROOT / "infrastructure" / "database" / "message_archive.py"
         source = path.read_text(encoding="utf-8")
         self.assertNotIn('MESSAGE_DB = Path() / "message.db"', source)
         self.assertIn("get_paths().message_db", source)
@@ -65,11 +65,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_newapi_runtime_state_uses_feature_sql_owner(self) -> None:
         source = (
-            SOURCE_ROOT
-            / "xiuxian"
-            / "xiuxian_entertainment"
-            / "mod"
-            / "newapi_store.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("json.load(", source)
         self.assertNotIn("json.dump(", source)
@@ -79,11 +75,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_entertainment_http_calls_use_central_client(self) -> None:
         paths = (
-            SOURCE_ROOT
-            / "xiuxian"
-            / "xiuxian_entertainment"
-            / "mod"
-            / "newapi_client.py",
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_client.py',
             SOURCE_ROOT / "features" / "entertainment" / "webdav_repository.py",
         )
         for path in paths:
@@ -102,17 +94,17 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_uptime_formatters_use_period_helpers(self) -> None:
         for relative in (
-            Path("xiuxian/xiuxian_web/core.py"),
-            Path("xiuxian/xiuxian_status/__init__.py"),
+            Path('adapters/web/core.py'),
+            Path('features/status/presentation/status_commands.py'),
         ):
             source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
             self.assertIn("format_duration_full", source)
 
     def test_runtime_and_web_use_settings_provider(self) -> None:
         for relative in (
-            Path("xiuxian/__init__.py"),
-            Path("xiuxian/runtime.py"),
-            Path("xiuxian/xiuxian_web/core.py"),
+            Path("adapters/nonebot/events.py"),
+            Path("bootstrap/runtime.py"),
+            Path('adapters/web/core.py'),
         ):
             source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
             self.assertIn("settings", source)
@@ -143,7 +135,7 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_plugin_import_does_not_run_startup_maintenance(self) -> None:
-        entrypoint = SOURCE_ROOT / "xiuxian" / "__init__.py"
+        entrypoint = SOURCE_ROOT / "adapters" / "nonebot" / "events.py"
         source = entrypoint.read_text(encoding="utf-8")
         forbidden_calls = (
             "ensure_plugin_dependencies()",
@@ -160,7 +152,7 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_web_server_is_not_started_during_import(self) -> None:
-        web_entrypoint = SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "__init__.py"
+        web_entrypoint = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/server.py'
         tree = ast.parse(
             web_entrypoint.read_text(encoding="utf-8"),
             filename=str(web_entrypoint),
@@ -182,7 +174,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_puppet_auto_harvest_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_puppet" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('id="auto_harvest"')
         decorator = source[source.rfind("@scheduler.scheduled_job", 0, start):start + 120]
@@ -191,9 +183,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("misfire_grace_time=300", decorator)
 
     def test_puppet_purchase_and_upgrade_use_transactional_service(self) -> None:
-        puppet_root = SOURCE_ROOT / "xiuxian" / "xiuxian_puppet"
-        command_source = (puppet_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (puppet_root / "operation_service.py").read_text(
+        puppet_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/operation_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("puppet_operation_service.purchase(", command_source)
@@ -203,7 +195,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("puppet_operations", service_source)
 
     def test_puppet_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_puppet" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py').read_text(encoding="utf-8")
         self.assertIn("puppet_application = PuppetApplication(", source)
         self.assertNotIn("LegacyPuppetRepository", source)
         self.assertNotIn("repository=LegacyPuppetRepository", source)
@@ -215,7 +207,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_dongfu_infiltrate_success_handler_uses_feature_repository(self) -> None:
         facade = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dongfu" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py'
         ).read_text(encoding="utf-8")
         handler_start = facade.index("async def _settle_infiltration_plan(")
         handler = facade[
@@ -239,7 +231,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_dongfu_infiltrate_failure_handler_uses_feature_repository(self) -> None:
         facade = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dongfu" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py'
         ).read_text(encoding="utf-8")
         handler_start = facade.index("async def _settle_infiltration_plan(")
         handler = facade[
@@ -261,7 +253,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_daily_dungeon_reset_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('id="daily_dungeon_reset"')
         decorator = source[source.rfind("@scheduler.scheduled_job", 0, start):start + 120]
@@ -277,7 +269,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_world_boss_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_boss" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('id="generate_all_bosses"')
         job = source[source.rfind("scheduler.add_job(", 0, start):start + 160]
@@ -287,7 +279,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_guishi_matching_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_trade" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('id="auto_guishi_transactions"')
         decorator = source[
@@ -299,7 +291,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_guishi_expiry_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_trade" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('id="clear_expired_baitan_orders"')
         decorator = source[
@@ -311,7 +303,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_auction_schedulers_prevent_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_trade" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         for job_id in ("auto_start_auction", "check_auction_end"):
             start = source.index(f'id="{job_id}"')
@@ -324,7 +316,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_demon_invasion_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_world_events" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index('id="demon_invasion_schedule"')
         decorator = source[
@@ -335,7 +327,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("misfire_grace_time=300", decorator)
 
     def test_web_defaults_are_local_and_have_no_feature_gates(self) -> None:
-        config_path = SOURCE_ROOT / "xiuxian" / "xiuxian_config.py"
+        config_path = SOURCE_ROOT / "infrastructure" / "config" / "main.py"
         source = config_path.read_text(encoding="utf-8")
         self.assertNotIn("self.web_host", source)
         self.assertNotIn("self.web_port", source)
@@ -344,7 +336,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("self.web_enable_backup_restore", source)
         self.assertNotIn("self.web_enable_message_send", source)
 
-        web_core = SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "core.py"
+        web_core = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py'
         core_source = web_core.read_text(encoding="utf-8")
         self.assertIn('os.environ.setdefault("XIUXIAN_WEB_PORT", "5888")', core_source)
         self.assertIn('if not 1 <= PORT <= 65535:', core_source)
@@ -352,18 +344,18 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("WEB_CONFIG.web_host", core_source)
         self.assertNotIn("WEB_CONFIG.web_port", core_source)
 
-        web_entrypoint = SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "__init__.py"
+        web_entrypoint = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/server.py'
         entrypoint_source = web_entrypoint.read_text(encoding="utf-8")
         self.assertNotIn("web_auth_is_configured", entrypoint_source)
         self.assertIn("initialize_web_storage()", entrypoint_source)
         self.assertIn("web_enabled_from_env()", entrypoint_source)
 
-        runtime_path = SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "web_runtime.py"
+        runtime_path = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py'
         runtime_source = runtime_path.read_text(encoding="utf-8")
         self.assertIn('os.environ.setdefault("XIUXIAN_WEB_STATUS", "true")', runtime_source)
 
     def test_web_modules_do_not_use_core_star_imports(self) -> None:
-        web_root = SOURCE_ROOT / "xiuxian" / "xiuxian_web"
+        web_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web'
         violations = []
         for path in web_root.glob("*.py"):
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -382,7 +374,7 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_web_message_send_delegates_to_delivery_application(self) -> None:
-        messages = SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "messages.py"
+        messages = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/messages.py'
         source = messages.read_text(encoding="utf-8")
         tree = ast.parse(source, filename=str(messages))
         send_route = next(
@@ -400,7 +392,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("bot.send_to_dms", send_source)
 
     def test_presenter_text_outlet_uses_delivery_service(self) -> None:
-        utils = SOURCE_ROOT / "xiuxian" / "xiuxian_utils" / "utils.py"
+        utils = SOURCE_ROOT / "adapters" / "nonebot" / "message_helpers.py"
         source = utils.read_text(encoding="utf-8")
         tree = ast.parse(source, filename=str(utils))
         send_outlet = next(
@@ -417,9 +409,9 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_direct_adapter_sends_are_limited_to_migration_allowlist(self) -> None:
         allowed_prefixes = {
-            "adapter_compat.py",
-            "adapter_message_sender.py",
-            "messaging/delivery.py",
+            "adapters/nonebot/event_bridge.py",
+            "adapters/nonebot/message_sender.py",
+            "infrastructure/messaging/delivery.py",
         }
         direct_methods = {
             "send",
@@ -429,10 +421,10 @@ class SourceQualityTests(unittest.TestCase):
             "send_to_dms",
         }
         violations = []
-        for path in (SOURCE_ROOT / "xiuxian").rglob("*.py"):
+        for path in SOURCE_ROOT.rglob("*.py"):
             if "vendor" in path.parts:
                 continue
-            relative = path.relative_to(SOURCE_ROOT / "xiuxian").as_posix()
+            relative = path.relative_to(SOURCE_ROOT).as_posix()
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             has_direct_send = any(
                 isinstance(node, ast.Call)
@@ -458,8 +450,8 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_web_and_broadcast_do_not_generate_qq_msg_seq(self) -> None:
         paths = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "messages.py",
-            SOURCE_ROOT / "xiuxian" / "broadcast_manager.py",
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/messages.py',
+            SOURCE_ROOT / "adapters" / "nonebot" / "broadcast.py",
         )
         violations = [
             path.relative_to(SOURCE_ROOT).as_posix()
@@ -470,38 +462,38 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_runtime_http_calls_use_central_client_or_documented_protocols(self) -> None:
         checked = (
-            "xiuxian_admin/empty_fallback.py",
-            "xiuxian_entertainment/mod/anime_reaction.py",
-            "xiuxian_entertainment/mod/music_utils.py",
-            "xiuxian_info/draw_changelog.py",
-            "xiuxian_utils/external_api.py",
-            "xiuxian_web/core.py",
-            "xiuxian_web/messages.py",
+            'features/admin/presentation/empty_fallback.py',
+            'features/entertainment/presentation/mod/anime_reaction.py',
+            'features/entertainment/presentation/mod/music_utils.py',
+            'features/info/draw_changelog.py',
+            "infrastructure/http/external_api.py",
+            'adapters/web/core.py',
+            'adapters/web/messages.py',
         )
         forbidden = ("requests.get(", "requests.post(", "httpx.AsyncClient(", "aiohttp.ClientSession(")
         violations = []
         for relative in checked:
-            source = (SOURCE_ROOT / "xiuxian" / relative).read_text(encoding="utf-8")
+            source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
             if any(token in source for token in forbidden):
                 violations.append(relative)
         self.assertEqual(violations, [])
 
     def test_high_risk_mutable_json_uses_central_store(self) -> None:
         checked = (
-            "xiuxian_compensation/common.py",
-            "xiuxian_compensation/invitation.py",
-            "xiuxian_Interactive/__init__.py",
-            "xiuxian_activity/activity_config.py",
-            "xiuxian_base/xiangyuan.py",
-            "xiuxian_entertainment/mod/gomoku.py",
-            "xiuxian_entertainment/mod/half_ten.py",
-            "xiuxian_entertainment/mod/minesweeper.py",
-            "xiuxian_sect/sectconfig.py",
-            "xiuxian_work/reward_data_source.py",
+            "features/compensation/presentation/common.py",
+            "features/compensation/presentation/invitation.py",
+            "features/interactive/presentation/interactive_commands.py",
+            "features/activity/presentation/activity_config.py",
+            "features/base/presentation/xiangyuan.py",
+            "features/entertainment/presentation/mod/gomoku.py",
+            "features/entertainment/presentation/mod/half_ten.py",
+            "features/entertainment/presentation/mod/minesweeper.py",
+            "features/sect/sectconfig.py",
+            "features/work/reward_data_source.py",
         )
         violations = []
         for relative in checked:
-            source = (SOURCE_ROOT / "xiuxian" / relative).read_text(encoding="utf-8")
+            source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
             tree = ast.parse(source, filename=relative)
             direct_calls = [
                 node.lineno
@@ -512,7 +504,7 @@ class SourceQualityTests(unittest.TestCase):
                 and node.func.value.id == "json"
                 and node.func.attr in {"load", "dump"}
             ]
-            if relative == "xiuxian_activity/activity_config.py":
+            if relative == "features/activity/presentation/activity_config.py":
                 direct_calls = [
                     line for line in direct_calls
                     if line != next(
@@ -532,23 +524,20 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_illusion_state_uses_central_json_store(self) -> None:
         source = (
-            SOURCE_ROOT
-            / "xiuxian"
-            / "xiuxian_Illusion"
-            / "IllusionData.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/illusion/presentation/IllusionData.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("json.load(", source)
         self.assertNotIn("json.dump(", source)
         self.assertIn("update_json_file(", source)
 
     def test_xianshi_purchase_uses_transactional_service(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
-        repository_source = (trade_root / "repository.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
+        repository_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/trade_repository.py').read_text(encoding="utf-8")
         feature_repository_source = (
             SOURCE_ROOT / "features" / "trade" / "repository.py"
         ).read_text(encoding="utf-8")
-        legacy_transaction_source = (trade_root / "transaction_service.py").read_text(
+        legacy_transaction_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("trade_application.purchase(", command_source)
@@ -572,15 +561,15 @@ class SourceQualityTests(unittest.TestCase):
         rollback_source = (
             SOURCE_ROOT / "compatibility" / "legacy_guishi_stone.py"
         ).read_text(encoding="utf-8")
-        compatibility_shim = (trade_root / "guishi_stone_service.py").read_text(
+        compatibility_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/guishi_stone_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("class LegacyGuishiStoneService", rollback_source)
         self.assertIn("LegacyGuishiStoneService as GuishiStoneService", compatibility_shim)
 
     def test_guishi_deposit_uses_feature_repository(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "trade" / "guishi_deposit_repository.py"
         ).read_text(
@@ -617,12 +606,12 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("trade_guishi_deposit_operations", repository_source)
 
     def test_auction_queue_uses_transactional_service(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "auction" / "queue_repository.py"
         ).read_text(encoding="utf-8")
-        legacy_source = (trade_root / "transaction_service.py").read_text(encoding="utf-8")
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_trade_auction_queue.py"
         ).read_text(encoding="utf-8")
@@ -648,8 +637,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("ATTACH DATABASE", compatibility_service)
 
     def test_guishi_take_item_uses_atomic_repository_flow(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "trade" / "guishi_take_repository.py"
         ).read_text(encoding="utf-8")
@@ -664,7 +653,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("attach_database", repository_source)
         self.assertIn("immediate=True", repository_source)
         self.assertIn("guishi_take_item_operations", repository_source)
-        legacy_repository = (trade_root / "repository.py").read_text(encoding="utf-8")
+        legacy_repository = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/trade_repository.py').read_text(encoding="utf-8")
         take_start = legacy_repository.index("    def take_guishi_stored_item(")
         take_end = legacy_repository.index("    def create_guishi_qiugou_order(", take_start)
         compatibility_method = legacy_repository[take_start:take_end]
@@ -673,7 +662,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_guishi_projection_reads_use_feature_owned_read_only_repository(self) -> None:
         command_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_trade" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "trade" / "guishi_query_repository.py"
@@ -688,8 +677,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE", repository_source)
 
     def test_guishi_expired_cleanup_uses_feature_application(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         job_start = command_source.index("async def clear_expired_baitan_orders_job")
         job = command_source[job_start : command_source.index("@auction_view.handle", job_start)]
         clear_start = command_source.index("async def clear_all_guishi_")
@@ -707,8 +696,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("guishi_expired_order_operations", repository)
 
     def test_ordinary_fast_and_system_xianshi_listing_use_feature_service(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         listing_repository = (
             SOURCE_ROOT / "features" / "trade" / "xianshi_listing_repository.py"
         ).read_text(encoding="utf-8")
@@ -744,8 +733,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("xianshi_listing_operations", listing_repository)
 
     def test_xianshi_auto_listing_uses_feature_plan_service(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "trade" / "xianshi_plan_listing_repository.py"
         ).read_text(encoding="utf-8")
@@ -762,10 +751,10 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("xianshi_plan_listing_operations", repository_source)
 
     def test_main_database_package_rewards_use_transactional_service(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
-        service_source = (back_root / "package_reward_service.py").read_text(
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/package_reward_service.py').read_text(
             encoding="utf-8"
         )
         compatibility_source = (
@@ -788,8 +777,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("legacy_back_package_reward import PackageRewardService", rollback_repository_source)
 
     def test_accessory_package_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_accessory_package.py"
         ).read_text(encoding="utf-8")
@@ -805,12 +794,12 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_accessory_transaction_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_accessory_transaction.py"
         ).read_text(encoding="utf-8")
-        accessory_source = (back_root / "accessory.py").read_text(encoding="utf-8")
+        accessory_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/accessory.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "back" / "repository.py"
         ).read_text(encoding="utf-8")
@@ -827,8 +816,8 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_main_package_reward_handler_uses_lifecycle_application(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         handler = command_source[
             command_source.index('if goods_type == "礼包":'):
             command_source.index('elif goods_type == "装备":')
@@ -840,15 +829,15 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_package_reward_service()", handler)
 
     def test_pet_egg_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_pet_egg.py"
         ).read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "back" / "repository.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
 
         self.assertNotIn("class BatchItemUseService", legacy_source)
         self.assertIn("class BatchItemUseService", compatibility_source)
@@ -856,15 +845,15 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("legacy_back_pet_egg import BatchItemUseService", facade_source)
 
     def test_backpack_repair_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_repair.py"
         ).read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "back" / "repository.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
 
         self.assertNotIn("class BackpackRepairService", legacy_source)
         self.assertIn("class BackpackRepairService", compatibility_source)
@@ -872,28 +861,28 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("legacy_back_repair import BackpackRepairService", facade_source)
 
     def test_back_facade_does_not_construct_unused_player_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("PlayerDataManager", source)
         self.assertNotIn("player_data_manager =", source)
 
     def test_dungeon_facade_does_not_construct_unused_player_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("PlayerDataManager", source)
         self.assertNotIn("\n    player_data =", source)
 
     def test_title_facade_does_not_construct_unused_player_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_title" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("PlayerDataManager", source)
         self.assertNotIn("player_data_manager =", source)
 
     def test_user_info_facade_does_not_construct_unused_player_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_info" / "user_info.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("PlayerDataManager", source)
@@ -901,13 +890,13 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_dungeon_team_manager_does_not_construct_unused_sql_manager(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "team_manager.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("XiuxianDateManage", source)
         self.assertNotIn("sql_message =", source)
 
     def test_past_life_facade_does_not_construct_unused_player_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_past_life" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("PlayerDataManager", source)
@@ -915,7 +904,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_past_life_limit_defers_player_manager_construction(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_past_life" / "past_life_limit.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/past_life_limit.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_player_data_manager_instance = None", source)
         self.assertIn("def _player_data_manager(", source)
@@ -924,7 +913,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_past_life_events_defers_sql_manager_construction(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_past_life" / "past_life_events.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/past_life_events.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
@@ -932,7 +921,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_past_life_events_defers_item_catalog_construction(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_past_life" / "past_life_events.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/past_life_events.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_items_instance = None", source)
         self.assertIn("def _items(", source)
@@ -940,7 +929,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("_items().get_random_id_list_by_rank_and_item_type(", source)
 
     def test_rift_facade_reads_cooldown_through_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_rift" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("rift_application = RiftApplication(", source)
@@ -948,7 +937,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("XiuxianDateManage()", source)
 
     def test_work_handle_uses_supplied_profile_snapshot(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "work_handle.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/work_handle.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("workmake(level, exp, level,", source)
@@ -956,14 +945,14 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("get_user_info_with_id", source)
 
     def test_work_refresh_defaults_to_feature_repository_without_request_ddl(self) -> None:
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(
             encoding="utf-8"
         )
         repository = (SOURCE_ROOT / "features" / "work" / "refresh_repository.py").read_text(
             encoding="utf-8"
         )
         projection = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "reward_data_source.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/reward_data_source.py'
         ).read_text(encoding="utf-8")
         self.assertIn("work_refresh_application.refresh(", facade)
         self.assertIn("work_refresh_application.get_result(", facade)
@@ -974,13 +963,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("ALTER TABLE", projection)
 
     def test_work_abort_cleanup_defaults_to_feature_repository_without_request_ddl(self) -> None:
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(
             encoding="utf-8"
         )
         repository = (SOURCE_ROOT / "features" / "work" / "abort_cleanup_repository.py").read_text(
             encoding="utf-8"
         )
-        transaction = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "transaction_service.py").read_text(
+        transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/transaction_service.py').read_text(
             encoding="utf-8"
         )
         legacy = (SOURCE_ROOT / "compatibility" / "legacy_work_abort_cleanup.py").read_text(
@@ -1002,7 +991,7 @@ class SourceQualityTests(unittest.TestCase):
             encoding="utf-8"
         )
         plugin = (SOURCE_ROOT / "plugin.py").read_text(encoding="utf-8")
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("work_claim_application.claim(", facade)
@@ -1025,13 +1014,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn('Migration("work.008", "work_settlement_operations", apply_work_settlement_operations)', plugin)
 
     def test_work_settlement_legacy_service_is_compatibility_only(self) -> None:
-        transaction = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "transaction_service.py").read_text(
+        transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/transaction_service.py').read_text(
             encoding="utf-8"
         )
         legacy = (SOURCE_ROOT / "compatibility" / "legacy_work_settlement.py").read_text(
             encoding="utf-8"
         )
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("WorkSettlementService", facade)
@@ -1040,13 +1029,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("class WorkSettlementService", legacy)
 
     def test_work_item_use_legacy_service_is_compatibility_only(self) -> None:
-        transaction = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "transaction_service.py").read_text(
+        transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/transaction_service.py').read_text(
             encoding="utf-8"
         )
         legacy = (SOURCE_ROOT / "compatibility" / "legacy_work_item_use.py").read_text(
             encoding="utf-8"
         )
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("WorkItemUseService", facade)
@@ -1055,13 +1044,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("class WorkItemUseService", legacy)
 
     def test_work_daily_refresh_legacy_service_is_compatibility_only(self) -> None:
-        transaction = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "transaction_service.py").read_text(
+        transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/transaction_service.py').read_text(
             encoding="utf-8"
         )
         legacy = (SOURCE_ROOT / "compatibility" / "legacy_work_daily_refresh_reset.py").read_text(
             encoding="utf-8"
         )
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("WorkDailyRefreshResetService", facade)
@@ -1070,7 +1059,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("class WorkDailyRefreshResetService", legacy)
 
     def test_impart_facade_uses_feature_owned_sql_access(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_impart" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("def _impart_state(", source)
@@ -1080,7 +1069,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_sql_message", source)
 
     def test_sect_utils_defers_sql_manager_construction(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_utils" / "sect_utils.py").read_text(
+        source = (SOURCE_ROOT / "features" / "sect" / "member_queries.py").read_text(
             encoding="utf-8"
         )
         self.assertIn("_sql_message_instance = None", source)
@@ -1089,7 +1078,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_sql_message = XiuxianDateManage()", source)
 
     def test_compensation_common_defers_sql_manager_construction(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_compensation" / "common.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("_sql_message_instance = None", source)
@@ -1099,9 +1088,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message = XiuxianDateManage()", source)
 
     def test_accessory_package_rewards_use_attached_database_transaction(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (back_root / "accessory_package_service.py").read_text(
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/accessory_package_service.py').read_text(
             encoding="utf-8"
         )
         start = command_source.index("if goods_type == \"礼包\":")
@@ -1116,11 +1105,11 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("accessory_package_operations", service_source)
 
     def test_tianti_time_item_uses_attached_database_transaction(self) -> None:
-        back_source = (SOURCE_ROOT / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(
+        back_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(
             encoding="utf-8"
         )
         service_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_tianti" / "transaction_service.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/transaction_service.py'
         ).read_text(encoding="utf-8")
         start = back_source.index('if goods_info.get("buff_type") == "tianti_hp_time"')
         end = back_source.index("else:", start)
@@ -1135,22 +1124,22 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("tianti_item_reward_operations", service_source)
 
     def test_tianti_stone_training_uses_attached_database_transaction(self) -> None:
-        tianti_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tianti"
-        source = (tianti_root / "__init__.py").read_text(encoding="utf-8")
+        tianti_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("@tianti_stone.handle"):source.index("@tianti_medicine_bath.handle")]
         self.assertIn("tianti_training_application.train(", handler)
         self.assertNotIn("\n    result = stone_training_service.train(", handler)
         self.assertNotIn("sql_message.update_ls(", handler)
         self.assertNotIn("tianti_manager.save_user_tianti_info(", handler)
 
-        service_source = (tianti_root / "stone_training_service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/stone_training_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service_source)
         self.assertIn("BEGIN IMMEDIATE", service_source)
         self.assertIn("tianti_stone_training_operations", service_source)
 
     def test_tianti_medicine_bath_uses_attached_database_transaction(self) -> None:
-        tianti_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tianti"
-        source = (tianti_root / "__init__.py").read_text(encoding="utf-8")
+        tianti_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
         handler = source[
             source.index("@tianti_medicine_bath.handle"):source.index("@tianti_break.handle")
         ]
@@ -1159,14 +1148,14 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.update_back_j(", handler)
         self.assertNotIn("tianti_manager.save_user_tianti_info(", handler)
 
-        service_source = (tianti_root / "medicine_bath_service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/medicine_bath_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service_source)
         self.assertIn("BEGIN IMMEDIATE", service_source)
         self.assertIn("tianti_medicine_bath_operations", service_source)
 
     def test_tianti_breakthrough_uses_idempotent_transaction_service(self) -> None:
-        tianti_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tianti"
-        source = (tianti_root / "__init__.py").read_text(encoding="utf-8")
+        tianti_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("@tianti_break.handle"):source.index("@tianti_info.handle")]
         self.assertIn("tianti_training_application.breakthrough(", handler)
         self.assertIn("tianti_training_application.read_profile(user_id)", handler)
@@ -1174,36 +1163,36 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("tianti_manager.get_user_tianti_info(user_id)", handler)
         self.assertNotIn("tianti_manager.save_user_tianti_info(", handler)
 
-        service_source = (tianti_root / "breakthrough_service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/breakthrough_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service_source)
         self.assertIn("tianti_breakthrough_operations", service_source)
 
     def test_tianti_qiaoxue_uses_idempotent_transaction_service(self) -> None:
-        tianti_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tianti"
-        source = (tianti_root / "__init__.py").read_text(encoding="utf-8")
+        tianti_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("@tianti_chongqiao.handle"):source.index("def _effect_type_cn")]
         self.assertIn("tianti_training_application.open_qiaoxue(", handler)
         self.assertNotIn("\n    result = qiaoxue_service.open(", handler)
         self.assertNotIn("tianti_manager.save_user_tianti_info(", handler)
 
-        service_source = (tianti_root / "qiaoxue_service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/qiaoxue_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service_source)
         self.assertIn("tianti_qiaoxue_operations", service_source)
 
     def test_tianti_settlement_uses_idempotent_transaction_service(self) -> None:
-        tianti_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tianti"
-        source = (tianti_root / "__init__.py").read_text(encoding="utf-8")
+        tianti_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("@tianti_settle.handle"):source.index("@tianti_stone.handle")]
         self.assertIn("tianti_settlement_application.settle(", handler)
         self.assertNotIn("\n    result = tianti_settlement_service.settle(", handler)
         self.assertNotIn("tianti_manager.save_user_tianti_info(", handler)
-        service_source = (tianti_root / "settlement_service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/settlement_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service_source)
         self.assertIn("tianti_settlement_operations", service_source)
 
     def test_tianti_profile_display_commands_are_read_only(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_tianti" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py'
         ).read_text(encoding="utf-8")
         status = source[source.index("@tianti_info.handle"):source.index("@tianti_chongqiao.handle")]
         qiaoxue = source[source.index("@tiqiao_info.handle"):source.index("@tianti_level_help.handle")]
@@ -1212,15 +1201,15 @@ class SourceQualityTests(unittest.TestCase):
             self.assertNotIn("tianti_manager.get_user_tianti_info(user_id)", handler)
 
     def test_tianti_facade_does_not_construct_legacy_sql_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_tianti" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("from ..xiuxian_utils.xiuxian2_handle import XiuxianDateManage", source)
         self.assertNotIn("sql_message = XiuxianDateManage()", source)
 
     def test_sect_fairyland_claim_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         service_source = (
             SOURCE_ROOT / "compatibility" / "legacy_sect_fairyland_claim.py"
         ).read_text(encoding="utf-8")
@@ -1243,13 +1232,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("ALTER TABLE", repository_source)
 
     def test_sect_fairyland_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_sect" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         self.assertIn("sect_fairyland_application = SectFairylandApplication(", source)
         self.assertNotIn("LegacySectFairylandRepository", source)
         self.assertNotIn("repository=LegacySectFairylandRepository", source)
 
     def test_work_default_applications_do_not_construct_legacy_repositories(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_work" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py').read_text(encoding="utf-8")
         self.assertIn("work_claim_application = WorkClaimApplication(", source)
         self.assertIn("work_settlement_application = WorkSettlementApplication(", source)
         self.assertNotIn("LegacyWorkClaimRepository", source)
@@ -1259,14 +1248,14 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("repository=LegacyWorkClaimRepository", plugin_source)
 
     def test_base_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_base" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         self.assertIn("base_application = BaseApplication(", source)
         self.assertNotIn("LegacyBaseRepository", source)
         self.assertNotIn("repository=LegacyBaseRepository", source)
 
     def test_xianshi_removal_uses_feature_application_flow(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "trade" / "xianshi_removal_repository.py").read_text(encoding="utf-8")
         admin_start = command_source.index("async def xian_shop_remove_by_admin_")
         admin = command_source[admin_start : command_source.index("# --- 鬼市命令处理 ---", admin_start)]
@@ -1287,10 +1276,10 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("xianshi_name_removal_operations", repository_source)
 
     def test_equipment_change_uses_transactional_service(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (back_root / "equipment_service.py").read_text(encoding="utf-8")
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/equipment_service.py').read_text(encoding="utf-8")
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_equipment.py"
         ).read_text(encoding="utf-8")
@@ -1307,8 +1296,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("legacy_back_equipment import EquipmentService", repository_source)
 
     def test_stone_rewards_use_transactional_service(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "stone_reward_repository.py").read_text(encoding="utf-8")
         spirit_start = command_source.index("async def use_spirit_stone_bag(")
         spirit_handler = command_source[spirit_start:command_source.index("async def use_tianji_stone_trigger(", spirit_start)]
@@ -1323,9 +1312,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("stone_item_reward_operations", repository_source)
 
     def test_alchemy_uses_feature_application(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_alchemy.py"
         ).read_text(encoding="utf-8")
@@ -1355,8 +1344,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("alchemy_operations", repository_source)
 
     def test_skill_learning_uses_transactional_service(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "skill_learning_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1373,7 +1362,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_skill_confirmation_cache_is_bounded_without_per_invite_tasks(self) -> None:
         command_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_back" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py'
         ).read_text(encoding="utf-8")
         cache_source = (
             SOURCE_ROOT / "features" / "back" / "skill_confirmation_cache.py"
@@ -1401,13 +1390,13 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_skill_learning_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_skill_learning.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        service_facade_source = (back_root / "skill_learning_service.py").read_text(
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        service_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/skill_learning_service.py').read_text(
             encoding="utf-8"
         )
         repository_source = (
@@ -1428,12 +1417,12 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_lottery_talisman_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_lottery_talisman.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
 
         self.assertNotIn("class LotteryTalismanService", legacy_source)
         self.assertIn("class LotteryTalismanService", compatibility_source)
@@ -1443,12 +1432,12 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_stone_reward_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_stone_reward.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
 
         self.assertNotIn("class StoneItemRewardService", legacy_source)
         self.assertIn("class StoneItemRewardService", compatibility_source)
@@ -1457,12 +1446,12 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_three_cultivation_pill_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_three_cultivation_pill.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
 
         self.assertNotIn("class ThreeCultivationPillService", legacy_source)
         self.assertIn("class ThreeCultivationPillService", compatibility_source)
@@ -1472,13 +1461,13 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_unbind_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_unbind.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        service_facade_source = (back_root / "unbind_item_service.py").read_text(
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        service_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/unbind_item_service.py').read_text(
             encoding="utf-8"
         )
         repository_source = (
@@ -1494,16 +1483,16 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("legacy_back_unbind import UnbindItemService", repository_source)
 
     def test_cultivation_item_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_cultivation_item.py"
         ).read_text(encoding="utf-8")
-        facade_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        service_facade_source = (back_root / "cultivation_item_service.py").read_text(
+        facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        service_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/cultivation_item_service.py').read_text(
             encoding="utf-8"
         )
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "back" / "repository.py"
         ).read_text(encoding="utf-8")
@@ -1525,13 +1514,13 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_breakthrough_rate_item_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_breakthrough_rate_item.py"
         ).read_text(encoding="utf-8")
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
-        service_facade_source = (back_root / "breakthrough_rate_item_service.py").read_text(
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
+        service_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/breakthrough_rate_item_service.py').read_text(
             encoding="utf-8"
         )
         repository_source = (
@@ -1558,13 +1547,13 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_permanent_atk_item_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_permanent_atk_item.py"
         ).read_text(encoding="utf-8")
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
-        service_facade_source = (back_root / "permanent_atk_item_service.py").read_text(
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
+        service_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/permanent_atk_item_service.py').read_text(
             encoding="utf-8"
         )
         repository_source = (
@@ -1591,13 +1580,13 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_recovery_item_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_recovery_item.py"
         ).read_text(encoding="utf-8")
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
-        service_facade_source = (back_root / "recovery_item_service.py").read_text(
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
+        service_facade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/recovery_item_service.py').read_text(
             encoding="utf-8"
         )
         repository_source = (
@@ -1618,12 +1607,12 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn('"recovery_item": (RecoveryItemService, "apply")', repository_source)
 
     def test_blessed_flag_replace_compatibility_wrapper_is_isolated(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        legacy_source = (back_root / "transaction_service.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        legacy_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/transaction_service.py').read_text(encoding="utf-8")
         compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_back_blessed_flag_replace.py"
         ).read_text(encoding="utf-8")
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
         repository_source = (
             SOURCE_ROOT / "features" / "back" / "repository.py"
         ).read_text(encoding="utf-8")
@@ -1654,9 +1643,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_blessed_flag_replace_service().replace(", handler)
 
     def test_cultivation_item_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "cultivation_item_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1680,8 +1669,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("cultivation_item_operations", repository_source)
 
     def test_lottery_talisman_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "lottery_talisman_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1696,8 +1685,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("lottery_talisman_operations", repository_source)
 
     def test_three_cultivation_pill_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "three_cultivation_pill_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1714,8 +1703,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("three_cultivation_pill_operations", repository_source)
 
     def test_breakthrough_rate_elixir_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "breakthrough_rate_item_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1731,8 +1720,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE", repository_source)
 
     def test_recovery_elixir_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "recovery_item_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1750,8 +1739,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE", repository_source)
 
     def test_permanent_attack_elixir_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        utility_source = (back_root / "back_util.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        utility_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_util.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "permanent_atk_item_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1767,8 +1756,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE", repository_source)
 
     def test_unbind_charm_use_is_atomic_and_idempotent(self) -> None:
-        back_root = SOURCE_ROOT / "xiuxian" / "xiuxian_back"
-        command_source = (back_root / "__init__.py").read_text(encoding="utf-8")
+        back_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         repository_source = (SOURCE_ROOT / "features" / "back" / "unbind_repository.py").read_text(
             encoding="utf-8"
         )
@@ -1784,8 +1773,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("unbind_item_operations", repository_source)
 
     def test_sect_owner_transfer_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         self.assertIn("sect_application.transfer_owner(", command_source)
         service_source = (SOURCE_ROOT / "compatibility" / "legacy_sect_membership.py").read_text(
             encoding="utf-8"
@@ -1794,9 +1783,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("sect_operations", service_source)
 
     def test_sign_in_uses_transactional_idempotent_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (base_root / "sign_service.py").read_text(encoding="utf-8")
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/sign_service.py').read_text(encoding="utf-8")
         self.assertIn("sign_in_application.claim(", command_source)
         self.assertNotIn("sign_in_service.sign(\n", command_source)
         self.assertNotIn("sql_message.get_sign(user_id)", command_source)
@@ -1804,10 +1793,10 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("sign_in_operations", service_source)
 
     def test_auction_session_status_uses_database_authority(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        config_source = (trade_root / "auction_config.py").read_text(encoding="utf-8")
-        utils_source = (trade_root / "auction_utils.py").read_text(encoding="utf-8")
-        session_source = (trade_root / "auction_session_service.py").read_text(
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        config_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/auction_config.py').read_text(encoding="utf-8")
+        utils_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/auction_utils.py').read_text(encoding="utf-8")
+        session_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/auction_session_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("session_service.get_active_session()", utils_source)
@@ -1822,8 +1811,8 @@ class SourceQualityTests(unittest.TestCase):
         settlement_source = (auction_root / "settlement.py").read_text(encoding="utf-8")
         repository_source = (auction_root / "settlement_repository.py").read_text(encoding="utf-8")
         plugin_source = (SOURCE_ROOT / "plugin.py").read_text(encoding="utf-8")
-        trade_source = (SOURCE_ROOT / "xiuxian" / "xiuxian_trade" / "transaction_service.py").read_text(encoding="utf-8")
-        trade_facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_trade" / "__init__.py").read_text(encoding="utf-8")
+        trade_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(encoding="utf-8")
+        trade_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
         self.assertIn("AuctionSettlementSqlRepository", settlement_source)
         self.assertIn("self.repository = repository or self._build_repository()", settlement_source)
         self.assertIn("max_goods_num=self.max_goods_num", settlement_source)
@@ -1846,9 +1835,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("if bid_application is None and not bid_replayed:", trade_source)
 
     def test_auction_background_jobs_use_observable_boundary(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
-        jobs_source = (trade_root / "auction_jobs.py").read_text(encoding="utf-8")
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
+        jobs_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/auction_jobs.py').read_text(encoding="utf-8")
         self.assertIn('run_auction_job("auto_start"', command_source)
         self.assertIn('run_auction_job("end_check"', command_source)
         self.assertIn('"startup_reconcile"', command_source)
@@ -1857,9 +1846,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn('return "filesystem"', jobs_source)
 
     def test_normal_compensation_claim_and_cleanup_use_feature_application(self) -> None:
-        compensation_root = SOURCE_ROOT / "xiuxian" / "xiuxian_compensation"
-        common_source = (compensation_root / "common.py").read_text(encoding="utf-8")
-        service_source = (compensation_root / "transaction_service.py").read_text(
+        compensation_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation'
+        common_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/transaction_service.py').read_text(
             encoding="utf-8"
         )
         claim_body = common_source.split("async def claim_normal_reward", 1)[1].split(
@@ -1884,8 +1873,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("reward_claims", service_source)
 
     def test_compensation_definition_uses_application_and_keeps_bulk_compat_adapter(self) -> None:
-        compensation_root = SOURCE_ROOT / "xiuxian" / "xiuxian_compensation"
-        common_source = (compensation_root / "common.py").read_text(encoding="utf-8")
+        compensation_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation'
+        common_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(encoding="utf-8")
         self.assertIn("_compensation_definition_service_instance = None", common_source)
         self.assertIn("def _compensation_definition_service(", common_source)
         self.assertIn("_compensation_application().upsert_compensation_definition(", common_source)
@@ -1895,8 +1884,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("compensation_definition_service = CompensationDefinitionService", common_source)
 
     def test_redeem_code_uses_transactional_limited_claim(self) -> None:
-        compensation_root = SOURCE_ROOT / "xiuxian" / "xiuxian_compensation"
-        source = (compensation_root / "redeem_code.py").read_text(encoding="utf-8")
+        compensation_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py').read_text(encoding="utf-8")
         self.assertIn("_compensation_application().claim_reward(", source)
         self.assertIn("_compensation_application().has_claimed(", source)
         self.assertNotIn("RewardClaimService", source)
@@ -1907,7 +1896,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_compensation_web_reward_save_uses_versioned_application(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "reward_center.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/reward_center.py'
         ).read_text(encoding="utf-8")
         save_body = source.split("def api_save_reward_record", 1)[1].split(
             '@app.route("/api/reward-center/records/<kind>/<record_id>"', 1
@@ -1917,7 +1906,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("result = upsert_reward_definition(", save_body)
         self.assertNotIn("save_data(config, data)", save_body)
         common_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_compensation" / "common.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py'
         ).read_text(encoding="utf-8")
         self.assertIn("expected_version=record.get(\"_definition_version\")", common_source)
         self.assertIn("_compensation_application().upsert_compensation_definition(", common_source)
@@ -1925,7 +1914,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_dungeon_team_json_fields_use_typed_normalization(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "team_manager.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
         ).read_text(encoding="utf-8")
         self.assertIn("def _normalize_team_record", source)
         self.assertIn("except (json.JSONDecodeError, TypeError, ValueError)", source)
@@ -1936,10 +1925,10 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_dungeon_team_handlers_use_persisted_lifecycle_results(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
         team_manager_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "team_manager.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
         ).read_text(encoding="utf-8")
         invite_compatibility_source = (
             SOURCE_ROOT / "compatibility" / "legacy_dungeon_team_invite_mapping.py"
@@ -1948,7 +1937,7 @@ class SourceQualityTests(unittest.TestCase):
             SOURCE_ROOT / "compatibility" / "legacy_dungeon_team_transactions.py"
         ).read_text(encoding="utf-8")
         presenter_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "transaction_service.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/transaction_service.py'
         ).read_text(encoding="utf-8")
         team_presentation_source = (
             SOURCE_ROOT / "features" / "dungeon" / "team_presentation.py"
@@ -1983,8 +1972,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("class DungeonTeamTransactionService", team_legacy_transactions)
         self.assertIn("class DungeonTeamExitService", team_legacy_transactions)
         self.assertIn("legacy_dungeon_team_transactions import", presenter_source)
-        self.assertIn("features.dungeon.team_presentation import", presenter_source)
-        self.assertIn("from ...features.dungeon.team_repository import TeamExitResult", source)
+        self.assertIn("from .team_presentation import", presenter_source)
+        self.assertIn("from ..team_repository import TeamExitResult", source)
         self.assertNotIn("DungeonTeamTransactionService", source)
         self.assertNotIn("DungeonTeamExitService", source)
         self.assertNotIn("_dungeon_team_transaction_service", source)
@@ -2008,7 +1997,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("def build_transfer_team_not_member_message", team_presentation_source)
 
     def test_adapter_compat_uses_explicit_message_record_hooks(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "adapter_compat.py").read_text(
+        source = (SOURCE_ROOT / "adapters" / "nonebot" / "event_bridge.py").read_text(
             encoding="utf-8"
         )
         self.assertIn("class MessageRecordHooks", source)
@@ -2021,7 +2010,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("def _record_send_message(bot: Any, **kwargs):", source)
 
     def test_command_disable_uses_central_json_store(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "command_disable.py").read_text(
+        source = (SOURCE_ROOT / "adapters" / "nonebot" / "command_control.py").read_text(
             encoding="utf-8"
         )
         self.assertNotIn("json.loads(", source)
@@ -2037,9 +2026,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("atomic_write(self.path, json.dumps(document, ensure_ascii=False, indent=2).encode(\"utf-8\"))", repository)
 
     def test_sect_fairyland_upgrade_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (sect_root / "membership_service.py").read_text(
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/membership_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("sect_application.upgrade_fairyland(", command_source)
@@ -2047,9 +2036,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("BEGIN IMMEDIATE", service_source)
 
     def test_sect_elixir_room_upgrade_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (sect_root / "membership_service.py").read_text(
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/membership_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn(
@@ -2060,9 +2049,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("BEGIN IMMEDIATE", service_source)
 
     def test_sect_mainbuff_search_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (sect_root / "membership_service.py").read_text(
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/membership_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("sect_application.apply_buff_search(", command_source)
@@ -2073,8 +2062,8 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_sect_secbuff_search_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         self.assertIn("sect_application.apply_buff_search(", command_source)
         self.assertIn('"secbuff_search"', command_source)
         self.assertIn('"secondary"', command_source)
@@ -2083,12 +2072,12 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_auction_runtime_tables_use_main_trade_repository(self) -> None:
-        trade_root = SOURCE_ROOT / "xiuxian" / "xiuxian_trade"
-        command_source = (trade_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (trade_root / "auction_service.py").read_text(
+        trade_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/auction_service.py').read_text(
             encoding="utf-8"
         )
-        repository_source = (trade_root / "repository.py").read_text(
+        repository_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/trade_repository.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("auction_current_from_trade_db_v1", repository_source)
@@ -2102,16 +2091,16 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_world_boss_state_uses_central_json_store(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_boss" / "old_boss_info.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/old_boss_info.py'
         ).read_text(encoding="utf-8")
         self.assertIn("load_json_file(", source)
         self.assertIn("update_json_file(", source)
         self.assertNotIn("json.load(", source)
 
     def test_attack_practice_upgrade_uses_transactional_service(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        command_source = (sect_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (sect_root / "membership_service.py").read_text(
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/membership_service.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("sect_application.upgrade_practice(", command_source)
@@ -2121,8 +2110,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("BEGIN IMMEDIATE", service_source)
 
     def test_direct_breakthrough_uses_feature_owned_transaction(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         repository_source = (SOURCE_ROOT / "features" / "base" / "breakthrough_repository.py").read_text(
@@ -2144,8 +2133,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("ALTER TABLE", repository_source)
 
     def test_legacy_tribulation_state_uses_transactional_migration(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         service_source = (
@@ -2167,14 +2156,14 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_base_transaction_compatibility_exports_are_bound(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_base" / "transaction_service.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py'
         ).read_text(encoding="utf-8")
         self.assertIn("from ...compatibility.sign_in import SignInResult, SignInService", source)
         self.assertIn("from ...compatibility.stone_gift import StoneGiftResult, StoneGiftService", source)
 
     def test_tribulation_events_replay_before_resolution(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         ordinary = command_source[
@@ -2248,8 +2237,8 @@ class SourceQualityTests(unittest.TestCase):
             self.assertIn("def replay(", service_source)
 
     def test_tribulation_breakthrough_uses_transactional_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         service_source = (SOURCE_ROOT / "compatibility" / "legacy_base_breakthrough.py").read_text(
@@ -2265,8 +2254,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("tribulation_breakthrough_operations", service_source)
 
     def test_continuous_breakthrough_uses_transactional_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         service_source = (SOURCE_ROOT / "compatibility" / "legacy_base_breakthrough.py").read_text(
@@ -2277,8 +2266,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("continuous_breakthrough_operations", service_source)
 
     def test_continuous_tribulation_uses_transactional_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         service_source = (SOURCE_ROOT / "compatibility" / "legacy_base_breakthrough.py").read_text(
@@ -2292,8 +2281,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("continuous_tribulation_operations", service_source)
 
     def test_destiny_pill_fusion_uses_transactional_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "breakthrough_tribulation.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/breakthrough_tribulation.py').read_text(
             encoding="utf-8"
         )
         service_source = (SOURCE_ROOT / "compatibility" / "legacy_base_pill_fusion.py").read_text(
@@ -2313,9 +2302,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("pill_fusion_operations", service_source)
 
     def test_player_rename_uses_transactional_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "__init__.py").read_text(encoding="utf-8")
-        service_source = (base_root / "player_rename_service.py").read_text(
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/player_rename_service.py').read_text(
             encoding="utf-8"
         )
         start = command_source.index("async def remaname_(")
@@ -2336,8 +2325,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("player_rename_operations", service_source)
 
     def test_stone_gift_uses_transactional_service(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        command_source = (base_root / "__init__.py").read_text(encoding="utf-8")
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         adapter_source = (
             SOURCE_ROOT / "adapters/nonebot/commands.py"
         ).resolve().read_text(encoding="utf-8")
@@ -2367,15 +2356,15 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("def handle_stone_gift", stone_command_source)
 
     def test_sign_in_legacy_handler_has_an_explicit_rollback_switch(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_base/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         adapter_source = (SOURCE_ROOT / "adapters/nonebot/commands.py").read_text(encoding="utf-8")
         self.assertIn("XIUXIAN_SIGN_IN_LEGACY_HANDLER", source)
         self.assertIn('"修仙签到" if _legacy_sign_in_enabled', source)
         self.assertIn("handle_sign_in", adapter_source)
 
     def test_stone_theft_uses_feature_owned_application(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        source = (base_root / "__init__.py").read_text(encoding="utf-8")
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("@steal_stone.handle"):source.index("@rob_stone.handle")]
         self.assertIn("base_application.get_stone_theft_result(", handler)
         self.assertIn("base_application.settle_stone_theft(", handler)
@@ -2388,7 +2377,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.update_ls(", handler)
         self.assertNotIn("sql_message.update_user_stamina(", handler)
         self.assertNotIn("Cooldown(stamina_cost=10", handler)
-        service_source = (base_root / "stone_contest_service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/stone_contest_service.py').read_text(encoding="utf-8")
         self.assertIn("legacy_base_stone_contest", service_source)
         feature_repository = (
             SOURCE_ROOT / "features" / "base" / "theft_repository.py"
@@ -2399,8 +2388,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("ALTER TABLE", feature_repository)
 
     def test_stone_robbery_uses_feature_owned_application(self) -> None:
-        base_root = SOURCE_ROOT / "xiuxian" / "xiuxian_base"
-        source = (base_root / "__init__.py").read_text(encoding="utf-8")
+        base_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
         start = source.index("@rob_stone.handle")
         handler = source[start:source.index("@view_logs.handle", start)]
         self.assertIn("base_application.get_stone_robbery_result(", handler)
@@ -2418,7 +2407,7 @@ class SourceQualityTests(unittest.TestCase):
             handler.index("base_application.get_stone_robbery_result("),
             handler.index("OtherSet().player_fight("),
         )
-        service = (base_root / "stone_robbery_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/stone_robbery_service.py').read_text(encoding="utf-8")
         implementation = (
             SOURCE_ROOT / "compatibility" / "legacy_base_stone_robbery.py"
         ).read_text(encoding="utf-8")
@@ -2432,7 +2421,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("CREATE TABLE", feature_repository)
         self.assertNotIn("ALTER TABLE", feature_repository)
         fight_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_utils" / "xiuxian_json_config.py"
+            SOURCE_ROOT / "features" / "base" / "cultivation_rules.py"
         ).read_text(encoding="utf-8")
         fight = fight_source[
             fight_source.index("    def player_fight("):
@@ -2441,21 +2430,21 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("update_user_hp_mp(", fight)
 
     def test_general_fusion_uses_transactional_service(self) -> None:
-        fusion_root = SOURCE_ROOT / "xiuxian" / "xiuxian_fusion"
-        source = (fusion_root / "__init__.py").read_text(encoding="utf-8")
+        fusion_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/presentation/fusion_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def general_fusion("):source.index("@available_fusion.handle")]
         self.assertIn("fusion_application.apply(", handler)
         self.assertNotIn("_fusion_service().apply(", handler)
         self.assertNotIn("sql_message.update_ls(", handler)
         self.assertNotIn("sql_message.update_back_j(", handler)
         self.assertNotIn("sql_message.send_back(", handler)
-        service = (fusion_root / "fusion_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/fusion_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("fusion_operations", service)
 
     def test_fusion_facade_does_not_construct_legacy_service_or_item_catalog(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_fusion" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/fusion/presentation/fusion_commands.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("from .fusion_service import FusionService", source)
         self.assertNotIn("def _fusion_service(", source)
@@ -2464,8 +2453,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("items = Items()", source)
 
     def test_mixelixir_recipe_uses_transactional_settlement(self) -> None:
-        mixelixir_root = SOURCE_ROOT / "xiuxian" / "xiuxian_mixelixir"
-        source = (mixelixir_root / "__init__.py").read_text(encoding="utf-8")
+        mixelixir_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py').read_text(encoding="utf-8")
         start = source.index("@mix_make.handle")
         handler = source[start:source.index("async def check_yaocai_name_in_back", start)]
         self.assertIn("mixelixir_settlement_service.settle(", handler)
@@ -2474,13 +2463,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.update_mixelixir_num(", handler)
         for status in ("item_insufficient", "state_changed", "user_missing", "duplicate"):
             self.assertIn(f'"{status}"', handler)
-        service = (mixelixir_root / "settlement_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/settlement_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("mixelixir_settlement_operations", service)
 
     def test_mixelixir_harvest_uses_cross_database_transaction(self) -> None:
-        mixelixir_root = SOURCE_ROOT / "xiuxian" / "xiuxian_mixelixir"
-        source = (mixelixir_root / "__init__.py").read_text(encoding="utf-8")
+        mixelixir_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py').read_text(encoding="utf-8")
         start = source.index("@yaocai_get.handle")
         handler = source[start:source.index("@my_mix_elixir_info.handle", start)]
         self.assertIn("mixelixir_harvest_service.harvest(", handler)
@@ -2488,13 +2477,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn('save_player_info(user_id, mix_elixir_info, "mix_elixir_info")', handler)
         for status in ("state_changed", "user_missing"):
             self.assertIn(f'"{status}"', handler)
-        service = (mixelixir_root / "harvest_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/harvest_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("mixelixir_harvest_operations", service)
 
     def test_mixelixir_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_mixelixir" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py').read_text(encoding="utf-8")
         self.assertNotIn("LegacyMixelixirRepository", source)
         self.assertIn("mixelixir_application = MixelixirApplication(", source)
         self.assertNotIn("repository=LegacyMixelixirRepository", source)
@@ -2503,7 +2492,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("repository=LegacyMixelixirRepository", plugin_source)
 
     def test_mixelixir_refine_claim_uses_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_mixelixir" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py').read_text(encoding="utf-8")
         start = source.index("@mix_make.handle")
         handler = source[start:source.index("async def check_yaocai_name_in_back", start)]
         self.assertIn("mixelixir_application.refine_recovery_state(", handler)
@@ -2514,35 +2503,35 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_mixelixir_refine_reward_service().latest_ready_task(", handler)
 
     def test_natal_treasure_training_uses_transactional_service(self) -> None:
-        natal_root = SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure"
-        source = (natal_root / "__init__.py").read_text(encoding="utf-8")
+        natal_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         start = source.index("@natal_upgrade.handle")
         handler = source[start:source.index("# 定义本命法宝效果升阶命令", start)]
         self.assertIn("natal_treasure_application.train(", handler)
         self.assertNotIn("_natal_training_service().train(", handler)
         self.assertNotIn("sql_message.update_ls(", handler)
         self.assertNotIn("nt.add_exp(", handler)
-        service = (natal_root / "training_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/training_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("natal_training_operations", service)
 
     def test_natal_effect_upgrade_uses_transactional_service(self) -> None:
-        natal_root = SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure"
-        source = (natal_root / "__init__.py").read_text(encoding="utf-8")
+        natal_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         start = source.index("@natal_effect_upgrade.handle")
         handler = source[start:source.index("# 定义铭刻道纹命令", start)]
         self.assertIn("natal_treasure_application.upgrade(", handler)
         self.assertNotIn("nt.upgrade_single_effect_level(", handler)
         self.assertNotIn("sql_message.update_back_j(", handler)
-        service = (natal_root / "effect_upgrade_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/effect_upgrade_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("natal_effect_upgrade_operations", service)
 
     def test_natal_engraving_uses_transactional_service(self) -> None:
-        natal_root = SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure"
-        source = (natal_root / "__init__.py").read_text(encoding="utf-8")
+        natal_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         start = source.index("@natal_engrave.handle")
         handler = source[start:source.index("# 定义遗忘道纹命令", start)]
         self.assertIn("natal_treasure_application.engrave(", handler)
@@ -2555,14 +2544,14 @@ class SourceQualityTests(unittest.TestCase):
         ):
             self.assertIn(f'"{status}"', handler)
         self.assertIn('result_failure("铭刻", engraving, messages=failure_reasons)', handler)
-        service = (natal_root / "engraving_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/engraving_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("natal_engraving_operations", service)
 
     def test_natal_forget_uses_transactional_service(self) -> None:
-        natal_root = SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure"
-        source = (natal_root / "__init__.py").read_text(encoding="utf-8")
+        natal_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         start = source.index("@natal_forget.handle")
         handler = source[start:source.index("natal_help = on_command", start)]
         self.assertIn("natal_treasure_application.forget(", handler)
@@ -2576,14 +2565,14 @@ class SourceQualityTests(unittest.TestCase):
         ):
             self.assertIn(f'"{status}"', handler)
         self.assertIn('result_failure("遗忘", forgotten, messages=failure_reasons)', handler)
-        service = (natal_root / "forget_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/forget_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("natal_forget_operations", service)
 
     def test_natal_reawaken_uses_transactional_service(self) -> None:
-        natal_root = SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure"
-        source = (natal_root / "__init__.py").read_text(encoding="utf-8")
+        natal_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         start = source.index("@natal_reawaken.handle")
         handler = source[start:source.index("# 定义查看本命法宝信息命令", start)]
         self.assertIn("natal_treasure_application.reawaken(", handler)
@@ -2596,14 +2585,14 @@ class SourceQualityTests(unittest.TestCase):
         ):
             self.assertIn(f'"{status}"', handler)
         self.assertIn('result_failure("重塑", reawakened, messages=failure_reasons)', handler)
-        service = (natal_root / "reawaken_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/reawaken_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("natal_reawaken_operations", service)
 
     def test_natal_awaken_uses_transactional_service(self) -> None:
-        natal_root = SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure"
-        source = (natal_root / "__init__.py").read_text(encoding="utf-8")
+        natal_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/presentation/natal_treasure_commands.py').read_text(encoding="utf-8")
         start = source.index("@natal_awaken.handle")
         handler = source[start:source.index("# 新增：独立重塑命令", start)]
         self.assertIn("natal_treasure_application.awaken(", handler)
@@ -2612,13 +2601,13 @@ class SourceQualityTests(unittest.TestCase):
         for status in ("treasure_missing", "already_awakened"):
             self.assertIn(f'"{status}"', handler)
         self.assertIn('result_failure("觉醒", {**awakened_data, "status":awakened_status}, messages=failure_reasons)', handler)
-        service = (natal_root / "awaken_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/awaken_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("natal_awaken_operations", service)
 
     def test_natal_data_has_no_non_transactional_write_shortcuts(self) -> None:
         natal_data = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_natal_treasure" / "natal_data.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/natal_treasure/natal_data.py'
         ).read_text(encoding="utf-8")
         for method in (
             "awaken",
@@ -2630,14 +2619,14 @@ class SourceQualityTests(unittest.TestCase):
             self.assertNotIn(f"    def {method}(", natal_data)
 
     def test_interaction_ack_is_wired_into_event_lifecycle(self) -> None:
-        entrypoint = SOURCE_ROOT / "xiuxian" / "__init__.py"
+        entrypoint = SOURCE_ROOT / "adapters" / "nonebot" / "events.py"
         source = entrypoint.read_text(encoding="utf-8")
         self.assertIn("@event_preprocessor\nasync def arm_qq_interaction_ack", source)
         self.assertIn("@run_postprocessor\nasync def ack_failed_qq_interaction", source)
         self.assertIn("@event_postprocessor\nasync def ack_completed_qq_interaction", source)
 
     def test_qq_lifecycle_state_is_wired_into_event_preprocessing(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "__init__.py").read_text(
+        source = (SOURCE_ROOT / "adapters" / "nonebot" / "events.py").read_text(
             encoding="utf-8"
         )
         self.assertIn(
@@ -2648,7 +2637,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("if is_lifecycle_event(event):\n        return", source)
 
     def test_reliability_queues_are_wired_into_runtime_lifecycle(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "runtime.py").read_text(encoding="utf-8")
+        source = (SOURCE_ROOT / "bootstrap" / "runtime.py").read_text(encoding="utf-8")
         self.assertIn('BackgroundJobQueue(\n    "background"', source)
         self.assertIn('BackgroundJobQueue(\n    "critical"', source)
         self.assertIn("await background_jobs.start()", source)
@@ -2657,23 +2646,23 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("await critical_jobs.stop(drain=True)", source)
 
     def test_web_bot_lookup_uses_unified_selector(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_web" / "core.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(
             encoding="utf-8"
         )
-        self.assertIn("from ..qq_compat import bot_selector", source)
+        self.assertIn("from ..nonebot.qq import bot_selector", source)
         self.assertIn("return bot_selector.select(adapter=", source)
 
     def test_entertainment_media_uses_delivery_media_facade(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_entertainment" / "command.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/command.py'
         ).read_text(encoding="utf-8")
         self.assertIn("MediaInput(media, media_names[media_type])", source)
         self.assertIn("lambda: delivery_service.reply_media(", source)
-        runtime = (SOURCE_ROOT / "xiuxian" / "runtime.py").read_text(encoding="utf-8")
+        runtime = (SOURCE_ROOT / "bootstrap" / "runtime.py").read_text(encoding="utf-8")
         self.assertIn("await submit_background_job(media_resolver.cleanup)", runtime)
 
     def test_activity_rule_helpers_have_explicit_dependencies(self) -> None:
-        activity_rules = SOURCE_ROOT / "xiuxian" / "xiuxian_activity" / "activity_rules.py"
+        activity_rules = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/activity_rules.py'
         tree = ast.parse(
             activity_rules.read_text(encoding="utf-8"),
             filename=str(activity_rules),
@@ -2688,7 +2677,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("_get_extensions", imported_names)
 
     def test_database_backup_scheduler_does_not_block_event_loop(self) -> None:
-        scheduler = SOURCE_ROOT / "xiuxian" / "xiuxian_scheduler" / "__init__.py"
+        scheduler = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py'
         source = scheduler.read_text(encoding="utf-8")
 
         self.assertIn(
@@ -2698,7 +2687,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_user_info_image_rendering_does_not_block_event_loop(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_info" / "draw_user_info.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/draw_user_info.py'
         ).read_text(encoding="utf-8")
         self.assertIn("await asyncio.to_thread(_render_user_info", source)
         self.assertIn("await asyncio.to_thread(_prepare_and_cache_background", source)
@@ -2706,11 +2695,11 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_shared_base64_image_rendering_does_not_block_event_loop(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_utils" / "utils.py"
+            SOURCE_ROOT / "adapters" / "nonebot" / "message_helpers.py"
         ).read_text(encoding="utf-8")
-        get_pic_body = source.split("async def get_msg_pic", 1)[1].split(
-            "\ndef format_number", 1
-        )[0]
+        image_source = (SOURCE_ROOT / "infrastructure" / "messaging" / "text_image.py").read_text(encoding="utf-8")
+        get_pic_body = ast.unparse(next(node for node in ast.parse(image_source).body
+                                      if isinstance(node, ast.AsyncFunctionDef) and node.name == "get_msg_pic"))
         send_body = source.split("async def send_msg_handler", 1)[1].split(
             "\ndef append_draw_card_node", 1
         )[0]
@@ -2719,7 +2708,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_changelog_file_io_does_not_block_event_loop(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_info" / "changelog_command.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py'
         ).read_text(encoding="utf-8")
         self.assertIn("await asyncio.to_thread(\n                _read_generated_image", source)
         self.assertIn("await asyncio.to_thread(_delete_generated_image", source)
@@ -2728,7 +2717,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_bank_data_migration_does_not_block_event_loop(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_buff" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         ).read_text(encoding="utf-8")
         handler = source.split("async def migrate_bank_data_", 1)[1]
         self.assertIn("await asyncio.to_thread(\n        _migrate_bank_data_sync", handler)
@@ -2736,7 +2725,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("def _migrate_bank_data_sync", source)
 
     def test_bank_deposit_command_uses_existing_sql_owner(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_bank/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
         owner = (SOURCE_ROOT / "features/bank/command_application.py").read_text(encoding="utf-8")
         replies = (SOURCE_ROOT / "features/bank/command_replies.py").read_text(encoding="utf-8")
         self.assertIn("bank_command_application.execute(", source)
@@ -2751,19 +2740,19 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("self.repository.save_deposit(", writer)
 
     def test_backpack_repair_uses_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         start = source.index("async def check_user_back_")
         handler = source[start:]
         self.assertIn("back_application.repair(", handler)
         self.assertNotIn("_backpack_repair_service().run(", handler)
 
     def test_back_equipment_change_uses_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def no_use_zb_"):source.index("async def use_")]
         self.assertIn("back_application.change_equipment(", handler)
 
     def test_back_equipment_equip_uses_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_back" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def use_"):source.index("async def confirm_use_invite")]
         self.assertIn('"equip", goods_id', handler)
         self.assertIn("back_application.change_equipment(", handler)
@@ -2808,14 +2797,14 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("self.repository.save_interest(", writer)
 
     def test_bank_replay_services_are_absent_from_default_facade(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_bank" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
         self.assertNotIn("BankDepositService", source)
         self.assertNotIn("BankWithdrawalService", source)
         self.assertNotIn("_bank_deposit_service", source)
         self.assertNotIn("_bank_withdrawal_service", source)
 
     def test_bank_facade_does_not_construct_unused_legacy_sql_manager(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_bank" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertNotIn("PlayerDataManager", source)
@@ -2830,7 +2819,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("LegacyBankOperationReceiptRepository", source)
 
     def test_bank_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_bank" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
         plugin = (SOURCE_ROOT / "plugin.py").read_text(encoding="utf-8")
         self.assertNotIn("LegacyBankRepository", source)
         self.assertIn("bank_command_application = BankCommandApplication(", source)
@@ -2843,7 +2832,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("LegacyBankRepository", plugin)
 
     def test_bank_matcher_does_not_read_legacy_player_accounts(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_bank" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
         self.assertNotIn("player_database=get_paths().player_db", source)
         self.assertNotIn("get_paths().player_db", source)
         self.assertNotIn("get_legacy_info(", source)
@@ -2873,8 +2862,8 @@ class SourceQualityTests(unittest.TestCase):
             self.assertNotIn("CREATE TABLE", source)
 
     def test_world_boss_rewards_use_cross_database_transaction(self) -> None:
-        boss_root = SOURCE_ROOT / "xiuxian" / "xiuxian_boss"
-        source = (boss_root / "__init__.py").read_text(encoding="utf-8")
+        boss_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
         start = source.index("settlement = boss_application.settle_compat(")
         handler = source[start:source.index("await handle_send", start)]
         self.assertIn("boss_application.settle_compat(", handler)
@@ -2883,7 +2872,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("boss_limit.update_stone(", handler)
         self.assertNotIn("boss_limit.update_integral(", handler)
         self.assertNotIn("save_user_boss_fight_info(", handler)
-        service = (boss_root / "transaction_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/transaction_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("boss_reward_operations", service)
@@ -2891,8 +2880,8 @@ class SourceQualityTests(unittest.TestCase):
             self.assertIn(f'"{status}"', service)
 
     def test_world_boss_purchase_uses_cross_database_transaction(self) -> None:
-        boss_root = SOURCE_ROOT / "xiuxian" / "xiuxian_boss"
-        source = (boss_root / "__init__.py").read_text(encoding="utf-8")
+        boss_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
         start = source.index("result = boss_purchase_command_application.execute(", source.index("async def boss_integral_use_"))
         handler = source[start:source.index("await handle_send", start)]
         self.assertIn("boss_purchase_command_application.execute(", handler)
@@ -2905,14 +2894,14 @@ class SourceQualityTests(unittest.TestCase):
         replies = (SOURCE_ROOT / "features" / "boss" / "purchase_command_replies.py").read_text(encoding="utf-8")
         for status in ("integral_insufficient", "limit_reached", "inventory_full", "state_changed", "user_missing"):
             self.assertIn(f'"{status}"', replies)
-        service = (boss_root / "transaction_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/transaction_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("boss_purchase_operations", service)
 
     def test_pet_travel_claim_uses_cross_database_transaction(self) -> None:
-        pet_root = SOURCE_ROOT / "xiuxian" / "xiuxian_pet"
-        source = (pet_root / "__init__.py").read_text(encoding="utf-8")
+        pet_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
         start = source.index("@pet_travel_claim.handle")
         handler = source[start:source.index("@pet_bag.handle", start)]
         self.assertIn("prepare_pet_travel_completion(", handler)
@@ -2932,9 +2921,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("pet_travel_claim_operations", service)
 
     def test_pet_legacy_transaction_services_are_isolated_from_runtime_facade(self) -> None:
-        pet_root = SOURCE_ROOT / "xiuxian" / "xiuxian_pet"
-        facade = (pet_root / "__init__.py").read_text(encoding="utf-8")
-        shim = (pet_root / "transaction_service.py").read_text(encoding="utf-8")
+        pet_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet'
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
+        shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/transaction_service.py').read_text(encoding="utf-8")
         compatibility = (
             SOURCE_ROOT / "compatibility" / "legacy_pet_transactions.py"
         ).read_text(encoding="utf-8")
@@ -2956,13 +2945,13 @@ class SourceQualityTests(unittest.TestCase):
             self.assertNotIn(service, facade)
 
     def test_pet_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
         self.assertNotIn("LegacyPetRepository", source)
         self.assertIn("pet_application = PetApplication(", source)
         self.assertNotIn("repository=LegacyPetRepository", source)
 
     def test_pet_release_commands_use_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
         release_start = source.index("@pet_release.handle")
         batch_start = source.index("@pet_release_batch.handle")
         feed_start = source.index("@pet_feed.handle")
@@ -2974,7 +2963,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_pet_release_service().release_batch(", batch)
 
     def test_pet_fusion_command_uses_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
         start = source.index("@pet_fusion.handle")
         end = source.index("@pet_reroll_skill.handle", start)
         handler = source[start:end]
@@ -2982,7 +2971,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_pet_fusion_breakthrough_service().breakthrough(", handler)
 
     def test_pet_skill_reroll_command_uses_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_pet" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
         start = source.index("@pet_reroll_skill.handle")
         end = source.index("@pet_replace_skill.handle", start)
         handler = source[start:end]
@@ -2990,14 +2979,14 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_pet_skill_reroll_service().reroll(", handler)
 
     def test_rift_default_application_does_not_construct_legacy_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_rift" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
         self.assertNotIn("LegacyRiftRepository", source)
         self.assertIn("rift_application = RiftApplication(", source)
         self.assertNotIn("repository=LegacyRiftRepository", source)
 
     def test_illusion_choice_uses_transactional_service(self) -> None:
-        illusion_root = SOURCE_ROOT / "xiuxian" / "xiuxian_Illusion"
-        source = (illusion_root / "__init__.py").read_text(encoding="utf-8")
+        illusion_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/illusion'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/illusion/presentation/illusion_commands.py').read_text(encoding="utf-8")
         start = source.index("@illusion_choice.handle")
         handler = source[start:source.index("@illusion_reset.handle", start)]
         self.assertIn("_run_illusion_action(\n", handler)
@@ -3009,13 +2998,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.send_back(", handler)
         for status in ("already_chosen", "inventory_full", "state_changed", "user_missing"):
             self.assertIn(f'"{status}"', handler)
-        service = (illusion_root / "choice_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/illusion/choice_service.py').read_text(encoding="utf-8")
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("illusion_choice_operations", service)
 
     def test_demon_claim_uses_cross_database_transaction(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_world_events"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py').read_text(encoding="utf-8")
         start = source.index("@claim_demon_reward.handle")
         handler = source[start:]
         self.assertIn("demon_claim_application.get_result(", handler)
@@ -3032,8 +3021,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("demon_claim_service.claim(", handler)
 
     def test_demon_attack_uses_feature_owned_settlement(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_world_events"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py').read_text(encoding="utf-8")
         start = source.index("async def attack_demon_invasion_")
         handler = source[start:source.index("async def claim_demon_reward_", start)]
         self.assertIn("demon_attack_application.get_result(", handler)
@@ -3047,32 +3036,32 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("DatabaseUnitOfWork(self.player_database, immediate=True)", repository)
 
     def test_demon_event_lifecycle_uses_feature_application(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_world_events"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py').read_text(encoding="utf-8")
         self.assertIn("demon_event_lifecycle_application = DemonEventLifecycleApplication(", source)
         self.assertIn("demon_event_lifecycle_application.replay(", source)
         self.assertIn("demon_event_lifecycle_application.transition(", source)
         self.assertNotIn("DemonEventLifecycleService", source)
-        transaction = (root / "transaction_service.py").read_text(encoding="utf-8")
+        transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/transaction_service.py').read_text(encoding="utf-8")
         compatibility = (SOURCE_ROOT / "compatibility" / "legacy_demon_event_lifecycle.py").read_text(encoding="utf-8")
         self.assertNotIn("class DemonEventLifecycleService", transaction)
         self.assertIn("class DemonEventLifecycleService", compatibility)
 
     def test_demon_wave_refresh_uses_feature_application(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_world_events"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py').read_text(encoding="utf-8")
         self.assertIn("demon_wave_refresh_application = DemonWaveRefreshApplication(", source)
         self.assertIn("demon_wave_refresh_application.replay(", source)
         self.assertIn("demon_wave_refresh_application.refresh(", source)
         self.assertNotIn("DemonWaveRefreshService", source)
-        transaction = (root / "transaction_service.py").read_text(encoding="utf-8")
+        transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/transaction_service.py').read_text(encoding="utf-8")
         compatibility = (SOURCE_ROOT / "compatibility" / "legacy_demon_wave_refresh.py").read_text(encoding="utf-8")
         self.assertNotIn("class DemonWaveRefreshService", transaction)
         self.assertIn("class DemonWaveRefreshService", compatibility)
 
     def test_world_boss_manual_spawn_uses_lazy_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_boss"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
         helper = source[source.index("def _spawn_world_boss("):source.index("async def generate_all_bosses_task")]
         self.assertIn("boss_application.spawn_result(", helper)
         self.assertIn("boss_application.spawn_snapshot(", helper)
@@ -3085,8 +3074,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("world_boss_manual_spawn_service.spawn(", helper)
 
     def test_world_boss_full_refresh_uses_lazy_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_boss"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
         helper = source[source.index("def _refresh_all_world_bosses"):source.index("async def generate_all_bosses_task")]
         self.assertIn("_world_boss_full_refresh_service().get_result(", helper)
         self.assertIn("_world_boss_full_refresh_service().snapshot(", helper)
@@ -3096,8 +3085,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("world_boss_full_refresh_service.refresh(", helper)
 
     def test_world_boss_punishment_uses_lazy_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_boss"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
         helper = source[source.index("def _punish_world_bosses"):source.index("async def boss_delete_")]
         self.assertIn("boss_application.punishment_result(", helper)
         self.assertIn("boss_application.punishment_snapshot(", helper)
@@ -3107,7 +3096,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("world_boss_punishment_service.punish(", helper)
 
     def test_world_boss_item_catalog_is_lazy(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_boss" / "__init__.py").read_text(
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(
             encoding="utf-8"
         )
         self.assertIn("_items_instance = None", source)
@@ -3116,8 +3105,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("_items().get_data_by_item_id(", source)
 
     def test_activity_config_uses_lazy_event_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_activity"
-        source = (root / "activity_config.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_config.py').read_text(encoding="utf-8")
         self.assertIn("_activity_config_event_service_instance = None", source)
         self.assertIn("def _activity_config_event_service(", source)
         self.assertIn("_activity_config_event_service().load_or_import(", source)
@@ -3126,28 +3115,28 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("activity_config_event_service.replace(", source)
 
     def test_admin_root_change_uses_feature_repository(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_admin"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
         self.assertIn("AdminRootChangeSqlRepository.root_values(", source)
         self.assertIn("admin_asset_application.change_root(", source)
         self.assertNotIn("_admin_root_change_service", source)
 
     def test_title_transaction_uses_lazy_replay_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_title"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
-        data_source = (root / "title_data.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py').read_text(encoding="utf-8")
+        data_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/title_data.py').read_text(encoding="utf-8")
         self.assertIn("_title_transaction_service_instance = None", source)
         self.assertIn("def _title_transaction_service(", source)
         self.assertIn("title_application.get_result(", source)
         self.assertNotIn("_title_transaction_service().get_result(", source)
         self.assertIn("title_application.execute(", source)
         self.assertNotIn("title_transaction_service.get_result(", source)
-        self.assertIn("from . import title_application", data_source)
+        self.assertIn("from .presentation.title_commands import title_application", data_source)
         self.assertIn("title_application.execute(", data_source)
 
     def test_tower_purchase_uses_cross_database_transaction(self) -> None:
-        tower_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tower"
-        source = (tower_root / "__init__.py").read_text(encoding="utf-8")
+        tower_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py').read_text(encoding="utf-8")
         command_start = source.index("@tower_buy.handle")
         start = source.index("event_id =", command_start)
         handler = source[start:source.index('msg = f"成功兑换', start)]
@@ -3160,14 +3149,14 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("tower_purchase_service.purchase(\n", handler)
         for status in ("score_insufficient", "limit_reached", "inventory_full", "state_changed", "user_missing"):
             self.assertIn(f'"{status}"', handler)
-        service = (tower_root / "transaction_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/transaction_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("tower_purchase_operations", service)
 
     def test_tower_single_challenge_uses_atomic_settlement(self) -> None:
-        tower_root = SOURCE_ROOT / "xiuxian" / "xiuxian_tower"
-        source = (tower_root / "tower_battle.py").read_text(encoding="utf-8")
+        tower_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py').read_text(encoding="utf-8")
         start = source.index("async def _single_challenge")
         handler = source[start:source.index("async def _continuous_challenge", start)]
         self.assertIn("tower_application.settle(", handler)
@@ -3177,13 +3166,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.update_ls(", handler)
         self.assertNotIn("sql_message.update_exp(", handler)
         self.assertNotIn("sql_message.send_back(", handler)
-        service = (tower_root / "transaction_service.py").read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/transaction_service.py').read_text(encoding="utf-8")
         self.assertIn("ATTACH DATABASE", service)
         self.assertIn("BEGIN IMMEDIATE", service)
         self.assertIn("tower_settlement_operations", service)
 
     def test_tower_continuous_challenge_uses_atomic_settlement(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_tower" / "tower_battle.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py').read_text(encoding="utf-8")
         start = source.index("async def _continuous_challenge")
         handler = source[start:source.index("def _select_random_item", start)]
         self.assertIn("tower_application.settle(", handler)
@@ -3195,13 +3184,13 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.send_back(", handler)
 
     def test_tower_battle_does_not_construct_unused_legacy_settlement_service(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_tower" / "tower_battle.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py').read_text(encoding="utf-8")
         self.assertNotIn("TowerSettlementService", source)
         self.assertNotIn("tower_settlement_service", source)
 
     def test_dungeon_exploration_uses_cross_database_operation_transaction(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text(encoding="utf-8")
         start = source.index("async def handle_explore_dungeon")
         handler = source[start:source.index("async def handle_dungeon_status", start)]
         self.assertIn("dungeon_application.replay(", handler)
@@ -3229,8 +3218,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("UPDATE player_data.player_dungeon_status SET current_layer=?", repository)
 
     def test_training_completion_freezes_plan_before_cross_database_transaction(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_training"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/training'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/presentation/training_commands.py').read_text(encoding="utf-8")
         start = source.index("def make_choice")
         handler = source[start:source.index("def training_reset_limits", start)]
         self.assertIn("training_application.run_event(", handler)
@@ -3247,10 +3236,10 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_sect_rename_uses_transactional_service(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_sect" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         service_source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_sect" / "membership_service.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/membership_service.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def sect_rename_")
         end = source.index("@create_sect.handle", start)
@@ -3265,7 +3254,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_sect_member_removal_commands_use_transactional_service(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_sect" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
 
         kick_start = source.index("async def sect_kick_out_")
@@ -3286,7 +3275,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_sect_position_update_uses_transactional_service(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_sect" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def sect_position_update_")
         end = source.index("@join_sect.handle", start)
@@ -3297,11 +3286,11 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("sql_message.update_usr_sect(", command)
 
     def test_sect_task_completion_preserves_period_and_initializes_message(self) -> None:
-        sect_root = SOURCE_ROOT / "xiuxian" / "xiuxian_sect"
-        member_utils = (sect_root / "sect_member_utils.py").read_text(encoding="utf-8")
-        source = (sect_root / "__init__.py").read_text(encoding="utf-8")
+        sect_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect'
+        member_utils = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py').read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
         buff = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_buff" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def sect_task_complete_")
         end = source.index("@sect_owner_change.handle", start)
@@ -3309,24 +3298,24 @@ class SourceQualityTests(unittest.TestCase):
 
         self.assertIn("def get_user_sect_task(user_id):", member_utils)
         self.assertNotIn("userstask", member_utils)
-        self.assertIn("from ..xiuxian_sect import get_user_sect_task", buff)
+        self.assertIn("from ...sect.presentation.sect_commands import get_user_sect_task", buff)
         self.assertNotIn("userstask", buff)
         self.assertIn('msg = ""', command)
         self.assertIn('active_task["period"]', command)
 
     def test_entertainment_network_calls_use_io_runtime(self) -> None:
-        entertainment = SOURCE_ROOT / "xiuxian" / "xiuxian_entertainment"
+        entertainment = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment'
         expected_calls = {
-            entertainment / "mod" / "alist_webdav.py": (
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py': (
                 "await run_blocking_io(\n            entertainment_application.webdav_list",
                 "await run_blocking_io(\n            entertainment_application.webdav_info",
                 "await run_blocking_io(\n            entertainment_application.webdav_download_link",
             ),
-            entertainment / "mod" / "newapi_commands.py": (
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py': (
                 "await run_blocking_io(\n                    _run_checkin_for_target",
                 "await run_blocking_io(\n        fetch_user_self",
             ),
-            entertainment / "media_parser" / "service.py": (
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/media_parser/service.py': (
                 "return await entertainment_application.media_parser.parse_metas",
             ),
             SOURCE_ROOT
@@ -3335,10 +3324,10 @@ class SourceQualityTests(unittest.TestCase):
             / "media_parser_application.py": (
                 "return await self._blocking_runner(self._parse_sync, text, timeout=35)",
             ),
-            entertainment / "mod" / "anime_reaction.py": (
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/anime_reaction.py': (
                 "await run_blocking_io(_fetch_nekos_sync",
             ),
-            entertainment / "mod" / "music.py": (
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py': (
                 "songs = await run_blocking_io(",
             ),
         }
@@ -3374,7 +3363,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_unseal_migration_runs_file_io_off_event_loop(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dufang" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py'
         ).read_text(encoding="utf-8")
         handler_start = source.index("async def unseal_migrate_")
         handler = source[handler_start:]
@@ -3388,7 +3377,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_dufang_bet_enters_feature_application(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_dufang" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def unseal_(bot")
         handler = source[start:source.index("# 尘封之物类型", start)]
@@ -3410,7 +3399,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_lunhui_replay_queries_enter_feature_application(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_lunhui" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/lunhui/presentation/lunhui_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("lunhui_application.reset_result(", source)
         self.assertIn("lunhui_application.recall_result(", source)
@@ -3420,8 +3409,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("lunhui_settlement_service.get_result(", source)
 
     def test_partner_protection_is_rechecked_inside_transactions(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
 
         protection_start = source.index("async def two_exp_protect_")
         protection_end = source.index("@mentor_protect.handle", protection_start)
@@ -3435,11 +3424,11 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn('expected_target_protection="on"', invite_handler)
         self.assertIn('expected_target_protection="off"', invite_handler)
 
-        invite_service = (root / "transaction_service.py").read_text(encoding="utf-8")
+        invite_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/transaction_service.py').read_text(encoding="utf-8")
         cultivation_service = (
             SOURCE_ROOT / "features" / "buff" / "partner_cultivation_repository.py"
         ).read_text(encoding="utf-8")
-        protection_service = (root / "partner_protection_service.py").read_text(encoding="utf-8")
+        protection_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/partner_protection_service.py').read_text(encoding="utf-8")
         self.assertIn("_partner_cultivation_application_instance = None", source)
         self.assertIn("def _partner_cultivation_application(", source)
         self.assertIn("_partner_cultivation_application().apply(", source)
@@ -3466,8 +3455,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("partner_protection_service.set_status(", source)
 
     def test_partner_token_uses_feature_application(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def use_two_exp_token")
         end = source.index("@bind_partner.handle", start)
         handler = source[start:end]
@@ -3479,8 +3468,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("expected_used_count=current_count", handler)
 
     def test_partner_bind_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def agree_bind_")
         end = source.index("@apply_mentor.handle", start)
         handler = source[start:end]
@@ -3492,8 +3481,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("expected_inviter_partner=inviter_partner", handler)
 
     def test_partner_unbind_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def unbind_partner_")
         end = source.index("@partner_rank.handle", start)
         handler = source[start:end]
@@ -3505,8 +3494,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("expected_partner_bind_time=partner_side.get", handler)
 
     def test_partner_breakthrough_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def check_is_partner")
         handler = source[start:]
         self.assertIn("_partner_breakthrough_service_instance = None", source)
@@ -3518,9 +3507,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("expected_affection=affection", handler)
 
     def test_mentor_protection_uses_one_application_transaction(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
-        service = (root / "mentor_application_service.py").read_text(
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/mentor_application_service.py').read_text(
             encoding="utf-8"
         )
 
@@ -3548,9 +3537,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("rejected_applications", service)
 
     def test_mentor_bind_replays_before_pending_validation(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
-        service = (root / "mentor_bind_service.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/mentor_bind_service.py').read_text(encoding="utf-8")
 
         start = source.index("async def agree_mentor_")
         end = source.index("@reject_mentor.handle", start)
@@ -3572,9 +3561,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("_operation_identity", service)
 
     def test_mentor_application_events_replay_before_mutable_state(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
-        service = (root / "mentor_application_service.py").read_text(
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/mentor_application_service.py').read_text(
             encoding="utf-8"
         )
 
@@ -3612,8 +3601,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("def replay_resolution(", service)
 
     def test_mentor_expel_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def unbind_mentor_")
         end = source.index("@mentor_transmission.handle", start)
         handler = source[start:end]
@@ -3628,8 +3617,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("pair_rebind_until=pair_rebind_until", handler)
 
     def test_mentor_breakthrough_reward_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("def trigger_mentor_breakthrough_reward")
         handler = source[start:]
         self.assertIn("_mentor_breakthrough_reward_service_instance = None", source)
@@ -3641,8 +3630,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("reward_limit=MENTOR_BREAKTHROUGH_REWARD_LIMIT", handler)
 
     def test_apprentice_leave_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def unbind_mentor_")
         end = source.index("@mentor_transmission.handle", start)
         handler = source[start:end]
@@ -3657,8 +3646,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("pair_rebind_until=pair_rebind_until", handler)
 
     def test_mentor_graduation_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def unbind_mentor_")
         end = source.index("@mentor_transmission.handle", start)
         handler = source[start:end]
@@ -3675,8 +3664,8 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("mentor_title_ids=mentor_titles", graduation_handler)
 
     def test_mentor_transmission_uses_lazy_transactional_service(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_buff"
-        source = (root / "partner.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8")
         start = source.index("async def mentor_transmission_")
         end = source.index("@partner_rank.handle", start)
         handler = source[start:end]
@@ -3692,9 +3681,9 @@ class SourceQualityTests(unittest.TestCase):
         self.assertLess(handler.index("_mentor_transmission_service().apply("), handler.index("mentor_exp_cd.add_user"))
 
     def test_map_home_return_uses_one_event_transaction(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_map"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
-        service = (root / "home_return_service.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
+        service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/home_return_service.py').read_text(encoding="utf-8")
 
         start = source.index("@go_home.handle")
         end = source.index("@map_help.handle", start)
@@ -3713,12 +3702,12 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_map_interactive_actions_use_persistent_lifecycle(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_map"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
-        lifecycle = (root / "interactive_action_service.py").read_text(
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
+        lifecycle = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/interactive_action_service.py').read_text(
             encoding="utf-8"
         )
-        reward = (root / "resource_reward_service.py").read_text(
+        reward = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/resource_reward_service.py').read_text(
             encoding="utf-8"
         )
 
@@ -3787,7 +3776,7 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_map_projection_helpers_use_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
 
         daily_start = source.index("def _get_daily_limit")
         daily_end = source.index("def _save_daily_limit", daily_start)
@@ -3815,7 +3804,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn('get_field_data(uid, MAP_CD_TABLE', explore)
 
     def test_map_status_reads_through_feature_application_before_legacy_fallback(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("def _get_player_map_status")
         end = source.index("def _init_player_map_status", start)
         helper = source[start:end]
@@ -3824,7 +3813,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_player_data_manager().get_fields", helper)
 
     def test_map_status_initialization_and_repair_use_feature_writer(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("def _get_player_map_status")
         save_start = source.rfind("\ndef _save_player_map_status", 0, start) + 1
         end = source.index("def _parse_map_query", start)
@@ -3838,7 +3827,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("def _save_map_status", helpers)
 
     def test_map_explore_status_reads_through_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("def _get_explore_status")
         end = source.index("def _save_explore_status", start)
         helper = source[start:end]
@@ -3850,7 +3839,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("map_application.save_explore_status(", source[write_start:write_end])
 
     def test_map_mission_reads_through_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("def _get_map_mission")
         end = source.index("def _save_map_mission", start)
         helper = source[start:end]
@@ -3862,7 +3851,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("map_application.save_mission(", source[write_start:write_end])
 
     def test_map_dongfu_existing_check_reads_through_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("@build_dongfu.handle")
         end = source.index("@go_home.handle", start)
         handler = source[start:end]
@@ -3870,7 +3859,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("get_fields(user_id, DONGFU_TABLE)", handler)
 
     def test_map_nearby_display_reads_through_bounded_feature_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian/xiuxian_map/__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("@nearby_users_cmd.handle")
         end = source.index("@dao_qc.handle", start)
         handler = source[start:end]
@@ -3881,12 +3870,12 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("map_application.nearby_players(", handler)
 
     def test_map_node_combat_uses_persistent_start_task(self) -> None:
-        root = SOURCE_ROOT / "xiuxian" / "xiuxian_map"
-        source = (root / "__init__.py").read_text(encoding="utf-8")
+        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map'
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         application = (SOURCE_ROOT / "features" / "map" / "application.py").read_text(encoding="utf-8")
         battle_adapter = (SOURCE_ROOT / "compatibility" / "legacy_map_battle.py").read_text(encoding="utf-8")
-        player_fight = (SOURCE_ROOT / "xiuxian" / "xiuxian_utils" / "player_fight.py").read_text(encoding="utf-8")
-        lifecycle = (root / "combat_lifecycle_service.py").read_text(
+        player_fight = (SOURCE_ROOT / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
+        lifecycle = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/combat_lifecycle_service.py').read_text(
             encoding="utf-8"
         )
 
@@ -3924,8 +3913,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_map_explore_start_uses_feature_repository(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_map/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def _start_explore")
         end = source.index("async def _settle_explore", start)
@@ -3938,7 +3926,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("time.time_ns()", handler)
 
     def test_map_explore_settlement_uses_feature_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("async def _settle_explore")
         end = source.index("@fishing_cmd.handle", start)
         handler = source[start:end]
@@ -3949,7 +3937,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("random.random()", handler)
 
     def test_map_mission_claim_uses_feature_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("@map_mission_claim_cmd.handle")
         handler = source[start:]
         self.assertIn("map_application.mission_claim(", handler)
@@ -3957,7 +3945,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("clock=runtime_clock", handler)
 
     def test_map_seed_purchase_uses_feature_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("@buy_seed.handle")
         end = source.index("def _interactive_start_message", start)
         handler = source[start:end]
@@ -3967,7 +3955,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("clock=runtime_clock", handler)
 
     def test_map_dongfu_build_uses_feature_repository(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("@build_dongfu.handle")
         end = source.index("@go_home.handle", start)
         handler = source[start:end]
@@ -3976,7 +3964,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("runtime_ids.new_id()", handler)
 
     def test_map_dao_battle_uses_injected_random(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         start = source.index("@dao_qc.handle")
         end = source.index("@dao_view.handle", start)
         handler = source[start:end]
@@ -3988,7 +3976,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("= random.random()", handler)
 
     def test_map_json_io_uses_infrastructure_adapter(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         provider = (SOURCE_ROOT / "features" / "map" / "static_data.py").read_text(encoding="utf-8")
         start = source.index("def _load_map_data")
         end = source.index("def _all_realms", start)
@@ -4001,7 +3989,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("json.load(", loader)
 
     def test_map_reward_resolution_uses_injected_feature_resolver(self) -> None:
-        facade = (SOURCE_ROOT / "xiuxian" / "xiuxian_map" / "__init__.py").read_text(encoding="utf-8")
+        facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
         resolver = (SOURCE_ROOT / "features" / "map" / "rewards.py").read_text(encoding="utf-8")
 
         self.assertIn("map_reward_resolver = MapRewardResolver(", facade)
@@ -4016,7 +4004,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("def _roll_skill_equip_drop(", facade)
 
     def test_dungeon_purchase_uses_sql_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_dungeon" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text(encoding="utf-8")
         start = source.index("async def handle_dungeon_purchase")
         end = source.index("@dungeon_exit.handle", start)
         handler = source[start:end]
@@ -4026,7 +4014,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("dungeon_ids.new_id()", handler)
 
     def test_arena_purchase_uses_feature_application_and_uuid(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_arena" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(encoding="utf-8")
         start = source.index("async def arena_buy_")
         end = source.index("@arena_honor.handle", start)
         handler = source[start:end]
@@ -4035,7 +4023,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("arena_purchase_service.purchase(\n", handler)
 
     def test_arena_challenge_replays_through_application(self) -> None:
-        source = (SOURCE_ROOT / "xiuxian" / "xiuxian_arena" / "__init__.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(encoding="utf-8")
         start = source.index("async def arena_challenge_")
         handler = source[start:source.index("@arena_view.handle", start)]
         self.assertIn("arena_application.settlement_result(", handler)
@@ -4046,7 +4034,7 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_statistics_data_migration_does_not_block_event_loop(self) -> None:
         source = (
-            SOURCE_ROOT / "xiuxian" / "xiuxian_buff" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         ).read_text(encoding="utf-8")
         handler_start = source.index("async def migrate_data4_")
         handler_end = source.index("migrate_bank_data =", handler_start)

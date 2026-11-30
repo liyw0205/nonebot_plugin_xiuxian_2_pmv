@@ -22,14 +22,14 @@ def test_sticker_download_archive_is_removed_after_extraction() -> None:
     schemas = (ROOT / "nonebot_plugin_xiuxian_2/features/stickers/schemas.py").read_text(encoding="utf-8")
     assert "DOWNLOAD_CHUNK_BYTES = 64 * 1024" in schemas
     assert "def _download_file(" in source
-    facade = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py").read_text(encoding="utf-8")
+    facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/stickers.py').read_text(encoding="utf-8")
     application = (ROOT / "nonebot_plugin_xiuxian_2/features/stickers/application.py").read_text(encoding="utf-8")
     assert "sticker_application.start_install(" in facade
     assert "self._repository.install_pack(" in application
 
 
 def test_web_upload_cache_has_age_and_count_bounds() -> None:
-    source = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/core.py").read_text(
+    source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(
         encoding="utf-8"
     )
     assert "WEB_UPLOAD_CACHE_MAX_FILES" in source

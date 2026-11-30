@@ -1,14 +1,4 @@
-"""灵庄 interest must not be invented from an empty/corrupt ``savetime``.
-
-Production traceback (xiu2.log 2026-11-07 05:46, 4 occurrences):
-
-    File "xiuxian_bank/__init__.py", line 339, in get_give_stone
-    ValueError: time data '' does not match format '%Y-%m-%d %H:%M:%S'
-
-Legacy ``bankinfo`` rows can exist with an empty ``savetime`` (account created,
-never settled).  Such a row must settle **zero** interest — never crash the
-灵庄 command and never invent interest from a fabricated start time.
-"""
+'灵庄 interest must not be invented from an empty/corrupt ``savetime``.\n\nProduction traceback (xiu2.log 2026-11-07 05:46, 4 occurrences):\n\n    File "features/bank/presentation/bank_commands.py", line 339, in get_give_stone\n    ValueError: time data \'\' does not match format \'%Y-%m-%d %H:%M:%S\'\n\nLegacy ``bankinfo`` rows can exist with an empty ``savetime`` (account created,\nnever settled).  Such a row must settle **zero** interest — never crash the\n灵庄 command and never invent interest from a fabricated start time.\n'
 
 from __future__ import annotations
 

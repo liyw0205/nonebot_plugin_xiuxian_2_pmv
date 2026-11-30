@@ -14,7 +14,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPART_SOURCE = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart/__init__.py"
+IMPART_SOURCE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py'
 
 
 COMMAND_HANDLERS = {

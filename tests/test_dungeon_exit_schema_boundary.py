@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
 
 def test_exit_schema_missing_never_reads_manager_or_reports_success():

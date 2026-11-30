@@ -90,8 +90,8 @@ def seed(context, managers, *, participants=32):
     """Populate only 32 existing users; never insert or duplicate user rows."""
     if participants != 32:
         raise ValueError("the frozen mixed fixture requires exactly 32 participants")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 
     paths = context.paths
     game = managers[0]
@@ -198,7 +198,7 @@ def seed(context, managers, *, participants=32):
             uow.execute("INSERT INTO guishi_info(user_id,stored_stone,items) VALUES(?,0,'{}') "
                         "ON CONFLICT(user_id) DO UPDATE SET stored_stone=0,items='{}'", (actor,))
     game._clear_read_cache()
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
     process_read_cache.clear()
     manifest = {
         "fixture_version": "mixed-real-commands-v1", "anchor": ANCHOR,

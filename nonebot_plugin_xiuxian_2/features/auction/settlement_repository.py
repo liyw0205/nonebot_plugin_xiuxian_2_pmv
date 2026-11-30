@@ -32,7 +32,7 @@ def configured_max_goods_num() -> int:
     """Read the configured per-item backpack cap without importing config eagerly."""
 
     try:
-        from ...xiuxian.xiuxian_config import XiuConfig
+        from ...infrastructure.config.main import XiuConfig
 
         return max(int(XiuConfig().max_goods_num), 1)
     except Exception:  # pragma: no cover - isolated maintenance contexts
@@ -113,7 +113,7 @@ class AuctionSettlementSqlRepository:
     @staticmethod
     def _resolve_default_item_type(item_id: int) -> str | None:
         try:
-            from ...xiuxian.xiuxian_utils.item_json import Items
+            from ...infrastructure.config.item_catalog import Items
 
             info = Items().get_data_by_item_id(item_id)
         except (ImportError, OSError, RuntimeError, ValueError):

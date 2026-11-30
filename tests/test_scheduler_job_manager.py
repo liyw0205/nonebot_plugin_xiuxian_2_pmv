@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_scheduler.job_manager import (
+from nonebot_plugin_xiuxian_2.features.scheduler.job_manager import (
     SchedulerJobManager,
 )
 

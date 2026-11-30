@@ -18,7 +18,9 @@ from typing import Any, Callable, Mapping
 class ServicePort:
     def __init__(self, feature: str, module: str, *, handlers: Mapping[str, Callable[..., Any]] | None = None) -> None:
         self.feature = str(feature)
-        self.module = str(module)
+        package_root = __package__.rsplit(".features", 1)[0]
+        name = str(module)
+        self.module = package_root + name[len("nonebot_plugin_xiuxian_2"):] if name.startswith("nonebot_plugin_xiuxian_2.") else name
         self.handlers = {str(key).casefold(): value for key, value in (handlers or {}).items()}
 
     @staticmethod

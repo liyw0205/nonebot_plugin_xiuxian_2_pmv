@@ -32,9 +32,9 @@ class MixelixirRefineClaimBoundaryTests(unittest.TestCase):
 
     def test_registered_recipe_matcher_settles_through_feature_application(self) -> None:
         module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_mixelixir"
+            "nonebot_plugin_xiuxian_2.features.mixelixir.presentation.mixelixir_commands"
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         with tempfile.TemporaryDirectory() as directory:
             game = Path(directory) / "game.db"
             player = Path(directory) / "player.db"

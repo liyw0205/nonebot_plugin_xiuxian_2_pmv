@@ -10,9 +10,9 @@ from types import MethodType, ModuleType, SimpleNamespace
 from unittest.mock import patch
 
 
-UTILS = (
+PACKAGE = (
     Path(__file__).resolve().parents[1]
-    / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils"
+    / "nonebot_plugin_xiuxian_2"
 )
 FATE = "命运道果"
 ETERNAL = "永恒道果"
@@ -20,7 +20,7 @@ ORDINARY = "天灵根"
 
 
 def load_root_rate():
-    source_path = UTILS / "xiuxian2_handle.py"
+    source_path = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py'
     tree = ast.parse(source_path.read_text(encoding="utf-8"))
     sentinel = next(
         node for node in tree.body
@@ -36,7 +36,7 @@ def load_root_rate():
         node for node in manager_class.body
         if isinstance(node, ast.FunctionDef) and node.name == "get_root_rate"
     )
-    package_name = "_root_rate_read_stage_source"
+    package_name = "_root_rate_read_stage_source.infrastructure.database"
     namespace = {
         "__package__": package_name,
         "jsondata": SimpleNamespace(root_data=lambda: {
@@ -48,7 +48,7 @@ def load_root_rate():
     exec(compile(ast.Module(body=[sentinel, method], type_ignores=[]),
                  str(source_path), "exec"), namespace)
     spec = importlib.util.spec_from_file_location(
-        "_root_rate_read_stage_numeric", UTILS / "numeric_bind.py"
+        "_root_rate_read_stage_numeric", PACKAGE / "infrastructure/database/number_binding.py"
     )
     assert spec and spec.loader
     numeric = importlib.util.module_from_spec(spec)
@@ -57,7 +57,7 @@ def load_root_rate():
     package.__path__ = []
     return namespace["get_root_rate"], {
         package_name: package,
-        f"{package_name}.numeric_bind": numeric,
+        "_root_rate_read_stage_source.infrastructure.database.number_binding": numeric,
     }
 
 

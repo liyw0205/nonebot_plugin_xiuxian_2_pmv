@@ -30,8 +30,8 @@ class DungeonTeamDisbandParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot_plugin_xiuxian_2.features.dungeon.team_repository import TeamExitResult
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import _team_exit_message
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands import _team_exit_message
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         reasons = (
             ("state_write_rejected", "解散队伍状态保存失败", "team", "队伍【Trial】"),

@@ -14,10 +14,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_activity as commands
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
 from nonebot_plugin_xiuxian_2.features.activity.application import ActivityApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+from nonebot_plugin_xiuxian_2.features.activity import service
 
 
 class ActivityFailureReplyContractTests(unittest.TestCase):

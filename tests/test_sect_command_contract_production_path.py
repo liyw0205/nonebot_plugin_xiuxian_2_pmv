@@ -468,11 +468,7 @@ class SectCommandContractProductionPathTests(unittest.TestCase):
     # ------------------------------------------------------ handler contract
     def test_handler_source_contract(self) -> None:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_sect"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         # 宗主传位 gates on the dict-backed result's real predicate.
         self.assertIn("if result.applied:", source)

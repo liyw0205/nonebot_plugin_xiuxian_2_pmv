@@ -34,7 +34,7 @@ class LegacyBossRepository:
         self.activity_database = str(activity_database) if activity_database else None
 
     def _services(self):
-        from ...xiuxian.xiuxian_boss.transaction_service import BossPurchaseService, WorldBossBattleSettlementService
+        from .transaction_service import BossPurchaseService, WorldBossBattleSettlementService
 
         return (
             BossPurchaseService(self.game_database, self.player_database),

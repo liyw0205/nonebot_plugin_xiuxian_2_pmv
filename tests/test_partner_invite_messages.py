@@ -10,9 +10,9 @@ import pytest
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply, result_failure
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerInviteResult
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply, result_failure
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerInviteResult
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
 
 def _bot(adapter: str) -> SimpleNamespace:

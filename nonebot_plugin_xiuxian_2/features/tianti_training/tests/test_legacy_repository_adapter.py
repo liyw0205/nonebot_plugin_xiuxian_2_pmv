@@ -12,7 +12,7 @@ from ..repository import LegacyTiantiTrainingRepository
 class LegacyTiantiTrainingRepositoryTests(unittest.TestCase):
     def test_each_compatibility_operation_constructs_only_its_service(self):
         repository = LegacyTiantiTrainingRepository("game.db", "player.db")
-        module = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tianti.transaction_service"
+        module = "nonebot_plugin_xiuxian_2.features.tianti.transaction_service"
         with (
             patch(f"{module}.StoneTrainingService") as stone,
             patch(f"{module}.MedicineBathService") as bath,

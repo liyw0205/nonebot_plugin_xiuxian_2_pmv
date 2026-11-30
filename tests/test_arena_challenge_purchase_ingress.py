@@ -43,7 +43,7 @@ class ArenaChallengePurchaseIngressTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_registered_command_preserves_reason_and_recovers_after_receipt_rejection(self):
-        arena_module = __import__("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena", fromlist=["arena_buy_challenge"])
+        arena_module = __import__("nonebot_plugin_xiuxian_2.features.arena.presentation.arena_commands", fromlist=["arena_buy_challenge"])
         registered = next(handler for handler in arena_module.arena_buy_challenge.handlers if handler.call is arena_module.arena_buy_challenge_)
         clock = SimpleNamespace(
             now=lambda: datetime.combine(
@@ -101,7 +101,7 @@ class ArenaChallengePurchaseIngressTests(unittest.TestCase):
             self.assertEqual((2, 2), conn.execute("SELECT daily_challenge_buys,daily_extra_challenges FROM arena").fetchone())
 
     def test_reason_reply_keeps_onebot_qq_markdown_and_send_failure_contracts(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         async def run_contracts():
             for onebot, markdown, send_fails in ((True, True, False), (False, False, False), (False, True, False), (False, True, True)):

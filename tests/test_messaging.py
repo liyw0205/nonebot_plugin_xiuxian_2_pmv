@@ -13,12 +13,12 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.adapter_message_records import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_records import (
     extract_result_message_id,
     extract_result_reference_id,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.adapter_message_sender import send_private_message
-from nonebot_plugin_xiuxian_2.xiuxian.messaging import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender import send_private_message
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import (
     ButtonSpec,
     DeliveryError,
     KeyboardSpec,
@@ -30,17 +30,17 @@ from nonebot_plugin_xiuxian_2.xiuxian.messaging import (
     keyboard_plain_text,
     render_markdown_template,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.infrastructure import RuntimeMetrics
-from nonebot_plugin_xiuxian_2.xiuxian.qq_compat import (
+from nonebot_plugin_xiuxian_2.infrastructure.runtime_services import RuntimeMetrics
+from nonebot_plugin_xiuxian_2.adapters.nonebot.qq import (
     BotSelector,
     QQCapabilities,
     QQCapabilityRegistry,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     build_help_native_markdown,
     generate_command,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers import (
     build_native_page_text,
     generate_page_param,
 )
@@ -65,14 +65,14 @@ def _read_stripped_string_assignment(relative_path: str, name: str) -> str:
 
 def test_delivery_facade_defers_message_delivery_service_construction() -> None:
     delivery = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery"
+        "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery"
     )
     assert delivery._delivery_service_instance is None
 
 
 def test_delivery_facade_uses_lazy_proxy_compatibility_boundary() -> None:
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/messaging/delivery.py"
+        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py"
     ).read_text(encoding="utf-8")
     assert "_delivery_service_instance: MessageDeliveryService | None = None" in source
     assert "def _delivery_service()" in source
@@ -212,14 +212,14 @@ class MessageResultTests(unittest.TestCase):
     def test_player_help_templates_keep_heading_and_list_hierarchy(self) -> None:
         cases = (
             (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_puppet/__init__.py",
+                'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py',
                 "__puppet_help__",
                 "傀儡帮助",
                 [("购买", "购买灵田傀儡"), ("开启", "灵田傀儡开启"), ("灵田", "我的灵田")],
                 "[购买灵田傀儡](mqqapi://aio/inlinecmd?",
             ),
             (
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_title/__init__.py",
+                'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py',
                 "__title_help__",
                 "称号帮助",
                 [("我的称号", "我的称号"), ("检查称号", "检查称号"), ("关系", "关系帮助"), ("存档", "我的修仙信息")],
@@ -237,8 +237,7 @@ class MessageResultTests(unittest.TestCase):
                 self.assertEqual(rendered.count("\n---\n"), 1)
 
         trade_source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/trade_help.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_help.py'
         ).read_text(encoding="utf-8")
         self.assertNotRegex(trade_source, r"(?m)^[ \t]*(?:>|---+[ \t]*$)")
 
@@ -264,11 +263,11 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         markdown_segment = object()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat.MessageSegment.markdown_keyboard",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment.markdown_keyboard",
                 return_value=markdown_segment,
             ) as build_segment,
             patch.object(
@@ -305,15 +304,15 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat.MessageSegment.markdown_keyboard",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment.markdown_keyboard",
                 return_value=markdown_segment,
             ) as build_segment,
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat.MessageSegment.markdown",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment.markdown",
                 return_value=markdown_segment,
             ) as build_markdown,
             patch.object(
@@ -340,11 +339,11 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         event = object()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat.MessageSegment.markdown_keyboard",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment.markdown_keyboard",
                 side_effect=RuntimeError("keyboard unavailable"),
             ),
             patch.object(
@@ -369,11 +368,11 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_message_sender.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_message_sender._record_send"
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender._record_send"
             ) as record,
         ):
             await send_private_message(
@@ -403,7 +402,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_group_delivery_reuses_existing_sender(self) -> None:
         service = MessageDeliveryService()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_group_message",
+            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_group_message",
             new=AsyncMock(return_value={"msg_id": "message-1"}),
         ) as sender:
             result = await service.send(
@@ -438,11 +437,11 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_group_message",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_group_message",
                 new=sender,
             ),
             patch.object(service._sequences, "next", side_effect=[101, 102]),
@@ -462,11 +461,11 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         service = MessageDeliveryService()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_private_message",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_private_message",
                 new=AsyncMock(return_value={"id": "message-explicit"}),
             ) as sender,
             patch.object(service._sequences, "next") as next_sequence,
@@ -493,7 +492,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
             audit_id = "audit-1"
 
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_group_message",
+            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_group_message",
             new=AsyncMock(side_effect=AuditException()),
         ):
             result = await service.send(
@@ -517,7 +516,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
                 raise TimeoutError(f"audit timeout after {timeout}")
 
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_group_message",
+            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_group_message",
             new=AsyncMock(side_effect=AuditException()),
         ):
             with self.assertRaises(DeliveryError):
@@ -535,7 +534,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
             status_code = 429
 
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_group_message",
+            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_group_message",
             new=AsyncMock(side_effect=RateLimitException("rate limit")),
         ):
             with self.assertRaises(DeliveryError) as raised:
@@ -554,7 +553,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         event = object()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch.object(
@@ -586,15 +585,15 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         markdown_message = object()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.is_qq_bot",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
                 return_value=True,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat.MessageSegment.markdown",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment.markdown",
                 return_value=markdown_message,
             ) as markdown,
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat.MessageSegment.markdown_keyboard"
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment.markdown_keyboard"
             ) as keyboard,
             patch.object(
                 service,
@@ -623,7 +622,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_reply_source_is_forwarded_for_recording(self) -> None:
         service = MessageDeliveryService()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.send_private_message",
+            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.send_private_message",
             new=AsyncMock(return_value={"id": "message-2", "ref_idx": "ref-2"}),
         ) as sender:
             result = await service.send(
@@ -650,7 +649,7 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
             send_to_channel=AsyncMock(return_value={"message_id": "message-3"})
         )
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.record_send_message"
+            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.record_send_message"
         ) as record:
             result = await service.send(
                 bot,
@@ -684,15 +683,15 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         event = SimpleNamespace(message_id="source-3")
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.get_chat_scene",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.get_chat_scene",
                 return_value="group",
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.get_group_id",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.get_group_id",
                 return_value="group-2",
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.get_message_reference_id",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.get_message_reference_id",
                 return_value="ref-3",
             ),
             patch.object(
@@ -715,15 +714,15 @@ class DeliveryServiceTests(unittest.IsolatedAsyncioTestCase):
         event = SimpleNamespace(id="source-4")
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.get_chat_scene",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.get_chat_scene",
                 return_value="private",
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.get_user_id",
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.get_user_id",
                 return_value="user-2",
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.get_message_reference_id"
+                "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.get_message_reference_id"
             ) as get_reference,
             patch.object(
                 service,

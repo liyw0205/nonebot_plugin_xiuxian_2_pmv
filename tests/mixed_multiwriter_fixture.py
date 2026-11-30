@@ -100,7 +100,7 @@ def _dynamic_rank_oracle(database, scores, writers, actors, *, max_groups=ORACLE
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = relation.seed(context, managers, participants=participants)
     low, high = (manifest["groups"][name] for name in ("training_low", "exact_blob"))

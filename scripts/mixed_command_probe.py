@@ -396,7 +396,7 @@ async def drain_message_writer(message_db, *, timeout=5):
 
 
 async def drain_rank_workers():
-    module = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.exact_rank_reader")
+    module = sys.modules.get("nonebot_plugin_xiuxian_2.infrastructure.database.exact_rank_reader")
     if module is not None:
         await module.drain_exact_rank_reads()
 
@@ -888,8 +888,8 @@ async def run_phase(plan, entries, *, concurrency, arrival_rate, data_dir, class
     from nonebot.matcher import matchers
     from nonebot.rule import TrieRule
     from nonebot_plugin_xiuxian_2.infrastructure.messaging import MessageGatewayAdapter
-    from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _CURRENT_EVENT
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import message_db
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _CURRENT_EVENT
+    from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
     from tests.command_probe import _boundary_denials, make_event, ProbeBlocked
 
     resolved = validate_plan(plan, entries)
@@ -1319,13 +1319,13 @@ async def run(args, identity):
     prepare_started = time.perf_counter()
     context, managers = await probe.prepare(seed=False, skip_training_wait=False)
     prepare_s = time.perf_counter() - prepare_started
-    for module in (*matrix.MATRIX_MATCHER_MODULES, "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade"):
+    for module in (*matrix.MATRIX_MATCHER_MODULES, "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands"):
         importlib.import_module(module)
     if args.scenario == "impart-natal-v24":
-        importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure")
+        importlib.import_module("nonebot_plugin_xiuxian_2.features.natal_treasure.presentation.natal_treasure_commands")
     if args.scenario == "inventory-projection-v26":
-        importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_mixelixir")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import message_db
+        importlib.import_module("nonebot_plugin_xiuxian_2.features.mixelixir.presentation.mixelixir_commands")
+    from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
     prepare_message_writer(message_db, context.paths.message_db)
     fixture_support = importlib.import_module({
         "legacy-v1": "tests.mixed_command_fixture",
@@ -1370,7 +1370,7 @@ async def run(args, identity):
                        if args.phase_index is None or index == args.phase_index]
     if not selected_phases:
         raise ValueError("selected phase is outside the frozen scenario")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
     entries = probe.inventory()
     if int(managers[0].conn.execute("SELECT COUNT(*) FROM user_xiuxian").fetchone()[0]) != matrix.TARGET_USERS:
         raise RuntimeError("retained synthetic fixture user count is not 1M")

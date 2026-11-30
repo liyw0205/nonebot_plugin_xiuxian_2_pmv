@@ -70,7 +70,7 @@ class MediaParserDelivery:
     @classmethod
     def from_runtime(cls, parser: EntertainmentMediaParserApplication):
         # Resolve adapters after plugin registration to avoid an import cycle.
-        from ...xiuxian.xiuxian_entertainment import command as runtime
+        from .presentation import command as runtime
 
         async def probe_media_size(url: str):
             return await runtime.run_blocking_io(
@@ -130,7 +130,7 @@ class EntertainmentMediaParserMessageApplication:
     def _config(self):
         if self._config_provider is not None:
             return self._config_provider()
-        from ...xiuxian.xiuxian_entertainment.media_parser.config import (
+        from .presentation.media_parser.config import (
             get_fun_media_parser_config,
         )
 

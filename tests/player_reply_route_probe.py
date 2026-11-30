@@ -37,7 +37,7 @@ async def main() -> None:
     from nonebot.matcher import matchers
     from nonebot.message import _check_matcher
     from nonebot.rule import TrieRule
-    from nonebot_plugin_xiuxian_2.xiuxian.on_compat import _CURRENT_EVENT, _route_event
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import _CURRENT_EVENT, _route_event
 
     entries = inventory()
     bot = Bot(Adapter(nonebot.get_driver()), "900000")

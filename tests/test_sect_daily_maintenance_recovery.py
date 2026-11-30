@@ -18,7 +18,8 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_sect as sect, xiuxian_scheduler as scheduled
+from nonebot_plugin_xiuxian_2.features.sect.presentation import sect_commands as sect
+from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduled
 from tests.test_scheduled_job_failure_visibility import _execute_job
 
 DAY = '2026-11-18'

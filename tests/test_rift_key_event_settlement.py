@@ -18,19 +18,19 @@ from nonebot_plugin_xiuxian_2.features.rift.migrations import (
     apply_rift_key_event_operations,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.transaction_service import RiftKeyEventSettlementService
+from nonebot_plugin_xiuxian_2.features.rift.transaction_service import RiftKeyEventSettlementService
 from nonebot_plugin_xiuxian_2.features.rift.key_event_repository import RiftKeyEventResult
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 from tests.test_db_backend import db_backend
 
 
 class RiftKeyEventSettlementTests(unittest.TestCase):
     def test_key_event_handler_uses_feature_application(self):
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
         handler = source[source.index("async def use_rift_key"):source.index("async def use_rift_boss")]
         self.assertIn("rift_application.event_settle(", handler)
     def test_rift_facade_removes_legacy_key_event_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_rift
+        from nonebot_plugin_xiuxian_2.features.rift.presentation import rift_commands as xiuxian_rift
 
         self.assertFalse(hasattr(xiuxian_rift, "_rift_key_event_settlement_service_instance"))
 
@@ -50,8 +50,8 @@ class RiftKeyEventSettlementTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.player_db) as uow:
             apply_rift_demon_token_player_schema(uow)
 
-        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back")
-        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift")
+        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.back.presentation.back_commands")
+        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands")
         registered_handler = next(
             handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_
         )

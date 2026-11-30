@@ -17,11 +17,7 @@ class SectDirectoryProgressContractTests(unittest.TestCase):
 
     def test_rank_commands_use_directory_application(self):
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_sect"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("sect_application.list_sect_scale_rank()", source)
         self.assertIn("sect_application.list_sect_combat_power_rank()", source)

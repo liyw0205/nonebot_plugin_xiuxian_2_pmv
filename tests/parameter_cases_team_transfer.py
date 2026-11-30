@@ -12,7 +12,7 @@ def register(case):
           group="dungeon-team-transfer-parameters")
     async def transfer_write_recovery(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -65,7 +65,7 @@ def register(case):
     async def transfer_faults(probe):
         from tests.parameter_cases_team_invite import projection
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -127,7 +127,7 @@ def register(case):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from tests import command_probe
         from tests.parameter_cases_team_invite import projection
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -199,7 +199,7 @@ def register(case):
     async def transfer_reply_failure(probe):
         from unittest.mock import AsyncMock
         from tests.parameter_cases_team_invite import projection
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 转移回复队", number=974520)

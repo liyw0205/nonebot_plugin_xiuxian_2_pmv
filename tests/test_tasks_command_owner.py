@@ -12,8 +12,8 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TASK_COMMANDS = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tasks/__init__.py"
-TASK_DATA = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tasks/task_data.py"
+TASK_COMMANDS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/presentation/tasks_commands.py'
+TASK_DATA = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py'
 
 
 def test_task_command_handlers_keep_one_shared_owner_boundary() -> None:

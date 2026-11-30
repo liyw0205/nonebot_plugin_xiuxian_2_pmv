@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from ...xiuxian.xiuxian_utils.shared_read_cache import (
+from ...infrastructure.cache.shared_read_cache import (
     process_read_cache,
     shared_snapshot_key,
 )

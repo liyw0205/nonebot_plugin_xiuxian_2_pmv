@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod.game_utils import now_text
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.game_utils import now_text
 
 
 class FixedClock:

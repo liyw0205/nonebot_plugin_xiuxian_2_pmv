@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from ..xiuxian.xiuxian_trade.repository import TradeRepository, XianshiPurchase
+from ..features.trade.trade_repository import TradeRepository, XianshiPurchase
 
 
 class LegacyXianshiPurchaseService:

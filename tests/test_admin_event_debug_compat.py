@@ -14,8 +14,7 @@ import pytest
 
 
 SOURCE = (
-    Path(__file__).resolve().parents[1]
-    / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/event_debug.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/event_debug.py'
 )
 LINK_OK = "\u83b7\u53d6\u6210\u529f"
 LINK_FAILED = "\u83b7\u53d6\u5931\u8d25"

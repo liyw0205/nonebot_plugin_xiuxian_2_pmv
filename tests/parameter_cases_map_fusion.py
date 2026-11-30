@@ -10,7 +10,7 @@ def register(case):
     @case("map-info-real-query", "地图", "随包真实界名", "真实地图配置和已注册玩家",
           "查询实际界面节点，不修改位置或资产", group="map-fusion-parameters")
     async def map_info(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
         data = module._load_map_data()
         realm = data["meta"]["realms"][0]
         before = balances(probe)
@@ -21,7 +21,7 @@ def register(case):
     @case("map-go-real-node", "前往", "当前天另一真实节点名", "真实地图状态和足够体力",
           "按实际节点名移动，位置和体力持久化，重复事件不重复扣体力", group="map-fusion-parameters")
     async def map_go(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
         data = module._load_map_data()
         module._get_player_map_status("900001", data)
         status = module.map_application.map_status("900001")
@@ -43,7 +43,7 @@ def register(case):
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_seed_purchase
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from nonebot_plugin_xiuxian_2.infrastructure.database.ledger import OperationLedger
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
         data = module._load_map_data()
         for realm in data["meta"]["realms"]:
             for heaven in module._heaven_names(data, realm):
@@ -149,7 +149,7 @@ def register(case):
     @case("map-seed-extra-reject", "购买种子", "真实种子名 数量 多余参数", "真实种子商店节点和充足灵石",
           "格式拒绝，资产与库存不变", group="map-seed-purchase", outcome="rejection")
     async def seed_extra(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
         data = module._load_map_data()
         for realm in data["meta"]["realms"]:
             for heaven in module._heaven_names(data, realm):
@@ -174,7 +174,7 @@ def register(case):
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_seed_purchase
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from nonebot_plugin_xiuxian_2.infrastructure.database.ledger import OperationLedger
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
 
         game = probe.context.paths.game_db
         data = module._load_map_data()
@@ -303,7 +303,7 @@ def register(case):
           group="map-seed-purchase")
     async def seed_shop_readonly(probe):
         from tests.parameter_cases_map_help import _database_projection
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
 
         data = module._load_map_data()
         node = next(
@@ -338,7 +338,7 @@ def register(case):
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_seed_purchase
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from nonebot_plugin_xiuxian_2.infrastructure.database.ledger import OperationLedger
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map as module
 
         game = probe.context.paths.game_db
         data = module._load_map_data()
@@ -427,7 +427,7 @@ def register(case):
     @case("fusion-real-item-count", "强行合成", "真实可合成物品名 数量", "真实融合配置、合法境界与材料库存",
           "走真实融合应用，材料/灵石按数量结算并持久化，重放不重复", group="map-fusion-parameters")
     async def fusion(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_fusion as module
+        from nonebot_plugin_xiuxian_2.features.fusion.presentation import fusion as module
         candidate = None
         for item_id in range(1, 20000):
             item = module._items().get_data_by_item_id(item_id)
@@ -452,7 +452,7 @@ def register(case):
     @case("fusion-invalid-quantity", "强行合成", "真实物品名 零/非数字/多余参数", "真实可合成物品和材料库存",
           "严格拒绝数量格式，不消费材料", group="map-fusion-parameters", outcome="rejection")
     async def fusion_invalid(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_fusion as module
+        from nonebot_plugin_xiuxian_2.features.fusion.presentation import fusion as module
         item = next(module._items().get_data_by_item_id(i) for i in range(1, 20000) if module._items().get_data_by_item_id(i) and module._items().get_data_by_item_id(i).get("fusion", {}).get("need_item"))
         before = backpack(probe)
         text = await probe.command("强行合成", f"强行合成 {item['name']} 0")
@@ -463,7 +463,7 @@ def register(case):
           "业务回执拒写时完整回滚并明确失败，解除故障后同消息恢复且不重复结算",
           group="fusion-write-recovery", outcome="recovery")
     async def fusion_receipt_ignore_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_fusion as module
+        from nonebot_plugin_xiuxian_2.features.fusion.presentation import fusion as module
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         from nonebot_plugin_xiuxian_2.features.fusion.migrations import apply_fusion_operations
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork

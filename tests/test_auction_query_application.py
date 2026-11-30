@@ -124,11 +124,7 @@ class AuctionQueryApplicationTests(unittest.TestCase):
 class AuctionQueryEntryPointTests(unittest.TestCase):
     def test_view_info_and_activity_matchers_use_query_application(self) -> None:
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_trade"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         functions = {
@@ -164,15 +160,12 @@ class AuctionQueryEntryPointTests(unittest.TestCase):
 
     def test_remaining_trade_reads_use_query_application(self) -> None:
         trade_root = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_trade"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
         )
-        transaction_source = (trade_root / "transaction_service.py").read_text(
+        transaction_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(
             encoding="utf-8"
         )
-        utils_source = (trade_root / "auction_utils.py").read_text(encoding="utf-8")
+        utils_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/auction_utils.py').read_text(encoding="utf-8")
         self.assertEqual(transaction_source.count("_auction_query().get_current_auction"), 3)
         self.assertNotIn("auction_repository.get_current_auction", transaction_source)
         self.assertNotIn("auction_repository.get_auction_history", utils_source)
@@ -180,11 +173,7 @@ class AuctionQueryEntryPointTests(unittest.TestCase):
 
     def test_default_session_binding_uses_feature_application(self) -> None:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_trade"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("_auction_session_service_instance = AuctionSessionService(", source)
         self.assertIn("return _auction_session_start_application()", source)

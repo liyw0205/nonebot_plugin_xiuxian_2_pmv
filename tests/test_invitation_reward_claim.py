@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.compensation.transaction_service import (
     InvitationRewardClaimService,
 )
 from tests.test_db_backend import db_backend
@@ -15,14 +15,14 @@ from tests.test_db_backend import db_backend
 
 def test_invitation_facade_uses_feature_application_without_legacy_service_construction():
     invitation = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_compensation.invitation"
+        "nonebot_plugin_xiuxian_2.features.compensation.presentation.invitation"
     )
     assert not hasattr(invitation, "_invitation_reward_service_instance")
 
 
 def test_invitation_facade_uses_lazy_game_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_compensation/invitation.py"
+        'nonebot_plugin_xiuxian_2/features/compensation/presentation/invitation.py'
     ).read_text(encoding="utf-8")
     assert "_compensation_application().invitation_claimed_thresholds(" in source
     assert "_compensation_application().invitation_get_result(" in source

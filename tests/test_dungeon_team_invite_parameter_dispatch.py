@@ -30,9 +30,9 @@ class DungeonTeamInviteParameterDispatchTests(unittest.TestCase):
 
         nonebot.init()
         from nonebot_plugin_xiuxian_2.features.dungeon.team_repository import TeamMutationResult
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import _team_mutation_message
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands import _team_mutation_message
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         reasons = (
             ("expiry_write_rejected", "旧组队邀请过期标记保存失败"),

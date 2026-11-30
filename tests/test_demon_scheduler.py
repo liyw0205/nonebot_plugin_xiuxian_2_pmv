@@ -34,7 +34,7 @@ from nonebot_plugin_xiuxian_2.features.world_events.migrations import (
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.paths import configure_paths, get_paths
 from nonebot_plugin_xiuxian_2.plugin import shutdown, startup
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_world_events as world_events
+from nonebot_plugin_xiuxian_2.features.world_events.presentation import world_events_commands as world_events
 
 
 EVENT_TZ = ZoneInfo("Asia/Shanghai")
@@ -71,11 +71,11 @@ def _active_state(period: str = "2026-11-17") -> dict:
 
 def test_demon_jobs_are_declared_and_registered_on_live_scheduler() -> None:
     assert _TARGETS["demon_invasion_schedule"] == (
-        "xiuxian.xiuxian_world_events",
+        "features.world_events.presentation.world_events_commands",
         "demon_invasion_schedule_job",
     )
     assert _TARGETS["demon_invasion_refresh_schedule"] == (
-        "xiuxian.xiuxian_world_events",
+        "features.world_events.presentation.world_events_commands",
         "demon_invasion_refresh_schedule_job",
     )
 
@@ -93,7 +93,7 @@ def test_demon_jobs_are_declared_and_registered_on_live_scheduler() -> None:
         2026, 11, 18, 10, 30, tzinfo=timezone.utc
     )
     assert _TARGETS["spirit_vein_schedule"] == (
-        "xiuxian.xiuxian_world_events",
+        "features.world_events.presentation.world_events_commands",
         "spirit_vein_schedule_job",
     )
     assert real_scheduler.get_job("spirit_vein_schedule") is not None

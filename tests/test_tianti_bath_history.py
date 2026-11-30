@@ -206,8 +206,7 @@ class BathHistoryTests(unittest.TestCase):
     # ---------------------------------------------------------------- wiring
     def test_handler_and_help_contract(self):
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_tianti" / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn('on_command(\n    "我的药浴记录", aliases={"药浴记录"}', source)
         self.assertIn("format_tianti_bath_history(summary)", source)

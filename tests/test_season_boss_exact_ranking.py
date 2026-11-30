@@ -19,8 +19,8 @@ from nonebot_plugin_xiuxian_2.features.boss.integral_repository import BossInteg
 from nonebot_plugin_xiuxian_2.features.boss.migrations import apply_boss_exact_rank_indexes
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, message_store
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import season_rank_service as season
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from nonebot_plugin_xiuxian_2.features.base import season_rank_service as season
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 from tests.test_db_backend import db_backend
 from tests.test_grouped_ranking_read_stage import _legacy
 

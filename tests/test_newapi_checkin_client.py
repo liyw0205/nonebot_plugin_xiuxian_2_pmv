@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.mod import newapi_client
+from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_client
 
 
 class _Response:

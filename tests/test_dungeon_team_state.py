@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import team_manager
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation import team_manager
 
 
 class DungeonTeamStateTests(unittest.TestCase):

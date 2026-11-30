@@ -13,7 +13,7 @@ from nonebot_plugin_xiuxian_2.features.trade.xianshi_purchase_repository import 
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 
 
 class XianshiPurchaseWriteRecoveryTests(unittest.TestCase):

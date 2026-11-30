@@ -7,13 +7,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import ApprenticeLeaveService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import ApprenticeLeaveService
 from tests.test_db_backend import db_backend
 
 
 class ApprenticeLeaveTests(unittest.TestCase):
     def test_partner_facade_defers_apprentice_leave_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         self.assertIsNone(partner._apprentice_leave_service_instance)
 

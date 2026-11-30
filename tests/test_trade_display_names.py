@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from nonebot.exception import FinishedException
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.repositories import UserRepository
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_repositories import UserRepository
 
 
 class TradeDisplayNamesTests(unittest.TestCase):
@@ -20,7 +20,7 @@ class TradeDisplayNamesTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_trade
+        from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as xiuxian_trade
         cls.trade = xiuxian_trade
 
     def test_guishi_reads_one_name_projection_for_repeated_participants_and_keeps_events(self):

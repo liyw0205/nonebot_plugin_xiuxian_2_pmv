@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from ...xiuxian.xiuxian_utils.cd_time import elapsed_minutes_from_cd_time, is_blank_cd_time
+from ...infrastructure.clock_parsing import elapsed_minutes_from_cd_time, is_blank_cd_time
 from .status_repository import WorkStatusSqlRepository, WorkStatusState
 
 

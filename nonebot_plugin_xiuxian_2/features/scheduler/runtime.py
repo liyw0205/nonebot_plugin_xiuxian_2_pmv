@@ -7,7 +7,7 @@ def build_scheduler_admin_application(
     manager: SchedulerAdminManager | None = None,
 ) -> SchedulerAdminApplication:
     if manager is None:
-        from ...xiuxian.xiuxian_scheduler import job_manager
+        from .presentation.scheduler_commands import job_manager
 
         manager = job_manager
     return SchedulerAdminApplication(manager)

@@ -7,11 +7,7 @@ import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 _MODULE_PATH = (
-    Path(__file__).parents[1]
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_web"
-    / "qq_bind.py"
+    (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/qq_bind.py'
 )
 _spec = importlib.util.spec_from_file_location("xiuxian_web_qq_bind", _MODULE_PATH)
 assert _spec and _spec.loader
@@ -128,12 +124,7 @@ def test_task_store_expires_without_exposing_key(monkeypatch):
 
 def test_config_page_uses_persistent_restart_button():
     template = (
-        Path(__file__).parents[1]
-        / "nonebot_plugin_xiuxian_2"
-        / "xiuxian"
-        / "xiuxian_web"
-        / "templates"
-        / "config.html"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/config.html'
     ).read_text(encoding="utf-8")
 
     assert 'id="qqBindRestart"' in template

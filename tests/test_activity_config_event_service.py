@@ -10,11 +10,9 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import (
-    activity_config,
-    service as activity_service,
-)
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.config_event_service import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.features.activity import service as activity_service
+from nonebot_plugin_xiuxian_2.features.activity.config_event_service import (
     ActivityConfigEventService,
 )
 from nonebot_plugin_xiuxian_2.features.activity.config_application import (
@@ -23,9 +21,9 @@ from nonebot_plugin_xiuxian_2.features.activity.config_application import (
 from nonebot_plugin_xiuxian_2.features.activity.config_repository import (
     ActivityConfigSqlRepository,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import app
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import activity as web_activity
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core as web_core
+from nonebot_plugin_xiuxian_2.adapters.web.server import app
+from nonebot_plugin_xiuxian_2.adapters.web import activity as web_activity
+from nonebot_plugin_xiuxian_2.adapters.web import core as web_core
 from tests.test_db_backend import db_backend
 
 
@@ -320,22 +318,22 @@ class ActivityConfigEventServiceTests(unittest.TestCase):
         self.assertEqual(enabled, {"collect": False, "points": True})
 
     def test_production_sources_have_no_direct_config_write_bypass(self) -> None:
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        config_source = (root / "xiuxian_activity/activity_config.py").read_text(
+        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
+        config_source = (root / "features/activity/presentation/activity_config.py").read_text(
             encoding="utf-8"
         )
-        service_source = (root / "xiuxian_activity/service.py").read_text(
+        service_source = (root / "features/activity/service.py").read_text(
             encoding="utf-8"
         )
         activity_config_application_source = (
             Path(__file__).parents[1]
             / "nonebot_plugin_xiuxian_2/features/activity/config_application.py"
         ).read_text(encoding="utf-8")
-        command_source = (root / "xiuxian_activity/__init__.py").read_text(
+        command_source = (root / "features/activity/presentation/activity_commands.py").read_text(
             encoding="utf-8"
         )
-        web_source = (root / "xiuxian_web/activity.py").read_text(encoding="utf-8")
-        template_source = (root / "xiuxian_web/templates/activity.html").read_text(
+        web_source = (root / "adapters/web/activity.py").read_text(encoding="utf-8")
+        template_source = (root / "adapters/web/panel_templates/activity.html").read_text(
             encoding="utf-8"
         )
 

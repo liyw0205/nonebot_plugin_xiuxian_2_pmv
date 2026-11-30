@@ -10,7 +10,7 @@ from typing import Any
 
 @lru_cache(maxsize=1)
 def _catalog_data() -> dict[str, dict[str, Any]]:
-    source = Path(__file__).resolve().parents[2] / "xiuxian" / "xiuxian_impart" / "impart_all.py"
+    source = Path(__file__).resolve().parent / "impart_all.py"
     module = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
     for statement in module.body:
         if not isinstance(statement, ast.Assign):

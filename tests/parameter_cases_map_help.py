@@ -52,7 +52,7 @@ def register(case):
     )
     async def help_catalog(probe):
         from nonebot_plugin_xiuxian_2.features.map.manifest import FEATURE
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as xiuxian_map
 
         runtime_commands = {
             name

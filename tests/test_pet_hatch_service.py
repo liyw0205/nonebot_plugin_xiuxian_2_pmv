@@ -5,13 +5,13 @@ from pathlib import Path
 import nonebot
 
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.transaction_service import PetHatchService
+from nonebot_plugin_xiuxian_2.features.pet.transaction_service import PetHatchService
 from tests.test_db_backend import db_backend
 
 
 class PetHatchServiceTests(unittest.TestCase):
     def test_pet_facade_has_no_default_hatch_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_pet
+        from nonebot_plugin_xiuxian_2.features.pet.presentation import pet_commands as xiuxian_pet
 
         self.assertFalse(hasattr(xiuxian_pet, "_pet_hatch_service_instance"))
 

@@ -11,8 +11,9 @@ def modules():
         nonebot.get_driver()
     except ValueError:
         nonebot.init(log_level="ERROR")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner, partner_storage
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_info import user_info
+    from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
+    from nonebot_plugin_xiuxian_2.features.buff import partner_storage
+    from nonebot_plugin_xiuxian_2.features.info.presentation import user_info
     return partner, partner_storage, user_info
 
 
@@ -55,7 +56,7 @@ class RelationHandlerReadTests(unittest.IsolatedAsyncioTestCase):
         partner, _, _ = modules()
         from nonebot.exception import FinishedException
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         async def finish():
             raise FinishedException
         with (patch.object(partner, "assign_bot", AsyncMock(return_value=("bot", "group"))),
@@ -92,7 +93,7 @@ class RelationHandlerReadTests(unittest.IsolatedAsyncioTestCase):
     async def test_mentor_projection_reuses_self_and_reports_batch_failure_then_recovers(self):
         partner, _, _ = modules()
         from nonebot.exception import FinishedException
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
         async def finish():
             raise FinishedException
         own = {"mentor_id": "p", "apprentice_ids": ["a", "a"], "mentor_protect": "off"}

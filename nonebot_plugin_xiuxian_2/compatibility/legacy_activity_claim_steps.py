@@ -20,8 +20,8 @@ def _rank_claim(user_id: str) -> tuple[bool, str]:
 
 
 def build_legacy_activity_claim_runners(user_id: str) -> dict[str, Callable[[str], tuple[bool, str]]]:
-    from ..xiuxian.xiuxian_activity.activity_boss import claim_boss_milestone_reward, claim_boss_rank_reward
-    from ..xiuxian.xiuxian_activity.service import claim_activity_pass_rewards, claim_activity_tasks
+    from ..features.activity.activity_boss import claim_boss_milestone_reward, claim_boss_rank_reward
+    from ..features.activity.service import claim_activity_pass_rewards, claim_activity_tasks
 
     uid = str(user_id)
     return {

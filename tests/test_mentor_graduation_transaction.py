@@ -2,13 +2,13 @@ import json,sqlite3,tempfile,unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import MentorGraduationService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import MentorGraduationService
 from tests.test_db_backend import db_backend
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import failure_reply
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
 class Tests(unittest.TestCase):
  def test_partner_facade_defers_mentor_graduation_service_construction(self):
-  from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+  from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
   self.assertIsNone(partner._mentor_graduation_service_instance)
 
  def setUp(self):

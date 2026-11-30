@@ -7,7 +7,7 @@ from tests.parameter_cases_dongfu_harvest import _database_projection
 
 def _seed(probe):
     from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     probe.seed(
@@ -49,7 +49,7 @@ def _business(probe):
 
 async def _command(probe, *, number, gain=12345, abort=False, event_type="group",
                    actor="900001", target="诊断对手"):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     with patch.object(module.runtime_random, "randint", return_value=gain):
         reply = await probe.command(

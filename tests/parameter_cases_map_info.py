@@ -16,7 +16,7 @@ def register(case):
     @case("map-info-catalog-readonly", "地图", "实际界名/天名/旧天别名", "已注册玩家且保存规范位置",
           "展示配置节点与当前标记；查询期间不改变业务数据", group="map-info")
     async def catalog(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]
@@ -62,7 +62,7 @@ def register(case):
     @case("map-info-default-view", "地图", "无参数", "已注册玩家有规范地图位置",
           "展示当前天全节点和当前位置，不写入业务库", group="map-info")
     async def default_view(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]
@@ -94,7 +94,7 @@ def register(case):
     async def read_recovery(probe):
         from nonebot_plugin_xiuxian_2.features.map import repository
         from nonebot_plugin_xiuxian_2.infrastructure.database.uow import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         data = module._load_map_data()
         realm = module._all_realms(data)[0]

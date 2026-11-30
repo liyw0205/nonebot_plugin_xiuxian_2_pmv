@@ -17,7 +17,7 @@ def _seed(probe):
     from nonebot_plugin_xiuxian_2.features.dongfu.harvest_history import (
         DongfuHarvestHistoryApplication,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game = probe.context.paths.game_db
     module.dongfu_harvest_history_application = DongfuHarvestHistoryApplication(

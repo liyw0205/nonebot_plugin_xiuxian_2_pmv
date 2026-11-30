@@ -1,0 +1,34 @@
+"""Feature command entrypoints and stable command-control identities."""
+
+from __future__ import annotations
+
+
+FEATURE_COMMAND_IDENTITIES = {
+    "illusion": "xiuxian_Illusion",
+    "interactive": "xiuxian_Interactive",
+    **{name: "xiuxian_" + name for name in (
+        "activity", "admin", "arena", "back", "bank", "base", "beg", "boss",
+        "buff", "compensation", "dongfu", "dufang", "dungeon", "entertainment",
+        "fusion", "impart", "impart_pk", "info", "lunhui", "map", "mixelixir",
+        "natal_treasure", "past_life", "pet", "puppet", "rift", "scheduler",
+        "sect", "status", "tasks", "tianti", "title", "tower", "trade",
+        "training", "work", "world_events",
+    )},
+}
+
+
+def feature_plugin_modules(package: str) -> tuple[str, ...]:
+    return tuple(
+        f"{package}.features.{key}.presentation.{key}_commands"
+        for key in sorted(FEATURE_COMMAND_IDENTITIES)
+    )
+
+
+def command_feature_identity(module: str) -> str:
+    _, found, remainder = module.partition(".features.")
+    if not found:
+        return ""
+    key, _, tail = remainder.partition(".")
+    if tail == "presentation" or tail.startswith("presentation."):
+        return FEATURE_COMMAND_IDENTITIES.get(key, "")
+    return ""

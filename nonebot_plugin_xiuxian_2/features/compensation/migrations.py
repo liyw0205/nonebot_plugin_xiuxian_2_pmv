@@ -1,6 +1,8 @@
 import hashlib
+import inspect
 import json
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
@@ -529,6 +531,49 @@ def apply_compensation_reward_catalog_schema(
             migrated_at,
         ),
     )
+
+
+def _with_migrated_snapshot_paths(callback, filenames):
+    signature = inspect.signature(callback)
+
+    @wraps(callback)
+    def migrated(*args, **kwargs):
+        bound = signature.bind(*args, **kwargs)
+        root = Path(__file__).parent / "presentation" / "compensation_data"
+        for name, filename in filenames.items():
+            if not bound.arguments.get(name):
+                bound.arguments[name] = root / filename
+        return callback(*bound.args, **bound.kwargs)
+
+    return migrated
+
+
+# Published callback source defines database checksums. Keep it unchanged and
+# supply relocated defaults at the call boundary; inspect.unwrap retains history.
+apply_compensation_definition_schema = _with_migrated_snapshot_paths(
+    apply_compensation_definition_schema,
+    {
+        "legacy_definitions_path": "compensation/compensation_records.json",
+        "legacy_claims_path": "compensation/claimed_records.json",
+    },
+)
+apply_compensation_reward_catalog_schema = _with_migrated_snapshot_paths(
+    apply_compensation_reward_catalog_schema,
+    {
+        "legacy_gift_definitions_path": "gift_package/gift_package_records.json",
+        "legacy_gift_claims_path": "gift_package/claimed_gift_packages.json",
+        "legacy_redeem_definitions_path": "redeem_code/redeem_codes.json",
+        "legacy_redeem_claims_path": "redeem_code/claimed_redeem_codes.json",
+    },
+)
+apply_compensation_invitation_snapshot_migration = _with_migrated_snapshot_paths(
+    apply_compensation_invitation_snapshot_migration,
+    {
+        "legacy_records_path": "invitation_data/invitation_records.json",
+        "legacy_claimed_path": "invitation_data/invitation_claimed.json",
+        "legacy_rewards_path": "invitation_data/invitation_rewards.json",
+    },
+)
 
 
 __all__ = [

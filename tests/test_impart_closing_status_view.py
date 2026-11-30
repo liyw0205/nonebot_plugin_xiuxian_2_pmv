@@ -16,7 +16,7 @@ from nonebot_plugin_xiuxian_2.features.impart_pk.closing_status import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-INFO_MODULE = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_impart_pk" / "__init__.py"
+INFO_MODULE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
 NOW = datetime(2026, 11, 7, 12, 0, 0)
 
 

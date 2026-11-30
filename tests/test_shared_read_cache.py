@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
     ProcessReadCache,
     shared_snapshot_key,
 )

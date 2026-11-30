@@ -17,14 +17,14 @@ class PlayerFightLazyWriterTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import player_fight
+        from nonebot_plugin_xiuxian_2.features.combat_settlement import engine as player_fight
 
         return player_fight
 
     def test_player_fight_has_no_legacy_sql_manager_or_vital_writer(self):
         source = (
             Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+            / "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
         ).read_text(encoding="utf-8")
         self.assertNotIn("_sql_message", source)
         self.assertNotIn("XiuxianDateManage", source)

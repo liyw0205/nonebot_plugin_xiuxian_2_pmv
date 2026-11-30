@@ -23,7 +23,8 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config, service
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.features.activity import service
 
 ENDED_STAGE = {
     "key": "open",

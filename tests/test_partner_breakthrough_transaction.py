@@ -3,13 +3,13 @@ import unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerBreakthroughService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerBreakthroughService
 from tests.test_db_backend import db_backend
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like
 
 class Tests(unittest.TestCase):
  def test_partner_facade_defers_breakthrough_service_construction(self):
-  from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+  from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
   self.assertIsNone(partner._partner_breakthrough_service_instance)
 
  def setUp(self):

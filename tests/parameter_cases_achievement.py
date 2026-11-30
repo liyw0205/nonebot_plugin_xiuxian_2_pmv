@@ -15,7 +15,7 @@ def register(case):
           "实际资格快照/称号JSON和隔离双库", "未完成90%、实际解锁与完成100%一致，无新资格查询完整双库零写",
           group="achievement-parameters")
     async def signin_progress(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         eligible_player(probe, module, count=9)
         before = database_projection(probe)
@@ -48,7 +48,7 @@ def register(case):
           "合法玩家、真实SQLite错误、不替换资格读取", "读取异常不能当进度0，原错误日志/定位号、双库零写，修复数据源同消息恢复",
           group="achievement-parameters")
     async def source_read_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         eligible_player(probe, module, count=9)
         player = probe.context.paths.player_db
@@ -79,8 +79,8 @@ def register(case):
           group="achievement-parameters")
     async def filters_pages(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+        from nonebot_plugin_xiuxian_2.features.title import title_data
         from tests import command_probe
 
         eligible_player(probe, module, count=9)
@@ -154,7 +154,7 @@ def register(case):
           "实际统计/真实复合条件和应用事务", "按最少进度显示，未满足不得解锁，达到全部条件后实际保存和回执一致",
           group="achievement-parameters")
     async def compound_progress(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         eligible_player(probe, module, count=99)
         values = {"历练次数": 499, "双修次数": 100, "炼丹次数": 50, "讨伐世界BOSS": 500}

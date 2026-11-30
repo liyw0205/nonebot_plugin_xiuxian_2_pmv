@@ -13,7 +13,7 @@ from ..application import PackageRewardApplication
 from ....infrastructure.database import DatabaseUnitOfWork
 from ....plugin import apply_platform_schema
 from ..migrations import apply_package_reward
-from ....xiuxian.xiuxian_back.package_reward_service import PackageRewardService
+from ...back.package_reward_service import PackageRewardService
 
 
 class PackageRewardAdapterTests(unittest.TestCase):

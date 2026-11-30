@@ -5,20 +5,20 @@ import importlib
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import ClosingSettlementService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import ClosingSettlementService
 from tests.test_db_backend import db_backend
 
 
 def test_buff_facade_defers_closing_settlement_service_construction():
     buff = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff"
+        "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands"
     )
     assert buff._closing_settlement_service_instance is None
 
 
 def test_buff_closing_handler_uses_application_replay_and_settlement():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def out_closing_"):]
     assert "buff_application.closing_replay(" in handler

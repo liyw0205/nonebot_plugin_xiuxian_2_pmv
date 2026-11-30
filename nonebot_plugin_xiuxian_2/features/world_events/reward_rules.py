@@ -1,13 +1,4 @@
-"""魔修入侵领奖奖励规则（纯函数，无 I/O）。
-
-这些常量与算法原先内联在兼容命令模块 `xiuxian/xiuxian_world_events/__init__.py` 里，
-与领奖写入、消息文案混在同一文件，无法单独锁定回归。现在由 feature 域拥有：
-贡献口径、灵石上限、灵签宝箓档位、随机奖励池筛选与「无上仅 1% 保留」都是纯函数，
-命令适配器只负责取 `world_event_state` 快照、调用本模块并发送回复。
-
-`world_event_state` 是历史 JSON 投影（嵌套 dict，字段可能缺失或为文本），因此所有
-读取都按「缺/坏字段回退默认值」处理，不抛错、不改写输入。
-"""
+'魔修入侵领奖奖励规则（纯函数，无 I/O）。\n\n这些常量与算法原先内联在兼容命令模块 `features/world_events/presentation/world_events_commands.py` 里，\n与领奖写入、消息文案混在同一文件，无法单独锁定回归。现在由 feature 域拥有：\n贡献口径、灵石上限、灵签宝箓档位、随机奖励池筛选与「无上仅 1% 保留」都是纯函数，\n命令适配器只负责取 `world_event_state` 快照、调用本模块并发送回复。\n\n`world_event_state` 是历史 JSON 投影（嵌套 dict，字段可能缺失或为文本），因此所有\n读取都按「缺/坏字段回退默认值」处理，不抛错、不改写输入。\n'
 
 from __future__ import annotations
 

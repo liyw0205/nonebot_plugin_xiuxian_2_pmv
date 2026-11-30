@@ -325,7 +325,7 @@ def create_app(
         app.register_blueprint(admin_asset_blueprint(admin_asset, permission=has_permission))
     if any(feature.key == "tianti_settlement" for feature in registry.features):
         from ...features.tianti_settlement.application import TiantiSettlementApplication
-        from ...xiuxian.xiuxian_world_events import get_spirit_vein_tianti_multiplier
+        from ...features.world_events.presentation.world_events_commands import get_spirit_vein_tianti_multiplier
 
         tianti_settlement = (context.services or {}).get("tianti_settlement") or TiantiSettlementApplication(
             str(context.database.path("player_db")),
@@ -350,7 +350,7 @@ def create_app(
         app.register_blueprint(tower_blueprint(tower, permission=has_permission))
     if any(feature.key == "sect_fairyland" for feature in registry.features):
         from ...features.sect_fairyland.application import SectFairylandApplication
-        from ...xiuxian.xiuxian_world_events import get_spirit_vein_tianti_multiplier
+        from ...features.world_events.presentation.world_events_commands import get_spirit_vein_tianti_multiplier
 
         sect_fairyland = (context.services or {}).get("sect_fairyland") or SectFairylandApplication(
             str(context.database.path("player_db")),

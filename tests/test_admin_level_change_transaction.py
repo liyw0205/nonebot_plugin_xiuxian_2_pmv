@@ -6,7 +6,7 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.admin.transaction_service import (
     AdminLevelChangeService,
 )
 
@@ -15,13 +15,13 @@ OLD = ("练气境初期", 6000, 3000, 6000, 600, 22800, "混沌灵根", 0)
 
 
 def test_admin_facade_no_longer_constructs_legacy_level_change_service():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_admin
+    from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as xiuxian_admin
 
     assert not hasattr(xiuxian_admin, "_admin_level_change_service")
     assert not hasattr(xiuxian_admin, "_admin_level_change_service_instance")
 
 def test_admin_level_change_uses_feature_application(tmp_path):
-    source = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_admin/__init__.py"
+    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
     text = source.read_text(encoding="utf-8")
     handler = text[text.index("async def zaohua_xiuxian_"):text.index("@gmm_command.handle")]
     assert "_adjust_admin_level(" in handler

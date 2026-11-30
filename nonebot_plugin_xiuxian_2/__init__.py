@@ -1,5 +1,4 @@
 from pathlib import Path
-from pkgutil import iter_modules
 import os
 import sys
 
@@ -34,10 +33,10 @@ from .paths import configure_paths_from_nonebot
 
 
 def _force_builtin_qq_early() -> None:
-    """不经过 xiuxian 包 import，避免把内部模块提前 import 导致 load_plugins 失败。"""
+    """Inject the bundled transport before importing framework adapters."""
     import importlib.util
 
-    early = Path(__file__).resolve().parent / "xiuxian" / "xiuxian_adapter" / "early_inject.py"
+    early = Path(__file__).resolve().parent / "adapters" / "nonebot" / "transport" / "early_inject.py"
     if not early.is_file():
         return
     spec = importlib.util.spec_from_file_location(
@@ -64,35 +63,8 @@ if not (len(sys.argv) > 1 and sys.argv[1] in _CLI_COMMANDS):
     except Exception:
         pass
 
-package_dir = Path(__file__).parent
-
-# 非玩法子插件 / 库模块：不要当作 nonebot 插件加载
-_INTERNAL_PACKAGES = {
-    "infrastructure",
-    "messaging",
-    "qq_compat",
-}
-_NON_PLUGIN_MODULES = {
-    "command_guard",
-    "xiuxian_adapter",
-    "xiuxian_utils",
-    "adapter_compat",
-    "adapter_message_actions",
-    "adapter_message_records",
-    "adapter_message_sender",
-    "broadcast_manager",
-    "command_disable",
-    "on_compat",
-    "runtime",
-    "xiuxian_config",
-}
-
-def _load_legacy_plugins_if_initialized() -> None:
-    """Keep legacy loading for a real NoneBot process, but allow pure imports.
-
-    Domain/application tests and CLI tooling should not need to initialize a
-    global NoneBot driver merely to import the package.
-    """
+def _load_feature_plugins_if_initialized() -> None:
+    """Register feature commands only when a NoneBot driver exists."""
     try:
         driver = get_driver()
     except ValueError:
@@ -100,47 +72,26 @@ def _load_legacy_plugins_if_initialized() -> None:
         return
 
     configure_paths_from_nonebot(driver.config)
-    plugin_modules = [
-        f"{__name__}.xiuxian.{module.name}"
-        for module in iter_modules([str(package_dir / "xiuxian")])
-        if not module.name.startswith("_")
-        and module.name not in _INTERNAL_PACKAGES
-        and module.name not in _NON_PLUGIN_MODULES
-    ]
-    _record_legacy_runtime_load(plugin_modules)
+    if getattr(driver, "_xiuxian_feature_plugins_loaded", False):
+        return
+    from .bootstrap.entrypoints import feature_plugin_modules
+
+    plugin_modules = feature_plugin_modules(__name__)
     apscheduler = require("nonebot_plugin_apscheduler")
-    # Legacy decorators are collected during import and activated later by
-    # the refactored lifecycle, after manifests and repositories are wired.
     from .compatibility.scheduler import install_scheduler_bridge
 
     install_scheduler_bridge(apscheduler)
-    load_all_plugins(plugin_modules, [])
-    # The new composition root owns readiness, migrations and the refactored
-    # Web/job registries. Legacy hooks remain only as compatibility shims.
+    from .adapters.nonebot import events  # noqa: F401
+
+    loaded = load_all_plugins(plugin_modules, [])
+    missing = set(plugin_modules) - {plugin.module_name for plugin in loaded}
+    if missing:
+        raise RuntimeError("Failed to load feature commands: " + ", ".join(sorted(missing)))
+    from .adapters.web import server  # noqa: F401
     from .plugin import install_driver_hooks
 
     install_driver_hooks(driver)
+    driver._xiuxian_feature_plugins_loaded = True
 
 
-def _record_legacy_runtime_load(plugin_modules: list[str]) -> None:
-    """Make loading the historical packages visible to the P7 release gate.
-
-    A process can load every old matcher without receiving a single legacy
-    command.  Counting only command calls would therefore make a release look
-    clean while the old runtime is still authoritative.  The marker is emitted
-    once per startup, before the modules are imported, so a release baseline
-    cannot hide a later compatibility runtime load.
-    """
-    if not plugin_modules:
-        return
-    try:
-        from .compatibility.commands import record_compatibility_hit
-
-        record_compatibility_hit("runtime:legacy_package_load")
-    except Exception:
-        # Telemetry must never prevent the historical runtime from starting;
-        # command and URL shims still record their own hits independently.
-        return
-
-
-_load_legacy_plugins_if_initialized()
+_load_feature_plugins_if_initialized()

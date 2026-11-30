@@ -12,7 +12,7 @@ from nonebot_plugin_xiuxian_2.features.impart.migrations import (
     apply_impart_exact_crystal_balances,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_lunhui.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.lunhui.transaction_service import (
     CultivationResetService,
     LunhuiRecallService,
     LunhuiSettlementService,

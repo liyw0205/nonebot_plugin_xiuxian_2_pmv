@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 
 def definitions():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+    from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
     return module.impart_application.card_definitions()
 
 
@@ -21,7 +21,7 @@ def register(case):
     @case("impart-draw-multiple", "传承抽卡", "实际抽卡次数", "足够灵石，真实卡图定义和初始化传承",
           "实际抽2张卡，扣20000000灵石，次数与回执持久化且重放不重复", group="impart-parameters")
     async def draw(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
         probe.impart()
         probe.player(stone=100_000_000)
         with patch.object(module, "_rank_success", return_value=True):
@@ -38,7 +38,7 @@ def register(case):
           "真实传承状态为今日99次，灵石充足", "只结算到第100次；重放零副作用，达到100次后拒绝",
           group="impart-parameters")
     async def draw_daily_cap(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
 
         probe.impart(impart_num=99, wish=0)
         probe.player(stone=100_000_000)
@@ -74,7 +74,7 @@ def register(case):
     for command in ("传承祈愿", "传承抽卡"):
         def build(command):
             async def run(probe):
-                from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+                from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
                 probe.impart(stone_num=100)
                 probe.player(stone=100_000_000)
                 with patch.object(module, "_rank_success", return_value=False):
@@ -138,7 +138,7 @@ def register(case):
           "两条历史传承记录仅结晶余额不同，有足够资源，固定未中奖", "只结算最小有效行，历史副本整行不变并写入回执",
           group="impart-parameters")
     async def divergent(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart as module
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
 
         probe.impart(stone_num=100)
         database = probe.context.paths.impart_db

@@ -17,15 +17,13 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import (
-    activity_boss,
-    activity_config,
-    service,
-)
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_views import (
+from nonebot_plugin_xiuxian_2.features.activity import activity_boss
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+from nonebot_plugin_xiuxian_2.features.activity import service
+from nonebot_plugin_xiuxian_2.features.activity.activity_views import (
     _format_activity_task,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_storage import (
+from nonebot_plugin_xiuxian_2.features.activity.activity_storage import (
     resolve_daohao_batch,
 )
 
@@ -80,7 +78,7 @@ class ActivityReadModelTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.features.base.schema_catalog import (
             sqlite_table_names,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -108,7 +106,7 @@ class ActivityReadModelTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.features.base.schema_catalog import (
             sqlite_table_columns,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -668,7 +666,7 @@ class ActivityReadModelTests(unittest.TestCase):
 
         store = MessageStore()
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_storage._sql_message",
+            "nonebot_plugin_xiuxian_2.features.activity.activity_storage._sql_message",
             return_value=store,
         ):
             names = resolve_daohao_batch(["user-1", "user-2", "user-1"])
@@ -678,7 +676,7 @@ class ActivityReadModelTests(unittest.TestCase):
 
 
     def test_personal_gameplay_uses_one_snapshot_for_all_progress(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_rules import (
+        from nonebot_plugin_xiuxian_2.features.activity.activity_rules import (
             get_gameplay_activities,
         )
 

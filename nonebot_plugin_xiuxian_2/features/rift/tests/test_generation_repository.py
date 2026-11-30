@@ -270,7 +270,7 @@ class TestRiftGenerationRepository(unittest.TestCase):
 
     def test_registered_manual_scheduled_and_startup_paths_use_application(self):
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
         ).read_text(encoding="utf-8")
         manual = source[source.index("async def create_rift(") : source.index("@explore_rift.handle")]
         scheduled_dispatch = source[

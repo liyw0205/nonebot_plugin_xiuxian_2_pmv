@@ -15,11 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = (
-    ROOT
-    / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_world_events"
-    / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py'
 )
 RULES = (
     ROOT

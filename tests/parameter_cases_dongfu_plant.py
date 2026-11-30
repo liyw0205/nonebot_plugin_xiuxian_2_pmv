@@ -10,7 +10,7 @@ from tests.parameter_cases_dongfu_harvest import _database_projection
 def _seed(probe, *, quantity=3, bound=2, terrain="矿脉", array_level=0):
     from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
     from nonebot_plugin_xiuxian_2.features.dongfu.plant_slots import empty_plant_slot
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     slots = [empty_plant_slot(index) for index in range(1, 4)]
@@ -36,7 +36,7 @@ def _business(probe):
 
 
 async def _command(probe, text, *, now=None, abort=False, **kwargs):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     now = now or datetime(2026, 11, 22, 12, tzinfo=timezone.utc)
     with patch.object(module.runtime_clock, "now", return_value=now):
@@ -54,7 +54,7 @@ async def _command(probe, text, *, now=None, abort=False, **kwargs):
 
 
 def _assert_success(probe, slots, *, slot_no=1, minutes=60, inventory=(2, 1)):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     slots[slot_no - 1].update(seed_id=21001, seed_name=module.SEED_CONFIG[21001]["name"],
                               plant_start="2026-11-22 12:00:00",

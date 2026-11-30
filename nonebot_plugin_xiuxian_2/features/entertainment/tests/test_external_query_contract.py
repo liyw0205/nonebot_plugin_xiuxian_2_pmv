@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[4]
-ENTERTAINMENT = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment"
+ENTERTAINMENT = (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment'
 
 
 def _function(source: str, name: str):
@@ -45,7 +45,7 @@ def _attributes(node: ast.AST) -> set[str]:
 
 class EntertainmentExternalQueryContractTests(unittest.TestCase):
     def test_music_handlers_delegate_search_and_state_to_feature_application(self):
-        source = (ENTERTAINMENT / "mod/music.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py').read_text(encoding="utf-8")
         expected = {
             "music_search_cmd_": {"search", "save_selection"},
             "music_page_cmd_": {"get_selection", "set_selection_page"},
@@ -61,7 +61,7 @@ class EntertainmentExternalQueryContractTests(unittest.TestCase):
         self.assertNotIn("MUSIC_SELECT_CACHE", source)
 
     def test_generic_query_helpers_delegate_to_feature_application(self):
-        source = (ENTERTAINMENT / "command.py").read_text(encoding="utf-8")
+        source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/command.py').read_text(encoding="utf-8")
         for name, method in (
             ("_get_json_api_sync", "external_json"),
             ("_get_text_api_sync", "external_text"),
@@ -70,7 +70,7 @@ class EntertainmentExternalQueryContractTests(unittest.TestCase):
             self.assertIn(method, _called_attributes(_function(source, name)))
 
     def test_calendar_fetch_is_offloaded_from_async_handlers(self):
-        source = (ENTERTAINMENT / "mod/bangumi_calendar.py").read_text(
+        source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/bangumi_calendar.py').read_text(
             encoding="utf-8"
         )
         self.assertIn(
@@ -84,7 +84,7 @@ class EntertainmentExternalQueryContractTests(unittest.TestCase):
             )
 
     def test_anime_reaction_uses_bounded_feature_owned_reads(self):
-        source = (ENTERTAINMENT / "mod/anime_reaction.py").read_text(
+        source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/anime_reaction.py').read_text(
             encoding="utf-8"
         )
         node = _function(source, "_fetch_nekos_sync")
@@ -94,7 +94,7 @@ class EntertainmentExternalQueryContractTests(unittest.TestCase):
         self.assertNotIn("http_client", calls)
 
     def test_random_video_failover_has_per_source_and_total_deadline(self):
-        source = (ENTERTAINMENT / "mod/random_girl_video.py").read_text(
+        source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/random_girl_video.py').read_text(
             encoding="utf-8"
         )
         node = _function(source, "_fetch_random_girl_video")

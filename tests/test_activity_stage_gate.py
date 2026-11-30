@@ -31,7 +31,7 @@ from nonebot_plugin_xiuxian_2.features.activity.stage_claim_application import (
     ActivityStageClaimApplication,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import (
     _runtime_feature_refusal,
 )
 

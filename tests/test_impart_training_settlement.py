@@ -6,20 +6,20 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.transaction_service import ImpartTrainingSettlementService
+from nonebot_plugin_xiuxian_2.features.impart_pk.transaction_service import ImpartTrainingSettlementService
 from tests.test_db_backend import db_backend
 
 
 def test_impart_facade_defers_training_settlement_service_construction():
     impart = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk"
+        "nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk_commands"
     )
     assert impart._impart_training_settlement_service_instance is None
 
 
 def test_impart_facade_defers_sql_manager_construction():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
     ).read_text(encoding="utf-8")
     assert "_sql_message_instance = None" in source
     assert "def _sql_message(" in source
@@ -32,7 +32,7 @@ def test_impart_facade_defers_sql_manager_construction():
 
 def test_impart_training_handler_uses_lazy_three_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def impart_pk_exp_"):source.index("async def impart_pk_go_")]
     assert "impart_pk_application.training_settle(" in handler

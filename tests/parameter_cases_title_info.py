@@ -13,7 +13,7 @@ def register(case):
           group="title-info-parameters")
     async def definitions_readonly(probe):
         from nonebot.adapters.onebot.v11 import Message, PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
+        from nonebot_plugin_xiuxian_2.features.title import title_data
         from tests import command_probe
 
         definitions = json.loads(title_data.TITLE_JSONPATH.read_text(encoding="utf-8"))

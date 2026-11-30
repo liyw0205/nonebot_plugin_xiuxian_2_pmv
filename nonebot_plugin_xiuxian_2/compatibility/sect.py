@@ -21,7 +21,7 @@ class SectMemberJoinService:
 
     def join(self, *args: Any, **kwargs: Any):
         _warn("SectMemberJoinService")
-        from ..xiuxian.xiuxian_sect.transaction_service import SectMemberJoinResult
+        from ..features.sect.transaction_service import SectMemberJoinResult
         names = ("operation_id", "user_id", "sect_id")
         values = dict(zip(names, args)); values.update(kwargs)
         outcome = self.application.join(**values); data = outcome.data or {}
@@ -34,7 +34,7 @@ class SectShopPurchaseService:
 
     def purchase(self, *args: Any, **kwargs: Any):
         _warn("SectShopPurchaseService")
-        from ..xiuxian.xiuxian_sect.transaction_service import SectShopPurchaseResult
+        from ..features.sect.transaction_service import SectShopPurchaseResult
         names = ("operation_id", "user_id", "sect_id", "item_id", "item_name", "item_type", "quantity", "unit_cost", "weekly_limit", "legacy_purchased", "max_goods_num", "week_key")
         values = dict(zip(names, args)); values.update(kwargs)
         outcome = self.application.purchase(**values); data = outcome.data or {}
@@ -50,7 +50,7 @@ class _BuffFacade:
 
     def learn(self, *args: Any, **kwargs: Any):
         _warn(self.__class__.__name__)
-        from ..xiuxian.xiuxian_sect import transaction_service
+        from ..features.sect import transaction_service
         names = ("operation_id", "user_id", "sect_id", "buff_id", "materials_cost")
         values = dict(zip(names, args)); values.update(kwargs)
         outcome = getattr(self.application, self.method)(**values); data = outcome.data or {}
@@ -74,7 +74,7 @@ class SectElixirClaimService:
 
     def claim(self, *args: Any, **kwargs: Any):
         _warn("SectElixirClaimService")
-        from ..xiuxian.xiuxian_sect.transaction_service import SectElixirClaimResult
+        from ..features.sect.transaction_service import SectElixirClaimResult
         names = ("operation_id", "user_id", "sect_id", "contribution_required", "materials_required", "rewards", "max_goods_num")
         values = dict(zip(names, args)); values.update(kwargs)
         outcome = self.application.claim_elixir(**values); data = outcome.data or {}

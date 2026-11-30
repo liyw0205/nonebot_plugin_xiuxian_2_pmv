@@ -7,7 +7,7 @@ class BankProgressContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         paths = {
-            "handlers": "xiuxian/xiuxian_bank/__init__.py",
+            "handlers": 'features/bank/presentation/bank_commands.py',
             "command": "features/bank/command_application.py",
             "receipts": "features/bank/command_receipt_repository.py",
             "replies": "features/bank/command_replies.py",

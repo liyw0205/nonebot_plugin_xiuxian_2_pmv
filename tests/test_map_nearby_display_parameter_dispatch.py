@@ -25,8 +25,8 @@ def test_nearby_display_read_failure_reason_reaches_onebot_qq_plain_markdown_and
     import asyncio
 
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-    from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     from tests.command_probe import make_event
 
     event = make_event("附近道友", "900001", 975799)

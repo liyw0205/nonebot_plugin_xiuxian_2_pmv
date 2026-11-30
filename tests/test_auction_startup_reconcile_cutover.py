@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 
 TRADE_FACADE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_trade/__init__.py"
+    'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
 )
 
 
@@ -19,9 +19,7 @@ def test_startup_reconcile_default_path_uses_feature_application():
 
 
 def test_startup_reconcile_settles_expired_session_with_stable_operation_id():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import (
-        _reconcile_auction_with_application,
-    )
+    from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import _reconcile_auction_with_application
 
     now = datetime(2026, 9, 26, 12, tzinfo=timezone.utc)
     query = SimpleNamespace(get_current_auction=lambda: [{"id": "a-1"}])
@@ -34,19 +32,19 @@ def test_startup_reconcile_settles_expired_session_with_stable_operation_id():
     settle = AsyncMock()
     with (
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_query_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_query_application",
             return_value=query,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_session_service",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_session_service",
             return_value=session_service,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.runtime_clock",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands.runtime_clock",
             SimpleNamespace(now=lambda: now),
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._end_auction_with_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._end_auction_with_application",
             settle,
         ),
     ):
@@ -56,9 +54,7 @@ def test_startup_reconcile_settles_expired_session_with_stable_operation_id():
 
 
 def test_startup_reconcile_keeps_future_session_open():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import (
-        _reconcile_auction_with_application,
-    )
+    from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import _reconcile_auction_with_application
 
     now = datetime(2026, 9, 26, 12, tzinfo=timezone.utc)
     query = SimpleNamespace(get_current_auction=lambda: [{"id": "a-1"}])
@@ -71,19 +67,19 @@ def test_startup_reconcile_keeps_future_session_open():
     settle = AsyncMock()
     with (
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_query_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_query_application",
             return_value=query,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._auction_session_service",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._auction_session_service",
             return_value=session_service,
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade.runtime_clock",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands.runtime_clock",
             SimpleNamespace(now=lambda: now),
         ),
         patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade._end_auction_with_application",
+            "nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands._end_auction_with_application",
             settle,
         ),
     ):

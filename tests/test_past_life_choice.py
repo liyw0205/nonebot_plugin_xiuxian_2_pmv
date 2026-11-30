@@ -12,7 +12,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.past_life.transaction_service import (
     PastLifeChoiceService,
 )
 from nonebot_plugin_xiuxian_2.features.past_life.application import PastLifeApplication
@@ -22,10 +22,10 @@ from nonebot_plugin_xiuxian_2.features.past_life.choice_repository import (
 from nonebot_plugin_xiuxian_2.features.past_life.choice_repository import (
     PastLifeChoiceResult,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_data import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_data import (
     check_early_death,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_state import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_state import (
     INTEGER_FIELDS,
     PAST_LIFE_FIELDS,
     encode_field,
@@ -36,7 +36,7 @@ from tests.test_db_backend import db_backend
 
 class PastLifeChoiceTests(unittest.TestCase):
     def test_past_life_events_defers_choice_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life import past_life_events
+        from nonebot_plugin_xiuxian_2.features.past_life import past_life_events
 
         self.assertIsNone(past_life_events._past_life_choice_service_instance)
 
@@ -194,7 +194,7 @@ class PastLifeChoiceTests(unittest.TestCase):
         self.assertEqual(applied.response, result.response)
 
     def test_engine_replay_does_not_construct_legacy_service_by_default(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life import past_life_events
+        from nonebot_plugin_xiuxian_2.features.past_life import past_life_events
 
         response = self.response()
         application = Mock()
@@ -269,7 +269,7 @@ class PastLifeChoiceTests(unittest.TestCase):
         self.assertEqual(100, first_rolls["early:悟性"]["chance"])
 
     def test_engine_replays_after_stage_has_already_advanced(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life import past_life_events
+        from nonebot_plugin_xiuxian_2.features.past_life import past_life_events
 
         class FixedLimit:
             def get_user_state(self, user_id):

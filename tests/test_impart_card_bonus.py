@@ -8,22 +8,22 @@ from unittest.mock import Mock, patch
 import nonebot
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.transaction_service import CardComposeService
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.transaction_service import CardDisassembleService
+from nonebot_plugin_xiuxian_2.features.impart.transaction_service import CardComposeService
+from nonebot_plugin_xiuxian_2.features.impart.transaction_service import CardDisassembleService
 from nonebot_plugin_xiuxian_2.features.impart.card_bonus import (
     BONUS_FIELDS,
     calculate_card_bonuses,
     refresh_card_bonuses,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.card_bonus import (
+from nonebot_plugin_xiuxian_2.features.impart.impart_card_bonus import (
     calculate_card_bonuses as calculate_legacy_card_bonuses,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.impart_uitls import (
+from nonebot_plugin_xiuxian_2.features.impart.impart_uitls import (
     format_impart_percent,
     get_impart_card_description,
     re_impart_data,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.impart_data import IMPART_DATA
+from nonebot_plugin_xiuxian_2.features.impart.impart_data import IMPART_DATA
 from nonebot_plugin_xiuxian_2.features.impart.migrations import (
     apply_impart_card_operations,
     apply_impart_exact_crystal_balances,
@@ -84,7 +84,7 @@ class CardBonusRefreshTests(unittest.TestCase):
                 self.assertAlmostEqual(self.bonuses()[0], expected)
 
     def test_persisted_first_and_half_bonus_reach_final_combat_attributes(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import (
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import (
             _int_after_float_math,
             get_final_attributes,
         )
@@ -141,7 +141,7 @@ class CardBonusRefreshTests(unittest.TestCase):
             apply_impart_prayer_operations,
             apply_impart_prayer_player_statistics,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import (
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import (
             get_final_attributes,
         )
 
@@ -400,11 +400,11 @@ class CardBonusRefreshTests(unittest.TestCase):
         manager = Mock()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.impart_uitls._impart_data_manager",
+                "nonebot_plugin_xiuxian_2.features.impart.impart_uitls._impart_data_manager",
                 return_value=data_manager,
             ),
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.impart_uitls._impart_manager",
+                "nonebot_plugin_xiuxian_2.features.impart.impart_uitls._impart_manager",
                 return_value=manager,
             ),
         ):

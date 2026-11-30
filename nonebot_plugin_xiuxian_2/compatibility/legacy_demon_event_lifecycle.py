@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 
 STATE_FIELDS = (
     "active", "status", "event_id", "event_type", "name", "period", "manual",

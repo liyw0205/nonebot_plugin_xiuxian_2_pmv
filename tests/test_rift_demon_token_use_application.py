@@ -68,8 +68,8 @@ class RiftDemonTokenUseApplicationTests(unittest.TestCase):
         self.assertNotIn("rift.003", routed["game_db"])
 
     def test_registered_item_matcher_routes_20018_to_feature_application(self) -> None:
-        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back")
-        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift")
+        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.back.presentation.back_commands")
+        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands")
         registered_handler = next(
             handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_
         )
@@ -126,8 +126,8 @@ class RiftDemonTokenUseApplicationTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM rift_demon_token_battle_operations").fetchone()[0], 1)
 
     def test_registered_item_command_retries_after_receipt_rejection(self) -> None:
-        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back")
-        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift")
+        back_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.back.presentation.back_commands")
+        rift_module = importlib.import_module("nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands")
         registered_handler = next(
             handler for handler in back_module.use_item.handlers if handler.call is back_module.use_item_
         )

@@ -108,7 +108,7 @@ class AdminApplication(MigratedFeatureApplication):
                               item_id: int, item_name: str, quality: int,
                               quantity: int, max_accessories: int, create_accessory,
                               *, chunk_size: int = 100):
-        from ...xiuxian.xiuxian_admin.transaction_service import AdminAccessoryBatchAdjustmentService
+        from .transaction_service import AdminAccessoryBatchAdjustmentService
         return AdminAccessoryBatchAdjustmentService(
             self.database, get_paths().player_db
         ).grant(
@@ -118,7 +118,7 @@ class AdminApplication(MigratedFeatureApplication):
     def destroy_accessory_batch(self, operation_id: str, operator_id: str, user_ids,
                                 item_id: int, item_name: str, quantity: int,
                                 *, chunk_size: int = 100):
-        from ...xiuxian.xiuxian_admin.transaction_service import AdminAccessoryBatchAdjustmentService
+        from .transaction_service import AdminAccessoryBatchAdjustmentService
         return AdminAccessoryBatchAdjustmentService(
             self.database, get_paths().player_db
         ).destroy(

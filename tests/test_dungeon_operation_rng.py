@@ -11,14 +11,12 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon import (
-    _dungeon_explore_random_source,
-)
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dungeon.dungeon_manager import (
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_commands import _dungeon_explore_random_source
+from nonebot_plugin_xiuxian_2.features.dungeon.presentation.dungeon_manager import (
     DungeonEvent,
     DungeonManager,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import player_fight
+from nonebot_plugin_xiuxian_2.features.combat_settlement import engine as player_fight
 
 
 class DungeonOperationRandomTests(unittest.TestCase):

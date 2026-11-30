@@ -33,9 +33,9 @@ def test_title_info_handler_content_and_buttons_survive_adapters(argument):
     nonebot.init()
     from nonebot.adapters.onebot.v11 import Message
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+    from nonebot_plugin_xiuxian_2.features.title import title_data
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     definitions = json.loads(title_data.TITLE_JSONPATH.read_text(encoding="utf-8"))
     definition = definitions.get(argument)

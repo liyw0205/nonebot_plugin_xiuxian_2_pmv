@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tianti.tianti_data import TiantiDataManager
+from nonebot_plugin_xiuxian_2.features.tianti.tianti_data import TiantiDataManager
 from scripts.check_full_refactor_progress import _slice_status
 
 
@@ -35,7 +35,7 @@ class TiantiProfileReadTests(unittest.TestCase):
         manager.save_user_tianti_info = Mock()
         with (
             patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tianti.tianti_data._player_data_manager",
+                "nonebot_plugin_xiuxian_2.features.tianti.tianti_data._player_data_manager",
                 return_value=store,
             ),
             patch.object(manager, "_default", return_value={"tianti_hp": 0}),

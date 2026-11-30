@@ -78,14 +78,12 @@ def register(case):
         group="additional-player-parameters",
     )
     async def read_qiaoxue(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_tianti as module
+        from nonebot_plugin_xiuxian_2.features.tianti.presentation import tianti_commands as module
         from nonebot_plugin_xiuxian_2.features.tianti_training.repository import (
             TiantiProfileReader,
         )
 
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tianti import (
-            tianti_data as module_data,
-        )
+        from nonebot_plugin_xiuxian_2.features.tianti import tianti_data as module_data
         module_data._TIANTI_QIAOXUE_CACHE = None
         qiaoxue = module.get_qiaoxue_pool()
         first_tiangang = next(item for item in qiaoxue if item.get("group") == "天罡")
@@ -177,7 +175,7 @@ def register(case):
 
     def qiaoxue_config_error_case(mode):
         async def run(probe):
-            from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tianti import tianti_data
+            from nonebot_plugin_xiuxian_2.features.tianti import tianti_data
 
             config_dir = probe.context.paths.data / "diagnostic-qiaoxue-config" / mode
             config_dir.mkdir(parents=True, exist_ok=True)
@@ -255,7 +253,7 @@ def register(case):
     )
     async def read_logs(probe):
         from datetime import datetime
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import log_message
+        from nonebot_plugin_xiuxian_2.infrastructure.observability.player_logs import log_message
 
         before, stock = balances(probe), backpack(probe)
         date = datetime.now().strftime("%y%m%d")

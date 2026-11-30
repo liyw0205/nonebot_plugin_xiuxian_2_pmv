@@ -11,6 +11,18 @@ ENTRYPOINT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2" / 
 
 
 class PluginEntrypointTests(unittest.TestCase):
+    def test_dynamic_service_ports_use_the_loaded_installation_namespace(self) -> None:
+        from nonebot_plugin_xiuxian_2.features import _service_port, _legacy_feature
+
+        prefix = "src.plugins.nonebot_plugin_xiuxian_2"
+        module = "nonebot_plugin_xiuxian_2.features.tasks.presentation.tasks_commands"
+        with patch.object(_service_port, "__package__", prefix + ".features"):
+            port = _service_port.ServicePort("tasks", module)
+            self.assertEqual(port.module, prefix + ".features.tasks.presentation.tasks_commands")
+        with patch.object(_legacy_feature, "__package__", prefix + ".features"):
+            repository = _legacy_feature.CompatibilityRepository("tasks", legacy_module=module)
+            self.assertEqual(repository.legacy_module, port.module)
+
     def test_entrypoint_does_not_load_plugins_from_absolute_directory(self) -> None:
         tree = ast.parse(ENTRYPOINT.read_text(encoding="utf-8"), filename=str(ENTRYPOINT))
         imported_names = {
@@ -27,40 +39,36 @@ class PluginEntrypointTests(unittest.TestCase):
         )
 
     def test_internal_packages_are_not_loaded_as_plugins(self) -> None:
-        source = ENTRYPOINT.read_text(encoding="utf-8")
-        tree = ast.parse(source, filename=str(ENTRYPOINT))
-        internal_packages = next(
-            node.value
-            for node in tree.body
-            if isinstance(node, ast.Assign)
-            and any(
-                isinstance(target, ast.Name) and target.id == "_INTERNAL_PACKAGES"
-                for target in node.targets
-            )
-        )
-        values = {element.value for element in internal_packages.elts}
-        self.assertEqual(values, {"infrastructure", "messaging", "qq_compat"})
-        self.assertIn("module.name not in _INTERNAL_PACKAGES", source)
+        from nonebot_plugin_xiuxian_2.bootstrap.entrypoints import feature_plugin_modules
 
-    def test_legacy_runtime_load_is_observable_once_for_non_empty_modules(self) -> None:
-        plugin = importlib.import_module("nonebot_plugin_xiuxian_2")
-        # The helper resolves the public compatibility function lazily, so
-        # patch the module it imports rather than relying on global state.
-        with patch(
-            "nonebot_plugin_xiuxian_2.compatibility.commands.record_compatibility_hit"
-        ) as hit:
-            plugin._record_legacy_runtime_load([])
-            hit.assert_not_called()
-            plugin._record_legacy_runtime_load(["legacy.feature"])
-            hit.assert_called_once_with("runtime:legacy_package_load")
+        modules = feature_plugin_modules("nonebot_plugin_xiuxian_2")
+        self.assertEqual(len(modules), 39)
+        self.assertEqual(len({name.rsplit(".", 1)[-1] for name in modules}), 39)
+        for name in modules:
+            self.assertIn(".features.", name)
+            self.assertIn(".presentation.", name)
+            self.assertTrue(ENTRYPOINT.parent.parent.joinpath(*name.split(".")).with_suffix(".py").is_file())
 
-    def test_legacy_runtime_load_telemetry_failure_does_not_raise(self) -> None:
+    def test_feature_registration_is_idempotent(self) -> None:
         plugin = importlib.import_module("nonebot_plugin_xiuxian_2")
-        with patch(
-            "nonebot_plugin_xiuxian_2.compatibility.commands.record_compatibility_hit",
-            side_effect=OSError("read-only telemetry"),
-        ):
-            plugin._record_legacy_runtime_load(["legacy.feature"])
+        driver = type("Driver", (), {"config": object(), "_xiuxian_feature_plugins_loaded": True})()
+        with patch.object(plugin, "get_driver", return_value=driver), patch.object(plugin, "load_all_plugins") as load:
+            plugin._load_feature_plugins_if_initialized()
+            load.assert_not_called()
+
+    def test_feature_command_control_keeps_historical_identities(self) -> None:
+        from nonebot_plugin_xiuxian_2.bootstrap.entrypoints import command_feature_identity
+
+        self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.admin.presentation.admin_commands"), "xiuxian_admin")
+        self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.illusion.presentation.illusion_commands"), "xiuxian_Illusion")
+        self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.interactive.presentation.game"), "xiuxian_Interactive")
+        self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.admin.repository"), "")
+
+    def test_manifests_read_the_migrated_command_sources(self) -> None:
+        from nonebot_plugin_xiuxian_2.compatibility.command_inventory import legacy_command_names
+
+        self.assertIn("我要修仙", legacy_command_names("base"))
+        self.assertIn("秘境帮助", legacy_command_names("rift"))
 
 
 if __name__ == "__main__":

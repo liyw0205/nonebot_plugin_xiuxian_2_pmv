@@ -25,7 +25,7 @@ class LegacyTowerRepository:
         self.player_database = str(player_database)
 
     def _services(self):
-        from ...xiuxian.xiuxian_tower.transaction_service import TowerPurchaseService, TowerSettlementService
+        from .transaction_service import TowerPurchaseService, TowerSettlementService
 
         return TowerPurchaseService(self.game_database, self.player_database), TowerSettlementService(self.game_database, self.player_database)
 

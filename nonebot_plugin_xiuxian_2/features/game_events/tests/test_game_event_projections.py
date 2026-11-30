@@ -169,36 +169,25 @@ class GameEventProjectionTests(unittest.TestCase):
             },
         }
         activity_error = RuntimeError("simulate interruption after task receipt")
-        xiuxian = ModuleType("nonebot_plugin_xiuxian_2.xiuxian")
-        xiuxian.__path__ = [str(Path(__file__).resolve().parents[3] / "xiuxian")]
-        xiuxian_utils = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils")
-        xiuxian_utils.__path__ = [str(Path(__file__).resolve().parents[3] / "xiuxian" / "xiuxian_utils")]
-        legacy_utils = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
-        legacy_utils._impersonating_users = {}
-        legacy_utils.invalidate_player_data_cache = Mock()
-        legacy_utils.update_statistics_value = Mock()
-        economy_log = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.economy_log")
+        economy_log = ModuleType("nonebot_plugin_xiuxian_2.infrastructure.observability.economy_log")
         economy_log.safe_log_economy_change = Mock(return_value=7)
-        tasks = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks")
+        tasks = ModuleType("nonebot_plugin_xiuxian_2.features.tasks.presentation.tasks_commands")
         tasks.__path__ = []
-        task_data = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.task_data")
+        task_data = ModuleType("nonebot_plugin_xiuxian_2.features.tasks.task_data")
         task_data.record_task_progress_event = Mock(return_value=[])
         task_data.record_task_progress_event_strict = Mock(return_value=[])
-        activity = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity")
+        activity = ModuleType("nonebot_plugin_xiuxian_2.features.activity.presentation.activity_commands")
         activity.__path__ = []
-        activity_service = ModuleType("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service")
+        activity_service = ModuleType("nonebot_plugin_xiuxian_2.features.activity.service")
         activity_service.record_activity_event = Mock(side_effect=[activity_error, []])
         task_modules = {
-            "nonebot_plugin_xiuxian_2.xiuxian": xiuxian,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils": xiuxian_utils,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils": legacy_utils,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.economy_log": economy_log,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks": tasks,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tasks.task_data": task_data,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity": activity,
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service": activity_service,
+            "nonebot_plugin_xiuxian_2.infrastructure.observability.economy_log": economy_log,
+            "nonebot_plugin_xiuxian_2.features.tasks.presentation.tasks_commands": tasks,
+            "nonebot_plugin_xiuxian_2.features.tasks.task_data": task_data,
+            "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_commands": activity,
+            "nonebot_plugin_xiuxian_2.features.activity.service": activity_service,
         }
-        game_events_name = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.game_events"
+        game_events_name = "nonebot_plugin_xiuxian_2.features.world_events.game_events"
         with patch.dict(sys.modules, task_modules):
             game_events = import_module(game_events_name)
             # The event module may already hold its import-time economy binding.

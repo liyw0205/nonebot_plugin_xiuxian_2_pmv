@@ -16,12 +16,12 @@ nonebot.init()
 class AdapterCompatMessageRecordHookTests(unittest.TestCase):
     def test_missing_records_module_exposes_disabled_hooks_instead_of_empty_success(self) -> None:
         module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat"
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge"
         )
         real_import = __import__
 
         def fake_import(name, globals=None, locals=None, fromlist=(), level=0):
-            if name.endswith("adapter_message_records"):
+            if name.endswith("message_records"):
                 raise ImportError("records unavailable")
             return real_import(name, globals, locals, fromlist, level)
 
@@ -49,7 +49,7 @@ class AdapterCompatMessageRecordHookTests(unittest.TestCase):
 
     def test_record_wrappers_only_invoke_hook_when_enabled(self) -> None:
         module = importlib.import_module(
-            "nonebot_plugin_xiuxian_2.xiuxian.adapter_compat"
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge"
         )
         send_calls = []
         recv_calls = []

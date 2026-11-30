@@ -8,23 +8,23 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tower.transaction_service import TowerSettlementService
+from nonebot_plugin_xiuxian_2.features.tower.transaction_service import TowerSettlementService
 from tests.test_db_backend import db_backend
 
 
 def test_tower_facade_does_not_construct_legacy_settlement_service():
     tower = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_tower"
+        "nonebot_plugin_xiuxian_2.features.tower.presentation.tower_commands"
     )
     assert not hasattr(tower, "_tower_settlement_service_instance")
 
 
 def test_tower_challenge_replay_uses_lazy_settlement_reader():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tower/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py'
     ).read_text(encoding="utf-8")
     battle_source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tower/tower_battle.py"
+        'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py'
     ).read_text(encoding="utf-8")
     assert "_tower_settlement_service_instance" not in source
     assert "def _tower_settlement_service(" not in source
@@ -37,7 +37,7 @@ def test_tower_challenge_replay_uses_lazy_settlement_reader():
 
 def test_tower_battle_defers_sql_manager_construction():
     battle_source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_tower/tower_battle.py"
+        'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py'
     ).read_text(encoding="utf-8")
     assert "_sql_message_instance = None" in battle_source
     assert "def _sql_message(" in battle_source

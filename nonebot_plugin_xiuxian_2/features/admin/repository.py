@@ -7,7 +7,7 @@ from .._service_port import ServicePort
 
 class AdminRepository(ServicePort):
     def __init__(self, database: str | Path) -> None:
-        super().__init__("admin", "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_admin")
+        super().__init__("admin", "nonebot_plugin_xiuxian_2.features.admin.presentation.admin_commands")
         self.database = str(database)
 
 

@@ -201,7 +201,7 @@ def test_application_delegates_to_feature_query(tmp_path):
 
 
 def test_infiltration_matcher_reads_one_target_then_checks_eligibility():
-    source = (Path(__file__).resolve().parents[3] / "xiuxian/xiuxian_dongfu/__init__.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).resolve().parents[3]) / 'features/dongfu/presentation/dongfu_commands.py').read_text(encoding="utf-8")
     handler = source[source.index("@infiltrate_dongfu.handle"):]
     assert "dongfu_application.nearby_target(my_uid, tname)" in handler
     assert "_get_same_node_users" not in source

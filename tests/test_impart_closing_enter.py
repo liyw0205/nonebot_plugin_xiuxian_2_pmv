@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.impart_pk.transaction_service import (
     ImpartClosingEnterService,
 )
 from tests.test_db_backend import db_backend
@@ -17,14 +17,14 @@ from tests.test_db_backend import db_backend
 
 def test_impart_facade_defers_closing_enter_service_construction():
     impart = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk"
+        "nonebot_plugin_xiuxian_2.features.impart_pk.presentation.impart_pk_commands"
     )
     assert impart._impart_closing_enter_service_instance is None
 
 
 def test_impart_closing_enter_handler_uses_lazy_dual_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
     ).read_text(encoding="utf-8")
     handler = source[source.index("async def impart_pk_in_closing_"):source.index("async def impart_pk_out_closing_")]
     assert "impart_pk_application.closing_enter(" in handler

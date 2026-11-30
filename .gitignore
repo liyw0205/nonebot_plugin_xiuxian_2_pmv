@@ -20,12 +20,12 @@ data/xiuxian/config.json
 data/xiuxian/cache/
 data/xiuxian/media_parser_cache/
 data/xiuxian/compatibility_hits.json
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_base/lottery_pool.json
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/*_cd.json
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_compensation/compensation_data/**/*.json
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/*.json
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/rift_info.json
-nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/boss_info.json
+nonebot_plugin_xiuxian_2/features/base/presentation/lottery_pool.json
+nonebot_plugin_xiuxian_2/features/buff/presentation/*_cd.json
+nonebot_plugin_xiuxian_2/features/compensation/presentation/compensation_data/**/*.json
+nonebot_plugin_xiuxian_2/features/impart_pk/presentation/*.json
+nonebot_plugin_xiuxian_2/features/rift/presentation/rift_info.json
+nonebot_plugin_xiuxian_2/features/boss/presentation/boss_info.json
 
 # 本地开发/Agent 资料，禁止提交。
 /doc/

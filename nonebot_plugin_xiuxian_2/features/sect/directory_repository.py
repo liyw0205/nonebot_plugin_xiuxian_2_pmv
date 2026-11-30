@@ -5,7 +5,7 @@ from typing import Any
 
 from ...core.numeric import normalize_sect_row
 from ...infrastructure.database import DatabaseUnitOfWork
-from ...xiuxian.xiuxian_utils.shared_read_cache import process_read_cache, shared_snapshot_key
+from ...infrastructure.cache.shared_read_cache import process_read_cache, shared_snapshot_key
 
 
 class SectDirectorySqlRepository:

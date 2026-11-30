@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.arena.transaction_service import (
     ArenaChallengeSettlementService,
 )
 from nonebot_plugin_xiuxian_2.features.arena.repository import (
@@ -232,11 +232,7 @@ class ArenaChallengeSettlementTests(unittest.TestCase):
 
     def test_production_handler_uses_only_end_to_end_operation(self):
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_arena"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py'
         )
         source = source_path.read_text(encoding="utf-8")
         start = source.index("@arena_challenge.handle")
@@ -252,7 +248,7 @@ class ArenaChallengeSettlementTests(unittest.TestCase):
         self.assertIn("random.seed(operation_id)", helper)
         opponent = source[source.index("async def find_arena_opponent"):]
         self.assertIn("arena_opponent_application.find(str(user_id), operation_id)", opponent)
-        owner = (source_path.parents[2] / "features/arena/opponent_application.py").read_text(encoding="utf-8")
+        owner = (source_path.parents[1] / "opponent_application.py").read_text(encoding="utf-8")
         self.assertIn("random.Random(operation_id).choice", owner)
 
     def feature_settle(self, operation="feature-challenge", **overrides):

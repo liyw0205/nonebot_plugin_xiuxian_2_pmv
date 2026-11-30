@@ -168,11 +168,7 @@ class DungeonPendingInviteViewTests(unittest.TestCase):
 
     def test_view_team_handler_wires_pending_invite_and_keeps_fallback(self) -> None:
         source_path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_dungeon"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         )
         source = source_path.read_text(encoding="utf-8")
         start = source.index("async def view_team_handler")

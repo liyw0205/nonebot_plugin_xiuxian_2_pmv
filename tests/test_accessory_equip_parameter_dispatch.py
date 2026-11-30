@@ -42,9 +42,9 @@ class AccessoryEquipParameterDispatchTests(unittest.TestCase):
         import nonebot
 
         nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import accessory
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.player_data_manager import DocumentWriteRejected
+        from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+        from nonebot_plugin_xiuxian_2.infrastructure.database.player_data_manager import DocumentWriteRejected
 
         event = SimpleNamespace(get_user_id=lambda: "900001")
         bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))

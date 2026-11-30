@@ -6,12 +6,12 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[4]
-ENTERTAINMENT = ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment"
+ENTERTAINMENT = (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment'
 
 
 class MediaParseHandlerContractTests(unittest.TestCase):
     def test_command_and_regex_matchers_keep_names_priorities_and_cooldowns(self):
-        source = (ENTERTAINMENT / "mod/media_parse_link.py").read_text(
+        source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/media_parse_link.py').read_text(
             encoding="utf-8"
         )
         self.assertIn('"链接解析"', source)
@@ -25,7 +25,7 @@ class MediaParseHandlerContractTests(unittest.TestCase):
         self.assertIn("Cooldown(cd_time=10)", source)
 
     def test_matcher_filters_and_parse_output_all_reach_feature_application(self):
-        matcher_source = (ENTERTAINMENT / "mod/media_parse_link.py").read_text(
+        matcher_source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/media_parse_link.py').read_text(
             encoding="utf-8"
         )
         for contract in (
@@ -50,7 +50,7 @@ class MediaParseHandlerContractTests(unittest.TestCase):
             self.assertIn(contract, owner_source)
 
     def test_explicit_command_is_a_thin_forwarder_to_the_shared_message_owner(self):
-        command_source = (ENTERTAINMENT / "command.py").read_text(
+        command_source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/command.py').read_text(
             encoding="utf-8"
         )
         tree = ast.parse(command_source)
@@ -85,7 +85,7 @@ class MediaParseHandlerContractTests(unittest.TestCase):
         )
         self.assertNotIn("parse_and_build_messages", ast.unparse(helper))
 
-        matcher_source = (ENTERTAINMENT / "mod/media_parse_link.py").read_text(
+        matcher_source = ((Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/media_parse_link.py').read_text(
             encoding="utf-8"
         )
         self.assertIn(
@@ -97,7 +97,7 @@ class MediaParseHandlerContractTests(unittest.TestCase):
 
     def test_parser_service_is_only_a_compatibility_facade(self):
         source = (
-            ENTERTAINMENT / "media_parser/service.py"
+            (Path(__file__).resolve().parents[4]) / 'nonebot_plugin_xiuxian_2/features/entertainment/presentation/media_parser/service.py'
         ).read_text(encoding="utf-8")
         self.assertIn("entertainment_application.media_parser.parse_and_build_messages", source)
         self.assertNotIn("await run_blocking_io", source)

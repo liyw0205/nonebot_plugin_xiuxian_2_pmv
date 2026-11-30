@@ -6,7 +6,7 @@ PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 
 
 def test_default_theft_handler_uses_application_before_random_resolution():
-    source = (PACKAGE / "xiuxian/xiuxian_base/__init__.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
     handler = source[source.index("@steal_stone.handle"):source.index("@rob_stone.handle")]
     assert "base_application.get_stone_theft_result(" in handler
     assert "base_application.settle_stone_theft(" in handler

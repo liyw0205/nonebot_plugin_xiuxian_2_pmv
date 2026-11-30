@@ -3,7 +3,7 @@ import threading
 import unittest
 from unittest.mock import Mock, patch
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import xiuxian2_handle as handle
+from nonebot_plugin_xiuxian_2.infrastructure.database import game_storage as handle
 
 
 class ObservedQueue(queue.LifoQueue):

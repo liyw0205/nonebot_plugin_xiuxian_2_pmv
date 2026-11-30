@@ -1,7 +1,7 @@
 from pathlib import Path
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dongfu/__init__.py"
+SOURCE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py'
 
 
 def test_dongfu_status_read_uses_feature_projection_without_legacy_writeback():

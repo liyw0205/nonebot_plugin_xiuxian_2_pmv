@@ -389,7 +389,7 @@ def register(case):
             assert "成功加入队伍" in await probe.command("同意组队", actor="900002", number=989102)
             denied = await probe.command("探索副本", actor="900002", number=989103)
             assert "你不是队长" in denied, denied
-            from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.partner import get_mentor_team_attack_buffs
+            from nonebot_plugin_xiuxian_2.features.buff.presentation.partner import get_mentor_team_attack_buffs
 
             get_mentor_team_attack_buffs(["900001", "900002"])
             profile = module._sql_message().get_user_info_with_id("900001")

@@ -7,13 +7,13 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.db_migrations import (
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_migrations import (
     _create_numeric_rank_generation,
     run_core_migrations,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
 
 
 def _is_rank_computation(sql):
@@ -668,7 +668,7 @@ class CoreRankIndexTests(unittest.TestCase):
         self.assertIn("idx_user_xiuxian_root_rank_v1", indexes)
 
     def test_realm_leaderboard_uses_composite_index_and_keeps_tie_order(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.db_migrations import (
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_migrations import (
             realm_level_order_expression,
         )
 

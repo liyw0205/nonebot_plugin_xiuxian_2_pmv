@@ -36,8 +36,8 @@ def test_actual_achievement_handler_and_helper_survive_adapter_routes(state):
     nonebot.init()
     from nonebot.adapters.onebot.v11 import Message
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     event = SimpleNamespace(message_id=999499, get_user_id=lambda: "900001")
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))

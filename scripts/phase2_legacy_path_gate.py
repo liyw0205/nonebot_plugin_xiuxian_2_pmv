@@ -39,7 +39,7 @@ _PLUGIN_MODULE_EXCLUSIONS = frozenset(
         "xiuxian_config",
     }
 )
-_COMMAND_INDEX_CACHE_VERSION = "legacy-command-index-v3"
+_COMMAND_INDEX_CACHE_VERSION = "feature-command-index-v4"
 
 
 @lru_cache(maxsize=None)
@@ -134,31 +134,32 @@ def _parse_ast(path: Path) -> ast.Module | None:
 
 
 @lru_cache(maxsize=1)
-def _plugin_module_exclusions_from_source() -> frozenset[str] | None:
-    path = PACKAGE / "__init__.py"
+def _feature_entrypoints_from_source() -> frozenset[str] | None:
+    path = PACKAGE / "bootstrap" / "entrypoints.py"
     tree = _parse_ast(path)
     if tree is None:
         return None
-    values: dict[str, frozenset[str]] = {}
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Assign):
+    keys: set[str] = set()
+    for node in tree.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Dict):
             continue
         if not any(
-            isinstance(target, ast.Name) and target.id in {"_INTERNAL_PACKAGES", "_NON_PLUGIN_MODULES"}
+            isinstance(target, ast.Name) and target.id == "FEATURE_COMMAND_IDENTITIES"
             for target in node.targets
         ):
             continue
-        try:
-            value = ast.literal_eval(node.value)
-        except (ValueError, TypeError, SyntaxError):
-            continue
-        if isinstance(value, (set, list, tuple)):
-            for target in node.targets:
-                if isinstance(target, ast.Name) and target.id in {"_INTERNAL_PACKAGES", "_NON_PLUGIN_MODULES"}:
-                    values[target.id] = frozenset(str(item) for item in value)
-    if set(values) != {"_INTERNAL_PACKAGES", "_NON_PLUGIN_MODULES"}:
+        for key, value in zip(node.value.keys, node.value.values):
+            if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                keys.add(key.value)
+            elif key is None and isinstance(value, ast.DictComp):
+                keys.update(ast.literal_eval(value.generators[0].iter))
+    loader = _parse_ast(PACKAGE / "__init__.py")
+    if loader is None or not any(
+        isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+        and node.func.id == "feature_plugin_modules" for node in ast.walk(loader)
+    ):
         return None
-    return values["_INTERNAL_PACKAGES"] | values["_NON_PLUGIN_MODULES"]
+    return frozenset(keys) if keys else None
 
 
 def _command_index_cache_path() -> Path:
@@ -173,7 +174,7 @@ def _command_index_fingerprint(candidates: list[tuple[Path, str]]) -> str:
         digest.update(b"\0")
         digest.update(source.encode("utf-8"))
         digest.update(b"\0")
-    suppression_source = _read_source(PACKAGE / "xiuxian" / "on_compat.py") or ""
+    suppression_source = _read_source(PACKAGE / "adapters" / "nonebot" / "matchers.py") or ""
     digest.update(suppression_source.encode("utf-8"))
     loader_source = _read_source(PACKAGE / "__init__.py") or ""
     digest.update(loader_source.encode("utf-8"))
@@ -233,19 +234,19 @@ def _save_command_index_cache(
 def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str, Any], ...]]:
     """Index default legacy commands without compiling unrelated modules.
 
-    The production loader imports each legacy plugin package below ``xiuxian``.
+    The production loader imports explicit feature presentation entrypoints.
     Command and handler declarations are source-local, so walking only files
     containing a registration/decorator token is equivalent to the previous
     import-closure result for the default tree while avoiding AST compilation
     of hundreds of helper modules that cannot contribute a command record.
     """
-    xiuxian_root = PACKAGE / "xiuxian"
+    feature_root = PACKAGE / "features"
     candidates: list[tuple[Path, str]] = []
-    for path in sorted(xiuxian_root.rglob("*.py")):
-        if "__pycache__" in path.parts:
+    for path in sorted(feature_root.glob("*/presentation/**/*.py")):
+        if "__pycache__" in path.parts or "tests" in path.parts:
             continue
-        relative_parts = path.relative_to(xiuxian_root).parts
-        if relative_parts and relative_parts[0] in _PLUGIN_MODULE_EXCLUSIONS:
+        relative_parts = path.relative_to(feature_root).parts
+        if relative_parts[0] not in (_feature_entrypoints_from_source() or ()):
             continue
         source = _read_source(path)
         if source is None:
@@ -263,14 +264,11 @@ def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str,
         return cached
 
     result: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    feature_aliases = {package: feature for feature, package in _COMMAND_PACKAGE_NAMES.items()}
     for path, source in candidates:
         tree = _parse_ast(path)
         if tree is None:
             continue
-        relative_parts = path.relative_to(xiuxian_root).parts
-        module_root = relative_parts[0] if relative_parts else path.stem
-        feature = feature_aliases.get(module_root, module_root.removeprefix("xiuxian_"))
+        feature = path.relative_to(feature_root).parts[0]
         matchers: list[tuple[str, ast.Call, tuple[str, ...], tuple[str, ...], bool]] = []
         handlers: dict[str, list[dict[str, Any]]] = {}
         # Carry the direct parent and import-time context in one explicit
@@ -358,14 +356,14 @@ def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str,
 
 def _command_path_call_graph(records: tuple[dict[str, Any], ...]) -> tuple[list[str], list[str]]:
     call_graph = [
-        "initialized NoneBot -> _load_legacy_plugins_if_initialized -> load_all_plugins imports the legacy plugin package",
-        "legacy on_command registration -> xiuxian/on_compat.py:on_command -> _nb_on_command -> _register_route",
+        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
+        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
     ]
     evidence = [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/xiuxian/on_compat.py:819-849",
-        "nonebot_plugin_xiuxian_2/xiuxian/on_compat.py:486-537,749-773",
+        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
+        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
     ]
     for record in records:
         file = str(record["file"])
@@ -477,7 +475,7 @@ def _refresh_frozen_command_bindings(
 
 @lru_cache(maxsize=1)
 def _suppressed_legacy_command_keys() -> frozenset[str]:
-    path = PACKAGE / "xiuxian" / "on_compat.py"
+    path = PACKAGE / "adapters" / "nonebot" / "matchers.py"
     tree = _parse_ast(path)
     if tree is None:
         return frozenset()
@@ -502,6 +500,11 @@ def _suppressed_legacy_command_keys() -> frozenset[str]:
 @lru_cache(maxsize=None)
 def _legacy_route_locations(relative: str) -> dict[tuple[str, str], str]:
     """Index all Flask route decorators in one file once per gate run."""
+    relative = relative.replace(
+        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/",
+        "nonebot_plugin_xiuxian_2/adapters/web/",
+        1,
+    )
     path = ROOT / relative
     if not path.is_file():
         return {}
@@ -588,8 +591,8 @@ def evaluate_phase2_scope(
         integrity_errors.append("Frozen entry membership hash is invalid.")
     if not provenance_valid:
         integrity_errors.append("Frozen source provenance hash is invalid.")
-    if _plugin_module_exclusions_from_source() != _PLUGIN_MODULE_EXCLUSIONS:
-        integrity_errors.append("Default plugin import scanner exclusions differ from the production startup loader.")
+    if not _feature_entrypoints_from_source():
+        integrity_errors.append("Feature command entrypoints are missing from the production startup loader.")
 
     frozen_by_id = {str(item.get("id", "")): item for item in items}
     explicit_fields = ("kind", "entry", "status", "reason", "call_graph", "evidence")
@@ -934,7 +937,7 @@ def main(argv: list[str] | None = None) -> int:
                 "nonebot_plugin_xiuxian_2/adapters/web/app.py:466-473",
                 "nonebot_plugin_xiuxian_2/adapters/web/blueprints/scheduler.py:16-32",
                 "nonebot_plugin_xiuxian_2/infrastructure/scheduler/runner.py:22-94",
-                "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/web_runtime.py:9-18",
+                "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-18",
                 "nonebot_plugin_xiuxian_2/compatibility/legacy_jobs.py:42-75",
                 "nonebot_plugin_xiuxian_2/compatibility/scheduler.py:48-91,122-128",
             ]

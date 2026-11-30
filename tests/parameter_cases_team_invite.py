@@ -22,7 +22,7 @@ def register(case):
           group="dungeon-team-invite-parameters")
     async def invite_replay(probe):
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         private = AsyncMock()
         with patch.object(module, "runtime_clock", clock()), patch.object(module.delivery_service, "send_to_user", private):
@@ -65,7 +65,7 @@ def register(case):
           group="dungeon-team-invite-parameters")
     async def invite_write_recovery(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -130,7 +130,7 @@ def register(case):
     async def invite_parameters(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)

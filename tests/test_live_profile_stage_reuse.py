@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
+SOURCE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
 BREAKTHROUGHS = (
     ("level_up_", "level_up"),
     ("level_up_lx_continuous", "level_up_lx"),
@@ -27,7 +27,7 @@ class LiveProfileStageReuseTests(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
         cls.handlers = {}
-        for relative in ("xiuxian_buff/__init__.py", "xiuxian_base/breakthrough_tribulation.py"):
+        for relative in ('features/buff/presentation/buff_commands.py', 'features/base/presentation/breakthrough_tribulation.py'):
             path = SOURCE / relative
             tree = ast.parse(path.read_text(encoding="utf-8"))
             for node in tree.body:

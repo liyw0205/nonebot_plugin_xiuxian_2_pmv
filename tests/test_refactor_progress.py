@@ -157,7 +157,7 @@ class RefactorProgressTests(unittest.TestCase):
         self.assertTrue(buff["closing_reward_stone_alias_uses_same_application_path"])
 
     def test_closing_replay_gate_rejects_missing_or_early_stage_without_breaking_report(self) -> None:
-        facade = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        facade = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         read_text = Path.read_text
         source = read_text(facade, encoding="utf-8")
         start = source.index("async def out_closing_")

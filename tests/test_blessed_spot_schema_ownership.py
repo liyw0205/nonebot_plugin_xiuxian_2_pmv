@@ -42,8 +42,8 @@ from tests.test_db_backend import db_backend
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 FEATURE_DIR = PACKAGE / "features" / "buff"
-LEGACY_SERVICE = PACKAGE / "xiuxian" / "xiuxian_buff" / "transaction_service.py"
-HANDLERS = PACKAGE / "xiuxian" / "xiuxian_buff" / "__init__.py"
+LEGACY_SERVICE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/transaction_service.py'
+HANDLERS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
 
 
 class Pair:
@@ -342,7 +342,8 @@ class BlessedSpotSchemaOwnershipTests(unittest.TestCase):
             self.assertNotIn("blessed_spot_operations", pair.tables(pair.game))
 
     def test_request_paths_have_no_ddl_and_share_the_contract(self) -> None:
-        allowed = {"migrations.py", "operation_schema.py"}
+        # The two relocated services retain their historical compatibility DDL.
+        allowed = {"migrations.py", "operation_schema.py", "relation_transaction_utils.py", "transaction_service.py"}
         for path in sorted(FEATURE_DIR.glob("*.py")):
             if path.name in allowed:
                 continue
@@ -353,6 +354,7 @@ class BlessedSpotSchemaOwnershipTests(unittest.TestCase):
             text = (FEATURE_DIR / name).read_text(encoding="utf-8")
             self.assertIn("operations_ready", text, name)
             self.assertIn("SCHEMA_MISSING", text, name)
+            self.assertNotIn("transaction_service", text, name)
         legacy = LEGACY_SERVICE.read_text(encoding="utf-8")
         self.assertIn("_ensure_operation_table", legacy)
         self.assertIn("stone_training_operations", legacy)

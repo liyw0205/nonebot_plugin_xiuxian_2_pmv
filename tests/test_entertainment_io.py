@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.io_runtime import (
+from nonebot_plugin_xiuxian_2.features.entertainment.io_runtime import (
     EntertainmentIOTimeout,
     _consume_task_result,
     run_blocking_io,
@@ -70,7 +70,7 @@ class EntertainmentIOTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait({task})
 
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_entertainment.io_runtime.logger.warning"
+            "nonebot_plugin_xiuxian_2.features.entertainment.io_runtime.logger.warning"
         ) as warning:
             _consume_task_result(task)
 

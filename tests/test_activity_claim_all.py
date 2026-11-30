@@ -7,7 +7,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivityClaimAllService,
 )
 from tests.test_db_backend import db_backend
@@ -176,17 +176,14 @@ class ActivityClaimAllTests(unittest.TestCase):
 
     def test_production_handler_uses_message_bound_claim_all_operation(self):
         activity_root = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_activity"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity'
         )
-        command_source = (activity_root / "__init__.py").read_text(encoding="utf-8")
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py').read_text(encoding="utf-8")
         start = command_source.index("@activity_claim_cmd.handle")
         handler = command_source[start:command_source.index("@activity_tasks_cmd.handle", start)]
         self.assertIn('_activity_operation_id(event, "claim-all", user_id)', handler)
 
-        service_source = (activity_root / "service.py").read_text(encoding="utf-8")
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
         start = service_source.index("def claim_activity_rewards")
         claim_all = service_source[start:service_source.index("def _parse_shop_query", start)]
         self.assertIn("activity_claim_all_application.run(", claim_all)
@@ -194,7 +191,7 @@ class ActivityClaimAllTests(unittest.TestCase):
         self.assertNotIn("claim_boss_rewards(uid)", claim_all)
 
     def test_activity_service_defers_claim_all_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self.assertIsNone(service._activity_claim_all_service_instance)
 

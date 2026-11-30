@@ -28,10 +28,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.impart_pk.transaction_service import (
     ImpartTrainingSettlementService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
 
 HUGE_EXP = 10**19 + 7          # 远超 int64，且 REAL 往返后仍可精确还原
 HUGE_POWER = 10**21 + 5
@@ -154,7 +154,7 @@ class NoStorageLimitClampTests(unittest.TestCase):
 
     def test_training_settlement_source_has_no_int64_clamp(self) -> None:
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/transaction_service.py"
+            'nonebot_plugin_xiuxian_2/features/impart_pk/transaction_service.py'
         ).read_text(encoding="utf-8")
         start = source.index("class ImpartTrainingSettlementService")
         section = source[start:]
@@ -164,7 +164,7 @@ class NoStorageLimitClampTests(unittest.TestCase):
 
     def test_training_handler_does_not_clamp_power(self) -> None:
         source = Path(
-            "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart_pk/__init__.py"
+            'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[
             source.index("async def impart_pk_exp_") : source.index("async def impart_pk_go_")

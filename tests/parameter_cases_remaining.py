@@ -13,7 +13,7 @@ def assert_dungeon_purchase_integrity(database):
 
 
 def seed_accessory_document(probe, item_ids, *, equipped_slots=()):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
 
     catalog = Items()
     instances = []
@@ -300,7 +300,7 @@ async def check_accessory_wash_writes(probe):
 
 
 async def check_accessory_decompose_writes(probe, *, batch=False):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back.accessory import ACCESSORY_DECOMPOSE_GAIN
+    from nonebot_plugin_xiuxian_2.features.back.presentation.accessory import ACCESSORY_DECOMPOSE_GAIN
 
     player, game = probe.context.paths.player_db, probe.context.paths.game_db
     stone_sql = (
@@ -443,7 +443,7 @@ def register(case):
         outcome="rejection",
     )
     async def title_equipment_receipt_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as title
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as title
 
         player = probe.context.paths.player_db
         title_ids = list(title.get_all_titles())[:2]
@@ -513,7 +513,7 @@ def register(case):
         group="remaining-player-parameters",
     )
     async def title_equipment_parameters(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as title
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as title
 
         player = probe.context.paths.player_db
         first, second, locked = map(str, list(title.get_all_titles())[:3])
@@ -1304,7 +1304,7 @@ def register(case):
         group="remaining-player-parameters",
     )
     async def accessory_decompose_boundaries(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import XiuConfig
+        from nonebot_plugin_xiuxian_2.infrastructure.config.main import XiuConfig
 
         game = probe.context.paths.game_db
         instances = seed_accessory_document(probe, [19001, 19002], equipped_slots=("手镯",))
@@ -1392,7 +1392,7 @@ def register(case):
         outcome="rejection",
     )
     async def cultivation_half_card_count_boundary(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         game, player = probe.context.paths.game_db, probe.context.paths.player_db
         probe.player(exp=500)
@@ -1472,7 +1472,7 @@ def register(case):
         group="remaining-player-parameters",
     )
     async def partner_protection_enable(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         text = await probe.command("双修保护", "双修保护 开启", number=970001)
         assert "开启" in text and partner.load_player_user("900001") == "on", text
@@ -1549,7 +1549,7 @@ def register(case):
     )
     async def partner_invite_reject_recovery(probe):
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         player = probe.context.paths.player_db
         probe.player("900002", exp=300)
@@ -1593,7 +1593,7 @@ def register(case):
     )
     async def partner_invite_accept_recovery(probe):
         from unittest.mock import AsyncMock, patch
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         game, player = probe.context.paths.game_db, probe.context.paths.player_db
         probe.player(exp=500)
@@ -1642,7 +1642,7 @@ def register(case):
         group="remaining-player-parameters",
     )
     async def dungeon_team_create(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         text = await probe.command("创建队伍", "创建队伍 参数队伍", number=970002)
         team_id = module.dungeon_team_application.team_id_for_user("900001")
@@ -1662,7 +1662,7 @@ def register(case):
     )
     async def dungeon_team_create_write_recovery(probe):
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         faults = (

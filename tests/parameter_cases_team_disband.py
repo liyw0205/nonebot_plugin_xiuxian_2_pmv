@@ -12,7 +12,7 @@ def register(case):
           "真实创建/邀请/接受及隔离双库，固定业务时钟", "具体原因/subject、整笔回滚、原消息恢复/replay",
           group="dungeon-team-disband-parameters")
     async def disband_write_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -86,7 +86,7 @@ def register(case):
           "隔离真实队伍及固定业务时钟", "仅合法队长可解散，任一成员探索中均稳定拒绝",
           group="dungeon-team-disband-parameters")
     async def disband_normal(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -126,7 +126,7 @@ def register(case):
     async def disband_cooldown_replay(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         player = probe.context.paths.player_db
         assets = balances(probe), backpack(probe)
@@ -175,7 +175,7 @@ def register(case):
           "隔离库业务先提交，再注入发送异常", "定位号/原日志保留，实际已解散且原消息可零写重放",
           group="dungeon-team-disband-parameters")
     async def disband_reply_failure(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 解散回复队", number=977400)

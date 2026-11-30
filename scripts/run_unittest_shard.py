@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 import unittest
@@ -12,6 +13,18 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _report_github_failures(result):
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+
+    def escape(value):
+        return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+    for test, traceback in (result.failures + result.errors)[:20]:
+        title = escape(test.id()).replace(",", "%2C").replace(":", "%3A")
+        print(f"::error title={title}::{escape(traceback[-24000:])}", flush=True)
 
 
 class _TimingResult(unittest.TextTestResult):
@@ -109,6 +122,7 @@ def main() -> int:
     result = unittest.TextTestRunner(verbosity=0, resultclass=_TimingResult).run(
         unittest.TestSuite(groups[shard_index])
     )
+    _report_github_failures(result)
     for seconds, test_id in sorted(result.timings, reverse=True)[:15]:
         print(f"slow test {seconds:.3f}s {test_id}")
     return 0 if result.wasSuccessful() else 1

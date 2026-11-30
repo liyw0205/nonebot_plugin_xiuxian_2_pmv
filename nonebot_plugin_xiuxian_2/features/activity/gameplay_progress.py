@@ -10,8 +10,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Mapping
 
-from ...xiuxian.xiuxian_activity.activity_utils import _as_int, _clean_text
-from ...xiuxian.xiuxian_activity.activity_views import ACTIVITY_EVENT_LABELS
+from .activity_utils import _as_int, _clean_text
+from .activity_views import ACTIVITY_EVENT_LABELS
 
 
 def collect_pity_entries(
@@ -62,7 +62,7 @@ def gameplay_status_text(activity: Mapping[str, Any], *, at_time: datetime | Non
     otherwise a card could show 主活动进行中 while its gameplay line says
     已结束 (and a fixed-clock test would flip once real time passed end_time).
     """
-    from ...xiuxian.xiuxian_activity.activity_config import activity_state
+    from .presentation.activity_config import activity_state
 
     ok, reason = activity_state(dict(activity), at_time=at_time)
     return "进行中" if ok else (_clean_text(reason) or "未开放")

@@ -9,20 +9,20 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import BlessedSpotService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import BlessedSpotService
 from tests.test_db_backend import db_backend
 
 
 def test_buff_facade_defers_blessed_spot_service_construction():
     buff = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff"
+        "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands"
     )
     assert buff._blessed_spot_service_instance is None
 
 
 def test_blessed_spot_handlers_use_lazy_dual_database_service():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
     ).read_text(encoding="utf-8")
     assert "_blessed_spot_service_instance = None" in source
     assert "def _blessed_spot_service(" in source
@@ -40,19 +40,19 @@ def test_blessed_spot_handlers_use_lazy_dual_database_service():
 
 class BlessedSpotServiceTests(unittest.TestCase):
     def test_blessed_spot_open_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         text = source.read_text(encoding="utf-8")
         self.assertIn("buff_application.open(", text)
         self.assertNotIn("_blessed_spot_service().open(", text)
 
     def test_blessed_spot_rename_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         text = source.read_text(encoding="utf-8")
         self.assertIn("buff_application.rename(", text)
         self.assertNotIn("_blessed_spot_service().rename(", text)
 
     def test_blessed_spot_upgrade_handler_uses_feature_application(self):
-        source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         text = source.read_text(encoding="utf-8")
         self.assertIn("buff_application.upgrade_field(", text)
         self.assertNotIn("_blessed_spot_service().upgrade_field(", text)

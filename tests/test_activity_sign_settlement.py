@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.activity.transaction_service import (
     ActivitySignSettlementService,
 )
 from tests.test_db_backend import db_backend
@@ -14,7 +14,7 @@ from tests.test_db_backend import db_backend
 
 class ActivitySignSettlementTests(unittest.TestCase):
     def test_activity_service_defers_sign_settlement_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import service
+        from nonebot_plugin_xiuxian_2.features.activity import service
 
         self.assertIsNone(service._activity_sign_settlement_service_instance)
 

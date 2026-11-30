@@ -38,12 +38,12 @@ def _digest(value):
 def seed(context, managers, *, participants=PARTICIPANTS):
     if participants != PARTICIPANTS:
         raise ValueError("rank gameplay requires exactly 128 existing participants")
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.item_json import Items
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.data_source import jsondata
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import OtherSet
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import XiuConfig
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+    from nonebot_plugin_xiuxian_2.infrastructure.config.game_catalog import jsondata
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import OtherSet
+    from nonebot_plugin_xiuxian_2.infrastructure.config.main import XiuConfig
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     paths = context.paths
     ids = [1 + index * 999_999 // (participants - 1) for index in range(participants)]

@@ -16,8 +16,8 @@ class CatalogLiveReadReuseTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import back_util
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
         cls.module, cls.util = xiuxian_back, back_util
 
     def setUp(self):

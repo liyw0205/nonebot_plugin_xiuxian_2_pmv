@@ -5,13 +5,13 @@ from tests.parameter_cases_assets import balances, backpack
 
 
 def module():
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back
+    from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
     return xiuxian_back
 
 
 def raise_level(probe):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.data_source import jsondata
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import OtherSet
+    from nonebot_plugin_xiuxian_2.infrastructure.config.game_catalog import jsondata
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import OtherSet
     levels = jsondata.level_data()
     probe.player(level=max(levels, key=lambda name: int(OtherSet().set_closing_type(name))))
     if not probe.managers[0].get_user_buff_info("900001"):

@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Interactive.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.interactive.transaction_service import (
     InteractiveDailyFortuneService,
 )
 from nonebot_plugin_xiuxian_2.features.interactive.migrations import apply_interactive
@@ -146,8 +146,7 @@ class InteractiveDailyFortuneTests(unittest.TestCase):
         )
 
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_Interactive/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/interactive/presentation/interactive_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("interactive_application.cleanup_before(cutoff)", source)
         self.assertIn('"fortune_resolve", operation_id, user_id,', source)

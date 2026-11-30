@@ -12,7 +12,7 @@ from tests.parameter_cases_map_position import _seed_status
 def _setup(probe):
     from nonebot_plugin_xiuxian_2.features.combat_settlement.migrations import apply_dao_battle_record
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     database = probe.context.paths.player_db
     with DatabaseUnitOfWork(database) as uow:

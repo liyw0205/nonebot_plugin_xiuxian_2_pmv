@@ -42,18 +42,18 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_repository import (
     ActivityReadModelSqlRepository,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import (
     DEFAULT_RANK_BOARDS,
     activity_rank_config,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
 
 NOW = datetime(2026, 10, 15, 12)
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVITY_MODULE = (
-    ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian" / "xiuxian_activity" / "__init__.py"
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
 )
 
 BOARDS = [
@@ -369,7 +369,7 @@ class ActivityRankTests(unittest.TestCase):
         self.assertEqual(repository.board_standing("pass", "spring", "u1"), (2, 3, 10))
 
     def test_public_board_rows_are_snapshots_but_viewer_position_stays_live(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -416,7 +416,7 @@ class ActivityRankTests(unittest.TestCase):
         self.assertEqual(["u2", "u1"], [row["user_id"] for row in refreshed])
 
     def test_cached_public_rows_are_labeled_while_sign_standing_is_one_live_read(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 
@@ -451,7 +451,7 @@ class ActivityRankTests(unittest.TestCase):
         self.assertIn("我的名次：第 2 名 / 共 2 人", text)
 
     def test_rank_indexes_serve_exact_standings_and_both_display_orders(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
             process_read_cache,
         )
 

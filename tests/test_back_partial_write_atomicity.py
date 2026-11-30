@@ -114,7 +114,7 @@ class BackPartialWriteAtomicityTests(unittest.TestCase):
                         self.assertEqual(committed, snapshot(database))
 
     def test_failure_reason_reaches_existing_command_reply(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 
         for kind in ("recovery", "stone", "alchemy"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as directory:

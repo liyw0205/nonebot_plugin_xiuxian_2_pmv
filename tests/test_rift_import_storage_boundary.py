@@ -2,13 +2,13 @@ from pathlib import Path
 
 
 PLAYER_FIGHT_SOURCE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/player_fight.py"
+    "nonebot_plugin_xiuxian_2/features/combat_settlement/engine.py"
 ).read_text(encoding="utf-8")
 RIFTMAKE_SOURCE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+    'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
 ).read_text(encoding="utf-8")
 HANDLE_SOURCE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+    "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
 ).read_text(encoding="utf-8")
 
 

@@ -1,13 +1,4 @@
-"""洞天福地操作回执表 `blessed_spot_operations` 的权威 schema。
-
-此前 `features/buff/rename_repository.py` 与 `features/buff/upgrade_repository.py`
-在请求事务内各自 `CREATE TABLE IF NOT EXISTS blessed_spot_operations`，而启动迁移
-从未创建过该表。`buff.014`（game DB）现在是唯一创建者，两个仓储只校验形状。
-
-legacy `xiuxian/xiuxian_buff/transaction_service.py::BlessedSpotService._ensure_operation_table`
-是显式兼容/回滚入口，仍可在自身事务内建表；定向测试钉住它是该 domain 内唯一
-允许出现 DDL 的非迁移文件。
-"""
+'洞天福地操作回执表 `blessed_spot_operations` 的权威 schema。\n\n此前 `features/buff/rename_repository.py` 与 `features/buff/upgrade_repository.py`\n在请求事务内各自 `CREATE TABLE IF NOT EXISTS blessed_spot_operations`，而启动迁移\n从未创建过该表。`buff.014`（game DB）现在是唯一创建者，两个仓储只校验形状。\n\nlegacy `features/buff/transaction_service.py::BlessedSpotService._ensure_operation_table`\n是显式兼容/回滚入口，仍可在自身事务内建表；定向测试钉住它是该 domain 内唯一\n允许出现 DDL 的非迁移文件。\n'
 
 from __future__ import annotations
 

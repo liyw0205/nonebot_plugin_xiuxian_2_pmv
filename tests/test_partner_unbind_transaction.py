@@ -6,7 +6,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import PartnerUnbindService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import PartnerUnbindService
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like
 from tests.test_db_backend import db_backend
@@ -14,7 +14,7 @@ from tests.test_db_backend import db_backend
 
 class PartnerUnbindTests(unittest.TestCase):
     def test_partner_facade_defers_unbind_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         self.assertIsNone(partner._partner_unbind_service_instance)
 

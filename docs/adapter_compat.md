@@ -1,8 +1,8 @@
 # NoneBot 跨适配器兼容层与消息模块
 
-本文档对应 `nonebot_plugin_xiuxian_2/xiuxian/adapter_compat.py` 及其配套消息模块，说明本项目在 OneBot v11 与 QQ 官方适配器之间使用的统一接口。
+本文档对应 `nonebot_plugin_xiuxian_2/adapters/nonebot/event_bridge.py` 及其配套消息模块，说明本项目在 OneBot v11 与 QQ 官方适配器之间使用的统一接口。
 
-兼容层只负责适配器差异：类型别名、消息段构造、事件字段补齐、会话语义和事件上下文发送。主动群聊/私聊发送、消息记录、撤回调度、Web 面板消息接口、广播等功能放在独立模块中，避免后续新增适配器时继续扩大 `adapter_compat.py`。
+兼容层位于 `adapters/nonebot/event_bridge.py`，只负责适配器差异：类型别名、消息段构造、事件字段补齐、会话语义和事件上下文发送。主动群聊/私聊发送、消息记录、撤回调度、Web 面板消息接口、广播等功能放在独立模块中。
 
 项目内大量模块直接依赖该兼容层：业务代码主要使用统一导出的 `Bot`、`Message`、`MessageSegment`、`GroupMessageEvent`、`PrivateMessageEvent`、`MessageEvent`，避免在每个功能模块里重复判断适配器类型。
 
@@ -16,7 +16,7 @@
 ## 统一导出
 
 ```python
-from .adapter_compat import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import (
     Bot,
     GROUP,
     Message,
@@ -149,10 +149,10 @@ QQ 官方适配器：
 
 ## 主动发送
 
-主动群聊/私聊发送位于 `adapter_message_sender.py`：
+主动群聊/私聊发送位于 `adapters/nonebot/message_sender.py`：
 
 ```python
-from .adapter_message_sender import send_group_message, send_private_message
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender import send_group_message, send_private_message
 
 await send_group_message(bot, group_id=group_id, message="通知内容")
 await send_private_message(bot, user_id=user_id, message="私聊内容")
@@ -169,8 +169,8 @@ await send_private_message(bot, user_id=user_id, message="私聊内容")
 ## 统一消息投递门面
 
 新增业务和 Web 面板发送优先使用 `messaging.delivery_service`。该门面复用现有
-`adapter_message_sender.py`、`adapter_message_actions.py` 和
-`adapter_message_records.py`，不直接实现第二套 Adapter 发送逻辑：
+`adapters/nonebot/message_sender.py`、`adapters/nonebot/message_actions.py` 和
+`adapters/nonebot/message_records.py`，不直接实现第二套 Adapter 发送逻辑：
 
 ```python
 from .messaging import SendRequest, delivery_service
@@ -226,7 +226,7 @@ QQ 好友、C2C 和群生命周期事件已接入 `LifecycleStateRegistry`。群
 QQ Markdown、keyboard、interaction 和全量消息能力可通过
 `xiuxian_qq_capabilities` 按 AppID 配置；支持直接映射或 JSON 字符串，结构为
 `{"default": {...}, "bots": {"AppID": {...}}}`。Web 和新增多 Bot 调用统一使用
-`qq_compat.BotSelector`，可按 AppID、Adapter 和显式优先级稳定选择在线 Bot。
+`adapters.nonebot.qq.BotSelector`，可按 AppID、Adapter 和显式优先级稳定选择在线 Bot。
 `MarkdownTemplateRegistry` 仅从指定 JSON 文件按 mtime 有限热加载，并限制模板数量、
 名称和长度；变量始终经过 Markdown 转义。
 
@@ -243,7 +243,7 @@ QQ 官方普通群与 C2C 的引用回复必须使用平台返回的 `REFIDX`，
 常用接口：
 
 ```python
-from .adapter_compat import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import (
     build_reference_reply,
     get_message_reference_id,
     send_reference_reply,
@@ -259,7 +259,7 @@ await send_reference_reply(bot, event, "已处理")
 主动发送或 Web 面板发送时，应优先使用专职发送模块或对应适配器的实际接口，并传入已记录的 `reference_id`：
 
 ```python
-from .adapter_message_sender import send_group_message
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender import send_group_message
 
 await send_group_message(
     bot,
@@ -275,28 +275,28 @@ await send_group_message(
 
 当前相关模块按职责拆分：
 
-- `adapter_compat.py`：跨适配器核心兼容层，业务 handler 优先从这里导入 `Bot`、`MessageSegment`、事件类型、`patch_context` 等。
-- `adapter_message_records.py`：消息展示文本抽取、`message.db` 收发记录、Web 主动发送记录、回复计数、`bot_id` 和发送结果消息 ID 提取。
-- `adapter_message_actions.py`：通用撤回和定时撤回调度。
-- `adapter_message_sender.py`：主动群聊和私聊发送入口，按适配器调用 OneBot `call_api` 或 QQ 官方 `send_to_*`。
-- `broadcast_manager.py`：广播任务生命周期、广播目标记忆、不同适配器的广播发送策略。
+- `adapters/nonebot/event_bridge.py`：跨适配器核心兼容层，业务 handler 优先从这里导入 `Bot`、`MessageSegment`、事件类型、`patch_context` 等。
+- `adapters/nonebot/message_records.py`：消息展示文本抽取、`message.db` 收发记录、Web 主动发送记录、回复计数、`bot_id` 和发送结果消息 ID 提取。
+- `adapters/nonebot/message_actions.py`：通用撤回和定时撤回调度。
+- `adapters/nonebot/message_sender.py`：主动群聊和私聊发送入口，按适配器调用 OneBot `call_api` 或 QQ 官方 `send_to_*`。
+- `adapters/nonebot/broadcast.py`：广播任务生命周期、广播目标记忆、不同适配器的广播发送策略。
 
-记录、撤回、主动发送、广播等专职能力不再通过 `adapter_compat.py` 兼容导出，业务代码应直接依赖对应模块。
+记录、撤回、主动发送、广播等专职能力不通过 `event_bridge.py` 兼容导出，业务代码应直接依赖对应模块。
 
 ## 消息记录
 
-消息记录能力位于 `adapter_message_records.py`：
+消息记录能力位于 `adapters/nonebot/message_records.py`：
 
 - 默认逻辑库：本地 SQLite 文件 `message.db`。
 - 接收消息：`patch_event_inplace` 后会记录 recv。
-- 发送消息：包装后的事件发送和 `adapter_message_sender.py` 会记录 send。
+- 发送消息：包装后的事件发送和 `message_sender.py` 会记录 send。
 - Web 主动发送：使用 `record_web_send_message(...)`。
 - 回复计数：使用 `increase_recv_reply_used_count(...)`。
 
 常用公共接口：
 
 ```python
-from .adapter_message_records import (
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_records import (
     extract_result_message_id,
     extract_result_reference_id,
     get_bot_id,
@@ -315,28 +315,28 @@ from .adapter_message_records import (
 
 ## 撤回调度
 
-撤回能力位于 `adapter_message_actions.py`：
+撤回能力位于 `adapters/nonebot/message_actions.py`：
 
 ```python
-from .adapter_message_actions import delete_message_compat, schedule_delete_message
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_actions import delete_message_compat, schedule_delete_message
 ```
 
 `delete_message_compat(...)` 根据 `scene` 调用 OneBot v11 或 QQ 官方适配器对应的撤回接口；`schedule_delete_message(...)` 只负责按 `revoke_time` 延迟调用撤回。
 
-新代码直接从 `adapter_message_actions.py` 导入，不要从 `adapter_compat.py` 导入撤回接口。
+撤回接口直接从 `adapters/nonebot/message_actions.py` 导入。
 
 ## Web 与广播
 
-`xiuxian_web/messages.py`、`adapter_message_records.py`、`adapter_message_actions.py`、`adapter_message_sender.py` 和 `broadcast_manager.py` 会复用兼容层的适配器语义：
+`adapters/web/messages.py` 以及 `adapters/nonebot/` 下的 `message_records.py`、`message_actions.py`、`message_sender.py` 和 `broadcast.py` 会复用兼容层的适配器语义：
 
 - Web 消息列表按 `adapter`、`bot_id`、`scene`、`group_id`、`user_id` 记录会话。
 - OneBot v11 广播通过 `call_api` 主动发送。
 - QQ 官方适配器广播默认通过会话事件补发，避免依赖主动消息授权。
 - Web 主动发送会按 `scene` 选择 QQ 群、C2C、频道、公域私信的实际接口。
 
-## 与 on_compat.py 的关系
+## 与 matchers.py 的关系
 
-`adapter_compat.py` 解决“事件语义、消息段和事件上下文发送跨适配器统一”的问题；`on_compat.py` 解决“本项目大量空前缀 `on_command` matcher 的路由压力”的问题。
+`adapters/nonebot/event_bridge.py` 统一事件语义、消息段和事件上下文发送；`adapters/nonebot/matchers.py` 处理本项目大量空前缀 `on_command` matcher 的路由压力。
 
 当前项目存在大量（当前源码不少于 600 个）`on_command` matcher，且默认配置示例使用：
 
@@ -344,14 +344,14 @@ from .adapter_message_actions import delete_message_compat, schedule_delete_mess
 COMMAND_START = [""]
 ```
 
-因此 `on_compat.py` 会为修仙模块创建命令索引，只让可能命中的 matcher 进入后续规则检查；带明确字面前缀的 `on_regex` 会进入前缀索引，无法安全提取前缀的正则和 `on_message` 会保留通用 matcher 语义，避免误过滤。
+因此 `matchers.py` 会为修仙模块创建命令索引，只让可能命中的 matcher 进入后续规则检查；带明确字面前缀的 `on_regex` 会进入前缀索引，无法安全提取前缀的正则和 `on_message` 会保留通用 matcher 语义，避免误过滤。
 
 ## 使用范式
 
 ```python
-from .adapter_compat import MessageSegment, get_chat_scene, patch_context
-from .adapter_message_sender import send_group_message
-from .on_compat import on_command
+from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import MessageSegment, get_chat_scene, patch_context
+from nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender import send_group_message
+from nonebot_plugin_xiuxian_2.adapters.nonebot.matchers import on_command
 
 help_cmd = on_command("修仙帮助", priority=12, block=True)
 
@@ -369,8 +369,8 @@ async def notify_group(bot, group_id: str):
 
 当前内置 `adapter-qq 1.7.1` 与 `adapter-onebot 2.4.6`，来源分别为
 <https://github.com/nonebot/adapter-qq> 和 <https://github.com/nonebot/adapter-onebot>，均使用 MIT 许可证。
-版本、来源和本地修改记录见 `xiuxian/xiuxian_adapter/vendor/` 下各适配器的 `UPSTREAM` 与 `LICENSE`。
-内置版本与外部版本的选择和诊断见 [适配器说明](../nonebot_plugin_xiuxian_2/xiuxian/xiuxian_adapter/README.md)。
+版本、来源和本地修改记录见 `adapters/nonebot/transport/vendor/` 下各适配器的 `UPSTREAM` 与 `LICENSE`。
+内置版本与外部版本的选择和诊断见 [适配器说明](../nonebot_plugin_xiuxian_2/adapters/nonebot/transport/README.md)。
 
 ## 注意事项
 

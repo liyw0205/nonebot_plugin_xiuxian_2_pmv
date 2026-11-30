@@ -6,24 +6,24 @@ nonebot.init()
 
 
 HANDLE_SOURCE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_utils/xiuxian2_handle.py"
+    "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py"
 ).read_text(encoding="utf-8")
 HELPER_SOURCE = Path(
-    "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/accessory_helpers.py"
+    'nonebot_plugin_xiuxian_2/features/back/accessory_helpers.py'
 ).read_text(encoding="utf-8")
 
 
 def test_accessory_effects_use_pure_rule_module():
     function = HANDLE_SOURCE[HANDLE_SOURCE.index("def calc_accessory_effects") :]
-    assert "from .accessory_rules import AFFIX_KEY_MAP, SET_BONUS" in function
+    assert "from ...core.domain.inventory.accessory_rules import AFFIX_KEY_MAP, SET_BONUS" in function
     assert "from ..xiuxian_back import AFFIX_KEY_MAP, SET_BONUS" not in function
     assert "AFFIX_KEY_MAP =" not in HELPER_SOURCE
     assert "SET_BONUS =" not in HELPER_SOURCE
-    assert "from ..xiuxian_utils.accessory_rules import AFFIX_KEY_MAP, SET_BONUS" in HELPER_SOURCE
+    assert "from ...core.domain.inventory.accessory_rules import AFFIX_KEY_MAP, SET_BONUS" in HELPER_SOURCE
 
 
 def test_accessory_effects_preserve_rule_results():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import (
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import (
         calc_accessory_effects,
     )
 

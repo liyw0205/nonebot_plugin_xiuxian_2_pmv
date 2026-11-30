@@ -7,8 +7,8 @@ import nonebot
 
 nonebot.init()
 
-from ....xiuxian.xiuxian_utils import player_fight
-from ....xiuxian.xiuxian_rift import riftmake
+from ...combat_settlement import engine as player_fight
+from ..presentation import riftmake
 
 
 def test_player_attribute_builder_uses_explicit_item_provider():

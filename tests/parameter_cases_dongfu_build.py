@@ -2,7 +2,7 @@
 
 
 def _prepare(probe, *, stone=150_000_000):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     data = module._load_map_data()
     realm, heaven, node = next(

@@ -24,30 +24,30 @@ class ActivityReadModelApplication:
     def _config(self) -> dict[str, Any]:
         if self.config_loader is not None:
             return self.config_loader()
-        from ...xiuxian.xiuxian_activity.activity_config import load_config
+        from .presentation.activity_config import load_config
 
         return load_config()
 
     @staticmethod
     def _overview_helpers():
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             _activity_config_key,
             _activity_elapsed_days,
             _activity_info_mode,
             activity_runtime_state,
             activity_state,
         )
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .activity_rules import (
             _activity_pass_config,
             get_activity_tasks,
             get_gameplay_activities,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import (
+        from .activity_utils import (
             _as_float,
             _as_int,
             _drop_rate,
         )
-        from ...xiuxian.xiuxian_activity.activity_views import (
+        from .activity_views import (
             ACTIVITY_EVENT_LABELS,
             _activity_event_text,
             _format_activity_task,
@@ -60,7 +60,7 @@ class ActivityReadModelApplication:
 
     def _sign_reward_lines(self, config: Mapping[str, Any]) -> list[str]:
         """Configured sign reward ladders, shared by the catalog and 奖励 view."""
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
+        from .activity_utils import _as_int
 
         lines = ["", "【每日签到奖励】"]
         rewards = config.get("daily_rewards") or []
@@ -94,15 +94,15 @@ class ActivityReadModelApplication:
         lives here: one read-only snapshot, then each configured ladder is
         annotated with 已领取 / 可领取 / 未达成.
         """
-        from ...xiuxian.xiuxian_activity.activity_config import activity_rank_config
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .presentation.activity_config import activity_rank_config
+        from .activity_rules import (
             _activity_pass_config,
             _task_scope_key,
             get_activity_tasks,
             get_gameplay_activities,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int, _clean_text
-        from ...xiuxian.xiuxian_activity.activity_views import _format_activity_task
+        from .activity_utils import _as_int, _clean_text
+        from .activity_views import _format_activity_task
         from .center import ENDED, _boss_milestone_keys
         from .gameplay_progress import claimable_pass_rewards, task_claimable
         from .rank import position_text, rewards_for_board, tier_for_position
@@ -362,7 +362,7 @@ class ActivityReadModelApplication:
             str(user_id), config, helpers, now, include_point_progress=True,
             include_collect_inventory=True,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
+        from .activity_utils import _as_int
         from .gameplay_progress import (
             closest_pity_entry,
             collect_pity_entries,
@@ -486,8 +486,8 @@ class ActivityReadModelApplication:
     ) -> dict[str, Any]:
         """Detail-view snapshot: overview state plus every claim source the
         one-click claim covers, so the action summary matches the center card."""
-        from ...xiuxian.xiuxian_activity.activity_config import activity_rank_config
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
+        from .presentation.activity_config import activity_rank_config
+        from .activity_utils import _as_int
         from .stage import stage_timeline, stage_window_bounds
 
         activity_key = helpers["_activity_config_key"](config)
@@ -546,13 +546,13 @@ class ActivityReadModelApplication:
 
     def activity_center_text(self, user_id: str | None = None) -> str:
         """Render the small activity-center view through the shared message path."""
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .activity_rules import (
             _activity_pass_config,
             get_activity_tasks,
             get_gameplay_activities,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
-        from ...xiuxian.xiuxian_utils.message_markdown import build_md_command_link
+        from .activity_utils import _as_int
+        from ...adapters.nonebot.markdown import build_md_command_link
         from .center import (
             build_activity_center_items,
             claimable_reward_count,
@@ -585,7 +585,7 @@ class ActivityReadModelApplication:
             ]
             # Claim state the center needs so 奖励领取 tracks every source the
             # one-click claim covers, not just tasks and the battle pass.
-            from ...xiuxian.xiuxian_activity.activity_config import activity_rank_config
+            from .presentation.activity_config import activity_rank_config
             from .stage import stage_timeline, stage_window_bounds
 
             stage_windows = [
@@ -665,12 +665,12 @@ class ActivityReadModelApplication:
         only ever sees stages the config declares, and claim eligibility comes
         from their own participation evidence.
         """
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             STAGE_TYPE_LABELS,
             _activity_config_key,
             activity_state,
         )
-        from ...xiuxian.xiuxian_activity.activity_views import _stage_feature_text
+        from .activity_views import _stage_feature_text
         from .stage import claimable_stage_rows, stage_timeline, stage_window_bounds
         from .stage_participation import ActivityStageParticipationRepository
 
@@ -1033,7 +1033,7 @@ class ActivityReadModelApplication:
 
     @staticmethod
     def _boss_activities(config: dict[str, Any]) -> list[dict[str, Any]]:
-        from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
+        from .activity_rules import get_gameplay_activities
 
         return [
             activity
@@ -1056,7 +1056,7 @@ class ActivityReadModelApplication:
                     return activity
             return None
         active = []
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
+        from .presentation.activity_config import activity_state
 
         for activity in activities:
             ok, _ = activity_state(activity)
@@ -1066,7 +1066,7 @@ class ActivityReadModelApplication:
 
     @staticmethod
     def _active_bosses(activities: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
+        from .presentation.activity_config import activity_state
 
         return [activity for activity in activities if activity_state(activity)[0]]
 
@@ -1079,8 +1079,8 @@ class ActivityReadModelApplication:
     ) -> str:
         from collections.abc import Mapping
 
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
-        from ...xiuxian.xiuxian_utils.utils import number_to
+        from .activity_utils import _as_int
+        from ...adapters.nonebot.message_helpers import number_to
 
         configured_max = max(1, int(activity.get("max_hp") or 1))
         stored_max = max(1, int(row.get("stored_max_hp") or configured_max))
@@ -1227,7 +1227,7 @@ class ActivityReadModelApplication:
             name = str(row.get("user_name") or "").strip()
             if not name:
                 name = f"修士·{user_id[-4:]}" if len(user_id) > 6 else user_id or "无名修士"
-            from ...xiuxian.xiuxian_utils.utils import number_to
+            from ...adapters.nonebot.message_helpers import number_to
 
             lines.append(f"{index}. {name} 伤害 {number_to(max(0, int(row.get('total_damage') or 0)))}")
         if snapshot.get("as_of"):
@@ -1237,13 +1237,13 @@ class ActivityReadModelApplication:
         return "\n".join(lines)
 
     def task_progress_text(self, user_id: str) -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import _activity_config_key
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .presentation.activity_config import _activity_config_key
+        from .activity_rules import (
             _task_scope_key,
             get_activity_tasks,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int, _clean_text
-        from ...xiuxian.xiuxian_activity.activity_views import (
+        from .activity_utils import _as_int, _clean_text
+        from .activity_views import (
             _activity_event_text,
             _scope_label,
             _task_status_text,
@@ -1284,9 +1284,9 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def task_catalog_text(self) -> str:
-        from ...xiuxian.xiuxian_activity.activity_rules import _activity_pass_config
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
-        from ...xiuxian.xiuxian_activity.activity_views import (
+        from .activity_rules import _activity_pass_config
+        from .activity_utils import _as_int
+        from .activity_views import (
             ACTIVITY_EVENT_LABELS,
             _format_activity_task,
         )
@@ -1345,7 +1345,7 @@ class ActivityReadModelApplication:
         return "\n".join(lines)
 
     def rank_overview_text(self, user_id: str = "") -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             _activity_config_key,
             activity_rank_config,
             activity_state,
@@ -1383,7 +1383,7 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def rank_board_text(self, user_id: str = "", query: str = "") -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             _activity_config_key,
             activity_rank_config,
             activity_state,
@@ -1452,15 +1452,15 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def collect_bag_text(self, user_id: str) -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
-        from ...xiuxian.xiuxian_activity.activity_progress import _phrase_need_counter
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .presentation.activity_config import activity_state
+        from .activity_progress import _phrase_need_counter
+        from .activity_rules import (
             _collect_letters,
             _collect_phrases,
             get_gameplay_activities,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
-        from ...xiuxian.xiuxian_activity.activity_views import ACTIVITY_EVENT_LABELS
+        from .activity_utils import _as_int
+        from .activity_views import ACTIVITY_EVENT_LABELS
         from .gameplay_progress import collect_pity_entries
 
         uid = str(user_id)
@@ -1538,16 +1538,16 @@ class ActivityReadModelApplication:
         (capped at 4 entries) and `已兑换完` terminal states that drop the
         exchange command.
         """
-        from ...xiuxian.xiuxian_activity.activity_config import activity_runtime_state, activity_state
-        from ...xiuxian.xiuxian_activity.activity_progress import (
+        from .presentation.activity_config import activity_runtime_state, activity_state
+        from .activity_progress import (
             _phrase_need_counter,
         )
-        from ...xiuxian.xiuxian_activity.activity_rules import (
+        from .activity_rules import (
             _collect_letters,
             _collect_phrases,
             get_gameplay_activities,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
+        from .activity_utils import _as_int
         from .gameplay_progress import collect_pity_entries
         from .collect_synthesis import synthesis_hints
 
@@ -1676,10 +1676,10 @@ class ActivityReadModelApplication:
         return text.lstrip("\n")
 
     def points_text(self, user_id: str) -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
-        from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
-        from ...xiuxian.xiuxian_activity.activity_views import ACTIVITY_EVENT_LABELS
+        from .presentation.activity_config import activity_state
+        from .activity_rules import get_gameplay_activities
+        from .activity_utils import _as_int
+        from .activity_views import ACTIVITY_EVENT_LABELS
 
         activities = [
             activity
@@ -1718,9 +1718,9 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def point_shop_text(self, user_id: str) -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
-        from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
+        from .presentation.activity_config import activity_state
+        from .activity_rules import get_gameplay_activities
+        from .activity_utils import _as_int
 
         activities = [
             activity
@@ -1775,9 +1775,9 @@ class ActivityReadModelApplication:
         per-item `购买：活动购买 {商品名}` guidance, `已兑换完`/`已售罄`
         terminal states, and a purchasable-count summary line.
         """
-        from ...xiuxian.xiuxian_activity.activity_config import activity_state
-        from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_int
+        from .presentation.activity_config import activity_state
+        from .activity_rules import get_gameplay_activities
+        from .activity_utils import _as_int
 
         activities = [
             activity
@@ -1854,13 +1854,13 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def pass_text(self, user_id: str) -> str:
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             _activity_config_key,
             _activity_elapsed_days,
         )
-        from ...xiuxian.xiuxian_activity.activity_rules import _activity_pass_config
-        from ...xiuxian.xiuxian_activity.activity_utils import _as_float, _as_int
-        from ...xiuxian.xiuxian_activity.activity_views import ACTIVITY_EVENT_LABELS
+        from .activity_rules import _activity_pass_config
+        from .activity_utils import _as_float, _as_int
+        from .activity_views import ACTIVITY_EVENT_LABELS
 
         config = self._config()
         pass_config = _activity_pass_config(config)

@@ -152,7 +152,7 @@ def register(case):
         group="training-purchase-parameters",
     )
     async def receipt_ignore(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         await _run_rejection_recovery(
             probe,
@@ -173,7 +173,7 @@ def register(case):
         group="training-purchase-parameters",
     )
     async def inventory_ignore(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         await _run_rejection_recovery(
             probe,
@@ -194,7 +194,7 @@ def register(case):
         group="training-purchase-parameters",
     )
     async def weekly_rewrite(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         today, _weekly = _seed(probe, module)
         weekly = json.dumps(
@@ -223,7 +223,7 @@ def register(case):
         group="training-purchase-parameters",
     )
     async def inventory_rewrite(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         _seed(probe, module)
         trigger = (
@@ -249,7 +249,7 @@ def register(case):
         group="training-purchase-parameters",
     )
     async def arguments(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         _seed(probe, module)
         item, definition = _item(module)
@@ -297,7 +297,7 @@ def register(case):
         group="training-purchase-parameters",
     )
     async def replay(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         _seed(probe, module)
         first = await probe.command(
@@ -335,7 +335,7 @@ def register(case):
         outcome="expected_exception",
     )
     async def receipt_abort(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         _seed(probe, module)
         _install_trigger(

@@ -24,7 +24,7 @@ def log_auction_event_once(
         return False
     paths = get_paths()
     root = Path(players_dir) if players_dir is not None else paths.players
-    legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+    legacy_utils = sys.modules.get(__package__.rsplit(".compatibility", 1)[0] + ".features.admin.impersonation_state")
     impersonating_users = getattr(legacy_utils, "_impersonating_users", {})
     target_user = impersonating_users.get(str(user_id), str(user_id))
     lock_database = root.parent / "player.db"
@@ -95,7 +95,7 @@ class LegacyAuctionBidEffects:
             bid_price=bid_price,
             occurred_at=occurred_at,
         )
-        legacy_utils = sys.modules.get("nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils")
+        legacy_utils = sys.modules.get(__package__.rsplit(".compatibility", 1)[0] + ".infrastructure.database.player_data_access")
         invalidate = getattr(legacy_utils, "invalidate_player_data_cache", None)
         if callable(invalidate):
             invalidate("statistics", ("拍卖出价次数", "拍卖出价灵石"))

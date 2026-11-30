@@ -69,7 +69,7 @@ def _seed_natal(paths, actors):
 
 
 def seed(context, managers, *, participants=PARTICIPANTS):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
 
     manifest = activity.seed(context, managers, participants=participants)
     background = _seed_background(context.paths.game_db, manifest["actors"], manifest["power_multiplier"])

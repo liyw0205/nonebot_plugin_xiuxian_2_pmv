@@ -37,19 +37,19 @@ class ActivityApplicationTest(unittest.TestCase):
             application = ActivityApplication(database, repository=ActivityRepository(database))
             with (
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_activity_tasks",
+                    "nonebot_plugin_xiuxian_2.features.activity.service.claim_activity_tasks",
                     return_value=(True, "任务奖励"),
                 ) as tasks,
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_activity_pass_rewards",
+                    "nonebot_plugin_xiuxian_2.features.activity.service.claim_activity_pass_rewards",
                     return_value=(True, "战令奖励"),
                 ) as pass_claim,
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_boss.claim_boss_rewards",
+                    "nonebot_plugin_xiuxian_2.features.activity.activity_boss.claim_boss_rewards",
                     return_value=(True, "首领奖励"),
                 ) as boss,
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.service.claim_sign",
+                    "nonebot_plugin_xiuxian_2.features.activity.service.claim_sign",
                     return_value=(True, "签到成功"),
                 ) as sign,
             ):
@@ -80,7 +80,7 @@ class ActivityApplicationTest(unittest.TestCase):
             self.assertEqual(database, str(sign.call_args.kwargs["settlement_repository"].database))
 
     def test_point_shop_action_uses_feature_repository(self) -> None:
-        from ....xiuxian.xiuxian_activity import service
+        from .. import service
         from ..migrations import apply_activity_event_receipts, apply_activity_state_schema
 
         with tempfile.TemporaryDirectory() as directory:
@@ -152,7 +152,7 @@ class ActivityApplicationTest(unittest.TestCase):
 
     def test_point_shop_started_request_checks_identity_and_current_gate(self) -> None:
         from ....core.errors import OperationConflictError
-        from ....xiuxian.xiuxian_activity import service
+        from .. import service
 
         with tempfile.TemporaryDirectory() as directory:
             database = f"{directory}/game.db"
@@ -233,19 +233,19 @@ class ActivityApplicationTest(unittest.TestCase):
             )
             with (
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config.load_config",
+                    "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config.load_config",
                     return_value={"enabled": True},
                 ),
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config.activity_runtime_state",
+                    "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config.activity_runtime_state",
                     return_value={"ok": True, "features": ["boss"], "multiplier": 1},
                 ),
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_rules.get_gameplay_activities",
+                    "nonebot_plugin_xiuxian_2.features.activity.activity_rules.get_gameplay_activities",
                     return_value=[activity],
                 ),
                 patch(
-                    "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config.activity_state",
+                    "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config.activity_state",
                     return_value=(True, ""),
                 ),
             ):
@@ -271,7 +271,7 @@ class ActivityApplicationTest(unittest.TestCase):
                 )
 
     def test_sign_projection_failure_replays_with_a_stable_event_receipt(self) -> None:
-        from ....xiuxian.xiuxian_activity import service
+        from .. import service
 
         settlement = SimpleNamespace(
             get_result=lambda operation_id: SimpleNamespace(sign_days=3)

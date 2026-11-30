@@ -4,9 +4,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Mapping
 
-from ...xiuxian.xiuxian_activity.activity_config import _activity_config_key, parse_time
-from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities
-from ...xiuxian.xiuxian_activity.activity_utils import _as_int, _clean_text
+from .presentation.activity_config import _activity_config_key, parse_time
+from .activity_rules import get_gameplay_activities
+from .activity_utils import _as_int, _clean_text
 from .gameplay_progress import (
     claimable_pass_rewards,
     closest_pity_entry,
@@ -147,7 +147,7 @@ def _source_entry_commands(
     ``gameplay_entry_commands``. They contribute an entry only when the config
     actually defines them, and only existing commands are mapped.
     """
-    from ...xiuxian.xiuxian_activity.activity_config import activity_rank_config
+    from .presentation.activity_config import activity_rank_config
     from .stage import stage_timeline
 
     entries: list[tuple[str, str]] = []
@@ -167,7 +167,7 @@ def _claim_source_entry_commands(
     An absent source state therefore produces no focused link instead of
     guessing from configuration alone.
     """
-    from ...xiuxian.xiuxian_activity.activity_rules import _activity_pass_config
+    from .activity_rules import _activity_pass_config
 
     entries: list[tuple[str, str]] = []
     if _claimable_stage_count(config, snapshot, now):
@@ -298,7 +298,7 @@ def _rank_progress_parts(
     config: Mapping[str, Any], snapshot: Mapping[str, Any]
 ) -> list[str]:
     """Own position per configured rank board; empty when unranked."""
-    from ...xiuxian.xiuxian_activity.activity_config import activity_rank_config
+    from .presentation.activity_config import activity_rank_config
     from .rank import position_text
 
     positions = snapshot.get("board_positions") or {}
@@ -321,7 +321,7 @@ def personal_progress_summary(
     now: datetime,
 ) -> str:
     """Read-only personal progress line built from one read-model snapshot."""
-    from ...xiuxian.xiuxian_activity.activity_rules import (
+    from .activity_rules import (
         _activity_pass_config,
         _task_scope_key,
     )
@@ -518,7 +518,7 @@ def _claimable_stage_count(config: Mapping[str, Any], snapshot: Mapping[str, Any
 
 def _claimable_rank_count(config: Mapping[str, Any], snapshot: Mapping[str, Any]) -> int:
     """Configured rank tiers the player's own position reaches and has not claimed."""
-    from ...xiuxian.xiuxian_activity.activity_config import activity_rank_config
+    from .presentation.activity_config import activity_rank_config
     from .rank import rewards_for_board, tier_for_position
 
     rank_config = activity_rank_config(dict(config))
@@ -616,7 +616,7 @@ def _claimable_boss_milestone_count(config: Mapping[str, Any], snapshot: Mapping
     Each boss activity is judged by its own unlocked/claimed sets; a shared
     union would let one boss's claim suppress another boss's milestone.
     """
-    from ...xiuxian.xiuxian_activity.activity_rules import get_gameplay_activities as _all_activities
+    from .activity_rules import get_gameplay_activities as _all_activities
 
     states = _boss_claim_state_by_activity(snapshot)
     count = 0
@@ -697,7 +697,7 @@ def detail_action_tips(
     the two surfaces cannot drift; a snapshot without a source's claim state
     simply contributes no tip.
     """
-    from ...xiuxian.xiuxian_activity.activity_rules import (
+    from .activity_rules import (
         _activity_pass_config,
         _task_scope_key,
     )
@@ -787,7 +787,7 @@ def claimable_reward_count(
     sources read the claim state the snapshot carries and contribute nothing when
     that state is absent, so older callers keep their previous count.
     """
-    from ...xiuxian.xiuxian_activity.activity_rules import (
+    from .activity_rules import (
         _activity_pass_config,
         _task_scope_key,
     )

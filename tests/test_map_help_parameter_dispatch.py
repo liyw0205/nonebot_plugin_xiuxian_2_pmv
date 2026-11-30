@@ -38,7 +38,7 @@ def test_real_map_help_registered_usage_and_read_only_contract(map_help_probe):
 
 
 def test_map_help_survives_qq_markdown_and_plain_fallback(map_help_probe):
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
     event = SimpleNamespace(message_id=974610, get_user_id=lambda: "900001")
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
@@ -86,7 +86,7 @@ def test_map_help_survives_qq_markdown_and_plain_fallback(map_help_probe):
             delivered = fallback.await_args.args[2]
 
         if mode in ("markdown", "fallback"):
-            from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.message_markdown import strip_md_command_links
+            from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
 
             delivered = strip_md_command_links(delivered)
         comparable = delivered.replace("【", "[").replace("】", "]")

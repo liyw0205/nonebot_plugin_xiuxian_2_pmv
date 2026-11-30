@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.impart.transaction_service import (
     ImpartPrayerSettlementService,
 )
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
@@ -45,7 +45,7 @@ class ImpartPrayerSettlementTests(unittest.TestCase):
         self.assertNotIn("impart.008", routed["game_db"])
 
     def test_impart_facade_no_longer_exposes_legacy_prayer_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as xiuxian_impart
 
         self.assertFalse(hasattr(xiuxian_impart, "_impart_prayer_service_instance"))
         self.assertEqual(Path(xiuxian_impart.impart_application.repository.database).name, "xiuxian_impart.db")
@@ -160,8 +160,7 @@ class ImpartPrayerSettlementTests(unittest.TestCase):
 
     def test_production_handler_has_no_split_write_bypass(self):
         impart_source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_impart/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py'
         ).read_text(encoding="utf-8")
         handler = impart_source.split("async def use_wishing_stone", 1)[1].split(
             "async def use_love_sand", 1
@@ -176,8 +175,7 @@ class ImpartPrayerSettlementTests(unittest.TestCase):
         self.assertNotIn("re_impart_data(", handler)
 
         back_source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_back/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py'
         ).read_text(encoding="utf-8")
         use_item_handler = back_source.split("async def use_item_", 1)[1].split(
             "async def use_pet_egg_item", 1

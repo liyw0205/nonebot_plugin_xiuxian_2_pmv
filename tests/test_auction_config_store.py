@@ -8,7 +8,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_trade import auction_config
+from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import auction_config
 
 
 class AuctionConfigStoreTests(unittest.TestCase):

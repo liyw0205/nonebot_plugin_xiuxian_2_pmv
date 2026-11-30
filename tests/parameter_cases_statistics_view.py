@@ -41,7 +41,7 @@ def register(case):
         group="statistics-view-parameters",
     )
     async def statistics_values_are_sorted_formatted_and_read_only(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.utils import number_to
+        from nonebot_plugin_xiuxian_2.core.number_format import number_to
 
         player = probe.managers[1]
         player.update_or_write_data(

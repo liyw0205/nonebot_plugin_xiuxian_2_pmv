@@ -13,7 +13,7 @@ def get_final_attributes(
     include_current: bool = True,
     **providers: Any,
 ) -> Mapping[str, Any] | None:
-    from ..xiuxian.xiuxian_utils.xiuxian2_handle import (
+    from ..infrastructure.database.game_storage import (
         get_final_attributes as legacy_get_final_attributes,
     )
 

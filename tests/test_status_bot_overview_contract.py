@@ -8,11 +8,7 @@ import unittest
 class BotOverviewHandlerContractTests(unittest.TestCase):
     def test_bot_info_uses_status_application_without_legacy_managers(self) -> None:
         path = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_status"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py'
         )
         source = path.read_text(encoding="utf-8")
         tree = ast.parse(source, filename=str(path))

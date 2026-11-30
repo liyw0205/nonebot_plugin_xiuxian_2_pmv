@@ -61,7 +61,7 @@ class AdminConfigApplication:
 
     @staticmethod
     def _message_db_owner():
-        from ...xiuxian.xiuxian_utils import message_db
+        from ...infrastructure.database import message_archive as message_db
 
         return message_db
 

@@ -12,8 +12,8 @@ from datetime import datetime
 from typing import Iterable, Mapping
 import json
 
-from ..xiuxian.xiuxian_utils import db_backend
-from ..xiuxian.xiuxian_utils.numeric_bind import operation_payload_matches
+from ..infrastructure.database import backend as db_backend
+from ..infrastructure.database.number_binding import operation_payload_matches
 from ..features.tasks.progress import TaskProgressEventResult
 
 @dataclass(frozen=True)

@@ -110,7 +110,7 @@ class LegacyBankAccountStorageCompatibilityTests(unittest.TestCase):
             nonebot.init()
 
         from nonebot_plugin_xiuxian_2.compatibility import legacy_bank_account_storage
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_bank import savef
+        from nonebot_plugin_xiuxian_2.features.bank.presentation.bank_commands import savef
 
         class Manager:
             def __init__(self) -> None:

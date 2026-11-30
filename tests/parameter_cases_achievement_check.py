@@ -15,8 +15,8 @@ def register(case):
           group="achievement-check-parameters")
     async def counts_unlock(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_title import title_data
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
+        from nonebot_plugin_xiuxian_2.features.title import title_data
         from tests import command_probe
 
         definitions = json.loads(title_data.TITLE_JSONPATH.read_text(encoding="utf-8"))

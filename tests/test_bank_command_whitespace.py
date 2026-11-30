@@ -161,22 +161,14 @@ class BankCommandWhitespaceTests(unittest.TestCase):
     def test_legacy_package_uses_shared_pattern(self) -> None:
         """命令注册处必须引用共享常量，避免两份正则再次漂移。"""
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_bank"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("BANK_COMMAND_PATTERN", source)
         self.assertNotIn(r"r'^灵庄(存灵石", source)
 
     def test_help_text_documents_space_tolerance(self) -> None:
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_bank"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("灵庄与指令之间可加空格", source)
         self.assertIn("正整数", source)

@@ -124,7 +124,7 @@ class MixelixirApplication:
                 operation_id, user_id, current_level, experience, expected_stone, next_level, cost
             )
         else:
-            from ...xiuxian.xiuxian_mixelixir.transaction_service import MixelixirHarvestLevelUpgradeService
+            from .transaction_service import MixelixirHarvestLevelUpgradeService
 
             service = MixelixirHarvestLevelUpgradeService(self.game_database, self.player_database)
             call = lambda: service.upgrade(

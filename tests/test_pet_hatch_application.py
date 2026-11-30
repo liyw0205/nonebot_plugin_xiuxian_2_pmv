@@ -85,7 +85,7 @@ def test_pet_hatch_migration_is_game_db_only() -> None:
 
 
 def test_pet_egg_handler_uses_application_hatch() -> None:
-    source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_pet/__init__.py").read_text(encoding="utf-8")
+    source = Path('nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
     start = source.index("@pet_egg.handle")
     handler = source[start : source.index("@pet_set_active.handle", start)]
     assert "pet_application.hatch(" in handler

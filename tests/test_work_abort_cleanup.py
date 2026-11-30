@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_work.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.work.transaction_service import (
     WorkAbortCleanupService,
 )
 from nonebot_plugin_xiuxian_2.compatibility.legacy_work_abort_cleanup import (
@@ -23,7 +23,7 @@ class WorkAbortCleanupTests(unittest.TestCase):
         self.assertIs(WorkAbortCleanupService, LegacyWorkAbortCleanupService)
 
     def test_work_facade_uses_feature_application_without_legacy_service_factory(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_work
+        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         self.assertTrue(hasattr(xiuxian_work, "work_abort_cleanup_application"))
         self.assertFalse(hasattr(xiuxian_work, "_work_abort_cleanup_service"))

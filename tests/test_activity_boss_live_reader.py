@@ -19,7 +19,7 @@ from nonebot_plugin_xiuxian_2.features.activity.repository import ActivityReposi
 from nonebot_plugin_xiuxian_2.core.errors import OperationConflictError
 from nonebot_plugin_xiuxian_2.infrastructure.database import OperationLedger
 from nonebot_plugin_xiuxian_2.infrastructure.database import uow as uow_module
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 from tests.test_uow_connection_scope import ObservedConnection, REAL_CONNECT
 
 

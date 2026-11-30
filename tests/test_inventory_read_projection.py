@@ -13,8 +13,8 @@ from unittest.mock import AsyncMock, Mock, call, patch
 import nonebot
 from nonebot.exception import FinishedException
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import db_backend
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.xiuxian2_handle import XiuxianDateManage
+from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
 
 
 FIELDS = ("goods_id", "goods_name", "goods_type", "goods_num", "bind_num", "state")
@@ -109,8 +109,9 @@ class InventoryProjectionCallerTests(unittest.TestCase):
             nonebot.get_driver()
         except ValueError:
             nonebot.init()
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_back, xiuxian_mixelixir
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_back import back_util
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as xiuxian_back
+        from nonebot_plugin_xiuxian_2.features.mixelixir.presentation import mixelixir_commands as xiuxian_mixelixir
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
         cls.back, cls.mix, cls.util = xiuxian_back, xiuxian_mixelixir, back_util
 
     def test_plain_and_markdown_views_match_old_full_rows_without_extra_reads(self):

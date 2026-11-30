@@ -8,7 +8,7 @@ import requests
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy import HttpClient
+from nonebot_plugin_xiuxian_2.infrastructure.http.proxy import HttpClient
 
 
 class HttpClientTests(unittest.TestCase):
@@ -16,7 +16,7 @@ class HttpClientTests(unittest.TestCase):
         response = Mock()
         response.raise_for_status.return_value = None
         response.json.return_value = {"ok": True}
-        target = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call"
+        target = "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call"
         with patch(target, return_value=response):
             self.assertEqual(
                 HttpClient(retries=0).get_json("https://example.invalid"),
@@ -31,7 +31,7 @@ class HttpClientTests(unittest.TestCase):
     def test_transient_connection_error_is_retried(self) -> None:
         response = Mock()
         response.raise_for_status.return_value = None
-        target = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call"
+        target = "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call"
         with patch(
             target,
             side_effect=[requests.ConnectionError("temporary"), response],
@@ -45,7 +45,7 @@ class HttpClientTests(unittest.TestCase):
         response.raise_for_status.return_value = None
         response.headers = {}
         response.iter_content.return_value = [b"12", b"34"]
-        target = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call"
+        target = "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call"
         with patch(target, return_value=response):
             with self.assertRaises(ValueError):
                 HttpClient(retries=0).download(
@@ -55,7 +55,7 @@ class HttpClientTests(unittest.TestCase):
 
     def test_status_check_can_be_deferred_to_protocol_client(self) -> None:
         response = Mock()
-        target = "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.http_proxy._requests_call"
+        target = "nonebot_plugin_xiuxian_2.infrastructure.http.proxy._requests_call"
         with patch(target, return_value=response):
             self.assertIs(
                 HttpClient(retries=0).request(

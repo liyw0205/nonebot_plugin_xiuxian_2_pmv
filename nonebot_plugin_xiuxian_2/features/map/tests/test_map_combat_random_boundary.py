@@ -4,7 +4,7 @@ import nonebot
 
 nonebot.init()
 
-from ....xiuxian.xiuxian_map import _build_map_enemy
+from ..presentation.map_commands import _build_map_enemy
 
 
 class FixedRandom:

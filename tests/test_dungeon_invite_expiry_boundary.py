@@ -255,7 +255,7 @@ def test_notification_timeout_and_expiry_failure_do_not_stop_batch(application):
 
 
 def test_default_invite_has_no_per_invitation_task_and_scheduler_is_bounded():
-    source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dungeon/__init__.py").read_text()
+    source = Path('nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text()
     assert "create_task(expire_team_invite" not in source
     assert 'id="dungeon_team_invite_expiry"' in source
     assert "max_instances=1" in source
@@ -297,7 +297,7 @@ def test_notification_budget_expires_all_states_without_sending(application):
 
 @pytest.mark.parametrize("scene", ["group", "channel_group"])
 def test_runtime_notification_uses_exact_origin_bot_and_scene(monkeypatch, scene):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
     bot = object()
     looked_up = []
@@ -319,7 +319,7 @@ def test_runtime_notification_uses_exact_origin_bot_and_scene(monkeypatch, scene
 
 
 def test_runtime_expiry_job_has_single_instance_and_uses_worker(monkeypatch):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
     from apscheduler.schedulers.asyncio import AsyncIOScheduler
     from nonebot_plugin_xiuxian_2.compatibility.legacy_manifest import FEATURE
     from nonebot_plugin_xiuxian_2.compatibility.scheduler import DeferredScheduler
@@ -341,7 +341,7 @@ def test_runtime_expiry_job_has_single_instance_and_uses_worker(monkeypatch):
 
 def test_invite_handler_freezes_origin_before_assign_bot(application, monkeypatch):
     from nonebot.exception import FinishedException
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
     event = SimpleNamespace(group_id="100", message_id="message", get_user_id=lambda: "leader")
     args = SimpleNamespace(extract_plain_text=lambda: "")
@@ -417,7 +417,7 @@ def test_notification_cancellation_releases_worker_and_does_not_replay(applicati
 
 
 def test_runtime_missing_route_skips_bot_lookup(monkeypatch):
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as dungeon
+    from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
     monkeypatch.setattr(dungeon, "get_bot", lambda bot_id: pytest.fail("missing route must not resolve bot"))
     asyncio.run(dungeon._notify_expired_team_invite(SimpleNamespace(bot_id="", group_id="100")))

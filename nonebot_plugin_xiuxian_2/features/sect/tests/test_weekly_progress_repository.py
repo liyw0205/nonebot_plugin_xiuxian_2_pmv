@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ....core.errors import DomainError
 from ....infrastructure.database import DatabaseUnitOfWork
-from ....xiuxian.xiuxian_utils.shared_read_cache import process_read_cache
+from ....infrastructure.cache.shared_read_cache import process_read_cache
 from ..migrations import (
     apply_sect_task_settlement_operations,
     apply_sect_task_weekly_event_status,

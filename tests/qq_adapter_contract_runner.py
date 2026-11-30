@@ -17,9 +17,6 @@ FIXTURE_PATH = ROOT / "tests" / "fixtures" / "qq_adapter_contract_events.json"
 def _install_package_stubs() -> None:
     package_paths = {
         "nonebot_plugin_xiuxian_2": ROOT / "nonebot_plugin_xiuxian_2",
-        "nonebot_plugin_xiuxian_2.xiuxian": (
-            ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian"
-        ),
     }
     for name, path in package_paths.items():
         package = types.ModuleType(name)
@@ -67,7 +64,7 @@ def _context_snapshot(context: Any) -> dict[str, Any]:
 async def _run(source: str) -> dict[str, Any]:
     _install_package_stubs()
 
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_adapter.diagnostics import (
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.transport.diagnostics import (
         get_adapter_diagnostics,
     )
 
@@ -82,7 +79,7 @@ async def _run(source: str) -> dict[str, Any]:
         InteractionCreateEvent,
         MessageCreateEvent,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian.qq_compat import (
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.qq import (
         from_nonebot_event,
         get_interaction_context,
         get_lifecycle_context,
@@ -97,7 +94,7 @@ async def _run(source: str) -> dict[str, Any]:
         "lifecycle": GroupAddRobotEvent(**fixtures["lifecycle"]),
     }
 
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_adapter.early_inject import (
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.transport.early_inject import (
         force_builtin_qq_adapter,
     )
 

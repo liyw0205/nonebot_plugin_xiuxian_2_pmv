@@ -16,7 +16,7 @@ from nonebot_plugin_xiuxian_2.features.activity.center import (
     REWARD_CLAIM,
     build_activity_center_items,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity.activity_config import (
+from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import (
     activity_rank_config,
 )
 

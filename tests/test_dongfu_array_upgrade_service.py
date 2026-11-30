@@ -4,12 +4,12 @@ import unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_dongfu.transaction_service import DongfuArrayUpgradeService
+from nonebot_plugin_xiuxian_2.features.dongfu.transaction_service import DongfuArrayUpgradeService
 from tests.test_db_backend import db_backend
 
 class DongfuArrayUpgradeServiceTests(unittest.TestCase):
  def test_dongfu_facade_uses_feature_owned_reads(self):
-  source=Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dongfu/__init__.py").read_text(encoding="utf-8")
+  source=Path('nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py').read_text(encoding="utf-8")
   self.assertNotIn("XiuxianDateManage",source)
   self.assertNotIn("PlayerDataManager",source)
   self.assertIn("MapStaticDataProvider",source)
@@ -19,11 +19,11 @@ class DongfuArrayUpgradeServiceTests(unittest.TestCase):
   self.assertNotIn("_save_dongfu",source)
   self.assertNotIn("update_or_write_data",source)
  def test_dongfu_facade_defers_array_upgrade_service_construction(self):
-  from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu
+  from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as xiuxian_dongfu
   self.assertFalse(hasattr(xiuxian_dongfu, "_dongfu_array_upgrade_service_instance"))
 
  def test_dongfu_array_upgrade_uses_feature_application(self):
-  source=Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_dongfu/__init__.py").read_text(encoding="utf-8")
+  source=Path('nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py').read_text(encoding="utf-8")
   start=source.index("@dongfu_array.handle")
   handler=source[start:source.index("async def _settle_infiltration_plan",start)]
   assert "dongfu_application.array_upgrade(" in handler

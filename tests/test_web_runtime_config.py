@@ -6,8 +6,8 @@ import pytest
 _MODULE_PATH = (
     Path(__file__).parents[1]
     / "nonebot_plugin_xiuxian_2"
-    / "xiuxian"
-    / "xiuxian_web"
+    / "adapters"
+    / "web"
     / "web_runtime.py"
 )
 _spec = importlib.util.spec_from_file_location("xiuxian_web_runtime", _MODULE_PATH)

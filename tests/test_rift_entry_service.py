@@ -13,10 +13,10 @@ import nonebot
 
 nonebot.init()
 
-import nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift as rift_module
-import nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.riftmake as riftmake
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift import jsondata
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_rift.transaction_service import (
+import nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands as rift_module
+import nonebot_plugin_xiuxian_2.features.rift.presentation.riftmake as riftmake
+from nonebot_plugin_xiuxian_2.features.rift import jsondata
+from nonebot_plugin_xiuxian_2.features.rift.transaction_service import (
     RiftEntryService,
 )
 from tests.test_db_backend import db_backend
@@ -29,7 +29,7 @@ def test_rift_world_lifecycle_is_application_owned_and_entry_reader_is_lazy():
 
 def test_rift_entry_reader_uses_feature_projection_before_legacy_json():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/jsondata.py"
+        'nonebot_plugin_xiuxian_2/features/rift/jsondata.py'
     ).read_text(encoding="utf-8")
     assert "RiftEntrySqlRepository" in source
     assert "RiftEntryService" not in source
@@ -53,7 +53,7 @@ def test_rift_entry_reader_falls_back_to_legacy_json_when_projection_is_empty():
 
 def test_rift_make_uses_lazy_feature_owned_economy_writer():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/riftmake.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py'
     ).read_text(encoding="utf-8")
     assert "_economy_application_instance = None" in source
     assert "def _economy_application(" in source
@@ -106,7 +106,7 @@ def test_rift_boss_compatibility_adapter_persists_through_economy_application():
 
 def test_rift_entry_handlers_use_feature_application():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
     ).read_text(encoding="utf-8")
     start = source.index("async def _(bot: Bot", source.index("@explore_rift.handle"))
     end = source.index("async def use_rift_explore", start)
@@ -117,7 +117,7 @@ def test_rift_entry_handlers_use_feature_application():
 
 def test_rift_settlement_reads_cooldown_through_feature_projection():
     source = Path(
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_rift/__init__.py"
+        'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
     ).read_text(encoding="utf-8")
     assert "rift_application.read_cooldown(" in source
     assert "get_user_cd(" not in source
@@ -626,11 +626,7 @@ class RiftEntryServiceTests(unittest.TestCase):
 
     def test_production_entry_has_no_precommit_json_or_list_write(self):
         source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "xiuxian"
-            / "xiuxian_rift"
-            / "__init__.py"
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
         ).read_text(encoding="utf-8")
         handler = source[
             source.index("@explore_rift.handle") : source.index(

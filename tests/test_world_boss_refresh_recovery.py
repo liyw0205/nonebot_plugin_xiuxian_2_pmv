@@ -18,7 +18,7 @@ from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
 from nonebot_plugin_xiuxian_2.features.boss.migrations import apply_boss_player_schema
 from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossFullRefreshSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_boss as boss
+from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as boss
 
 
 CONFIG = {"Boss名字": ["refresh-boss"], "Boss灵石": {"练气境": [100]}, "Boss倍率": {}}
@@ -343,13 +343,13 @@ def test_unknown_command_fault_and_flow_and_failed_reply_propagate(state):
                                   'world_boss_refresh_receipt_write_rejected'])
 def test_manual_failure_reason_and_subject_survive_real_plain_delivery(state, onebot, reason):
     from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossFullRefreshResult
-    from nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery import MessageDeliveryService
+    from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import MessageDeliveryService
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: 'OneBot V11' if onebot else 'QQ'))
     event = SimpleNamespace(message_id='manual-test', get_user_id=lambda: 'admin')
     args = SimpleNamespace(extract_plain_text=lambda: '')
     result = WorldBossFullRefreshResult('state_changed', reason=reason, subject='subject-test')
     sent = AsyncMock(return_value={'id': 'sent-test'})
-    path = 'nonebot_plugin_xiuxian_2.xiuxian.messaging.delivery.'
+    path = 'nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.'
     with patch.object(boss, '_refresh_all_world_bosses', return_value=result), \
             patch.object(boss, 'delivery_service', MessageDeliveryService()), \
             patch(path+'get_chat_scene', return_value='group'), patch(path+'get_group_id', return_value='group-test'), \

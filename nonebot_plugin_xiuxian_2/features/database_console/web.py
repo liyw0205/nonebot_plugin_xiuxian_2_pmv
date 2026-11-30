@@ -1,12 +1,4 @@
-"""Web surface of the database console.
-
-``ROUTES`` stays empty for two reasons.  ``GET /database`` is already declared by
-the ``runtime_web`` manifest (``bootstrap/platform_manifest.py``), so claiming it
-here would be a duplicate route, and the remaining three paths are still
-registered by the legacy Flask module ``xiuxian/xiuxian_web/database.py``.  The
-GET half of the row path resolves the row through ``row_key``/``read_row`` and the
-DELETE half through ``delete_row``; only the write delegation is listed.
-"""
+'Web surface of the database console.\n\n``ROUTES`` stays empty for two reasons.  ``GET /database`` is already declared by\nthe ``runtime_web`` manifest (``bootstrap/platform_manifest.py``), so claiming it\nhere would be a duplicate route, and the remaining three paths are still\nregistered by the legacy Flask module ``adapters/web/database.py``.  The\nGET half of the row path resolves the row through ``row_key``/``read_row`` and the\nDELETE half through ``delete_row``; only the write delegation is listed.\n'
 
 ROUTES = ()
 LEGACY_ROUTES = (

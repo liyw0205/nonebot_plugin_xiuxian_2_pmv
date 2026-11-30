@@ -9,7 +9,8 @@ from tests.parameter_cases_assets import balances, backpack
 
 @contextmanager
 def active_config():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_activity import activity_config, service
+    from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+    from nonebot_plugin_xiuxian_2.features.activity import service
     cfg = json.loads(activity_config.DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
     cfg.update(enabled=True, start_time="0", end_time="无限")
     for entry in cfg["gameplay_activities"]:

@@ -9,10 +9,10 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_limit import (
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_limit import (
     PastLifeLimit,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import (
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import (
     process_read_cache,
 )
 
@@ -24,7 +24,7 @@ def _paths(player_db: Path, game_db: Path | None = None):
 def test_past_life_rank_read_does_not_create_missing_database(tmp_path: Path) -> None:
     database = tmp_path / "missing-player.db"
     with patch(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_limit.get_paths",
+        "nonebot_plugin_xiuxian_2.features.past_life.past_life_limit.get_paths",
         return_value=_paths(database),
     ):
         assert PastLifeLimit().get_all_field_data("best_score") == []
@@ -35,7 +35,7 @@ def test_past_life_rank_read_does_not_create_missing_table(tmp_path: Path) -> No
     database = tmp_path / "player.db"
     sqlite3.connect(database).close()
     with patch(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_limit.get_paths",
+        "nonebot_plugin_xiuxian_2.features.past_life.past_life_limit.get_paths",
         return_value=_paths(database),
     ):
         assert PastLifeLimit().get_all_field_data("best_score") == []
@@ -57,7 +57,7 @@ def test_past_life_rank_read_uses_existing_schema_without_ddl(tmp_path: Path) ->
         )
 
     with patch(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_limit.get_paths",
+        "nonebot_plugin_xiuxian_2.features.past_life.past_life_limit.get_paths",
         return_value=_paths(database),
     ):
         assert PastLifeLimit().get_all_field_data("best_score") == [
@@ -76,11 +76,7 @@ def test_past_life_rank_read_uses_existing_schema_without_ddl(tmp_path: Path) ->
 
 def test_past_life_rank_handler_uses_limit_read_model() -> None:
     source = (
-        Path(__file__).resolve().parents[1]
-        / "nonebot_plugin_xiuxian_2"
-        / "xiuxian"
-        / "xiuxian_past_life"
-        / "__init__.py"
+        (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
     ).read_text(encoding="utf-8")
     handler = source.split("@past_rank_cmd.handle", 1)[1].split(
         "@reset_past_life_cmd.handle", 1
@@ -117,7 +113,7 @@ def test_past_life_public_rank_snapshot_batches_and_refreshes_explicitly(tmp_pat
     process_read_cache.clear()
     try:
         with patch(
-            "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_past_life.past_life_limit.get_paths",
+            "nonebot_plugin_xiuxian_2.features.past_life.past_life_limit.get_paths",
             return_value=_paths(player_db, game_db),
         ):
             limit = PastLifeLimit()

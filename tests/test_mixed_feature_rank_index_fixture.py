@@ -130,9 +130,9 @@ class FeatureRankPlanTests(unittest.TestCase):
 
     def test_registered_names_and_invalid_shapes_fail_before_dispatch(self):
         names = []
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        for module in ("xiuxian_base", "xiuxian_boss", "xiuxian_sect"):
-            tree = ast.parse((root / module / "__init__.py").read_text(encoding="utf-8"))
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+        for module in ("base", "boss", "sect"):
+            tree = ast.parse((root / f"features/{module}/presentation/{module}_commands.py").read_text(encoding="utf-8"))
             names += [node.args[0].value for node in ast.walk(tree) if isinstance(node, ast.Call)
                       and isinstance(node.func, ast.Name) and node.func.id == "on_command"
                       and node.args and isinstance(node.args[0], ast.Constant)]
@@ -192,7 +192,7 @@ class FeatureRankPlanTests(unittest.TestCase):
 
 class FeatureRankOracleTests(unittest.TestCase):
     def test_donation_event_keeps_user_subject_and_zero_sect_rank_identity(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import season_rank_service
+        from nonebot_plugin_xiuxian_2.features.base import season_rank_service
 
         items = season_rank_service._build_event_score_items(
             "sect_donate", 1000, {"sect_id": 8950001, "source": "sect", "action": "donate"})

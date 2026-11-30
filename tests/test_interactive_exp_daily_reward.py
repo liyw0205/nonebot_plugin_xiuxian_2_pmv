@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_Interactive.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.interactive.transaction_service import (
     InteractiveExpDailyRewardService,
 )
 from nonebot_plugin_xiuxian_2.features.interactive.migrations import apply_interactive

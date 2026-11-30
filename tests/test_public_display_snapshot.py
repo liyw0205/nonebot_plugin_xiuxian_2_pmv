@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from nonebot_plugin_xiuxian_2.features.base import public_display_snapshot as snapshots
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils.shared_read_cache import ProcessReadCache
+from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import ProcessReadCache
 
 
 class PublicDisplaySnapshotTests(unittest.TestCase):

@@ -11,16 +11,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import (
-    _migrate_statistics_data_sync,
-)
+from nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands import _migrate_statistics_data_sync
 
 
 class StatisticsMigrationIoTests(unittest.TestCase):
     def test_buff_facade_defers_compatibility_manager_construction(self) -> None:
         source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_buff/__init__.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
         ).read_text(encoding="utf-8")
         self.assertIn("_player_data_manager_instance = None", source)
         self.assertIn("def _player_data_manager(", source)
@@ -47,7 +44,7 @@ class StatisticsMigrationIoTests(unittest.TestCase):
             (invalid_type / "statistics.json").write_text("[]", encoding="utf-8")
 
             with patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.player_data_manager.update_or_write_data"
+                "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands.player_data_manager.update_or_write_data"
             ) as update:
                 result = _migrate_statistics_data_sync(players)
 
@@ -71,7 +68,7 @@ class StatisticsMigrationIoTests(unittest.TestCase):
                 )
 
             with patch(
-                "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.player_data_manager.update_or_write_data",
+                "nonebot_plugin_xiuxian_2.features.buff.presentation.buff_commands.player_data_manager.update_or_write_data",
                 side_effect=[sqlite3.OperationalError("database unavailable"), None],
             ) as update:
                 result = _migrate_statistics_data_sync(players)

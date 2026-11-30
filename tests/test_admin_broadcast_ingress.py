@@ -47,7 +47,7 @@ def _ingress(runtime, **settings):
         response_group=False,
     )
     namespace.update(settings)
-    _load(ROOT / "__init__.py", ("do_something",), namespace)
+    _load(ROOT / "adapters/nonebot/events.py", ("do_something",), namespace)
     return namespace, patch_port
 
 

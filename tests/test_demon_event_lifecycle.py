@@ -10,10 +10,10 @@ import pytest
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.features.world_events.application import DemonEventLifecycleApplication
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
     DemonEventLifecycleService,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import STATE_FIELDS
+from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import STATE_FIELDS
 from nonebot_plugin_xiuxian_2.compatibility.legacy_demon_event_lifecycle import (
     DemonEventLifecycleResult as LegacyDemonEventLifecycleResult,
     DemonEventLifecycleService as LegacyDemonEventLifecycleService,
@@ -22,7 +22,7 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_demon_event_lifecycle import 
 
 def test_world_events_facade_uses_feature_application_not_legacy_service():
     world_events = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events"
+        "nonebot_plugin_xiuxian_2.features.world_events.presentation.world_events_commands"
     )
     assert hasattr(world_events.demon_event_lifecycle_application, "transition")
     assert not hasattr(world_events, "_demon_event_lifecycle_service")
@@ -30,7 +30,7 @@ def test_world_events_facade_uses_feature_application_not_legacy_service():
 
 
 def test_legacy_event_lifecycle_result_and_service_keep_import_identity():
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events.transaction_service import (
+    from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import (
         DemonEventLifecycleResult,
     )
 
@@ -129,7 +129,7 @@ def test_lifecycle_verification_failure_rolls_back_state_and_operation(tmp_path)
 
 
 def test_real_auto_and_manual_entries_share_lifecycle_service():
-    text = open("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_world_events/__init__.py", encoding="utf-8").read()
+    text = open('nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py', encoding="utf-8").read()
     for start, end in [
         ("def _start_auto_demon_invasion", "def _finish_auto_demon_invasion"),
         ("def _finish_auto_demon_invasion", "def _refresh_defeated_demon_bosses"),
@@ -146,7 +146,7 @@ def test_manual_finish_replay_skips_transition(monkeypatch):
     from nonebot.exception import FinishedException
 
     world_events = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_world_events"
+        "nonebot_plugin_xiuxian_2.features.world_events.presentation.world_events_commands"
     )
     finished = active(manual=1)
     finished.update({"active": 0, "status": "finished"})

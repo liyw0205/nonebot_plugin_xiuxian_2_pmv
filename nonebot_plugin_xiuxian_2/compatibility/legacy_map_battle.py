@@ -48,7 +48,7 @@ class LegacyMapBattleRunner:
 
 
 def build_legacy_map_battle_runner() -> LegacyMapBattleRunner:
-    from ..xiuxian.xiuxian_utils.player_fight import (
+    from ..features.combat_settlement.engine import (
         Boss_fight,
         generate_boss_buff,
         generate_boss_skill,

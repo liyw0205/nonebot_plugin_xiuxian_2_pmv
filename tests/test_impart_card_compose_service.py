@@ -4,13 +4,13 @@ from pathlib import Path
 
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.transaction_service import CardComposeService
+from nonebot_plugin_xiuxian_2.features.impart.transaction_service import CardComposeService
 from tests.test_db_backend import db_backend
 
 
 class CardComposeServiceTests(unittest.TestCase):
     def test_impart_facade_no_longer_exposes_legacy_card_compose_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as xiuxian_impart
 
         self.assertFalse(hasattr(xiuxian_impart, "_card_compose_service_instance"))
 

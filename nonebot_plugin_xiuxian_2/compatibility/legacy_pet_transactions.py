@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
 from datetime import datetime
-from ..xiuxian.xiuxian_utils import db_backend
+from ..infrastructure.database import backend as db_backend
 from ..features.pet.receipt_codec import decode_receipt, encode_receipt
 import time
 

@@ -287,7 +287,7 @@ async def main() -> None:
     assert database_projection(context.paths.game_db, ignore_activity_time=True) == game_before
     assert database_projection(context.paths.player_db) == player_before
 
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_natal_treasure import natal_data
+    from nonebot_plugin_xiuxian_2.features.natal_treasure import natal_data
 
     class DenyNatalRead(natal_data.DatabaseUnitOfWork):
         def __enter__(self):

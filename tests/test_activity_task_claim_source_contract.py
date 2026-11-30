@@ -7,7 +7,7 @@ ROOT = Path(__file__).parents[1]
 
 
 def test_default_activity_task_claim_uses_feature_application_and_startup_schema():
-    service = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/service.py").read_text(encoding="utf-8")
+    service = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
     plugin = (ROOT / "nonebot_plugin_xiuxian_2/plugin.py").read_text(encoding="utf-8")
     assert "ActivityTaskClaimApplication" in service
     assert "_activity_task_claim_application().claim(" in service
@@ -16,7 +16,7 @@ def test_default_activity_task_claim_uses_feature_application_and_startup_schema
 
 
 def test_legacy_task_claim_facade_has_no_cross_database_write_transaction():
-    source = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_activity/transaction_service.py").read_text(encoding="utf-8")
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/transaction_service.py').read_text(encoding="utf-8")
     claim = source[
         source.index("class ActivityTaskClaimService:"):
         source.index("class ActivityPassClaimService:")

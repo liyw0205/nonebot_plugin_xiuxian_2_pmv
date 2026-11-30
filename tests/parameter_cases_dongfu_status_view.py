@@ -11,7 +11,7 @@ def _seed(probe):
         canonical_plant_slots,
         empty_plant_slot,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     module.configure_dongfu_application(
         DongfuApplication(probe.context.paths.game_db, probe.context.paths.player_db)

@@ -10,7 +10,7 @@ _player_data_manager_instance = None
 def _resolve_player_data_manager():
     global _player_data_manager_instance
     if _player_data_manager_instance is None:
-        from ..xiuxian.xiuxian_utils.xiuxian2_handle import PlayerDataManager
+        from ..infrastructure.database.game_storage import PlayerDataManager
 
         _player_data_manager_instance = PlayerDataManager()
     return _player_data_manager_instance

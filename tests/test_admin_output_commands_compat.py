@@ -17,11 +17,11 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-ADMIN = ROOT / "xiuxian_admin/__init__.py"
-CONTROLS = ROOT / "xiuxian_admin/command_controls.py"
-HELPERS = ROOT / "xiuxian_admin/admin_helpers.py"
-UTILS = ROOT / "xiuxian_utils/utils.py"
+ROOT = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
+ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
+CONTROLS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py'
+HELPERS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_helpers.py'
+UTILS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py'
 MANUAL = "\u4fee\u4ed9\u624b\u518c"
 SENSITIVE_MARKER = "platform-echoed-user-payload"
 

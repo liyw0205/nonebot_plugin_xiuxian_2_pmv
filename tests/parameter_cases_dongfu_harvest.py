@@ -36,7 +36,7 @@ def _seed(probe):
     from nonebot_plugin_xiuxian_2.compatibility.game_event_effects import LegacyGameEventEffects
     from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
     from nonebot_plugin_xiuxian_2.features.dongfu.plant_slots import empty_plant_slot
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+    from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     now = datetime(2026, 11, 21, 12)
@@ -256,7 +256,7 @@ def register(case):
         )
         from nonebot_plugin_xiuxian_2.features.dongfu.application import DongfuApplication
         from nonebot_plugin_xiuxian_2.features.dongfu.plant_slots import empty_plant_slot
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dongfu as module
+        from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as module
 
         game = probe.context.paths.game_db
         player = probe.context.paths.player_db

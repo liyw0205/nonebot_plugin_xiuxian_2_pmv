@@ -10,14 +10,14 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.boss.transaction_service import (
     WorldBossPunishmentService,
 )
 
 
 def test_boss_facade_defers_punishment_service_construction():
     world_boss = importlib.import_module(
-        "nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss"
+        "nonebot_plugin_xiuxian_2.features.boss.presentation.boss_commands"
     )
     assert world_boss._world_boss_punishment_service_instance is None
 
@@ -175,8 +175,7 @@ def test_operation_failure_rolls_back_bosses_and_revision(tmp_path):
 
 def test_single_and_all_handlers_share_service_without_direct_save():
     source = (
-        Path(__file__).parents[1]
-        / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_boss/__init__.py"
+        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
     ).read_text(encoding="utf-8")
     single = source[
         source.index("async def boss_delete_(") : source.index(

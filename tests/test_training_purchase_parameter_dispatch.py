@@ -10,8 +10,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from nonebot_plugin_xiuxian_2.core.result import OperationOutcome
-from nonebot_plugin_xiuxian_2.xiuxian.command_guard import result_failure
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
 
 def test_real_training_purchase_parameter_group() -> None:

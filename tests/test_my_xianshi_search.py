@@ -27,7 +27,7 @@ from nonebot.exception import FinishedException
 from nonebot_plugin_xiuxian_2.features.base.keyword_page import empty_notice
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
-TRADE_SRC = (PACKAGE / "xiuxian" / "xiuxian_trade" / "__init__.py").read_text(encoding="utf-8")
+TRADE_SRC = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
 
 BOT = SimpleNamespace(self_id="bot")
 EVENT = SimpleNamespace(get_user_id=lambda: "u1")
@@ -52,7 +52,7 @@ class MyXianshiHarness(unittest.TestCase):
     """真实 handler + 受控数据源/发送缝隙。"""
 
     def _run(self, text: str, rows, *, trades=None):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_trade as module
+        from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as module
 
         captured = {"msgs": [], "sends": [], "page": None, "title": None}
 

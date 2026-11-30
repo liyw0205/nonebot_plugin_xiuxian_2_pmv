@@ -69,9 +69,9 @@ class RewardBatchFixtureTests(unittest.TestCase):
                 fixture.request_plan(saved, *args)
 
     def test_matcher_names_resolve_statically_and_cli_selects_frozen_scenario(self):
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian"
-        trees = [ast.parse((root / name / "__init__.py").read_text(encoding="utf-8"))
-                 for name in ("xiuxian_sect", "xiuxian_back")]
+        root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
+        trees = [ast.parse((root / f"features/{name}/presentation/{name}_commands.py").read_text(encoding="utf-8"))
+                 for name in ("sect", "back")]
         for command in {value for _, value in fixture.COMMANDS}:
             assignments = [node for tree in trees for node in ast.walk(tree)
                            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)

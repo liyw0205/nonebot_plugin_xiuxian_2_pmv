@@ -5,10 +5,10 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ...xiuxian.adapter_compat import GroupMessageEvent, PrivateMessageEvent
-from ...xiuxian.xiuxian_config import XiuConfig
-from ...xiuxian.xiuxian_utils.http_proxy import http_client
-from ...xiuxian.xiuxian_utils.utils import handle_pic_msg_send, handle_send
+from ...adapters.nonebot.event_bridge import GroupMessageEvent, PrivateMessageEvent
+from ...infrastructure.config.main import XiuConfig
+from ...infrastructure.http.proxy import http_client
+from ...adapters.nonebot.message_helpers import handle_pic_msg_send, handle_send
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +72,7 @@ class EmptyFallbackApplication:
 
     @staticmethod
     def _is_full_message_group(group_id: str) -> bool:
-        from ...xiuxian.xiuxian_config import JsonConfig
+        from ...infrastructure.config.main import JsonConfig
 
         return JsonConfig().is_full_message_group(group_id)
 

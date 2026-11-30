@@ -137,7 +137,7 @@ def register(case):
     )
     async def catalogue_filter_pages(probe):
         from nonebot_plugin_xiuxian_2.features.base.shop_limit import shop_limit_line
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_training as module
+        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
         today = module.runtime_clock.now().date().isoformat()
         config = module.training_data.config["商店商品"]

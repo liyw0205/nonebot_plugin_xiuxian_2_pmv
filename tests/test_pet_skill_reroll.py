@@ -9,7 +9,7 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_pet.transaction_service import (  # noqa: E402
+from nonebot_plugin_xiuxian_2.features.pet.transaction_service import (  # noqa: E402
     PetSkillRerollService,
 )
 from tests.test_db_backend import db_backend  # noqa: E402
@@ -17,7 +17,7 @@ from tests.test_db_backend import db_backend  # noqa: E402
 
 class PetSkillRerollTests(unittest.TestCase):
     def test_pet_facade_has_no_default_skill_reroll_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_pet
+        from nonebot_plugin_xiuxian_2.features.pet.presentation import pet_commands as xiuxian_pet
 
         self.assertFalse(hasattr(xiuxian_pet, "_pet_skill_reroll_service_instance"))
 

@@ -11,13 +11,13 @@ from ...features.void_realm.manifest import FEATURE
 from ...features.void_realm.schemas import Rejection
 from ...features.void_realm.replies import REASONS
 from ...features.void_realm.screens import Screen
-from ...xiuxian.command_guard import report_exception
+from .command_guard import report_exception
 from .commands import _at_user_id, _plain_text
 from .context import context_from_event
 
 
 def render(screen):
-    from ...xiuxian.xiuxian_utils.message_markdown import build_md_command_link, escape_markdown_text
+    from .markdown import build_md_command_link, escape_markdown_text
     lines = [escape_markdown_text(line).replace("\n", "\r") for line in screen.lines]
     if screen.links:
         lines.append(" · ".join(build_md_command_link(label, target) for label, target in screen.links))
@@ -60,7 +60,7 @@ async def dispatch(holder, bot, event, text, delivery=None):
         screen = Screen([report_exception("虚空幻境", exc, phase="业务处理")], [("查看存档", "虚空幻境")])
     markdown, fallback, rows = render(screen)
     if delivery is None:
-        from ...xiuxian.messaging.delivery import delivery_service
+        from ...infrastructure.messaging.delivery import delivery_service
         delivery = delivery_service
     await delivery.reply_enhanced(bot, event, markdown=markdown, fallback_text=fallback,
                                   keyboard_rows=rows, allow_plain_fallback=True)

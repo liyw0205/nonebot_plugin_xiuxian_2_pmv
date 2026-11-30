@@ -47,7 +47,7 @@ class ActivityStageClaimApplication:
     def _config(self) -> dict[str, Any]:
         if self.config_loader is not None:
             return self.config_loader()
-        from ...xiuxian.xiuxian_activity.activity_config import load_config
+        from .presentation.activity_config import load_config
 
         return load_config()
 
@@ -55,8 +55,8 @@ class ActivityStageClaimApplication:
         """Deliver one reward row through the existing reward path."""
         if self._reward_sender is not None:
             return list(self._reward_sender(user_id, reward_text) or [])
-        from ...xiuxian.xiuxian_activity.service import parse_reward
-        from ...xiuxian.xiuxian_compensation.common import send_reward_to_user
+        from .service import parse_reward
+        from ..compensation.presentation.common import send_reward_to_user
 
         return list(send_reward_to_user(user_id, parse_reward(reward_text)) or [])
 
@@ -76,12 +76,12 @@ class ActivityStageClaimApplication:
         query: str = "",
         detailed_result: bool = False,
     ):
-        from ...xiuxian.xiuxian_activity.activity_config import (
+        from .presentation.activity_config import (
             _activity_config_key,
             _runtime_feature_refusal,
             activity_state,
         )
-        from ...xiuxian.xiuxian_activity.activity_utils import _clean_text
+        from .activity_utils import _clean_text
 
         uid = str(user_id)
         config = self._config()

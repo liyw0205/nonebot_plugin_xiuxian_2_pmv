@@ -22,10 +22,10 @@ except ValueError:
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.features.impart.repository import ImpartRepository
-from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart_pk as pk
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart import impart_uitls
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart_pk import impart_pk_uitls as pk_utils
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import xiuxian2_handle as legacy
+from nonebot_plugin_xiuxian_2.features.impart_pk.presentation import impart_pk_commands as pk
+from nonebot_plugin_xiuxian_2.features.impart import impart_uitls
+from nonebot_plugin_xiuxian_2.features.impart_pk import impart_pk_uitls as pk_utils
+from nonebot_plugin_xiuxian_2.infrastructure.database import game_storage as legacy
 
 
 def load(module, name, **overrides):

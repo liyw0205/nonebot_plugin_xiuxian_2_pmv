@@ -1,10 +1,4 @@
-"""Web surface of the sticker-catalogue owner.
-
-``ROUTES`` is empty: all four paths below are still registered by the legacy
-Flask module ``xiuxian/xiuxian_web/stickers.py`` behind the admin session, and
-they delegate to the module-level ``sticker_application`` built by
-``features/stickers/runtime.py``.
-"""
+'Web surface of the sticker-catalogue owner.\n\n``ROUTES`` is empty: all four paths below are still registered by the legacy\nFlask module ``adapters/web/stickers.py`` behind the admin session, and\nthey delegate to the module-level ``sticker_application`` built by\n``features/stickers/runtime.py``.\n'
 
 ROUTES = ()
 LEGACY_ROUTES = (

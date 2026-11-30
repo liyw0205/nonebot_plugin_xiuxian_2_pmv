@@ -14,7 +14,7 @@ def _setup(probe, *, mission_type="gather", target=1, progress=None, claimed=0, 
     )
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
     from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
-    from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+    from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
     game, player = probe.context.paths.game_db, probe.context.paths.player_db
     with DatabaseUnitOfWork(game) as uow:
@@ -175,7 +175,7 @@ def register(case):
         "未接取查询不伪称已有；接取保存实际随机任务和目标，重放不改状态",
     )
     async def empty_query_accept(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         module, clock, _ = _setup(probe, mission_type="", target=0)
         with patch.object(module, "runtime_clock", clock):
@@ -339,7 +339,7 @@ def register(case):
         outcome="recovery",
     )
     async def send_failure_after_commit(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         module, clock, _ = _setup(probe)
         probe.player(stone=100000)
@@ -412,8 +412,8 @@ def register(case):
         outcome="rejection",
     )
     async def inventory_full_rejection(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_config import XiuConfig
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.infrastructure.config.main import XiuConfig
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         module, clock, _ = _setup(probe)
         probe.player(stone=100000)
@@ -457,7 +457,7 @@ def register(case):
     )
     async def query_initialization_recovery(probe):
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
         module, clock, _ = _setup(probe)
         player_db = probe.context.paths.player_db
@@ -510,7 +510,7 @@ def register(case):
             )
             async def state_save_recovery(probe, *, _key=key, _path=save_path, _spec=spec, _mode=mode):
                 from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-                from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_map as module
+                from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as module
 
                 module, clock, _ = _setup(
                     probe,

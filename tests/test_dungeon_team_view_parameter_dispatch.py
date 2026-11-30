@@ -31,8 +31,8 @@ class DungeonTeamViewParameterDispatchTests(unittest.TestCase):
         nonebot.init()
         from nonebot.exception import FinishedException
         from nonebot_plugin_xiuxian_2.features.dungeon.team_repository import TeamInviteSnapshot
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_dungeon as module
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_utils import utils
+        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 
         team = {"team_id": "team", "team_name": "Query Trial", "leader": "900001",
                 "members": ["900001", "900002"], "create_time": "2026-11-20 12:00:00", "max_members": 4}

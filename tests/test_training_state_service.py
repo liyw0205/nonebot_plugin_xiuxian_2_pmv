@@ -9,7 +9,7 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_training.transaction_service import (
+from nonebot_plugin_xiuxian_2.features.training.transaction_service import (
     TRAINING_FIELDS,
     TrainingStateService,
 )
@@ -207,8 +207,8 @@ def test_operation_failure_rolls_back_week_switch(tmp_path):
 
 
 def test_production_facade_has_no_per_field_write_bypass():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_training"
-    facade = (root / "training_limit.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training'
+    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py').read_text(encoding="utf-8")
     repository = (Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/features/training/state_repository.py").read_text(encoding="utf-8")
 
     assert "TrainingStateApplication" in facade
@@ -221,8 +221,8 @@ def test_production_facade_has_no_per_field_write_bypass():
 
 
 def test_training_limit_uses_feature_state_application_without_legacy_manager():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_training"
-    source = (root / "training_limit.py").read_text(encoding="utf-8")
+    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training'
+    source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py').read_text(encoding="utf-8")
     assert "_state_application_instance = None" in source
     assert "def _state_application(" in source
     assert "TrainingStateApplication(" in source

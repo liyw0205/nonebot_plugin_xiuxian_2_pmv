@@ -8,25 +8,25 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_fusion.fusion_service import FusionService
+from nonebot_plugin_xiuxian_2.features.fusion.fusion_service import FusionService
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from tests.test_db_backend import db_backend
 
 
 class FusionServiceTests(unittest.TestCase):
     def test_fusion_facade_defers_service_construction(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_fusion
+        from nonebot_plugin_xiuxian_2.features.fusion.presentation import fusion_commands as xiuxian_fusion
 
         self.assertFalse(hasattr(xiuxian_fusion, "_fusion_service_instance"))
 
     def test_fusion_facade_defers_item_catalog_construction(self) -> None:
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_fusion
+        from nonebot_plugin_xiuxian_2.features.fusion.presentation import fusion_commands as xiuxian_fusion
 
         self.assertIsNone(xiuxian_fusion._items_instance)
 
     def test_fusion_facade_defers_sql_manager_construction(self) -> None:
         from pathlib import Path
-        source = Path("nonebot_plugin_xiuxian_2/xiuxian/xiuxian_fusion/__init__.py").read_text(encoding="utf-8")
+        source = Path('nonebot_plugin_xiuxian_2/features/fusion/presentation/fusion_commands.py').read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
         self.assertIn("_sql_message().get_back_msg(", source)

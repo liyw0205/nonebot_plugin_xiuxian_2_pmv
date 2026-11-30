@@ -1,14 +1,4 @@
-"""Web surface of the plugin-backup owner.
-
-``ROUTES`` is empty: the paths below are still registered by the legacy Flask
-module ``xiuxian/xiuxian_web/backups.py`` (admin session plus CSRF guard), which
-delegates to the cloud, creation, file and restore applications of this slice.
-The ``GET /get_backups`` catalogue read is registered by the legacy module
-``xiuxian/xiuxian_web/pages.py``; it is listed here because it reads this owner's
-archive directory. ``GET /backups`` is already served by the new adapter
-(``adapters/web/blueprints/legacy.py`` redirects it to ``/pages/backups``), which
-belongs to the ``runtime_web`` owner, so it is deliberately absent below.
-"""
+"Web surface of the plugin-backup owner.\n\n``ROUTES`` is empty: the paths below are still registered by the legacy Flask\nmodule ``adapters/web/backups.py`` (admin session plus CSRF guard), which\ndelegates to the cloud, creation, file and restore applications of this slice.\nThe ``GET /get_backups`` catalogue read is registered by the legacy module\n``adapters/web/pages.py``; it is listed here because it reads this owner's\narchive directory. ``GET /backups`` is already served by the new adapter\n(``adapters/web/blueprints/legacy.py`` redirects it to ``/pages/backups``), which\nbelongs to the ``runtime_web`` owner, so it is deliberately absent below.\n"
 
 ROUTES = ()
 LEGACY_ROUTES = (

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import nonebot
 nonebot.init()
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_impart.transaction_service import CardDisassembleService
+from nonebot_plugin_xiuxian_2.features.impart.transaction_service import CardDisassembleService
 from nonebot_plugin_xiuxian_2.features.impart.migrations import (
     apply_impart_card_operations,
     apply_impart_exact_crystal_balances,
@@ -15,7 +15,7 @@ from tests.test_db_backend import db_backend
 
 class CardDisassembleServiceTests(unittest.TestCase):
     def test_impart_facade_no_longer_exposes_legacy_card_disassemble_service(self):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_impart
+        from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as xiuxian_impart
 
         self.assertFalse(hasattr(xiuxian_impart, "_card_disassemble_service_instance"))
 

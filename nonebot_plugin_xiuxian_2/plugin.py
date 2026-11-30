@@ -1199,7 +1199,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 )
 
         def spirit_vein_tianti_multiplier() -> float:
-            from .xiuxian.xiuxian_world_events import get_spirit_vein_tianti_multiplier
+            from .features.world_events.presentation.world_events_commands import get_spirit_vein_tianti_multiplier
 
             return get_spirit_vein_tianti_multiplier()
 
@@ -1435,32 +1435,32 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         except ValueError:
             pass
         else:
-            from .xiuxian.xiuxian_base import (
-                configure_direct_breakthrough_application,
-                configure_lottery_application,
-                configure_sign_in_application,
-            )
-            from .xiuxian.xiuxian_utils.utils import configure_player_avatar_application, configure_player_profile_application
-            from .xiuxian.xiuxian_utils.utils import configure_player_activity_application
-            from .xiuxian.xiuxian_utils.utils import configure_player_attribute_application
-            from .xiuxian.xiuxian_utils.utils import configure_player_stamina_application
-            from .xiuxian.xiuxian_utils.player_fight import configure_player_state_application
-            from .xiuxian.xiuxian_buff import configure_buff_application
-            from .xiuxian.xiuxian_map import configure_map_application
-            from .xiuxian.xiuxian_pet import configure_pet_application
-            from .xiuxian.xiuxian_dongfu import configure_dongfu_application
-            from .xiuxian.xiuxian_back import configure_back_application, configure_package_reward_application
-            from .xiuxian.xiuxian_tasks.task_data import configure_task_claim_application
-            from .xiuxian.xiuxian_training import configure_training_application
-            from .xiuxian.xiuxian_activity.service import (
+            from .features.base.presentation.base_commands import configure_direct_breakthrough_application
+            from .features.base.presentation.base_commands import configure_lottery_application
+            from .features.base.presentation.base_commands import configure_sign_in_application
+            from .adapters.nonebot.player_checks import configure_player_avatar_application
+            from .adapters.nonebot.player_checks import configure_player_profile_application
+            from .adapters.nonebot.player_checks import configure_player_activity_application
+            from .adapters.nonebot.player_checks import configure_player_attribute_application
+            from .adapters.nonebot.player_checks import configure_player_stamina_application
+            from .features.combat_settlement.engine import configure_player_state_application
+            from .features.buff.presentation.buff_commands import configure_buff_application
+            from .features.map.presentation.map_commands import configure_map_application
+            from .features.pet.presentation.pet_commands import configure_pet_application
+            from .features.dongfu.presentation.dongfu_commands import configure_dongfu_application
+            from .features.back.presentation.back_commands import configure_back_application
+            from .features.back.presentation.back_commands import configure_package_reward_application
+            from .features.tasks.task_data import configure_task_claim_application
+            from .features.training.presentation.training_commands import configure_training_application
+            from .features.activity.service import (
                 configure_activity_pass_claim_application,
                 configure_activity_task_claim_application,
             )
-            from .xiuxian.xiuxian_activity.activity_boss import (
+            from .features.activity.activity_boss import (
                 configure_activity_boss_milestone_claim_application,
                 configure_activity_boss_rank_claim_application,
             )
-            from .xiuxian.xiuxian_boss import configure_player_state_application as configure_boss_player_state_application
+            from .features.boss.presentation.boss_commands import configure_player_state_application as configure_boss_player_state_application
 
             configure_sign_in_application(context.services["sign_in"])
             configure_direct_breakthrough_application(context.services["base"])
@@ -1717,7 +1717,7 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
         context = build_runtime_context(data_dir=data_dir, legacy_startup=True)
         if context.message_gateway is None or getattr(context.message_gateway, "sender", None) is None:
             from .adapters.nonebot import NoneBotMessageGateway
-            from .xiuxian.messaging.delivery import delivery_service
+            from .infrastructure.messaging.delivery import delivery_service
 
             context.message_gateway = NoneBotMessageGateway(delivery_service)
         state, readiness, context, lifecycle = await startup(context)

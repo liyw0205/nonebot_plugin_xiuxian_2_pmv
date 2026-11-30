@@ -9,9 +9,9 @@ import pytest
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import messages as message_routes
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import stickers as sticker_routes
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import messages as message_routes
+from nonebot_plugin_xiuxian_2.adapters.web import stickers as sticker_routes
 
 
 CSRF_TOKEN = "sticker-routes-csrf"

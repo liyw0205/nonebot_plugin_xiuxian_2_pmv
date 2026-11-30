@@ -7,7 +7,7 @@ ROOT = Path(__file__).parents[1]
 
 class ArenaChallengeTicketCutoverTests(unittest.TestCase):
     def test_default_entry_uses_feature_application(self) -> None:
-        source = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_arena/__init__.py").read_text(
+        source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(
             encoding="utf-8"
         )
         handler = source.split("async def use_arena_challenge_ticket", 1)[1]
@@ -26,7 +26,7 @@ class ArenaChallengeTicketCutoverTests(unittest.TestCase):
 
     def test_legacy_ticket_service_and_request_time_ddl_are_removed(self) -> None:
         source = (
-            ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_arena/transaction_service.py"
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/transaction_service.py'
         ).read_text(encoding="utf-8")
         self.assertNotIn("class ArenaChallengeTicketService", source)
         self.assertNotIn('CREATE TABLE IF NOT EXISTS arena_challenge_ticket_operations', source)
@@ -36,7 +36,7 @@ class ArenaChallengeTicketCutoverTests(unittest.TestCase):
             ArenaChallengeSettlementService as CompatibilityService,
             ArenaPurchaseResult as CompatibilityResult,
         )
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_arena.transaction_service import (
+        from nonebot_plugin_xiuxian_2.features.arena.transaction_service import (
             ArenaChallengeSettlementService as LegacyService,
             ArenaPurchaseResult as LegacyResult,
         )
@@ -45,7 +45,7 @@ class ArenaChallengeTicketCutoverTests(unittest.TestCase):
         self.assertIs(LegacyResult, CompatibilityResult)
 
     def test_default_facade_and_rollback_repository_import_compatibility_module(self) -> None:
-        facade = (ROOT / "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_arena/__init__.py").read_text(
+        facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(
             encoding="utf-8"
         )
         repository = (ROOT / "nonebot_plugin_xiuxian_2/features/arena/repository.py").read_text(

@@ -16,7 +16,7 @@ from ..collect_exchange_repository import ActivityCollectExchangeSqlRepository
 from ..migrations import apply_activity_state_legacy, apply_activity_state_schema
 from ..repository import ActivityRepository
 from ....infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from ....xiuxian.xiuxian_activity import service
+from .. import service
 
 
 class ActivityCollectExchangeRepositoryTests(unittest.TestCase):

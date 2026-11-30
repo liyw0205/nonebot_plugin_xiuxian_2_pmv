@@ -31,7 +31,7 @@ def register(case):
           "合法玩家、真实称号条件/资格快照及隔离双库", "回执拒写具体原因、状态/账本整笔回滚，解除故障同消息恢复/replay",
           group="title-unlock-parameters")
     async def receipt_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         titles = eligible_player(probe, module)
@@ -66,7 +66,7 @@ def register(case):
           "真实签到资格、真实handler和隔离SQLite触发器", "五类具体失败/称号subject、整事务回滚，解除故障原消息恢复",
           group="title-unlock-parameters")
     async def write_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         faults = (
@@ -114,7 +114,7 @@ def register(case):
           "真实资格快照、实际应用ledger和隔离数据库", "原异常/日志/定位号，业务整笔回滚且失败审计保留，原消息可恢复",
           group="title-unlock-parameters")
     async def abort_recovery(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         faults = (
@@ -161,7 +161,7 @@ def register(case):
     async def normal_boundaries(probe):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from tests import command_probe
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         eligible_player(probe, module, count=9)
         before = database_projection(probe)
@@ -215,7 +215,7 @@ def register(case):
           "检查称号/我的称号/我的成就/检查成就共享真实解锁事务", "已知失败不可当无新称号，保留具体reason和subject；解除故障正常解锁",
           group="title-unlock-parameters")
     async def shared_commands(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         for index, command in enumerate(("检查称号", "我的称号", "我的成就", "检查成就")):
@@ -247,7 +247,7 @@ def register(case):
           "实际应用事务拒绝，不替换条件引擎", "保留解锁列表变化/请求冲突原因，不播报暂无新称号；新消息可恢复",
           group="title-unlock-parameters")
     async def conflicts(probe):
-        from nonebot_plugin_xiuxian_2.xiuxian import xiuxian_title as module
+        from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
 
         player = probe.context.paths.player_db
         eligible_player(probe, module)

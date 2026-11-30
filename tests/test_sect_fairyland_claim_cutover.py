@@ -21,10 +21,10 @@ def test_fairyland_claim_legacy_service_isolated_behind_compatibility_imports():
     from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_fairyland_claim import (
         FairylandClaimService as CompatibilityService,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.fairyland_claim_service import (
+    from nonebot_plugin_xiuxian_2.features.sect.fairyland_claim_service import (
         FairylandClaimService as LegacyModuleService,
     )
-    from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_sect.transaction_service import (
+    from nonebot_plugin_xiuxian_2.features.sect.transaction_service import (
         FairylandClaimService as TransactionService,
     )
 

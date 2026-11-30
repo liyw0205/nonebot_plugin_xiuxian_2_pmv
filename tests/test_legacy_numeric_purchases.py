@@ -129,8 +129,8 @@ class LegacyNumericPurchaseTests(unittest.TestCase):
 
     def test_legacy_services_use_the_same_numeric_guard_and_rollback_contract(self):
         from nonebot_plugin_xiuxian_2.compatibility.legacy_arena_transactions import ArenaPurchaseService
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_training.transaction_service import TrainingPurchaseService
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_boss.transaction_service import BossPurchaseService
+        from nonebot_plugin_xiuxian_2.features.training.transaction_service import TrainingPurchaseService
+        from nonebot_plugin_xiuxian_2.features.boss.transaction_service import BossPurchaseService
         for kind, cls in (('training', TrainingPurchaseService), ('arena', ArenaPurchaseService), ('boss', BossPurchaseService)):
             for failure in ('success', 'stale', 'write', 'receipt'):
                 with self.subTest(kind=kind, failure=failure):

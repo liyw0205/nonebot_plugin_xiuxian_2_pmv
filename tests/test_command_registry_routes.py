@@ -13,8 +13,9 @@ from nonebot_plugin_xiuxian_2.features.admin.command_control_application import 
 from nonebot_plugin_xiuxian_2.features.admin.command_control_repository import (
     AdminCommandControlRepository,
 )
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import app, core
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_web import command_registry_web as routes
+from nonebot_plugin_xiuxian_2.adapters.web.server import app
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.adapters.web import command_registry_web as routes
 
 
 REGISTRY = {

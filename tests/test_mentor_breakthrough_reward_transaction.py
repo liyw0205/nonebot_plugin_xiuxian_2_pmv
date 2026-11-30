@@ -7,13 +7,13 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff.transaction_service import MentorBreakthroughRewardService
+from nonebot_plugin_xiuxian_2.features.buff.transaction_service import MentorBreakthroughRewardService
 from tests.test_db_backend import db_backend
 
 
 class MentorBreakthroughRewardTests(unittest.TestCase):
     def test_partner_facade_defers_mentor_breakthrough_reward_service_construction(self):
-        from nonebot_plugin_xiuxian_2.xiuxian.xiuxian_buff import partner
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import partner
 
         self.assertIsNone(partner._mentor_breakthrough_reward_service_instance)
 
