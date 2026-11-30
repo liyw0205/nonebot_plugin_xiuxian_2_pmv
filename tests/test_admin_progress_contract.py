@@ -132,8 +132,8 @@ class AdminBroadcastGateMutationTests(unittest.TestCase):
             "web": (PACKAGE) / 'adapters/web/messages.py',
             "events": (PACKAGE) / 'adapters/nonebot/events.py',
             "entry_tests": ROOT / "tests/test_admin_broadcast.py",
-            "core_tests": PACKAGE / "features/admin/tests/test_broadcast_application.py",
-            "history_tests": PACKAGE / "features/admin/tests/test_broadcast_history_repository.py",
+            "core_tests": ROOT / 'tests/test_admin_broadcast_application.py',
+            "history_tests": ROOT / 'tests/test_admin_broadcast_history_repository.py',
         }
         cls.sources = {name: path.read_text(encoding="utf-8") for name, path in files.items()}
 

@@ -15,12 +15,23 @@
 # 针对明确 SHA 和受影响测试的快速检查
 /home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode quick \
   --test tests/test_installer_scripts.py::InstallerScriptTests::test_release_contract_and_proxy_fallback_are_explicit
-# 完整检查：资源、原 focused pytest、架构/inventory、编译、whitespace、两单测分片
+# 只收集 pytest/unittest，输出身份清单与耗时，不执行测试体
+/home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode collect
+# 完整检查：串行分批执行 pytest 全部用例一次，再核 unittest 收集兼容
 /home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode full
 ```
 
 `quick` 默认验证 runner 契约，并执行资源字体加载、编译、架构/inventory及提交 whitespace 检查；
-`--test` 可重复指定 pytest 文件或节点。`full` 保留原有效检查，两 unittest 分片串行执行；
+`--test` 可重复指定 pytest 文件或节点。`full` 将根 `tests/` 按模块分成不重叠的串行批次，
+每批至多 12 个模块，参数探针单独成批，每个用例只执行一次，
+覆盖 TestCase、原 focused 回归及参数化函数；随后仅收集 unittest 兼容清单，不重跑
+TestCase 或 `load_tests` 对同一 pytest 函数的包装。需要单独诊断 unittest 时可在隔离
+checkout 使用 `python -m unittest discover -s tests -t .`，或原分片 CLI 串行执行。
+所有测试平铺根 `tests/test_<功能>_*.py`，公共 fixture/bootstrap 同处根测试包，生产包
+不放测试或导入测试；从 `tests` 开始发现，先初始化统一的数据隔离。`collect` 的两份
+JSON 保留参数化 node id、重复身份、数量和收集耗时，可用于核对搬迁和去重。
+`full` 还核对 unittest 身份和参数数量均被 pytest 覆盖；重复身份或漏收集会失败。
+`check-plan.json` 保留批次范围，各批 JSON 保留已执行状态和未执行节点；中断或失败不会续用脏 fixture。
 每个检查使用独立进程及临时数据，资源不足明确失败，不自动循环重试。
 源仓库须有完整 Git 历史和真实 tags，runner 将其克隆到固定 `/home/test/xiuxian`。
 资源下载地址由该 SHA 的 `infrastructure/filesystem/game_resources.py` 中

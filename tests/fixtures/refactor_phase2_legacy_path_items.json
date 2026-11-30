@@ -159,7 +159,7 @@
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:86,88",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/empty_fallback.py:12-28",
         "nonebot_plugin_xiuxian_2/features/fallback/application.py:79-134",
-        "nonebot_plugin_xiuxian_2/features/fallback/tests/test_application.py",
+        "tests/test_fallback_application.py",
         "nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py:49-75,246-364,570-716,721-917,950-1015",
         "nonebot_plugin_xiuxian_2/features/work/application.py:30-145,175-285",
         "nonebot_plugin_xiuxian_2/features/work/reward_application.py",
@@ -178,10 +178,10 @@
         "nonebot_plugin_xiuxian_2/features/work/claim_repository.py:23-155",
         "nonebot_plugin_xiuxian_2/features/work/application.py:30-49",
         "nonebot_plugin_xiuxian_2/features/work/settlement_repository.py:104-170",
-        "nonebot_plugin_xiuxian_2/features/work/tests/test_claim_repository.py:14-153",
-        "nonebot_plugin_xiuxian_2/features/work/tests/test_refresh_repository.py:14-189",
-        "nonebot_plugin_xiuxian_2/features/work/tests/test_reward_application.py",
-        "nonebot_plugin_xiuxian_2/features/work/tests/test_reminder_application.py",
+        "tests/test_work_claim_repository.py:14-153",
+        "tests/test_work_refresh_repository.py:14-189",
+        "tests/test_work_reward_application.py",
+        "tests/test_work_reminder_application.py",
         "tests/test_work_refresh_settlement.py:83-175",
         "nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py",
         "nonebot_plugin_xiuxian_2/features/bank/command_application.py",
@@ -193,12 +193,12 @@
         "nonebot_plugin_xiuxian_2/features/bank/account_interest_application.py",
         "nonebot_plugin_xiuxian_2/features/bank/account_info_application.py",
         "nonebot_plugin_xiuxian_2/features/bank/interest_rules.py",
-        "nonebot_plugin_xiuxian_2/features/bank/tests/test_bank_command_application.py",
+        "tests/test_bank_command_application.py",
         "tests/test_bank_command_ingress.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:40",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/media_parse_link.py:18-104",
         "nonebot_plugin_xiuxian_2/features/entertainment/media_parser_messages.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_media_parser_messages.py",
+        "tests/test_entertainment_media_parser_messages.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py:25,34,37-49",
         "nonebot_plugin_xiuxian_2/features/group_lifecycle/notice_application.py:77,240",
         "tests/test_group_lifecycle_notice_application.py"
@@ -630,7 +630,7 @@
         "nonebot_plugin_xiuxian_2/features/_legacy_migrated.py:54-62,126-131",
         "nonebot_plugin_xiuxian_2/plugin.py:542-543,603-604,607-635,1248",
         "nonebot_plugin_xiuxian_2/infrastructure/database/game_storage.py:4609-4617",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_id_swap_repository.py:54-285",
+        "tests/test_admin_id_swap_repository.py:54-285",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:353",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:2621"
       ],
@@ -668,8 +668,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/migrations.py:42-66",
         "nonebot_plugin_xiuxian_2/features/_legacy_migrated.py:133-134",
         "nonebot_plugin_xiuxian_2/plugin.py:540-605",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_id_update_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_id_swap_repository.py",
+        "tests/test_admin_id_update_repository.py",
+        "tests/test_admin_id_swap_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:352",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:2592"
       ],
@@ -851,8 +851,8 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/io_runtime.py:36-73",
         "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-268",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/message_sender.py:66-85",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_account_list_repository.py:82-111",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_newapi_list_contract.py:61-81",
+        "tests/test_entertainment_account_list_repository.py:82-111",
+        "tests/test_entertainment_newapi_list_contract.py:61-81",
         "tests/test_newapi_checkin_client.py:59-94",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:279",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403"
@@ -890,7 +890,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/application.py:110-130",
         "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:301-430",
         "nonebot_plugin_xiuxian_2/infrastructure/database/ledger.py:106-143",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_delete_repository.py:1-106",
+        "tests/test_entertainment_delete_repository.py:1-106",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:280",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:446"
       ],
@@ -1136,7 +1136,7 @@
         "nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py:183-185",
         "nonebot_plugin_xiuxian_2/features/status/application.py:12-35",
         "nonebot_plugin_xiuxian_2/features/status/ping_probe.py:48-145",
-        "nonebot_plugin_xiuxian_2/features/status/tests/test_ping_probe.py:13-118",
+        "tests/test_status_ping_probe.py:13-118",
         "tests/test_status_ping_source_contract.py:18-53",
         "nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py:90",
         "nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py:183"
@@ -1229,8 +1229,8 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/entertainment/application.py:72-74",
         "nonebot_plugin_xiuxian_2/features/entertainment/webdav_repository.py:285-326",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_repository.py:126-180",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_contract.py:30-49",
+        "tests/test_entertainment_webdav_repository.py:126-180",
+        "tests/test_entertainment_webdav_contract.py:30-49",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:266",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:470"
       ],
@@ -1286,8 +1286,8 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/entertainment/application.py:76-77",
         "nonebot_plugin_xiuxian_2/features/entertainment/webdav_repository.py:497-641",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_repository.py:177-272",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_contract.py:51-69",
+        "tests/test_entertainment_webdav_repository.py:177-272",
+        "tests/test_entertainment_webdav_contract.py:51-69",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:265",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:451"
       ],
@@ -1347,8 +1347,8 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/entertainment/application.py:56-70",
         "nonebot_plugin_xiuxian_2/features/entertainment/webdav_repository.py:250-283",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_repository.py:126-180",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_contract.py:30-49",
+        "tests/test_entertainment_webdav_repository.py:126-180",
+        "tests/test_entertainment_webdav_contract.py:30-49",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:260",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:316"
       ],
@@ -1378,8 +1378,8 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/entertainment/application.py:76-77",
         "nonebot_plugin_xiuxian_2/features/entertainment/webdav_repository.py:497-641",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_repository.py:177-272",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_webdav_contract.py:51-69",
+        "tests/test_entertainment_webdav_repository.py:177-272",
+        "tests/test_entertainment_webdav_contract.py:51-69",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:264",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/alist_webdav.py:432"
       ],
@@ -1649,7 +1649,7 @@
         "nonebot_plugin_xiuxian_2/features/beg/application.py",
         "nonebot_plugin_xiuxian_2/features/beg/repository.py",
         "nonebot_plugin_xiuxian_2/features/info/activity_application.py",
-        "nonebot_plugin_xiuxian_2/features/beg/tests/test_command_repository.py",
+        "tests/test_beg_command_repository.py",
         "tests/test_beg_command_ingress.py"
       ],
       "source_declaration_found": true,
@@ -2093,7 +2093,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/admin_asset/application.py",
         "nonebot_plugin_xiuxian_2/features/admin_asset/legacy_realm_adaptation_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin_asset/tests/test_legacy_realm_adaptation_repository.py",
+        "tests/test_admin_asset_legacy_realm_adaptation_repository.py",
         "tests/test_admin_mutation_results.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:334",
@@ -2126,8 +2126,8 @@
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:13-34",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_claim_repository.py:284-390",
         "nonebot_plugin_xiuxian_2/features/compensation/migrations.py:17-26",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_claim_repository.py",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_claim_limit_repository.py",
+        "tests/test_compensation_reward_claim_repository.py",
+        "tests/test_compensation_reward_claim_limit_repository.py",
         "tests/test_source_quality.py:1879-1888",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:40",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:105"
@@ -2160,7 +2160,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:41-54",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:147-160",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_claim_repository.py:139-152",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:37",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:96"
       ],
@@ -2250,8 +2250,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_history_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+        "tests/test_admin_broadcast_application.py",
+        "tests/test_admin_broadcast_history_repository.py",
         "tests/test_admin_broadcast.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:356",
@@ -2441,7 +2441,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:750-775",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:13-22",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:300-360",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:35",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:61"
       ],
@@ -2471,7 +2471,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:750-775",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:13-22",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:300-360",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:23",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:49"
       ],
@@ -2787,8 +2787,8 @@
         "nonebot_plugin_xiuxian_2/features/sect/repository.py:224-247",
         "nonebot_plugin_xiuxian_2/features/sect/migrations.py:13-15",
         "nonebot_plugin_xiuxian_2/compatibility/legacy_sect_member_join.py:29-44",
-        "nonebot_plugin_xiuxian_2/features/sect/tests/test_sect_application.py",
-        "nonebot_plugin_xiuxian_2/features/sect/tests/test_sect_join_repository.py",
+        "tests/test_sect_application.py",
+        "tests/test_sect_join_repository.py",
         "tests/test_sect_member_join_transaction.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py:159",
@@ -2964,7 +2964,7 @@
         "nonebot_plugin_xiuxian_2/features/title/application.py:31-37,55-102",
         "nonebot_plugin_xiuxian_2/features/title/repository.py:142-150,228-257",
         "nonebot_plugin_xiuxian_2/features/title/migrations.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_application.py",
+        "tests/test_title_application.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:120",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:299"
@@ -3263,8 +3263,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_history_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+        "tests/test_admin_broadcast_application.py",
+        "tests/test_admin_broadcast_history_repository.py",
         "tests/test_admin_broadcast.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:365",
@@ -3769,8 +3769,8 @@
         "nonebot_plugin_xiuxian_2/features/sect/repository.py:97-132",
         "nonebot_plugin_xiuxian_2/features/sect/migrations.py:34-35",
         "nonebot_plugin_xiuxian_2/compatibility/legacy_sect_main_buff_learn.py:28-43",
-        "nonebot_plugin_xiuxian_2/features/sect/tests/test_sect_application.py",
-        "nonebot_plugin_xiuxian_2/features/sect/tests/test_sect_mainbuff_repository.py",
+        "tests/test_sect_application.py",
+        "tests/test_sect_mainbuff_repository.py",
         "tests/test_sect_mainbuff_learn_transaction.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py:174",
@@ -3923,7 +3923,7 @@
         "tests/test_admin_blackhouse_status.py",
         "tests/test_admin_blackhouse_routing.py",
         "tests/test_admin_blackhouse_migration.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_blackhouse_repository.py",
+        "tests/test_admin_blackhouse_repository.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:343",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:2016"
@@ -4297,7 +4297,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_repository.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/migrations.py",
         "nonebot_plugin_xiuxian_2/features/_legacy_migrated.py:149",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_guess_sessions.py"
+        "tests/test_entertainment_guess_sessions.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -4331,7 +4331,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_repository.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/migrations.py",
         "nonebot_plugin_xiuxian_2/features/_legacy_migrated.py:149",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_guess_sessions.py"
+        "tests/test_entertainment_guess_sessions.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -4418,7 +4418,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/illusion/application.py",
         "nonebot_plugin_xiuxian_2/features/illusion/repository.py",
-        "nonebot_plugin_xiuxian_2/features/illusion/tests/test_illusion_application.py",
+        "tests/test_illusion_application.py",
         "tests/test_illusion_choice_service.py",
         "tests/test_illusion_frozen_command_owner.py",
         "nonebot_plugin_xiuxian_2/features/illusion/presentation/illusion_commands.py:55",
@@ -4453,7 +4453,7 @@
         "nonebot_plugin_xiuxian_2/features/info/avatar_application.py:20-21",
         "nonebot_plugin_xiuxian_2/features/info/avatar_repository.py:61-78,102-118",
         "nonebot_plugin_xiuxian_2/plugin.py:943,1181",
-        "nonebot_plugin_xiuxian_2/features/info/tests/test_avatar_application.py:257-275",
+        "tests/test_info_avatar_application.py:257-275",
         "tests/test_info_avatar_lazy_reader.py:26-40",
         "nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py:20",
         "nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py:125"
@@ -4605,7 +4605,7 @@
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:357-404",
         "nonebot_plugin_xiuxian_2/features/title/title_data.py:190-230,291-408",
         "nonebot_plugin_xiuxian_2/features/title/eligibility.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py",
+        "tests/test_title_eligibility.py",
         "tests/test_refactor_progress.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:126",
@@ -4701,8 +4701,8 @@
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:163-224",
         "nonebot_plugin_xiuxian_2/features/title/title_data.py:190-230,415-451",
         "nonebot_plugin_xiuxian_2/features/title/eligibility.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_application.py",
+        "tests/test_title_eligibility.py",
+        "tests/test_title_application.py",
         "tests/test_refactor_progress.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:118",
@@ -4904,7 +4904,7 @@
         "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/command_control.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_command_control_repository.py",
+        "tests/test_admin_command_control_repository.py",
         "tests/test_admin_command_control.py",
         "tests/test_command_disable_store.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py:23",
@@ -4938,7 +4938,7 @@
         "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/command_control.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_command_control_repository.py",
+        "tests/test_admin_command_control_repository.py",
         "tests/test_admin_command_control.py",
         "tests/test_command_disable_store.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py:21",
@@ -4971,7 +4971,7 @@
         "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/command_control.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_command_control_repository.py",
+        "tests/test_admin_command_control_repository.py",
         "tests/test_admin_command_control.py",
         "tests/test_command_disable_store.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/command_controls.py:22",
@@ -5180,7 +5180,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:482-626",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:9-65",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:181-298",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "tests/test_source_quality.py:1879-1888",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:34",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:45"
@@ -5211,7 +5211,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:482-626",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:9-65",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:181-298",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "tests/test_source_quality.py:1842-1868",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:22",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:33"
@@ -5277,7 +5277,7 @@
         "nonebot_plugin_xiuxian_2/features/beg/command_replies.py",
         "nonebot_plugin_xiuxian_2/features/beg/application.py",
         "nonebot_plugin_xiuxian_2/features/beg/repository.py",
-        "nonebot_plugin_xiuxian_2/features/beg/tests/test_command_repository.py",
+        "tests/test_beg_command_repository.py",
         "tests/test_beg_command_ingress.py"
       ],
       "source_declaration_found": true,
@@ -5370,7 +5370,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/base/application.py",
         "nonebot_plugin_xiuxian_2/features/base/rename_repository.py",
-        "nonebot_plugin_xiuxian_2/features/base/tests/test_rename_repository.py",
+        "tests/test_base_rename_repository.py",
         "tests/test_base_rename_source_contract.py",
         "tests/test_admin_mutation_results.py",
         "tests/test_admin_progress_contract.py",
@@ -5505,7 +5505,7 @@
         "tests/test_admin_blackhouse_status.py",
         "tests/test_admin_blackhouse_routing.py",
         "tests/test_admin_blackhouse_migration.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_blackhouse_repository.py",
+        "tests/test_admin_blackhouse_repository.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:345",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:2090"
@@ -5539,8 +5539,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_history_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+        "tests/test_admin_broadcast_application.py",
+        "tests/test_admin_broadcast_history_repository.py",
         "tests/test_admin_broadcast.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:357",
@@ -5605,7 +5605,7 @@
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:406-433",
         "nonebot_plugin_xiuxian_2/features/title/title_data.py:190-230,291-408",
         "nonebot_plugin_xiuxian_2/features/title/eligibility.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py",
+        "tests/test_title_eligibility.py",
         "tests/test_refactor_progress.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:127",
@@ -5639,7 +5639,7 @@
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:332-357",
         "nonebot_plugin_xiuxian_2/features/title/title_data.py:190-230,415-451",
         "nonebot_plugin_xiuxian_2/features/title/eligibility.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py",
+        "tests/test_title_eligibility.py",
         "tests/test_refactor_progress.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:123",
@@ -6182,7 +6182,7 @@
         "nonebot_plugin_xiuxian_2/features/activity_reward/task_claim_repository.py:169-220,251-391",
         "nonebot_plugin_xiuxian_2/plugin.py:239-240",
         "tests/test_activity_task_claim_transaction.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_activity_application.py",
+        "tests/test_activity_application.py",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:28",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:174"
       ],
@@ -6220,7 +6220,7 @@
         "nonebot_plugin_xiuxian_2/features/activity/service.py:598-640",
         "nonebot_plugin_xiuxian_2/features/activity/migrations.py:36-47",
         "nonebot_plugin_xiuxian_2/features/_migrated_application.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_collect_exchange_repository.py",
+        "tests/test_activity_collect_exchange_repository.py",
         "tests/test_activity_collect_exchange.py",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:35",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:270"
@@ -6377,7 +6377,7 @@
         "nonebot_plugin_xiuxian_2/features/activity_reward/pass_claim_repository.py:188-255,269-401",
         "nonebot_plugin_xiuxian_2/plugin.py:241-242",
         "tests/test_activity_pass_claim_transaction.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_activity_application.py",
+        "tests/test_activity_application.py",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:30",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:204"
       ],
@@ -6496,8 +6496,8 @@
         "nonebot_plugin_xiuxian_2/features/activity/repository.py",
         "nonebot_plugin_xiuxian_2/features/activity/sign_settlement_repository.py",
         "nonebot_plugin_xiuxian_2/features/activity/service.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_sign_settlement_repository.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_activity_application.py",
+        "tests/test_activity_sign_settlement_repository.py",
+        "tests/test_activity_application.py",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:32",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:235"
       ],
@@ -6620,7 +6620,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/activity/repository.py",
         "nonebot_plugin_xiuxian_2/features/activity/point_shop_purchase_repository.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_point_shop_purchase_repository.py",
+        "tests/test_activity_point_shop_purchase_repository.py",
         "tests/test_activity_state_migration.py",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:38",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:312"
@@ -6718,7 +6718,7 @@
         "nonebot_plugin_xiuxian_2/features/activity_reward/boss_rank_claim_application.py",
         "nonebot_plugin_xiuxian_2/plugin.py:243-246",
         "tests/test_activity_boss_reward_claim.py",
-        "nonebot_plugin_xiuxian_2/features/activity/tests/test_activity_application.py",
+        "tests/test_activity_application.py",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:42",
         "nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py:372"
       ],
@@ -6810,7 +6810,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:775-800",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:13-22",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:360-424",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:36",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/redeem_code.py:82"
       ],
@@ -6839,7 +6839,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/illusion/application.py",
         "nonebot_plugin_xiuxian_2/features/illusion/repository.py",
-        "nonebot_plugin_xiuxian_2/features/illusion/tests/test_illusion_application.py",
+        "tests/test_illusion_application.py",
         "tests/test_illusion_frozen_command_owner.py",
         "nonebot_plugin_xiuxian_2/features/illusion/presentation/illusion_commands.py:57",
         "nonebot_plugin_xiuxian_2/features/illusion/presentation/illusion_commands.py:337"
@@ -6873,8 +6873,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_history_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+        "tests/test_admin_broadcast_application.py",
+        "tests/test_admin_broadcast_history_repository.py",
         "tests/test_admin_broadcast.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:372",
@@ -6906,7 +6906,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:775-800",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:13-22",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:360-424",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:24",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:70"
       ],
@@ -7001,9 +7001,9 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/application.py:34-37",
         "nonebot_plugin_xiuxian_2/features/entertainment/music_application.py:52-67,145-220",
         "nonebot_plugin_xiuxian_2/features/entertainment/external_query.py:28-44,68-96",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_music_application.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_external_query_provider.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_external_query_contract.py"
+        "tests/test_entertainment_music_application.py",
+        "tests/test_entertainment_external_query_provider.py",
+        "tests/test_entertainment_external_query_contract.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -7058,8 +7058,8 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py:169",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py:169,172-225",
         "nonebot_plugin_xiuxian_2/features/entertainment/music_application.py:227-270",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_music_application.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_external_query_contract.py"
+        "tests/test_entertainment_music_application.py",
+        "tests/test_entertainment_external_query_contract.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -7088,8 +7088,8 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py:305",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py:305,309-355",
         "nonebot_plugin_xiuxian_2/features/entertainment/music_application.py:79-119",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_music_application.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_external_query_contract.py"
+        "tests/test_entertainment_music_application.py",
+        "tests/test_entertainment_external_query_contract.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -7259,7 +7259,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_application.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_repository.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number.py:62-89",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_guess_sessions.py"
+        "tests/test_entertainment_guess_sessions.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -7289,7 +7289,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number.py:299",
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_application.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_repository.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_guess_sessions.py"
+        "tests/test_entertainment_guess_sessions.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -7347,7 +7347,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_application.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_repository.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number_puzzle.py:136-161",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_guess_sessions.py"
+        "tests/test_entertainment_guess_sessions.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -7457,7 +7457,7 @@
         "nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py",
         "nonebot_plugin_xiuxian_2/features/rift/application.py",
         "nonebot_plugin_xiuxian_2/features/rift/generation_repository.py",
-        "nonebot_plugin_xiuxian_2/features/rift/tests/test_generation_repository.py",
+        "tests/test_rift_generation_repository.py",
         "tests/test_admin_rift_generation.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:337",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:1857"
@@ -7639,7 +7639,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:150-153,803-853",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:41-44",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py:147-160",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py",
+        "tests/test_compensation_reward_definition_repository.py",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:26",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:84"
       ],
@@ -7729,8 +7729,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_history_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+        "tests/test_admin_broadcast_application.py",
+        "tests/test_admin_broadcast_history_repository.py",
         "tests/test_admin_broadcast.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:355",
@@ -7862,7 +7862,7 @@
         "nonebot_plugin_xiuxian_2/features/arena/repository.py",
         "nonebot_plugin_xiuxian_2/features/arena/opponent_application.py",
         "nonebot_plugin_xiuxian_2/features/arena/opponent_repository.py",
-        "nonebot_plugin_xiuxian_2/features/arena/tests/test_opponent_application.py",
+        "tests/test_arena_opponent_application.py",
         "tests/test_arena_command_ingress.py",
         "tests/test_arena_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py:87",
@@ -7991,7 +7991,7 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/guess_number.py:336",
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_application.py",
         "nonebot_plugin_xiuxian_2/features/entertainment/guess_repository.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_guess_sessions.py"
+        "tests/test_entertainment_guess_sessions.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -8128,8 +8128,8 @@
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_repository.py",
         "nonebot_plugin_xiuxian_2/features/admin/broadcast_history_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+        "tests/test_admin_broadcast_application.py",
+        "tests/test_admin_broadcast_history_repository.py",
         "tests/test_admin_broadcast.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:354",
@@ -8675,7 +8675,7 @@
         "nonebot_plugin_xiuxian_2/features/title/application.py:31-37,55-102",
         "nonebot_plugin_xiuxian_2/features/title/repository.py:142-150,191-227",
         "nonebot_plugin_xiuxian_2/features/title/migrations.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_application.py",
+        "tests/test_title_application.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:119",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:245"
@@ -8715,7 +8715,7 @@
         "tests/test_admin_blackhouse_status.py",
         "tests/test_admin_blackhouse_routing.py",
         "tests/test_admin_blackhouse_migration.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_blackhouse_repository.py",
+        "tests/test_admin_blackhouse_repository.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:344",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:2053"
@@ -8865,8 +8865,8 @@
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:464-581",
         "nonebot_plugin_xiuxian_2/features/title/application.py:31-37,194-211",
         "nonebot_plugin_xiuxian_2/features/title/repository.py:46-110,142-150,259-295",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_grant_targets.py",
-        "nonebot_plugin_xiuxian_2/features/title/tests/test_title_application.py",
+        "tests/test_title_grant_targets.py",
+        "tests/test_title_application.py",
         "tests/test_phase2_legacy_path_gate.py",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:125",
         "nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py:472"
@@ -9173,8 +9173,8 @@
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py:229",
         "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/music.py:229,246-301",
         "nonebot_plugin_xiuxian_2/features/entertainment/music_application.py:272-278",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_music_application.py",
-        "nonebot_plugin_xiuxian_2/features/entertainment/tests/test_external_query_contract.py"
+        "tests/test_entertainment_music_application.py",
+        "tests/test_entertainment_external_query_contract.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -9428,7 +9428,7 @@
         "nonebot_plugin_xiuxian_2/features/boss/application.py",
         "nonebot_plugin_xiuxian_2/features/boss/world_boss_repository.py",
         "tests/test_world_boss_daily_limit_reset.py",
-        "nonebot_plugin_xiuxian_2/features/boss/tests/test_world_boss_repository.py",
+        "tests/test_boss_world_boss_repository.py",
         "tests/test_admin_mutation_results.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:340",
@@ -9515,7 +9515,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/illusion/application.py",
         "nonebot_plugin_xiuxian_2/features/illusion/repository.py",
-        "nonebot_plugin_xiuxian_2/features/illusion/tests/test_illusion_application.py",
+        "tests/test_illusion_application.py",
         "tests/test_illusion_frozen_command_owner.py",
         "nonebot_plugin_xiuxian_2/features/illusion/presentation/illusion_commands.py:56",
         "nonebot_plugin_xiuxian_2/features/illusion/presentation/illusion_commands.py:325"
@@ -9545,7 +9545,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/work/admin_refresh_reset_application.py",
         "nonebot_plugin_xiuxian_2/features/work/admin_refresh_reset_repository.py",
-        "nonebot_plugin_xiuxian_2/features/work/tests/test_admin_refresh_reset_repository.py",
+        "tests/test_work_admin_refresh_reset_repository.py",
         "tests/test_admin_mutation_results.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:338",
@@ -9576,7 +9576,7 @@
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
         "nonebot_plugin_xiuxian_2/features/admin_asset/application.py",
         "nonebot_plugin_xiuxian_2/features/admin_asset/novice_reset_repository.py",
-        "nonebot_plugin_xiuxian_2/features/admin_asset/tests/test_novice_reset_repository.py",
+        "tests/test_admin_asset_novice_reset_repository.py",
         "tests/test_admin_mutation_results.py",
         "tests/test_admin_progress_contract.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:336",
@@ -9675,7 +9675,7 @@
         "nonebot_plugin_xiuxian_2/features/admin/item_catalog_application.py",
         "nonebot_plugin_xiuxian_2/features/admin/item_catalog_repository.py",
         "nonebot_plugin_xiuxian_2/infrastructure/config/item_catalog.py",
-        "nonebot_plugin_xiuxian_2/features/admin/tests/test_item_catalog_repository.py",
+        "tests/test_admin_item_catalog_repository.py",
         "tests/test_admin_items_reload.py",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:342",
         "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:1969"
@@ -10125,8 +10125,8 @@
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:13-34",
         "nonebot_plugin_xiuxian_2/features/compensation/reward_claim_repository.py:284-390",
         "nonebot_plugin_xiuxian_2/features/compensation/migrations.py:17-26",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_claim_repository.py",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_claim_limit_repository.py",
+        "tests/test_compensation_reward_claim_repository.py",
+        "tests/test_compensation_reward_claim_limit_repository.py",
         "tests/test_source_quality.py:1842-1868",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:27",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/gift_package.py:91"
@@ -11853,8 +11853,8 @@
         "nonebot_plugin_xiuxian_2/features/status/dashboard_stats_repository.py:10-20,31-89",
         "nonebot_plugin_xiuxian_2/features/status/system_info.py:28-38,41-137",
         "nonebot_plugin_xiuxian_2/features/status/process_info.py:9-57",
-        "nonebot_plugin_xiuxian_2/features/status/tests/test_dashboard_stats_repository.py",
-        "nonebot_plugin_xiuxian_2/features/status/tests/test_process_info.py",
+        "tests/test_status_dashboard_stats_repository.py",
+        "tests/test_status_process_info.py",
         "tests/test_dashboard_system_routes.py",
         "tests/test_phase2_legacy_path_gate.py"
       ],
@@ -11888,7 +11888,7 @@
         "nonebot_plugin_xiuxian_2/features/logs/application.py",
         "nonebot_plugin_xiuxian_2/features/logs/file_repository.py",
         "tests/test_logs_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_logs_application.py"
+        "tests/test_logs_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -11920,7 +11920,7 @@
         "nonebot_plugin_xiuxian_2/features/logs/application.py",
         "nonebot_plugin_xiuxian_2/features/logs/file_repository.py",
         "tests/test_logs_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_logs_application.py"
+        "tests/test_logs_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -11952,7 +11952,7 @@
         "nonebot_plugin_xiuxian_2/features/logs/application.py",
         "nonebot_plugin_xiuxian_2/features/logs/file_repository.py",
         "tests/test_logs_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_logs_application.py"
+        "tests/test_logs_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -11986,7 +11986,7 @@
         "nonebot_plugin_xiuxian_2/features/logs/message_repository.py",
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:89-149,1219-1243,1343-1462,1464-1531,1534-1560",
         "tests/test_logs_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_logs_application.py"
+        "tests/test_logs_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12018,7 +12018,7 @@
         "nonebot_plugin_xiuxian_2/features/logs/application.py",
         "nonebot_plugin_xiuxian_2/features/logs/message_repository.py",
         "tests/test_logs_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_logs_application.py"
+        "tests/test_logs_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12168,7 +12168,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:361",
         "nonebot_plugin_xiuxian_2/features/logs/history_repository.py:119-189",
         "tests/test_web_message_history_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_history_repository.py"
+        "tests/test_logs_history_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12218,7 +12218,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:323",
         "nonebot_plugin_xiuxian_2/features/logs/history_repository.py:22-118",
         "tests/test_web_message_history_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_history_repository.py"
+        "tests/test_logs_history_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12243,7 +12243,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:456",
         "nonebot_plugin_xiuxian_2/features/logs/history_repository.py:318-405",
         "tests/test_web_message_history_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_history_repository.py"
+        "tests/test_logs_history_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12268,7 +12268,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:429",
         "nonebot_plugin_xiuxian_2/features/logs/history_repository.py:274-317",
         "tests/test_web_message_history_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_history_repository.py"
+        "tests/test_logs_history_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12342,7 +12342,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:586",
         "nonebot_plugin_xiuxian_2/features/logs/message_recall_application.py",
         "nonebot_plugin_xiuxian_2/features/logs/message_recall_repository.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_message_recall_application.py"
+        "tests/test_logs_message_recall_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12369,9 +12369,9 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:488",
         "nonebot_plugin_xiuxian_2/features/messages/send_application.py:27-57,67-443",
         "nonebot_plugin_xiuxian_2/features/logs/message_reply_repository.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_message_reply_repository.py",
+        "tests/test_logs_message_reply_repository.py",
         "nonebot_plugin_xiuxian_2/features/stickers/runtime.py",
-        "nonebot_plugin_xiuxian_2/features/messages/tests/test_send_application.py",
+        "tests/test_messages_send_application.py",
         "tests/test_web_message_send_routes.py"
       ],
       "source_declaration_found": true,
@@ -12422,7 +12422,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:390",
         "nonebot_plugin_xiuxian_2/features/logs/history_repository.py:190-198",
         "tests/test_web_message_history_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_history_repository.py"
+        "tests/test_logs_history_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12447,7 +12447,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:406",
         "nonebot_plugin_xiuxian_2/features/logs/history_repository.py:199-273",
         "tests/test_web_message_history_routes.py",
-        "nonebot_plugin_xiuxian_2/features/logs/tests/test_history_repository.py"
+        "tests/test_logs_history_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12482,7 +12482,7 @@
         "nonebot_plugin_xiuxian_2/features/stickers/application.py:15-35",
         "nonebot_plugin_xiuxian_2/features/stickers/repository.py:263-277,343-383",
         "tests/test_web_stickers_routes.py",
-        "nonebot_plugin_xiuxian_2/features/stickers/tests/test_sticker_application.py"
+        "tests/test_stickers_sticker_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12517,7 +12517,7 @@
         "nonebot_plugin_xiuxian_2/features/stickers/application.py:101-102",
         "nonebot_plugin_xiuxian_2/features/stickers/repository.py:608-621",
         "tests/test_web_stickers_routes.py",
-        "nonebot_plugin_xiuxian_2/features/stickers/tests/test_sticker_application.py"
+        "tests/test_stickers_sticker_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12552,7 +12552,7 @@
         "nonebot_plugin_xiuxian_2/features/stickers/application.py:15-91",
         "nonebot_plugin_xiuxian_2/features/stickers/repository.py:385-490,491-606",
         "tests/test_web_stickers_routes.py",
-        "nonebot_plugin_xiuxian_2/features/stickers/tests/test_sticker_application.py"
+        "tests/test_stickers_sticker_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12585,7 +12585,7 @@
         "nonebot_plugin_xiuxian_2/features/stickers/runtime.py:1-6",
         "nonebot_plugin_xiuxian_2/features/stickers/application.py:15-27,93-96",
         "tests/test_web_stickers_routes.py",
-        "nonebot_plugin_xiuxian_2/features/stickers/tests/test_sticker_application.py"
+        "tests/test_stickers_sticker_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -12617,7 +12617,7 @@
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:194-195",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:25-26",
         "nonebot_plugin_xiuxian_2/features/compensation/repository.py:14-79,90-91",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py:84-116",
+        "tests/test_compensation_reward_definition_repository.py:84-116",
         "tests/test_web_auth.py:131-175"
       ],
       "source_declaration_found": true,
@@ -12649,7 +12649,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py:234-274",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:169-191",
         "nonebot_plugin_xiuxian_2/features/compensation/application.py:33-45,86-99",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py:153-213",
+        "tests/test_compensation_reward_definition_repository.py:153-213",
         "tests/test_web_auth.py:177-208",
         "tests/test_source_quality.py:1900-1920"
       ],
@@ -12680,7 +12680,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py:278",
         "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py:277-300",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:746-764",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py:233-247",
+        "tests/test_compensation_reward_definition_repository.py:233-247",
         "tests/test_web_auth.py:210-232"
       ],
       "source_declaration_found": true,
@@ -12710,7 +12710,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py:304",
         "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py:303-328",
         "nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py:767-788",
-        "nonebot_plugin_xiuxian_2/features/compensation/tests/test_reward_definition_repository.py:233-247",
+        "tests/test_compensation_reward_definition_repository.py:233-247",
         "tests/test_web_auth.py:210-232"
       ],
       "source_declaration_found": true,
@@ -12741,7 +12741,7 @@
         "nonebot_plugin_xiuxian_2/features/scheduler/job_manager.py:4-8",
         "nonebot_plugin_xiuxian_2/adapters/web/access.py:67-72",
         "nonebot_plugin_xiuxian_2/adapters/web/core.py:275-310,329-382",
-        "nonebot_plugin_xiuxian_2/features/scheduler/tests/test_scheduler_application.py:11-60",
+        "tests/test_scheduler_application.py:11-60",
         "tests/test_web_scheduler_routes.py:80-104"
       ],
       "source_declaration_found": true,
@@ -12772,7 +12772,7 @@
         "nonebot_plugin_xiuxian_2/features/scheduler/job_manager.py:4-8",
         "nonebot_plugin_xiuxian_2/adapters/web/access.py:67-72",
         "nonebot_plugin_xiuxian_2/adapters/web/core.py:275-310,329-382",
-        "nonebot_plugin_xiuxian_2/features/scheduler/tests/test_scheduler_application.py:11-49",
+        "tests/test_scheduler_application.py:11-49",
         "tests/test_web_scheduler_routes.py:107-142"
       ],
       "source_declaration_found": true,
@@ -12804,7 +12804,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/blueprints/scheduler.py:16-32",
         "nonebot_plugin_xiuxian_2/adapters/web/access.py:67-72",
         "nonebot_plugin_xiuxian_2/adapters/web/core.py:275-310,329-382",
-        "nonebot_plugin_xiuxian_2/features/scheduler/tests/test_scheduler_application.py:11-49",
+        "tests/test_scheduler_application.py:11-49",
         "tests/test_web_scheduler_routes.py:166-198"
       ],
       "source_declaration_found": true,
@@ -12835,7 +12835,7 @@
         "nonebot_plugin_xiuxian_2/features/scheduler/job_manager.py:4-8",
         "nonebot_plugin_xiuxian_2/adapters/web/access.py:67-72",
         "nonebot_plugin_xiuxian_2/adapters/web/core.py:275-310,329-382",
-        "nonebot_plugin_xiuxian_2/features/scheduler/tests/test_scheduler_application.py:11-49",
+        "tests/test_scheduler_application.py:11-49",
         "tests/test_web_scheduler_routes.py:145-163"
       ],
       "source_declaration_found": true,
@@ -12866,7 +12866,7 @@
         "nonebot_plugin_xiuxian_2/features/scheduler/job_manager.py:4-8",
         "nonebot_plugin_xiuxian_2/adapters/web/access.py:67-72",
         "nonebot_plugin_xiuxian_2/adapters/web/core.py:275-310,329-382",
-        "nonebot_plugin_xiuxian_2/features/scheduler/tests/test_scheduler_application.py:11-49",
+        "tests/test_scheduler_application.py:11-49",
         "tests/test_web_scheduler_routes.py:166-198"
       ],
       "source_declaration_found": true,
@@ -12898,8 +12898,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:513",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13075,7 +13075,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/database.py:147",
         "nonebot_plugin_xiuxian_2/features/database_console/application.py",
         "nonebot_plugin_xiuxian_2/features/database_console/repository.py",
-        "nonebot_plugin_xiuxian_2/features/database_console/tests/test_application.py",
+        "tests/test_database_console_application.py",
         "tests/test_web_database_batch_edit_guard.py"
       ],
       "source_declaration_found": true,
@@ -13192,8 +13192,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:141",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13254,8 +13254,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:190",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13383,7 +13383,7 @@
         "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py:968-971",
         "tests/test_plugin_config_owner.py",
         "tests/test_local_backup_cleanup.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py"
+        "tests/test_config_backups_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13413,7 +13413,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/database.py:50",
         "nonebot_plugin_xiuxian_2/features/database_console/application.py",
         "nonebot_plugin_xiuxian_2/features/database_console/repository.py",
-        "nonebot_plugin_xiuxian_2/features/database_console/tests/test_application.py"
+        "tests/test_database_console_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13474,8 +13474,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:641",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13506,7 +13506,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/system.py:163-173",
         "nonebot_plugin_xiuxian_2/features/cache_files/application.py",
         "nonebot_plugin_xiuxian_2/features/cache_files/repository.py",
-        "nonebot_plugin_xiuxian_2/features/cache_files/tests/test_application.py",
+        "tests/test_cache_files_application.py",
         "tests/test_cache_file_routes.py"
       ],
       "source_declaration_found": true,
@@ -13634,8 +13634,8 @@
         "nonebot_plugin_xiuxian_2/features/admin_asset/accessory_batch_repository.py:172-181,275-360",
         "nonebot_plugin_xiuxian_2/features/admin_asset/migrations.py:74-80",
         "tests/test_admin_commands_web.py:24-285",
-        "nonebot_plugin_xiuxian_2/features/admin_asset/tests/test_exp_repository.py:53-103",
-        "nonebot_plugin_xiuxian_2/features/admin_asset/tests/test_accessory_batch_repository.py:66-96"
+        "tests/test_admin_asset_exp_repository.py:53-103",
+        "tests/test_admin_asset_accessory_batch_repository.py:66-96"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13666,8 +13666,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:467",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13723,7 +13723,7 @@
         "nonebot_plugin_xiuxian_2/features/plugin_backups/application.py:9-14",
         "nonebot_plugin_xiuxian_2/features/plugin_backups/repository.py:10-47",
         "tests/test_updater_web.py:99-124",
-        "nonebot_plugin_xiuxian_2/features/plugin_backups/tests/test_catalog.py:13-58",
+        "tests/test_plugin_backups_catalog.py:13-58",
         "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
         "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-17",
         "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
@@ -13790,8 +13790,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:153",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13850,8 +13850,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:533",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13906,7 +13906,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/system.py:122",
         "nonebot_plugin_xiuxian_2/features/status/application.py:59-66",
         "nonebot_plugin_xiuxian_2/features/status/process_info.py:9-57",
-        "nonebot_plugin_xiuxian_2/features/status/tests/test_process_info.py",
+        "tests/test_status_process_info.py",
         "tests/test_dashboard_system_routes.py",
         "tests/test_phase2_legacy_path_gate.py"
       ],
@@ -13962,7 +13962,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/system.py:102",
         "nonebot_plugin_xiuxian_2/features/status/application.py:23-49",
         "nonebot_plugin_xiuxian_2/features/status/dashboard_stats_repository.py:10-20,31-89",
-        "nonebot_plugin_xiuxian_2/features/status/tests/test_dashboard_stats_repository.py",
+        "tests/test_status_dashboard_stats_repository.py",
         "tests/test_dashboard_system_routes.py",
         "tests/test_phase2_legacy_path_gate.py"
       ],
@@ -14023,8 +14023,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:482",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14286,8 +14286,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:546",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14410,7 +14410,7 @@
         "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py:883-886,988-989",
         "tests/test_plugin_config_owner.py",
         "tests/test_updater_web.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py"
+        "tests/test_config_backups_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14534,8 +14534,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/backups.py:165",
         "nonebot_plugin_xiuxian_2/features/config_backups/application.py",
         "nonebot_plugin_xiuxian_2/features/config_backups/repository.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_application.py",
-        "nonebot_plugin_xiuxian_2/features/config_backups/tests/test_repository.py"
+        "tests/test_config_backups_application.py",
+        "tests/test_config_backups_repository.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14593,7 +14593,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/database.py:57",
         "nonebot_plugin_xiuxian_2/features/database_console/application.py",
         "nonebot_plugin_xiuxian_2/features/database_console/repository.py",
-        "nonebot_plugin_xiuxian_2/features/database_console/tests/test_application.py"
+        "tests/test_database_console_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14623,7 +14623,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/database.py:97",
         "nonebot_plugin_xiuxian_2/features/database_console/application.py",
         "nonebot_plugin_xiuxian_2/features/database_console/repository.py",
-        "nonebot_plugin_xiuxian_2/features/database_console/tests/test_application.py"
+        "tests/test_database_console_application.py"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14836,7 +14836,7 @@
         "nonebot_plugin_xiuxian_2/adapters/web/system.py:255",
         "nonebot_plugin_xiuxian_2/adapters/web/system.py:317-357",
         "nonebot_plugin_xiuxian_2/features/qq_image_upload/application.py:7-33",
-        "nonebot_plugin_xiuxian_2/features/qq_image_upload/tests/test_application.py:10-63",
+        "tests/test_qq_image_upload_application.py:10-63",
         "tests/test_web_upload_image_route.py:59-188"
       ],
       "source_declaration_found": true,

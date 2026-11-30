@@ -6,7 +6,7 @@ import unittest
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like, bind_sqlite_param
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
-from nonebot_plugin_xiuxian_2.features.sign_in.tests import test_sign_in_service as sign_fixture
+from tests import test_sign_in_service as sign_fixture
 from tests import test_xianshi_plan_listing_feature as plan_fixture
 from tests import test_arena_season_reward_service as arena_fixture
 
@@ -190,7 +190,7 @@ class LegacyBankMigrationPrecisionTests(unittest.TestCase):
 
 
 class SharingRewardPrecisionTests(unittest.TestCase):
-    from nonebot_plugin_xiuxian_2.features.dufang.tests.test_share_repository import DufangShareRepositoryTests as Fixture
+    from tests.test_dufang_share_repository import DufangShareRepositoryTests as Fixture
     setUp = Fixture.setUp
     tearDown = Fixture.tearDown
     migrate = Fixture.migrate

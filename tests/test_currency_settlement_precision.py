@@ -6,15 +6,15 @@ import unittest
 from nonebot_plugin_xiuxian_2.core.numeric import as_int_like, bind_sqlite_param
 from tests import test_xianshi_fast_purchase_stamina_transaction as trade_fixture
 from tests import test_legacy_numeric_purchases as shop_fixture
-from nonebot_plugin_xiuxian_2.features.activity.tests import test_point_shop_purchase_repository as activity_fixture
+from tests import test_activity_point_shop_purchase_repository as activity_fixture
 from nonebot_plugin_xiuxian_2.features.boss.integral_repository import BossIntegralSqlRepository
 from tests import test_bank_deposit_application as bank_fixture
 from tests import test_trade_guishi_deposit_repository as guishi_fixture
 from tests import test_trade_guishi_withdraw_repository as withdraw_fixture
 from tests import test_xianshi_listing_feature as listing_fixture
-from nonebot_plugin_xiuxian_2.features.sect.tests import test_sect_shop_repository as sect_fixture
-from nonebot_plugin_xiuxian_2.features.admin_asset.tests import test_stone_repository as admin_fixture
-from nonebot_plugin_xiuxian_2.features.stone_gift.tests import test_stone_gift_service as gift_fixture
+from tests import test_sect_shop_repository as sect_fixture
+from tests import test_admin_asset_stone_repository as admin_fixture
+from tests import test_stone_gift_feature_stone_gift_service as gift_fixture
 
 
 class XianshiCurrencyPrecisionTests(unittest.TestCase):

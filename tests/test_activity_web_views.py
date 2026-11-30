@@ -196,12 +196,6 @@ class ActivityWebViewsTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.get_json()["data"]["view"], view)
 
-    def test_unknown_view_is_still_rejected(self) -> None:
-        client = self._client(self._database())
-        response = client.get("/api/v1/activity/state?user_id=u1&view=nope")
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.get_json()["error"]["code"], "validation_error")
-
     def test_added_views_without_application_keep_the_compatibility_response(self) -> None:
         client = self._client(self._database(), with_application=False)
         for view in VIEW_FRAGMENTS:

@@ -16,7 +16,7 @@ ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/featur
 
 @pytest.fixture
 def legacy_catalog(monkeypatch, tmp_path):
-    helper_path = ROOT / "nonebot_plugin_xiuxian_2/features/admin/tests/test_item_catalog_repository.py"
+    helper_path = ROOT / 'tests/test_admin_item_catalog_repository.py'
     spec = importlib.util.spec_from_file_location("_item_catalog_test_helpers", helper_path)
     helpers = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helpers)

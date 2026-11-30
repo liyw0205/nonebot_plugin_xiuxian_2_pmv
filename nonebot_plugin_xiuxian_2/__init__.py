@@ -3,30 +3,6 @@ import os
 import sys
 
 
-def _bootstrap_test_data_dir() -> None:
-    """Load the package-level test bootstrap before discovery imports us.
-
-    Root-level ``unittest discover -s .`` can import this package while it is
-    walking packages, before it reaches ``tests/__init__.py``.  Importing the
-    stdlib-only test bootstrap here keeps that entry point isolated too.
-    """
-    if "unittest" not in sys.modules or not any(
-        token in {"discover", "-q", "-v"} or token.startswith("test")
-        for token in sys.argv[1:]
-    ):
-        return
-    if "XIUXIAN_DATA_DIR" in os.environ:
-        return
-    try:
-        __import__("tests")
-    except Exception:
-        # Test discovery must remain able to report its own import failures;
-        # production plugin loading is unaffected by this best-effort hook.
-        return
-
-
-_bootstrap_test_data_dir()
-
 from nonebot import get_driver, load_all_plugins, require
 
 from .paths import configure_paths_from_nonebot

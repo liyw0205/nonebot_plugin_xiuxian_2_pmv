@@ -1,1 +1,0 @@
-"""Administration feature tests."""

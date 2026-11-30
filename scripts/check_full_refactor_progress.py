@@ -1089,7 +1089,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     interactive_repository_source = (PACKAGE / "features" / "interactive" / "repository.py").read_text(encoding="utf-8")
     interactive_migrations_source = (PACKAGE / "features" / "interactive" / "migrations.py").read_text(encoding="utf-8")
     interactive_manifest_source = (PACKAGE / "features" / "interactive" / "manifest.py").read_text(encoding="utf-8")
-    interactive_application_tests = (PACKAGE / "features" / "interactive" / "tests" / "test_interactive_application.py").read_text(encoding="utf-8")
+    interactive_application_tests = (ROOT / 'tests/test_interactive_application.py').read_text(encoding="utf-8")
     interactive_plugin_source = (PACKAGE / "plugin.py").read_text(encoding="utf-8")
     interactive_command_adapter_source = (PACKAGE / "adapters" / "nonebot" / "commands.py").read_text(encoding="utf-8")
     interactive_tree = _parse_source(interactive_facade)
@@ -1233,7 +1233,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     sign_commands = (PACKAGE / "features" / "sign_in" / "commands.py").read_text(encoding="utf-8")
     sign_application = (PACKAGE / "features" / "sign_in" / "application.py").read_text(encoding="utf-8")
     sign_daily_reset_repository = (PACKAGE / "features" / "sign_in" / "daily_reset_repository.py").read_text(encoding="utf-8")
-    sign_daily_reset_tests = (PACKAGE / "features" / "sign_in" / "tests" / "test_daily_reset_repository.py").read_text(encoding="utf-8")
+    sign_daily_reset_tests = (ROOT / 'tests/test_sign_in_daily_reset_repository.py').read_text(encoding="utf-8")
     sign_in_docs = (ROOT / "docs" / "features" / "sign_in.md").read_text(encoding="utf-8")
     tasks_entry = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/task_data.py').read_text(encoding="utf-8")
     tasks_transaction = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tasks/transaction_service.py').read_text(encoding="utf-8")
@@ -1355,7 +1355,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     work_legacy_offer_adapter = (PACKAGE / "compatibility" / "legacy_work_offer_json.py").read_text(encoding="utf-8")
     work_settlement_repository = (PACKAGE / "features" / "work" / "settlement_repository.py").read_text(encoding="utf-8")
     work_admin_reset_repository = (PACKAGE / "features" / "work" / "admin_refresh_reset_repository.py").read_text(encoding="utf-8")
-    work_admin_reset_tests = (PACKAGE / "features" / "work" / "tests" / "test_admin_refresh_reset_repository.py").read_text(encoding="utf-8")
+    work_admin_reset_tests = (ROOT / 'tests/test_work_admin_refresh_reset_repository.py').read_text(encoding="utf-8")
     work_legacy_item_use = (PACKAGE / "compatibility" / "legacy_work_item_use.py").read_text(encoding="utf-8")
     work_legacy_daily_refresh = (PACKAGE / "compatibility" / "legacy_work_daily_refresh_reset.py").read_text(encoding="utf-8")
     work_legacy_settlement = (PACKAGE / "compatibility" / "legacy_work_settlement.py").read_text(encoding="utf-8")
@@ -1413,47 +1413,47 @@ def _slice_status() -> dict[str, dict[str, object]]:
     web_pages_access = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/access.py').read_text(encoding="utf-8")
     web_pages_tests = (ROOT / "tests" / "test_web_auth.py").read_text(encoding="utf-8")
     updater_application = (PACKAGE / "features" / "updater" / "application.py").read_text(encoding="utf-8")
-    updater_application_tests = (PACKAGE / "features" / "updater" / "tests" / "test_application.py").read_text(encoding="utf-8")
-    updater_manager_tests = (PACKAGE / "features" / "updater" / "tests" / "test_manager_adapter.py").read_text(encoding="utf-8")
+    updater_application_tests = (ROOT / 'tests/test_updater_application.py').read_text(encoding="utf-8")
+    updater_manager_tests = (ROOT / 'tests/test_updater_manager_adapter.py').read_text(encoding="utf-8")
     updater_status = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/status/presentation/status_commands.py').read_text(encoding="utf-8")
     updater_web_core = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/core.py').read_text(encoding="utf-8")
     updater_page_template = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/update.html').read_text(encoding="utf-8")
     updater_web_tests = (ROOT / "tests" / "test_updater_web.py").read_text(encoding="utf-8")
     plugin_backup_application = (PACKAGE / "features" / "plugin_backups" / "application.py").read_text(encoding="utf-8")
     plugin_backup_repository = (PACKAGE / "features" / "plugin_backups" / "repository.py").read_text(encoding="utf-8")
-    plugin_backup_tests = (PACKAGE / "features" / "plugin_backups" / "tests" / "test_catalog.py").read_text(encoding="utf-8")
+    plugin_backup_tests = (ROOT / 'tests/test_plugin_backups_catalog.py').read_text(encoding="utf-8")
     plugin_backup_file_application = (PACKAGE / "features" / "plugin_backups" / "file_application.py").read_text(encoding="utf-8")
     plugin_backup_file_repository = (PACKAGE / "features" / "plugin_backups" / "file_repository.py").read_text(encoding="utf-8")
-    plugin_backup_file_tests = (PACKAGE / "features" / "plugin_backups" / "tests" / "test_file_operations.py").read_text(encoding="utf-8")
+    plugin_backup_file_tests = (ROOT / 'tests/test_plugin_backups_file_operations.py').read_text(encoding="utf-8")
     plugin_backup_restore_application = (PACKAGE / "features" / "plugin_backups" / "restore_application.py").read_text(encoding="utf-8")
     plugin_backup_restore_repository = (PACKAGE / "features" / "plugin_backups" / "restore_repository.py").read_text(encoding="utf-8")
-    plugin_backup_restore_tests = (PACKAGE / "features" / "plugin_backups" / "tests" / "test_restore.py").read_text(encoding="utf-8")
+    plugin_backup_restore_tests = (ROOT / 'tests/test_plugin_backups_restore.py').read_text(encoding="utf-8")
     plugin_backup_cloud_application = (PACKAGE / "features" / "plugin_backups" / "cloud_application.py").read_text(encoding="utf-8")
     plugin_backup_cloud_repository = (PACKAGE / "features" / "plugin_backups" / "cloud_repository.py").read_text(encoding="utf-8")
-    plugin_backup_cloud_tests = (PACKAGE / "features" / "plugin_backups" / "tests" / "test_cloud.py").read_text(encoding="utf-8")
+    plugin_backup_cloud_tests = (ROOT / 'tests/test_plugin_backups_cloud.py').read_text(encoding="utf-8")
     plugin_backup_creation_application = (PACKAGE / "features" / "plugin_backups" / "creation_application.py").read_text(encoding="utf-8")
     plugin_backup_creation_repository = (PACKAGE / "features" / "plugin_backups" / "creation_repository.py").read_text(encoding="utf-8")
-    plugin_backup_creation_tests = (PACKAGE / "features" / "plugin_backups" / "tests" / "test_creation.py").read_text(encoding="utf-8")
+    plugin_backup_creation_tests = (ROOT / 'tests/test_plugin_backups_creation.py').read_text(encoding="utf-8")
     manual_backup_application = (PACKAGE / "features" / "manual_backups" / "application.py").read_text(encoding="utf-8")
-    manual_backup_tests = (PACKAGE / "features" / "manual_backups" / "tests" / "test_application.py").read_text(encoding="utf-8")
+    manual_backup_tests = (ROOT / 'tests/test_manual_backups_application.py').read_text(encoding="utf-8")
     plugin_backup_manager = (PACKAGE / "infrastructure" / "filesystem" / "game_resources.py").read_text(encoding="utf-8")
     backup_routes = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/backups.py').read_text(encoding="utf-8")
     backup_page_template = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/backups.html').read_text(encoding="utf-8")
     database_backup_application = (PACKAGE / "features" / "database_backups" / "application.py").read_text(encoding="utf-8")
     database_backup_repository = (PACKAGE / "features" / "database_backups" / "repository.py").read_text(encoding="utf-8")
     database_backup_tests = "\n".join(
-        (PACKAGE / "features" / "database_backups" / "tests" / test_name).read_text(encoding="utf-8")
-        for test_name in ("test_application.py", "test_repository.py")
+        (ROOT / "tests" / test_name).read_text(encoding="utf-8")
+        for test_name in ("test_database_backups_application.py", "test_database_backups_repository.py")
     )
-    database_backup_adapter_tests = (PACKAGE / "features" / "updater" / "tests" / "test_manager_adapter.py").read_text(encoding="utf-8")
+    database_backup_adapter_tests = (ROOT / 'tests/test_updater_manager_adapter.py').read_text(encoding="utf-8")
     config_backup_application = (PACKAGE / "features" / "config_backups" / "application.py").read_text(encoding="utf-8")
     config_backup_repository = (PACKAGE / "features" / "config_backups" / "repository.py").read_text(encoding="utf-8")
     plugin_backup_schemas = (PACKAGE / "features" / "plugin_backups" / "schemas.py").read_text(encoding="utf-8")
     database_backup_schemas = (PACKAGE / "features" / "database_backups" / "schemas.py").read_text(encoding="utf-8")
     config_backup_schemas = (PACKAGE / "features" / "config_backups" / "schemas.py").read_text(encoding="utf-8")
     config_backup_tests = "\n".join(
-        (PACKAGE / "features" / "config_backups" / "tests" / test_name).read_text(encoding="utf-8")
-        for test_name in ("test_application.py", "test_repository.py")
+        (ROOT / "tests" / test_name).read_text(encoding="utf-8")
+        for test_name in ("test_config_backups_application.py", "test_config_backups_repository.py")
     )
     plugin_backup_web_tests = (ROOT / "tests" / "test_updater_web.py").read_text(encoding="utf-8")
     activity_help_handler = activity_commands[
@@ -1476,20 +1476,20 @@ def _slice_status() -> dict[str, dict[str, object]]:
     activity_boss_feature_tests = "\n".join(
         (
             (ROOT / "tests" / "test_activity_read_model.py").read_text(encoding="utf-8"),
-            (PACKAGE / "features" / "activity" / "tests" / "test_boss_settlement_repository.py").read_text(encoding="utf-8"),
-            (PACKAGE / "features" / "activity" / "tests" / "test_activity_application.py").read_text(encoding="utf-8"),
+            (ROOT / 'tests/test_activity_boss_settlement_repository.py').read_text(encoding="utf-8"),
+            (ROOT / 'tests/test_activity_application.py').read_text(encoding="utf-8"),
         )
     )
     activity_sign_repository = (PACKAGE / "features" / "activity" / "sign_settlement_repository.py").read_text(encoding="utf-8")
     activity_collect_repository = (PACKAGE / "features" / "activity" / "collect_exchange_repository.py").read_text(encoding="utf-8")
-    activity_collect_tests = (PACKAGE / "features" / "activity" / "tests" / "test_collect_exchange_repository.py").read_text(encoding="utf-8")
+    activity_collect_tests = (ROOT / 'tests/test_activity_collect_exchange_repository.py').read_text(encoding="utf-8")
     activity_purchase_repository = (PACKAGE / "features" / "activity" / "point_shop_purchase_repository.py").read_text(encoding="utf-8")
-    activity_purchase_tests = (PACKAGE / "features" / "activity" / "tests" / "test_point_shop_purchase_repository.py").read_text(encoding="utf-8")
+    activity_purchase_tests = (ROOT / 'tests/test_activity_point_shop_purchase_repository.py').read_text(encoding="utf-8")
     activity_redemption_tests = (ROOT / "tests" / "test_activity_redemption_delivery.py").read_text(encoding="utf-8")
     activity_state_migration_tests = (ROOT / "tests" / "test_activity_state_migration.py").read_text(encoding="utf-8")
     migrated_application = (PACKAGE / "features" / "_migrated_application.py").read_text(encoding="utf-8")
-    activity_application_tests = (PACKAGE / "features" / "activity" / "tests" / "test_activity_application.py").read_text(encoding="utf-8")
-    activity_sign_repository_tests = (PACKAGE / "features" / "activity" / "tests" / "test_sign_settlement_repository.py").read_text(encoding="utf-8")
+    activity_application_tests = (ROOT / 'tests/test_activity_application.py').read_text(encoding="utf-8")
+    activity_sign_repository_tests = (ROOT / 'tests/test_activity_sign_settlement_repository.py').read_text(encoding="utf-8")
     activity_cli = (PACKAGE / "cli.py").read_text(encoding="utf-8")
     activity_reward_application = (PACKAGE / "features" / "activity_reward" / "application.py").read_text(encoding="utf-8")
     activity_claim_repository = (PACKAGE / "features" / "activity_reward" / "claim_all_repository.py").read_text(encoding="utf-8")
@@ -1609,7 +1609,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     map_legacy_shim = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/transaction_service.py').read_text(encoding="utf-8")
     map_compatibility = (PACKAGE / "compatibility" / "legacy_map_transactions.py").read_text(encoding="utf-8")
     map_repository = (PACKAGE / "features" / "map" / "repository.py").read_text(encoding="utf-8")
-    map_interactive_start_tests = (PACKAGE / "features" / "map" / "tests" / "test_map_interactive_start_repository.py").read_text(encoding="utf-8")
+    map_interactive_start_tests = (ROOT / 'tests/test_map_interactive_start_repository.py').read_text(encoding="utf-8")
     map_random_repository = (PACKAGE / "features" / "map" / "random_target_repository.py").read_text(encoding="utf-8")
     map_random_query = (PACKAGE / "features" / "map" / "random_target_query.py").read_text(encoding="utf-8")
     map_display_repository = (PACKAGE / "features" / "map" / "nearby_display_repository.py").read_text(encoding="utf-8")
@@ -1752,7 +1752,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
         "replies": (PACKAGE / "features/beg/command_replies.py").read_text(encoding="utf-8"),
     }
     beg_daily_reset_repository = (PACKAGE / "features" / "beg" / "daily_reset_repository.py").read_text(encoding="utf-8")
-    beg_daily_reset_tests = (PACKAGE / "features" / "beg" / "tests" / "test_daily_reset_repository.py").read_text(encoding="utf-8")
+    beg_daily_reset_tests = (ROOT / 'tests/test_beg_daily_reset_repository.py').read_text(encoding="utf-8")
     past_life_events_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/past_life_events.py').read_text(encoding="utf-8")
     past_life_command_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py').read_text(encoding="utf-8")
     dufang_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py').read_text(encoding="utf-8")
@@ -1788,7 +1788,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     puppet_application_source = (PACKAGE / "features" / "puppet" / "application.py").read_text(encoding="utf-8")
     puppet_status_repository_source = (PACKAGE / "features" / "puppet" / "status_repository.py").read_text(encoding="utf-8")
     puppet_migrations_source = (PACKAGE / "features" / "puppet" / "migrations.py").read_text(encoding="utf-8")
-    puppet_status_tests = (PACKAGE / "features" / "puppet" / "tests" / "test_status_repository.py").read_text(encoding="utf-8")
+    puppet_status_tests = (ROOT / 'tests/test_puppet_status_repository.py').read_text(encoding="utf-8")
     plugin_source = (PACKAGE / "plugin.py").read_text(encoding="utf-8")
     pet_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
     trade_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py').read_text(encoding="utf-8")
@@ -2043,7 +2043,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     admin_blackhouse_status_tests = (ROOT / "tests/test_admin_blackhouse_status.py").read_text(encoding="utf-8")
     admin_blackhouse_routing_tests = (ROOT / "tests/test_admin_blackhouse_routing.py").read_text(encoding="utf-8")
     admin_blackhouse_migration_tests = (ROOT / "tests/test_admin_blackhouse_migration.py").read_text(encoding="utf-8")
-    admin_blackhouse_repository_tests = (PACKAGE / "features/admin/tests/test_blackhouse_repository.py").read_text(encoding="utf-8")
+    admin_blackhouse_repository_tests = (ROOT / 'tests/test_admin_blackhouse_repository.py').read_text(encoding="utf-8")
     admin_command_application = (PACKAGE / "features/admin/command_control_application.py").read_text(encoding="utf-8")
     admin_command_repository = (PACKAGE / "features/admin/command_control_repository.py").read_text(encoding="utf-8")
     admin_command_compat = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/command_control.py').read_text(encoding="utf-8")
@@ -2052,7 +2052,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
         for name in ("cmd_disable_", "cmd_enable_", "cmd_list_")
     }
     admin_command_tests = (ROOT / "tests/test_admin_command_control.py").read_text(encoding="utf-8")
-    admin_command_repository_tests = (PACKAGE / "features/admin/tests/test_command_control_repository.py").read_text(encoding="utf-8")
+    admin_command_repository_tests = (ROOT / 'tests/test_admin_command_control_repository.py').read_text(encoding="utf-8")
     admin_broadcast_sources = {
         "application": (PACKAGE / "features/admin/broadcast_application.py").read_text(encoding="utf-8"),
         "repository": (PACKAGE / "features/admin/broadcast_repository.py").read_text(encoding="utf-8"),
@@ -2062,8 +2062,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
         "web": ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/messages.py').read_text(encoding="utf-8"),
         "events": ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/events.py').read_text(encoding="utf-8"),
         "entry_tests": (ROOT / "tests/test_admin_broadcast.py").read_text(encoding="utf-8"),
-        "core_tests": (PACKAGE / "features/admin/tests/test_broadcast_application.py").read_text(encoding="utf-8"),
-        "history_tests": (PACKAGE / "features/admin/tests/test_broadcast_history_repository.py").read_text(encoding="utf-8"),
+        "core_tests": (ROOT / 'tests/test_admin_broadcast_application.py').read_text(encoding="utf-8"),
+        "history_tests": (ROOT / 'tests/test_admin_broadcast_history_repository.py').read_text(encoding="utf-8"),
     }
     admin_runtime_sources = {
         "handlers": admin_facade,
@@ -2122,7 +2122,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     admin_status_batch_repository = (PACKAGE / "features" / "admin" / "player_status_batch_repository.py").read_text(encoding="utf-8")
     admin_feature_migrations = (PACKAGE / "features" / "admin" / "migrations.py").read_text(encoding="utf-8")
     legacy_migrated = (PACKAGE / "features" / "_legacy_migrated.py").read_text(encoding="utf-8")
-    admin_status_batch_repository_tests = (PACKAGE / "features" / "admin" / "tests" / "test_player_status_batch_repository.py").read_text(encoding="utf-8")
+    admin_status_batch_repository_tests = (ROOT / 'tests/test_admin_player_status_batch_repository.py').read_text(encoding="utf-8")
     admin_asset_stone_application = admin_asset_application[
         admin_asset_application.index("    def adjust_stone(") : admin_asset_application.index("    def adjust_impart_stone(")
     ]
@@ -6697,7 +6697,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "legacy_realm_adaptation_replay_and_rollback_covered": (
                 "operation_conflict" in admin_legacy_realm_adaptation_repository
                 and "result_json" in admin_legacy_realm_adaptation_repository
-                and "fail_realm_adaptation_receipt" in (PACKAGE / "features" / "admin_asset" / "tests" / "test_legacy_realm_adaptation_repository.py").read_text(encoding="utf-8")
+                and "fail_realm_adaptation_receipt" in (ROOT / 'tests/test_admin_asset_legacy_realm_adaptation_repository.py').read_text(encoding="utf-8")
             ),
             "novice_reset_application_owned": (
                 "admin_asset_application.reset_novice_gifts(" in admin_novice_reset_handler
@@ -6715,7 +6715,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "novice_reset_replay_and_rollback_covered": (
                 "operation_conflict" in admin_novice_reset_repository
-                and "fail_novice_reset_audit" in (PACKAGE / "features" / "admin_asset" / "tests" / "test_novice_reset_repository.py").read_text(encoding="utf-8")
+                and "fail_novice_reset_audit" in (ROOT / 'tests/test_admin_asset_novice_reset_repository.py').read_text(encoding="utf-8")
             ),
             "root_change_application_owned": "admin_asset_application.change_root(" in admin_facade,
             "impart_stone_application_owned": "admin_asset_application.adjust_impart_stone(" in admin_facade,

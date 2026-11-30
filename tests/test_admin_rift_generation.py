@@ -19,7 +19,7 @@ import pytest
 
 from nonebot_plugin_xiuxian_2.features.rift.application import RiftApplication
 from nonebot_plugin_xiuxian_2.features.rift.generation_repository import RiftGenerationSqlRepository
-from nonebot_plugin_xiuxian_2.features.rift.tests import test_generation_repository as generation_fixtures
+from tests import test_rift_generation_repository as generation_fixtures
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import GENERIC_FAILURE_TEXT, report_exception, result_failure
 from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 from tests import test_admin_impart_stone_batch_adjustment as legacy_fixtures
-from nonebot_plugin_xiuxian_2.features.admin_asset.tests import test_impart_stone_batch_repository as feature_fixtures
+from tests import test_admin_asset_impart_stone_batch_repository as feature_fixtures
 
 
 class NumericImpartBatchTests(unittest.TestCase):

@@ -1,1 +1,0 @@
-"""Illusion choice feature tests."""

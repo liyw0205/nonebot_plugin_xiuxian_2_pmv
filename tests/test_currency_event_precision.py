@@ -101,7 +101,7 @@ def test_admin_adjustments_serialize_exact_read_modify_write(event_database):
 
 
 def test_admin_batch_large_progress_resume_and_bad_history_zero_write(tmp_path):
-    from nonebot_plugin_xiuxian_2.features.admin_asset.tests.test_stone_batch_repository import AdminStoneBatchRepositoryTests
+    from tests.test_admin_asset_stone_batch_repository import AdminStoneBatchRepositoryTests
     from nonebot_plugin_xiuxian_2.features.admin_asset.stone_batch_repository import AdminStoneBatchSqlRepository
     value = 10**45 + 123
     database = AdminStoneBatchRepositoryTests()._database(str(tmp_path), users=[('a', bind_sqlite_param(value, exact=True)), ('b', bind_sqlite_param(value + 1, exact=True))])
@@ -148,7 +148,7 @@ def test_player_manager_integer_money_write_read_and_bad_input_zero_write(tmp_pa
 
 
 def load_tests(loader, suite, pattern):
-    # The release workflow uses unittest; reuse the same isolated pytest cases.
+    # Keep standalone unittest discovery compatible with the pytest cases.
     event_cases = [
         (test_large_event_reward_replay_and_payload_conflict, (value,))
         for value in (2**53 + 1, 2**63 - 1, 2**63 + 1, 10**45 + 123)

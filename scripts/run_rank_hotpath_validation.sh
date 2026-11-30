@@ -28,7 +28,7 @@ case ${1:-} in
                 tests/test_core_numeric.py
                 tests/test_core_rank_indexes.py
                 tests/test_rank_hotpath_probe_contract.py
-                nonebot_plugin_xiuxian_2/features/info/tests/test_player_attribute_application.py
+                tests/test_info_player_attribute_application.py
                 tests/test_info_user_lazy_reader.py
                 tests/test_info_profile_reuse.py
             )

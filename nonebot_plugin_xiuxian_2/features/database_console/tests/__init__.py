@@ -1,1 +1,0 @@
-"""Database-console feature tests."""

@@ -222,7 +222,7 @@ class InstallerScriptTests(unittest.TestCase):
                 with self.subTest(installer=installer):
                     deployment = temp_path / installer / "deployment"
                     extracted = temp_path / installer / "extracted"
-                    fixture = extracted / "nonebot_plugin_xiuxian_2/features/buff/tests/test_closing_repository.py"
+                    fixture = extracted / "tests/test_buff_closing_repository.py"
                     runtime_module = extracted / "nonebot_plugin_xiuxian_2/features/buff/repository.py"
                     command = (
                         "set -e; export XIUXIAN_INSTALLER_LIBRARY_ONLY=1; "
@@ -281,7 +281,7 @@ class InstallerScriptTests(unittest.TestCase):
             return result.returncode
 
     def test_validate_deployment_allows_tests_fixtures_and_flags_runtime_imports(self) -> None:
-        fixture = (ROOT / "nonebot_plugin_xiuxian_2/features/buff/tests/test_closing_repository.py").read_text(
+        fixture = (ROOT / 'tests/test_buff_closing_repository.py').read_text(
             encoding="utf-8"
         )
         runtime_module = "from nonebot_plugin_xiuxian_2.plugin import x\n"

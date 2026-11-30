@@ -10,7 +10,7 @@ The defect this suite pins down needed the REAL ``PetApplication`` (not a stub):
   ``砸蛋`` raised ``TypeError`` and the player received no reply at all --
   the whole hatching feature was dead.
 
-The pre-existing ``features/pet/tests/test_pet_application.py`` stub declared
+The pre-existing ``tests/test_pet_application.py`` stub declared
 ``def hatch_result(self, *args, **kwargs)``, which accepts positional arguments,
 so the broken call shape stayed green locally.
 """

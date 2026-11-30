@@ -96,7 +96,7 @@ def main() -> int:
 
     sys.path.insert(0, str(ROOT))
     discovered = unittest.defaultTestLoader.discover(
-        start_dir=str(ROOT),
+        start_dir=str(ROOT / "tests"),
         pattern="test_*.py",
         top_level_dir=str(ROOT),
     )

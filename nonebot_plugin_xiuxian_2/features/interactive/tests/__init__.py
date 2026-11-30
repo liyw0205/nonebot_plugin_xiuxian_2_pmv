@@ -1,1 +1,0 @@
-"""Interactive rewards feature tests."""

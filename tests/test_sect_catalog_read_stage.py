@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.migrations import apply_sect_secbuff
-from nonebot_plugin_xiuxian_2.features.sect.tests.fixtures import migrate_sect
+from tests.sect_fixtures import migrate_sect
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from tests.test_sect_read_stage import Finished, load
 

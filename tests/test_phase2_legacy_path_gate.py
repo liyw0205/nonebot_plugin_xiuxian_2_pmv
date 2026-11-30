@@ -266,8 +266,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 self.assertIn("in flight", (graph + item["reason"]).replace("-", " "))
                 self.assertNotIn("effect not closed", graph)
                 for evidence in (
-                    "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_application.py",
-                    "nonebot_plugin_xiuxian_2/features/admin/tests/test_broadcast_history_repository.py",
+                    "tests/test_admin_broadcast_application.py",
+                    "tests/test_admin_broadcast_history_repository.py",
                     "tests/test_admin_broadcast.py",
                 ):
                     self.assertIn(evidence, item["evidence"])
@@ -338,7 +338,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                     "tests/test_admin_blackhouse_status.py",
                     "tests/test_admin_blackhouse_routing.py",
                     "tests/test_admin_blackhouse_migration.py",
-                    "nonebot_plugin_xiuxian_2/features/admin/tests/test_blackhouse_repository.py",
+                    "tests/test_admin_blackhouse_repository.py",
                 ):
                     self.assertIn(evidence, item["evidence"])
                 graph = " ".join(item["call_graph"])
@@ -473,7 +473,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 ("_collect_dashboard_stats", "StatusApplication.dashboard_stats", "DashboardStatsSqlRepository.snapshot"),
                 (
                     "nonebot_plugin_xiuxian_2/features/status/dashboard_stats_repository.py",
-                    "nonebot_plugin_xiuxian_2/features/status/tests/test_dashboard_stats_repository.py",
+                    "tests/test_status_dashboard_stats_repository.py",
                 ),
             ),
             "get_system_info_extended": (
@@ -489,7 +489,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 ("_collect_process_snapshot(5)", "StatusApplication.process_info", "ProcessInfoProvider.snapshot"),
                 (
                     "nonebot_plugin_xiuxian_2/features/status/process_info.py",
-                    "nonebot_plugin_xiuxian_2/features/status/tests/test_process_info.py",
+                    "tests/test_status_process_info.py",
                 ),
             ),
             "api_dashboard_summary": (
@@ -596,12 +596,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         items = {item["id"]: item for item in report["items"]}
 
         migrated = {
-            "装备称号": ("TitleRepository.equip", "nonebot_plugin_xiuxian_2/features/title/tests/test_title_application.py"),
-            "卸下称号": ("TitleRepository.unequip", "nonebot_plugin_xiuxian_2/features/title/tests/test_title_application.py"),
-            "我的称号": ("TitleEligibilityApplication.read_snapshot", "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py"),
-            "我的成就": ("TitleEligibilityApplication.read_snapshot", "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py"),
-            "检查称号": ("TitleEligibilityApplication.read_snapshot", "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py"),
-            "检查成就": ("TitleEligibilityApplication.read_snapshot", "nonebot_plugin_xiuxian_2/features/title/tests/test_title_eligibility.py"),
+            "装备称号": ("TitleRepository.equip", "tests/test_title_application.py"),
+            "卸下称号": ("TitleRepository.unequip", "tests/test_title_application.py"),
+            "我的称号": ("TitleEligibilityApplication.read_snapshot", "tests/test_title_eligibility.py"),
+            "我的成就": ("TitleEligibilityApplication.read_snapshot", "tests/test_title_eligibility.py"),
+            "检查称号": ("TitleEligibilityApplication.read_snapshot", "tests/test_title_eligibility.py"),
+            "检查成就": ("TitleEligibilityApplication.read_snapshot", "tests/test_title_eligibility.py"),
         }
         for name, (owner, test_path) in migrated.items():
             with self.subTest(command=name):
@@ -1739,7 +1739,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         expected = {
             'route:GET:/api/reward-center/records:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_reward_records': (
                 "RewardCenterSqlRepository.list_records",
-                "tests/test_reward_definition_repository.py",
+                "tests/test_compensation_reward_definition_repository.py",
             ),
             'route:POST:/api/reward-center/records:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py:api_save_reward_record': (
                 "CompensationApplication.upsert_compensation_definition",
@@ -1820,7 +1820,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             "api_messages_group_remark": ("AdminConfigApplication.set_group_remark", "tests/test_admin_config_owner.py"),
             "api_messages_session_pin": ("AdminConfigApplication.is_session_pinned/set_session_pinned", "tests/test_admin_config_owner.py"),
             "api_messages_markdown_preview": ("render_markdown_preview", "tests/test_markdown_preview_security.py"),
-            "api_messages_revoke": ("MessageRecallApplication.revoke", "nonebot_plugin_xiuxian_2/features/logs/tests/test_message_recall_application.py"),
+            "api_messages_revoke": ("MessageRecallApplication.revoke", "tests/test_logs_message_recall_application.py"),
             "api_messages_broadcast": ("AdminBroadcastApplication.start", "tests/test_admin_broadcast.py"),
             "api_messages_broadcast_status": ("AdminBroadcastApplication.status", "tests/test_admin_broadcast.py"),
         }
@@ -1863,7 +1863,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("run_async", send_graph)
         self.assertNotIn("unknown_edge", send)
         self.assertTrue(any("features/messages/send_application.py" in value for value in send["evidence"]))
-        self.assertIn("nonebot_plugin_xiuxian_2/features/messages/tests/test_send_application.py", send["evidence"])
+        self.assertIn("tests/test_messages_send_application.py", send["evidence"])
         self.assertIn("tests/test_web_message_send_routes.py", send["evidence"])
         self.assertEqual(
             report["status_counts"],
@@ -2092,7 +2092,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         source_tree = ast.parse(source_text)
         application = "nonebot_plugin_xiuxian_2/features/stickers/application.py"
         repository = "nonebot_plugin_xiuxian_2/features/stickers/repository.py"
-        owner_test = "nonebot_plugin_xiuxian_2/features/stickers/tests/test_sticker_application.py"
+        owner_test = "tests/test_stickers_sticker_application.py"
         expected = {
             "api_messages_stickers": (
                 'route:GET:/api/messages/stickers:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py:api_messages_stickers',

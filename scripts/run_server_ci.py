@@ -29,25 +29,8 @@ CGROUP = Path("/sys/fs/cgroup/system.slice/xiuxian-migration.service")
 OWNER = "xiuxian-server-ci-v1"
 RESOURCE_MODULE = "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py"
 FONT = "font/SarasaMonoSC-Bold.ttf"
-FOCUSED_TESTS = (
-    "tests/test_map_dao_view_parameter_dispatch.py",
-    "tests/test_map_nearby_display_parameter_dispatch.py",
-    "tests/test_dungeon_explore_parameter_dispatch.py",
-    "nonebot_plugin_xiuxian_2/features/map/tests/test_map_named_target_query.py",
-    "nonebot_plugin_xiuxian_2/features/map/tests/test_map_nearby_display_query.py",
-    "tests/test_demon_scheduler.py", "tests/test_demon_event_lifecycle_application.py",
-    "tests/test_guishi_schedule.py", "tests/test_guishi_clear.py",
-    "tests/test_scheduled_job_failure_visibility.py", "tests/test_auction_schedule.py",
-    "tests/test_auction_messages.py", "tests/test_auction_start_write_rejection.py",
-    "tests/test_auction_settlement_write_rejection.py", "tests/test_auction_pending_write_rejection.py",
-    "tests/test_auction_queue_write_rejection.py", "tests/test_auction_bid_write_rejection.py",
-    "tests/test_world_boss_refresh_recovery.py", "tests/test_world_boss_daily_reset_recovery.py",
-    "tests/test_world_boss_manual_recovery.py", "tests/test_boss_purchase_command_ingress.py",
-    "tests/test_sect_material_recovery.py", "tests/test_sect_daily_maintenance_recovery.py",
-    "tests/test_sect_elixir_claim_recovery.py", "tests/test_sect_task_daily_handoff.py",
-    "tests/test_sect_task_stamina_handoff.py", "tests/test_stamina_schedule_recovery.py",
-)
 QUICK_TESTS = ("tests/test_server_ci.py",)
+PYTEST_BATCH_MODULES = 12
 RESOURCE_SMOKE = """
 import os
 from pathlib import Path
@@ -166,13 +149,38 @@ def process_identity(pid):
         return None
 
 
+def group_members(pid):
+    members = []
+    for path in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            fields = path.read_text().rsplit(")", 1)[1].split()
+            if int(fields[2]) == pid and fields[0] != "Z":
+                members.append((int(path.parent.name), int(fields[3])))
+        except (FileNotFoundError, ProcessLookupError):
+            pass
+    return members
+
+
 def terminate_group(pid):
+    members = group_members(pid)
+    for member, session in members:
+        identity = process_identity(member)
+        if identity and (session != pid or identity["cgroup"] != Path("/proc/self/cgroup").read_text()):
+            raise RuntimeError("owned process group changed session/cgroup; refusing termination")
     try:
         os.killpg(pid, signal.SIGTERM)
         time.sleep(0.2)
+    except ProcessLookupError:
+        return
+    try:
         os.killpg(pid, signal.SIGKILL)
     except ProcessLookupError:
-        pass
+        return
+    deadline = time.monotonic() + 5
+    while group_members(pid):
+        if time.monotonic() >= deadline:
+            raise RuntimeError("owned process group did not exit; preserving workspace")
+        time.sleep(0.02)
 
 
 def release_file_cache(path):
@@ -195,6 +203,7 @@ class ServerCI:
         self.logs = root / "results" / self.run_id
         self.report = {"run_id": self.run_id, "status": "preparing", "steps": []}
         self.ownership = None
+        self.collect_frameworks = ("pytest", "unittest")
 
     def initialize(self):
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -215,8 +224,9 @@ class ServerCI:
         if owner.get("owner") != OWNER or owner.get("path") != str(self.work):
             raise RuntimeError("workspace ownership mismatch")
         child = owner.get("child")
-        if child and process_identity(child["pid"]) == child:
-            if child["cgroup"] != Path("/proc/self/cgroup").read_text():
+        if child and (process_identity(child["pid"]) == child or group_members(child["pid"])):
+            if (child["cgroup"] != Path("/proc/self/cgroup").read_text()
+                    or process_identity(child["pid"]) not in (None, child)):
                 raise RuntimeError("orphan child changed cgroup; refusing cleanup")
             terminate_group(child["pid"])
         if self.work.is_symlink():
@@ -348,17 +358,58 @@ class ServerCI:
         return target
 
     def checks(self, mode, selectors):
+        if mode == "collect":
+            source = Path(__file__).with_name("collect_test_inventory.py").read_text()
+            return [("collect-" + framework, [PYTHON, "-c", source, framework,
+                     str(self.logs / (framework + "-collection.json")),
+                     *(["--against-pytest", str(self.logs / "pytest-collection.json")]
+                       if framework == "unittest" and "pytest" in self.collect_frameworks else [])])
+                    for framework in self.collect_frameworks]
         result = [("resource-smoke", [PYTHON, "-c", RESOURCE_SMOKE]),
                   ("compile", [PYTHON, "-m", "compileall", "-q", "nonebot_plugin_xiuxian_2", "tests", "scripts"])]
-        result.append(("pytest", [PYTHON, "-m", "pytest", "-q", "--durations=20", *(
-            FOCUSED_TESTS if mode == "full" else selectors or QUICK_TESTS)]))
+        if mode == "full":
+            result.append(("collect-pytest", [PYTHON, "scripts/collect_test_inventory.py", "pytest",
+                                             str(self.logs / "pytest-collection.json"), "tests"]))
+        modules = (sorted(str(path.relative_to(self.work)) for path in (self.work / "tests").rglob("test_*.py"))
+                   if mode == "full" else list(selectors or QUICK_TESTS))
+        if not modules or len(set(modules)) != len(modules):
+            raise RuntimeError("test plan must contain unique, nonempty selectors")
+        isolated = lambda module: ("parameter_dispatch" in module or module.split("::", 1)[0].endswith(
+            ("test_server_ci.py", "test_installer_scripts.py")))
+        if mode == "full" or len(modules) > PYTEST_BATCH_MODULES or any(map(isolated, modules)):
+            groups, pending = [], []
+            for module in modules:
+                if isolated(module):
+                    if pending:
+                        groups.append(pending)
+                        pending = []
+                    if (groups and "::" in module and
+                            all(item.split("::", 1)[0] == module.split("::", 1)[0] for item in groups[-1])):
+                        groups[-1].append(module)
+                    else:
+                        groups.append([module])
+                else:
+                    pending.append(module)
+                    if len(pending) == PYTEST_BATCH_MODULES:
+                        groups.append(pending)
+                        pending = []
+            if pending:
+                groups.append(pending)
+            for index, group in enumerate(groups, 1):
+                name = f"pytest-{index:03d}"
+                result.append((name, [PYTHON, "scripts/collect_test_inventory.py", "pytest",
+                                     str(self.logs / (name + ".json")), "--execute", *group]))
+        else:
+            result.append(("pytest", [PYTHON, "scripts/collect_test_inventory.py", "pytest",
+                                     str(self.logs / "pytest-execution.json"), "--execute", *modules]))
         # Architecture already checks inventory; avoid a second plugin import for the same assertion.
         result.append(("architecture-inventory", [PYTHON, "-c",
             "import tests; from scripts.check_architecture import main; raise SystemExit(main())"]))
         result.append(("whitespace", ["git", "show", "--check", "--oneline", "HEAD"]))
         if mode == "full":
-            result.extend((f"unittest-{shard}", [PYTHON, "scripts/run_unittest_shard.py", "--shard", f"{shard}/2"])
-                          for shard in range(2))
+            result.append(("collect-unittest", [PYTHON, "scripts/collect_test_inventory.py", "unittest",
+                                                str(self.logs / "unittest-collection.json"), "--against-pytest",
+                                                str(self.logs / "pytest-collection.json")]))
         return result
 
     def execute(self, source, ref, mode, selectors):
@@ -396,7 +447,11 @@ class ServerCI:
             if (not path.is_relative_to(self.work) or not path.is_file()
                     or (not selector.endswith(".py") and "::" not in selector) or selector.startswith("-")):
                 raise ValueError(f"invalid pytest selector: {selector}")
-        for name, command in self.checks(mode, selectors):
+        collection_failed = False
+        checks = self.checks(mode, selectors)
+        self.report["planned_checks"] = [name for name, _ in checks]
+        atomic_json(self.logs / "check-plan.json", checks)
+        for name, command in checks:
             phase = self.work / ".server-ci" / name
             temporary = phase / "tmp"
             temporary.mkdir(parents=True)
@@ -405,10 +460,17 @@ class ServerCI:
                 "PYTHONPYCACHEPREFIX": str(phase / "pycache")}
             if name == "resource-smoke":
                 env["XIUXIAN_DATA_DIR"] = str(resource_data)
-            if name == "pytest":
+            if name == "pytest" or name.startswith("pytest-"):
                 command = command + ["--basetemp", str(temporary / "pytest")]
-            self.run(name, ["flock", "-w", "600", str(VALIDATION_LOCK), "timeout", "--kill-after=5", "1800", *command],
-                     cwd=self.work, env=env, timeout=2410)
+            try:
+                self.run(name, ["flock", "-w", "600", str(VALIDATION_LOCK), "timeout", "--foreground", "--kill-after=5", "1800", *command],
+                         cwd=self.work, env=env, timeout=2410)
+            except subprocess.CalledProcessError:
+                if mode != "collect":
+                    raise
+                collection_failed = True
+        if collection_failed:
+            raise RuntimeError("test collection failed; see both framework logs and inventories")
 
     def lifecycle(self, source, ref, mode, selectors):
         self.initialize()
@@ -451,11 +513,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--ref", default="HEAD", help="committed Git ref, never the dirty working tree")
-    parser.add_argument("--mode", choices=("full", "quick"), default="quick")
+    parser.add_argument("--mode", choices=("full", "quick", "collect"), default="quick")
     parser.add_argument("--test", action="append", default=[], help="quick-mode pytest path or node id")
+    parser.add_argument("--framework", action="append", choices=("pytest", "unittest"),
+                        help="collect-mode frameworks (default: both)")
     args = parser.parse_args()
-    if args.mode == "full" and args.test:
+    if args.mode != "quick" and args.test:
         parser.error("--test is only available in quick mode")
+    if args.framework and args.mode != "collect":
+        parser.error("--framework is only available in collect mode")
     if Path(sys.executable).absolute() != Path(PYTHON):
         parser.error(f"run with {PYTHON}")
     if "system.slice/xiuxian-migration.service" not in Path("/proc/self/cgroup").read_text():
@@ -467,7 +533,10 @@ def main():
 
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupt)
-    return ServerCI().lifecycle(args.source.resolve(), args.ref, args.mode, args.test)
+    runner = ServerCI()
+    if args.framework:
+        runner.collect_frameworks = tuple(name for name in ("pytest", "unittest") if name in args.framework)
+    return runner.lifecycle(args.source.resolve(), args.ref, args.mode, args.test)
 
 
 if __name__ == "__main__":

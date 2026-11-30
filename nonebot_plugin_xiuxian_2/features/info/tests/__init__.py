@@ -1,1 +1,0 @@
-"""Player information feature tests."""

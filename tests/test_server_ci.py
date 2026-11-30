@@ -208,8 +208,9 @@ signal.signal(signal.SIGTERM, interrupt)
 def execute(*args):
     runner.create_workspace()
     runner.cache.write_bytes(b'keep-cache')
-    runner.run('wait', [sys.executable, '-c',
-        "from pathlib import Path; import time; Path('ready').touch(); time.sleep(60)"], cwd=runner.work)
+    runner.run('wait', ['flock', str(runner.root / 'child.lock'),
+        'timeout', '--foreground', '--kill-after=1', '60', sys.executable, '-c',
+        "from pathlib import Path; import os, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); Path('ready').write_text(str(os.getpid())); time.sleep(60)"], cwd=runner.work)
 runner.execute = execute
 with patch('scripts.run_server_ci.resource_snapshot', return_value={}):
     raise SystemExit(runner.lifecycle(Path.cwd(), 'HEAD', 'quick', []))
@@ -223,6 +224,7 @@ with patch('scripts.run_server_ci.resource_snapshot', return_value={}):
                             self.fail("interruption probe did not become ready: " + str(process.communicate(timeout=2)))
                         time.sleep(0.02)
                     child = json.loads((root / ".xiuxian-ci-owner.json").read_text())["child"]
+                    leaf_pid = int((root / "xiuxian/ready").read_text())
                     process.send_signal(signum)
                     process.communicate(timeout=10)
                     recovery = ci.ServerCI(root)
@@ -230,6 +232,10 @@ with patch('scripts.run_server_ci.resource_snapshot', return_value={}):
                     self.assertFalse(recovery.work.exists())
                     self.assertFalse(recovery.ticket.exists())
                     self.assertEqual(recovery.cache.read_bytes(), b"keep-cache")
+                    self.assertFalse(ci.group_members(child["pid"]))
+                    leaf = ci.process_identity(leaf_pid)
+                    if leaf is not None:
+                        self.assertEqual(Path(f"/proc/{leaf_pid}/stat").read_text().rsplit(")", 1)[1].split()[0], "Z")
                     identity = ci.process_identity(child["pid"])
                     if identity is not None:
                         state = Path(f"/proc/{child['pid']}/stat").read_text().rsplit(")", 1)[1].split()[0]
@@ -244,14 +250,24 @@ with patch('scripts.run_server_ci.resource_snapshot', return_value={}):
                     if (root / ".xiuxian-ci-owner.json").exists():
                         ci.ServerCI(root).cleanup()
 
-    def test_full_plan_retains_checks_and_shards_are_sequential(self):
-        full = self.runner.checks("full", [])
-        self.assertEqual([name for name, _ in full], [
-            "resource-smoke", "compile", "pytest", "architecture-inventory", "whitespace", "unittest-0", "unittest-1"])
-        self.assertEqual(full[-2][1][-1], "0/2")
-        self.assertEqual(full[-1][1][-1], "1/2")
+    def test_full_plan_partitions_pytest_once_and_collects_unittest_compatibility(self):
+        with patch.object(self.runner, "work", ROOT):
+            full = self.runner.checks("full", [])
+        self.assertEqual([name for name, _ in full[:3]], ["resource-smoke", "compile", "collect-pytest"])
+        self.assertEqual([name for name, _ in full[-3:]], ["architecture-inventory", "whitespace", "collect-unittest"])
+        batches = [command[5:] for name, command in full if name.startswith("pytest-")]
+        modules = [module for batch in batches for module in batch]
+        expected = {str(path.relative_to(ROOT)) for path in (ROOT / "tests").rglob("test_*.py")}
+        self.assertEqual(set(modules), expected)
+        self.assertEqual(len(modules), len(expected))
+        self.assertTrue(all(0 < len(batch) <= ci.PYTEST_BATCH_MODULES for batch in batches))
+        selectors = ["tests/test_paths.py", "tests/test_installer_scripts.py::first", "tests/test_installer_scripts.py::second"]
+        quick = self.runner.checks("quick", selectors)
+        self.assertEqual([command[5:] for name, command in quick if name.startswith("pytest-")],
+                         [selectors[:1], selectors[1:]])
+        self.assertIn("unittest", full[-1][1])
+        self.assertIn("--against-pytest", full[-1][1])
         self.assertTrue(all(command[0] in (ci.PYTHON, "git") for _, command in full))
-        self.assertTrue(all((ROOT / path).is_file() for path in ci.FOCUSED_TESTS))
         self.assertEqual(self.runner.checks("quick", ["tests/test_server_ci.py"])[2][1][-1], "tests/test_server_ci.py")
 
 

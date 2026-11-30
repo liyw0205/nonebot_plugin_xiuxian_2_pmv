@@ -503,6 +503,11 @@ def check_feature_contracts() -> list[str]:
         "web.py",
         "jobs.py",
     )
+    for path in PACKAGE.rglob("tests"):
+        if path.is_dir():
+            errors.append(f"production test directory must move to root tests: {path.relative_to(ROOT)}")
+    for path in PACKAGE.rglob("test_*.py"):
+        errors.append(f"production test module must move to root tests: {path.relative_to(ROOT)}")
     headings = (
         "## 用户流程",
         "## 命令与别名",
@@ -516,9 +521,11 @@ def check_feature_contracts() -> list[str]:
         for name in required:
             if not (directory / name).is_file():
                 errors.append(f"{directory.relative_to(ROOT)} is missing {name}")
-        tests = tuple((directory / "tests").glob("test_*.py")) if (directory / "tests").is_dir() else ()
+        tests = tuple((ROOT / "tests").glob(f"test_{directory.name}_*.py"))
         if not tests:
-            errors.append(f"{directory.relative_to(ROOT)}/tests has no test_*.py")
+            errors.append(f"tests has no test_{directory.name}_*.py for {directory.relative_to(ROOT)}")
+        if (directory / "tests").exists():
+            errors.append(f"{directory.relative_to(ROOT)}/tests must be centralized in root tests")
         # These owners expose no user command, HTTP API or operator setting.
         if directory.name in {"player_state", "game_events"}:
             continue

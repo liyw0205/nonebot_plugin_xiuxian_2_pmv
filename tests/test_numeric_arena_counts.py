@@ -4,8 +4,8 @@ import sqlite3
 import unittest
 
 from tests import test_arena_challenge_purchase_service as legacy_fixtures
-from nonebot_plugin_xiuxian_2.features.arena.tests import test_arena_challenge_purchase_repository as purchase_fixtures
-from nonebot_plugin_xiuxian_2.features.arena.tests import test_arena_challenge_ticket_repository as ticket_fixtures
+from tests import test_arena_challenge_purchase_repository as purchase_fixtures
+from tests import test_arena_challenge_ticket_repository as ticket_fixtures
 from nonebot_plugin_xiuxian_2.features.arena.repository import ArenaChallengePurchaseSqlRepository
 from tests.test_db_backend import db_backend
 

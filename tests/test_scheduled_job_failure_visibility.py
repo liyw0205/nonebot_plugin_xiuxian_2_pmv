@@ -328,7 +328,7 @@ def test_puppet_inner_rejection_or_write_failure_is_not_a_successful_job(tmp_pat
 @pytest.mark.parametrize("failure", ("exception", "request_failed", "remote_rejected", "history_write_failed"))
 def test_newapi_partial_batch_reports_inner_failure_and_preserves_actual_history(tmp_path, failure):
     from nonebot_plugin_xiuxian_2.features.entertainment.application import EntertainmentApplication
-    from nonebot_plugin_xiuxian_2.features.entertainment.tests.newapi_fixtures import migrate_newapi_state
+    from tests.entertainment_newapi_fixtures import migrate_newapi_state
     from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_commands
     from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_scheduler
     from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod import newapi_store

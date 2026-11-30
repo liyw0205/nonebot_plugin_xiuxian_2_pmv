@@ -20,7 +20,7 @@ from typing import Any, Mapping
 # timeout tasks use (``gomoku.ROOM_TIMEOUT``/``MOVE_TIMEOUT``,
 # ``half_ten.ROOM_TIMEOUT``, ``minesweeper.GAME_TIMEOUT``); the pure module keeps
 # its own copy so it stays importable without NoneBot side effects, and
-# ``tests/test_room_lifecycle.py`` pins them against the runtime constants.
+# ``tests/test_entertainment_room_lifecycle.py`` pins them against the runtime constants.
 GOMOKU_ROOM_TIMEOUT_SECONDS = 180
 GOMOKU_MOVE_TIMEOUT_SECONDS = 120
 HALF_TEN_ROOM_TIMEOUT_SECONDS = 180

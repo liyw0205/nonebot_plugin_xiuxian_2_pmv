@@ -1,1 +1,0 @@
-"""Updater feature tests."""

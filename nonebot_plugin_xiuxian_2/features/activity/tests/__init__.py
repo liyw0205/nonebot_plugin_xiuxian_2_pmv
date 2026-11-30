@@ -1,1 +1,0 @@
-"""Activity lifecycle feature tests."""

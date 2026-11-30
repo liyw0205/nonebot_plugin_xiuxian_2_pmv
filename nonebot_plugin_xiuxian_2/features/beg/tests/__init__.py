@@ -1,1 +1,0 @@
-"""Novice gifts feature tests."""

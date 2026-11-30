@@ -18,7 +18,7 @@ from nonebot_plugin_xiuxian_2.features.beg.command_application import BegCommand
 from nonebot_plugin_xiuxian_2.features.beg.command_replies import render_beg_reply
 from nonebot_plugin_xiuxian_2.features.beg.command_repository import BegCommandRepository
 from nonebot_plugin_xiuxian_2.features.beg.repository import BegRepository
-from nonebot_plugin_xiuxian_2.features.beg.tests import test_beg_application as beg_fixtures
+from tests import test_beg_application as beg_fixtures
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 

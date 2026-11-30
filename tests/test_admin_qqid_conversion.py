@@ -19,7 +19,7 @@ from nonebot_plugin_xiuxian_2.features.admin.migrations import apply_admin_qqid_
 from nonebot_plugin_xiuxian_2.features.admin.qqid_application import AdminQqidApplication
 from nonebot_plugin_xiuxian_2.features.admin.qqid_batch_repository import AdminQqidBatchRepository
 from nonebot_plugin_xiuxian_2.features.admin.qqid_candidate_repository import AdminQqidCandidateRepository
-from nonebot_plugin_xiuxian_2.features.admin.tests import test_id_update_repository as id_update_fixtures
+from tests import test_admin_id_update_repository as id_update_fixtures
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 
