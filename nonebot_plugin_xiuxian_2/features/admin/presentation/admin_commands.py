@@ -2351,12 +2351,6 @@ async def super_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
 > 手动迁移数据库中的单个用户ID
 → ID交换 [ID1] [ID2]
 > 交换数据库中的两个用户ID
-→ player数据同步 / player数据同步2 / player数据同步3 / player数据同步4
-> 旧版玩家数据迁移
-→ 同步灵庄
-> 迁移灵庄数据
-→ 同步鉴石
-> 迁移鉴石数据
 
 **调试工具**
 → 消息信息

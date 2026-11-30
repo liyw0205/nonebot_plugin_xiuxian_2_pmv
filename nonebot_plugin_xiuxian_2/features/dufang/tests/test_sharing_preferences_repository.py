@@ -67,20 +67,6 @@ class DufangSharingPreferencesRepositoryTests(unittest.TestCase):
         self.assertEqual(self.repository.enabled_users(excluding_user_id="self"), ("peer-a",))
         self.assertEqual(self.repository.enabled_users(excluding_user_id="peer-a"), ("self",))
 
-    def test_import_enabled_users_counts_unique_new_users(self) -> None:
-        self.migrate()
-
-        inserted = self.repository.import_enabled_users(
-            ["u1", "u2", "u1", "", "u2"], "2026-10-07T12:30:00+08:00"
-        )
-
-        self.assertEqual(inserted, 2)
-        self.assertEqual(set(self.repository.enabled_users()), {"u1", "u2"})
-        self.assertEqual(
-            self.repository.import_enabled_users(["u1", "u2"], "later"),
-            0,
-        )
-
     def test_missing_schema_reads_and_writes_fail_closed_without_ddl(self) -> None:
         # Create an empty database file, then verify each API leaves its schema
         # untouched when startup migrations have not run.
@@ -90,7 +76,6 @@ class DufangSharingPreferencesRepositoryTests(unittest.TestCase):
         self.assertIsNone(self.repository.enabled("u"))
         self.assertIsNone(self.repository.enabled_users())
         self.assertIsNone(self.repository.set_enabled("u", True, "now"))
-        self.assertIsNone(self.repository.import_enabled_users(["u"], "now"))
 
         with DatabaseUnitOfWork(self.player, read_only=True) as uow:
             tables = uow.query_all(

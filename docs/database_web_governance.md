@@ -36,7 +36,7 @@ python scripts/check_compatibility_release.py --data-dir "$XIUXIAN_DATA_DIR" sta
 
 ## Web 安全配置
 
-以下配置可在 `xiuxian_config.py` 或 Web 配置页调整：
+以下配置可在 `nonebot_plugin_xiuxian_2/infrastructure/config/main.py` 或 Web 配置页调整：
 
 - `web_require_csrf`：写请求 CSRF 校验，默认开启。
 - `web_allowed_hosts`：Host 白名单，留空不限制。

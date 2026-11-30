@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PKG = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian"
+PKG = ROOT / "nonebot_plugin_xiuxian_2"
 
 K_BAND = (0.65, 0.71, 0.80)
 
@@ -44,7 +44,7 @@ def _daily_caps() -> list[dict]:
     sect = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sectconfig.py').read_text(encoding="utf-8")
     mp = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/map/presentation/map_commands.py').read_text(encoding="utf-8")
     boss = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py').read_text(encoding="utf-8")
-    cfg = (PKG.parent / "infrastructure/config/main.py").read_text(encoding="utf-8")
+    cfg = (PKG / "infrastructure/config/main.py").read_text(encoding="utf-8")
 
     work_n = _int_assign(work, "count")
     m = re.search(r'["\']每日宗门任务次上限["\']\s*:\s*(\d+)', sect)
@@ -100,7 +100,7 @@ def main() -> int:
         print(f"  {k}: target={t}  {desc}")
 
     # closing_exp spot
-    cfg = (PKG.parent / "infrastructure/config/main.py").read_text(encoding="utf-8")
+    cfg = (PKG / "infrastructure/config/main.py").read_text(encoding="utf-8")
     m = re.search(r"self\.closing_exp\s*=\s*(\d+)", cfg)
     if m:
         print()

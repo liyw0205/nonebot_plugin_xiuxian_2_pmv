@@ -132,10 +132,5 @@ class DufangRepository(ServicePort):
             return None
         return self.sharing_preferences.set_enabled(user_id, enabled, updated_at)
 
-    def import_sharing_users(self, user_ids: tuple[str, ...] | list[str], updated_at: str) -> int | None:
-        if self.sharing_preferences is None:
-            return None
-        return self.sharing_preferences.import_enabled_users(user_ids, updated_at)
-
 
 __all__ = ["DufangRepository"]

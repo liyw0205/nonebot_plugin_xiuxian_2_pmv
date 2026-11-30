@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PKG = ROOT / "nonebot_plugin_xiuxian_2" / "xiuxian"
+PKG = ROOT / "nonebot_plugin_xiuxian_2"
 DATA_CANDIDATES = [
     ROOT / "data" / "xiuxian",
     Path("/root/xiu2/data/xiuxian"),
@@ -33,7 +33,7 @@ def _find_data_dir() -> Path:
 
 
 def _read_closing_exp(default: int = 270) -> int:
-    text = (PKG.parent / "infrastructure/config/main.py").read_text(encoding="utf-8")
+    text = (PKG / "infrastructure/config/main.py").read_text(encoding="utf-8")
     m = re.search(r"self\.closing_exp\s*=\s*(\d+)", text)
     return int(m.group(1)) if m else default
 
@@ -212,7 +212,7 @@ def main() -> int:
         import importlib.util
         import json as _json
 
-        npath = PKG.parent / "infrastructure/database/number_binding.py"
+        npath = PKG / "infrastructure/database/number_binding.py"
         spec = importlib.util.spec_from_file_location("_audit_fate_nb", npath)
         fmod = importlib.util.module_from_spec(spec)
         assert spec and spec.loader

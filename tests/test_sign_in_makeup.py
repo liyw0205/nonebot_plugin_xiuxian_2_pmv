@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import tempfile
 import unittest
 from datetime import date, datetime, time
@@ -286,7 +287,17 @@ class MakeupEffectsTests(unittest.TestCase):
 
 class MakeupContractTests(unittest.TestCase):
     def test_adapter_registers_command_with_aliases(self) -> None:
-        self.assertIn('on_command(\n        "修仙补签", aliases={"补签", "签到补签"}, priority=1, block=True\n    )', ADAPTER_SRC)
+        registration = next(
+            node.value for node in ast.walk(ast.parse(ADAPTER_SRC))
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "sign_makeup" for target in node.targets)
+        )
+        self.assertEqual(registration.func.id, "on_command")
+        self.assertEqual(ast.literal_eval(registration.args[0]), "修仙补签")
+        self.assertEqual(
+            {keyword.arg: ast.literal_eval(keyword.value) for keyword in registration.keywords},
+            {"aliases": {"补签", "签到补签"}, "feature": "base", "priority": 1, "block": True},
+        )
         self.assertIn('_message_id(context.raw_event, context.user_id, "sign-makeup")', ADAPTER_SRC)
 
     def test_manifest_declares_command_config_and_migration(self) -> None:

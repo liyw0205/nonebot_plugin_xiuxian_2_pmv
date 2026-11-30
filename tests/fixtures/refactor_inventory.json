@@ -784,12 +784,6 @@
       "permission": "user"
     },
     {
-      "aliases": [],
-      "feature": "dufang",
-      "name": "同步鉴石",
-      "permission": "superuser"
-    },
-    {
       "aliases": [
         "禁用修仙功能"
       ],

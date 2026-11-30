@@ -1,3 +1,4 @@
+import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,7 +21,19 @@ class ActivityPassClaimTransactionTests(unittest.TestCase):
     def test_activity_service_defers_pass_claim_application_construction(self):
         from nonebot_plugin_xiuxian_2.features.activity import service
 
-        self.assertIsNone(service._activity_pass_claim_application_instance)
+        spec = importlib.util.spec_from_file_location(
+            service.__package__ + "._lazy_pass_probe", service.__file__
+        )
+        isolated = importlib.util.module_from_spec(spec)
+        with patch(
+            "nonebot_plugin_xiuxian_2.features.activity_reward.pass_claim_application.ActivityPassClaimApplication"
+        ) as constructor:
+            spec.loader.exec_module(isolated)
+            self.assertIsNone(isolated._activity_pass_claim_application_instance)
+            constructor.assert_not_called()
+            self.assertIs(isolated._activity_pass_claim_application(), constructor.return_value)
+            self.assertIs(isolated._activity_pass_claim_application(), constructor.return_value)
+            constructor.assert_called_once_with(service.get_paths().game_db, service.get_paths().game_db)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

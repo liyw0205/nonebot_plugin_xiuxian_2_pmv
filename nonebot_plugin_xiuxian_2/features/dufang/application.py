@@ -105,9 +105,6 @@ class DufangApplication(MigratedFeatureApplication):
     def set_sharing_enabled(self, user_id: str, enabled: bool, updated_at: str) -> bool | None:
         return self.repository.set_sharing_enabled(str(user_id), bool(enabled), str(updated_at))
 
-    def import_sharing_users(self, user_ids: tuple[str, ...] | list[str], updated_at: str) -> int | None:
-        return self.repository.import_sharing_users(user_ids, str(updated_at))
-
     def import_legacy_player_stats(
         self, user_id: str, data: Mapping[str, Any], imported_at: str
     ) -> bool | None:

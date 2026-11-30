@@ -3423,34 +3423,21 @@
       "id": "command:dufang:同步鉴石",
       "kind": "commands",
       "entry": "dufang:同步鉴石 (aliases: )",
-      "status": "已迁移",
-      "reason": "The compatibility command retains legacy JSON files only as import sources. Its handler moves filesystem scanning and parsing to asyncio.to_thread; validated snapshots and sharing users are persisted through DufangApplication and feature-owned SQL repositories. Legacy statistics insert only when no SQL row exists, so reruns do not overwrite active projections; sharing imports are deduplicated. The player-database migrations own the destination schema.",
+      "legacy_command_exclusion": {
+        "feature": "dufang",
+        "name": "同步鉴石"
+      },
+      "status": "不可达",
+      "reason": "Retired by explicit user request on 2026-11-30 after the one-time data migration completed. Registration, handler and exclusive JSON import helpers were removed. The frozen source identity remains for traceability; the gate verifies that this command cannot be registered again. Normal betting, sharing preferences, player initialization and startup database migrations remain active.",
       "unknown_edge": null,
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py:908 unseal_migrate = on_command('同步鉴石') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py:982 unseal_migrate_ -> asyncio.to_thread(_migrate_unseal_data_sync)",
-        "_migrate_unseal_data_sync validates legacy JSON and calls save_unseal_data/save_sharing_users -> DufangApplication.import_legacy_player_stats/import_sharing_users -> DufangRepository -> feature SQL repositories",
-        "DufangPlayerStatsSqlRepository.import_legacy_snapshot inserts only missing player rows; DufangSharingPreferencesSqlRepository.import_enabled_users deduplicates; player migrations own both schemas"
+        "default startup -> features/dufang/presentation/dufang_commands.py -> normal gameplay matchers only",
+        "phase2_legacy_path_gate checks legacy_command_exclusion against the AST-derived startup closure -> no retired matcher"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py:908",
-        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py:982",
-        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py:911-978",
-        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py:145-149,225-230",
-        "nonebot_plugin_xiuxian_2/features/dufang/application.py:108-114",
-        "nonebot_plugin_xiuxian_2/features/dufang/repository.py:99-102,135-139",
-        "nonebot_plugin_xiuxian_2/features/dufang/player_stats_repository.py:190-231",
-        "nonebot_plugin_xiuxian_2/features/dufang/sharing_preferences_repository.py:66-80",
-        "nonebot_plugin_xiuxian_2/features/dufang/migrations.py:201-231",
-        "nonebot_plugin_xiuxian_2/plugin.py:543-615"
+        "nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py",
+        "scripts/phase2_legacy_path_gate.py:evaluate_phase2_scope"
       ],
-      "source_declaration_found": true,
       "source": {
         "feature": "dufang",
         "name": "同步鉴石"
@@ -11641,11 +11628,11 @@
       "kind": "legacy_routes",
       "entry": "POST /api/command_registry/bulk_toggle -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py:api_command_registry_bulk_toggle",
       "status": "已迁移",
-      "reason": "The existing Flask compatibility endpoint and response contract remain in place, while module-wide state writes are explicitly owned by AdminCommandControlApplication -> AdminCommandControlRepository -> command_disable.json. This closes the state-owner boundary; it does not claim a cutover to the semantically different v1 registry adapter.",
+      "reason": "The Flask endpoint accepts an explicit nonempty command-name list and a strict boolean. Alias resolution and admin exemptions are validated for the entire selection before one atomic AdminCommandControlRepository write; module/category expansion is rejected.",
       "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:97 api_command_registry_bulk_toggle -> AdminCommandControlApplication.apply_disable_targets -> AdminCommandControlRepository.apply_disable_targets -> command_disable.json",
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:78 api_command_registry_bulk_toggle -> _set_explicit_commands -> AdminCommandControlApplication.set_commands_disabled -> AdminCommandControlRepository.set_commands_disabled -> command_disable.json",
         "Flask core before_request -> admin authorization, DATABASE_WRITE permission, and configured CSRF check -> command_registry_web.api_command_registry_bulk_toggle",
-        "command_registry_web.api_command_registry_bulk_toggle -> AdminCommandControlApplication.apply_disable_targets -> AdminCommandControlRepository.apply_disable_targets -> atomic command_disable.json state; legacy module/count/error response contract retained"
+        "command_registry_web.api_command_registry_bulk_toggle -> strict names/disabled validation -> _set_explicit_commands -> atomic explicit selection; validation or persistence failure is reported without partial changes"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
@@ -11653,11 +11640,11 @@
         "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
         "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
         "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:97",
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:96-121",
-        "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py:42-43",
-        "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py:226-268",
-        "tests/test_command_registry_routes.py:221-281"
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:78",
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:44-53,77-95",
+        "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py:45-46",
+        "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py:259-303",
+        "tests/test_command_registry_routes.py:136-187"
       ],
       "source_declaration_found": true,
       "source": {
@@ -11674,11 +11661,11 @@
       "kind": "legacy_routes",
       "entry": "POST /api/command_registry/toggle -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py:api_command_registry_toggle",
       "status": "已迁移",
-      "reason": "The existing Flask compatibility endpoint and JSON response contract remain in place, while single-command writes are explicitly owned by AdminCommandControlApplication -> AdminCommandControlRepository -> command_disable.json. Alias resolution, admin-module rejection, enabled/disabled precedence, and legacy Python truthiness conversion remain covered; this is not a cutover to the unrelated v1 registry adapter.",
+      "reason": "The Flask endpoint validates one concrete command name or alias and exactly one boolean enabled/disabled flag, then delegates to the same explicit-list feature owner used by bulk operations. Admin commands, ambiguous flags, non-boolean values and module/category parameters are rejected before persistence.",
       "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:72 api_command_registry_toggle -> AdminCommandControlApplication.set_command_disabled -> AdminCommandControlRepository.set_command_disabled -> command_disable.json",
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:56 api_command_registry_toggle -> _set_explicit_commands -> AdminCommandControlApplication.set_commands_disabled -> AdminCommandControlRepository.set_commands_disabled -> command_disable.json",
         "Flask core before_request -> admin authorization, DATABASE_WRITE permission, and configured CSRF check -> command_registry_web.api_command_registry_toggle",
-        "command_registry_web.api_command_registry_toggle -> AdminCommandControlApplication.set_command_disabled -> AdminCommandControlRepository.set_command_disabled -> atomic command_disable.json state; alias/error/response behavior retained"
+        "command_registry_web.api_command_registry_toggle -> strict name/boolean validation -> _set_explicit_commands -> shared alias/admin validation and atomic command_disable.json state; failures retain explicit errors"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
@@ -11686,11 +11673,11 @@
         "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
         "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
         "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:72",
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:71-93",
-        "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py:39-40",
-        "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py:206-224",
-        "tests/test_command_registry_routes.py:141-219"
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:56",
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:44-75",
+        "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py:45-46",
+        "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py:259-303",
+        "tests/test_command_registry_routes.py:102-133"
       ],
       "source_declaration_found": true,
       "source": {
@@ -13313,11 +13300,11 @@
       "kind": "legacy_routes",
       "entry": "GET /command_registry -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py:command_registry",
       "status": "已迁移",
-      "reason": "The legacy HTML page, filters, grouping, and statistics remain as a compatibility UI. Its rows now come from one AdminCommandControlApplication -> AdminCommandControlRepository read and are grouped from that snapshot in the route, closing the state/read owner without claiming the generic v1 registry page replaces this UI.",
+      "reason": "The existing HTML page reads the active command registry through AdminCommandControlApplication -> AdminCommandControlRepository. Stable gameplay categories come from core.command_categories, while category/search/disabled filters bound the visible rows and the explicit command selection used by bulk operations.",
       "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:50 command_registry -> AdminCommandControlApplication.collect_command_list_rows -> AdminCommandControlRepository.collect_command_list_rows -> command_disable.json",
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:19 command_registry -> AdminCommandControlApplication.collect_command_list_rows -> AdminCommandControlRepository.collect_command_list_rows -> command_disable.json",
         "Flask core before_request -> admin authorization and READ permission -> command_registry_web.command_registry",
-        "command_registry_web.command_registry -> one AdminCommandControlApplication.collect_command_list_rows -> AdminCommandControlRepository.collect_command_list_rows -> command_disable.json-backed active registry -> route grouping/statistics -> legacy command_registry.html"
+        "command_registry_web.command_registry -> active registry categories and filtered rows -> core.command_categories -> grouping/statistics -> command_registry.html explicit visible/selected command lists"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
@@ -13325,11 +13312,11 @@
         "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
         "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
         "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:50",
-        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:18-68",
-        "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py:45-48",
-        "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py:270-293",
-        "tests/test_command_registry_routes.py:74-120"
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:19",
+        "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py:18-41",
+        "nonebot_plugin_xiuxian_2/features/admin/command_control_application.py:48-51",
+        "nonebot_plugin_xiuxian_2/features/admin/command_control_repository.py:321-341",
+        "tests/test_command_registry_routes.py:58-83"
       ],
       "source_declaration_found": true,
       "source": {

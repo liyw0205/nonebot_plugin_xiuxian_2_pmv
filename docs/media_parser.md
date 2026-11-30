@@ -35,7 +35,7 @@
 
 ## 网络代理
 
-在 `xiuxian_config.py` 或 **Web 面板 → 配置管理 → 网络代理**：
+在 `nonebot_plugin_xiuxian_2/infrastructure/config/main.py` 或 **Web 面板 → 配置管理 → 网络代理**：
 
 | 配置 | 说明 |
 |:-----|:-----|
@@ -61,6 +61,6 @@
 
 ## 相关配置与文件
 
-- 配置：`xiuxian_config.py` 中的代理项；Web 配置页可改
-- 代码目录：`xiuxian_entertainment/media_parser/`
+- 配置：`nonebot_plugin_xiuxian_2/infrastructure/config/main.py` 中的代理项；Web 配置页可改
+- 代码目录：`features/entertainment/presentation/media_parser/`
 - 缓存：运行期写入数据目录下的媒体缓存（勿提交到 Git）

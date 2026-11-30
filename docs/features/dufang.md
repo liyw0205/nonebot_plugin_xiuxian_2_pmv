@@ -22,7 +22,6 @@
 
 ## Manifest 清单
 
-- `command: 同步鉴石`
 - `command: 鉴石`
 - `command: 鉴石信息`
 - `command: 鉴石共享关闭`

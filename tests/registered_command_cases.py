@@ -73,7 +73,9 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             return conn.execute("SELECT exp,stone FROM user_xiuxian WHERE user_id='900001'").fetchone()
 
     async def command(self, name, *, text=None, scenario="missing", number=900100, expected="pass"):
-        entry, = [entry for entry in self.entries if entry["command"] == name]
+        entry, = [entry for entry in self.entries if entry["command"] == name or name in entry["aliases"]]
+        if text is None:
+            text = name + (" 1" if scenario == "argument" else "")
         result = await run_case(entry, scenario, number, input_text=text)
         self.assertEqual(result["status"], expected, json.dumps(result, ensure_ascii=False))
         return result
@@ -187,16 +189,6 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             conn.execute("INSERT INTO auction_player_upload VALUES(?,?,?,?,?)", ("900001", 1, "诊断拍品", 600000, "诊断道友"))
         result = await self.command("拍卖活动")
         self.assertIn("等待区1/", "\n".join(result["replies"]))
-
-    async def test_legacy_sync_empty_and_partner_file(self):
-        result = await self.command("player数据同步", scenario="admin_missing")
-        self.assertIn("同步完成", "\n".join(result["replies"]))
-        directory = self.context.paths.players / "900001"
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "partner.json").write_text(json.dumps({"partner_id": "900002", "affection": 3, "bind_time": None}), encoding="utf-8")
-        await self.command("player数据同步", scenario="admin_missing", number=900101)
-        with sqlite3.connect(self.context.paths.player_db) as conn:
-            self.assertEqual(conn.execute("SELECT partner_id FROM partner WHERE user_id='900001'").fetchone()[0], "900002")
 
     async def test_changelog_empty_and_image_paths_preserve_finish_flow(self):
         from nonebot_plugin_xiuxian_2.features.info.presentation import changelog_command as module

@@ -63,21 +63,5 @@ class DufangSharingPreferencesSqlRepository:
                 ).rowcount
         return changed == 1
 
-    def import_enabled_users(self, user_ids: tuple[str, ...] | list[str], updated_at: str) -> int | None:
-        updated_at = str(updated_at).strip()
-        users = tuple(dict.fromkeys(str(user_id).strip() for user_id in user_ids if str(user_id).strip()))
-        if not updated_at or not self.player_database.is_file():
-            return None
-        with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
-            if not self._schema_ready(uow):
-                return None
-            inserted = 0
-            for user_id in users:
-                inserted += uow.execute(
-                    "INSERT OR IGNORE INTO dufang_sharing_preferences(user_id,enabled_at) VALUES(?,?)",
-                    (user_id, updated_at),
-                ).rowcount
-        return inserted
-
 
 __all__ = ["DufangSharingPreferencesSqlRepository"]

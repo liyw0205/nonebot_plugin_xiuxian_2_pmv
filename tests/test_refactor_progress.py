@@ -217,7 +217,6 @@ class RefactorProgressTests(unittest.TestCase):
         self.assertTrue(dufang["sharing_preferences_repository_is_schema_owned"])
         self.assertTrue(dufang["sharing_preferences_migration_registered_and_player_db_only"])
         self.assertTrue(dufang["legacy_stats_import_application_owned_and_idempotent"])
-        self.assertTrue(dufang["legacy_sync_command_keeps_file_io_off_event_loop"])
 
     def test_progress_report_tracks_compensation_claim_cleanup_boundary(self) -> None:
         compensation = _slice_status()["compensation"]
@@ -529,7 +528,6 @@ class RefactorProgressTests(unittest.TestCase):
         self.assertTrue(bank["account_writes_require_startup_schema"])
         self.assertTrue(bank["legacy_account_request_fallbacks_removed"])
         self.assertTrue(bank["legacy_account_backfill_is_bounded_conflict_checked_and_space_preflighted"])
-        self.assertTrue(bank["legacy_json_sync_imports_only_missing_game_accounts"])
         self.assertTrue(bank["first_upgrade_and_interest_bootstrap_owned"])
         self.assertTrue(bank["upgrade_preserves_interest_clock"])
         map_slice = slices["map"]

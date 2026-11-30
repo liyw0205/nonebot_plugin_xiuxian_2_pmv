@@ -50,7 +50,7 @@ def _repository(root: Path) -> tuple[PluginBackupCreationRepository, Path, Path]
     return repository, data, plugin
 
 
-def test_archive_keeps_legacy_paths_and_skips_transient_and_cache_files(tmp_path: Path) -> None:
+def test_archive_keeps_current_paths_and_skips_transient_and_cache_files(tmp_path: Path) -> None:
     repository, data, plugin = _repository(tmp_path)
     (data / "activity").mkdir(parents=True)
     (data / "cache" / "nested").mkdir(parents=True)
@@ -59,8 +59,8 @@ def test_archive_keeps_legacy_paths_and_skips_transient_and_cache_files(tmp_path
     (data / "message.db-wal").write_bytes(b"wal")
     (data / "activity" / "activity.db").write_bytes(b"activity")
     (data / "cache" / "nested" / "large.bin").write_bytes(b"cache")
-    (plugin / "xiuxian").mkdir(parents=True)
-    (plugin / "xiuxian" / "module.py").write_text("value = 1", encoding="utf-8")
+    (plugin / "infrastructure" / "config").mkdir(parents=True)
+    (plugin / "infrastructure" / "config" / "main.py").write_text("value = 1", encoding="utf-8")
     (plugin / "features" / "base").mkdir(parents=True)
     (plugin / "features" / "base" / "module.py").write_text("value = 2", encoding="utf-8")
     (plugin / "font").mkdir()
@@ -83,8 +83,10 @@ def test_archive_keeps_legacy_paths_and_skips_transient_and_cache_files(tmp_path
     with zipfile.ZipFile(archive_path) as archive:
         names = set(archive.namelist())
     assert "data/xiuxian/config.json" in names
-    assert "src/plugins/nonebot_plugin_xiuxian_2/xiuxian/module.py" in names
+    assert "src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py" in names
     assert "src/plugins/nonebot_plugin_xiuxian_2/features/base/module.py" in names
+    assert not (plugin / "xiuxian").exists()
+    assert not any(name.startswith("src/plugins/nonebot_plugin_xiuxian_2/xiuxian/") for name in names)
     assert not any("message.db" in name or "activity.db" in name for name in names)
     assert not any("/cache/" in name or "/font/" in name for name in names)
     assert all("cache" not in path.parts for path in visited)

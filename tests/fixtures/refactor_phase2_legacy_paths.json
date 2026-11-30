@@ -3,7 +3,7 @@
   "scope_id": "phase2-default-runtime-legacy-paths-v1",
   "frozen_on": "2026-10-04",
   "frozen_entries_file": "tests/fixtures/refactor_phase2_legacy_path_items.json",
-  "frozen_membership_sha256": "7787a74a3e0c15c220a5f257921693b14706ef23b224bac9f3dad55a1ff51fac",
+  "frozen_membership_sha256": "33a043f6eb76a68d812107045692c057240a965443bbbebc01a1ac7b412d957a",
   "profile": "NoneBot driver initialized, production plugin startup, default environment; XIUXIAN_WEB_STATUS defaults to true.",
   "scope_boundary": "This is the finite frozen v1 completion denominator, not a claim that every default legacy registration in the repository is listed. The identity hash binds each stable id/kind/entry/source identity; status and reviewed call-graph evidence evolve without changing membership. The gate statically derives an AST startup import closure and reports unlisted command candidates to backlog without adding them to v1 membership. This is source analysis, not an observed live runtime registration count; dynamic imports, conditional registrations, and non-command callbacks still require explicit review. The 40 legacy job items prove the default manifest registry and admin scheduler API path; direct APScheduler decorator callbacks are a separate path and are not implied for every manifest job.",
   "source_snapshot": {

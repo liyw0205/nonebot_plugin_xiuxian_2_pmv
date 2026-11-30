@@ -1,8 +1,6 @@
 import random
 import asyncio
 import re
-import json
-import sqlite3
 from types import SimpleNamespace
 from nonebot.log import logger
 from ....paths import get_paths
@@ -30,7 +28,7 @@ from ....infrastructure.database.game_storage import (
     XiuxianDateManage, OtherSet, get_player_info, 
     UserBuffDate, get_main_info_msg,
     get_user_buff, get_sec_msg, get_sub_info_msg, get_effect_info_msg,
-    XIUXIAN_IMPART_BUFF, leave_harm_time, PlayerDataManager,
+    XIUXIAN_IMPART_BUFF, leave_harm_time,
     get_base_attributes
 )
 from ....infrastructure.config.main import XiuConfig, convert_rank
@@ -67,7 +65,6 @@ from ..relation_utils import remaining_whole_count, whole_count_limit
 from ..transaction_service import BlessedSpotService
 from ..transaction_service import ClosingSettlementService
 from ..transaction_service import StoneTrainingSettlementService
-from nonebot.permission import SUPERUSER
 from .partner import (  # noqa: F401
     get_mentor_team_attack_buffs,
     load_mentor,
@@ -83,7 +80,6 @@ from .partner import (  # noqa: F401
 cache_help = {}
 _sql_message_instance = None
 xiuxian_impart = XIUXIAN_IMPART_BUFF()
-_player_data_manager_instance = None
 _blessed_spot_service_instance = None
 _closing_settlement_service_instance = None
 _stone_training_settlement_service_instance = None
@@ -98,25 +94,6 @@ runtime_ids = UUIDGenerator()
 def configure_buff_application(application: BuffApplication) -> None:
     global buff_application
     buff_application = application
-
-
-def _resolve_player_data_manager():
-    global _player_data_manager_instance
-    if _player_data_manager_instance is None:
-        _player_data_manager_instance = PlayerDataManager()
-    return _player_data_manager_instance
-
-
-class _LazyPlayerDataManager:
-    def __getattr__(self, name):
-        return getattr(_resolve_player_data_manager(), name)
-
-
-player_data_manager = _LazyPlayerDataManager()
-
-
-def _player_data_manager():
-    return player_data_manager
 
 
 def _sql_message():
@@ -261,7 +238,6 @@ def _normal_pvp_operation_id(event, user_id, opponent_id):
         return f"normal-pvp:{event_id}:{user_id}:{opponent_id}"
     return f"normal-pvp:{user_id}:{opponent_id}:{runtime_ids.new_id()}"
 BLESSEDSPOTCOST = 3500000 # 洞天福地购买消耗
-PLAYERSDATA = get_paths().players
 
 buffinfo = on_command("我的功法", priority=25, block=True)
 out_closing = on_command("出关", aliases={"灵石出关"}, priority=5, block=True)
@@ -1576,253 +1552,3 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     btns = daily_action_buttons(flags)
     await handle_send(bot, event, msg, **nav_kwargs(md_type="修仙", buttons=btns))
     await daily_info.finish()
-
-
-# 获取所有用户的 ID
-def get_all_user_ids():
-    user_ids = []
-    if not PLAYERSDATA.exists():
-        return user_ids
-    for user_dir in PLAYERSDATA.iterdir():
-        if user_dir.is_dir():
-            user_id = user_dir.name
-            user_ids.append(user_id)
-    return user_ids
-
-def load_partner2(user_id):
-    """加载用户道侣数据，如果文件不存在或为空，返回默认数据"""
-    partner_file = PLAYERSDATA / str(user_id) / "partner.json"
-    
-    if not partner_file.exists():
-        return {'partner_id': None, 'bind_time': None, 'affection': None}
-    
-    try:
-        with open(partner_file, 'r', encoding='utf-8') as f:
-            content = f.read().strip()
-            if not content:
-                return {'partner_id': None, 'bind_time': None, 'affection': None}
-            return json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
-        return {'partner_id': None, 'bind_time': None, 'affection': None}
-
-def load_player_user3(user_id, file_name):
-    """加载用户数据，如果文件不存在或为空，返回默认数据"""
-    user_file = PLAYERSDATA / str(user_id) / f"{file_name}.json"
-    
-    if not user_file.exists():
-        return {}
-    
-    try:
-        with open(user_file, 'r', encoding='utf-8') as f:
-            content = f.read().strip()
-            if not content:
-                return {}
-            return json.loads(content)
-    except (json.JSONDecodeError, UnicodeDecodeError, FileNotFoundError):
-        return {}
-
-migrate_data = on_command("player数据同步", permission=SUPERUSER, priority=25, block=True)
-@migrate_data.handle(parameterless=[Cooldown(cd_time=0)])
-async def migrate_data_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    user_ids = get_all_user_ids()
-    user_num = 0
-    for user_id in user_ids:
-        user_num += 1
-        
-        # 加载灵田数据
-        mix_elixir_info = load_player_user3(user_id, "mix_elixir_info")
-        if mix_elixir_info:
-            # 迁移灵田数据到数据库
-            player_id_str = str(user_id)
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "收取时间", mix_elixir_info.get("收取时间", ""))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "收取等级", mix_elixir_info.get("收取等级", 0))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "灵田数量", mix_elixir_info.get("灵田数量", 1))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "药材速度", mix_elixir_info.get("药材速度", 0))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "灵田傀儡", mix_elixir_info.get("灵田傀儡", 0))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "丹药控火", mix_elixir_info.get("丹药控火", 0))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "丹药耐药性", mix_elixir_info.get("丹药耐药性", 0))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "炼丹记录", json.dumps(mix_elixir_info.get("炼丹记录", {})))
-            _player_data_manager().update_or_write_data(player_id_str, "mix_elixir_info", "炼丹经验", mix_elixir_info.get("炼丹经验", 0))
-            logger.info(f"更新灵田数据: {user_id}")
-        
-        partner_data = load_partner2(user_id)
-        if partner_data:
-            from .partner import save_partner
-
-            logger.info(f"更新道侣: {user_id}")
-            save_partner(user_id, partner_data)
-        from ...boss.boss_limit import boss_limit
-        boss_limit._load_data(user_id)
-        boss_integral = load_player_user3(user_id, "boss_fight_info").get("boss_integral", 0)
-        _player_data_manager().update_or_write_data(user_id, "boss", "integral", boss_integral)
-        logger.info(f"更新BOSS积分: {user_id}")
-    await handle_send(bot, event, f"同步完成，共：{user_num}")
-
-migrate_data2 = on_command("player数据同步2", permission=SUPERUSER, priority=25, block=True)
-@migrate_data2.handle(parameterless=[Cooldown(cd_time=0)])
-async def migrate_data2_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    user_ids = get_all_user_ids()
-    user_num = 0
-    for user_id in user_ids:
-        user_num += 1
-        from ...training.training_limit import training_limit
-        training_limit.get_user_training_info(user_id)
-        progress = load_player_user3(user_id, "training_info").get("progress", 0)
-        _player_data_manager().update_or_write_data(user_id, "training", "progress", progress)
-        max_progress = load_player_user3(user_id, "training_info").get("max_progress", 0)
-        _player_data_manager().update_or_write_data(user_id, "training", "max_progress", max_progress)
-        completed = load_player_user3(user_id, "training_info").get("completed", 0)
-        _player_data_manager().update_or_write_data(user_id, "training", "completed", completed)
-        points = load_player_user3(user_id, "training_info").get("points", 0)
-        _player_data_manager().update_or_write_data(user_id, "training", "points", int(points))
-        logger.info(f"更新历练: {user_id}")
-    await handle_send(bot, event, f"同步完成，共：{user_num}")
-
-migrate_data3 = on_command("player数据同步3", permission=SUPERUSER, priority=25, block=True)
-@migrate_data3.handle(parameterless=[Cooldown(cd_time=0)])
-async def migrate_data3_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    user_ids = get_all_user_ids()
-    user_num = 0
-    for user_id in user_ids:
-        user_num += 1
-        from ...tower.presentation.tower_commands import tower_limit
-        tower_limit.get_user_tower_info(user_id)
-        current_floor = load_player_user3(user_id, "tower_info").get("current_floor", 0)
-        _player_data_manager().update_or_write_data(user_id, "tower", "current_floor", current_floor)
-        max_floor = load_player_user3(user_id, "tower_info").get("max_floor", 0)
-        _player_data_manager().update_or_write_data(user_id, "tower", "max_floor", max_floor)
-        score = load_player_user3(user_id, "tower_info").get("score", 0)
-        _player_data_manager().update_or_write_data(user_id, "tower", "score", score)
-        logger.info(f"更新通天塔: {user_id}")
-    await handle_send(bot, event, f"同步完成，共：{user_num}")
-
-migrate_data4 = on_command("player数据同步4", permission=SUPERUSER, priority=25, block=True)
-
-
-def _migrate_statistics_data_sync(players_dir):
-    user_num = 0
-    sync_num = 0
-    fail_num = 0
-
-    if not players_dir.exists():
-        return user_num, sync_num, fail_num
-
-    for user_dir in players_dir.iterdir():
-        if not user_dir.is_dir():
-            continue
-        user_id = user_dir.name
-        user_num += 1
-        statistics_file = user_dir / "statistics.json"
-        if not statistics_file.exists():
-            continue
-
-        try:
-            content = statistics_file.read_text(encoding="utf-8").strip()
-            if not content:
-                continue
-            stats_data = json.loads(content)
-            if not isinstance(stats_data, dict):
-                raise TypeError("统计数据根节点必须是对象")
-            for key in sorted(stats_data):
-                _player_data_manager().update_or_write_data(
-                    user_id, "statistics", key, stats_data[key]
-                )
-            sync_num += 1
-            logger.info(f"更新统计数据: {user_id}")
-        except (
-            OSError,
-            UnicodeError,
-            json.JSONDecodeError,
-            TypeError,
-            sqlite3.DatabaseError,
-        ) as exc:
-            fail_num += 1
-            logger.warning(f"统计数据同步失败 {user_id}: {exc}")
-
-    return user_num, sync_num, fail_num
-
-
-@migrate_data4.handle(parameterless=[Cooldown(cd_time=0)])
-async def migrate_data4_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    players_dir = get_paths().players
-    if not players_dir.exists():
-        await handle_send(bot, event, "未找到 players 数据目录，无需同步。")
-        return
-
-    user_num, sync_num, fail_num = await asyncio.to_thread(
-        _migrate_statistics_data_sync, players_dir
-    )
-    await handle_send(
-        bot,
-        event,
-        f"统计数据同步完成！扫描用户:{user_num}，成功:{sync_num}，失败:{fail_num}",
-    )
-
-migrate_bank_data = on_command("同步灵庄", permission=SUPERUSER, priority=25, block=True)
-
-
-def _migrate_bank_data_sync(players_dir, game_database=None):
-    user_num = 0
-    sync_num = 0
-    fail_num = 0
-
-    if not players_dir.exists():
-        return user_num, sync_num, fail_num
-
-    from ...bank.account_import_application import BankAccountImportApplication
-
-    importer = BankAccountImportApplication(game_database or get_paths().game_db)
-
-    for user_dir in players_dir.iterdir():
-        if not user_dir.is_dir():
-            continue
-        user_id = user_dir.name
-        user_num += 1
-
-        bank_file = user_dir / "bankinfo.json"
-        if not bank_file.exists():
-            continue
-
-        try:
-            content = bank_file.read_text(encoding="utf-8").strip()
-            if not content:
-                continue
-            data = json.loads(content)
-            if not isinstance(data, dict):
-                raise ValueError("bankinfo must be a JSON object")
-            savestone = int(data.get("savestone", 0))
-            savetime = str(data.get("savetime", runtime_clock.now().strftime('%Y-%m-%d %H:%M:%S')))
-            banklevel = str(data.get("banklevel", "1"))
-            status = importer.import_if_missing(
-                user_id=user_id,
-                saved_stone=savestone,
-                updated_at=savetime,
-                bank_level=banklevel,
-            )
-            if status == "user_missing":
-                fail_num += 1
-                logger.warning(f"灵庄同步跳过不存在的修仙账户: {user_id}")
-                continue
-            sync_num += 1
-            logger.info(f"灵庄同步完成 {user_id}: {status}")
-        except (OSError, json.JSONDecodeError, TypeError, ValueError, RuntimeError, sqlite3.DatabaseError) as exc:
-            fail_num += 1
-            logger.error(f"灵庄同步失败 {user_id}: {exc}")
-
-    return user_num, sync_num, fail_num
-
-
-@migrate_bank_data.handle(parameterless=[Cooldown(cd_time=0)])
-async def migrate_bank_data_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-
-    players_dir = get_paths().players
-    if not players_dir.exists():
-        await handle_send(bot, event, "未找到 players 数据目录，无需同步。")
-        return
-
-    user_num, sync_num, fail_num = await asyncio.to_thread(
-        _migrate_bank_data_sync, players_dir, get_paths().game_db
-    )
-
-    await handle_send(bot, event, f"灵庄同步完成！扫描用户:{user_num}，成功:{sync_num}，失败:{fail_num}")

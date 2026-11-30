@@ -96,7 +96,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                              if (item.get("source") or {}).get("feature") == "sect"))
         self.assertEqual(report["path_count"], 496)
         self.assertEqual(report["status_counts"],
-                         {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338})
+                         {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337})
         self.assertTrue(report["frozen_membership_valid"])
         self.assertEqual(report["integrity_errors"], [])
 
@@ -459,7 +459,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
             self.assertIn(evidence, system_item["evidence"])
         self.assertNotIn("legacy downstream effect not closed", system_graph)
         self.assertEqual(report["status_counts"],
-                         {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338})
+                         {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337})
         self.assertTrue(report["frozen_membership_valid"])
         self.assertEqual(report["integrity_errors"], [])
 
@@ -533,7 +533,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 self.assertNotIn("downstream state effect not closed", graph)
 
         self.assertEqual(report["status_counts"],
-                         {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338})
+                         {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337})
         self.assertEqual(report["path_count"], 496)
         self.assertTrue(report["frozen_membership_valid"])
         self.assertEqual(report["integrity_errors"], [])
@@ -586,7 +586,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertNotIn("legacy downstream effect not closed", claim_graph)
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertTrue(report["frozen_membership_valid"])
         self.assertEqual(report["integrity_errors"], [])
@@ -645,7 +645,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
 
     def test_world_events_demon_claim_command_owns_atomic_claim_statistic(self):
@@ -676,7 +676,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertEqual(report["integrity_errors"], [])
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertTrue(report["frozen_membership_valid"])
 
@@ -726,7 +726,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertTrue(report["frozen_membership_valid"])
         self.assertEqual(report["integrity_errors"], [])
@@ -737,22 +737,22 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         source = 'nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py'
         expected = {
             "route:GET:/command_registry:" + _frozen_web_source(source) + ":command_registry": (
-                50,
+                _handler_line(source, "command_registry"),
                 "command_registry",
                 "AdminCommandControlApplication.collect_command_list_rows",
-                "tests/test_command_registry_routes.py:74-120",
+                "tests/test_command_registry_routes.py:58-83",
             ),
             "route:POST:/api/command_registry/toggle:" + _frozen_web_source(source) + ":api_command_registry_toggle": (
-                72,
+                _handler_line(source, "api_command_registry_toggle"),
                 "api_command_registry_toggle",
-                "AdminCommandControlApplication.set_command_disabled",
-                "tests/test_command_registry_routes.py:141-219",
+                "_set_explicit_commands -> AdminCommandControlApplication.set_commands_disabled",
+                "tests/test_command_registry_routes.py:102-133",
             ),
             "route:POST:/api/command_registry/bulk_toggle:" + _frozen_web_source(source) + ":api_command_registry_bulk_toggle": (
-                97,
+                _handler_line(source, "api_command_registry_bulk_toggle"),
                 "api_command_registry_bulk_toggle",
-                "AdminCommandControlApplication.apply_disable_targets",
-                "tests/test_command_registry_routes.py:221-281",
+                "_set_explicit_commands -> AdminCommandControlApplication.set_commands_disabled",
+                "tests/test_command_registry_routes.py:136-187",
             ),
         }
         route_items = [
@@ -783,7 +783,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertEqual(report["path_count"], 496)
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertEqual(report["blocked_count"], 0)
         self.assertTrue(all(item["call_graph"] and item["evidence"] for item in report["items"]))
@@ -876,8 +876,10 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         # the frozen membership file and its hash remain unchanged.
         # The cultivation-record subhelp adds one legacy help matcher, moving
         # the derived counts 661->662 and 347->348 without changing membership.
-        self.assertEqual(report["default_legacy_command_count"], 662)
-        self.assertEqual(report["default_legacy_command_backlog_count"], 348)
+        # Six completed one-time migration commands were explicitly retired;
+        # one stays in the frozen membership as a checked exclusion.
+        self.assertEqual(report["default_legacy_command_count"], 656)
+        self.assertEqual(report["default_legacy_command_backlog_count"], 343)
         scope_path = Path(__file__).resolve().parents[1] / "tests/fixtures/refactor_phase2_legacy_paths.json"
         scope = json.loads(scope_path.read_text(encoding="utf-8"))
         inventory_drift_count = sum(len(entries) for entries in report["source_inventory_added"].values())
@@ -1769,7 +1771,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("authenticated reward_center.html", " ".join(page["call_graph"]))
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
 
     def test_legacy_logs_routes_share_file_and_message_owners(self):
@@ -1799,7 +1801,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("render_template(logs.html)", " ".join(page["call_graph"]))
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
 
     def test_messages_routes_record_owner_edges_and_remaining_compatibility(self):
@@ -1865,7 +1867,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("tests/test_web_message_send_routes.py", send["evidence"])
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertEqual(len(report["items"]), 496)
         self.assertTrue(report["frozen_membership_valid"])
@@ -1926,7 +1928,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertTrue(report["frozen_membership_valid"])
         self.assertEqual(report["integrity_errors"], [])
@@ -1957,7 +1959,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertTrue(any("core.py:241-242,275-310,321-382" in value for value in item["evidence"]))
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertEqual(len(report["items"]), 496)
         self.assertTrue(report["frozen_membership_valid"])
@@ -2075,7 +2077,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         self.assertEqual(
             report["status_counts"],
-            {"不可达": 19, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 338},
+            {"不可达": 20, "允许保留的兼容路径": 139, "受阻": 0, "已迁移": 337},
         )
         self.assertEqual(report["path_count"], 496)
         self.assertTrue(report["frozen_membership_valid"])

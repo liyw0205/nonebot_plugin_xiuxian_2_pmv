@@ -1,9 +1,5 @@
 import random
-import asyncio
-import json
-import time
 from types import SimpleNamespace
-from pathlib import Path
 from datetime import datetime
 from ....adapters.nonebot.matchers import on_command
 from nonebot.params import CommandArg
@@ -24,8 +20,6 @@ from ....core.number_format import number_to
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.config.main import XiuConfig
-from nonebot.permission import SUPERUSER
-from nonebot.log import logger
 from ....adapters.nonebot.command_guard import result_failure
 from ....paths import get_paths
 from ....infrastructure.clock import SystemClock
@@ -134,20 +128,12 @@ def _shared_settlement_text(settlement, affected_users):
             f"受影响道友：{', '.join(affected_users)}",
         )
     )
-PLAYERSDATA = get_paths().players
-SHARING_DATA_PATH = Path(__file__).parent / "unseal_sharing.json"
 BANNED_UNSEAL_IDS = XiuConfig().banned_unseal_ids  # 禁止鉴石的群
 
 # 加载共享用户数据
 def load_sharing_users():
     users = dufang_application.sharing_user_ids()
     return [] if users is None else list(users)
-
-def save_sharing_users(users):
-    return dufang_application.import_sharing_users(
-        tuple(str(user_id) for user_id in users),
-        runtime_clock.now().strftime("%Y-%m-%d %H:%M:%S"),
-    )
 
 # 添加共享用户
 def add_sharing_user(user_id):
@@ -915,91 +901,3 @@ SHARING_EVENTS = [
         "message": "祥瑞之气惠及了附近的其他道友！"
     }
 ]
-
-unseal_migrate = on_command("同步鉴石", permission=SUPERUSER, priority=25, block=True)
-
-
-def _migrate_unseal_data_sync(players_dir: Path, sharing_data_path: Path) -> tuple[int, int, int]:
-    total = 0
-    ok = 0
-    fail = 0
-
-    if not players_dir.exists():
-        return total, ok, fail
-
-    for user_dir in players_dir.iterdir():
-        if not user_dir.is_dir():
-            continue
-        total += 1
-        user_id = user_dir.name
-        file_path = user_dir / "unseal_data.json"
-        if not file_path.exists():
-            continue
-
-        try:
-            content = file_path.read_text(encoding="utf-8").strip()
-            if not content:
-                continue
-            raw = json.loads(content)
-            if not isinstance(raw, dict):
-                raise TypeError("鉴石数据根节点必须是对象")
-            unseal_info = raw.get("unseal_info", {})
-            sharing_info = raw.get("sharing_info", {})
-            if not isinstance(unseal_info, dict) or not isinstance(sharing_info, dict):
-                raise TypeError("鉴石统计节点必须是对象")
-            data = {
-                "unseal_info": {
-                    "count": int(unseal_info.get("count", 0)),
-                    "total_cost": int(unseal_info.get("total_cost", 0)),
-                    "profit": int(unseal_info.get("profit", 0)),
-                    "loss": int(unseal_info.get("loss", 0)),
-                },
-                "sharing_info": {
-                    "shared_profit": int(sharing_info.get("shared_profit", 0)),
-                    "shared_loss": int(sharing_info.get("shared_loss", 0)),
-                    "received_profit": int(sharing_info.get("received_profit", 0)),
-                    "received_loss": int(sharing_info.get("received_loss", 0)),
-                },
-                "last_update": raw.get("last_update", runtime_clock.now().strftime("%Y-%m-%d %H:%M:%S")),
-            }
-            if save_unseal_data(user_id, data) is None:
-                raise RuntimeError("鉴石统计数据 schema 尚未就绪")
-            ok += 1
-        except (OSError, json.JSONDecodeError, TypeError, ValueError, AttributeError, RuntimeError) as exc:
-            fail += 1
-            logger.warning(f"鉴石数据同步失败 {user_id}: {exc}")
-
-    try:
-        if sharing_data_path.exists():
-            content = sharing_data_path.read_text(encoding="utf-8").strip()
-            if content:
-                sharing_data = json.loads(content)
-                if not isinstance(sharing_data, dict):
-                    raise TypeError("旧共享名单根节点必须是对象")
-                users = sharing_data.get("users", [])
-                if isinstance(users, list):
-                    if save_sharing_users(users) is None:
-                        raise RuntimeError("鉴石共享配置 schema 尚未就绪")
-                else:
-                    raise TypeError("旧共享名单 users 必须是列表")
-    except (OSError, json.JSONDecodeError, TypeError, AttributeError, RuntimeError) as exc:
-        fail += 1
-        logger.warning(f"鉴石旧共享名单同步失败: {exc}")
-
-    return total, ok, fail
-
-
-@unseal_migrate.handle(parameterless=[Cooldown(cd_time=0)])
-async def unseal_migrate_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-
-    players_dir = get_paths().players
-    if not players_dir.exists():
-        await handle_send(bot, event, "未找到players目录，无需同步。")
-        return
-
-    total, ok, fail = await asyncio.to_thread(
-        _migrate_unseal_data_sync, players_dir, SHARING_DATA_PATH
-    )
-
-    await handle_send(bot, event, f"鉴石同步完成！扫描:{total}，成功:{ok}，失败:{fail}")

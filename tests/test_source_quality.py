@@ -2715,15 +2715,6 @@ class SourceQualityTests(unittest.TestCase):
         handler = source.split("async def changelog_", 1)[1]
         self.assertNotIn("with open(", handler)
 
-    def test_bank_data_migration_does_not_block_event_loop(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source.split("async def migrate_bank_data_", 1)[1]
-        self.assertIn("await asyncio.to_thread(\n        _migrate_bank_data_sync", handler)
-        self.assertNotIn("for user_dir in players_dir.iterdir()", handler)
-        self.assertIn("def _migrate_bank_data_sync", source)
-
     def test_bank_deposit_command_uses_existing_sql_owner(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
         owner = (SOURCE_ROOT / "features/bank/command_application.py").read_text(encoding="utf-8")
@@ -2837,18 +2828,6 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("get_paths().player_db", source)
         self.assertNotIn("get_legacy_info(", source)
         self.assertNotIn("_read_legacy_bankinfo", source)
-
-    def test_bank_legacy_import_requires_startup_schema(self) -> None:
-        importer = (SOURCE_ROOT / "features" / "bank" / "account_import_application.py").read_text(
-            encoding="utf-8"
-        )
-        repository = (SOURCE_ROOT / "features" / "bank" / "account_repository.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("assert_schema_ready(uow)", importer)
-        self.assertNotIn("CREATE TABLE", importer)
-        self.assertNotIn("CREATE TABLE", repository)
-        self.assertIn("bank.002 schema_missing", repository)
 
     def test_bank_account_writes_require_startup_schema(self) -> None:
         for filename in (
@@ -3360,20 +3339,6 @@ class SourceQualityTests(unittest.TestCase):
             "Entertainment code bypasses bounded I/O runtime: "
             + ", ".join(direct_to_thread),
         )
-
-    def test_unseal_migration_runs_file_io_off_event_loop(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py'
-        ).read_text(encoding="utf-8")
-        handler_start = source.index("async def unseal_migrate_")
-        handler = source[handler_start:]
-
-        self.assertIn(
-            "await asyncio.to_thread(\n        _migrate_unseal_data_sync",
-            handler,
-        )
-        self.assertNotIn(".iterdir()", handler)
-        self.assertNotIn(".read_text(", handler)
 
     def test_dufang_bet_enters_feature_application(self) -> None:
         source = (
@@ -4031,21 +3996,6 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("arena_challenge_settlement_service.settle(\n", handler)
         self.assertIn("arena_ids.new_id()", handler)
         self.assertNotIn("arena_challenge_settlement_service.get_result(", handler)
-
-    def test_statistics_data_migration_does_not_block_event_loop(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-        ).read_text(encoding="utf-8")
-        handler_start = source.index("async def migrate_data4_")
-        handler_end = source.index("migrate_bank_data =", handler_start)
-        handler = source[handler_start:handler_end]
-
-        self.assertIn(
-            "await asyncio.to_thread(\n        _migrate_statistics_data_sync",
-            handler,
-        )
-        self.assertNotIn(".iterdir()", handler)
-        self.assertNotIn(".read_text(", handler)
 
 
 if __name__ == "__main__":

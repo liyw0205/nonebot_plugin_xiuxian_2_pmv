@@ -1594,7 +1594,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
         bank_account_repository.index("    def save_upgrade(") : bank_account_repository.index("    def save_interest(")
     ]
     bank_migrations = (PACKAGE / "features" / "bank" / "migrations.py").read_text(encoding="utf-8")
-    bank_import_application = (PACKAGE / "features" / "bank" / "account_import_application.py").read_text(encoding="utf-8")
     bank_legacy_account_repository = (PACKAGE / "features" / "bank" / "legacy_account_repository.py").read_text(encoding="utf-8")
     bank_legacy_account_storage = (PACKAGE / "compatibility" / "legacy_bank_account_storage.py").read_text(encoding="utf-8")
     bank_jobs = (PACKAGE / "features" / "bank" / "jobs.py").read_text(encoding="utf-8")
@@ -3429,7 +3428,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "directories[:] = kept_directories" in plugin_backup_creation_repository
                 and "_is_transient_data_file" in plugin_backup_creation_repository
                 and "os.replace(temporary_path, target)" in plugin_backup_creation_repository
-                and "def test_archive_keeps_legacy_paths_and_skips_transient_and_cache_files" in plugin_backup_creation_tests
+                and "def test_archive_keeps_current_paths_and_skips_transient_and_cache_files" in plugin_backup_creation_tests
                 and "def test_archive_failure_preserves_existing_archive_and_removes_temporary_file" in plugin_backup_creation_tests
             ),
             "cloud_and_local_retention_failures_do_not_invalidate_local_archive": (
@@ -4042,13 +4041,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "_assert_legacy_account_migration_space(" in bank_migrations
                 and "bank_account_operations WHERE user_id=? LIMIT 1" in bank_migrations
                 and "bank account migration conflict" in bank_migrations
-            ),
-            "legacy_json_sync_imports_only_missing_game_accounts": (
-                "BankAccountImportApplication" in bank_import_application
-                and "importer.import_if_missing(" in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8")
-                and "self.repository.existing_account(uow, user_id) is not None" in bank_import_application
-                and "self.repository.create_account(" in bank_import_application
-                and "update_or_write_data(" not in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py').read_text(encoding="utf-8").split("def _migrate_bank_data_sync", 1)[1].split("@migrate_bank_data.handle", 1)[0]
             ),
             "account_writes_require_startup_schema": (
                 bank_account_applications.count("self.repository.assert_schema_ready(uow)") == 4
@@ -4939,11 +4931,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "def import_legacy_player_stats(" in dufang_application
                 and "def import_legacy_snapshot(" in dufang_player_stats_repository
                 and "INSERT OR IGNORE INTO unseal_data" in dufang_player_stats_repository
-            ),
-            "legacy_sync_command_keeps_file_io_off_event_loop": (
-                "await asyncio.to_thread(\n        _migrate_unseal_data_sync" in dufang_facade
-                and "dufang_application.import_sharing_users(" in dufang_facade
-                and "dufang_application.import_legacy_player_stats(" in dufang_facade
             ),
             "status": "sharing_preferences_and_legacy_import_application_owned_with_share_bet_recovery_and_storage_capacity_gates",
         },
@@ -6314,7 +6301,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "handler_flags_do_not_rebuild_registry_and_failures_are_reported": (
                 "rebuild_on_compat_index" not in admin_command_controls
                 and "load_command_disable_memory" not in admin_blackhouse_router
-                and all("except Exception as exc:" in handler and "type(exc).__name__" in handler
+                and all("except Exception as exc:" in handler
+                        and "logger.opt(exception=exc).error(" in handler
+                        and "配置无法读取" in handler
                         for handler in admin_command_handlers.values())
                 and all("apply_disable_targets(" in admin_command_handlers[name]
                         for name in ("cmd_disable_", "cmd_enable_"))
@@ -6326,7 +6315,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                     for name in ("指令禁用", "指令解禁", "指令列表"))
                 and "command control lookup failed closed" in admin_blackhouse_router
                 and all(token in admin_command_tests for token in (
-                    "test_real_handlers_deduplicate_primary_alias_and_module_and_apply_to_router_immediately",
+                    "test_real_handlers_deduplicate_names_reject_modules_and_apply_to_router_immediately",
                     "test_real_handler_cannot_disable_admin_by_name_alias_or_module",
                     "test_web_compatible_single_setter_cannot_disable_admin",
                     "test_corrupt_file_is_not_replaced_and_router_fails_closed_except_admin_and_unrouted",
