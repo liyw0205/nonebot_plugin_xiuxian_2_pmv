@@ -1,0 +1,474 @@
+#!/home/nonebot-shared-venv/bin/python
+"""Run committed code in an owned, disposable server checkout (Linux only)."""
+from __future__ import annotations
+
+import argparse
+import ast
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import time
+import traceback
+from uuid import uuid4
+import zipfile
+
+
+ROOT = Path("/home/test")
+PYTHON = "/home/nonebot-shared-venv/bin/python"
+VALIDATION_LOCK = Path("/tmp/nonebot-project-validation.lock")
+CGROUP = Path("/sys/fs/cgroup/system.slice/xiuxian-migration.service")
+OWNER = "xiuxian-server-ci-v1"
+RESOURCE_MODULE = "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py"
+FONT = "font/SarasaMonoSC-Bold.ttf"
+FOCUSED_TESTS = (
+    "tests/test_map_dao_view_parameter_dispatch.py",
+    "tests/test_map_nearby_display_parameter_dispatch.py",
+    "tests/test_dungeon_explore_parameter_dispatch.py",
+    "nonebot_plugin_xiuxian_2/features/map/tests/test_map_named_target_query.py",
+    "nonebot_plugin_xiuxian_2/features/map/tests/test_map_nearby_display_query.py",
+    "tests/test_demon_scheduler.py", "tests/test_demon_event_lifecycle_application.py",
+    "tests/test_guishi_schedule.py", "tests/test_guishi_clear.py",
+    "tests/test_scheduled_job_failure_visibility.py", "tests/test_auction_schedule.py",
+    "tests/test_auction_messages.py", "tests/test_auction_start_write_rejection.py",
+    "tests/test_auction_settlement_write_rejection.py", "tests/test_auction_pending_write_rejection.py",
+    "tests/test_auction_queue_write_rejection.py", "tests/test_auction_bid_write_rejection.py",
+    "tests/test_world_boss_refresh_recovery.py", "tests/test_world_boss_daily_reset_recovery.py",
+    "tests/test_world_boss_manual_recovery.py", "tests/test_boss_purchase_command_ingress.py",
+    "tests/test_sect_material_recovery.py", "tests/test_sect_daily_maintenance_recovery.py",
+    "tests/test_sect_elixir_claim_recovery.py", "tests/test_sect_task_daily_handoff.py",
+    "tests/test_sect_task_stamina_handoff.py", "tests/test_stamina_schedule_recovery.py",
+)
+QUICK_TESTS = ("tests/test_server_ci.py",)
+RESOURCE_SMOKE = """
+import os
+from pathlib import Path
+from PIL import ImageFont
+data = Path(os.environ['XIUXIAN_DATA_DIR'])
+font = ImageFont.truetype(str(data / 'font/SarasaMonoSC-Bold.ttf'), 24)
+assert font.getbbox('修仙 CI')[2] > 0
+print('resource font loaded:', font.getname())
+"""
+
+
+class Interrupted(Exception):
+    def __init__(self, signum):
+        self.signum = signum
+        super().__init__(f"interrupted by signal {signum}")
+
+
+def atomic_json(path, value):
+    temporary = path.with_suffix(".new")
+    with temporary.open("w", encoding="utf-8") as stream:
+        json.dump(value, stream, indent=2, ensure_ascii=False)
+        stream.write("\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+
+
+@contextmanager
+def lock(path, seconds=600):
+    descriptor = os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise RuntimeError(f"lock is not a regular file: {path}")
+        deadline = time.monotonic() + seconds
+        while True:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"lock is busy: {path}")
+                time.sleep(0.2)
+        yield
+    finally:
+        os.close(descriptor)
+
+
+def resource_snapshot():
+    available = next(int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()
+                     if line.startswith("MemAvailable:"))
+    result = {"MemAvailable": available}
+    for name in ("memory.current", "memory.events", "memory.swap.current", "cpu.stat"):
+        result[name] = (CGROUP / name).read_text().strip()
+    if available < 768 * 1024**2 or int(result["memory.current"]) > 700 * 1024**2:
+        raise RuntimeError(f"resource threshold: {json.dumps(result)}")
+    return result
+
+
+def resource_url(source):
+    function = next(node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef)
+                    and node.name == "download_xiuxian_data")
+    assignment = next(node for node in function.body if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == "XIUXIAN_ZIP_URL"
+                              for target in node.targets))
+    url = ast.literal_eval(assignment.value)
+    if not isinstance(url, str) or not url.startswith("https://github.com/") or not url.endswith(".zip"):
+        raise ValueError("invalid authoritative resource URL")
+    return url
+
+
+def resource_proxy(source):
+    method = next(node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)
+                  and node.name == "get_proxy_list")
+    assignment = next(node for node in method.body if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == "proxies" for target in node.targets))
+    proxy = ast.literal_eval(assignment.value)[0]["url"]
+    if not isinstance(proxy, str) or not proxy.startswith("https://") or not proxy.endswith("/"):
+        raise ValueError("invalid repository download proxy")
+    return proxy
+
+
+def validate_archive(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("resource cache must be a regular file")
+    with zipfile.ZipFile(path) as archive:
+        members = archive.infolist()
+        if len(members) > 20000 or sum(info.file_size for info in members) > 1024**3:
+            raise ValueError("resource archive exceeds limits")
+        names = set()
+        for info in members:
+            name = PurePosixPath(info.filename)
+            mode = info.external_attr >> 16
+            if (name.is_absolute() or ".." in name.parts or "\\" in info.filename
+                    or not name.parts or ":" in name.parts[0]
+                    or stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR)):
+                raise ValueError(f"unsafe resource member: {info.filename}")
+            if info.filename in names:
+                raise ValueError("duplicate resource member")
+            names.add(info.filename)
+        if FONT not in names or archive.getinfo(FONT).file_size < 1024:
+            raise ValueError("resource archive is missing the required font")
+        if archive.testzip() is not None:
+            raise ValueError("resource archive CRC mismatch")
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return {"sha256": digest.hexdigest(), "size": path.stat().st_size, "members": len(members)}
+
+
+def process_identity(pid):
+    try:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        return {"pid": pid, "start": fields[19], "cgroup": Path(f"/proc/{pid}/cgroup").read_text()}
+    except FileNotFoundError:
+        return None
+
+
+def terminate_group(pid):
+    try:
+        os.killpg(pid, signal.SIGTERM)
+        time.sleep(0.2)
+        os.killpg(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def release_file_cache(path):
+    """Drop reproducible copies from this cgroup's page cache, without deleting them."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+        os.posix_fadvise(descriptor, 0, 0, os.POSIX_FADV_DONTNEED)
+    finally:
+        os.close(descriptor)
+
+
+class ServerCI:
+    def __init__(self, root=ROOT):
+        self.root = root
+        self.work = root / "xiuxian"
+        self.ticket = root / ".xiuxian-ci-owner.json"
+        self.cache = root / "data.zip"
+        self.run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ-") + uuid4().hex[:8]
+        self.logs = root / "results" / self.run_id
+        self.report = {"run_id": self.run_id, "status": "preparing", "steps": []}
+        self.ownership = None
+
+    def initialize(self):
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.root.is_symlink() or self.root.resolve() != self.root:
+            raise RuntimeError("CI root must not contain symlinks")
+        if (self.root / "results").is_symlink():
+            raise RuntimeError("CI results must not be a symlink")
+        self.logs.mkdir(mode=0o700, parents=True)
+
+    def cleanup(self):
+        if not self.ticket.exists():
+            if self.work.exists() or self.work.is_symlink():
+                raise RuntimeError("refusing unowned workspace")
+            return
+        if self.ticket.is_symlink():
+            raise RuntimeError("ownership ticket must not be a symlink")
+        owner = json.loads(self.ticket.read_text())
+        if owner.get("owner") != OWNER or owner.get("path") != str(self.work):
+            raise RuntimeError("workspace ownership mismatch")
+        child = owner.get("child")
+        if child and process_identity(child["pid"]) == child:
+            if child["cgroup"] != Path("/proc/self/cgroup").read_text():
+                raise RuntimeError("orphan child changed cgroup; refusing cleanup")
+            terminate_group(child["pid"])
+        if self.work.is_symlink():
+            raise RuntimeError("refusing symlink workspace")
+        if self.work.exists():
+            current = self.work.stat()
+            if [current.st_dev, current.st_ino] != owner.get("identity") or self.work.is_mount():
+                raise RuntimeError("workspace inode changed; refusing cleanup")
+            shutil.rmtree(self.work)
+        self.ticket.unlink()
+        if owner.get("run_id") != self.run_id:
+            self.report["recovered_workspace"] = owner.get("run_id")
+
+    def create_workspace(self):
+        self.work.mkdir(mode=0o700)
+        current = self.work.stat()
+        self.ownership = {"owner": OWNER, "run_id": self.run_id, "path": str(self.work),
+                          "identity": [current.st_dev, current.st_ino]}
+        atomic_json(self.ticket, self.ownership)
+
+    def preflight(self):
+        # Checkout/compile copies are disposable. Release their file pages before
+        # measuring the next phase; never reclaim another tree or raise limits.
+        if self.ownership and int((CGROUP / "memory.current").read_text()) > 650 * 1024**2:
+            for directory, _, files in os.walk(self.work):
+                for name in files:
+                    path = Path(directory) / name
+                    if not path.is_symlink() and path.is_file():
+                        release_file_cache(path)
+        self.report.setdefault("resources", []).append(resource_snapshot())
+
+    def run(self, name, command, *, cwd=None, env=None, timeout=1800):
+        self.preflight()
+        entry = {"name": name, "command": command, "status": "running"}
+        self.report["steps"].append(entry)
+        atomic_json(self.logs / "result.json", self.report)
+        print(f"{name}: running; log={self.logs / (name + '.log')}", flush=True)
+        process = None
+        try:
+            with (self.logs / (name + ".log")).open("w") as output:
+                process = subprocess.Popen(command, cwd=cwd, env=env, stdout=output,
+                                           stderr=subprocess.STDOUT, start_new_session=True)
+                if self.ownership:
+                    self.ownership["child"] = process_identity(process.pid)
+                    atomic_json(self.ticket, self.ownership)
+                code = process.wait(timeout=timeout)
+                entry.update(returncode=code, status="success" if code == 0 else "failure")
+                if code:
+                    raise subprocess.CalledProcessError(code, command)
+        except BaseException as exc:
+            entry["status"] = "interrupted" if isinstance(exc, Interrupted) else "failure"
+            raise
+        finally:
+            if process:
+                terminate_group(process.pid)
+                process.wait()
+            if name in {"clone", "fetch"}:
+                for path in (self.work / ".git" / "objects" / "pack").glob("*"):
+                    if path.is_file() and not path.is_symlink():
+                        release_file_cache(path)
+            if self.ownership:
+                self.ownership.pop("child", None)
+                atomic_json(self.ticket, self.ownership)
+
+    def ensure_cache(self, url, proxy=None):
+        self.preflight()
+        metadata_path = self.root / "data.zip.json"
+        if self.cache.is_symlink() or metadata_path.is_symlink():
+            raise RuntimeError("refusing symlink cache")
+        if self.cache.exists():
+            evidence = validate_archive(self.cache)
+            release_file_cache(self.cache)
+            metadata = {}
+            if metadata_path.exists():
+                metadata = json.loads(metadata_path.read_text())
+                if metadata.get("url") != url or metadata.get("sha256") != evidence["sha256"]:
+                    raise ValueError("resource cache provenance/digest mismatch; inspect cache before replacing")
+            provenance = {"url": url, "transport_url": metadata.get("transport_url"), **evidence}
+            atomic_json(metadata_path, provenance)
+            return {**provenance, "cached": True}
+        partial = self.work / "data.zip.part"
+        if partial.is_symlink():
+            raise RuntimeError("refusing symlink partial cache")
+        partial.unlink(missing_ok=True)
+        try:
+            transport = url
+            options = ["curl", "--fail", "--location", "--connect-timeout", "15",
+                       "--speed-limit", "65536", "--speed-time", "20",
+                       "--max-time", "180", "--output", str(partial)]
+            try:
+                self.run("download", [*options, url], timeout=200)
+            except subprocess.CalledProcessError:
+                if proxy is None:
+                    raise
+                partial.unlink(missing_ok=True)
+                transport = proxy + url
+                self.run("download-proxy", [*options, transport], timeout=200)
+            evidence = validate_archive(partial)
+            release_file_cache(partial)
+            os.replace(partial, self.cache)
+            atomic_json(metadata_path, {"url": url, "transport_url": transport, **evidence})
+            return {"url": url, "transport_url": transport, "cached": False, **evidence}
+        finally:
+            partial.unlink(missing_ok=True)
+
+    def extract_resources(self):
+        self.preflight()
+        # Keep large downloaded assets out of bootstrap.copy_static_data's source.
+        target = self.work / ".server-ci" / "resources" / "data"
+        shutil.copytree(self.work / "data" / "xiuxian", target)
+        with zipfile.ZipFile(self.cache) as archive:
+            for info in archive.infolist():
+                output = target / info.filename
+                if not output.resolve().is_relative_to(target.resolve()):
+                    raise ValueError("resource extraction escaped data directory")
+                if info.is_dir():
+                    continue
+                # Repository defaults win; runtime databases and code are never seed data.
+                if output.exists() or output.suffix.lower() in {".py", ".db", ".sqlite", ".sqlite3"}:
+                    continue
+                output.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(info) as source, output.open("xb") as destination:
+                    shutil.copyfileobj(source, destination, 1024 * 1024)
+                if info.file_size > 1024 * 1024:
+                    release_file_cache(output)
+        release_file_cache(self.cache)
+        self.report["resource_data"] = {"path": str(target),
+            "bytes": sum(path.stat().st_size for path in target.rglob("*") if path.is_file())}
+        return target
+
+    def checks(self, mode, selectors):
+        result = [("resource-smoke", [PYTHON, "-c", RESOURCE_SMOKE]),
+                  ("compile", [PYTHON, "-m", "compileall", "-q", "nonebot_plugin_xiuxian_2", "tests", "scripts"])]
+        result.append(("pytest", [PYTHON, "-m", "pytest", "-q", "--durations=20", *(
+            FOCUSED_TESTS if mode == "full" else selectors or QUICK_TESTS)]))
+        # Architecture already checks inventory; avoid a second plugin import for the same assertion.
+        result.append(("architecture-inventory", [PYTHON, "-c",
+            "import tests; from scripts.check_architecture import main; raise SystemExit(main())"]))
+        result.append(("whitespace", ["git", "show", "--check", "--oneline", "HEAD"]))
+        if mode == "full":
+            result.extend((f"unittest-{shard}", [PYTHON, "scripts/run_unittest_shard.py", "--shard", f"{shard}/2"])
+                          for shard in range(2))
+        return result
+
+    def execute(self, source, ref, mode, selectors):
+        if source == self.work or source.is_relative_to(self.work):
+            raise ValueError("source repository must be outside the disposable workspace")
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith(("XIUXIAN_", "GIT_", "PYTHON"))}
+        environment.update(PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1",
+                           OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+        sha = subprocess.check_output(["git", "-C", str(source), "rev-parse", "--verify", ref + "^{commit}"],
+                                      text=True, env=environment).strip()
+        if subprocess.check_output(["git", "-C", str(source), "rev-parse", "--is-shallow-repository"],
+                                   text=True, env=environment).strip() != "false":
+            raise ValueError("source must contain full Git history and real tags")
+        self.report.update(sha=sha, mode=mode, python=PYTHON)
+        self.create_workspace()
+        environment.update(TMPDIR=str(self.work), TMP=str(self.work), TEMP=str(self.work))
+        self.run("clone", ["git", "clone", "--no-local", "--no-hardlinks", "--no-checkout", str(source), str(self.work)], env=environment)
+        self.run("fetch", ["git", "fetch", "--tags", str(source), sha], cwd=self.work, env=environment)
+        self.run("checkout", ["git", "checkout", "--detach", sha], cwd=self.work, env=environment)
+        if subprocess.check_output(["git", "status", "--porcelain"], cwd=self.work, env=environment):
+            raise RuntimeError("source checkout is not clean")
+        source_tags = subprocess.check_output(["git", "-C", str(source), "show-ref", "--tags"], env=environment)
+        target_tags = subprocess.check_output(["git", "show-ref", "--tags"], cwd=self.work, env=environment)
+        if not source_tags or source_tags != target_tags:
+            raise RuntimeError("checkout tags do not match the source repository")
+        self.report["tags"] = source_tags.decode().splitlines()
+        resource_source = (self.work / RESOURCE_MODULE).read_text()
+        self.report["resources_archive"] = self.ensure_cache(resource_url(resource_source), resource_proxy(resource_source))
+        resource_data = self.extract_resources()
+        self.report["fixture_source_bytes"] = sum(path.stat().st_size for path in
+            (self.work / "data" / "xiuxian").rglob("*") if path.is_file())
+        for selector in selectors:
+            path = (self.work / selector.split("::", 1)[0]).resolve()
+            if (not path.is_relative_to(self.work) or not path.is_file()
+                    or (not selector.endswith(".py") and "::" not in selector) or selector.startswith("-")):
+                raise ValueError(f"invalid pytest selector: {selector}")
+        for name, command in self.checks(mode, selectors):
+            phase = self.work / ".server-ci" / name
+            temporary = phase / "tmp"
+            temporary.mkdir(parents=True)
+            env = environment | {"TMPDIR": str(temporary), "TMP": str(temporary), "TEMP": str(temporary),
+                "XIUXIAN_DATA_DIR": str(phase / "runtime"), "XDG_CACHE_HOME": str(phase / "cache"),
+                "PYTHONPYCACHEPREFIX": str(phase / "pycache")}
+            if name == "resource-smoke":
+                env["XIUXIAN_DATA_DIR"] = str(resource_data)
+            if name == "pytest":
+                command = command + ["--basetemp", str(temporary / "pytest")]
+            self.run(name, ["flock", "-w", "600", str(VALIDATION_LOCK), "timeout", "--kill-after=5", "1800", *command],
+                     cwd=self.work, env=env, timeout=2410)
+
+    def lifecycle(self, source, ref, mode, selectors):
+        self.initialize()
+        try:
+            with lock(self.root / ".xiuxian-ci.lock"):
+                return self.locked_lifecycle(source, ref, mode, selectors)
+        except BaseException as exc:
+            self.report.update(status="interrupted" if isinstance(exc, Interrupted) else "failure", error=str(exc))
+            (self.logs / "error.log").write_text(traceback.format_exc())
+            atomic_json(self.logs / "result.json", self.report)
+            print(f"{self.report['status']}: {self.logs / 'result.json'}", flush=True)
+            return 128 + exc.signum if isinstance(exc, Interrupted) else 1
+
+    def locked_lifecycle(self, source, ref, mode, selectors):
+        owned = False
+        try:
+            self.cleanup()
+            owned = True
+            self.execute(source, ref, mode, selectors)
+            self.report["status"] = "success"
+            return 0
+        except BaseException as exc:
+            self.report.update(status="interrupted" if isinstance(exc, Interrupted) else "failure", error=str(exc))
+            (self.logs / "error.log").write_text(traceback.format_exc())
+            return 128 + exc.signum if isinstance(exc, Interrupted) else 1
+        finally:
+            try:
+                if owned:
+                    self.cleanup()
+                self.report["workspace_cleaned"] = not self.work.exists() and not self.work.is_symlink()
+            except Exception:
+                self.report.update(status="cleanup_failed", cleanup_error=traceback.format_exc())
+                raise
+            finally:
+                atomic_json(self.logs / "result.json", self.report)
+                print(f"{self.report['status']}: {self.logs / 'result.json'}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--ref", default="HEAD", help="committed Git ref, never the dirty working tree")
+    parser.add_argument("--mode", choices=("full", "quick"), default="quick")
+    parser.add_argument("--test", action="append", default=[], help="quick-mode pytest path or node id")
+    args = parser.parse_args()
+    if args.mode == "full" and args.test:
+        parser.error("--test is only available in quick mode")
+    if Path(sys.executable).absolute() != Path(PYTHON):
+        parser.error(f"run with {PYTHON}")
+    if "system.slice/xiuxian-migration.service" not in Path("/proc/self/cgroup").read_text():
+        parser.error("run inside the existing xiuxian-migration.service cgroup")
+    os.umask(0o077)
+
+    def interrupt(signum, frame):
+        raise Interrupted(signum)
+
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, interrupt)
+    return ServerCI().lifecycle(args.source.resolve(), args.ref, args.mode, args.test)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

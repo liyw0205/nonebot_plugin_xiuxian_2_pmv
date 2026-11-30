@@ -1,13 +1,9 @@
-name: Build and Release
+name: Release
 
 on:
   push:
-    branches:
-      - main
-      - develop
     tags:
       - 'v*.*.*'
-  pull_request:
   workflow_dispatch:
     inputs:
       tag_name:
@@ -19,102 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  quality:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # The release gate audits real repository tags; a depth-1 checkout
-          # never receives them (tags hang off ancestors, and checkout only
-          # includes the tags refspec when fetching full history), which made
-          # released_tags() see an empty set.
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements.lock
-
-      - name: Install locked dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements.lock
-
-      - name: Compile sources
-        run: python -m compileall -q nonebot_plugin_xiuxian_2 tests scripts
-
-      - name: Run focused pytest regressions
-        run: >-
-          flock -w 600 /tmp/nonebot-project-validation.lock timeout 300
-          python -m pytest -q --durations=20 tests/test_map_dao_view_parameter_dispatch.py
-          tests/test_map_nearby_display_parameter_dispatch.py
-          tests/test_dungeon_explore_parameter_dispatch.py
-          nonebot_plugin_xiuxian_2/features/map/tests/test_map_named_target_query.py
-          nonebot_plugin_xiuxian_2/features/map/tests/test_map_nearby_display_query.py
-          tests/test_demon_scheduler.py
-          tests/test_demon_event_lifecycle_application.py
-          tests/test_guishi_schedule.py tests/test_guishi_clear.py tests/test_scheduled_job_failure_visibility.py
-          tests/test_auction_schedule.py tests/test_auction_messages.py
-          tests/test_auction_start_write_rejection.py
-          tests/test_auction_settlement_write_rejection.py
-          tests/test_auction_pending_write_rejection.py
-          tests/test_auction_queue_write_rejection.py
-          tests/test_auction_bid_write_rejection.py
-          tests/test_world_boss_refresh_recovery.py
-          tests/test_world_boss_daily_reset_recovery.py
-          tests/test_world_boss_manual_recovery.py
-          tests/test_boss_purchase_command_ingress.py
-          tests/test_sect_material_recovery.py
-          tests/test_sect_daily_maintenance_recovery.py
-          tests/test_sect_elixir_claim_recovery.py
-          tests/test_sect_task_daily_handoff.py
-          tests/test_sect_task_stamina_handoff.py
-          tests/test_stamina_schedule_recovery.py
-
-      - name: Run architecture gates
-        run: python scripts/check_architecture.py
-
-      - name: Check refactor inventory
-        run: python scripts/export_refactor_inventory.py --check
-
-      - name: Check patch whitespace
-        run: git diff --check
-
-  unittest:
-    name: unittest (${{ matrix.shard }}/2)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        shard: [0, 1]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # The release-gate tests require the repository's historical tags.
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: requirements.lock
-
-      - name: Install locked dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements.lock
-
-      - name: Run isolated unittest module shard
-        run: python scripts/run_unittest_shard.py --shard "${{ matrix.shard }}/2"
-
   build-and-release:
-    needs: [quality, unittest]
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
