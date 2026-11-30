@@ -45,14 +45,14 @@ NEW = '''class XiuConfig:
 def test_source_upgrade_preserves_literals_expressions_and_new_fields():
     result, fields = upgrade.migrate_config_source(OLD, NEW)
     values = upgrade._assignments(result)
-    assert fields == ("derived", "groups", "limit", "mapping", "welcome")
+    assert fields == ("derived", "groups", "limit", "mapping", "removed", "welcome")
     assert ast.literal_eval(values["welcome"]) == "line one\nline two"
     assert ast.literal_eval(values["groups"]) == ["group-1", "group-2"]
     assert ast.literal_eval(values["mapping"]) == {"group-1": ["bot-1", "bot-2"]}
     assert ast.literal_eval(values["limit"]) == 37
     assert ast.unparse(values["derived"]) == "self.limit * 2"
     assert ast.literal_eval(values["added"]) is True
-    assert "removed" not in values
+    assert ast.literal_eval(values["removed"]) == "historical"
     assert "RuntimeError" not in result
 
 
@@ -71,17 +71,17 @@ def test_config_upgrade_preserves_source_mode_and_source_snapshot(tmp_path):
     old.write_text(OLD, encoding="utf-8")
     new.write_text(NEW, encoding="utf-8")
     new.chmod(0o640)
-    assert len(upgrade.migrate_config_file(old, new)) == 5
+    assert len(upgrade.migrate_config_file(old, new)) == 6
     assert new.stat().st_mode & 0o777 == 0o640
     assert old.read_text(encoding="utf-8") == OLD
     assert not list(tmp_path.glob(".config-upgrade-*"))
 
 
 @pytest.mark.parametrize("installer", ["install.sh", "install_termux.sh"])
-@pytest.mark.parametrize("layout", ["xiuxian/xiuxian_config.py", "infrastructure/config/main.py"])
+@pytest.mark.parametrize("layout", ["xiuxian/xiuxian_config.py", "infrastructure/config/main.py", "mixed"])
 def test_installer_preserves_old_or_new_config_without_importing_runtime(tmp_path, installer, layout):
     plugin = tmp_path / "src/plugins/nonebot_plugin_xiuxian_2"
-    old = plugin / layout
+    old = plugin / ("xiuxian/xiuxian_config.py" if layout == "mixed" else layout)
     old.parent.mkdir(parents=True)
     old.write_text(OLD, encoding="utf-8")
     next_config = plugin / "infrastructure/config/main.py"
@@ -89,6 +89,8 @@ def test_installer_preserves_old_or_new_config_without_importing_runtime(tmp_pat
     replacement = tmp_path / "replacement.py"
     replacement.write_text(NEW, encoding="utf-8")
     migrator.parent.mkdir(parents=True, exist_ok=True)
+    if layout == "mixed":
+        next_config.write_text(NEW, encoding="utf-8")
     shutil.copyfile(MODULE, migrator)
     command = '''set -e
 export XIUXIAN_INSTALLER_LIBRARY_ONLY=1

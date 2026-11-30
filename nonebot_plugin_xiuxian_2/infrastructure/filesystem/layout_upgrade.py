@@ -28,17 +28,38 @@ STATE_PATHS = (
     ("xiuxian_entertainment/media_parser/vendor", "entertainment/presentation/media_parser/vendor"),
 )
 
+RESOURCE_PATHS = (
+    ("xiuxian_activity/activity_config.json", "features/activity/presentation/activity_config.json"),
+    ("xiuxian_utils/按钮模板", "resources/messages/按钮模板"),
+)
 
-def preserve_package_state(previous: str | Path, replacement: str | Path) -> tuple[str, ...]:
+
+def _check_state_path(root: Path, path: Path) -> None:
+    path.relative_to(root)
+    for item in (path, *path.parents):
+        if item.is_symlink():
+            raise ValueError(f"state path is a symlink: {item}")
+        if item == root:
+            break
+
+
+def preserve_package_state(
+    previous: str | Path, replacement: str | Path, *, prefer_legacy: bool = False,
+) -> tuple[str, ...]:
     previous, replacement = Path(previous), Path(replacement)
     copied = []
-    for historical, current in STATE_PATHS:
-        source = previous / "features" / current
+    paths = tuple((old, "features/" + new) for old, new in STATE_PATHS) + RESOURCE_PATHS
+    for historical, current in paths:
+        source = previous / current
+        if prefer_legacy and (previous / "xiuxian" / historical).exists():
+            source = previous / "xiuxian" / historical
         if not source.exists():
             source = previous / "xiuxian" / historical
         if not source.exists():
             continue
-        destination = replacement / "features" / current
+        destination = replacement / current
+        _check_state_path(previous, source)
+        _check_state_path(replacement, destination)
         if source.resolve() == destination.resolve():
             continue
         if source.is_symlink():
@@ -55,6 +76,7 @@ def preserve_package_state(previous: str | Path, replacement: str | Path) -> tup
             if item.suffix == ".py" and not historical.endswith("/vendor"):
                 continue
             target = destination / item.relative_to(source) if source.is_dir() else destination
+            _check_state_path(replacement, target)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(item, target)
             copied.append(str(target.relative_to(replacement)))
@@ -92,7 +114,10 @@ def main() -> None:
     parser.add_argument("previous", type=Path)
     parser.add_argument("replacement", type=Path)
     arguments = parser.parse_args()
-    files = preserve_package_state(arguments.previous, arguments.replacement)
+    files = preserve_package_state(
+        arguments.previous, arguments.replacement,
+        prefer_legacy=(arguments.previous / "xiuxian/xiuxian_config.py").is_file(),
+    )
     print(f"preserved {len(files)} state files")
 
 

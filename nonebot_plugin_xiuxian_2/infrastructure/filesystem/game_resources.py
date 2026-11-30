@@ -543,12 +543,15 @@ class UpdateManager:
             from .layout_upgrade import preserve_package_state, replace_package_source
 
             next_config = plugin_source / "infrastructure/config/main.py"
-            current_config = target_plugin_dir / "infrastructure/config/main.py"
+            current_config = target_plugin_dir / "xiuxian/xiuxian_config.py"
             if not current_config.is_file():
-                current_config = target_plugin_dir / "xiuxian/xiuxian_config.py"
+                current_config = target_plugin_dir / "infrastructure/config/main.py"
             if next_config.is_file() and current_config.is_file():
                 migrate_config_file(current_config, next_config)
-            preserve_package_state(target_plugin_dir, plugin_source)
+            preserve_package_state(
+                target_plugin_dir, plugin_source,
+                prefer_legacy=(target_plugin_dir / "xiuxian/xiuxian_config.py").is_file(),
+            )
 
             target_data_dir.mkdir(parents=True, exist_ok=True)
             target_plugin_dir.parent.mkdir(parents=True, exist_ok=True)

@@ -596,10 +596,12 @@ backup_before_update() {
 current_config_path() {
     local current="$DIR/src/plugins/nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
     local historical="$DIR/src/plugins/nonebot_plugin_xiuxian_2/xiuxian/xiuxian_config.py"
-    if [[ -f "$current" ]]; then
-        printf '%s\n' "$current"
-    else
+    # A running pre-migration updater may have merged both layouts while its
+    # cached config writer still owns the historical file.
+    if [[ -f "$historical" ]]; then
         printf '%s\n' "$historical"
+    else
+        printf '%s\n' "$current"
     fi
 }
 

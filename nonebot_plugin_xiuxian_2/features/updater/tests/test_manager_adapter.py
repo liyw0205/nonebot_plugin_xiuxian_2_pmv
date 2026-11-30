@@ -114,6 +114,9 @@ class UpdateManagerAdapterTests(unittest.TestCase):
             (old / "xiuxian_boss").mkdir(parents=True)
             (old / "xiuxian_config.py").write_text("class XiuConfig:\n def __init__(self):\n  self.limit = 37\n", encoding="utf-8")
             (old / "xiuxian_boss/boss_info.json").write_text('{"hp":103}', encoding="utf-8")
+            mixed_config = plugin_root / "infrastructure/config/main.py"
+            mixed_config.parent.mkdir(parents=True)
+            mixed_config.write_text("class XiuConfig:\n def __init__(self):\n  self.limit = 100\n", encoding="utf-8")
             release = root / "release"
             config = release / "nonebot_plugin_xiuxian_2/infrastructure/config/main.py"
             config.parent.mkdir(parents=True)

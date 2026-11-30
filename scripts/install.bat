@@ -294,8 +294,8 @@ if not exist "%DIR%\tmp\nonebot_plugin_xiuxian_2\__init__.py" (
 )
 set "OLD_PLUGIN=%DIR%\xiu2\src\plugins\nonebot_plugin_xiuxian_2"
 set "NEXT_PLUGIN=%DIR%\tmp\nonebot_plugin_xiuxian_2"
-set "OLD_CONFIG=!OLD_PLUGIN!\infrastructure\config\main.py"
-if not exist "!OLD_CONFIG!" set "OLD_CONFIG=!OLD_PLUGIN!\xiuxian\xiuxian_config.py"
+set "OLD_CONFIG=!OLD_PLUGIN!\xiuxian\xiuxian_config.py"
+if not exist "!OLD_CONFIG!" set "OLD_CONFIG=!OLD_PLUGIN!\infrastructure\config\main.py"
 if exist "!OLD_CONFIG!" (
     python "!NEXT_PLUGIN!\infrastructure\config\upgrade.py" "!OLD_CONFIG!" "!NEXT_PLUGIN!\infrastructure\config\main.py"
     if errorlevel 1 (

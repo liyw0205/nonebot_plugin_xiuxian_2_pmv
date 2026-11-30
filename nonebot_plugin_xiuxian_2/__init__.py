@@ -32,6 +32,27 @@ from nonebot import get_driver, load_all_plugins, require
 from .paths import configure_paths_from_nonebot
 
 
+def _recover_config_layout_before_imports() -> None:
+    try:
+        config = get_driver().config
+    except ValueError:
+        config = type("Config", (), {})()
+    paths = configure_paths_from_nonebot(config)
+    from .infrastructure.filesystem.startup_upgrade import recover_legacy_layout
+
+    try:
+        snapshot = recover_legacy_layout(paths.package_root, paths.backups)
+    except Exception as exc:
+        raise RuntimeError("旧源码配置迁移失败，已停止插件加载；请保留旧目录并检查迁移备份") from exc
+    if snapshot is not None:
+        from nonebot.log import logger
+
+        logger.warning("旧源码配置及运行态迁移完成，恢复备份位于 {}", snapshot)
+
+
+_recover_config_layout_before_imports()
+
+
 def _force_builtin_qq_early() -> None:
     """Inject the bundled transport before importing framework adapters."""
     import importlib.util
