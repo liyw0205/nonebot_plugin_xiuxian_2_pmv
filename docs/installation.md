@@ -4,13 +4,18 @@
 
 安装器默认下载最新正式版，资产名为 `project.tar.gz`；如需固定版本，可设置
 `XIUXIAN_RELEASE_TAG=vX.Y.Z`。下载时会尝试测速通过的加速源，并校验归档；加速源不可用时
-回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 `v1.3.24`。
+回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 [`v1.3.25`](releases/v1.3.25.md)。
 
 安装器下载地址：
 `https://github.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/releases/latest/download/project.tar.gz`。
 可用的加速源包括 `gh-proxy.com`、`ghfast.top`、`ghproxy.vip` 和 `gh-proxy.org`。
 
 新部署优先使用一键脚本。项目使用本地 SQLite，无需单独安装数据库服务。
+
+v1.3.25 将插件源码统一到新目录，主配置入口为
+`nonebot_plugin_xiuxian_2/infrastructure/config/main.py`，旧源码目录 `nonebot_plugin_xiuxian_2/xiuxian` 已移除。
+升级时使用新版安装器或更新入口，保留并迁移原有自定义配置；运行数据仍在 `data/xiuxian`
+或 `XIUXIAN_DATA_DIR` 指定目录。更新前停机并冷备配置、凭据和全部数据，配置方法见[配置文档](configuration.md#插件配置)。
 
 ## Docker
 
