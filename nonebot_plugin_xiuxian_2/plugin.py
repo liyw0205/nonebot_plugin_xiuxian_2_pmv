@@ -1738,6 +1738,8 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
             )
         if any(key in context.services for key in ("bank_first_use_upgrade", "bank_first_use_interest", "bank_first_use_withdrawal")):
             register_bank_first_use_extended_matchers(driver, holder)
+        from .adapters.nonebot.matchers import rebuild_on_compat_index
+        rebuild_on_compat_index()
 
     async def on_shutdown() -> None:
         lifecycle = holder.get("lifecycle")

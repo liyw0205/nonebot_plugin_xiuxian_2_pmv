@@ -35,7 +35,7 @@ async def cmd_disable_(
     try:
         changed, errors = apply_disable_targets(raw, disabled=True)
     except Exception as exc:
-        logger.warning("command disable failed: {}", type(exc).__name__)
+        logger.opt(exception=exc).error("command disable failed")
         await handle_send(bot, event, "指令禁用失败：配置无法读取或保存，请检查服务日志。")
         return
     lines: list[str] = []
@@ -44,7 +44,7 @@ async def cmd_disable_(
     if errors:
         lines.append("未处理：" + "；".join(errors))
     if not lines:
-        lines.append("用法：指令禁用 测试,灵石,xiuxian_arena")
+        lines.append("用法：指令禁用 虚空幻境,修仙签到（仅具体指令名或别名）")
     await handle_send(bot, event, "\n".join(lines))
     await cmd_disable.finish()
 
@@ -60,7 +60,7 @@ async def cmd_enable_(
     try:
         changed, errors = apply_disable_targets(raw, disabled=False)
     except Exception as exc:
-        logger.warning("command enable failed: {}", type(exc).__name__)
+        logger.opt(exception=exc).error("command enable failed")
         await handle_send(bot, event, "指令解禁失败：配置无法读取或保存，请检查服务日志。")
         return
     lines: list[str] = []
@@ -69,7 +69,7 @@ async def cmd_enable_(
     if errors:
         lines.append("未处理：" + "；".join(errors))
     if not lines:
-        lines.append("用法：指令解禁 测试,灵石,xiuxian_arena")
+        lines.append("用法：指令解禁 虚空幻境,修仙签到（仅具体指令名或别名）")
     await handle_send(bot, event, "\n".join(lines))
     await cmd_enable.finish()
 
@@ -114,7 +114,7 @@ async def cmd_list_(
             per_page=30,
         )
     except Exception as exc:
-        logger.warning("command list failed: {}", type(exc).__name__)
+        logger.opt(exception=exc).error("command list failed")
         await handle_send(bot, event, "指令列表读取失败：配置无法读取，请检查服务日志。")
         return
     list_cmd = "指令列表 禁用" if only_disabled else "指令列表"

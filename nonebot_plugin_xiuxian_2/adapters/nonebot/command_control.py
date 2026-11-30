@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from ...features.admin.command_control_application import AdminCommandControlApplication
+from ...core.command_categories import command_category, group_command_rows
 
 COMMAND_DISABLE_EXEMPT_MODULE = "xiuxian_admin"
 
@@ -40,9 +41,9 @@ def is_command_disabled(name: str) -> bool:
     return _application().is_command_disabled(name)
 
 
-def sync_command_registry(registry: dict[str, str]) -> dict[str, dict[str, Any]]:
-    """registry: 主指令名 -> 子模块名（如 xiuxian_arena）。"""
-    return _application().sync_command_registry(registry)
+def sync_command_registry(registry: dict[str, str], *, aliases: dict[str, str] | None = None) -> dict[str, dict[str, Any]]:
+    """registry: 实际活动主指令名 -> 稳定功能身份。"""
+    return _application().sync_command_registry(registry, aliases=aliases)
 
 
 def set_command_disabled(name: str, *, disabled: bool) -> tuple[bool, str]:
@@ -66,7 +67,7 @@ def collect_command_list_rows(
     *,
     only_disabled: bool = False,
 ) -> list[tuple[str, str, str]]:
-    """主指令名、子模块、状态；按子模块再按指令名排序。"""
+    """主指令名、稳定功能身份、状态；按玩法和指令名排序。"""
     return _application().collect_command_list_rows(raw_filter, only_disabled=only_disabled)
 
 
@@ -75,42 +76,8 @@ def collect_command_list_groups(
     *,
     only_disabled: bool = False,
 ) -> list[dict[str, Any]]:
-    """按子模块分组，供 Web 指令管理页折叠展示。"""
-    rows = collect_command_list_rows(raw_filter, only_disabled=only_disabled)
-    groups: list[dict[str, Any]] = []
-    current_mod: str | None = None
-    bucket: list[dict[str, Any]] = []
-
-    def flush(mod_key: str) -> None:
-        nonlocal bucket
-        if not bucket:
-            return
-        disabled_n = sum(1 for c in bucket if c["disabled"])
-        groups.append(
-            {
-                "module": mod_key,
-                "label": mod_key or "（未归类）",
-                "commands": bucket,
-                "total": len(bucket),
-                "disabled_count": disabled_n,
-            }
-        )
-        bucket = []
-
-    for name, mod, status in rows:
-        mod_key = mod or ""
-        if mod_key != current_mod:
-            flush(current_mod if current_mod is not None else "")
-            current_mod = mod_key
-        bucket.append(
-            {
-                "name": name,
-                "disabled": status == "禁用",
-            }
-        )
-    if current_mod is not None or bucket:
-        flush(current_mod if current_mod is not None else "")
-    return groups
+    """按玩法分类展示，不暴露模块路径。"""
+    return group_command_rows(collect_command_list_rows(raw_filter, only_disabled=only_disabled))
 
 
 def format_command_list_page(
@@ -154,7 +121,7 @@ def format_command_list_page(
     lines: list[str] = [title, ""]
     current_mod = None
     for name, mod, status in page_rows:
-        mod_label = mod or "（未归类）"
+        _, mod_label = command_category(mod, name)
         if mod_label != current_mod:
             if current_mod is not None:
                 lines.append("")
@@ -165,7 +132,7 @@ def format_command_list_page(
     lines.append("")
     lines.append("发送「指令列表 页码」翻页；「指令列表 禁用」或「指令列表 禁用 页码」只看禁用。")
     if tokens:
-        lines.append("筛选示例：指令列表 存档、指令列表 xiuxian_arena")
+        lines.append("筛选示例：指令列表 存档、指令列表 擂台")
     return "\n".join(lines), page, total_pages
 
 
@@ -181,7 +148,7 @@ def apply_disable_targets(
     *,
     disabled: bool,
 ) -> tuple[list[str], list[str]]:
-    """解析 指令禁用/解禁 参数：逗号分隔的指令名或子模块名。"""
+    """解析逗号分隔的具体主指令或别名，不展开功能分类。"""
     return _application().apply_disable_targets(raw, disabled=disabled)
 
 

@@ -7,6 +7,7 @@ from threading import RLock
 from typing import Any
 
 from ...infrastructure.filesystem import atomic_write
+from ...core.command_categories import command_category
 
 
 COMMAND_DISABLE_EXEMPT_MODULE = "xiuxian_admin"
@@ -107,7 +108,9 @@ class AdminCommandControlRepository:
         with _LOCK:
             return copy.deepcopy(self._active_entries())
 
-    def sync_command_registry(self, registry: dict[str, str]) -> dict[str, dict[str, Any]]:
+    def sync_command_registry(
+        self, registry: dict[str, str], *, aliases: dict[str, str] | None = None,
+    ) -> dict[str, dict[str, Any]]:
         if not isinstance(registry, dict):
             raise TypeError("command registry must be a dict")
         cleaned: dict[str, str] = {}
@@ -118,19 +121,33 @@ class AdminCommandControlRepository:
             if name:
                 cleaned[name] = module.strip()
         cleaned = dict(sorted(cleaned.items()))
+        cleaned_aliases = self._clean_aliases(aliases) if aliases is not None else None
         with _LOCK:
             document = self._read_document()
             before = copy.deepcopy(document)
             commands = self._commands(document)
             locations = self._locations(document)
+            active_aliases = cleaned_aliases if cleaned_aliases is not None else self._aliases.get(self.path, {})
+            disabled_alias_targets = {
+                active_aliases[other.casefold()]
+                for other, raw in locations.items()
+                if other not in cleaned and other.casefold() in active_aliases
+                and self._entry(commands[raw])["disabled"]
+            }
             for name, module in cleaned.items():
                 key = locations.get(name, name)
                 old = commands.get(key)
                 normalized = self._entry(old)
+                # Historical aliases can carry flags before a canonical name is registered.
+                alias_disabled = name in disabled_alias_targets
+                if alias_disabled:
+                    normalized["disabled"] = True
                 final_module = module or normalized["module"]
                 if key not in commands:
-                    commands[key] = {"disabled": False, "module": final_module}
+                    commands[key] = {"disabled": normalized["disabled"], "module": final_module}
                 elif isinstance(old, dict):
+                    if alias_disabled:
+                        old["disabled"] = True
                     if final_module != normalized["module"]:
                         old["module"] = final_module
                 elif final_module:
@@ -141,9 +158,12 @@ class AdminCommandControlRepository:
             if self._registries.get(self.path) != cleaned:
                 self._registries[self.path] = cleaned
                 self._active_cache.pop(self.path, None)
+            if cleaned_aliases is not None:
+                self._aliases[self.path] = cleaned_aliases
             return self.read_entries()
 
-    def rebuild_alias_index(self, alias_map: dict[str, str]) -> None:
+    @staticmethod
+    def _clean_aliases(alias_map: dict[str, str]) -> dict[str, str]:
         if not isinstance(alias_map, dict):
             raise TypeError("command aliases must be a dict")
         cleaned: dict[str, str] = {}
@@ -152,14 +172,21 @@ class AdminCommandControlRepository:
                 raise TypeError("command aliases must be strings")
             trigger, primary = trigger.strip(), primary.strip()
             if trigger and primary:
-                cleaned[trigger] = primary
+                cleaned[trigger.casefold()] = primary
+        return cleaned
+
+    def rebuild_alias_index(self, alias_map: dict[str, str]) -> None:
+        cleaned = self._clean_aliases(alias_map)
         with _LOCK:
             self._aliases[self.path] = cleaned
 
     def resolve_primary_name(self, name: str) -> str:
         key = (name or "").strip()
         with _LOCK:
-            return self._aliases.get(self.path, {}).get(key, key) if key else ""
+            registry = self._registries.get(self.path, {})
+            if key in registry:
+                return key
+            return self._aliases.get(self.path, {}).get(key.casefold(), key) if key else ""
 
     def known_commands(self) -> frozenset[str]:
         with _LOCK:
@@ -218,20 +245,54 @@ class AdminCommandControlRepository:
             if entry["module"] == COMMAND_DISABLE_EXEMPT_MODULE:
                 return False, f"管理员指令不可禁用：{primary}"
             before = copy.deepcopy(document)
-            self._set_disabled(document, primary, entry, disabled, locations=locations)
+            self._set_target_flags(document, primary, entry, disabled, locations)
             if document != before:
                 self._persist(document)
             return True, ""
+
+    def _set_target_flags(self, document, primary, entry, disabled, locations):
+        self._set_disabled(document, primary, entry, disabled, locations=locations)
+        for alias in locations:
+            if alias != primary and self.resolve_primary_name(alias) == primary:
+                self._set_disabled(document, alias, entry, disabled, locations=locations)
+
+    def set_commands_disabled(self, names: list[str], *, disabled: bool) -> tuple[list[str], list[str]]:
+        """Validate the entire explicit selection before one atomic persistence."""
+        if not isinstance(disabled, bool):
+            raise TypeError("disabled must be a bool")
+        if not isinstance(names, list) or not names or any(not isinstance(name, str) or not name.strip() for name in names):
+            raise ValueError("指令名列表必须为非空字符串数组")
+        with _LOCK:
+            document = self._read_document()
+            locations = self._locations(document)
+            entries = self._entries(document, locations=locations)
+            targets, errors = [], []
+            for name in names:
+                primary = self.resolve_primary_name(name)
+                if primary not in entries:
+                    errors.append(f"未登记指令：{name.strip()}")
+                elif entries[primary]["module"] == COMMAND_DISABLE_EXEMPT_MODULE:
+                    errors.append(f"管理员指令不可修改：{primary}")
+                elif primary not in targets:
+                    targets.append(primary)
+            if errors:
+                return [], errors
+            before = copy.deepcopy(document)
+            for primary in targets:
+                self._set_target_flags(document, primary, entries[primary], disabled, locations)
+            if document != before:
+                self._persist(document)
+            return targets, []
 
     def apply_disable_targets(self, raw: str, *, disabled: bool) -> tuple[list[str], list[str]]:
         if not isinstance(disabled, bool):
             raise TypeError("disabled must be a bool")
         text = (raw or "").strip()
         if not text:
-            return [], ["请指定指令名或子模块，多个用英文逗号分隔"]
+            return [], ["请指定具体指令名或别名，多个用逗号分隔；分类批量操作请使用 Web 指令管理"]
         tokens = [token.strip() for token in text.replace("，", ",").split(",") if token.strip()]
         if not tokens:
-            return [], ["请指定指令名或子模块"]
+            return [], ["请指定具体指令名或别名"]
         with _LOCK:
             document = self._read_document()
             before = copy.deepcopy(document)
@@ -241,26 +302,16 @@ class AdminCommandControlRepository:
             errors: list[str] = []
             seen: set[str] = set()
             for token in tokens:
-                if token == COMMAND_DISABLE_EXEMPT_MODULE:
-                    errors.append("xiuxian_admin 不参与指令禁用")
-                    continue
-                if token in entries:
-                    targets = [token]
-                else:
-                    targets = self._module_commands(entries, token)
-                    if not targets:
-                        primary = self.resolve_primary_name(token)
-                        targets = [primary] if primary in entries else []
+                primary = self.resolve_primary_name(token)
+                targets = [primary] if primary in entries else []
                 if not targets:
-                    errors.append(
-                        f"子模块 {token} 下无已登记指令" if token.startswith("xiuxian_") else f"未登记：{token}"
-                    )
+                    errors.append(f"未登记指令：{token}（仅接受具体指令名或别名；分类批量操作请使用 Web）")
                     continue
                 for name in targets:
                     if entries[name]["module"] == COMMAND_DISABLE_EXEMPT_MODULE:
                         errors.append(f"管理员指令不可禁用：{name}")
                     elif name not in seen:
-                        self._set_disabled(document, name, entries[name], disabled, locations=locations)
+                        self._set_target_flags(document, name, entries[name], disabled, locations)
                         changed.append(name)
                         seen.add(name)
             if document != before:
@@ -277,14 +328,22 @@ class AdminCommandControlRepository:
         ]
         rows: list[tuple[str, str, str]] = []
         with _LOCK:
+            entries = self._active_entries()
+            exact = {token: self.resolve_primary_name(token) for token in tokens}
             for name, entry in self._active_entries().items():
                 module, disabled = entry["module"], entry["disabled"]
                 if module == COMMAND_DISABLE_EXEMPT_MODULE or (only_disabled and not disabled):
                     continue
-                if tokens and not any(token in name or token in module for token in tokens):
+                _, label = command_category(module, name)
+                aliases = [key for key, value in self._aliases.get(self.path, {}).items() if value == name]
+                if tokens and not any(
+                    name == exact[token] if exact[token] in entries else
+                    token.casefold() in (name + " " + label + " " + " ".join(aliases)).casefold()
+                    for token in tokens
+                ):
                     continue
                 rows.append((name, module, "禁用" if disabled else "启用"))
-        return sorted(rows, key=lambda row: (row[1] or "\uffff", row[0]))
+        return sorted(rows, key=lambda row: (command_category(row[1], row[0])[0], row[0]))
 
 
 __all__ = ["AdminCommandControlRepository", "COMMAND_DISABLE_EXEMPT_MODULE"]

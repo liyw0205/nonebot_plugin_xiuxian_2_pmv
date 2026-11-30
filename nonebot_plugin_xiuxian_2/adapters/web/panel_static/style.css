@@ -4476,6 +4476,7 @@ div[style*="overflow-x: auto"] {
 
 .cmd-mod-bulk {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.35rem;
     flex-shrink: 0;
 }
@@ -4510,6 +4511,10 @@ div[style*="overflow-x: auto"] {
     font-family: var(--font-mono, "IBM Plex Mono", monospace);
     font-size: 0.88rem;
     word-break: break-all;
+}
+
+.cmd-mod-title strong {
+    overflow-wrap: anywhere;
 }
 
 .cmd-toggle {

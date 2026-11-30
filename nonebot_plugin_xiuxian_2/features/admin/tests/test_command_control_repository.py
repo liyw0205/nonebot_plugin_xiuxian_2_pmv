@@ -26,7 +26,7 @@ def owner_module():
         return module
 
     try:
-        for suffix in ("", ".features", ".features.admin", ".infrastructure"):
+        for suffix in ("", ".features", ".features.admin", ".infrastructure", ".core"):
             name = prefix + suffix
             module = ModuleType(name)
             module.__path__ = []
@@ -37,6 +37,7 @@ def owner_module():
             prefix + ".infrastructure.filesystem",
             source.parents[3] / "infrastructure/filesystem/atomic.py",
         )
+        load(prefix + ".core.command_categories", source.parents[3] / "core/command_categories.py")
         owner = load(
             prefix + ".features.admin.command_control_repository",
             source.parents[1] / "command_control_repository.py",
@@ -140,7 +141,8 @@ def test_identical_sync_and_toggles_do_not_write(repository):
     with patch.object(repository, "_persist", side_effect=AssertionError("duplicate write")):
         assert repository.sync_command_registry(registry)["a"]["disabled"] is False
         assert repository.set_command_disabled("a", disabled=False) == (True, "")
-        assert repository.apply_disable_targets("a,alias,xiuxian_a", disabled=False) == (["a", "b"], [])
+        changed, errors = repository.apply_disable_targets("a,alias,xiuxian_a", disabled=False)
+        assert changed == ["a"] and len(errors) == 1 and "xiuxian_a" in errors[0]
 
     assert repository.path.read_bytes() == original
 
@@ -213,22 +215,24 @@ def test_file_removal_keeps_runtime_registry_without_creating_a_file(repository)
     assert not repository.path.exists()
 
 
-def test_batch_alias_module_precedence_deduplication_and_partial_errors(repository):
+def test_chat_alias_precedence_deduplication_and_module_rejection(repository):
     repository.sync_command_registry({"a": "xiuxian_a", "b": "xiuxian_a", "c": "xiuxian_c"})
     repository.rebuild_alias_index({"alias": "a", "a": "c"})
 
     with patch.object(repository, "_persist", wraps=repository._persist) as persist:
         changed, errors = repository.apply_disable_targets("a,alias,alias,xiuxian_a,unknown,xiuxian_missing", disabled=True)
 
-    assert changed == ["a", "b"]
-    assert len(errors) == 2
-    assert "unknown" in errors[0]
-    assert "xiuxian_missing" in errors[1]
+    assert changed == ["a"]
+    assert len(errors) == 3
+    assert "xiuxian_a" in errors[0]
+    assert "unknown" in errors[1]
+    assert "xiuxian_missing" in errors[2]
     assert persist.call_count == 1
     assert repository.read_entries()["a"]["disabled"] is True
+    assert repository.read_entries()["b"]["disabled"] is False
     assert repository.read_entries()["c"]["disabled"] is False
     assert repository.set_command_disabled("a", disabled=True) == (True, "")
-    assert repository.read_entries()["c"]["disabled"] is True
+    assert repository.read_entries()["c"]["disabled"] is False
 
 
 def test_admin_exemption_covers_single_bulk_alias_and_route_reads(repository):
@@ -251,6 +255,48 @@ def test_admin_exemption_covers_single_bulk_alias_and_route_reads(repository):
     assert repository.path.read_bytes() == original
 
 
+def test_old_alias_flags_survive_category_changes_restart_and_explicit_enable(repository, owner_module):
+    repository.path.write_text(json.dumps({"commands": {
+        "旧别名": {"disabled": True, "module": "old_folder", "custom": 7},
+        "虚空幻境": {"disabled": True, "module": "different_folder", "keep": True},
+    }, "version": 9}), encoding="utf-8")
+    registry = {"主指令": "xiuxian_training", "虚空幻境": "xiuxian_void_realm", "幻境帮助": "xiuxian_void_realm"}
+    repository.sync_command_registry(registry, aliases={"旧别名": "主指令"})
+    assert repository.is_command_disabled("主指令")
+    assert repository.is_command_disabled("虚空幻境")
+    assert not repository.is_command_disabled("幻境帮助")
+    other = owner_module.AdminCommandControlRepository(repository.path)
+    assert other.apply_disable_targets("旧别名", disabled=False) == (["主指令"], [])
+    other.sync_command_registry(registry, aliases={"旧别名": "主指令"})
+    assert not other.is_command_disabled("主指令")
+    saved = json.loads(repository.path.read_text())
+    assert saved["version"] == 9 and saved["commands"]["旧别名"]["custom"] == 7
+    assert saved["commands"]["虚空幻境"]["keep"] is True
+    assert saved["commands"]["旧别名"]["disabled"] is False
+
+
+def test_explicit_batch_rejects_unknown_and_admin_atomically(repository):
+    repository.sync_command_registry({"a": "xiuxian_base", "b": "xiuxian_base", "admin": "xiuxian_admin"},
+                                     aliases={"alias": "a", "管理别名": "admin"})
+    before = repository.path.read_bytes()
+    for names in (["a", "unknown"], ["a", "管理别名"], ["xiuxian_base"], ["基础修炼"]):
+        changed, errors = repository.set_commands_disabled(names, disabled=True)
+        assert not changed and errors
+        assert repository.path.read_bytes() == before
+    with patch.object(repository, "_persist", wraps=repository._persist) as persist:
+        assert repository.set_commands_disabled(["alias", "a", "b"], disabled=True) == (["a", "b"], [])
+        assert persist.call_count == 1
+
+
+def test_failed_sync_does_not_publish_new_aliases(repository):
+    repository.sync_command_registry({"a": "xiuxian_base"}, aliases={"old": "a"})
+    with patch.object(repository, "_persist", side_effect=OSError("disk full")):
+        with pytest.raises(OSError):
+            repository.sync_command_registry({"a": "xiuxian_base", "b": "xiuxian_base"}, aliases={"new": "a"})
+    assert repository.resolve_primary_name("old") == "a"
+    assert repository.resolve_primary_name("new") == "new"
+
+
 def test_lists_preserve_filter_order_status_and_disabled_selection(repository):
     repository.sync_command_registry({"b": "xiuxian_z", "a": "xiuxian_a", "loose": "", "admin": "xiuxian_admin"})
     repository.set_command_disabled("a", disabled=True)
@@ -258,7 +304,7 @@ def test_lists_preserve_filter_order_status_and_disabled_selection(repository):
     assert repository.collect_command_list_rows() == [
         ("a", "xiuxian_a", "禁用"), ("b", "xiuxian_z", "启用"), ("loose", "", "启用"),
     ]
-    assert repository.collect_command_list_rows("xiuxian_a/loose") == [
+    assert repository.collect_command_list_rows("a/loose") == [
         ("a", "xiuxian_a", "禁用"), ("loose", "", "启用"),
     ]
     assert repository.collect_command_list_rows("a，z", only_disabled=True) == [("a", "xiuxian_a", "禁用")]
@@ -379,11 +425,11 @@ def test_corrupt_replacement_does_not_publish_or_serve_a_stale_active_view(repos
         assert repository._active_cache[repository.path] is active
 
 
-def test_module_batch_computes_raw_key_locations_once(repository):
+def test_explicit_batch_computes_raw_key_locations_once(repository):
     repository.sync_command_registry({f"command-{index}": "xiuxian_test" for index in range(24)})
 
     with patch.object(repository, "_locations", wraps=repository._locations) as locations:
-        changed, errors = repository.apply_disable_targets("xiuxian_test", disabled=True)
+        changed, errors = repository.set_commands_disabled([f"command-{index}" for index in range(24)], disabled=True)
 
     assert len(changed) == 24
     assert errors == []

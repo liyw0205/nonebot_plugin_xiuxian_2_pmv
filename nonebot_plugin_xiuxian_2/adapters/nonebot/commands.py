@@ -233,10 +233,10 @@ def register_bank_first_use_matcher(driver: Any, holder: dict[str, Any], *, limi
     existing = getattr(driver, marker, None)
     if existing is not None:
         return existing
-    from nonebot import on_command
+    from .matchers import on_command
     from nonebot.params import CommandArg
 
-    matcher = on_command("灵庄新存灵石", priority=1, block=True)
+    matcher = on_command("灵庄新存灵石", feature="bank", priority=1, block=True)
 
     @matcher.handle()
     async def _bank_first_use_handler(bot: Bot, event: Event, args: Message = CommandArg()):
@@ -260,7 +260,7 @@ def register_bank_first_use_extended_matchers(driver: Any, holder: dict[str, Any
     existing = getattr(driver, marker, None)
     if existing is not None:
         return existing
-    from nonebot import on_command
+    from .matchers import on_command
     from nonebot.params import CommandArg
 
     context = holder.get("context")
@@ -295,7 +295,7 @@ def register_bank_first_use_extended_matchers(driver: Any, holder: dict[str, Any
         return await _send(holder, event, bot, plan)
 
     if "bank_first_use_withdrawal" in services:
-        withdraw = on_command("灵庄新取灵石", priority=1, block=True)
+        withdraw = on_command("灵庄新取灵石", feature="bank", priority=1, block=True)
 
         @withdraw.handle()
         async def _withdraw_handler(bot: Bot, event: Event, args: Message = CommandArg()):
@@ -310,7 +310,7 @@ def register_bank_first_use_extended_matchers(driver: Any, holder: dict[str, Any
         matchers.append(withdraw)
 
     if "bank_first_use_upgrade" in services:
-        upgrade = on_command("灵庄新升级", priority=1, block=True)
+        upgrade = on_command("灵庄新升级", feature="bank", priority=1, block=True)
 
         @upgrade.handle()
         async def _upgrade_handler(bot: Bot, event: Event, args: Message = CommandArg()):
@@ -321,7 +321,7 @@ def register_bank_first_use_extended_matchers(driver: Any, holder: dict[str, Any
         matchers.append(upgrade)
 
     if "bank_first_use_interest" in services:
-        interest = on_command("灵庄新结息", priority=1, block=True)
+        interest = on_command("灵庄新结息", feature="bank", priority=1, block=True)
 
         @interest.handle()
         async def _interest_handler(bot: Bot, event: Event, args: Message = CommandArg()):
@@ -344,23 +344,25 @@ def register_migrated_matchers(driver: Any, holder: dict[str, Any]) -> tuple[typ
     if existing is not None:
         return existing
 
-    from nonebot import on_command
+    from .matchers import on_command
     from nonebot.params import CommandArg
 
     daily = on_command(
         "今日运势",
         aliases={"占卜", "卜卦", "求签", "运势", "算命"},
+        feature="base",
         priority=1,
         block=True,
     )
-    sign = on_command("修仙签到", aliases={"签到"}, priority=1, block=True)
+    sign = on_command("修仙签到", aliases={"签到"}, feature="base", priority=1, block=True)
     sign_makeup = on_command(
-        "修仙补签", aliases={"补签", "签到补签"}, priority=1, block=True
+        "修仙补签", aliases={"补签", "签到补签"}, feature="base", priority=1, block=True
     )
-    stone = on_command("送灵石", priority=1, block=True)
+    stone = on_command("送灵石", feature="base", priority=1, block=True)
     stone_history = on_command(
         "我的赠送流水",
         aliases={"赠送流水", "灵石赠送流水"},
+        feature="base",
         priority=7,
         block=True,
     )
@@ -409,7 +411,7 @@ def register_migrated_matchers(driver: Any, holder: dict[str, Any]) -> tuple[typ
     async def _stone_history_handler(bot: Bot, event: Event):
         return await _dispatch(holder, event, bot, "stone_gift", _build_stone_history)
 
-    result = (daily, sign, stone, stone_history)
+    result = (daily, sign, sign_makeup, stone, stone_history)
     setattr(driver, marker, result)
     return result
 

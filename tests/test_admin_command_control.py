@@ -15,6 +15,7 @@ from nonebot_plugin_xiuxian_2.features.admin.command_control_application import 
     AdminCommandControlApplication,
 )
 from nonebot_plugin_xiuxian_2.features.admin import command_control_application
+from nonebot_plugin_xiuxian_2.core.command_categories import command_category, group_command_rows
 from nonebot_plugin_xiuxian_2.features.admin.command_control_repository import (
     AdminCommandControlRepository,
 )
@@ -52,6 +53,7 @@ def _compat(repository):
         "AdminCommandControlApplication": lambda *args, **kwargs: AdminCommandControlApplication(repository),
         "COMMAND_DISABLE_EXEMPT_MODULE": "xiuxian_admin", "logger": Mock(),
         "get_paths": lambda: SimpleNamespace(data=repository.path.parent),
+        "command_category": command_category, "group_command_rows": group_command_rows,
     })
 
 
@@ -125,13 +127,14 @@ def test_default_application_and_compatibility_facade_share_configured_owner(rep
     assert repository.is_command_disabled("钱包")
 
 
-def test_real_handlers_deduplicate_primary_alias_and_module_and_apply_to_router_immediately(repository):
+def test_real_handlers_deduplicate_names_reject_modules_and_apply_to_router_immediately(repository):
     route, candidates = _router(repository)
     assert route(candidates, set(candidates), ("钱包",), "钱包") == candidates
     with patch.object(repository, "_persist", wraps=repository._persist) as persist:
         message, _ = _handler(repository, "cmd_disable_")("灵石,钱包，xiuxian_base,签到,missing")
         assert message.count("灵石") == 1 and message.count("修仙签到") == 1
         assert "已禁用" in message and "未处理" in message and "missing" in message
+        assert "未登记指令：xiuxian_base" in message
         assert persist.call_count == 1
         assert route(candidates, set(candidates), ("钱包",), "钱包") == [candidates[0], candidates[2]]
         assert _compat(repository)["is_command_disabled"]("签到")
@@ -164,12 +167,12 @@ def test_web_compatible_single_setter_cannot_disable_admin(repository, target):
 def test_real_list_handler_filters_disabled_rows_and_clamps_page(repository):
     registry = {**REGISTRY, **{f"entry{index:02}": "xiuxian_test" for index in range(35)}}
     repository.sync_command_registry(registry)
-    repository.apply_disable_targets("xiuxian_test", disabled=True)
-    message, buttons = _handler(repository, "cmd_list_")("禁用 xiuxian_test 999")
+    repository.set_commands_disabled([f"entry{index:02}" for index in range(35)], disabled=True)
+    message, buttons = _handler(repository, "cmd_list_")("禁用 entry 999")
     assert "第 2/2 页" in message and "共 35 条" in message
     assert "entry30" in message and "entry00" not in message
     assert "指令禁用" not in message and "修仙签到" not in message
-    assert buttons["pagination"] == ("指令列表 禁用 xiuxian_test", 2, 2)
+    assert buttons["pagination"] == ("指令列表 禁用 entry", 2, 2)
     missing, _ = _handler(repository, "cmd_list_")("not-a-command")
     assert "无匹配指令" in missing
 
@@ -184,7 +187,7 @@ def test_real_write_failure_preserves_file_cache_and_route_state(repository):
     original = repository.path.read_bytes()
     route, candidates = _router(repository)
     with patch("nonebot_plugin_xiuxian_2.infrastructure.filesystem.atomic.os.replace", side_effect=OSError("disk full")):
-        message, _ = _handler(repository, "cmd_disable_")("xiuxian_base")
+        message, _ = _handler(repository, "cmd_disable_")("灵石,签到")
     assert "失败" in message and "已禁用：" not in message
     assert repository.path.read_bytes() == original
     assert not repository.is_command_disabled("灵石")

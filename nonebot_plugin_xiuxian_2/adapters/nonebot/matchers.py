@@ -27,12 +27,11 @@ from nonebot.plugin.on import (
 from nonebot.rule import TrieRule
 
 from ...bootstrap.legacy import register_legacy_startup
-from ...bootstrap.entrypoints import command_feature_identity
+from ...bootstrap.entrypoints import FEATURE_COMMAND_IDENTITIES, command_feature_identity
 from .blackhouse import is_users_blackhoused, prime_user_blackhouse_status
 from .command_control import (
     disabled_command_keys_for_route,
     is_command_disabled,
-    rebuild_alias_index,
     resolve_primary_name,
     sync_command_registry,
 )
@@ -218,14 +217,16 @@ def _register_route(
     meta: _RouteMeta,
     *,
     primary_name: str | None = None,
+    feature: str | None = None,
 ) -> type["Matcher"]:
-    if _should_route_matcher(matcher):
+    identity = FEATURE_COMMAND_IDENTITIES.get(feature, "xiuxian_" + feature) if feature is not None else None
+    if identity is not None or _should_route_matcher(matcher):
         _MATCHER_ROUTES[matcher] = meta
         if primary_name:
             stripped = primary_name.strip()
             if stripped:
                 _PRIMARY_COMMAND_NAMES[matcher] = stripped
-                _COMMAND_SUBMODULES[matcher] = _xiuxian_submodule_from_matcher(matcher)
+                _COMMAND_SUBMODULES[matcher] = identity or _xiuxian_submodule_from_matcher(matcher)
     return matcher
 
 
@@ -274,10 +275,9 @@ def _primary_text_name(msg: TextValue) -> str:
 
 def _collect_registered_command_registry() -> dict[str, str]:
     registry: dict[str, str] = {}
+    active = {matcher for group in matchers.values() for matcher in group}
     for matcher, primary in _PRIMARY_COMMAND_NAMES.items():
-        if not primary or primary in registry:
-            continue
-        if _matcher_exempt_command_disable(matcher):
+        if matcher not in active or not primary or primary in registry:
             continue
         registry[primary] = _COMMAND_SUBMODULES.get(matcher) or _xiuxian_submodule_from_matcher(
             matcher
@@ -287,14 +287,14 @@ def _collect_registered_command_registry() -> dict[str, str]:
 
 def _collect_alias_to_primary_map() -> dict[str, str]:
     alias: dict[str, str] = {}
+    active = {matcher for group in matchers.values() for matcher in group}
     for matcher, meta in _MATCHER_ROUTES.items():
         primary = _PRIMARY_COMMAND_NAMES.get(matcher)
-        if not primary:
+        if matcher not in active or not primary:
             continue
         alias[primary] = primary
         for command in meta.commands:
-            for part in command:
-                alias[part] = primary
+            alias[" ".join(command)] = primary
         for value in meta.fullmatches:
             alias[value] = primary
         for prefix in meta.prefixes:
@@ -313,15 +313,14 @@ def _matcher_is_disabled(
     if _matcher_exempt_command_disable(matcher):
         return False
     primary = _PRIMARY_COMMAND_NAMES.get(matcher)
-    if primary and primary in disabled_primaries:
-        return True
+    if primary:
+        return primary in disabled_primaries
     meta = _MATCHER_ROUTES.get(matcher)
     if meta is None:
         return False
     for command in meta.commands:
-        for part in command:
-            if resolve_primary_name(part) in disabled_primaries:
-                return True
+        if resolve_primary_name(" ".join(command)) in disabled_primaries:
+            return True
     for value in meta.fullmatches:
         if resolve_primary_name(value) in disabled_primaries:
             return True
@@ -348,6 +347,7 @@ def _filter_disabled_matchers(
         return candidates
     try:
         keys = disabled_command_keys_for_route(command, text)
+        keys.update(_PRIMARY_COMMAND_NAMES[matcher] for matcher in controllable if matcher in _PRIMARY_COMMAND_NAMES)
         disabled_primaries = {p for p in keys if p and is_command_disabled(p)}
         if not disabled_primaries:
             return candidates
@@ -357,7 +357,7 @@ def _filter_disabled_matchers(
             if _matcher_is_disabled(matcher, disabled_primaries)
         }
     except Exception as exc:
-        logger.warning("command control lookup failed closed: {}", type(exc).__name__)
+        logger.opt(exception=exc).error("command control lookup failed closed")
         return [matcher for matcher in candidates if matcher not in controllable]
     if blocked:
         label = (
@@ -513,7 +513,7 @@ class XiuxianOnCompatProvider(MatcherProvider):
     def __getitem__(self, priority: int) -> list[type["Matcher"]]:
         matcher_list = self._matchers[priority]
         event = _CURRENT_EVENT.get()
-        if event is None or not _is_enabled():
+        if event is None:
             return matcher_list
 
         self._rebuild_if_changed()
@@ -545,6 +545,8 @@ class XiuxianOnCompatProvider(MatcherProvider):
                 for matcher in matcher_list
                 if matcher not in routed or matcher in selected
             ]
+        if not _is_enabled():
+            filtered = list(matcher_list)
         filtered = _filter_disabled_matchers(filtered, selected, command, text)
         filtered = _filter_blackhoused_matchers(filtered, event)  # type: ignore[arg-type]
         return _FilteredMatcherList(matcher_list, filtered)
@@ -642,8 +644,7 @@ class XiuxianOnCompatProvider(MatcherProvider):
 
 
 def rebuild_on_compat_index() -> None:
-    sync_command_registry(_collect_registered_command_registry())
-    rebuild_alias_index(_collect_alias_to_primary_map())
+    sync_command_registry(_collect_registered_command_registry(), aliases=_collect_alias_to_primary_map())
     provider = getattr(matchers, "provider", None)
     if isinstance(provider, XiuxianOnCompatProvider):
         provider.rebuild()
@@ -859,11 +860,12 @@ def on_command(
     aliases: set[CommandValue] | None = None,
     force_whitespace: str | bool | None = None,
     _depth: int = 0,
+    feature: str | None = None,
     **kwargs,
 ):
     install_on_compat()
     primary, alias_values, commands = _split_commands(cmd, aliases)
-    if any(
+    if feature is None and any(
         str(part).strip().casefold() in _MIGRATED_COMMAND_KEYS
         for command in commands
         for part in command
@@ -883,6 +885,7 @@ def on_command(
         matcher,
         _RouteMeta(commands=commands),
         primary_name=_primary_command_name(cmd),
+        feature=feature,
     )
 
 

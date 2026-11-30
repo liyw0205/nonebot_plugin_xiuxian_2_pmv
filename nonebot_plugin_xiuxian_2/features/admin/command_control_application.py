@@ -15,8 +15,8 @@ class AdminCommandControlApplication:
     def read_entries(self) -> dict[str, dict[str, Any]]:
         return self.repository.read_entries()
 
-    def sync_command_registry(self, registry: dict[str, str]) -> dict[str, dict[str, Any]]:
-        return self.repository.sync_command_registry(registry)
+    def sync_command_registry(self, registry: dict[str, str], *, aliases: dict[str, str] | None = None) -> dict[str, dict[str, Any]]:
+        return self.repository.sync_command_registry(registry, aliases=aliases)
 
     def rebuild_alias_index(self, alias_map: dict[str, str]) -> None:
         self.repository.rebuild_alias_index(alias_map)
@@ -41,6 +41,9 @@ class AdminCommandControlApplication:
 
     def apply_disable_targets(self, raw: str, *, disabled: bool) -> tuple[list[str], list[str]]:
         return self.repository.apply_disable_targets(raw, disabled=disabled)
+
+    def set_commands_disabled(self, names: list[str], *, disabled: bool) -> tuple[list[str], list[str]]:
+        return self.repository.set_commands_disabled(names, disabled=disabled)
 
     def collect_command_list_rows(
         self, raw_filter: str = "", *, only_disabled: bool = False

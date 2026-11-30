@@ -72,11 +72,11 @@ def register_void_realm_matchers(driver: Any, holder: dict):
     existing = getattr(driver, marker, None)
     if existing is not None:
         return existing
-    from nonebot import on_command
+    from .matchers import on_command
     from nonebot.params import CommandArg
 
     def install(spec):
-        matcher = on_command(spec.name, priority=1, block=True)
+        matcher = on_command(spec.name, aliases=set(spec.aliases), feature=FEATURE.key, priority=1, block=True)
         prefix = {"幻境帮助": "帮助", "幻境战绩": "战绩", "幻境榜": "榜", "幻境PVP": "PVP"}.get(spec.name, "")
 
         @matcher.handle()
