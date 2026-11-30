@@ -6,7 +6,7 @@ from copy import deepcopy
 from .battle import validate_item
 from .choices import accident_preview, equipment_contributions, reward_preview
 from .content import (
-    BUILDS, CONTENT_VERSION, EQUIPMENT, GRADE_NAMES, GRADES, IDENTITIES, ITEMS,
+    BUILDS, CONTENT_VERSION, EQUIPMENT, EVENTS, GRADE_NAMES, GRADES, IDENTITIES, ITEMS,
     SKILL_CODES, SKILLS, TITLES, UPGRADE_COST,
 )
 from .map import MAP_PROFILE
@@ -19,12 +19,12 @@ from .screens import (
 from .strategy import STRATEGIES
 
 HELP = {
-    "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "A、B各有两处分叉，二选一后回本线；C前四处准备，随后精英、精英、首领。", "第8处交汇，每轮第10处为首领，击败后才可跨轮。", "虚空幻境 选线 A/B/C；虚空幻境 分叉 左/右；虚空幻境 进入"],
+    "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "A、B第2、6处分叉，左右二选一后回本线；C前四处准备，第5～7处为连续险战。", "第8处三线交汇，每轮第10处为同一首领，击败后才可跨轮。", "虚空幻境 路线图：查看当前轮完整地图；虚空幻境 路线：文字路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
     "战斗": ["每回合一个行动：普攻、防守、技能、药品或凝神。战后不自动回血。", "防守减伤35%；盾先承伤，盾上限为最大生命的一半。", "毒火与控制按回合结算；技能冷却、能量和目标条件决定能否施放。", "撤退率随本场回合为10/30/50/70/90/100%，与尝试次数无关。", "普通遭遇撤退会跳过，轮末首领保存原遭遇供续战；结束本局不掷概率。", "虚空幻境 攻击/防守/凝神/撤退；虚空幻境 施放 S01；虚空幻境 续战"],
-    "技能": ["普攻常驻，身份专属固定，额外技能最多三个。", "学会后不能遗忘或换技，满槽新书只能出售。技能五阶段会改名。", "奇遇中用幻境币强化，升级费用为8/14/24/36，三轮最高阶段3/4/5。", "虚空幻境 学习 <书实例ID>；虚空幻境 卖书 <书实例ID>；虚空幻境 强化 S01"],
-    "装备": ["武器1、防具1、饰品3；同一饰品不能重复佩戴。", "五品阶为凡、灵、法、宝、仙；装备有固定机制和品阶数量的副词条。", "非战斗任意界面可整理、换装、用道具；战斗中装备与技能冻结。", "六种药恢复最大生命或能量的25/35/50%，向下取整且至少1。战中喝药占一个行动。", "虚空幻境 装备 <实例ID> <1..5>；虚空幻境 卸下 <1..5>；虚空幻境 用物 <道具ID>"],
-    "PVP": ["仅可选本人真实获得过的身份、技能阶段、装备品阶和道具。预览与未选奖励不解锁。", "PVP使用标准装备、满生命、初始能量3，不携带PVE实物、幻境币、当前血蓝或局内叠层。", "专属加最多三额外技能，五装备槽，最多三种道具各一件一次。技能和道具整场自动。", "邀请→对方应战→邀请者确认，邀请15分钟过期。确认后后台继续，断线或重启不重抽。", "虚空幻境 PVP 保存；PVP 身份 <ID>；PVP 专属 <阶段>；PVP 技能 <1..3> <S01> <阶段>", "PVP 装备 <1..5> <装备ID> <凡/灵/法/宝/仙>；PVP 道具 <1..3> <道具ID>；空槽用 空", "PVP 策略 均衡/进攻/防守；PVP 技能顺序 S01,S02；PVP 道具顺序 <ID,ID>", "虚空幻境 PVP 邀请 <用户ID或@>；PVP 应战/确认/拒绝 <邀请ID>；PVP 观战 <对局ID>"],
-    "战绩": ["有效节点优先计分，再计轮末、险路首领、精英与完整通关，剩余药币不加分。", "按规则版本、地图、难度、身份和进入险路轮数分榜，同分并列；弃局不入榜。", "称号只展示，不改变主游戏属性；PVP是独立友谊战记录，不提供修仙资源或排位积分。", "虚空幻境 榜 <普通/困难> <身份ID> <风险轮数0..3>；虚空幻境 称号 <称号ID/空>"],
+    "技能": ["攻击常驻，身份专属固定，额外技能最多三个；学会后不能遗忘或换技。", "技能有五阶段，强化会改名；任一阶段名称或稳定编号均可识别，以当前已学阶段施放。", "奇遇中强化费用8/14/24/36币，三轮最高阶段3/4/5。选择后先预览再确认。", "虚空幻境 技能：已学列表；虚空幻境 技能 棘毒刺：只读详情；虚空幻境 施放 棘毒刺：行动。", "虚空幻境 学习 1；虚空幻境 卖书 1：选择当前技能书列表第一本，预览后确认。", "虚空幻境 强化 棘毒刺：预览下一阶段；历史编号与书的原有名称格式仍可使用。"],
+    "装备": ["武器1、防具1、饰品3；同一饰品不能重复佩戴。", "五品阶为凡、灵、法、宝、仙；非战斗可以整理、换装、用道具，战斗中装备与技能不能更换。", "六种药恢复最大生命或能量的25/35/50%，向下取整且至少1；战中喝药占一个行动。", "虚空幻境 背包：当前装备与技能书；虚空幻境 装备选择 1：查看第一件装备。", "虚空幻境 装备 1 1：第一件背包装入武器槽；虚空幻境 卸下 1：卸下武器。", "虚空幻境 用物 小还生露：直接使用，不额外确认；虚空幻境 丢弃 道具 小还生露：先预览。", "出售、丢弃、购买和重开需确认当前对象；虚空幻境 取消确认：取消后可选择另一项。"],
+    "PVP": ["只可选本人真实获得的身份、技能阶段、装备品阶和道具；未选奖励不解锁。", "全自动友谊战：标准装备、满生命、初始能量3，不消耗漫游实物、幻境币或当前血蓝。", "专属加最多三个额外技能，五装备槽，最多三种道具各一件一次；没有手动攻击或撤退。", "邀请→对方应战→邀请者确认，邀请15分钟过期。后台继续对战，断线或重启不会重抽。", "虚空幻境 PVP 编辑：分组选择本人已获得的内容；虚空幻境 PVP 保存：保存配置。", "虚空幻境 PVP 邀请 <用户编号或@>；虚空幻境 PVP 应战 1（或确认、拒绝）：当前邀请第一项。", "虚空幻境 PVP 战况；虚空幻境 PVP 战报 当前；虚空幻境 PVP 认输 当前：先预览再确认。", "历史配置格式继续支持名称或编号，例如 PVP 技能 1 棘毒刺 1；PVP 装备 1 朴素剑 凡。"],
+    "战绩": ["有效节点优先计分，再计轮末、险路首领、精英与完整通关，剩余药币不加分。", "按规则版本、地图、难度、身份和进入险路轮数分榜，同分并列；弃局不入榜。", "称号只展示，不改变主游戏属性；PVP是独立友谊战记录，不提供修仙资源或排位积分。", "虚空幻境 榜 <普通/困难> <身份名称> <险路轮数0..3>；虚空幻境 称号 <称号名称/空>"],
 }
 
 
@@ -44,11 +44,13 @@ def definition(value, definitions):
         return value
     if definitions is SKILLS and value.upper() in SKILL_CODES:
         return SKILL_CODES[value.upper()]
-    for key, item in definitions.items():
-        if definitions is SKILLS and any(s.name == value for s in item.stages):
-            return key
-        if getattr(item, "name", None) == value or isinstance(item, tuple) and item[0] == value:
-            return key
+    matches = [key for key, item in definitions.items() if
+               definitions is SKILLS and any(s.name == value for s in item.stages) or
+               getattr(item, "name", None) == value or isinstance(item, tuple) and item[0] == value]
+    if len(matches) > 1:
+        raise Rejection("definition_ambiguous", value)
+    if matches:
+        return matches[0]
     raise Rejection("definition_missing", value)
 
 
@@ -103,7 +105,8 @@ class VoidRealmCommands:
                       (("identity", "身份", 6), ("skill", "技能", 31), ("equipment", "装备", 24), ("item", "道具", 18))))
         return Screen(lines, buttons, [("解锁目录", command("目录")), ("构筑建议", command("构筑建议"))])
 
-    def handle(self, owner, operation, text="", nickname=""):
+    def handle(self, owner, operation, text="", nickname="", scene=""):
+        scene = scene or owner
         raw = " ".join(str(text).split())
         if len(raw) > 2048:
             raise Rejection("parameters_invalid")
@@ -121,13 +124,26 @@ class VoidRealmCommands:
         if not words:
             return self.menu(owner)
         action, args = words[0], words[1:]
+        if action.upper() != "PVP" and operation and self.repository.receipt(owner, operation):
+            self._require_operation(owner, operation, raw)
+            return self._result_screen(owner, self.repository.receipt(owner, operation)[1], True)
+        if action == "取消确认":
+            arity(args, 0)
+            self._require_operation(owner, operation, raw)
+            result = self.repository.cancel_preview(owner, operation, scene, int(self.pve.clock()), raw)
+            screen = self.menu(owner)
+            screen.prepend("已取消待确认的选择。")
+            return screen
         if action in ("帮助", "help"):
             arity(args, 0, 1)
             if args:
                 if args[0] not in HELP:
                     raise Rejection("parameters_invalid")
-                return Screen(["幻境 · " + args[0]] + HELP[args[0]], [("返回", command("帮助"))])
-            return Screen(["虚空幻境"], [(name, command("帮助 " + name)) for name in HELP])
+                return Screen(["虚空幻境帮助 · " + args[0]] + HELP[args[0]], [("返回当前局面", command("局面"))], [("分组帮助", command("帮助"))])
+            screen = Screen(["虚空幻境帮助", "三轮连续漫游，生命与物品跨轮保留。"], [("返回当前局面", command("局面"))])
+            for name in HELP:
+                screen.action({"路线": "路线与风险", "战斗": "战斗与撤退", "技能": "技能与强化", "装备": "装备与道具", "PVP": "PVP友谊战", "战绩": "战绩与称号"}[name], command("帮助 " + name))
+            return screen
         if action in ("局面", "战斗", "继续"):
             arity(args, 0)
             run, version = self._active(owner)
@@ -141,25 +157,29 @@ class VoidRealmCommands:
             if run.actor.next_effects:
                 lines.append("待下战生效：" + "、".join(ITEMS[k].name if k in ITEMS else "事故负面" for k in run.actor.next_effects))
             return Screen(lines, [("返回局面", command("局面")), ("装备栏", command("装备栏"))])
-        if action == "路线":
+        if action in ("路线", "路线图"):
             arity(args, 0)
             run, _ = self._active(owner)
-            lines = [f"第{run.stage}轮 · 当前{run.depth}/10"]
-            for route in ("A", "B", "C"):
-                route_nodes = [n for n in run.map[str(run.stage)] if n["route"] in (route, "common")]
-                lines.append(route + "：" + " → ".join(f"{d}{KINDS[next(n for n in route_nodes if n['depth'] == d)['kind']]}" for d in range(1, 11)))
-            return Screen(lines, [("返回局面", command("局面"))], [("路线与风险", command("帮助 路线"))])
+            from .route_map import project_route_map, route_text
+            screen = Screen(route_text(project_route_map(run)), [("返回局面", command("局面"))], [("路线与风险", command("帮助 路线"))])
+            if action == "路线图":
+                screen.route_map = run.to_dict()
+            else:
+                screen.buttons.append(("查看路线图", command("路线图")))
+            return screen
         if action == "技能":
-            arity(args, 0, 1)
-            return self.skills(owner, args[0] if args else "")
+            return self.skills(owner, " ".join(args))
         if action == "奖励选择":
             arity(args, 1)
             run, version = self._active(owner)
-            return reward_preview(run, version, self.pve.clock(), integer(args[0], 1, 3, "reward_choice_invalid"))
+            return self._preview(owner, operation, scene, raw, run, version, "reward", {"choice": integer(args[0], 1, 3, "reward_choice_invalid")}, mark)
         if action == "事件" and self._active(owner)[0].phase == "accident":
             arity(args, 1, 2)
             run, version = self._active(owner)
-            return accident_preview(run, version, self.pve.clock(), integer(args[0], 1, 2, "event_choice_invalid"), args[1] if len(args) == 2 else "")
+            payload = {"choice": integer(args[0], 1, 2, "event_choice_invalid")}
+            if len(args) == 2:
+                payload["equipment"] = self._instance(run.equipment_bag, args[1], "equipment_missing")
+            return self._preview(owner, operation, scene, raw, run, version, "accident", payload, mark)
         if action == "事故物品":
             arity(args, 1, 2)
             run, _ = self._active(owner)
@@ -167,17 +187,21 @@ class VoidRealmCommands:
                 raise Rejection("action_unavailable_in_current_view", run.phase)
             page = integer(args[1], 1, 999, "page_invalid") if len(args) == 2 else 1
             return self._page(run.equipment_bag, page, "事故物品 1", equipment_name,
-                              lambda e: ("选择", command("事件 1 " + e["id"])), "选择交出的背包装备")
+                              lambda e: (equipment_name(e), command("事件 1 " + str(run.equipment_bag.index(e) + 1))), "选择交出的背包装备")
         if action in ("道具详情", "装备详情", "身份详情", "战绩详情"):
             arity(args, 1)
             from .descriptions import PASSIVES, equipment_description, item_description
             if action == "战绩详情":
-                saved, _ = self.repository.get_run(owner, args[0])
+                reference = args[0]
+                if reference.isascii() and reference.isdigit():
+                    records = self.repository.records(owner, 6)
+                    reference = records[integer(reference, 1, len(records), "run_missing") - 1]["run_id"]
+                saved, _ = self.repository.get_run(owner, reference)
                 if saved.phase != "terminal":
                     raise Rejection("action_unavailable_in_current_view", saved.phase)
                 summary = saved.summary
                 return Screen([RESULTS.get(summary["result"], summary["result"])] +
-                              [f"第{h['stage']}轮 {h['depth']}/10 · {KINDS[h['kind']]} · {h['outcome']} · {h['turns']}回合" for h in summary["history"]], [("返回战绩", command("战绩"))])
+                              [f"第{h['stage']}轮 {h['depth']}/10 · {KINDS[h['kind']]} · " + {"won": "胜利", "resolved": "已完成", "skipped": "已跳过", "failed": "战败", "abandoned": "结束时离开"}.get(h["outcome"], "记录未确认") + f" · {h['turns']}回合" for h in summary["history"]], [("返回战绩", command("战绩"))])
             if action == "道具详情":
                 item = ITEMS[definition(args[0], ITEMS)]
                 buttons = []
@@ -187,11 +211,11 @@ class VoidRealmCommands:
                     mark_text = token(run.id, version, self.pve.clock())
                     try:
                         validate_item(run.actor, item.id, run.battle is not None)
-                        buttons.append(("使用", command("用物 " + item.id, mark_text)))
+                        buttons.append(("使用", command("用物 " + item.name)))
                     except Rejection:
                         pass
                     if run.phase != "battle":
-                        buttons.append(("丢弃一件", command("丢弃 道具 " + item.id, mark_text)))
+                        buttons.append(("丢弃一件", command("丢弃 道具 " + item.name)))
                 return Screen([item.name, item_description(item)], buttons + [("道具", command("道具"))])
             if action == "装备详情":
                 equipment = EQUIPMENT[definition(args[0], EQUIPMENT)]
@@ -208,11 +232,10 @@ class VoidRealmCommands:
             if action != "称号" or not args:
                 return self.collection_view(owner, action, args)
         if action.upper() == "PVP":
-            return self.pvp_command(owner, operation, args, mark, raw)
+            return self.pvp_command(owner, operation, args, mark, raw, scene)
         if action in ("结束", "重开") and not args:
-            mark_text = self._mark(owner)
-            return Screen(["结束当前幻境？", "已有永久解锁保留，未选择的奖励不会获得。"],
-                          [("确认结束并重开" if action == "重开" else "确认结束", command(action + " 确认", mark_text)), ("返回局面", command("局面"))])
+            run, version = self._active(owner)
+            return self._preview(owner, operation, scene, raw, run, version, "restart" if action == "重开" else "end", {}, mark)
         self._require_operation(owner, operation, raw)
         previous = self.repository.receipt(owner, operation)
         if previous:
@@ -222,7 +245,25 @@ class VoidRealmCommands:
             selected = "" if args[0] == "空" else definition(args[0], TITLES)
             result = self.repository.display_title(owner, operation, selected, int(self.pve.clock()), raw)
             return self._result_screen(owner, result)
-        mapped, payload = self._pve_action(owner, action, args)
+        confirmations = {"确认购买": "buy", "确认刷新商店": "refresh", "确认强化": "upgrade", "确认升品": "event", "确认丢弃": "discard", "确认卖书": "sell_book", "确认卖装": "sell_equipment", "确认学习": "learn"}
+        if action in confirmations:
+            arity(args, 0)
+            mapped = confirmations[action]
+            payload = self.repository.pending_args(owner, scene, mapped)
+        else:
+            mapped, payload = self._pve_action(owner, action, args)
+        if mark is None and mapped in ("buy", "refresh", "upgrade", "discard", "sell_book", "sell_equipment", "learn") and action not in confirmations:
+            run, version = self._active(owner)
+            return self._preview(owner, operation, scene, raw, run, version, mapped, payload)
+        if mark is None and mapped == "event" and "equipment" in payload and action not in confirmations:
+            run, version = self._active(owner)
+            options = EVENTS[run.node["event"]].options if run.phase == "event" else ()
+            if 1 <= payload["choice"] <= len(options) and options[payload["choice"] - 1].op == "grade_up":
+                return self._preview(owner, operation, scene, raw, run, version, "grade_up", payload)
+        if mark is None and (action in confirmations or mapped in ("take", "accident", "end", "restart")):
+            payload = self.repository.pending_args(owner, scene, mapped, payload)
+            payload["_confirmation"] = True
+            payload["_scene"] = scene
         payload["_input"] = raw
         active = self.pve.current(owner)
         scope, version = (active[0].id, active[1]) if active else ("", 0)
@@ -230,6 +271,31 @@ class VoidRealmCommands:
         result = self.pve.execute(owner, operation, mapped, payload, run_id=scope, version=version,
                                   issued_at=issued, display_name=self.names(owner, nickname))
         return self._result_screen(owner, result)
+
+    def _preview(self, owner, operation, scene, raw, run, version, kind, args, mark=None):
+        from .interaction import preview
+        self._require_operation(owner, operation, raw)
+        now = int(self.pve.clock())
+        if mark is not None:
+            _, saved_version, issued = self._scope(mark, run.id, version)
+            if issued > now + 30 or now - issued > 900:
+                raise Rejection("button_expired")
+            if saved_version != version:
+                raise Rejection("stale_state", run.id)
+        screen, allowed = preview(run, version, now, kind, args)
+        context = self.repository.preview_context(run, version, allowed, now)
+        result = self.repository.open_preview(owner, operation, scene, context, now, raw)
+        if result.get("replayed"):
+            return self._result_screen(owner, result, True)
+        return screen
+
+    @staticmethod
+    def _instance(bag, reference, reason):
+        if any(item["id"] == reference for item in bag):
+            return reference
+        if reference.isascii() and reference.isdigit() and 1 <= int(reference) <= len(bag):
+            return bag[int(reference) - 1]["id"]
+        raise Rejection(reason, reference)
 
     def _require_operation(self, owner, operation, raw):
         if not operation:
@@ -239,13 +305,20 @@ class VoidRealmCommands:
             raise Rejection("operation_conflict", operation)
 
     def _result_screen(self, owner, result, replayed=False):
+        replayed = replayed or result.get("replayed", False)
         if result.get("run_id"):
             run, version = self.repository.get_run(owner, result["run_id"])
             screen = run_screen(run, version, self.pve.clock())
+            screen.evict_map_run = run.id if run.phase == "terminal" or result.get("map_stage_changed") else result.get("ended_run_id", "")
+            if result.get("command") in ("start", "restart") and not replayed and run.phase != "terminal":
+                screen.route_map = run.to_dict()
+                screen.auto_map = True
+            if result.get("command") in ("act", "resume_boss", "take", "event", "accident", "leave"):
+                screen.buttons.append(("查看路线图", command("路线图")))
         else:
             screen = self.menu(owner)
         if replayed:
-            screen.lines.insert(0, "此操作已完成，未重复执行。")
+            screen.prepend("此操作已完成，未重复执行。")
         return screen
 
     def _pve_action(self, owner, action, args):
@@ -272,11 +345,11 @@ class VoidRealmCommands:
             arity(args, 0)
             return "act", {"op": battle[action]}
         if action == "施放":
-            arity(args, 1)
-            return "act", {"op": "skill", "skill": definition(args[0], SKILLS)}
+            arity(args, 1, 64)
+            return "act", {"op": "skill", "skill": definition(" ".join(args), SKILLS)}
         if action == "用物":
-            arity(args, 1)
-            item = definition(args[0], ITEMS)
+            arity(args, 1, 64)
+            item = definition(" ".join(args), ITEMS)
             return ("act", {"op": "item", "item": item}) if self._active(owner)[0].phase == "battle" else ("use", {"item": item})
         if action == "奖励":
             arity(args, 1, 2)
@@ -284,7 +357,11 @@ class VoidRealmCommands:
             return "take", {"choice": integer(args[0], 1, 3, "reward_choice_invalid"), "mode": mode}
         if action in ("事件", "事故确认"):
             arity(args, 1, 2)
-            return "accident" if action == "事故确认" else "event", {"choice": integer(args[0], 1, 3, "event_choice_invalid"), **({"equipment": args[1]} if len(args) == 2 else {})}
+            payload = {"choice": integer(args[0], 1, 3, "event_choice_invalid")}
+            if len(args) == 2:
+                run = self._active(owner)[0]
+                payload["equipment"] = self._instance([v for v in [*run.actor.equipment, *run.equipment_bag] if v] if action == "事件" else run.equipment_bag, args[1], "equipment_missing")
+            return "accident" if action == "事故确认" else "event", payload
         if action == "购买":
             arity(args, 1)
             return "buy", {"stock": str(integer(args[0], 1, 12, "shop_stock_missing"))}
@@ -293,75 +370,104 @@ class VoidRealmCommands:
             return "upgrade", {"skill": definition(args[0], SKILLS)}
         if action == "装备":
             arity(args, 2)
-            return "equip", {"equipment": args[0], "slot": integer(args[1], 1, 5, "equipment_slot_invalid") - 1}
+            return "equip", {"equipment": self._instance(self._active(owner)[0].equipment_bag, args[0], "equipment_missing"), "slot": integer(args[1], 1, 5, "equipment_slot_invalid") - 1}
         if action == "卸下":
             arity(args, 1)
             return "unequip", {"slot": integer(args[0], 1, 5, "equipment_slot_invalid") - 1}
         if action in ("学习", "卖书", "卖装"):
             arity(args, 1)
-            return {"学习": "learn", "卖书": "sell_book", "卖装": "sell_equipment"}[action], {"equipment" if action == "卖装" else "book": args[0]}
+            run = self._active(owner)[0]
+            reference = self._instance(run.equipment_bag if action == "卖装" else run.books, args[0], "equipment_missing" if action == "卖装" else "book_missing")
+            return {"学习": "learn", "卖书": "sell_book", "卖装": "sell_equipment"}[action], {"equipment" if action == "卖装" else "book": reference}
         if action == "丢弃":
-            arity(args, 2)
-            return "discard", {"kind": {"装备": "equipment", "技能书": "book", "道具": "item"}.get(args[0], args[0]), "instance": args[1]}
+            arity(args, 2, 64)
+            kind = {"装备": "equipment", "技能书": "book", "道具": "item"}.get(args[0], args[0])
+            reference = " ".join(args[1:])
+            run = self._active(owner)[0]
+            reference = definition(reference, ITEMS) if kind == "item" else self._instance(run.books if kind == "book" else run.equipment_bag, reference, "book_missing" if kind == "book" else "equipment_missing")
+            return "discard", {"kind": kind, "instance": reference}
         raise Rejection("run_command_invalid", action)
 
     def skills(self, owner, selection=""):
         if selection and selection != "行动":
             from .descriptions import skill_description
             skill = SKILLS[definition(selection, SKILLS)]
-            return Screen([skill.code] + [f"{i}. {s.name} · {s.energy}能量 · 冷却{s.cooldown}回合\n{skill_description(s)}" for i, s in enumerate(skill.stages, 1)], [("返回技能", command("技能"))])
+            return Screen(["技能详情 · " + skill.at(1).name] + [f"第{i}阶段 · {s.name} · {s.energy}能量 · 冷却{s.cooldown}回合\n{skill_description(s)}" for i, s in enumerate(skill.stages, 1)], [("返回技能", command("技能"))])
         run, version = self._active(owner)
         mark = token(run.id, version, self.pve.clock())
-        lines, buttons, links = ["技能 · " + IDENTITIES[run.actor.identity].name], [], []
+        from .descriptions import skill_summary
+        from .replies import REASONS
+        screen = Screen(["已学技能 · " + IDENTITIES[run.actor.identity].name,
+                         f"第{run.stage}轮 · 第{run.depth}处" + (f" · 第{run.battle.turn}回合" if run.battle else "")])
         for skill_id, level in run.actor.skills.items():
             skill, stage = SKILLS[skill_id], SKILLS[skill_id].at(level)
             suffix = ""
             if run.battle:
                 suffix = f" · 冷却余{max(0, run.actor.ready.get(skill_id, 0) - run.battle.turn)}回合"
-            lines.append(f"{skill.code} {stage.name} L{level} · {stage.energy}能量{suffix}")
-            links.append((stage.name + "详情", command("技能 " + skill.code)))
+            detail = skill_summary(stage) + f"；第{level}阶段 · 耗{run.battle.skill_cost(run.actor, stage.energy) if run.battle else stage.energy}能量" + suffix
+            screen.links.append((stage.name + "详情", command("技能 " + stage.name)))
             if run.phase == "battle":
                 try:
                     run.battle.validate_action(run.actor, {"op": "skill", "skill": skill_id})
-                    buttons.append((stage.name, command("施放 " + skill.code, mark)))
-                except Rejection:
-                    pass
-        lines.append(f"额外槽 {len(run.actor.skills) - 1}/3")
-        buttons.append(("返回局面", command("局面")))
-        return Screen(lines, buttons, links)
+                    screen.action(stage.name, command("施放 " + stage.name), detail)
+                except Rejection as exc:
+                    screen.lines.append(stage.name + "：" + detail + "；" + REASONS[exc.reason])
+            else:
+                screen.lines.append(stage.name + "：" + detail)
+        screen.lines.append(f"额外技能 {len(run.actor.skills) - 1}/3")
+        screen.buttons.append(("返回局面", command("局面")))
+        return screen
 
     def inventory_view(self, owner, action, args):
         run, version = self._active(owner)
         mark = token(run.id, version, self.pve.clock())
         if action == "强化":
             arity(args, 0, 1)
-            lines, buttons = [f"强化 · 幻境币 {run.coin}"], []
+            from .descriptions import skill_summary
+            screen = Screen([f"技能强化 · 幻境币 {run.coin}", f"第{run.stage}轮最高第{min(5, run.stage + 2)}阶段；仅在奇遇中强化。"])
             for skill_id, level in run.actor.skills.items():
                 skill = SKILLS[skill_id]
-                lines.append(f"{skill.code} {skill.at(level).name} L{level}" + (f" → {skill.at(level + 1).name} · {UPGRADE_COST[level]}币" if level < 5 else " · 已满阶"))
-                if level < min(5, run.stage + 2):
-                    buttons.append(("强化 " + skill.code, command("强化 " + skill.code, mark)))
-            buttons.append(("返回局面", command("局面")))
-            return Screen(lines, buttons)
+                detail = f"第{level}阶段" + (f" → {skill.at(level + 1).name} · {UPGRADE_COST[level]}币；" + skill_summary(skill.at(level + 1)) if level < 5 else " · 已满阶")
+                if level < min(5, run.stage + 2) and run.phase == "event" and run.coin >= UPGRADE_COST[level]:
+                    screen.action(skill.at(level).name, command("强化 " + skill.at(level).name), detail)
+                else:
+                    screen.lines.append(skill.at(level).name + "：" + detail + ("；本轮阶段已达上限" if level >= min(5, run.stage + 2) else "；幻境币不足" if run.coin < UPGRADE_COST[level] else "；需进入奇遇"))
+            screen.buttons.append(("返回局面", command("局面")))
+            return screen
         if action in ("装备选择", "书选择"):
             arity(args, 1)
             bag = run.equipment_bag if action == "装备选择" else run.books
-            item = next((e for e in bag if e["id"] == args[0]), None)
+            reference = self._instance(bag, args[0], "equipment_missing" if action == "装备选择" else "book_missing")
+            item = next((e for e in bag if e["id"] == reference), None)
             if item is None:
                 raise Rejection("equipment_missing" if action == "装备选择" else "book_missing")
             if action == "书选择":
-                lines = ["技能书 · " + SKILLS[item["definition"]].at(1).name]
-                buttons = [] if item["definition"] in run.actor.skills or len(run.actor.skills) >= 4 else [("学习", command("学习 " + item["id"], mark))]
-                buttons.append(("出售", command("卖书 " + item["id"], mark)))
+                from .descriptions import skill_summary
+                number = str(bag.index(item) + 1)
+                lines = ["技能书 · " + SKILLS[item["definition"]].at(1).name, skill_summary(SKILLS[item["definition"]].at(1))]
+                buttons = [] if item["definition"] in run.actor.skills or len(run.actor.skills) >= 4 else [("学习", command("学习 " + number))]
+                if not buttons:
+                    lines.append("技能已学会或额外槽已满，只能出售或丢弃。")
+                buttons.append(("出售", command("卖书 " + number)))
             else:
                 from .descriptions import equipment_description
                 lines = [equipment_name(item), equipment_description(EQUIPMENT[item["definition"]])]
                 slot = EQUIPMENT[item["definition"]].slot
                 slots = [0] if slot == "weapon" else [1] if slot == "armor" else [2, 3, 4]
-                buttons = [("装入" + SLOTS[i], command(f"装备 {item['id']} {i + 1}", mark)) for i in slots]
+                number = str(bag.index(item) + 1)
+                from .descriptions import STAT_NAMES
+                count = (0, 1, 1, 2, 2)[GRADES.index(item["grade"])]
+                lines.append("词条：" + ("、".join(STAT_NAMES[k] + (f"+{v / 100:g}%" if k == "crit_bp" else f"+{v}") for k, v in item["affixes"][:count]) or "无"))
+                lines.extend(SLOTS[i] + "当前：" + equipment_name(run.actor.equipment[i]) for i in slots)
+                buttons = [("装入" + SLOTS[i], command(f"装备 {number} {i + 1}")) for i in slots] if run.phase != "battle" else []
                 if run.phase == "shop":
-                    buttons.append(("出售", command("卖装 " + item["id"], mark)))
-            buttons.extend([("丢弃", command(f"丢弃 {'装备' if action == '装备选择' else '技能书'} {item['id']}", mark)), ("返回背包", command("背包"))])
+                    buttons.append(("出售", command("卖装 " + number)))
+            if run.phase != "battle":
+                buttons.append(("丢弃", command(f"丢弃 {'装备' if action == '装备选择' else '技能书'} {number}")))
+            else:
+                buttons = []
+                lines.append("战斗中不能换装、学习或丢弃。")
+            buttons.append(("返回背包", command("背包")))
             return Screen(lines, buttons)
         if action == "装备栏":
             arity(args, 0)
@@ -372,42 +478,78 @@ class VoidRealmCommands:
             choice = integer(args[0], 1, 3)
             page = integer(args[1], 1, 999, "page_invalid") if len(args) == 2 else 1
             rows = [e for e in [*run.actor.equipment, *run.equipment_bag] if e]
-            return self._page(rows, page, f"升品选择 {choice}", lambda e: equipment_name(e), lambda e: ("升品", command(f"事件 {choice} {e['id']}", mark)), "选择装备")
+            return self._page(rows, page, f"升品选择 {choice}", lambda e: equipment_name(e), lambda e: (equipment_name(e), command(f"事件 {choice} {rows.index(e) + 1}")), "选择升品装备")
         arity(args, 0, 1)
         page = integer(args[0], 1, 999, "page_invalid") if args else 1
         if action == "背包":
             rows = [("装备选择", e) for e in run.equipment_bag] + [("书选择", b) for b in run.books]
             screen = self._page(rows, page, action,
                                 lambda row: equipment_name(row[1]) if row[0] == "装备选择" else "技能书·" + SKILLS[row[1]["definition"]].at(1).name,
-                                lambda row: ("查看", command(row[0] + " " + row[1]["id"])), "背包")
+                                lambda row: ((equipment_name(row[1]) if row[0] == "装备选择" else "技能书·" + SKILLS[row[1]["definition"]].at(1).name), command(row[0] + " " + str((run.equipment_bag if row[0] == "装备选择" else run.books).index(row[1]) + 1))), "背包")
             screen.links.extend([("道具", command("道具")), ("装备栏", command("装备栏")), ("当前局面", command("局面"))])
             return screen
         if action == "道具":
+            from .battle import retreat_probability
+            from .descriptions import item_description
+            from .replies import REASONS
             rows = [item for item, count in run.actor.items.items() if count > 0]
             def usable(item):
                 try:
-                    validate_item(run.actor, item, run.phase == "battle")
-                    return ("使用 " + ITEMS[item].name, command("用物 " + item, mark))
+                    if run.phase == "battle":
+                        run.battle.validate_action(run.actor, {"op": "item", "item": item})
+                    else:
+                        validate_item(run.actor, item, False)
+                    return ("用" + ITEMS[item].name, command("用物 " + ITEMS[item].name))
                 except Rejection:
-                    return ("道具说明", command("道具详情 " + item))
-            screen = self._page(rows, page, action, lambda item: f"{ITEMS[item].name} ×{run.actor.items[item]}", usable, "道具")
+                    return None
+            def label(item):
+                text = f"{ITEMS[item].name} ×{run.actor.items[item]}：" + item_description(ITEMS[item])
+                try:
+                    if run.phase == "battle":
+                        run.battle.validate_action(run.actor, {"op": "item", "item": item})
+                    else:
+                        validate_item(run.actor, item, False)
+                except Rejection as exc:
+                    text += " " + REASONS[exc.reason]
+                if ITEMS[item].op == "recover":
+                    from .battle import recovery_amount
+                    target = ITEMS[item].params["target"]
+                    amount = min(recovery_amount(run.actor, item), run.actor.stats()["max_" + target] - getattr(run.actor, target))
+                    text += f" 本次实际恢复{amount}。"
+                return text
+            screen = self._page(rows, page, action, label, usable, "战斗道具" if run.phase == "battle" else "幻境道具", row_buttons=True)
+            context = ["非战斗使用不推进回合。"]
+            if run.phase == "battle":
+                retreat = "受控中，不能撤退" if "control" in run.actor.statuses else "蓄力中，不能撤退" if run.actor.charge else f"本回合撤退率{retreat_probability(run.battle.turn) // 100}%"
+                context = [f"第{run.battle.turn}回合 · {retreat}", "使用占本回合行动；打开此页不消耗回合。"]
+            screen.lines[1:1] = fighter_lines(run.actor)[:1] + context
             visible_page = min(page, max(1, (len(rows) + 3) // 4))
-            screen.links.extend((ITEMS[item].name + "详情", command("道具详情 " + item))
+            screen.links.extend((ITEMS[item].name + "详情", command("道具详情 " + ITEMS[item].name))
                                 for item in rows[(visible_page - 1) * 4:visible_page * 4])
+            screen.buttons.append(("返回战斗" if run.phase == "battle" else "返回局面", command("局面")))
             return screen
         if action == "商店":
             if run.phase != "shop":
                 raise Rejection("action_unavailable_in_current_view", run.phase)
             screen = self._page(run.node_state["stock"], page, action,
                                 lambda row: self.stock_label(run, row),
-                                lambda row: ("购买 " + row["id"], command("购买 " + row["id"], mark)) if row["stock"] else None, f"商店 · {run.coin}币")
-            screen.links.extend([("刷新货架（8币）", command("刷新商店", mark)), ("返回局面", command("局面"))])
+                                lambda row: (reward_name(row["reward"]), command("购买 " + row["id"])) if row["stock"] and run.coin >= row["price"] else None, f"幻境商店 · {run.coin}币")
+            if not run.node_state["refresh_used"] and run.coin >= 8:
+                screen.buttons.append(("刷新货架（8币）", command("刷新商店")))
+            else:
+                screen.lines.append("本店刷新已用过。" if run.node_state["refresh_used"] else "刷新需8幻境币，当前余额不足。")
+            screen.buttons.append(("离开", command("离开")))
             return screen
         raise Rejection("run_command_invalid", action)
 
     def stock_label(self, run, row):
         reward, actor = row["reward"], run.actor
-        text = f"{row['id']}. {reward_name(reward)} · {row['price']}币 · 剩{row['stock']}"
+        from .descriptions import reward_summary
+        text = f"{reward_name(reward)} · {row['price']}币 · 剩{row['stock']}；" + reward_summary(reward)
+        if not row["stock"]:
+            text += "；已售罄"
+        elif run.coin < row["price"]:
+            text += "；幻境币不足"
         if reward["kind"] == "item" and ITEMS[reward["definition"]].op == "recover":
             from .battle import recovery_amount
             target = ITEMS[reward["definition"]].params["target"]
@@ -417,14 +559,20 @@ class VoidRealmCommands:
             text += " · 只能收藏后出售，不能学习"
         return text
 
-    def _page(self, rows, page, path, label, button, title):
+    def _page(self, rows, page, path, label, button, title, row_buttons=False):
         pages = max(1, (len(rows) + 3) // 4)
         page = min(page, pages)
-        lines, buttons = [f"{title} · {page}/{pages}"], []
+        screen = Screen([f"{title} · 第{page}/{pages}页"])
+        lines, buttons = screen.lines, screen.buttons
         for row in rows[(page - 1) * 4:page * 4]:
-            lines.append(label(row))
+            text = label(row)
             selected = button(row)
-            if selected:
+            if selected and not row_buttons:
+                display = text if selected[0] in ("查看", "选择", "查看详情") else selected[0]
+                screen.action(display, selected[1], text.removeprefix(display).lstrip(" ·：；"))
+            else:
+                lines.append(text)
+            if selected and row_buttons:
                 buttons.append(selected)
         if not rows:
             lines.append("暂无内容")
@@ -432,7 +580,8 @@ class VoidRealmCommands:
             buttons.append(("上一页", command(f"{path} {page - 1}")))
         if page < pages:
             buttons.append(("下一页", command(f"{path} {page + 1}")))
-        return Screen(lines, buttons, [("主菜单", "虚空幻境")])
+        screen.links.append(("主菜单", "虚空幻境"))
+        return screen
 
     def collection_view(self, owner, action, args):
         if action == "构筑建议":
@@ -446,7 +595,7 @@ class VoidRealmCommands:
         if action == "称号":
             arity(args, 0)
             unlocked = [r["definition"] for r in self.repository.catalog(owner) if r["kind"] == "title"]
-            return Screen(["展示称号"] + [TITLES[t][0] for t in unlocked], [(TITLES[t][0], command("称号 " + t)) for t in unlocked] + [("不显示", command("称号 空"))])
+            return Screen(["展示称号"] + [TITLES[t][0] for t in unlocked], [(TITLES[t][0], command("称号 " + TITLES[t][0])) for t in unlocked] + [("不显示", command("称号 空"))])
         if action == "目录":
             arity(args, 0, 2)
             kinds = {"身份": ("identity", IDENTITIES), "技能": ("skill", SKILLS), "装备": ("equipment", EQUIPMENT), "道具": ("item", ITEMS)}
@@ -460,18 +609,18 @@ class VoidRealmCommands:
             def label(key):
                 rank = catalog.get(key, 0)
                 name = definitions[key].at(1).name if kind == "skill" else definitions[key].name
-                return key + " · " + name + (f" · 已获得{'L' + str(rank) if kind == 'skill' else GRADE_NAMES[rank - 1] if kind == 'equipment' else ''}" if rank else " · 未获得")
+                return name + (f" · 已获得{'第' + str(rank) + '阶段' if kind == 'skill' else GRADE_NAMES[rank - 1] if kind == 'equipment' else ''}" if rank else " · 未获得")
             return self._page(list(definitions), page, "目录 " + args[0], label,
-                              lambda key: ("查看详情", command("技能 " + key if kind == "skill" else "道具详情 " + key if kind == "item" else "装备详情 " + key if kind == "equipment" else "身份详情 " + key)), "目录 · " + args[0])
+                              lambda key: ("查看详情", command("技能 " + definitions[key].at(1).name if kind == "skill" else "道具详情 " + definitions[key].name if kind == "item" else "装备详情 " + definitions[key].name if kind == "equipment" else "身份详情 " + definitions[key].name)), "目录 · " + args[0])
         if action == "战绩":
             arity(args, 0)
             records = self.repository.records(owner, 6)
             return Screen(["幻境战绩"] + [f"{RESULTS.get(r['result'], r['result'])} · {IDENTITIES[r['identity']].name} · 有效{r['counts']['resolved']}/30 · {r['score'] if r['score'] is not None else '不计榜'}" for r in records],
-                          [("查看战绩" + str(i), command("战绩详情 " + r["run_id"])) for i, r in enumerate(records, 1)], [("分榜", command("榜")), ("展示称号", command("称号")), ("PVP战绩", command("PVP 战绩"))])
+                          [("查看战绩" + str(i), command("战绩详情 " + str(i))) for i, r in enumerate(records, 1)], [("分榜", command("榜")), ("展示称号", command("称号")), ("PVP战绩", command("PVP 战绩"))])
         if action == "榜":
             arity(args, 0, 3)
             if not args:
-                return Screen(["幻境分榜"], [(i.name, command("榜 普通 " + i.id + " 0")) for i in IDENTITIES.values()])
+                return Screen(["幻境分榜"], [(i.name, command("榜 普通 " + i.name + " 0")) for i in IDENTITIES.values()])
             arity(args, 3)
             difficulty = {"普通": "normal", "困难": "hard"}.get(args[0], args[0])
             if difficulty not in ("normal", "hard"):
@@ -485,7 +634,8 @@ class VoidRealmCommands:
             return Screen(lines, [("返回分榜", command("榜"))])
         raise Rejection("run_command_invalid", action)
 
-    def pvp_command(self, owner, operation, args, mark, raw):
+    def pvp_command(self, owner, operation, args, mark, raw, scene=""):
+        scene = scene or owner
         action, args = (args[0], args[1:]) if args else ("配置", [])
         namespace = owner.rsplit(":", 1)[0] + ":"
         if action == "编辑":
@@ -500,24 +650,29 @@ class VoidRealmCommands:
             return self.pvp_screen(owner)
         if action == "邀请列表":
             arity(args, 0)
-            lines, buttons = ["PVP邀请", "标准装备词条 · 全自动友谊战 · 规则 " + CONTENT_VERSION], []
-            for invite in self.pvp.invitations(owner)[:3]:
+            lines, buttons = ["PVP邀请", "标准装备词条 · 全自动友谊战 · 邀请15分钟内有效"], []
+            for number, invite in enumerate(self.pvp.invitations(owner)[:3], 1):
                 state = invite["state"]
-                lines.append(f"{invite['id']} · {'待应战' if state['phase'] == 'invited' else '待邀请者确认'}")
+                lines.append(f"邀请{number} · {self.names(state['owners'][0])}邀请{self.names(state['owners'][1])} · {'待应战' if state['phase'] == 'invited' else '待邀请者确认'}")
                 for index, build in enumerate(state["builds"]):
                     if build:
                         lines.extend(self.build_lines(build, "甲" if index == 0 else "乙"))
                 mark_text = token(invite["id"], invite["version"], self.pvp.clock())
                 if owner == state["owners"][1] and state["phase"] == "invited":
-                    buttons.extend([("应战", command("PVP 应战 " + invite["id"], mark_text)), ("拒绝", command("PVP 拒绝 " + invite["id"], mark_text))])
+                    buttons.extend([("应战" + str(number), command("PVP 应战 " + str(number))), ("拒绝" + str(number), command("PVP 拒绝 " + str(number)))])
                 elif owner == state["owners"][0] and state["phase"] == "accepted":
-                    buttons.append(("确认开战", command("PVP 确认 " + invite["id"], mark_text)))
+                    buttons.append(("确认开战" + str(number), command("PVP 确认 " + str(number))))
             return Screen(lines, buttons, [("PVP配置", command("PVP"))])
         if action in ("战况", "战报", "重放", "观战", "观战战报"):
             spectator = action in ("观战", "观战战报")
             report = action in ("战报", "观战战报")
             arity(args, 1 if spectator or action == "重放" else 0, 2 if report else 1)
             match_id = args[0] if args else ""
+            if match_id == "当前":
+                match_id = ""
+            elif not spectator and match_id.isascii() and match_id.isdigit():
+                records = self.pvp.records(owner, 6)
+                match_id = records[integer(match_id, 1, len(records), "pvp_match_missing") - 1]["id"]
             if spectator:
                 state, version = self.pvp.spectate(namespace, match_id), 0
             else:
@@ -532,10 +687,11 @@ class VoidRealmCommands:
                     same = all(replayed[k] == state["battle"][k] for k in replayed if k not in ("result", "phase"))
                 else:
                     same = replayed == state["battle"]
-                return Screen(["重放校验：" + ("一致" if same else "不一致"), f"已回放{replayed['turns_committed']}回合"], [("返回战况", command("PVP 战况 " + match_id))])
+                return Screen(["回看对局：" + ("与原战报一致" if same else "与原战报不一致，请联系管理员"), f"已回放{replayed['turns_committed']}回合"], [("返回战况", command("PVP 战况 " + (args[0] if args else "当前")))])
             from .schemas import Fighter
             view = state["battle"]
-            report_path = ("PVP 观战战报 " if spectator else "PVP 战报 ") + match_id
+            reference = match_id if spectator else (args[0] if args else "当前")
+            report_path = ("PVP 观战战报 " if spectator else "PVP 战报 ") + reference
             if report:
                 page = integer(args[1], 1, 999, "page_invalid") if len(args) == 2 else 1
                 return self._page(trace_lines(view["trace"]), page, report_path, str, lambda row: None, "自动战报")
@@ -545,9 +701,9 @@ class VoidRealmCommands:
             lines.extend(trace_lines(view["trace"][-6:]))
             buttons = [("完整战报", command(report_path))]
             if not spectator:
-                buttons.append(("重放校验", command("PVP 重放 " + match_id)))
+                buttons.append(("回看对局", command("PVP 重放 " + reference)))
                 if not state["result"]:
-                    buttons.append(("认输", command("PVP 认输 " + match_id)))
+                    buttons.append(("认输", command("PVP 认输 当前")))
             return Screen(lines, buttons, [("PVP构筑", command("PVP"))])
         if action == "战绩":
             arity(args, 0)
@@ -558,8 +714,8 @@ class VoidRealmCommands:
                 result = state["result"]
                 if state["owners"][1] == owner and result != "draw":
                     result = "loss" if result == "won" else "won"
-                lines.append(f"{RESULTS[result]} · {state['battle']['turns_committed']}回合 · {row['id']}")
-            return Screen(lines, [("战报" + str(i), command("PVP 战况 " + row["id"])) for i, row in enumerate(rows, 1)], [("友谊榜", command("PVP 榜"))])
+                lines.append(f"{RESULTS[result]} · {state['battle']['turns_committed']}回合")
+            return Screen(lines, [("战报" + str(i), command("PVP 战况 " + str(i))) for i, row in enumerate(rows, 1)], [("友谊榜", command("PVP 榜"))])
         if action == "榜":
             arity(args, 0)
             return Screen(["PVP友谊战 · 胜场记录"] + [f"{r['rank']}. {self.names(r['owner'])} · {r['wins']}胜 {r['draws']}平 / {r['games']}场" for r in self.pvp.leaderboard(namespace)], [("PVP构筑", command("PVP"))])
@@ -567,10 +723,13 @@ class VoidRealmCommands:
         previous = self.repository.receipt(owner, operation)
         if previous:
             screen = self.pvp_screen(owner)
-            screen.lines.insert(0, "此操作已完成，未重复执行。")
+            screen.prepend("此操作已完成，未重复执行。")
             return screen
         if action in ("应战", "确认", "拒绝"):
             arity(args, 1)
+            if args[0].isascii() and args[0].isdigit():
+                invitations = self.pvp.invitations(owner)[:3]
+                args = [invitations[integer(args[0], 1, len(invitations), "pvp_invitation_missing") - 1]["id"]]
             if mark:
                 scope, version, issued = self._scope(mark, args[0], 0)
             else:
@@ -578,17 +737,25 @@ class VoidRealmCommands:
                 scope, version, issued = args[0], invite["version"], None
             result = self.pvp.execute(owner, operation, {"应战": "accept", "确认": "confirm", "拒绝": "decline"}[action], {"invite": scope, "_input": raw}, version=version, issued_at=issued)
             if result.get("match_id"):
-                return self.pvp_command(owner, "", ["战况", result["match_id"]], None, "")
+                return self.pvp_command(owner, "", ["战况"], None, "")
             return self.pvp_command(owner, "", ["邀请列表"], None, "")
         if action == "认输":
             arity(args, 1, 2)
-            state, version = self.pvp.match(owner, args[0])
+            value = self.pvp.match(owner, "" if args[0] == "当前" else args[0])
+            if value is None:
+                raise Rejection("pvp_match_missing")
+            state, version = value
+            match_id = state["battle"]["id"]
             if len(args) == 1:
-                return Screen(["确认认输？PVE存档不受影响。"], [("确认认输", command("PVP 认输 " + args[0] + " 确认", token(args[0], version, self.pvp.clock()))), ("返回战况", command("PVP 战况 " + args[0]))])
+                self.repository.open_surrender_preview(owner, operation, scene, match_id, version, int(self.pvp.clock()), raw)
+                return Screen(["确认认输？", f"当前自动对局 · 第{state['battle']['turn']}回合", "确认后本场记负，幻境漫游存档不受影响。"], [("确认认输", command("PVP 认输 当前 确认")), ("取消确认", command("取消确认"))])
             if args[1] != "确认":
                 raise Rejection("parameters_invalid")
-            scope, version, issued = self._scope(mark, args[0], version)
-            self.pvp.execute(owner, operation, "surrender", {"match": scope, "_input": raw}, version=version, issued_at=issued)
+            scope, version, issued = self._scope(mark, match_id, version)
+            payload = {"match": scope, "_input": raw}
+            if mark is None:
+                payload.update(_confirmation=True, _scene=scene)
+            self.pvp.execute(owner, operation, "surrender", payload, version=version, issued_at=issued)
             return self.pvp_command(owner, "", ["战况", scope], None, "")
         current = self.pvp.build(owner)
         build, version = deepcopy(current) if current else (default_build(self.repository.catalog(owner)), 0)
@@ -663,11 +830,11 @@ class VoidRealmCommands:
     def build_lines(self, build, label=""):
         skills = [(IDENTITIES[build["identity"]].special, build["special_level"])] + [(s["skill"], s["level"]) for s in build["extras"]]
         return [label + " · " + IDENTITIES[build["identity"]].name,
-                "技能：" + "、".join(SKILLS[s].at(l).name + f" L{l}" for s, l in skills),
+                "技能：" + "、".join(SKILLS[s].at(l).name + f"（第{l}阶段）" for s, l in skills),
                 "五槽：" + " / ".join(equipment_name(e) for e in build["equipment"]),
                 "道具：" + ("、".join(ITEMS[i].name for i in build["items"]) or "空"),
                 "策略：" + dict(zip(STRATEGIES, ("均衡", "进攻", "防守")))[build["strategy"]],
-                "技能顺序：" + "、".join(SKILLS[s].code for s in build["skill_order"]),
+                "技能顺序：" + "、".join(SKILLS[s].at(next(level for skill, level in skills if skill == s)).name for s in build["skill_order"]),
                 "道具顺序：" + ("、".join(ITEMS[i].name for i in build["item_order"]) or "空")]
 
     def pvp_screen(self, owner):
@@ -698,13 +865,15 @@ class VoidRealmCommands:
         if category == "顺序":
             arity(values, 0)
             skills = [SKILLS[s].code for s in build["skill_order"]]
-            items = build["item_order"]
-            buttons = [("技能首项移到末尾", command("PVP 技能顺序 " + ",".join(skills[1:] + skills[:1]), mark)),
-                       ("反转技能顺序", command("PVP 技能顺序 " + ",".join(reversed(skills)), mark))]
-            if items:
-                buttons.extend([("道具首项移到末尾", command("PVP 道具顺序 " + ",".join(items[1:] + items[:1]), mark)),
-                                ("反转道具顺序", command("PVP 道具顺序 " + ",".join(reversed(items)), mark))])
-            return Screen(self.build_lines(build), buttons)
+            items = [ITEMS[item].name for item in build["item_order"]]
+            buttons = []
+            for kind, order in (("技能", skills), ("道具", items)):
+                rotated, reversed_order = order[1:] + order[:1], list(reversed(order))
+                if rotated != order:
+                    buttons.append((kind + "首项移到末尾", command("PVP " + kind + "顺序 " + ",".join(rotated), mark)))
+                if reversed_order != order and reversed_order != rotated:
+                    buttons.append(("反转" + kind + "顺序", command("PVP " + kind + "顺序 " + ",".join(reversed_order), mark)))
+            return Screen(["调整自动使用顺序"] + self.build_lines(build), buttons + [("返回构筑", command("PVP"))])
         if category == "专属":
             arity(values, 0)
             special = IDENTITIES[build["identity"]].special
@@ -739,18 +908,18 @@ class VoidRealmCommands:
                 raise Rejection("pvp_skill_stage_not_unlocked" if kind == "skill" else "pvp_equipment_grade_not_unlocked", selected)
             return Screen(["选择阶段" if kind == "skill" else "选择品阶"],
                           [(SKILLS[selected].at(i).name if kind == "skill" else GRADE_NAMES[i - 1],
-                            command(f"PVP {category} {slot} {selected} {i if kind == 'skill' else GRADES[i - 1]}", mark)) for i in range(1, record["rank"] + 1)])
+                            command(f"PVP {category} {slot} {SKILLS[selected].at(i).name if kind == 'skill' else EQUIPMENT[selected].name} {i if kind == 'skill' else GRADE_NAMES[i - 1]}", mark)) for i in range(1, record["rank"] + 1)])
         def label(row):
             item = definitions[row["definition"]]
             return item.at(1).name if kind == "skill" else item.name
         def select(row):
             key = row["definition"]
             if kind == "identity":
-                target = "PVP 身份 " + key
+                target = "PVP 身份 " + label(row)
             elif kind == "item":
-                target = f"PVP 道具 {slot} {key}"
+                target = f"PVP 道具 {slot} {label(row)}"
             else:
-                target = f"PVP 编辑 {category} {slot} {key}"
+                target = f"PVP 编辑 {category} {slot} {label(row)}"
             return label(row), command(target, mark if kind in ("identity", "item") else "")
         path = "PVP 编辑 " + category + (" " + str(slot) if slot else "")
         screen = self._page(rows, page, path, label, select, "已获得" + category)

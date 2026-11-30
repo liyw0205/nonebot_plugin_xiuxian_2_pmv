@@ -13,6 +13,7 @@ from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStream
 from nonebot_plugin_xiuxian_2.features.void_realm.repository import VoidRealmRepository
 from nonebot_plugin_xiuxian_2.features.void_realm.run import Run, new_run, transition
 from nonebot_plugin_xiuxian_2.features.void_realm.migrations import apply_schema
+from nonebot_plugin_xiuxian_2.features.void_realm.interaction_migration import apply_interaction_schema
 from nonebot_plugin_xiuxian_2.features.void_realm.strategy import automatic_action
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
@@ -229,6 +230,7 @@ class PersistenceTests(unittest.TestCase):
         self.db = Path(self.temp.name) / "game.db"
         with DatabaseUnitOfWork(self.db) as uow:
             apply_schema(uow)
+            apply_interaction_schema(uow)
             uow.execute("CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY,stone TEXT)")
             uow.execute("INSERT INTO user_xiuxian VALUES('unrelated','12345')")
             uow.commit()

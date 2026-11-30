@@ -27,6 +27,10 @@ EQUIPMENT_MECHANICS = frozenset({
 NEGATIVE_ORDER = ("control", "mirage", "poison", "fire", "weakness", "slow")
 
 
+def retreat_probability(turn):
+    return min(10000, 1000 + 2000 * (turn - 1))
+
+
 def recovery_amount(actor: Fighter, item_id: str) -> int:
     item = ITEMS[item_id]
     maximum = actor.stats()["max_" + item.params["target"]]
@@ -475,7 +479,7 @@ class Battle:
         elif op == "focus":
             self.energy(actor, 3)
         elif op == "retreat":
-            probability = min(10000, 1000 + 2000 * (self.turn - 1))
+            probability = retreat_probability(self.turn)
             success = self.rng.below(f"{self.id}/{self.turn}/retreat", 10000) < probability
             self.log(actor, "retreat", probability=probability, success=success)
             if success:

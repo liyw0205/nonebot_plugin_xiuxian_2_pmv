@@ -92,7 +92,7 @@ def reward_preview(run, version, now, choice):
         lines.append("对应背包已满，可先整理再回来；候选不重抽。")
     if kind == "book":
         value = 8 if reward["definition"] in actor.skills else 6
-        lines.append(f"接收即出售获得{value}币并解锁L1；直接放弃只得4币，不解锁。")
+        lines.append(f"接收即出售获得{value}币并解锁第1阶段；直接放弃只得4币，不解锁。")
         buttons.append(("接收即出售", command(f"奖励 {choice} 出售", mark)))
     if kind != "coin":
         value = 8 if kind == "equipment" else 4

@@ -19,6 +19,7 @@ from .features.daily_fortune.manifest import FEATURE as DAILY_FORTUNE_FEATURE
 from .features.daily_fortune.migrations import apply_daily_fortune
 from .features.void_realm.manifest import FEATURE as VOID_REALM_FEATURE
 from .features.void_realm.migrations import MIGRATION as VOID_REALM_MIGRATION
+from .features.void_realm.interaction_migration import MIGRATION as VOID_REALM_INTERACTION_MIGRATION
 from .features.illusion.manifest import FEATURE as ILLUSION_FEATURE
 from .features.illusion.migrations import apply_illusion, apply_illusion_state
 from .features.impart.migrations import (
@@ -480,6 +481,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("economy_ledger.002", "economy_log_canonical_schema", apply_economy_log_schema),
         Migration("economy_ledger.003", "economy_operations", apply_economy_operations),
         VOID_REALM_MIGRATION,
+        VOID_REALM_INTERACTION_MIGRATION,
         Migration("fusion.002", "fusion_operation_tables", apply_fusion_operations),
         Migration("game_events.001", "game_event_statistics_projection", apply_game_event_statistics_player),
         Migration("game_events.002", "dongfu_harvest_statistics_projection", apply_dongfu_harvest_statistics_player),

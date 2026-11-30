@@ -6,6 +6,7 @@ from pathlib import Path
 from nonebot_plugin_xiuxian_2.bootstrap import LifecyclePhase, build_runtime_context
 from nonebot_plugin_xiuxian_2.features.void_realm.pvp import default_build
 from nonebot_plugin_xiuxian_2.features.void_realm.migrations import MIGRATION
+from nonebot_plugin_xiuxian_2.features.void_realm.interaction_migration import MIGRATION as INTERACTION_MIGRATION
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, MigrationRunner
 from nonebot_plugin_xiuxian_2.paths import configure_paths, get_paths
 from nonebot_plugin_xiuxian_2.plugin import build_lifecycle, build_migrations, build_registry, migrations_for_database
@@ -17,8 +18,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         versions = [m.version for m in build_migrations()]
         self.assertEqual(versions, sorted(set(versions)))
         self.assertIn(MIGRATION, migrations_for_database(build_migrations(), "game_db"))
+        self.assertIn(INTERACTION_MIGRATION, migrations_for_database(build_migrations(), "game_db"))
         for db in ("player_db", "trade_db", "impart_db", "message_db"):
             self.assertNotIn(MIGRATION, migrations_for_database(build_migrations(), db))
+            self.assertNotIn(INTERACTION_MIGRATION, migrations_for_database(build_migrations(), db))
         self.assertEqual(build_registry().command_index()["虚空幻境"][0], "void_realm")
         self.assertNotIn("虚空幻境", build_registry(disabled={"void_realm"}).command_index())
         old_paths = get_paths().data

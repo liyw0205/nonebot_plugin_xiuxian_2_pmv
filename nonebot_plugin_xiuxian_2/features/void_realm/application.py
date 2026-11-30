@@ -45,15 +45,23 @@ class VoidRealmApplication:
                 raise Rejection("wrong_run", run_id)
             if not isinstance(version, int) or isinstance(version, bool) or version != actual_version:
                 raise Rejection("stale_state", run_id)
+            if args.get("_confirmation"):
+                self.repository.confirm_preview(uow, owner, args.get("_scene", owner), run, actual_version, command, args, now)
             if command == "restart":
                 old, old_gains = transition(run, "end", {"confirmed": args.get("confirmed")})
                 new_id = uuid.uuid5(uuid.NAMESPACE_URL, owner + "/" + operation).hex
                 new, gains = new_run(new_id, owner, self.seed_factory(), display_name, args.get("difficulty", "normal"))
-                return [(old, actual_version), (new, 0)], old_gains + gains, {"status": "success", "run_id": new.id, "command": command}
+                return [(old, actual_version), (new, 0)], old_gains + gains, {"status": "success", "run_id": new.id, "ended_run_id": old.id, "command": command}
             updated, gains = transition(run, command, args)
             result = {"status": "success", "run_id": updated.id, "command": command}
+            if updated.stage != run.stage:
+                result["map_stage_changed"] = True
             if updated.phase == "terminal":
                 result["summary"] = updated.summary
             return [(updated, actual_version)], gains, result
 
-        return self.repository.operate(owner, operation, request, now, apply)
+        def verify(uow):
+            if args.get("_confirmation") and uow.query_one("SELECT 1 FROM void_realm_previews WHERE owner=?", (owner,)):
+                raise Rejection("preview_consume_rejected")
+
+        return self.repository.operate(owner, operation, request, now, apply, verify)

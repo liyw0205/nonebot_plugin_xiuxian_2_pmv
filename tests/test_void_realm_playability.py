@@ -32,12 +32,14 @@ class PlayabilityTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.features.void_realm.pvp import VoidRealmPvpApplication
         from nonebot_plugin_xiuxian_2.features.void_realm.repository import VoidRealmRepository
         from nonebot_plugin_xiuxian_2.features.void_realm.migrations import apply_schema
+        from nonebot_plugin_xiuxian_2.features.void_realm.interaction_migration import apply_interaction_schema
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
         with tempfile.TemporaryDirectory() as directory:
             db = Path(directory) / "game.db"
             with DatabaseUnitOfWork(db) as uow:
                 apply_schema(uow)
+                apply_interaction_schema(uow)
                 uow.commit()
             repo = VoidRealmRepository(db)
             owner = "onebot:bot:player"

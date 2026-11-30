@@ -211,6 +211,8 @@ class VoidRealmPvpApplication:
         released = []
 
         def prove(uow):
+            if command == "surrender" and args.get("_confirmation") and uow.query_one("SELECT 1 FROM void_realm_previews WHERE owner=?", (owner,)):
+                raise Rejection("preview_consume_rejected")
             for table, key, value, fields in expected:
                 row = uow.query_one(f"SELECT * FROM {table} WHERE {key}=?", (value,))
                 if row is None or any(row[k] != v for k, v in fields.items()):
@@ -332,6 +334,8 @@ class VoidRealmPvpApplication:
                     raise Rejection("saved_content_version_unavailable")
                 battle = Battle.from_dict(state["battle"])
                 if command == "surrender":
+                    if args.get("_confirmation"):
+                        self.repository.confirm_surrender(uow, owner, args.get("_scene", owner), match_id, version, now)
                     battle.result = "loss" if owner == state["owners"][0] else "won"
                     battle.phase = "terminal"
                     state["end_reason"] = "surrender"

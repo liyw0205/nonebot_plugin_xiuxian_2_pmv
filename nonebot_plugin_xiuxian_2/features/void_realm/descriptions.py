@@ -48,7 +48,55 @@ def skill_description(stage):
 
 def equipment_description(equipment):
     stats = "、".join(STAT_NAMES[k] + f"+{v / 100:g}%" if k == "crit_bp" else STAT_NAMES[k] + f"+{v}" for k, v in equipment.stats.items())
-    return stats + "；" + MECHANICS[equipment.mechanic] + "。触发受每回合共享预算限制。"
+    return stats + "；" + MECHANICS[equipment.mechanic] + "。同回合的连锁效果有触发次数上限。"
+
+
+def skill_summary(stage):
+    parts = []
+    for key in ("coefficient", "poison", "fire", "shield", "heal", "control", "consume", "per_layer", "energy", "discount", "attack_bp", "weakness", "mirage", "slow"):
+        if key in stage.params:
+            value = stage.params[key]
+            shown = f"{value / 100:g}%" if key in PERCENT_PARAMS else {"stun": "眩晕", "petrify": "石化", "ice": "冰冻"}.get(value, str(value))
+            parts.append(PARAM_NAMES[key] + shown)
+    if stage.op == "charge":
+        parts.insert(0, "本回合蓄力，下回合释放")
+    return "，".join(parts[:3]) or OP_NAMES[stage.op]
+
+
+def reward_summary(reward):
+    from .content import EQUIPMENT, ITEMS, SKILLS
+    if reward["kind"] == "book":
+        return skill_summary(SKILLS[reward["definition"]].at(1))
+    if reward["kind"] == "equipment":
+        return equipment_description(EQUIPMENT[reward["instance"]["definition"]])
+    if reward["kind"] == "item":
+        return item_description(ITEMS[reward["definition"]])
+    return "直接计入本局余额"
+
+
+def event_summary(option):
+    from .content import ENEMIES, ITEMS
+    p, op = dict(option.params), option.op
+    if op == "coin":
+        return f"获得{p['amount']}幻境币"
+    if op in ("lose_hp", "lose_coin"):
+        return f"失去{'最大生命' if op == 'lose_hp' else '当前幻境币'}的{p['bp'] / 100:g}%" + ("，至少留1生命" if op == "lose_hp" else "")
+    if op == "pending_weakness":
+        return f"下一战攻击降低{p['bp'] / 100:g}%，持续{p['turns']}回合"
+    if op == "lose_item_or_energy":
+        return f"交出{ITEMS[p['definition']].name}一件；没有则损失最大能量{p['energy_bp'] / 100:g}%"
+    if op == "lose_equipment_or_coin":
+        return f"选择交出一件背包装备；没有则损失当前幻境币{p['coin_bp'] / 100:g}%"
+    if op == "energy_for_coin":
+        return f"损失最大能量{p['bp'] / 100:g}%，获得{p['amount']}幻境币"
+    if op == "item":
+        return (f"{option.probability_bp / 100:g}%获得" if option.probability_bp < 10000 else "获得") + ITEMS[p["definition"]].name + "一件" + ("，否则无事" if option.probability_bp < 10000 else "")
+    if op == "battle":
+        return "迎战" + ENEMIES[p["enemy"]].name + "；战败结束本局，撤退跳过"
+    return {"nothing": "无奖励或战斗，继续前行", "equipment_offer": "三件装备中选一件，最低灵器",
+            "clean_pending": "清除待下战生效的事故负面", "stage_potion": "选一瓶本轮生命或能量补给",
+            "theme_books": "主题技能书中选一本", "supply": "生命药与功能道具中选一件",
+            "grade_up": "选择一件装备升品，不超过本轮上限"}[op]
 
 
 def item_description(item):

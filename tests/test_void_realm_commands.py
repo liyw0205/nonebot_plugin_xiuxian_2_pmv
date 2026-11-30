@@ -18,6 +18,7 @@ from nonebot_plugin_xiuxian_2.features.void_realm.pvp import VoidRealmPvpApplica
 from nonebot_plugin_xiuxian_2.features.void_realm.repository import VoidRealmRepository
 from nonebot_plugin_xiuxian_2.features.void_realm.replies import REASONS
 from nonebot_plugin_xiuxian_2.features.void_realm.migrations import apply_schema
+from nonebot_plugin_xiuxian_2.features.void_realm.interaction_migration import apply_interaction_schema
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
@@ -28,6 +29,7 @@ class CommandTests(unittest.TestCase):
         self.db = Path(self.temp.name) / "game.db"
         with DatabaseUnitOfWork(self.db) as uow:
             apply_schema(uow)
+            apply_interaction_schema(uow)
             uow.commit()
         self.repo = VoidRealmRepository(self.db)
         self.now = 1000
@@ -48,7 +50,8 @@ class CommandTests(unittest.TestCase):
 
     def test_new_run_buttons_repeat_and_stale_token_never_overwrite(self):
         menu = self.call("")
-        button = menu.buttons[0][1].removeprefix("虚空幻境 ")
+        button = "开始 @new.0.1000.vr_1"
+        self.assertNotIn("@", menu.buttons[0][1])
         self.call(button, operation="same")
         before = self.repo.active(self.owner)
         repeated = self.call(button, operation="same")
@@ -65,6 +68,7 @@ class CommandTests(unittest.TestCase):
         screen = self.call("选线 A", operation="route")
         self.assertIn("未重复执行", screen.lines[0])
         self.assertEqual(self.repo.active(self.owner)[0].to_dict(), before)
+        self.call("重开")
         self.call("重开 确认", operation="restart")
         current_id = self.repo.active(self.owner)[0].id
         self.commands = VoidRealmCommands(VoidRealmApplication(VoidRealmRepository(self.db), clock=lambda: self.now), self.pvp)
@@ -217,12 +221,14 @@ class CommandTests(unittest.TestCase):
             for choice in (1, 2):
                 screen = self.call(f"事件 {choice}")
                 self.assertIn("事故确认", screen.buttons[0][1])
-                self.assertTrue(any("@" + run.id in target for _, target in screen.buttons))
+                self.assertFalse(any("@" in target for _, target in screen.buttons))
+                self.call("取消确认")
             self.assertEqual(self.repo.active(self.owner)[0].to_dict(), before)
+        self.call("取消确认")
         screen = self.call("事件 1")
         confirmation = screen.buttons[0][1].removeprefix("虚空幻境 ")
         self.call("用物 vr_it_energy_25")
-        self.assert_rejection("stale_state", confirmation)
+        self.assert_rejection("preview_stale", confirmation)
 
     def test_sealed_gate_selected_instance_and_reward_full_bag_choices(self):
         run, _ = self.save_view_fixture("accident", "vr_ev_sealed_gate")
@@ -230,10 +236,11 @@ class CommandTests(unittest.TestCase):
         with sqlite3.connect(self.db) as conn:
             conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
         selection = self.call("事故物品 1")
-        preview = self.call(selection.buttons[1][1].removeprefix("虚空幻境 "))
+        preview = self.call(selection.inline[2][1].removeprefix("虚空幻境 "))
         self.assertIn("断星枪", "".join(preview.lines))
         self.call(preview.buttons[0][1].removeprefix("虚空幻境 "))
         self.assertEqual([e["id"] for e in self.repo.active(self.owner)[0].equipment_bag], ["gear0"])
+        self.call("重开")
         self.call("重开 确认")
         self.call("选线 C")
         self.call("进入")
@@ -264,6 +271,7 @@ class CommandTests(unittest.TestCase):
         screen = self.call("道具详情 vr_it_hp_25")
         self.assertFalse(any(label == "使用" for label, _ in screen.buttons))
         self.call(next(target for label, target in screen.buttons if label == "丢弃一件").removeprefix("虚空幻境 "))
+        self.call("确认丢弃")
         self.assertEqual(self.repo.active(self.owner)[0].actor.items["vr_it_hp_25"], 1)
         self.call("选线 A")
         self.call("进入")
@@ -290,7 +298,7 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
             holder = {"context": SimpleNamespace(services={"void_realm": fixture.commands})}
             matcher = register_void_realm_matchers(SimpleNamespace(), holder)[0]
             bot = Bot(Adapter(nonebot.get_driver()), "bot")
-            delivery = SimpleNamespace(reply_enhanced=AsyncMock())
+            delivery = SimpleNamespace(reply_enhanced=AsyncMock(), reply=AsyncMock())
             sequence = 0
 
             async def send(raw, ident=None, user=10001):
@@ -332,7 +340,14 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
                 else:
                     raw = {"enter": "进入", "leave": "离开", "resume_boss": "续战"}[action]
                 previous = fixture.repo.get_run(fixture.owner, run_id)[1]
+                if action == "take":
+                    await send(f"奖励选择 {args['choice']}")
                 await send(raw)
+                confirmations = {"buy": "确认购买", "upgrade": "确认强化", "learn": "确认学习", "sell_book": "确认卖书", "sell_equipment": "确认卖装"}
+                if action in confirmations:
+                    await send(confirmations[action])
+                elif action == "event" and "equipment" in args:
+                    await send("确认升品")
                 self.assertGreater(fixture.repo.get_run(fixture.owner, run_id)[1], previous, delivery.reply_enhanced.await_args.kwargs["fallback_text"])
             self.assertEqual(run.summary["result"], "clear")
             self.assertEqual(run.summary["counts"]["resolved"], 30)
@@ -376,7 +391,7 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
             matchers = register_void_realm_matchers(driver, holder)
             self.assertEqual(register_void_realm_matchers(driver, holder), matchers)
             bot = Bot(Adapter(nonebot.get_driver()), "bot")
-            delivery = SimpleNamespace(reply_enhanced=AsyncMock())
+            delivery = SimpleNamespace(reply_enhanced=AsyncMock(), reply=AsyncMock())
 
             async def send(raw, ident, index=0, user=10001):
                 event = PrivateMessageEvent.model_validate(dict(time=0, self_id=12345, post_type="message", sub_type="friend", message_type="private", user_id=user, message_id=ident, raw_message=raw, font=0, sender={"user_id": user, "nickname": "昵称"}, message=Message(raw)))
@@ -402,7 +417,7 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(payload["keyboard_rows"])
             actions = [target for row in payload["keyboard_rows"] for _, target in row]
             self.assertEqual(len(actions), len(set(actions)))
-            self.assertNotIn("command=%E8%99%9A%E7%A9%BA%E5%B9%BB%E5%A2%83%20%E6%94%BB%E5%87%BB", payload["markdown"])
+            self.assertIn("%E8%99%9A%E7%A9%BA%E5%B9%BB%E5%A2%83%20%E6%94%BB%E5%87%BB&enter=false&reply=false", payload["markdown"])
             await send("技能", 7, index=1)
             self.assertIn("额外技能", delivery.reply_enhanced.await_args.kwargs["fallback_text"])
         finally:

@@ -14,6 +14,7 @@ from nonebot_plugin_xiuxian_2.features.void_realm.pvp import (
 from nonebot_plugin_xiuxian_2.features.void_realm.repository import VoidRealmRepository
 from nonebot_plugin_xiuxian_2.features.void_realm.run import Gain
 from nonebot_plugin_xiuxian_2.features.void_realm.migrations import apply_schema
+from nonebot_plugin_xiuxian_2.features.void_realm.interaction_migration import apply_interaction_schema
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
@@ -24,6 +25,7 @@ class PvpTests(unittest.TestCase):
         self.db = Path(self.temp.name) / "game.db"
         with DatabaseUnitOfWork(self.db) as uow:
             apply_schema(uow)
+            apply_interaction_schema(uow)
             uow.commit()
         self.repo = VoidRealmRepository(self.db)
         self.now = 1000

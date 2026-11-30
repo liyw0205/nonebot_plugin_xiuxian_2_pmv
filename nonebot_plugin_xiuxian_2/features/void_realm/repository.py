@@ -30,7 +30,7 @@ class VoidRealmRepository:
                                   require_exists=True, timeout=5)
 
     def require_schema(self, uow):
-        expected = {"void_realm_runs", "void_realm_catalog", "void_realm_operations", "void_realm_profiles"}
+        expected = {"void_realm_runs", "void_realm_catalog", "void_realm_operations", "void_realm_profiles", "void_realm_previews"}
         tables = {r["name"] for r in uow.query_all("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'void_realm_%'")}
         if not expected <= tables:
             raise Rejection("void_realm_schema_missing")
@@ -138,6 +138,137 @@ class VoidRealmRepository:
             raise Rejection("run_save_projection_changed", run.id)
         return version
 
+    @staticmethod
+    def preview_context(run, version, allowed, now):
+        from .content import CONTENT_VERSION
+        return {"run_id": run.id, "version": version, "node": "" if run.phase == "route" else run.branch_key,
+                "state_hash": sha256(encode(run.to_dict()).encode()).hexdigest(),
+                "content_version": CONTENT_VERSION, "allowed": allowed, "issued_at": now}
+
+    def open_preview(self, owner, operation, scene, context, now, raw):
+        expected = []
+        def apply(active, uow):
+            if active is None or self.preview_context(active[0], active[1], context["allowed"], context["issued_at"]) != context:
+                raise Rejection("preview_stale")
+            expected.append(self._store_preview(uow, owner, scene, context, now))
+            return [], [], {"status": "success", "preview": True}
+
+        # The owner key bounds pending storage to one object per player; expired rows
+        # are removed in small batches rather than scanning all players on a click.
+        def verify(uow):
+            row = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
+            if row is None or dict(row) != expected[0]:
+                raise Rejection("preview_save_rejected")
+            saved = uow.query_one("SELECT * FROM void_realm_runs WHERE run_id=?", (context["run_id"],))
+            active = self._decode_run(saved, owner)
+            if active is None or self.preview_context(active[0], active[1], context["allowed"], context["issued_at"]) != context:
+                raise Rejection("preview_stale")
+        return self.operate(owner, operation, {"command": "preview", "args": {"_input": raw}}, now, apply, verify)
+
+    @staticmethod
+    def _store_preview(uow, owner, scene, context, now):
+        old = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
+        if old is not None:
+            if old["expires_at"] < now:
+                raise Rejection("preview_expired")
+            saved = json.loads(old["context_json"])
+            if old["scene"] != scene or {k: v for k, v in saved.items() if k != "issued_at"} != {k: v for k, v in context.items() if k != "issued_at"}:
+                raise Rejection("preview_pending")
+            return dict(old)
+        payload = encode(context)
+        cursor = uow.execute("INSERT INTO void_realm_previews VALUES (?,?,?,?)", (owner, scene, payload, now + 900))
+        if cursor.rowcount != 1:
+            raise Rejection("preview_save_rejected")
+        return dict(owner=owner, scene=scene, context_json=payload, expires_at=now + 900)
+
+    def open_surrender_preview(self, owner, operation, scene, match_id, version, now, raw):
+        from .content import CONTENT_VERSION
+        expected = []
+        def apply(active, uow):
+            row = uow.query_one("SELECT * FROM void_realm_matches WHERE match_id=?", (match_id,))
+            if row is None:
+                raise Rejection("pvp_match_missing")
+            state = json.loads(row["state_json"])
+            if owner not in state["owners"]:
+                raise Rejection("pvp_match_not_participant")
+            if row["version"] != version or state["result"]:
+                raise Rejection("pvp_match_stale")
+            context = {"match": match_id, "version": version, "state_hash": sha256(encode(state).encode()).hexdigest(), "content_version": CONTENT_VERSION,
+                       "issued_at": now, "allowed": [{"command": "surrender", "args": {"match": match_id}}]}
+            expected.append(self._store_preview(uow, owner, scene, context, now))
+            return [], [], {"status": "success", "preview": True}
+        def verify(uow):
+            row = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
+            if row is None or dict(row) != expected[0]:
+                raise Rejection("preview_save_rejected")
+            match = uow.query_one("SELECT * FROM void_realm_matches WHERE match_id=?", (match_id,))
+            context = json.loads(expected[0]["context_json"])
+            if match is None or match["version"] != version or sha256(encode(json.loads(match["state_json"])).encode()).hexdigest() != context["state_hash"]:
+                raise Rejection("preview_stale")
+        return self.operate(owner, operation, {"command": "preview", "args": {"_input": raw}}, now, apply, verify)
+
+    def confirm_surrender(self, uow, owner, scene, match_id, version, now):
+        from .content import CONTENT_VERSION
+        row = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
+        if row is None:
+            raise Rejection("preview_required")
+        if row["scene"] != scene:
+            raise Rejection("preview_wrong_scene")
+        context = json.loads(row["context_json"])
+        if row["expires_at"] < now or context["issued_at"] > now + 30:
+            raise Rejection("preview_expired")
+        if context.get("match") != match_id or context.get("version") != version or context["content_version"] != CONTENT_VERSION:
+            raise Rejection("preview_stale")
+        match = uow.query_one("SELECT state_json FROM void_realm_matches WHERE match_id=?", (match_id,))
+        if match is None or sha256(encode(json.loads(match["state_json"])).encode()).hexdigest() != context["state_hash"]:
+            raise Rejection("preview_stale")
+        if uow.execute("DELETE FROM void_realm_previews WHERE owner=? AND context_json=?", (owner, row["context_json"])).rowcount != 1:
+            raise Rejection("preview_consume_rejected")
+
+    def cancel_preview(self, owner, operation, scene, now, raw):
+        def apply(active, uow):
+            old = uow.query_one("SELECT scene FROM void_realm_previews WHERE owner=?", (owner,))
+            if old and old["scene"] != scene:
+                raise Rejection("preview_wrong_scene")
+            uow.execute("DELETE FROM void_realm_previews WHERE owner=?", (owner,))
+            return [], [], {"status": "success", "preview_cancelled": True}
+        def verify(uow):
+            if uow.query_one("SELECT 1 FROM void_realm_previews WHERE owner=?", (owner,)):
+                raise Rejection("preview_consume_rejected")
+        return self.operate(owner, operation, {"command": "cancel_preview", "args": {"_input": raw}}, now, apply, verify)
+
+    def pending_args(self, owner, scene, command, supplied=None):
+        with self._uow() as uow:
+            row = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
+            if row is None:
+                raise Rejection("preview_required")
+            if row["scene"] != scene:
+                raise Rejection("preview_wrong_scene")
+            allowed = json.loads(row["context_json"])["allowed"]
+            matches = [v["args"] for v in allowed if v["command"] == command and all(v["args"].get(k) == value for k, value in (supplied or {}).items())]
+            if len(matches) != 1:
+                raise Rejection("preview_object_mismatch")
+            return dict(matches[0])
+
+    def confirm_preview(self, uow, owner, scene, run, version, command, args, now):
+        row = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
+        if row is None:
+            raise Rejection("preview_required")
+        if row["scene"] != scene:
+            raise Rejection("preview_wrong_scene")
+        context = json.loads(row["context_json"])
+        if row["expires_at"] < now or context["issued_at"] > now + 30:
+            raise Rejection("preview_expired")
+        actual = self.preview_context(run, version, context["allowed"], context["issued_at"])
+        if actual != context:
+            raise Rejection("preview_stale")
+        choice = {"command": command, "args": {k: v for k, v in args.items() if not k.startswith("_")}}
+        if choice not in context["allowed"]:
+            raise Rejection("preview_object_mismatch")
+        cursor = uow.execute("DELETE FROM void_realm_previews WHERE owner=? AND scene=? AND context_json=?", (owner, scene, row["context_json"]))
+        if cursor.rowcount != 1:
+            raise Rejection("preview_consume_rejected")
+
     def _gain(self, uow, owner, run_id, operation, gain: Gain):
         definitions = {"identity": IDENTITIES, "skill": SKILLS, "equipment": EQUIPMENT,
                        "item": ITEMS, "title": TITLES}
@@ -172,6 +303,7 @@ class VoidRealmRepository:
                 result = json.loads(receipt["result_json"])
                 result["replayed"] = True
                 return result
+            uow.execute("DELETE FROM void_realm_previews WHERE owner IN (SELECT owner FROM void_realm_previews WHERE expires_at<? AND owner<>? ORDER BY expires_at LIMIT 32)", (now, owner))
             row = uow.query_one("SELECT * FROM void_realm_runs WHERE owner=? AND json_extract(state_json,'$.phase')<>'terminal'", (owner,))
             active = self._decode_run(row, owner)
             writes, gains, result = callback(active, uow)
