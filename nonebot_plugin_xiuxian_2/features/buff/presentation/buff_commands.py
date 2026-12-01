@@ -3,6 +3,7 @@ import asyncio
 import re
 from types import SimpleNamespace
 from nonebot.log import logger
+from nonebot.exception import MatcherException, ProcessException
 from ....paths import get_paths
 from ..application import BuffApplication
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
@@ -59,7 +60,9 @@ from ...sect.sectconfig import get_config
 from ...rift.presentation.rift_commands import GLOBAL_RIFT_KEY, group_rift
 from ...rift.jsondata import read_rift_data
 from ...training.training_limit import training_limit
-from ...illusion.presentation import IllusionData
+from ...training.hourly_window import training_hour_window
+from ...illusion.application import IllusionApplication
+from ...illusion.presentation.IllusionData import DEFAULT_QUESTIONS, IllusionData
 from ...dungeon.presentation.dungeon_commands import dungeon_manager
 from .two_exp_cd import two_exp_cd
 from ..relation_utils import remaining_whole_count, whole_count_limit
@@ -87,6 +90,7 @@ _stone_training_settlement_service_instance = None
 buff_application = BuffApplication(get_paths().game_db, get_paths().player_db)
 player_economy_application = PlayerEconomyApplication(get_paths().game_db)
 player_state_application = PlayerStateApplication(get_paths().player_db)
+illusion_application = IllusionApplication(get_paths().game_db)
 runtime_clock = SystemClock()
 runtime_random = SystemRandom()
 runtime_ids = UUIDGenerator()
@@ -944,17 +948,16 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
 
 
 @mind_state.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("我的状态")
 async def mind_state_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """我的状态信息"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_msg, msg = check_user(event)
+    isUser, user_msg, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await mind_state.finish()
 
     user_id = user_msg['user_id']
-    update_last_check_info_time(user_id)
-
     user_info = user_msg
     current_status = load_player_user(user_id)
 
@@ -1138,16 +1141,18 @@ boss增伤
 > {current_status_display}
 """.strip()
 
+    update_last_check_info_time(user_id)
     await handle_send(bot, event, msg, md_type="0", k2="修仙帮助", v2="修仙帮助", k3="修为", v3="我的修为")
     await mind_state.finish()
 
 @my_exp.handle(parameterless=[Cooldown(cd_time=10)])
+@guard_command("我的修为")
 async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """我的修为（群聊/私聊；高境界修为走 as_int_like 避免科学计数/超大数炸）"""
     from ....infrastructure.database.number_binding import as_int_like
 
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await my_exp.finish()
@@ -1169,7 +1174,7 @@ async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         blessed = 0.0
         try:
             blessed = float(user_buff_data.BuffInfo.get('blessed_spot') or 0) * 0.5
-        except Exception:
+        except (TypeError, ValueError):
             blessed = 0.0
         levels = OtherSet().level
         list_all = len(levels) - 1
@@ -1201,7 +1206,7 @@ async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
         try:
             base_rate = int(jsondata.level_rate_data()[level_name])
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             base_rate = 0
         next_rate = base_rate + leveluprate + as_int_like(main_buff_number_buff)
 
@@ -1224,9 +1229,10 @@ async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             f"每分钟修为\n"
             f"> {number_to(exp_per_min)}"
         )
-    except Exception:
-        logger.exception("我的修为查询失败 user_id={}", user_info.get("user_id"))
-        msg = "修为信息读取失败：查询过程异常。"
+    except (DomainError, MatcherException, ProcessException):
+        raise
+    except Exception as exc:
+        msg = report_exception("我的修为", exc, event=event)
 
     await handle_send(
         bot, event, msg,
@@ -1238,10 +1244,11 @@ async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await my_exp.finish()
 
 @buffinfo.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("我的功法")
 async def buffinfo_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """我的功法"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await buffinfo.finish()
@@ -1274,7 +1281,9 @@ async def buffinfo_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         effect2buffmsg = ''
         
     secbuffdata = buff_reader.get_user_sec_buff_data()
-    secbuffmsg = get_sec_msg(secbuffdata) if get_sec_msg(secbuffdata) != '无' else ''
+    secbuffmsg = get_sec_msg(secbuffdata)
+    if secbuffmsg == '无':
+        secbuffmsg = ''
     msg = f"""
 **我的功法**
 ---
@@ -1329,7 +1338,7 @@ async def del_exp_decimal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
 async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """日常信息"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await daily_info.finish()
@@ -1357,7 +1366,7 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         two_exp_msg = f"❗ {remaining_two_exp}/{max_two_exp}"
     
     # 3. 获取灵田收取时间信息
-    mix_elixir_info = get_player_info(user_id, "mix_elixir_info")
+    mix_elixir_info = get_player_info(user_id, "mix_elixir_info", raise_errors=True)
     if mix_elixir_info and '收取时间' in mix_elixir_info:
         lingtian_msg = field_status_text(mix_elixir_info['收取时间'], runtime_clock.now())
     else:
@@ -1382,7 +1391,7 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         sect_task_msg = "⬜ 未加入宗门"
     
     # 5. 获取悬赏令次数信息
-    work_nums = _sql_message().get_work_num(user_id)
+    work_nums = user_info['work_num']
     max_work_nums = count
     if work_nums <= 0:
         work_msg = "✅ 已完成"
@@ -1433,7 +1442,7 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         sect_elixir_msg = "⬜ 未加入宗门"
 
     # 9. 获取讨伐次数信息
-    today_battle_count = boss_limit.get_battle_count(user_id)
+    today_battle_count = boss_limit.get_battle_count(user_id, raise_errors=True)
     max_battle_count = DAILY_BATTLE_COUNT
     battle_count = max_battle_count - today_battle_count
     if battle_count == 0:
@@ -1460,13 +1469,11 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if user_in_rift:
             # 检查是否可结算
             rift_info = read_rift_data(user_id)
-            user_cd_message = _sql_message().get_user_cd(user_id)
             from ....infrastructure.clock_parsing import elapsed_minutes_from_cd_time
 
             # create_time 可能无微秒（%H:%M:%S），不能写死 .%f
             exp_time = elapsed_minutes_from_cd_time(
-                user_cd_message.get("create_time") if user_cd_message else None,
-                on_error=0,
+                user_cd_data.get("create_time"), now=_local_runtime_now(), on_error=0,
             )
             time2 = int(rift_info.get("time") or 0)
             
@@ -1492,53 +1499,37 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
     # 11. 获取历练状态信息
     training_info = training_limit.get_user_training_info(user_id)
-    now = runtime_clock.now()
-    
-    if training_info["last_time"]:
-        last_time = training_info["last_time"]
-        in_same_hour = last_time.year == now.year and last_time.month == now.month and last_time.day == now.day and last_time.hour == now.hour
-        
-        if in_same_hour:
-            next_time = (last_time + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
-            wait_minutes = (next_time - now).seconds // 60
-            training_msg = f"⏳ 已历练({wait_minutes}分后)"
-        else:
-            training_msg = "❗ 可历练"
+    window = training_hour_window(last_time=training_info["last_time"], now=runtime_clock.now())
+    if window["in_same_hour"]:
+        training_msg = f"⏳ 已历练({window['wait_minutes']}分后)"
     else:
         training_msg = "❗ 可历练"
     
     # 12. 获取幻境寻心状态信息
-    illusion_info = IllusionData.get_or_create_user_illusion_info(user_id)
+    illusion_info = illusion_application.get_state(
+        user_id, question_count=len(DEFAULT_QUESTIONS),
+        legacy_loader=lambda: IllusionData.get_or_create_user_illusion_info(user_id),
+    )
     
     if illusion_info["today_choice"] is not None:
         illusion_msg = "✅ 已参与"
     else:
-        # 检查是否需要重置(每天8点)
-        if IllusionData._check_reset(illusion_info.get("last_participate")):
-            illusion_msg = "❗ 可参与"
-        else:
-            illusion_msg = "❗ 可参与"
+        illusion_msg = "❗ 可参与"
     
     # 13. 获取副本状态信息（新增）
     dungeon_msg = "⬜ 未开始"
-    try:
-        # 获取玩家副本状态
-        player_dungeon_data = dungeon_manager.get_player_status(user_id)
-        
-        if player_dungeon_data:
-            dungeon_status = player_dungeon_data.get("dungeon_status", "not_started")
-            current_layer = player_dungeon_data.get("current_layer", 0)
-            total_layers = player_dungeon_data.get("total_layers", 0)
-            
-            if dungeon_status == "completed":
-                dungeon_msg = f"✅ 已完成({current_layer}/{total_layers})"
-            elif dungeon_status == "exploring":
-                dungeon_msg = f"🔄 进行中({current_layer}/{total_layers})"
-            else:
-                dungeon_msg = "❗ 可挑战"
-    except Exception as e:
-        # 如果副本功能未启用或出现错误，显示默认状态
-        dungeon_msg = "⬜ 未开启"
+    player_dungeon_data = dungeon_manager.get_player_status(user_id)
+    if player_dungeon_data:
+        dungeon_status = player_dungeon_data.get("dungeon_status", "not_started")
+        current_layer = player_dungeon_data.get("current_layer", 0)
+        total_layers = player_dungeon_data.get("total_layers", 0)
+
+        if dungeon_status == "completed":
+            dungeon_msg = f"✅ 已完成({current_layer}/{total_layers})"
+        elif dungeon_status == "exploring":
+            dungeon_msg = f"🔄 进行中({current_layer}/{total_layers})"
+        else:
+            dungeon_msg = "❗ 可挑战"
 
     msg = f"""
 **日常中心**

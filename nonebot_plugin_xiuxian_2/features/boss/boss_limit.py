@@ -44,9 +44,10 @@ class BossLimit:
             "boss_battle_count": 0 # 每日讨伐次数记录
         }
 
-    def _load_data(self, user_id):
+    def _load_data(self, user_id, *, raise_errors=False):
         """加载数据"""
-        data = _player_data_manager().get_fields(user_id, "boss")
+        data = (_player_data_manager().get_fields(user_id, "boss", raise_errors=True)
+                if raise_errors else _player_data_manager().get_fields(user_id, "boss"))
         if data is None:
             self._save_data(user_id, self.default_data)
             return self.default_data
@@ -69,9 +70,9 @@ class BossLimit:
         data = self._load_data(user_id)
         return data.get("boss_stone", 0)
 
-    def get_battle_count(self, user_id):
+    def get_battle_count(self, user_id, *, raise_errors=False):
         """获取用户今日讨伐次数"""
-        data = self._load_data(user_id)
+        data = self._load_data(user_id, raise_errors=True) if raise_errors else self._load_data(user_id)
         return data.get("boss_battle_count", 0)
 
     def update_integral(self, user_id, amount):

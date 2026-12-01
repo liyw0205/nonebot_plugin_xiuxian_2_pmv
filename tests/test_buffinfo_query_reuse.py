@@ -52,7 +52,7 @@ class BuffInfoQueryReuseTests(unittest.TestCase):
             for expected in ("sub-2", "effect-3", "effect-4", "神通：skill-5"):
                 self.assertIn(expected, text)
 
-    def test_empty_slots_and_read_error_do_not_add_queries_or_send_false_reply(self):
+    def test_empty_slots_and_read_error_send_explicit_failure_without_extra_queries(self):
         bot, event = SimpleNamespace(self_id="bot"), SimpleNamespace()
         send = AsyncMock()
         with (
@@ -61,11 +61,13 @@ class BuffInfoQueryReuseTests(unittest.TestCase):
             patch.object(self.handle, "get_user_buff", side_effect=[{}, RuntimeError("buff read denied")]) as reads,
             patch.object(self.buff, "get_sec_msg", return_value="无"),
             patch.object(self.buff, "handle_send", new=send),
+            patch("nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers.handle_send", new=send),
         ):
             with self.assertRaises(FinishedException):
                 asyncio.run(self.buff.buffinfo_(bot, event))
             self.assertEqual(5, send.await_args.args[2].count("：无"))
-            with self.assertRaisesRegex(RuntimeError, "buff read denied"):
-                asyncio.run(self.buff.buffinfo_(bot, event))
+            asyncio.run(self.buff.buffinfo_(bot, event))
         self.assertEqual(2, reads.call_count)
-        send.assert_awaited_once()
+        self.assertEqual(2, send.await_count)
+        self.assertIn("定位号", send.await_args.args[2])
+        self.assertNotIn("buff read denied", send.await_args.args[2])

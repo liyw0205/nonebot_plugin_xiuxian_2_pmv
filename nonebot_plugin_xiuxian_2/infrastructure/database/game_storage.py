@@ -4923,11 +4923,12 @@ def get_user_buff(user_id):
 
 mix_elixir_infoconfigkey = ["收取时间", "收取等级", "灵田数量", '药材速度', '灵田傀儡', "丹药控火", "丹药耐药性", "炼丹记录", "炼丹经验"]
 
-def read_player_info(user_id, info_name):
+def read_player_info(user_id, info_name, *, raise_errors=False):
     player_data_manager = _player_data_manager()
     user_id_str = str(user_id)
     info = {}
-    record = player_data_manager.get_fields(user_id_str, info_name) # 直接获取所有字段
+    record = (player_data_manager.get_fields(user_id_str, info_name, raise_errors=True)
+              if raise_errors else player_data_manager.get_fields(user_id_str, info_name))
     if record:
         for field in mix_elixir_infoconfigkey:
             if field in record:
@@ -4940,7 +4941,7 @@ def save_player_info(user_id, data, info_name):
     for field, value in data.items():
         player_data_manager.update_or_write_data(user_id_str, info_name, field, value, data_type="TEXT")
 
-def get_player_info(user_id, info_name):
+def get_player_info(user_id, info_name, *, raise_errors=False):
     MIXELIXIRINFOCONFIG = {
         "收取时间": datetime.now().strftime('%Y-%m-%d %H:%M:%S'), # str
         "收取等级": 0,
@@ -4953,7 +4954,8 @@ def get_player_info(user_id, info_name):
         "炼丹经验": 0
     }
     
-    player_info = read_player_info(user_id, info_name)
+    player_info = (read_player_info(user_id, info_name, raise_errors=True)
+                   if raise_errors else read_player_info(user_id, info_name))
     
     # 检查并补全缺失字段
     updated_info = False

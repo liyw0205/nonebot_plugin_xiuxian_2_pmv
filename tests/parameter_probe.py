@@ -699,14 +699,19 @@ from tests.parameter_cases_cultivation_group import load_cultivation, register a
 
 register_cultivation_group(case)
 
+from tests.parameter_cases_buff_display import load_buff_display, register as register_buff_display
+
+register_buff_display(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
     minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
-                   or getattr(args, "minimal_cultivation", False))
+                   or getattr(args, "minimal_cultivation", False) or getattr(args, "minimal_buff_display", False))
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
             or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)
-            or getattr(args, "minimal_sign_in", False) or getattr(args, "minimal_cultivation", False)):
+            or getattr(args, "minimal_sign_in", False) or getattr(args, "minimal_cultivation", False)
+            or getattr(args, "minimal_buff_display", False)):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map)
@@ -720,6 +725,8 @@ async def execute(args, checkpoint, *, minimal_map=False):
         load_sign_in(context)
     if getattr(args, "minimal_cultivation", False):
         load_cultivation(context)
+    if getattr(args, "minimal_buff_display", False):
+        load_buff_display(context)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -763,6 +770,7 @@ def main():
     parser.add_argument("--minimal-beg", action="store_true")
     parser.add_argument("--minimal-sign-in", action="store_true")
     parser.add_argument("--minimal-cultivation", action="store_true")
+    parser.add_argument("--minimal-buff-display", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)
