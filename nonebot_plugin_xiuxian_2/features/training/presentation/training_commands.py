@@ -96,7 +96,7 @@ def _run_training_action(
     )
     data = dict(outcome.data or {})
     data.setdefault("status", outcome.status)
-    if outcome.replayed:
+    if outcome.replayed and outcome.ok:
         data["status"] = "duplicate"
         data["replayed"] = True
     data["succeeded"] = outcome.ok
@@ -113,6 +113,21 @@ def _initialize_player_state(user_id: str, profile=None):
     if profile is not None and result.hp is not None:
         profile["hp"], profile["mp"], profile["atk"] = result.hp, result.mp, result.atk
     return result
+
+
+def _event_reply(outcome):
+    if outcome.get("status") in {"applied", "duplicate"}:
+        return str(outcome.get("message", ""))
+    return result_failure("历练事件结算失败", outcome)
+
+
+_EVENT_REJECTIONS = (
+    "training_event_write_rejected", "training_player_write_rejected",
+    "training_event_projection_mismatch", "training_event_player_projection_mismatch",
+    "training_event_inventory_write_rejected", "training_event_statistics_write_rejected",
+    "training_event_receipt_write_rejected", "training_event_plan_cleanup_rejected",
+    "training_event_plan_write_rejected",
+)
 # 定义命令
 training_start = on_command("开始历练", aliases={"历练开始"}, priority=5, block=True)
 training_status = on_command("历练状态", priority=5, block=True)
@@ -161,10 +176,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await training_help.finish()
 
 @training_start.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("历练事件结算失败", known_rejections=_EVENT_REJECTIONS)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """开始历练"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_start.finish()
@@ -173,17 +189,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     event_id = getattr(event, "message_id", None)
     operation_id = f"training-completion:{event_id}:{user_id}" if event_id else f"training-completion:{runtime_ids.new_id()}:{user_id}"
 
-    try:
-        resumed = training_application.resume_event(operation_id=operation_id, user_id=user_id)
-    except Exception:
-        logger.exception("历练事件恢复失败 user_id={}", user_id)
-        resumed = {"status": "error"}
+    resumed = training_application.resume_event(operation_id=operation_id, user_id=user_id)
     if resumed is not None:
-        result = (
-            str(resumed.get("message", ""))
-            if resumed.get("status") in {"applied", "duplicate"}
-            else "历练事件结算失败：结算过程异常，请稍后再试。"
-        )
+        result = _event_reply(resumed)
         await handle_send(bot, event, result, md_type="历练", k1="开始历练", v1="开始历练", k2="历练状态", v2="历练状态", k3="商店", v3="历练商店")
         if resumed.get("status") in {"applied", "duplicate"}:
             log_message(user_id, result)
@@ -210,16 +218,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         await training_start.finish()
     
     # 开始历练 - 随机选择事件类型
-    try:
-        outcome = make_choice(user_id, operation_id)
-        result = (
-            str(outcome.get("message", ""))
-            if outcome.get("status") in {"applied", "duplicate"}
-            else "历练事件结算失败：结算过程异常，请稍后再试。"
-        )
-    except Exception:
-        logger.exception("历练事件事务失败 user_id={}", user_id)
-        result = "历练事件结算失败：结算过程异常，请稍后再试。"
+    outcome = make_choice(user_id, operation_id)
+    result = _event_reply(outcome)
     
     msg = f"{result}"
     await handle_send(bot, event, msg, md_type="历练", k1="开始历练", v1="开始历练", k2="历练状态", v2="历练状态", k3="商店", v3="历练商店")
@@ -227,10 +227,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await training_start.finish()
 
 @training_status.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("历练状态")
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """查看历练状态"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_status.finish()
@@ -265,24 +266,26 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await training_status.finish()
 
 @training_event_history.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("我的历练记录")
 async def training_event_history_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """我的历练记录：近7天事件、资源变化与奖励（只读）"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_event_history.finish()
 
-    summary = training_event_history_application.summary(str(user_info["user_id"]))
+    summary = training_event_history_application.summary(str(user_info["user_id"]), raise_errors=True)
     await handle_send(bot, event, format_training_event_history(summary), md_type="历练")
     await training_event_history.finish()
 
 @training_shop.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("历练商店")
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """查看历练商店"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     shop_items = training_data.config["商店商品"]
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_shop.finish()
@@ -366,7 +369,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """兑换历练商店物品"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_buy.finish()
@@ -395,6 +398,20 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     
     item_data = shop_items[shop_id]
     item_info = _items().get_data_by_item_id(shop_id)
+    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    operation_id = f"training-purchase:{event_id}:{user_id}" if event_id else f"training-purchase:{runtime_ids.new_id()}:{user_id}"
+    ledger_payload = {
+        "item_id": shop_id, "item_name": item_info["name"], "item_type": item_info["type"],
+        "quantity": quantity, "unit_cost": item_data["cost"], "weekly_limit": item_data["weekly_limit"],
+        "max_goods_num": XiuConfig().max_goods_num, "bind_flag": 1,
+    }
+    resumed = training_application.resume_purchase(operation_id=operation_id, user_id=user_id, identity=ledger_payload)
+    if resumed is not None:
+        reply = "该历练兑换请求已处理，无需重复提交。" if resumed.ok else result_failure("历练兑换", resumed, messages={
+            "points_insufficient": "成就点不足。", "limit_reached": "该商品已到本周限购。",
+        })
+        await handle_send(bot, event, reply, md_type="历练")
+        await training_buy.finish()
     training_info = training_application.get_state(user_id)
     # 检查限购
     already_purchased = int(training_info["weekly_purchases"].get(str(shop_id), 0))
@@ -413,8 +430,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         await handle_send(bot, event, msg, md_type="历练", k1="兑换", v1="历练兑换", k2="商店", v2="历练商店", k3="历练状态", v3="历练状态")
         await training_buy.finish()
     
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    operation_id = f"training-purchase:{event_id}:{user_id}" if event_id else f"training-purchase:{runtime_ids.new_id()}:{user_id}"
     try:
         purchase_result = _run_training_action(
             "purchase", operation_id, user_id,
@@ -428,16 +443,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             expected_weekly_purchases=training_info["weekly_purchases"],
             max_goods_num=XiuConfig().max_goods_num,
             bind_flag=1,
-            ledger_payload={
-                "item_id": shop_id,
-                "item_name": item_info["name"],
-                "item_type": item_info["type"],
-                "quantity": quantity,
-                "unit_cost": item_data["cost"],
-                "weekly_limit": item_data["weekly_limit"],
-                "max_goods_num": XiuConfig().max_goods_num,
-                "bind_flag": 1,
-            },
+            ledger_payload=ledger_payload,
         )
     except (MatcherException, ProcessException):
         raise
@@ -459,46 +465,43 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if purchase_result.status == "duplicate":
         await handle_send(bot, event, "该历练兑换请求已处理，无需重复提交。", md_type="历练")
         await training_buy.finish()
+    if not purchase_result.succeeded:
+        await handle_send(bot, event, result_failure("历练兑换", purchase_result), md_type="历练")
+        await training_buy.finish()
     
     msg = f"成功兑换{item_info['name']}×{quantity}，消耗{total_cost}成就点！"
     await handle_send(bot, event, msg, md_type="历练", k1="兑换", v1="历练兑换", k2="商店", v2="历练商店", k3="历练状态", v3="历练状态")
     await training_buy.finish()
 
 @training_rank.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("历练排行榜")
 async def training_rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """历练排行榜"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_rank.finish()
 
-    try:
-        rank_msg = _training_rank_message(
-            "completed", "历练排行榜", viewer_id=str(user_info["user_id"])
-        )
-    except Exception:
-        logger.exception("历练排行榜读取失败")
-        rank_msg = "暂时无法查询历练排行榜，请稍后再试。"
+    rank_msg = _training_rank_message(
+        "completed", "历练排行榜", viewer_id=str(user_info["user_id"])
+    )
     await handle_send(bot, event, rank_msg)
     await training_rank.finish()
 
 @training_integral_rank.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("历练积分排行榜")
 async def training_integral_rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """历练积分排行榜"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await training_integral_rank.finish()
 
-    try:
-        rank_msg = _training_rank_message(
-            "points", "历练积分排行榜", viewer_id=str(user_info["user_id"])
-        )
-    except Exception:
-        logger.exception("历练积分排行榜读取失败")
-        rank_msg = "暂时无法查询历练积分排行榜，请稍后再试。"
+    rank_msg = _training_rank_message(
+        "points", "历练积分排行榜", viewer_id=str(user_info["user_id"])
+    )
     await handle_send(bot, event, rank_msg)
     await training_integral_rank.finish()
 

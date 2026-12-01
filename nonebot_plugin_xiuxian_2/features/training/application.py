@@ -7,6 +7,9 @@ from typing import Any
 from .._migrated_application import MigratedFeatureApplication
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...infrastructure.clock import SystemClock
+from ...infrastructure.database.ledger import request_hash
+from ...core.errors import DomainError, OperationConflictError
+from ...core.result import OperationOutcome
 from .repository import TrainingRepository
 from .state_application import TrainingStateApplication
 
@@ -49,6 +52,45 @@ class TrainingApplication(MigratedFeatureApplication):
         if self.state_application is None:
             raise RuntimeError("training state requires the player database")
         return self.state_application.read(user_id)
+
+    def resume_purchase(self, *, operation_id: str, user_id: str, identity: dict[str, Any]):
+        """Replay committed purchases before checking today's points or limits."""
+        action = "training.purchase"
+        identity = {**identity, "user_id": str(user_id)}
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            record = self.ledger.get(uow, operation_id, action)
+        if record is None:
+            return None
+        if record.request_hash != request_hash(identity):
+            raise OperationConflictError(operation_id, action)
+        if record.status in {"applied", "rejected"}:
+            try:
+                outcome = record.outcome()
+                if (outcome is None or outcome.operation_id != operation_id or outcome.action != action
+                        or outcome.status != record.status or not isinstance(outcome.data, dict)
+                        or (record.status == "applied" and outcome.data.get("status") not in {"applied", "duplicate"})
+                        or (record.status == "rejected" and outcome.data.get("status") in {"applied", "duplicate"})):
+                    raise ValueError("invalid purchase outcome")
+            except (ValueError, TypeError, KeyError) as exc:
+                raise DomainError("training_purchase_receipt_invalid", "training purchase outcome invalid",
+                                  {"reason": "training_purchase_receipt_invalid", "subject": "receipt"}) from exc
+            if record.status == "rejected" and not outcome.data.get("reason"):
+                from dataclasses import replace
+
+                outcome = replace(outcome, data={**outcome.data, "reason": "legacy_rejection", "subject": "receipt"})
+            return outcome.replay()
+        receipt = self.repository.purchase_receipt(operation_id, str(user_id), identity)
+        if receipt is None:
+            return None
+        outcome = OperationOutcome.applied(operation_id, action, data=receipt, audit_category="training")
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            current = self.ledger.get(uow, operation_id, action)
+            if current is None or current.request_hash != record.request_hash:
+                raise OperationConflictError(operation_id, action)
+            if current.status in {"applied", "rejected"}:
+                return current.outcome().replay()
+            self.ledger.finish(uow, outcome)
+        return outcome.replay()
 
     def leaderboard(self, field: str, *, limit: int = 50) -> list[dict[str, Any]]:
         return self.repository.leaderboard(field, limit=limit)

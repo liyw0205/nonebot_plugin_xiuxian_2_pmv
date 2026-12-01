@@ -22,6 +22,7 @@ def test_real_training_purchase_parameter_group() -> None:
                 sys.executable,
                 "-m",
                 "tests.parameter_probe",
+                "--minimal-training-group",
                 "--group",
                 "training-purchase-parameters",
                 "--report",

@@ -21,6 +21,7 @@ def test_real_training_shop_queries_all_boundaries_and_catalog_are_read_only():
                 sys.executable,
                 "-m",
                 "tests.parameter_probe",
+                "--minimal-training-group",
                 "--group",
                 "training-shop-parameters",
                 "--report",

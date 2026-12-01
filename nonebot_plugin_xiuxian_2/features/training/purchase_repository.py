@@ -10,6 +10,7 @@ from ...core.numeric import as_int_like, bind_sqlite_param, require_exact_intege
 from ...core.errors import DomainError
 
 from ...infrastructure.database.attached_uow import AttachedDatabaseUnitOfWork
+from ...infrastructure.database import DatabaseUnitOfWork
 from ...infrastructure.clock import SystemClock
 
 
@@ -51,6 +52,8 @@ class TrainingPurchaseResult:
     points: int = 0
     purchased: int = 0
     inventory: int = 0
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -107,6 +110,35 @@ class TrainingPurchaseSqlRepository:
         self.player_database = str(player_database)
         self.clock = clock or SystemClock()
 
+    def receipt(self, operation_id: str, user_id: str, identity: Mapping[str, Any]) -> dict[str, Any] | None:
+        with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+            row = uow.query_one(
+                "SELECT payload,quantity,cost,points,purchased,inventory "
+                "FROM training_purchase_operations WHERE operation_id=?", (operation_id,),
+            )
+        if row is None:
+            return None
+        try:
+            payload = json.loads(row["payload"])
+            expected = (user_id, identity["item_id"], identity["item_name"], identity["item_type"])
+            if not isinstance(payload, list) or len(payload) != 11 or tuple(map(str, payload[:4])) != tuple(map(str, expected)):
+                raise ValueError("receipt owner or item mismatch")
+            quantity, cost, points, purchased, inventory = (
+                require_exact_integer(row[field], field="training_purchase", subject="receipt")
+                for field in ("quantity", "cost", "points", "purchased", "inventory")
+            )
+            if (quantity != int(payload[4]) or not 0 < quantity <= int(identity["quantity"])
+                    or cost != quantity * int(payload[5]) or points != int(payload[7]) - cost
+                    or min(points, purchased - quantity, inventory - quantity) < 0
+                    or tuple(map(str, (payload[5], payload[6], payload[9], payload[10]))) != tuple(map(str, (
+                        identity["unit_cost"], identity["weekly_limit"], identity["max_goods_num"], identity["bind_flag"],
+                    )))):
+                raise ValueError("receipt amounts mismatch")
+        except (ValueError, TypeError, IndexError, KeyError) as exc:
+            raise DomainError("training_purchase_receipt_invalid", "training purchase receipt invalid",
+                              {"reason": "training_purchase_receipt_invalid", "subject": "receipt"}) from exc
+        return dict(status="applied", quantity=quantity, cost=cost, points=points, purchased=purchased, inventory=inventory)
+
     @staticmethod
     def _payload(
         user_id: str,
@@ -149,6 +181,8 @@ class TrainingPurchaseSqlRepository:
         points: int,
         purchased: int = 0,
         inventory: int = 0,
+        reason: str = "",
+        subject: str = "actor",
     ) -> TrainingPurchaseResult:
         succeeded = status in {"applied", "duplicate"}
         return TrainingPurchaseResult(
@@ -158,6 +192,11 @@ class TrainingPurchaseSqlRepository:
             int(points),
             int(purchased),
             int(inventory),
+            "" if succeeded else reason or {
+                "points_insufficient": "training_points_insufficient",
+                "limit_reached": "training_weekly_limit_reached",
+            }.get(status, status),
+            "" if succeeded else subject,
         )
 
     def purchase(
@@ -256,7 +295,7 @@ class TrainingPurchaseSqlRepository:
             )
             if previous is not None:
                 if not operation_payload_matches(previous["payload"], payload):
-                    return self._result("state_changed", quantity, unit_cost, points=expected_points)
+                    return self._result("state_changed", quantity, unit_cost, points=expected_points, reason="operation_conflict", subject="receipt")
                 return TrainingPurchaseResult(
                     "duplicate",
                     int(previous["quantity"]),
@@ -273,18 +312,19 @@ class TrainingPurchaseSqlRepository:
                 for row in uow.query_all("PRAGMA player_data.table_info(training)")
             }
             if not {"points", "weekly_purchases"}.issubset(training_columns):
-                return self._result("state_changed", quantity, unit_cost, points=expected_points)
+                return self._result("state_changed", quantity, unit_cost, points=expected_points, reason="schema_missing")
             training = uow.query_one(
                 "SELECT COALESCE(points,0) AS points,COALESCE(weekly_purchases,'{}') AS weekly "
                 "FROM player_data.training WHERE user_id=?",
                 (user_id,),
             )
             if training is None:
-                return self._result("state_changed", quantity, unit_cost, points=expected_points)
+                return self._result("state_changed", quantity, unit_cost, points=expected_points, reason="training_missing")
             current_weekly = _normalize_weekly(training["weekly"], today)
             current_points = require_exact_integer(training["points"], field="training_points", subject=user_id)
             if current_points != expected_points or current_weekly != weekly:
-                return self._result("state_changed", quantity, unit_cost, points=expected_points)
+                return self._result("state_changed", quantity, unit_cost, points=expected_points,
+                                    reason="training_points_changed" if current_points != expected_points else "weekly_purchase_changed")
             purchased = int(weekly.get(str(item_id), 0))
             if purchased + quantity > weekly_limit:
                 return self._result(
@@ -312,6 +352,7 @@ class TrainingPurchaseSqlRepository:
                 return self._result(
                     "inventory_full", quantity, unit_cost, points=expected_points,
                     purchased=purchased, inventory=inventory,
+                    subject=f"item:{item_id}",
                 )
             points, purchased, inventory = expected_points - cost, purchased + quantity, inventory + quantity
             weekly[str(item_id)] = purchased

@@ -152,6 +152,13 @@ class TrainingRepository(ServicePort):
             )
         return self._purchase_repository.purchase(**kwargs)
 
+    def purchase_receipt(self, operation_id, user_id, identity):
+        from .purchase_repository import TrainingPurchaseSqlRepository
+
+        return TrainingPurchaseSqlRepository(self.database, self.player_database or self.database, clock=self.clock).receipt(
+            operation_id, user_id, identity,
+        )
+
     def _reset(self, **kwargs: Any):
         if self.player_database is None:
             service = self._services()[2](self.database, self.database)

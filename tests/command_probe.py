@@ -160,7 +160,7 @@ def install_boundary(root: Path) -> None:
 
 
 async def prepare(*, seed: bool = True, minimal_map: bool = False,
-                  skip_training_wait: bool = True):
+                  skip_training_wait: bool = True, minimal_training: bool = False):
     import nonebot
 
     if minimal_map:
@@ -193,17 +193,19 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_player_state_schema
         from nonebot_plugin_xiuxian_2.infrastructure.database.message_store import apply_message_store_schema
         from nonebot_plugin_xiuxian_2.infrastructure.database.uow import DatabaseUnitOfWork
-        from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as xiuxian_map
+        if not minimal_training:
+            from nonebot_plugin_xiuxian_2.features.map.presentation import map_commands as xiuxian_map
 
-        if not Path(xiuxian_map.__file__).resolve().is_relative_to(source_root.resolve()):
-            raise RuntimeError(f"map matcher resolved outside fixture source: {xiuxian_map.__file__}")
+            if not Path(xiuxian_map.__file__).resolve().is_relative_to(source_root.resolve()):
+                raise RuntimeError(f"map matcher resolved outside fixture source: {xiuxian_map.__file__}")
         for spec in context.database.specs():
             with DatabaseUnitOfWork(spec.path):
                 pass
         with DatabaseUnitOfWork(context.paths.game_db) as uow:
             apply_admin_blackhouse(uow)
-        with DatabaseUnitOfWork(context.paths.player_db) as uow:
-            apply_map_player_state_schema(uow)
+        if not minimal_training:
+            with DatabaseUnitOfWork(context.paths.player_db) as uow:
+                apply_map_player_state_schema(uow)
         with DatabaseUnitOfWork(context.paths.message_db) as uow:
             apply_message_store_schema(uow)
         if seed:

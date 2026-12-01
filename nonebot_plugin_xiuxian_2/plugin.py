@@ -234,7 +234,7 @@ from .features.tianti_settlement.migrations import apply_tianti_settlement, appl
 from .features.tianti_training.manifest import FEATURE as TIANTI_TRAINING_FEATURE
 from .features.tianti_training.migrations import apply_tianti_breakthrough_operations, apply_tianti_item_reward_operations, apply_tianti_medicine_bath_operations, apply_tianti_player_info, apply_tianti_qiaoxue_operations, apply_tianti_training, apply_tianti_training_operations, apply_training_state
 from .features.training.migrations import apply_training_event_operations, apply_training_event_player, apply_training_event_resolutions, apply_training_leaderboard_indexes, apply_training_purchase_operations, apply_training_reset_operations
-from .features.training.migrations import apply_training_exact_rank_indexes
+from .features.training.migrations import apply_training_exact_rank_indexes, apply_training_history_index, apply_training_display_indexes
 from .features.tower.manifest import FEATURE as TOWER_FEATURE
 from .features.tower.migrations import apply_tower, apply_tower_purchase, apply_tower_settlement, apply_tower_state
 from .features.sect_fairyland.manifest import FEATURE as SECT_FAIRYLAND_FEATURE
@@ -642,6 +642,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("training.005", "training_event_resolutions", apply_training_event_resolutions),
         Migration("training.006", "training_leaderboard_indexes", apply_training_leaderboard_indexes),
         Migration("training.007", "training_exact_rank_indexes", apply_training_exact_rank_indexes),
+        Migration("training.008", "training_event_history_index", apply_training_history_index),
+        Migration("training.009", "training_display_indexes", apply_training_display_indexes),
         Migration("work.001", "work_feature_migrations", apply_work),
         Migration("work.002", "work_daily_refresh_reset_operations", apply_work_daily_refresh_reset),
         Migration("work.003", "work_item_use_operations", apply_work_item_use),
@@ -729,6 +731,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "training.002",
         "training.006",
         "training.007",
+        "training.009",
         "world_events.002",
         "world_events.004",
         "world_events.005",
@@ -817,6 +820,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "training.002",
         "training.006",
         "training.007",
+        "training.009",
         "world_events.002",
         "world_events.004",
         "world_events.005",

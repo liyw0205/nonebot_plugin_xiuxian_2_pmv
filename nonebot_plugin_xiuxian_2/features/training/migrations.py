@@ -167,12 +167,37 @@ def apply_training_exact_rank_indexes(uow: DatabaseUnitOfWork) -> None:
         uow.execute(spec.create_sql)
 
 
+def apply_training_history_index(uow: DatabaseUnitOfWork) -> None:
+    """Keep personal JSON receipt history bounded by owner and time."""
+    apply_training_event_operations(uow)
+    columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(training_event_operations)")}
+    if "created_at" not in columns:
+        uow.execute("ALTER TABLE training_event_operations ADD COLUMN created_at TEXT NOT NULL DEFAULT ''")
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS training_event_owner_created_idx "
+        "ON training_event_operations(json_extract(payload, '$[0]'),created_at DESC) "
+        "WHERE json_valid(payload)"
+    )
+
+
+def apply_training_display_indexes(uow: DatabaseUnitOfWork) -> None:
+    """Match the public top-N order, including legacy numeric values."""
+    apply_training_state(uow)
+    for field in ("completed", "points"):
+        uow.execute(
+            f"CREATE INDEX IF NOT EXISTS training_{field}_display_idx "
+            f'ON training(xiuxian_int_text(COALESCE("{field}",0)) COLLATE xiuxian_integer DESC)'
+        )
+
+
 __all__ = [
     "apply_training",
     "apply_training_event_operations",
     "apply_training_event_player",
     "apply_training_event_resolutions",
     "apply_training_exact_rank_indexes",
+    "apply_training_history_index",
+    "apply_training_display_indexes",
     "apply_training_leaderboard_indexes",
     "apply_training_purchase_operations",
     "apply_training_reset_operations",

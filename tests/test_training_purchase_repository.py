@@ -12,6 +12,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.training.application import TrainingApplication
 from nonebot_plugin_xiuxian_2.features.training.migrations import apply_training_event_player, apply_training_purchase_operations
 from nonebot_plugin_xiuxian_2.features.training.purchase_repository import TrainingPurchaseSqlRepository
+from nonebot_plugin_xiuxian_2.core.errors import DomainError, OperationConflictError
 
 
 class FixedClock:
@@ -62,6 +63,56 @@ def _request(**overrides: object) -> dict[str, object]:
 def _repo(tmp_path: Path) -> tuple[TrainingPurchaseSqlRepository, Path, Path]:
     game, player = _databases(tmp_path)
     return TrainingPurchaseSqlRepository(game, player, clock=FixedClock()), game, player
+
+
+@pytest.mark.parametrize("pending,damaged", ((False, False), (True, False), (True, True), (False, True)))
+def test_purchase_resume_checks_identity_and_committed_receipts(tmp_path, pending, damaged):
+    game, player = _databases(tmp_path)
+    application = TrainingApplication(game, player, clock=FixedClock())
+    request = _request()
+    identity = {key: request[key] for key in (
+        "item_id", "item_name", "item_type", "quantity", "unit_cost", "weekly_limit", "max_goods_num", "bind_flag",
+    )}
+    assert application.execute(operation_id="resume", user_id="u", payload={"action": "purchase", **request}, ledger_payload=identity).ok
+    with DatabaseUnitOfWork(game) as uow:
+        if pending:
+            uow.execute("UPDATE operation_ledger SET status='started',result_json=NULL")
+            uow.execute("DELETE FROM operation_audit")
+            if damaged:
+                uow.execute("UPDATE training_purchase_operations SET payload='[]'")
+        elif damaged:
+            uow.execute("UPDATE operation_ledger SET result_json='{}'")
+        assets = uow.query_all("SELECT goods_num,bind_num FROM back")
+    if damaged:
+        with pytest.raises(DomainError) as failure:
+            application.resume_purchase(operation_id="resume", user_id="u", identity=identity)
+        assert failure.value.details["reason"] == "training_purchase_receipt_invalid"
+    else:
+        result = application.resume_purchase(operation_id="resume", user_id="u", identity=identity)
+        assert result.ok and result.replayed
+    with pytest.raises(OperationConflictError):
+        application.resume_purchase(operation_id="resume", user_id="u", identity={**identity, "quantity": 3})
+    with DatabaseUnitOfWork(game, read_only=True) as uow:
+        assert uow.query_all("SELECT goods_num,bind_num FROM back") == assets
+
+
+def test_purchase_known_and_legacy_rejections_keep_their_reason(tmp_path):
+    game, player = _databases(tmp_path)
+    application = TrainingApplication(game, player, clock=FixedClock())
+    request = _request(unit_cost=60)
+    identity = {key: request[key] for key in (
+        "item_id", "item_name", "item_type", "quantity", "unit_cost", "weekly_limit", "max_goods_num", "bind_flag",
+    )}
+    result = application.execute(operation_id="rejected", user_id="u", payload={"action": "purchase", **request}, ledger_payload=identity)
+    assert not result.ok and result.data["reason"] == "training_points_insufficient"
+    assert application.resume_purchase(operation_id="rejected", user_id="u", identity=identity).data["reason"] == result.data["reason"]
+    with DatabaseUnitOfWork(game) as uow:
+        row = uow.query_one("SELECT result_json FROM operation_ledger")
+        old = json.loads(row["result_json"])
+        old["data"].pop("reason")
+        uow.execute("UPDATE operation_ledger SET result_json=?", (json.dumps(old),))
+    replay = application.resume_purchase(operation_id="rejected", user_id="u", identity=identity)
+    assert not replay.ok and replay.data["reason"] == "legacy_rejection"
 
 
 def test_purchase_updates_points_inventory_and_replays(tmp_path: Path) -> None:

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...core.errors import DomainError
 
 DAYS = 7
 RECENT = 10
@@ -106,7 +107,7 @@ class TrainingEventHistoryApplication:
             "recent": [],
         }
 
-    def summary(self, user_id: str) -> dict[str, Any]:
+    def summary(self, user_id: str, *, raise_errors: bool = False) -> dict[str, Any]:
         user_id = str(user_id or "").strip()
         if not user_id:
             return self._empty("缺少玩家身份，无法查询历练记录。")
@@ -116,6 +117,10 @@ class TrainingEventHistoryApplication:
                 if not _columns(uow, "training_event_operations").issuperset(
                     _RECEIPT_COLUMNS
                 ):
+                    if raise_errors:
+                        raise DomainError("schema_missing", "training history schema missing", {
+                            "reason": "schema_missing", "subject": "receipt",
+                        })
                     return self._empty()
                 rows = uow.query_all(
                     "SELECT payload, result_json, created_at "
@@ -126,6 +131,8 @@ class TrainingEventHistoryApplication:
                     (user_id, since),
                 )
         except Exception:
+            if raise_errors:
+                raise
             return self._empty()
 
         runs: list[dict[str, Any]] = []
