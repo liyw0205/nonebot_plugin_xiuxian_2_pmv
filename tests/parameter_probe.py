@@ -707,20 +707,25 @@ from tests.parameter_cases_training_group import load_training_group, register a
 
 register_training_group(case)
 
+from tests.parameter_cases_tasks_group import load_tasks, register as register_tasks_group
+
+register_tasks_group(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
     minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
                    or getattr(args, "minimal_cultivation", False) or getattr(args, "minimal_buff_display", False)
-                   or getattr(args, "minimal_training_group", False))
+                   or getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False))
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
             or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)
             or getattr(args, "minimal_sign_in", False) or getattr(args, "minimal_cultivation", False)
-            or getattr(args, "minimal_buff_display", False) or getattr(args, "minimal_training_group", False)):
+            or getattr(args, "minimal_buff_display", False) or getattr(args, "minimal_training_group", False)
+            or getattr(args, "minimal_tasks", False)):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map,
-                                      minimal_training=getattr(args, "minimal_training_group", False))
+                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False)))
     if getattr(args, "minimal_bank", False):
         from nonebot_plugin_xiuxian_2.features.bank.presentation import bank_commands
     if getattr(args, "minimal_help", None):
@@ -735,6 +740,8 @@ async def execute(args, checkpoint, *, minimal_map=False):
         load_buff_display(context)
     if getattr(args, "minimal_training_group", False):
         load_training_group(context)
+    if getattr(args, "minimal_tasks", False):
+        load_tasks(context)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -780,6 +787,7 @@ def main():
     parser.add_argument("--minimal-cultivation", action="store_true")
     parser.add_argument("--minimal-buff-display", action="store_true")
     parser.add_argument("--minimal-training-group", action="store_true")
+    parser.add_argument("--minimal-tasks", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)

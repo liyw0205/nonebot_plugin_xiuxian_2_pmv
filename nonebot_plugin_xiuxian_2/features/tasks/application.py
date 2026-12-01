@@ -5,7 +5,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from ...core.errors import OperationConflictError
+from ...core.errors import DomainError, OperationConflictError
 from ...core.result import OperationOutcome
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger, OutboxStore
@@ -16,6 +16,7 @@ from .claim_repository import (
     TaskClaimGameRepository,
     TaskClaimPlayerRepository,
     normalize_claim_tasks,
+    rejected_claim_result,
 )
 from .repository import TasksRepository
 from .progress import TaskProgressEventResult, TasksProgressRepository
@@ -86,7 +87,9 @@ class TaskClaimApplication:
         if status == "applied":
             status = "duplicate" if outcome.replayed else "applied"
         tasks = data.get("tasks", ())
-        return TaskClaimResult(status, tuple(dict(task) for task in tasks), outcome.message)
+        reason = str(data.get("reason") or "legacy_rejection") if not outcome.ok else ""
+        return TaskClaimResult(status, tuple(dict(task) for task in tasks), outcome.message,
+                               reason, str(data.get("subject") or "receipt") if reason else "")
 
     @staticmethod
     def _identity(operation_id: str, cycle: str | None, user_id: str) -> dict[str, Any]:
@@ -127,7 +130,7 @@ class TaskClaimApplication:
                     except (TypeError, ValueError, json.JSONDecodeError):
                         decoded_payload = None
                     if stored_payload != payload and decoded_payload != legacy_payload:
-                        return None, TaskClaimResult("operation_conflict")
+                        return None, TaskClaimResult("operation_conflict", reason="operation_conflict", subject="receipt")
                     saved_context = json.loads(str(operation["request_json"] or "{}"))
                     if not saved_context:
                         saved_context = dict(context)
@@ -146,7 +149,7 @@ class TaskClaimApplication:
                 )
                 return saved_context, None
         except OperationConflictError:
-            return None, TaskClaimResult("operation_conflict")
+            return None, TaskClaimResult("operation_conflict", reason="operation_conflict", subject="receipt")
 
     def claim_rewards(
         self,
@@ -205,7 +208,7 @@ class TaskClaimApplication:
             if status == "applied":
                 result = TaskClaimResult("applied", tuple(json.loads(str(operation["result_json"]))))
             elif status == "rejected":
-                result = TaskClaimResult(str(operation["result_status"]), ())
+                result = rejected_claim_result(operation)
             elif status == "granted":
                 result = TaskClaimResult("granted", tuple(json.loads(str(operation["result_json"]))))
             else:
@@ -222,7 +225,7 @@ class TaskClaimApplication:
             if user is None:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     self.game.reject(uow, operation_id, "user_missing", now)
-                result = TaskClaimResult("user_missing")
+                result = TaskClaimResult("user_missing", reason="user_missing", subject="actor")
             else:
                 identity = self._identity(
                     operation_id, context.get("cycle"), str(context["user_id"])
@@ -241,19 +244,24 @@ class TaskClaimApplication:
                 else:
                     prepared = self._prepared_context(context, prepared_result.tasks)
                     with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-                        self.game.save_prepared(uow, operation_id, prepared, now)
+                        current = self.game.get(uow, operation_id)
+                        if current is not None and current["status"] == "started":
+                            self.game.save_prepared(uow, operation_id, prepared, now)
                         result = self.game.grant(uow, operation_id, now)
 
         if result.status == "granted":
             with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
                 result = self.player.finalize(uow, operation_id)
+                if not result.succeeded:
+                    raise DomainError("task_claim_progress_write_rejected", "task claim was not confirmed",
+                                      {"reason": "task_claim_progress_write_rejected", "subject": "progress"})
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                 self.game.finalize(uow, operation_id, self.clock.now().isoformat())
             result = TaskClaimResult("applied", result.tasks)
         elif result.status not in {"applied", "duplicate"}:
             with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
                 if self.player.has_operation(uow, operation_id):
-                    self.player.reject(uow, operation_id, result.status)
+                    self.player.reject(uow, operation_id, result.status, reason=result.reason, subject=result.subject or "actor")
 
         outcome = self._outcome(operation_id, result)
         if finish_ledger:
@@ -307,6 +315,7 @@ class TaskClaimApplication:
             "user_missing": "未找到角色信息，无法领取任务奖励。",
             "claim_in_progress": "任务奖励正在处理中，请稍后再试。",
         }
+        data.update(reason=result.reason or result.status, subject=result.subject or "actor")
         return OperationOutcome.rejected(
             operation_id,
             TaskClaimApplication.action,

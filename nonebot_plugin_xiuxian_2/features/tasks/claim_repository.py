@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from typing import Any, Mapping
 
+from ...core.errors import DomainError
+from ...core.numeric import bind_sqlite_param, require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork
 from .claim_domain import TaskClaimResult
 
@@ -19,6 +21,32 @@ def _decode(value: object, default: dict | list) -> dict | list:
     except (TypeError, ValueError, json.JSONDecodeError):
         return default
     return decoded if isinstance(decoded, type(default)) else default
+
+
+def _reject(subject: str) -> None:
+    reason = {
+        "inventory": "task_claim_inventory_write_rejected",
+        "progress": "task_claim_progress_write_rejected",
+        "reservation": "task_claim_reservation_write_rejected",
+    }.get(subject, "task_claim_receipt_write_rejected")
+    raise DomainError(reason, "task reward projection was not saved", {"reason": reason, "subject": subject})
+
+
+def _changed(cursor, subject: str) -> None:
+    if cursor.rowcount != 1:
+        _reject(subject)
+
+
+def _verify(uow, table, key, expected, subject):
+    row = uow.query_one(f"SELECT * FROM {table} WHERE operation_id=?", (key,))
+    if row is None or any(row.get(field) != value for field, value in expected.items()):
+        _reject(subject)
+
+
+def rejected_claim_result(operation: Mapping[str, Any]) -> TaskClaimResult:
+    data = _decode(operation["result_json"], {})
+    return TaskClaimResult(str(operation["result_status"]), reason=str(data.get("reason") or "legacy_rejection"),
+                           subject=str(data.get("subject") or "receipt"))
 
 
 def normalize_claim_tasks(tasks: Any, cycles: tuple[str, ...]) -> tuple[dict, ...]:
@@ -83,22 +111,29 @@ class TaskClaimGameRepository:
         request_json: str,
         now: str,
     ) -> None:
-        uow.execute(
+        changed = uow.execute(
             "INSERT INTO task_reward_claim_operations"
             "(operation_id,payload,request_json,prepared_json,result_json,result_status,status,created_at,updated_at) "
             "VALUES(?,?,?,'{}','[]','started','started',?,?)",
             (operation_id, payload, request_json, now, now),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_operations", operation_id,
+                dict(payload=payload, request_json=request_json, prepared_json="{}", result_json="[]",
+                     result_status="started", status="started"), "receipt")
 
     @staticmethod
     def save_prepared(
         uow: DatabaseUnitOfWork, operation_id: str, prepared: Mapping[str, Any], now: str
     ) -> None:
-        uow.execute(
+        changed = uow.execute(
             "UPDATE task_reward_claim_operations SET prepared_json=?,updated_at=? "
             "WHERE operation_id=? AND status='started'",
             (_json(dict(prepared)), now, operation_id),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_operations", operation_id,
+                dict(prepared_json=_json(dict(prepared)), status="started"), "receipt")
 
     @staticmethod
     def reject(
@@ -106,12 +141,17 @@ class TaskClaimGameRepository:
         operation_id: str,
         status: str,
         now: str,
+        subject: str = "actor",
     ) -> None:
-        uow.execute(
+        result_json = _json(dict(reason=status, subject=subject))
+        changed = uow.execute(
             "UPDATE task_reward_claim_operations SET status='rejected',result_status=?,"
-            "result_json='[]',updated_at=? WHERE operation_id=? AND status='started'",
-            (status, now, operation_id),
+            "result_json=?,updated_at=? WHERE operation_id=? AND status='started'",
+            (status, result_json, now, operation_id),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_operations", operation_id,
+                dict(status="rejected", result_status=status, result_json=result_json), "receipt")
 
     @staticmethod
     def _store_item(
@@ -120,49 +160,46 @@ class TaskClaimGameRepository:
         item: Mapping[str, Any],
         max_goods_num: int,
         now: str,
-    ) -> None:
-        row = uow.query_one(
-            "SELECT COALESCE(goods_num,0) AS goods_num FROM back "
-            "WHERE user_id=? AND goods_id=?",
-            (user_id, item["id"]),
-        )
-        previous = int(row["goods_num"]) if row else 0
+        columns: set[str],
+        row: Mapping[str, Any] | None,
+    ) -> dict[str, Any]:
+        previous = require_exact_integer(row["goods_num"] or 0, field="inventory", subject="actor") if row else 0
         final = previous + int(item["amount"])
         if final > max_goods_num:
             raise OverflowError("task reward inventory is full")
-        columns = {
-            str(column["name"]) for column in uow.query_all("PRAGMA table_info(back)")
-        }
+        old_bound = require_exact_integer(row["bind_num"] or 0, field="inventory", subject="actor") if row and "bind_num" in columns else 0
+        bound_amount = int(item.get("bound_amount", int(item["amount"]) if int(item["bind_flag"]) else 0))
+        expected = dict(goods_num=bind_sqlite_param(final, exact=True))
+        if "bind_num" in columns:
+            expected["bind_num"] = bind_sqlite_param(old_bound + bound_amount, exact=True)
         if row is None:
             names = ["user_id", "goods_id", "goods_name", "goods_type", "goods_num"]
-            values: list[Any] = [user_id, item["id"], item["name"], item["type"], item["amount"]]
+            values: list[Any] = [user_id, item["id"], item["name"], item["type"], expected["goods_num"]]
             for field, value in (("create_time", now), ("update_time", now)):
                 if field in columns:
                     names.append(field)
                     values.append(value)
-            bound_amount = int(item["amount"]) if int(item["bind_flag"]) else 0
             if "bind_num" in columns:
                 names.append("bind_num")
-                values.append(bound_amount)
-            uow.execute(
+                values.append(expected["bind_num"])
+            changed = uow.execute(
                 f"INSERT INTO back({','.join(names)}) VALUES({','.join('?' for _ in values)})",
                 tuple(values),
             )
-            return
-        assignments = "goods_name=?,goods_type=?,goods_num=?,update_time=?"
-        values = [item["name"], item["type"], final, now]
-        bound_amount = int(item["amount"]) if int(item["bind_flag"]) else 0
-        if "bind_num" in columns and bound_amount:
-            assignments += ",bind_num=COALESCE(bind_num,0)+?"
-            values.append(bound_amount)
-        values.extend((user_id, item["id"], previous))
-        changed = uow.execute(
-            f"UPDATE back SET {assignments} WHERE user_id=? AND goods_id=? "
-            "AND COALESCE(goods_num,0)=?",
-            tuple(values),
-        )
-        if changed.rowcount != 1:
-            raise RuntimeError("task reward inventory changed")
+        else:
+            assignments = "goods_name=?,goods_type=?,goods_num=?"
+            values = [item["name"], item["type"], expected["goods_num"]]
+            for field, value in (("update_time", now), ("bind_num", expected.get("bind_num"))):
+                if field in columns:
+                    assignments += f",{field}=?"
+                    values.append(value)
+            values.extend((user_id, item["id"], bind_sqlite_param(previous, exact=True)))
+            changed = uow.execute(
+                f"UPDATE back SET {assignments} WHERE user_id=? AND goods_id=? AND COALESCE(goods_num,0)=?",
+                tuple(values),
+            )
+        _changed(changed, "inventory")
+        return expected
 
     def grant(self, uow: DatabaseUnitOfWork, operation_id: str, now: str) -> TaskClaimResult:
         operation = self.get(uow, operation_id)
@@ -173,34 +210,39 @@ class TaskClaimGameRepository:
             tasks = tuple(_decode(operation["result_json"], []))
             return TaskClaimResult("granted", tasks)
         if status == "rejected":
-            return TaskClaimResult(str(operation["result_status"]), ())
+            return rejected_claim_result(operation)
         prepared = _decode(operation["prepared_json"], {})
         if not isinstance(prepared, dict):
             raise RuntimeError("invalid prepared task reward operation")
         user_id = str(prepared["user_id"])
         if uow.query_one("SELECT 1 AS present FROM user_xiuxian WHERE user_id=?", (user_id,)) is None:
             self.reject(uow, operation_id, "user_missing", now)
-            return TaskClaimResult("user_missing")
+            return TaskClaimResult("user_missing", reason="user_missing", subject="actor")
         tasks = tuple(prepared.get("tasks", ()))
         totals = tuple(prepared.get("totals", ()))
         max_goods_num = int(prepared["max_goods_num"])
+        columns = {str(column["name"]) for column in uow.query_all("PRAGMA table_info(back)")}
+        inventory = {}
         for item in totals:
             current = uow.query_one(
-                "SELECT COALESCE(goods_num,0) AS goods_num FROM back "
+                "SELECT COALESCE(goods_num,0) AS goods_num" + (",COALESCE(bind_num,0) AS bind_num" if "bind_num" in columns else "") + " FROM back "
                 "WHERE user_id=? AND goods_id=?",
                 (user_id, int(item["id"])),
             )
             if (int(current["goods_num"]) if current else 0) + int(item["amount"]) > max_goods_num:
-                self.reject(uow, operation_id, "inventory_full", now)
-                return TaskClaimResult("inventory_full")
+                subject = f"item:{item['id']}"
+                self.reject(uow, operation_id, "inventory_full", now, subject)
+                return TaskClaimResult("inventory_full", reason="inventory_full", subject=subject)
+            inventory[int(item["id"])] = current
+        expected_inventory = {}
         for item in totals:
-            self._store_item(uow, user_id, item, max_goods_num, now)
+            expected_inventory[int(item["id"])] = self._store_item(uow, user_id, item, max_goods_num, now, columns, inventory[int(item["id"])])
         if tasks:
             item_delta = [
                 {key: value for key, value in item.items() if key != "bound_amount"}
                 for item in totals
             ]
-            uow.execute(
+            audit = uow.execute(
                 "INSERT INTO economy_log(user_id,source,action,item_delta,detail,trace_id,created_at) "
                 "VALUES(?,'xiuxian_task','claim_task_reward',?,?,?,?)",
                 (
@@ -211,20 +253,38 @@ class TaskClaimGameRepository:
                     now,
                 ),
             )
-        uow.execute(
+            _changed(audit, "receipt")
+        changed = uow.execute(
             "UPDATE task_reward_claim_operations SET status='granted',result_status='applied',"
             "result_json=?,updated_at=? WHERE operation_id=? AND status='started'",
             (_json(tasks), now, operation_id),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_operations", operation_id,
+                dict(status="granted", result_status="applied", result_json=_json(tasks)), "receipt")
+        if tasks:
+            saved_log = uow.query_one("SELECT user_id,item_delta,detail FROM economy_log WHERE id=?", (audit.lastrowid,))
+            if saved_log != dict(user_id=user_id, item_delta=_json(item_delta), detail=_json({"tasks": [task["key"] for task in tasks]})):
+                _reject("receipt")
+        for item_id, expected in expected_inventory.items():
+            saved = uow.query_one("SELECT * FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id))
+            if saved is None or any(require_exact_integer(saved[field], field="inventory", subject="actor") != require_exact_integer(value, field="inventory", subject="actor")
+                                    for field, value in expected.items()):
+                _reject("inventory")
         return TaskClaimResult("granted", tasks)
 
     @staticmethod
     def finalize(uow: DatabaseUnitOfWork, operation_id: str, now: str) -> None:
-        uow.execute(
+        operation = TaskClaimGameRepository.get(uow, operation_id)
+        if operation is not None and operation["status"] == "applied":
+            return
+        changed = uow.execute(
             "UPDATE task_reward_claim_operations SET status='applied',updated_at=? "
             "WHERE operation_id=? AND status='granted'",
             (now, operation_id),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_operations", operation_id, dict(status="applied"), "receipt")
 
 
 class TaskClaimPlayerRepository:
@@ -252,9 +312,9 @@ class TaskClaimPlayerRepository:
         )
         if previous is not None:
             if str(previous["payload"]) != payload:
-                return TaskClaimResult("operation_conflict")
+                return TaskClaimResult("operation_conflict", reason="operation_conflict", subject="receipt")
             if previous["status"] == "rejected":
-                return TaskClaimResult(str(previous["result_status"]), tuple(_decode(previous["result_json"], [])))
+                return rejected_claim_result(previous)
             prepared = _decode(previous["prepared_json"], {})
             return TaskClaimResult(str(previous["status"]), tuple(prepared.get("tasks", ())))
 
@@ -272,7 +332,7 @@ class TaskClaimPlayerRepository:
             (user_id,),
         )
         if row is None:
-            uow.execute("INSERT INTO xiuxian_tasks(user_id) VALUES(?)", (user_id,))
+            _changed(uow.execute("INSERT INTO xiuxian_tasks(user_id) VALUES(?)", (user_id,)), "progress")
             values = {field: None for field in fields}
         else:
             values = dict(row)
@@ -300,7 +360,7 @@ class TaskClaimPlayerRepository:
                 (user_id, task["cycle"], periods[task["cycle"]], task["key"]),
             )
             if reservation is not None and str(reservation["operation_id"]) != operation_id:
-                return TaskClaimResult("claim_in_progress")
+                return TaskClaimResult("claim_in_progress", reason="claim_in_progress", subject="actor")
 
         totals: dict[int, dict[str, Any]] = {}
         for task in eligible:
@@ -327,18 +387,26 @@ class TaskClaimPlayerRepository:
             "totals": list(totals.values()),
             "max_goods_num": int(context["max_goods_num"]),
         }
-        uow.execute(
+        changed = uow.execute(
             "INSERT INTO task_reward_claim_player_operations"
             "(operation_id,user_id,payload,prepared_json,status,result_status,result_json) "
             "VALUES(?,?,?,?, 'reserved','started','[]')",
             (operation_id, user_id, payload, _json(prepared)),
         )
+        _changed(changed, "receipt")
         for task in eligible:
-            uow.execute(
+            changed = uow.execute(
                 "INSERT INTO task_reward_claim_reservations(user_id,cycle,period,task_key,operation_id) "
                 "VALUES(?,?,?,?,?)",
                 (user_id, task["cycle"], periods[task["cycle"]], task["key"], operation_id),
             )
+            _changed(changed, "reservation")
+        _verify(uow, "task_reward_claim_player_operations", operation_id,
+                dict(user_id=user_id, payload=payload, prepared_json=_json(prepared), status="reserved"), "receipt")
+        saved = uow.query_all("SELECT user_id,cycle,period,task_key FROM task_reward_claim_reservations WHERE operation_id=?", (operation_id,))
+        if {(row["user_id"], row["cycle"], row["period"], row["task_key"]) for row in saved} != {
+                (user_id, task["cycle"], periods[task["cycle"]], task["key"]) for task in eligible}:
+            _reject("reservation")
         return TaskClaimResult("reserved", tuple(prepared["tasks"]))
 
     @staticmethod
@@ -353,7 +421,7 @@ class TaskClaimPlayerRepository:
         if operation["status"] == "applied":
             return TaskClaimResult("applied", tuple(_decode(operation["result_json"], [])))
         if operation["status"] == "rejected":
-            return TaskClaimResult(str(operation["result_status"]), tuple(_decode(operation["result_json"], [])))
+            return rejected_claim_result(operation)
         prepared = _decode(operation["prepared_json"], {})
         user_id = str(operation["user_id"])
         row = uow.query_one(
@@ -361,6 +429,7 @@ class TaskClaimPlayerRepository:
             "FROM xiuxian_tasks WHERE user_id=?",
             (user_id,),
         )
+        expected = {}
         if row is not None:
             for cycle in prepared["cycles"]:
                 if str(row.get(f"{cycle}_period") or "") != str(prepared["periods"][cycle]):
@@ -369,23 +438,44 @@ class TaskClaimPlayerRepository:
                 for task in prepared["tasks"]:
                     if task["cycle"] == cycle and task["key"] not in claimed:
                         claimed.append(task["key"])
-                uow.execute(
+                changed = uow.execute(
                     f"UPDATE xiuxian_tasks SET {cycle}_claimed=? WHERE user_id=?",
                     (_json(claimed), user_id),
                 )
+                _changed(changed, "progress")
+                expected[f"{cycle}_claimed"] = _json(claimed)
+        elif prepared["tasks"]:
+            _reject("progress")
         uow.execute("DELETE FROM task_reward_claim_reservations WHERE operation_id=?", (operation_id,))
-        uow.execute(
+        changed = uow.execute(
             "UPDATE task_reward_claim_player_operations SET status='applied',result_status='applied',"
             "result_json=? WHERE operation_id=?",
             (_json(prepared["tasks"]), operation_id),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_player_operations", operation_id,
+                dict(status="applied", result_status="applied", result_json=_json(prepared["tasks"])), "receipt")
+        saved = uow.query_one("SELECT * FROM xiuxian_tasks WHERE user_id=?", (user_id,))
+        if expected and (saved is None or any(saved[field] != value for field, value in expected.items())):
+            _reject("progress")
+        if uow.query_one("SELECT 1 FROM task_reward_claim_reservations WHERE operation_id=?", (operation_id,)):
+            _reject("reservation")
         return TaskClaimResult("applied", tuple(prepared["tasks"]))
 
     @staticmethod
-    def reject(uow: DatabaseUnitOfWork, operation_id: str, status: str) -> None:
+    def reject(uow: DatabaseUnitOfWork, operation_id: str, status: str, *, reason: str = "", subject: str = "actor") -> None:
+        operation = uow.query_one("SELECT status,result_status FROM task_reward_claim_player_operations WHERE operation_id=?", (operation_id,))
+        if operation is not None and operation["status"] == "rejected" and operation["result_status"] == status:
+            return
         uow.execute("DELETE FROM task_reward_claim_reservations WHERE operation_id=?", (operation_id,))
-        uow.execute(
-            "UPDATE task_reward_claim_player_operations SET status='rejected',result_status=?,result_json='[]' "
+        result_json = _json(dict(reason=reason or status, subject=subject))
+        changed = uow.execute(
+            "UPDATE task_reward_claim_player_operations SET status='rejected',result_status=?,result_json=? "
             "WHERE operation_id=? AND status='reserved'",
-            (status, operation_id),
+            (status, result_json, operation_id),
         )
+        _changed(changed, "receipt")
+        _verify(uow, "task_reward_claim_player_operations", operation_id,
+                dict(status="rejected", result_status=status, result_json=result_json), "receipt")
+        if uow.query_one("SELECT 1 FROM task_reward_claim_reservations WHERE operation_id=?", (operation_id,)):
+            _reject("reservation")

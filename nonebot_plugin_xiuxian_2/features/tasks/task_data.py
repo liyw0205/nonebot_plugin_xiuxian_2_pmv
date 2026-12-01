@@ -9,6 +9,8 @@ from ...paths import get_paths
 from ...infrastructure.config.main import XiuConfig
 from ...infrastructure.config.item_catalog import Items
 from ...core.number_format import number_to
+from ...core.errors import DomainError
+from ...core.player_reasons import reason_text
 from .application import TaskClaimApplication, TaskProgressApplication
 from .progress import TaskProgressEventResult
 
@@ -382,6 +384,12 @@ class XiuxianTaskManager:
             return "任务奖励正在处理中，请稍后再试。"
         if result.message and not result.tasks:
             return result.message
+        if not result.succeeded:
+            message = reason_text(result.reason or result.status)
+            if message:
+                return message
+            raise DomainError(result.reason or result.status, "task reward claim rejected",
+                              {"reason": result.reason or result.status, "subject": result.subject})
         if not result.tasks:
             return "当前没有可领取的任务奖励。"
 

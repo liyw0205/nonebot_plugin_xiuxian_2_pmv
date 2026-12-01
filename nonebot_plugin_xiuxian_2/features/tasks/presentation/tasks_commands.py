@@ -1,11 +1,11 @@
 from nonebot.params import CommandArg
-import time
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
+from ....adapters.nonebot.command_guard import guard_command
 from ..task_data import task_manager
 from ....infrastructure.ids import UUIDGenerator
 
@@ -28,9 +28,10 @@ def _parse_cycle(text: str) -> str | None:
 
 
 @task_info.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("我的任务")
 async def task_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = check_user(event)
+    is_user, user_info, msg = check_user(event, raise_profile_errors=True)
     if not is_user:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await task_info.finish()
@@ -52,9 +53,10 @@ async def task_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 
 @daily_task.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("每日任务")
 async def daily_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = check_user(event)
+    is_user, user_info, msg = check_user(event, raise_profile_errors=True)
     if not is_user:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await daily_task.finish()
@@ -76,9 +78,10 @@ async def daily_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 
 @weekly_task.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("周常任务")
 async def weekly_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = check_user(event)
+    is_user, user_info, msg = check_user(event, raise_profile_errors=True)
     if not is_user:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await weekly_task.finish()
@@ -100,9 +103,13 @@ async def weekly_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
 
 
 @claim_task.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("任务奖励领取失败", known_rejections=(
+    "task_claim_inventory_write_rejected", "task_claim_progress_write_rejected",
+    "task_claim_reservation_write_rejected", "task_claim_receipt_write_rejected",
+))
 async def claim_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = check_user(event)
+    is_user, user_info, msg = check_user(event, raise_profile_errors=True)
     if not is_user:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await claim_task.finish()
@@ -112,10 +119,7 @@ async def claim_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
     user_id = str(user_info["user_id"])
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
     operation_id = f"task-reward-claim:{user_id}:{event_id or runtime_ids.new_id()}"
-    try:
-        msg = task_manager.claim_rewards(operation_id, user_id, cycle)
-    except Exception:
-        msg = "任务奖励领取失败：领取过程异常，请稍后再试。"
+    msg = task_manager.claim_rewards(operation_id, user_id, cycle)
     await handle_send(
         bot,
         event,

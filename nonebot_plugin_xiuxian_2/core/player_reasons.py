@@ -2,6 +2,10 @@
 
 REASONS = {
     "profile_read_failed": "玩家档案读取失败，请稍后重试或联系管理员核查数据源。",
+    "task_claim_inventory_write_rejected": "任务奖励入库失败，本次发奖事务已撤销，请在故障解除后重试原消息。",
+    "task_claim_progress_write_rejected": "任务领奖确认保存失败，奖励可能已经入库；请在故障解除后重试原消息完成确认，不会重复发奖。",
+    "task_claim_reservation_write_rejected": "任务奖励预留记录保存失败，请在故障解除后重试原消息恢复。",
+    "task_claim_receipt_write_rejected": "任务领奖回执保存失败，请在故障解除后重试原消息恢复，已入库奖励不会重复发放。",
     "tianti_settlement_profile_write_rejected": "炼体结算档案保存失败，本次结算已撤销，故障解除后可重试原指令。",
     "tianti_settlement_profile_projection_mismatch": "炼体结算档案与预期结果不一致，本次结算已撤销，请联系管理员核对炼体记录。",
     "tianti_settlement_receipt_write_rejected": "炼体结算回执保存失败，本次结算已撤销，故障解除后可重试原指令。",

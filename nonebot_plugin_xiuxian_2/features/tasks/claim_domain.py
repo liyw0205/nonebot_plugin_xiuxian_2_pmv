@@ -8,6 +8,8 @@ class TaskClaimResult:
     status: str
     tasks: tuple[dict, ...] = ()
     message: str = ""
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
