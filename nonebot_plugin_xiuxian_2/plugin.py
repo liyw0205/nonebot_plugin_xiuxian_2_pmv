@@ -53,7 +53,7 @@ from .features.economy_ledger.migrations import (
 )
 from .features.info.migrations import apply_avatar_identity_player, apply_avatar_initialization_player
 from .features.beg.manifest import FEATURE as BEG_FEATURE
-from .features.beg.migrations import apply_beg
+from .features.beg.migrations import apply_beg, apply_beg_claimed_flag_index
 from .features.beg.application import BegApplication
 from .features.title.manifest import FEATURE as TITLE_FEATURE
 from .features.title.migrations import apply_title, apply_title_schema
@@ -436,6 +436,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("base.011", "direct_breakthrough_player", apply_base_direct_breakthrough_player),
         Migration("base.012", "player_stamina_operations", apply_base_stamina_operations),
         Migration("beg.001", "beg_feature_migrations", apply_beg),
+        Migration("beg.002", "beg_claimed_flag_index", apply_beg_claimed_flag_index),
         Migration("boss.001", "boss_feature_migrations", apply_boss),
         Migration("boss.002", "boss_purchase_operations", apply_boss_purchase),
         Migration("boss.003", "world_boss_battle_operations", apply_boss_settlement),

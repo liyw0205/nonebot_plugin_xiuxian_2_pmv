@@ -1,6 +1,5 @@
-from nonebot.log import logger
-
 from ....core.errors import ConflictError
+from ....adapters.nonebot.command_guard import guard_command
 from ..command_application import BegCommandApplication
 from ..command_replies import render_beg_reply
 from ....infrastructure.ids import UUIDGenerator
@@ -30,15 +29,11 @@ novice = on_command("新手礼包", priority=7, block=True)
 
 
 @beg_help.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("仙途奇缘帮助", send=handle_send)
 async def beg_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    try:
-        result = beg_command_application.execute(action="help")
-        message = render_beg_reply(result)
-    except Exception as exc:
-        logger.warning("beg help failed: {}", type(exc).__name__)
-        await handle_send(bot, event, "机缘帮助暂不可用，请稍后重试。")
-        return
+    result = beg_command_application.execute(action="help")
+    message = render_beg_reply(result)
     await send_help_message(
         bot, event, message,
         k1="奇缘", v1="仙途奇缘",
@@ -49,6 +44,7 @@ async def beg_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 
 @beg_stone.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("仙途奇缘", send=handle_send, known_rejections=("beg_daily_receipt_write_rejected",))
 async def beg_stone_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, message = check_user(event)
@@ -67,15 +63,13 @@ async def beg_stone_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     except ConflictError:
         await handle_send(bot, event, "领取失败：请求冲突，请勿重复提交。")
         return
-    except Exception as exc:
-        logger.warning("beg daily command failed: {}", type(exc).__name__)
-        await handle_send(bot, event, "机缘服务异常，暂时无法确认本次结果，请稍后核查角色状态。")
-        return
     await handle_send(bot, event, message)
     await beg_stone.finish()
 
 
 @novice.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("新手礼包", send=handle_send,
+               known_rejections=("novice_receipt_write_rejected", "novice_reward_write_rejected"))
 async def novice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, message = check_user(event)
@@ -93,10 +87,6 @@ async def novice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         message = render_beg_reply(result)
     except ConflictError:
         await handle_send(bot, event, "领取失败：请求冲突，请勿重复提交。", md_type="修仙")
-        return
-    except Exception as exc:
-        logger.warning("beg novice command failed: {}", type(exc).__name__)
-        await handle_send(bot, event, "机缘服务异常，暂时无法确认本次结果，请稍后核查角色状态。", md_type="修仙")
         return
     await handle_send(
         bot, event, message,

@@ -11,8 +11,10 @@ from unittest.mock import Mock, patch
 
 import tests  # Establish isolated paths before importing plugin modules.
 import pytest
+from nonebot.exception import FinishedException, PausedException, StopPropagation
 
-from nonebot_plugin_xiuxian_2.core.errors import ConflictError
+from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import guard_command
+from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError
 from nonebot_plugin_xiuxian_2.features.beg.application import BegApplication
 from nonebot_plugin_xiuxian_2.features.beg.command_application import BegCommandApplication
 from nonebot_plugin_xiuxian_2.features.beg.command_replies import render_beg_reply
@@ -86,7 +88,7 @@ def _block_current_inputs(context):
     return readers
 
 
-class _Finished(Exception):
+class _Finished(FinishedException):
     pass
 
 
@@ -111,6 +113,7 @@ def _handler(context):
         "handle_send": send, "send_help_message": send_help,
         "beg_command_application": context.application, "render_beg_reply": render_beg_reply,
         "runtime_ids": ids, "ConflictError": ConflictError, "logger": Mock(),
+        "guard_command": guard_command,
         **{name: SimpleNamespace(finish=finish) for name in ("beg_stone", "novice", "beg_help")},
     }
     tree = ast.parse(FACADE.read_text(encoding="utf-8"))
@@ -118,7 +121,10 @@ def _handler(context):
                 and node.name in {"beg_stone_", "novice_", "beg_help_"}]
     assert len(handlers) == 3
     for handler in handlers:
-        handler.decorator_list = []
+        handler.decorator_list = [decorator for decorator in handler.decorator_list
+                                 if isinstance(decorator, ast.Call)
+                                 and isinstance(decorator.func, ast.Name)
+                                 and decorator.func.id == "guard_command"]
     exec(compile(ast.Module(body=handlers, type_ignores=[]), str(FACADE), "exec",
                  flags=__future__.annotations.compiler_flag), namespace)
 
@@ -281,6 +287,44 @@ def test_gift_failure_after_real_inventory_write_rolls_back_and_allows_same_even
     assert _query(context.database, "SELECT status FROM operation_ledger") == [("applied",)]
 
 
+@pytest.mark.parametrize("action,table,event,condition,reason,subject", [
+    ("daily_settle", "beg_daily_reward_operations", "INSERT", "1",
+     "beg_daily_receipt_write_rejected", "receipt"),
+    ("novice_claim", "novice_gift_claim_operations", "INSERT", "1",
+     "novice_receipt_write_rejected", "receipt"),
+    ("novice_claim", "back", "INSERT", "NEW.goods_id=102",
+     "novice_reward_write_rejected", "item:102"),
+    ("novice_claim", "back", "UPDATE", "NEW.goods_id=102",
+     "novice_reward_write_rejected", "item:102"),
+])
+def test_ignored_reward_or_receipt_write_rolls_back_and_same_event_can_retry(
+    tmp_path, action, table, event, condition, reason, subject,
+):
+    context = _context(tmp_path)
+    with DatabaseUnitOfWork(context.database) as uow:
+        if event == "UPDATE":
+            uow.execute("INSERT INTO back VALUES ('u',102,'Old manual','skill',3,NULL,NULL,1)")
+        uow.execute(f"CREATE TRIGGER refuse_write BEFORE {event} ON {table} "
+                    f"WHEN {condition} BEGIN SELECT RAISE(IGNORE); END")
+    before = _state(context)
+    operation_id = f"{ACTIONS[action][1]}:refused:u"
+    with pytest.raises(DomainError) as caught:
+        context.application.execute(operation_id=operation_id, user_id="u", action=action)
+    assert caught.value.code == reason
+    assert caught.value.details == {"reason": reason, "subject": subject}
+    assert _state(context) == before
+    handler = _handler(context)
+    message = handler.run(action, event_id="refused")
+    assert "\u5df2\u64a4\u9500" in message and ACTIONS[action][3] not in message
+    assert _state(context) == before
+    with DatabaseUnitOfWork(context.database) as uow:
+        uow.execute("DROP TRIGGER refuse_write")
+    assert ACTIONS[action][3] in handler.run(action, event_id="refused")
+    after = _state(context)
+    assert REPLAY in handler.run(action, event_id="refused")
+    assert _state(context) == after
+
+
 @pytest.mark.parametrize("action", ACTIONS)
 def test_unregistered_user_stops_before_command_application(tmp_path, action):
     context = _context(tmp_path, initialize=False)
@@ -314,3 +358,34 @@ def test_help_reads_live_configuration_and_clock_without_database_or_user_lookup
     context.gift_provider.assert_not_called()
     context.rng.randint.assert_not_called()
     assert not context.database.exists()
+
+
+@pytest.mark.parametrize("action", ["help", *ACTIONS])
+def test_unknown_handler_failure_logs_traceback_and_safe_reference(tmp_path, action):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import command_guard
+
+    context = _context(tmp_path)
+    handler = _handler(context)
+    before = _state(context)
+    error = RuntimeError("private SQL detail /secret/path")
+    with patch.object(context.application, "execute", side_effect=error), \
+            patch.object(command_guard, "logger") as log:
+        reply = handler.run(action)
+    import re
+
+    reference = re.search(r"\u5b9a\u4f4d\u53f7\uff1a([0-9a-f]{12})", reply)
+    assert reference and "private SQL" not in reply and "/secret/path" not in reply
+    log.opt.assert_called_once_with(exception=error)
+    assert reference.group(1) in log.opt.return_value.error.call_args.args[0]
+    assert _state(context) == before
+
+
+@pytest.mark.parametrize("action", ["help", *ACTIONS])
+@pytest.mark.parametrize("exception_type", [PausedException, StopPropagation])
+def test_handler_preserves_nonebot_flow_exceptions(tmp_path, action, exception_type):
+    context = _context(tmp_path)
+    handler = _handler(context)
+    with patch.object(context.application, "execute", side_effect=exception_type):
+        with pytest.raises(exception_type):
+            handler.run(action)
+    assert handler.messages == [] and handler.help_messages == []

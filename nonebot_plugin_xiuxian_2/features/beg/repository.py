@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ...core.numeric import as_int_like
 from ...core.snapshot_reason import first_difference
+from ...core.errors import DomainError
 
 import json
 from datetime import datetime, timedelta
@@ -142,10 +143,13 @@ class BegRepository:
         if changed.rowcount < 1:
             return BegDailyRewardResult("state_changed", reason="beg_daily_write_rejected")
         self._checkpoint("after_user_update")
-        uow.execute(
+        receipt = uow.execute(
             "INSERT INTO beg_daily_reward_operations(operation_id,payload,stone_reward,stone) VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'))",
             (operation_id, payload, stone_reward, final_stone),
         )
+        if receipt.rowcount != 1:
+            raise DomainError("beg_daily_receipt_write_rejected", "daily reward receipt write rejected",
+                              {"reason": "beg_daily_receipt_write_rejected", "subject": "receipt"})
         self._checkpoint("after_operation")
         return BegDailyRewardResult("applied", stone_reward, final_stone)
 
@@ -212,7 +216,7 @@ class BegRepository:
 
         now = self.now()
         for item_id, name, item_type, amount in reward_rows:
-            uow.execute(
+            reward = uow.execute(
                 "INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) "
                 "VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET "
                 "goods_name = excluded.goods_name,goods_type = excluded.goods_type,"
@@ -220,11 +224,17 @@ class BegRepository:
                 "bind_num = COALESCE(back.bind_num,0) + excluded.bind_num,update_time = excluded.update_time",
                 (user_id, item_id, name, item_type, amount, now, now, amount),
             )
+            if reward.rowcount != 1:
+                raise DomainError("novice_reward_write_rejected", "novice reward write rejected",
+                                  {"reason": "novice_reward_write_rejected", "subject": f"item:{item_id}"})
         self._checkpoint("after_rewards")
-        uow.execute(
+        receipt = uow.execute(
             "INSERT INTO novice_gift_claim_operations(operation_id,payload,stone) VALUES(?,?,xiuxian_int_store(?,'stone','actor'))",
             (operation_id, payload, stone),
         )
+        if receipt.rowcount != 1:
+            raise DomainError("novice_receipt_write_rejected", "novice gift receipt write rejected",
+                              {"reason": "novice_receipt_write_rejected", "subject": "receipt"})
         return NoviceGiftClaimResult("applied", stone)
 
 

@@ -12,4 +12,11 @@ def apply_beg(uow: DatabaseUnitOfWork) -> None:
     uow.execute("INSERT OR IGNORE INTO beg_feature_migrations(version) VALUES ('legacy.beg.001')")
 
 
-__all__ = ["apply_beg"]
+def apply_beg_claimed_flag_index(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS beg_claimed_flag_rows "
+        "ON user_xiuxian(is_beg) WHERE is_beg IS NOT 0"
+    )
+
+
+__all__ = ["apply_beg", "apply_beg_claimed_flag_index"]

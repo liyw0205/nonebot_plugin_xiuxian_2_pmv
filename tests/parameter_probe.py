@@ -687,11 +687,15 @@ from tests.parameter_cases_shared_help import HELP_GROUPS, load_help_group, regi
 
 register_shared_help(case)
 
+from tests.parameter_cases_beg_group import load_beg, register as register_beg_group
+
+register_beg_group(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
-    minimal_map = minimal_map or bool(getattr(args, "minimal_help", None))
+    minimal_map = minimal_map or bool(getattr(args, "minimal_help", None)) or getattr(args, "minimal_beg", False)
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
-            or getattr(args, "minimal_help", None)):
+            or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map)
@@ -699,6 +703,8 @@ async def execute(args, checkpoint, *, minimal_map=False):
         from nonebot_plugin_xiuxian_2.features.bank.presentation import bank_commands
     if getattr(args, "minimal_help", None):
         load_help_group(args.minimal_help)
+    if getattr(args, "minimal_beg", False):
+        load_beg(context)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -739,6 +745,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--minimal-help", choices=HELP_GROUPS)
+    parser.add_argument("--minimal-beg", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)
