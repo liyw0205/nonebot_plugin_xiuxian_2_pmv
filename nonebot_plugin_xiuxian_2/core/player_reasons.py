@@ -1,6 +1,19 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "work_refresh_count_changed": "悬赏刷新次数与发起时不一致，请查看剩余次数后重试。",
+    "work_refresh_count_invalid": "悬赏刷新次数记录无法解析，请联系管理员核对。",
+    "work_state_changed": "悬赏行动状态与发起时不一致，请查看当前悬赏。",
+    "work_offer_changed": "悬赏列表与发起时不一致，请查看最新列表后选择编号。",
+    "work_offer_exists": "已有未接取的悬赏令，请查看列表或使用确认刷新。",
+    "work_claim_count_write_rejected": "悬赏次数保存失败，本次接取事务已撤销，请重试原消息。",
+    "work_claim_cooldown_write_rejected": "悬赏进度保存失败，本次接取事务已撤销，请重试原消息。",
+    "work_claim_active_snapshot_write_rejected": "悬赏活动快照保存失败，本次接取事务已撤销，请重试原消息。",
+    "work_claim_offer_snapshot_write_rejected": "悬赏列表保存失败，本次接取事务已撤销，请重试原消息。",
+    "work_claim_receipt_write_rejected": "悬赏接取回执保存失败，本次接取事务已撤销，请重试原消息。",
+    "work_refresh_count_write_rejected": "悬赏刷新次数保存失败，本次刷新事务已撤销，请重试原消息。",
+    "work_refresh_offer_snapshot_write_rejected": "悬赏刷新列表保存失败，本次刷新事务已撤销，请重试原消息。",
+    "work_refresh_receipt_write_rejected": "悬赏刷新回执保存失败，本次刷新事务已撤销，请重试原消息。",
     "profile_read_failed": "玩家档案读取失败，请稍后重试或联系管理员核查数据源。",
     "task_claim_inventory_write_rejected": "任务奖励入库失败，本次发奖事务已撤销，请在故障解除后重试原消息。",
     "task_claim_progress_write_rejected": "任务领奖确认保存失败，奖励可能已经入库；请在故障解除后重试原消息完成确认，不会重复发奖。",

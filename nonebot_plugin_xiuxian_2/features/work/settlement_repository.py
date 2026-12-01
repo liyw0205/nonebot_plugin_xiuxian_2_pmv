@@ -80,6 +80,20 @@ class WorkSettlementSqlRepository:
     def __init__(self, database: str | Path) -> None:
         self.database = str(database)
 
+    def get_result(self, operation_id: str, user_id: str) -> WorkSettlementResult | None:
+        if not Path(self.database).is_file():
+            return None
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            if not self._schema_ready(uow):
+                return None
+            previous = uow.query_one("SELECT payload,exp,item_awarded,result_json FROM work_settlement_operations WHERE operation_id=?", (operation_id,))
+            if previous is None:
+                return None
+            if not _payload_matches(previous["payload"], json.dumps([str(user_id)], ensure_ascii=False, separators=(",", ":"))):
+                return WorkSettlementResult("operation_conflict")
+            return WorkSettlementResult("duplicate", as_int_like(previous["exp"]), bool(previous["item_awarded"]),
+                                        _result_from_receipt(previous["result_json"]))
+
     @staticmethod
     def _write_rejected(stage: str, subject: str) -> WorkSettlementResult:
         reason = f"work_settlement_{stage}_write_rejected"

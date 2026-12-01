@@ -9,6 +9,7 @@ from ...core.errors import ConflictError, DomainError, ValidationError
 from ...core.player_reasons import reason_text
 from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
+from ...infrastructure.database.ledger import request_hash
 from ...infrastructure.observability import trace_context
 from .domain import WorkClaimRequest, WorkSettlementRequest
 from .repository import (
@@ -39,6 +40,18 @@ def _data(raw: Any) -> dict[str, Any]:
     return dict(vars(raw))
 
 
+def _restore_receipt(application, operation_id, data):
+    outcome = OperationOutcome.applied(operation_id, application.action, data=data, granted={}, audit_category="work")
+    with DatabaseUnitOfWork(application.database, immediate=True) as uow:
+        record = application.ledger.get(uow, operation_id, application.action)
+        previous = record.outcome() if record is not None else None
+        if previous is not None and previous.ok:
+            return previous.replay()
+        if record is not None:
+            application.ledger.finish(uow, outcome)
+    return outcome.replay()
+
+
 class WorkClaimApplication:
     action = "work.claim"
 
@@ -64,6 +77,20 @@ class WorkClaimApplication:
             reader = WorkClaimSqlRepository(self.database).get_active_snapshot
         return reader(str(user_id))
 
+    def replay(self, operation_id: str, user_id: str, task_index: int) -> OperationOutcome | None:
+        repository = self.repository or WorkClaimSqlRepository(self.database)
+        reader = getattr(repository, "get_result", None)
+        if reader is None:
+            return None
+        result = reader(operation_id, user_id, task_index)
+        if result is None:
+            return None
+        if result.status == "operation_conflict":
+            return OperationOutcome.rejected(operation_id, self.action, "接取请求参数发生冲突，请使用原编号重试。",
+                code="operation_conflict", data=dict(status="operation_conflict", reason="operation_conflict", subject="receipt"))
+        return _restore_receipt(self, operation_id, dict(status="duplicate", operation_id=operation_id,
+            task_name=result.task_name, started_at=result.started_at, remaining_count=result.remaining_count))
+
     def claim(
         self,
         *,
@@ -83,13 +110,27 @@ class WorkClaimApplication:
         except (TypeError, ValueError) as exc:
             raise ValidationError(str(exc)) from exc
         payload = request.payload()
+        identity = payload
         with trace_context(operation_id=request.operation_id, user_scope=request.user_id):
             try:
+                replay = self.replay(request.operation_id, request.user_id, request.task_index)
+                if replay is not None:
+                    return replay
                 with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-                    existing = self.ledger.begin(uow, request.operation_id, self.action, payload)
+                    historical = self.ledger.get(uow, request.operation_id, self.action)
+                    legacy_payload = dict(payload, expected_count=request.expected_count, started_at=request.started_at)
+                    if historical is not None and historical.request_hash == request_hash(legacy_payload):
+                        identity = legacy_payload
+                    else:
+                        identity = payload
+                    existing = self.ledger.begin(uow, request.operation_id, self.action, identity)
                     if existing is not None:
                         previous = existing.outcome()
                         if previous is not None:
+                            if not previous.ok and not (previous.data or {}).get("reason"):
+                                from dataclasses import replace
+
+                                previous = replace(previous, data={**(previous.data or {}), "reason": "legacy_rejection", "subject": "receipt"})
                             return previous.replay()
                         raise ConflictError("操作正在处理中")
                 repository = self.repository or WorkClaimSqlRepository(self.database)
@@ -105,6 +146,8 @@ class WorkClaimApplication:
                     "task_name": str(data.get("task_name") or ""),
                     "started_at": str(data.get("started_at") or request.started_at),
                     "remaining_count": int(data.get("remaining_count", request.expected_count) or 0),
+                    "reason": str(data.get("reason") or (status if status not in {"applied", "duplicate"} else "")),
+                    "subject": str(data.get("subject") or ("actor" if status not in {"applied", "duplicate"} else "")),
                 }
                 if status in {"applied", "duplicate"}:
                     outcome = OperationOutcome.applied(
@@ -125,7 +168,7 @@ class WorkClaimApplication:
                     outcome = OperationOutcome.rejected(
                         request.operation_id,
                         self.action,
-                        messages.get(status, "悬赏令接取未完成。"),
+                        (reason_text(normalized["reason"]) if data.get("reason") else "") or messages.get(status, "悬赏令接取未完成。"),
                         code=status,
                         data=normalized,
                         audit_category="work",
@@ -137,10 +180,13 @@ class WorkClaimApplication:
                         request.user_id, self._claim_offer_projection(request.expected_offer)
                     )
                 return outcome
-            except DomainError:
+            except DomainError as exc:
+                if exc.code.startswith("work_claim_") and exc.code.endswith("_write_rejected"):
+                    self.ledger.record_failure(self.database, request.operation_id, self.action, identity,
+                        reason_text(exc.code), code=exc.code, data=exc.details)
                 raise
             except Exception as exc:
-                self.ledger.record_failure(self.database, request.operation_id, self.action, payload, str(exc))
+                self.ledger.record_failure(self.database, request.operation_id, self.action, identity, str(exc))
                 raise
 
     @staticmethod
@@ -200,6 +246,22 @@ class WorkClaimApplication:
 
 class WorkSettlementApplication:
     action = "work.settle"
+
+    def replay(self, operation_id: str, user_id: str) -> OperationOutcome | None:
+        repository = self.repository or WorkSettlementSqlRepository(self.database)
+        reader = getattr(repository, "get_result", None)
+        if reader is None:
+            return None
+        result = reader(operation_id, user_id)
+        if result is None:
+            return None
+        if not result.succeeded:
+            return OperationOutcome.rejected(operation_id, self.action, "结算请求参数发生冲突。", code="operation_conflict",
+                data=dict(status="operation_conflict", reason="operation_conflict", subject="receipt"))
+        return _restore_receipt(self, operation_id, dict(status="duplicate", operation_id=operation_id,
+            exp=result.exp, item_awarded=result.item_awarded, success_kind=result.success_kind,
+            item_msg=result.item_msg, scheduled_time=result.scheduled_time,
+            exp_requested=result.result.get("exp_requested", result.exp)))
 
     def __init__(self, database: str | Path, *, repository: WorkSettlementRepository | None = None,
                  ledger: OperationLedger | None = None,

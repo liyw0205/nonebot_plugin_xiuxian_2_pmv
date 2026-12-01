@@ -14,6 +14,7 @@ from urllib.parse import quote
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
 from ....adapters.nonebot.message_helpers import handle_send
+from ....adapters.nonebot.command_guard import guard_command
 from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.player_checks import update_last_check_info_time
@@ -212,9 +213,9 @@ def get_user_work_status(user_id: str) -> Tuple[int, Any]:
     """
     return work_status_application.get_user_work_status(user_id)
 
-async def get_work_status_message(user_id: str, work_data: dict) -> str:
+async def get_work_status_message(user_id: str, work_data: dict, *, status_result=None, user_info=None) -> str:
     """获取悬赏令状态消息"""
-    status, work_data = get_user_work_status(user_id)
+    status, work_data = status_result if status_result is not None else get_user_work_status(user_id)
     
     if status == 1:  # 进行中的悬赏
         remaining_minutes, _, total_minutes = calculate_remaining_time(
@@ -236,7 +237,8 @@ async def get_work_status_message(user_id: str, work_data: dict) -> str:
         )
     elif status == 3:  # 未过期的悬赏令
         remaining_minutes, _, _ = calculate_remaining_time(work_data["refresh_time"])
-        user_info = _sql_message().get_user_info_with_id(user_id) or {}
+        if user_info is None:
+            user_info = _sql_message().get_user_info_with_id(user_id) or {}
         work_list = []
         work_msg_f = f"【道友的悬赏令】\n剩余时间：{remaining_minutes}分钟\n"
         work_msg_f += refresh_count_line(user_info.get("work_num"), count) + "\n"
@@ -258,10 +260,30 @@ async def get_work_status_message(user_id: str, work_data: dict) -> str:
         return "悬赏令已过期，请重新刷新获取新悬赏！"
     else:
         return "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！"
+async def _send_settlement_replay(bot, event, user_id, outcome):
+    data = outcome.data or {}
+    if not outcome.ok:
+        await handle_send(bot, event, outcome.message or "悬赏结算请求发生冲突。")
+        return outcome.message
+    success = {"big": "🎉 悬赏大成功！", "ok": "✅ 悬赏完成！", "half": "⚠️ 悬赏勉强完成"}.get(data.get("success_kind"), "✅ 悬赏完成！")
+    exp = int(data.get("exp", 0) or 0)
+    msg = (f"**悬赏结算**\n---\n{success}\n悬赏名称\n> {data.get('scheduled_time') or '历史悬赏'}\n"
+           f"获得修为\n> {number_to(exp)}" + settlement_exp_note(exp, data.get("exp_requested", exp)))
+    if data.get("item_awarded"):
+        msg += f"\n额外奖励\n> {data.get('item_msg') or '历史奖励'}！"
+    msg += "\n✅ 该结算请求已经处理，无需重复提交。"
+    work_reminder_application.cancel(user_id)
+    await handle_send(bot, event, msg, md_type="悬赏令", k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
+    return msg
+
+
 async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, user_id: str, work_data: dict):
     """结算悬赏令。随机结果先固定，再由事务服务一次提交。"""
     event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
     operation_id = f"work-settlement:{user_id}:{event_message_id or runtime_ids.new_id()}"
+    prior = work_settlement_application.replay(operation_id, user_id)
+    if prior is not None:
+        return await _send_settlement_replay(bot, event, user_id, prior)
 
     active_snapshot = work_claim_application.get_active_snapshot(user_id)
     settlement_offer = (
@@ -320,29 +342,8 @@ async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
     result_status = str(result_data.get("status", outcome.status))
     result_exp = int(result_data.get("exp", 0) or 0)
     result_item_awarded = bool(result_data.get("item_awarded", False))
-    result_success_kind = str(result_data.get("success_kind") or "")
-    result_item_msg = str(result_data.get("item_msg") or "")
-    result_scheduled_time = str(result_data.get("scheduled_time") or "")
     if result_status == "duplicate" or outcome.replayed:
-        success_msg = {
-            "big": "🎉 悬赏大成功！",
-            "ok": "✅ 悬赏完成！",
-            "half": "⚠️ 悬赏勉强完成",
-        }.get(result_success_kind, success_msg)
-        msg = (
-            f"**悬赏结算**\n---\n{success_msg}\n"
-            f"悬赏名称\n> {result_scheduled_time or work_data['scheduled_time']}\n"
-            f"获得修为\n> {number_to(result_exp)}"
-            + settlement_exp_note(
-                result_exp, result_data.get("exp_requested", result_exp)
-            )
-        )
-        if result_item_awarded:
-            msg += f"\n额外奖励\n> {result_item_msg or item_msg}！"
-        msg += "\n✅ 该结算请求已经处理，无需重复提交。"
-        work_reminder_application.cancel(user_id)
-        await handle_send(bot, event, msg, md_type="悬赏令", k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
-        return msg
+        return await _send_settlement_replay(bot, event, user_id, outcome)
     if result_status == "inventory_full":
         msg = "**悬赏结算**\n---\n❌ 背包物品已达上限，悬赏奖励尚未结算。"
         await handle_send(bot, event, msg, md_type="悬赏令", k1="查看", v1="悬赏令查看", k2="背包", v2="我的背包", k3="帮助", v3="悬赏令帮助")
@@ -514,6 +515,11 @@ def _schedule_work_reminder(
 
 
 def _work_cleanup_failure(result, fallback: str) -> str:
+    data = getattr(result, "data", None)
+    if isinstance(data, dict):
+        from types import SimpleNamespace
+
+        result = SimpleNamespace(**data)
     known_reason = reason_text(str(getattr(result, "reason", "") or ""))
     if not known_reason:
         return fallback
@@ -557,10 +563,16 @@ __work_help__ = f"""
 > 接取前先看清要求；过期会自动失效。
 """.strip()
 
-@do_work.handle(parameterless=[Cooldown(stamina_cost=1)])        
+@do_work.handle(parameterless=[Cooldown(stamina_cost=1)])
+@guard_command("悬赏令", known_rejections=(
+    "operation_conflict", "work_claim_count_write_rejected", "work_claim_cooldown_write_rejected",
+    "work_claim_active_snapshot_write_rejected", "work_claim_offer_snapshot_write_rejected",
+    "work_claim_receipt_write_rejected", "work_refresh_count_write_rejected",
+    "work_refresh_offer_snapshot_write_rejected", "work_refresh_receipt_write_rejected",
+))
 async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Tuple[Any, ...] = RegexGroup()):
     bot, send_group_id = await assign_bot(bot=bot, event=event)    
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await do_work.finish()
@@ -597,7 +609,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
 
     if mode == "查看":            
         status, work_data = get_user_work_status(user_id)
-        msg = await get_work_status_message(user_id, work_data)
+        msg = await get_work_status_message(user_id, work_data, status_result=(status, work_data), user_info=user_info)
         await send_work_message(bot, event, msg, md_type="悬赏令", k1="接取", v1="悬赏令接取", k2="刷新", v2="悬赏令确认刷新", k3="终止", v3="悬赏令终止")
         await do_work.finish()
 
@@ -618,7 +630,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         status, work_data = get_user_work_status(user_id)
         
         if status == 1 or status == 2:  # 进行中或可结算的悬赏
-            msg = await get_work_status_message(user_id, work_data)
+            msg = await get_work_status_message(user_id, work_data, status_result=(status, work_data), user_info=user_info)
             await send_work_message(bot, event, msg, md_type="悬赏令", k1="查看", v1="悬赏令查看 ", k2="结算", v2="悬赏令确认结算", k3="终止", v3="悬赏令终止")
             await do_work.finish()
             
@@ -663,7 +675,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
                 await handle_send(bot, event, "悬赏数据结构尚未完成升级，请联系管理员。")
                 await do_work.finish()
             if result.status in {"state_changed", "user_missing", "offer_exists"}:
-                await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="悬赏信息已更新，请先发送【悬赏令】再操作。"), **nav_kwargs("work", md_type="悬赏令"))
+                await handle_send(bot, event, result_card("悬赏令", kind="warn", summary=_work_cleanup_failure(result, "悬赏信息已更新，请先发送【悬赏令】再操作。")), **nav_kwargs("work", md_type="悬赏令"))
                 await do_work.finish()
             if result.status == "operation_conflict":
                 await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="刷新请求已失效，请重新刷新悬赏。"), **nav_kwargs("work", md_type="悬赏令"))
@@ -717,7 +729,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
             await handle_send(bot, event, "悬赏数据结构尚未完成升级，请联系管理员。")
             await do_work.finish()
         if result.status in {"state_changed", "user_missing"}:
-            await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="悬赏信息已更新，请先发送【悬赏令】再操作。"), **nav_kwargs("work", md_type="悬赏令"))
+            await handle_send(bot, event, result_card("悬赏令", kind="warn", summary=_work_cleanup_failure(result, "悬赏信息已更新，请先发送【悬赏令】再操作。")), **nav_kwargs("work", md_type="悬赏令"))
             await do_work.finish()
         if result.status == "operation_conflict":
             await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="刷新请求已失效，请重新刷新悬赏。"), **nav_kwargs("work", md_type="悬赏令"))
@@ -732,6 +744,12 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
     elif mode == "结算":
         # 先回放：成功后 type=0，check_user_type(2) 会误拒同事件。
         event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+        prior = work_settlement_application.replay(
+            f"work-settlement:{user_id}:{event_message_id}", user_id
+        ) if event_message_id else None
+        if prior is not None:
+            await _send_settlement_replay(bot, event, user_id, prior)
+            await do_work.finish()
         is_type, msg = check_user_type(user_id, 2)
         if not is_type:
             await handle_send(bot, event, msg, md_type="2", k2="修仙帮助", v2="修仙帮助", k3="悬赏令帮助", v3="悬赏令帮助")
@@ -740,7 +758,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         status, work_data = get_user_work_status(user_id)
         
         if status == 1:  # 进行中的悬赏
-            msg = await get_work_status_message(user_id, work_data)
+            msg = await get_work_status_message(user_id, work_data, status_result=(status, work_data), user_info=user_info)
             await send_work_message(bot, event, msg, md_type="悬赏令", k1="结算", v1="悬赏令结算", k2="终止", v2="悬赏令终止", k3="帮助", v3="悬赏令帮助")
             await do_work.finish()
         elif status != 2:  # 没有可结算的悬赏
@@ -821,6 +839,16 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         work_num = int(num)
         event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
         operation_id = f"work-claim:{user_id}:{event_message_id or runtime_ids.new_id()}"
+        prior = work_claim_application.replay(operation_id, user_id, work_num)
+        if prior is not None:
+            if not prior.ok:
+                await handle_send(bot, event, prior.message or "接取请求发生冲突。")
+                await do_work.finish()
+            work_reminder_application.cancel(user_id)
+            msg = (f"成功接取悬赏令！\n悬赏名称：{prior.data['task_name']}\n请努力完成悬赏！\n"
+                   "该接取请求已经处理，无需重复提交。")
+            await send_work_message(bot, event, msg, md_type="悬赏令", k1="结算", v1="悬赏令结算", k2="终止", v2="悬赏令终止", k3="帮助", v3="悬赏令帮助")
+            await do_work.finish()
         is_type, msg = check_user_type(user_id, 0)
         if not is_type:
             await handle_send(bot, event, msg, md_type="0", k2="修仙帮助", v2="修仙帮助", k3="悬赏令帮助", v3="悬赏令帮助")
@@ -830,7 +858,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         
         # 如果已有进行中或可结算的悬赏，显示当前悬赏状态
         if status == 1 or status == 2:
-            msg = await get_work_status_message(user_id, work_data)
+            msg = await get_work_status_message(user_id, work_data, status_result=(status, work_data), user_info=user_info)
             await send_work_message(bot, event, msg, md_type="悬赏令", k1="结算", v1="悬赏令结算", k2="终止", v2="悬赏令终止", k3="帮助", v3="悬赏令帮助")
             await do_work.finish()
             
@@ -875,7 +903,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
             await handle_send(bot, event, result_card("悬赏令", kind="fail", summary="没有这样的悬赏编号！"), **nav_kwargs("work", md_type="悬赏令"))
             await do_work.finish()
         if result_status in {"state_changed", "user_missing"}:
-            await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="悬赏次数或列表已更新，请先发送【悬赏令】再操作。"), **nav_kwargs("work", md_type="悬赏令"))
+            await handle_send(bot, event, result_card("悬赏令", kind="warn", summary=_work_cleanup_failure(outcome, outcome.message or "悬赏次数或列表已更新，请先发送【悬赏令】再操作。")), **nav_kwargs("work", md_type="悬赏令"))
             await do_work.finish()
         if result_status == "operation_conflict":
             await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="接取请求已失效，请重新接取悬赏。"), **nav_kwargs("work", md_type="悬赏令"))

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .write_verification import changed, verify
 
 
 @dataclass(frozen=True)
@@ -13,6 +14,8 @@ class WorkRefreshResult:
     status: str
     remaining_count: int = 0
     offer: dict[str, Any] | None = None
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -118,7 +121,7 @@ class WorkRefreshSqlRepository:
             if not isinstance(current, dict):
                 raise ValueError("work offer snapshot must be an object")
             if current != expected_offer:
-                return WorkRefreshResult("state_changed", offer=current)
+                return WorkRefreshResult("state_changed", offer=current, reason="work_offer_changed", subject="offer")
             if int(current.get("status", 1) or 0) != 1:
                 return WorkRefreshResult("unchanged", offer=current)
 
@@ -133,12 +136,10 @@ class WorkRefreshSqlRepository:
                     stored_snapshot,
                 ),
             )
-            if cursor.rowcount != 1:
-                latest = uow.query_one(
-                    "SELECT snapshot FROM work_offer_snapshots WHERE user_id=?", (user_id,)
-                )
-                latest_offer = json.loads(str(latest["snapshot"])) if latest else None
-                return WorkRefreshResult("state_changed", offer=latest_offer)
+            changed(cursor, "refresh", "offer_snapshot")
+            verify(uow, "work_offer_snapshots", "user_id", user_id,
+                   dict(snapshot=json.dumps(expired, ensure_ascii=True, sort_keys=True), updated_at=str(updated_at)),
+                   "refresh", "offer_snapshot")
             return WorkRefreshResult("applied", offer=expired)
 
     def refresh(
@@ -174,7 +175,7 @@ class WorkRefreshSqlRepository:
             )
             if previous is not None:
                 if not self._payload_matches(previous["payload"], payload):
-                    return WorkRefreshResult("operation_conflict")
+                    return WorkRefreshResult("operation_conflict", reason="operation_conflict", subject="receipt")
                 return WorkRefreshResult(
                     "duplicate",
                     int(previous["remaining_count"]),
@@ -191,46 +192,51 @@ class WorkRefreshSqlRepository:
                 (user_id,),
             )
             if user is None or cooldown is None:
-                return WorkRefreshResult("user_missing")
+                return WorkRefreshResult("user_missing", reason="user_missing", subject="actor")
 
             actual_cd = self._cooldown(cooldown, actual=True)
             normalized_cd = self._cooldown(expected_cd, actual=False)
             try:
                 actual_count = int(float(user["work_num"] or 0))
             except (TypeError, ValueError, OverflowError):
-                return WorkRefreshResult("state_changed")
-            if actual_count != expected_count or actual_cd != normalized_cd or actual_cd["type"] != 0:
-                return WorkRefreshResult("state_changed")
+                return WorkRefreshResult("state_changed", reason="work_refresh_count_invalid", subject="actor")
+            if actual_count != expected_count:
+                return WorkRefreshResult("state_changed", reason="work_refresh_count_changed", subject="actor")
+            if actual_cd != normalized_cd or actual_cd["type"] != 0:
+                return WorkRefreshResult("state_changed", reason="work_state_changed", subject="cooldown")
 
             stored = uow.query_one(
                 "SELECT snapshot FROM work_offer_snapshots WHERE user_id=?", (user_id,)
             )
             stored_offer = json.loads(str(stored["snapshot"])) if stored else None
             if stored_offer is not None and stored_offer != expected_offer:
-                return WorkRefreshResult("state_changed")
+                return WorkRefreshResult("state_changed", reason="work_offer_changed", subject="offer")
             if not force and expected_offer and int(expected_offer.get("status", 1)) == 1:
-                return WorkRefreshResult("offer_exists")
+                return WorkRefreshResult("offer_exists", reason="work_offer_exists", subject="offer")
 
             remaining = expected_count - 1
-            changed = uow.execute(
+            cursor = uow.execute(
                 "UPDATE user_xiuxian SET work_num=? WHERE user_id=? "
                 "AND CAST(COALESCE(work_num,0) AS INTEGER)=?",
                 (remaining, user_id, expected_count),
             )
-            if changed.rowcount < 1:
-                return WorkRefreshResult("state_changed")
+            changed(cursor, "refresh", "count")
 
-            uow.execute(
+            changed(uow.execute(
                 "INSERT INTO work_offer_snapshots(user_id,snapshot,updated_at) VALUES(?,?,?) "
                 "ON CONFLICT(user_id) DO UPDATE SET snapshot=excluded.snapshot,"
                 "updated_at=excluded.updated_at",
                 (user_id, offer_json, str(new_offer.get("refresh_time", ""))),
-            )
-            uow.execute(
+            ), "refresh", "offer_snapshot")
+            changed(uow.execute(
                 "INSERT INTO work_refresh_operations "
                 "(operation_id,payload,remaining_count,offer_snapshot) VALUES(?,?,?,?)",
                 (operation_id, payload, remaining, offer_json),
-            )
+            ), "refresh", "receipt")
+            verify(uow, "user_xiuxian", "user_id", user_id, dict(work_num=remaining), "refresh", "count")
+            verify(uow, "work_offer_snapshots", "user_id", user_id, dict(snapshot=offer_json), "refresh", "offer_snapshot")
+            verify(uow, "work_refresh_operations", "operation_id", operation_id,
+                   dict(payload=payload, remaining_count=remaining, offer_snapshot=offer_json), "refresh", "receipt")
             return WorkRefreshResult("applied", remaining, new_offer)
 
 

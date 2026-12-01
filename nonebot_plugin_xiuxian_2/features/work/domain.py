@@ -26,9 +26,7 @@ class WorkClaimRequest:
     def payload(self) -> dict[str, Any]:
         return {
             "user_id": self.user_id,
-            "expected_count": self.expected_count,
             "task_index": self.task_index,
-            "started_at": self.started_at,
         }
 
 
