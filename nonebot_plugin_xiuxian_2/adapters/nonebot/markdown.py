@@ -1,9 +1,11 @@
 import ast
 import re
+from bisect import bisect_left
 from functools import lru_cache
 from itertools import chain
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+from unicodedata import normalize
 from urllib.parse import quote
 
 from nonebot.log import logger
@@ -146,6 +148,25 @@ def _collect_str_constants(node) -> set[str]:
     return values
 
 
+def _help_command_calls(tree: ast.AST, lines: list[int]) -> Iterator[ast.Call]:
+    pending = [tree]
+    while pending:
+        node = pending.pop()
+        start, end = getattr(node, "lineno", None), getattr(node, "end_lineno", None)
+        if start is not None and end is not None:
+            decorators = getattr(node, "decorator_list", ())
+            if decorators:
+                start = min(start, decorators[0].lineno)
+            index = bisect_left(lines, start)
+            if index == len(lines) or lines[index] > end:
+                continue
+        if isinstance(node, ast.Call):
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+            if name == "on_command":
+                yield node
+        pending.extend(ast.iter_child_nodes(node))
+
+
 @lru_cache(maxsize=1)
 def _get_known_help_commands() -> frozenset[str]:
     """收集项目里真实注册过或明确作为按钮发送的命令。"""
@@ -159,20 +180,19 @@ def _get_known_help_commands() -> frozenset[str]:
         if "__pycache__" in py_file.parts:
             continue
         try:
-            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            source = py_file.read_text(encoding="utf-8")
+            # Python normalizes identifiers; line filtering only prunes unrelated AST branches.
+            lines = [number for number, line in enumerate(normalize("NFKC", source).split("\n"), 1)
+                     if "on_command" in line]
+            if not lines:
+                continue
+            tree = ast.parse(source, filename=str(py_file))
         except Exception as e:
             logger.warning(f"收集帮助命令失败: {py_file}: {e}")
             continue
 
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-
-            func_name = getattr(node.func, "id", None)
-            if isinstance(node.func, ast.Attribute):
-                func_name = node.func.attr
-
-            if func_name == "on_command" and node.args:
+        for node in _help_command_calls(tree, lines):
+            if node.args:
                 commands.update(_collect_str_constants(node.args[0]))
                 for kw in node.keywords:
                     if kw.arg == "aliases":

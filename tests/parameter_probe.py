@@ -145,7 +145,7 @@ async def help_keyword_nested(probe):
     from nonebot_plugin_xiuxian_2.features.base.presentation import base_commands as base
     root_name = "src.plugins.nonebot_plugin_xiuxian_2"
     with patch.dict(sys.modules, {"src": ModuleType("src"), root_name: package}), \
-            patch.object(base, "__package__", root_name + ".features.base.presentation.base_commands"), \
+            patch.object(base, "__package__", root_name + ".features.base.presentation"), \
             patch.object(base, "_HELP_SEARCH_ENTRIES", None):
         text = await probe.command("修仙帮助", "修仙帮助 签到")
         assert "帮助检索" in text and base._HELP_SEARCH_ENTRIES, text
@@ -683,15 +683,22 @@ from tests.parameter_cases_bank_group import register as register_bank_group
 
 register_bank_group(case)
 
+from tests.parameter_cases_shared_help import HELP_GROUPS, load_help_group, register as register_shared_help
+
+register_shared_help(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
-    if getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False):
-        # Import before driver initialization, then let prepare load the real
-        # info entrypoint without registering unrelated gameplay matchers.
+    minimal_map = minimal_map or bool(getattr(args, "minimal_help", None))
+    if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
+            or getattr(args, "minimal_help", None)):
+        # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map)
     if getattr(args, "minimal_bank", False):
         from nonebot_plugin_xiuxian_2.features.bank.presentation import bank_commands
+    if getattr(args, "minimal_help", None):
+        load_help_group(args.minimal_help)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -731,6 +738,7 @@ async def execute(args, checkpoint, *, minimal_map=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--minimal-help", choices=HELP_GROUPS)
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)

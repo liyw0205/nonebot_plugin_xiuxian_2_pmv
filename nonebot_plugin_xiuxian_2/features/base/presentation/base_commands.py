@@ -103,7 +103,7 @@ def _help_search_entries() -> list[dict]:
     global _HELP_SEARCH_ENTRIES
     if _HELP_SEARCH_ENTRIES is None:
         # The plugin may be installed below src.plugins rather than at top level.
-        root_package = _sys.modules[__package__.rsplit(".", 2)[0]]
+        root_package = _sys.modules[__package__.rsplit(".features", 1)[0]]
         _HELP_SEARCH_ENTRIES = build_entries(iter_feature_manifests(root_package))
     return _HELP_SEARCH_ENTRIES
 
