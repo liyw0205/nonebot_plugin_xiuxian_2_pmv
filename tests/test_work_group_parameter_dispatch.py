@@ -5,6 +5,14 @@ import subprocess
 import sys
 import tempfile
 
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def isolated_xiuxian_data_dir():
+    # The child owns its fixture; importing the plugin here duplicates its runtime.
+    yield
+
 
 def test_work_real_subroutes_writes_and_replays():
     with tempfile.TemporaryDirectory() as directory:
