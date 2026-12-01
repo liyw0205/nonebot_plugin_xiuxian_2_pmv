@@ -450,7 +450,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             )
 
     # 汇总饰品总加成
-    effect = calc_accessory_effects(user_id)
+    effect = calc_accessory_effects(user_id, accessory_provider=lambda _: data)
 
     bonus_lines = []
     if effect.get("hp_pct", 0):
@@ -543,7 +543,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     keyword = parsed["keyword"]
 
     data = _get_data(user_id)
-    sections = filter_sections(_build_accessory_sections_for_md(user_id), keyword)
+    sections = filter_sections(_build_accessory_sections_for_md(user_id, data=data), keyword)
     # 背包展示含已装备；仅 bag 为空但身上有饰品时仍应展示
     if not sections:
         await handle_send(bot, event, empty_notice(keyword, "饰品背包"))
@@ -637,9 +637,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         )
         return
 
-    collection = _build_accessory_collection(user_id)
+    data = _get_data(user_id)
+    collection = _build_accessory_collection(user_id, data=data)
     summary = _summarize_accessory_collection(collection)
-    details = _build_accessory_set_details(user_id)
+    details = _build_accessory_set_details(user_id, data=data)
     total_owned = sum(info["owned_total"] for info in details.values())
 
     if set_filter:
@@ -1427,11 +1428,12 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
     # 不带参数：显示全部预设
     if not arg:
+        data = _get_data(user_id, include_presets=True)
         msg = "\n\n".join([
             "【饰品预设】",
-            _format_accessory_preset(user_id, 1),
-            _format_accessory_preset(user_id, 2),
-            _format_accessory_preset(user_id, 3),
+            _format_accessory_preset(user_id, 1, data=data),
+            _format_accessory_preset(user_id, 2, data=data),
+            _format_accessory_preset(user_id, 3, data=data),
         ])
         await handle_send(
             bot, event, msg,

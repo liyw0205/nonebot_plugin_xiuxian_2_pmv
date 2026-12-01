@@ -97,7 +97,7 @@ class SourceContractTests(unittest.TestCase):
 
     def test_accessory_handler_uses_shared_parser_and_filter(self) -> None:
         self.assertIn('parse_page_arg(args.extract_plain_text() if args else "")', ACC_SRC)
-        self.assertIn("filter_sections(_build_accessory_sections_for_md(user_id), keyword)", ACC_SRC)
+        self.assertIn("filter_sections(_build_accessory_sections_for_md(user_id, data=data), keyword)", ACC_SRC)
         self.assertIn('empty_notice(keyword, "饰品背包")', ACC_SRC)
         self.assertNotIn('current_page = int(args.extract_plain_text().strip() or "1")', ACC_SRC)
 

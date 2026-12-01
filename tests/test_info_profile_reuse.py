@@ -172,9 +172,10 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
             module, mocks, profile, detail = self.boundaries(stack, named=False)
             with self.assertRaises(FinishedException):
                 await module.xiuxian_message_img_("bot", "event")
-            mocks["check_user"].assert_called_once_with("event")
+            mocks["check_user"].assert_called_once_with("event", raise_profile_errors=True)
             mocks["get_user_xiuxian_info"].assert_awaited_once_with(
-                "u-1", user_info=profile, equipped_title_id="title-1")
+                "u-1", user_info=profile, equipped_title_id="title-1",
+                impart_provider=module._profile_impart_data)
             mocks["handle_pic_msg_send"].assert_not_awaited()
             mocks["handle_pic_send"].assert_awaited_once_with("bot", "event", b"default")
             module.xiuxian_message.finish.assert_not_called()

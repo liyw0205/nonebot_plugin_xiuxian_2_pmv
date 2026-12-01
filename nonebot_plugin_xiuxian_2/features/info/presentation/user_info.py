@@ -228,7 +228,6 @@ async def get_user_xiuxian_info(
         armor_name = f"{user_armor_data['name']}({user_armor_data['level']})"
 
     main_rate_buff = user_main_buff_date
-    update_last_check_info_time(user_id)
     leveluprate = int(user_info['level_up_rate'])
     number = main_rate_buff["number"] if main_rate_buff is not None else 0
 
@@ -303,6 +302,7 @@ async def get_user_xiuxian_info(
 修为排行: 第{int(user_rank)}位
 灵石排行: 第{int(user_stone)}位"""
 
+    update_last_check_info_time(user_id)
     return DETAIL_MAP, text_msg
 
 @xiuxian_message.handle(parameterless=[Cooldown(cd_time=0)])
@@ -486,17 +486,26 @@ async def xiuxian_message_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     await xiuxian_message.finish()
 
 @xiuxian_message_img.handle(parameterless=[Cooldown(cd_time=30)])
+@guard_command(
+    "我的修仙信息图片版",
+    known_rejections=(
+        "profile_read_failed",
+        "profile_impart_read_failed",
+        "natal_treasure_read_failed",
+    ),
+)
 async def xiuxian_message_img_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """图片版修仙信息"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await xiuxian_message_img.finish()
 
     title_id = get_user_equipped_title(user_info["user_id"])
     detail_map, _ = await get_user_xiuxian_info(
-        user_info['user_id'], user_info=user_info, equipped_title_id=title_id
+        user_info['user_id'], user_info=user_info, equipped_title_id=title_id,
+        impart_provider=_profile_impart_data,
     )
     await _send_user_info_image(bot, event, user_info["user_id"], detail_map)
     await xiuxian_message_img.finish()

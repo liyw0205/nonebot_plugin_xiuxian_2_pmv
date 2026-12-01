@@ -150,11 +150,14 @@ def _normalize_accessory_doc(doc: dict):
     doc["bag"] = bag
     return doc
 
-def _get_data(user_id: str):
+def _get_data(user_id: str, *, include_presets=False):
+    fields = ["equipped", "bag"]
+    if include_presets:
+        fields.extend(f"preset_{index}" for index in (1, 2, 3))
     doc = _player_data_manager().get_doc(
         user_id=user_id,
         table_name=TABLE,
-        fields=["equipped", "bag"],
+        fields=fields,
         default_factory=_default_accessory_doc
     )
     return _normalize_accessory_doc(doc)
@@ -398,9 +401,10 @@ def _find_accessory_anywhere(data: dict, uid: str):
 def _default_accessory_preset():
     return {"手镯": None, "戒指": None, "手环": None, "项链": None}
 
-def _get_accessory_preset(user_id: str, preset_idx: int):
+def _get_accessory_preset(user_id: str, preset_idx: int, *, data=None):
     field = f"preset_{preset_idx}"
-    raw = _player_data_manager().get_field_data(user_id, TABLE, field)
+    raw = (data.get(field) if data is not None else
+           _player_data_manager().get_field_data(user_id, TABLE, field))
 
     if not isinstance(raw, dict):
         raw = _default_accessory_preset()
@@ -428,9 +432,10 @@ def _accessory_uid_exists(data: dict, uid: str):
 
     return False
 
-def _clean_accessory_preset(user_id: str, preset_idx: int):
-    data = _get_data(str(user_id))
-    preset = _get_accessory_preset(str(user_id), preset_idx)
+def _clean_accessory_preset(user_id: str, preset_idx: int, *, data=None):
+    if data is None:
+        data = _get_data(str(user_id), include_presets=True)
+    preset = _get_accessory_preset(str(user_id), preset_idx, data=data)
 
     result = _default_accessory_preset()
 
@@ -458,9 +463,10 @@ def _get_accessory_by_uid(data: dict, uid: str):
 
     return None
 
-def _format_accessory_preset(user_id: str, preset_idx: int):
-    data = _get_data(str(user_id))
-    preset = _clean_accessory_preset(str(user_id), preset_idx)
+def _format_accessory_preset(user_id: str, preset_idx: int, *, data=None):
+    if data is None:
+        data = _get_data(str(user_id), include_presets=True)
+    preset = _clean_accessory_preset(str(user_id), preset_idx, data=data)
 
     lines = [f"【预设{preset_idx}】"]
     empty = True
@@ -498,8 +504,9 @@ def _iter_all_accessories(data: dict):
             yield acc, f"已装备:{slot}"
 
 
-def _build_accessory_collection(user_id: str) -> dict:
-    data = _get_data(str(user_id))
+def _build_accessory_collection(user_id: str, *, data=None) -> dict:
+    if data is None:
+        data = _get_data(str(user_id))
     collection = {
         set_name: {
             quality: {slot: [] for slot in SLOTS}
@@ -560,8 +567,9 @@ def _empty_set_detail() -> dict:
     }
 
 
-def _build_accessory_set_details(user_id: str) -> dict:
-    data = _get_data(str(user_id))
+def _build_accessory_set_details(user_id: str, *, data=None) -> dict:
+    if data is None:
+        data = _get_data(str(user_id))
     details = {set_name: _empty_set_detail() for set_name in ACCESSORY_SETS}
 
     for acc, where in _iter_all_accessories(data):
@@ -741,8 +749,9 @@ def _is_same_accessory_for_upgrade(main_acc: dict, material_acc: dict) -> bool:
         and int(main_acc.get("quality", 1)) == int(material_acc.get("quality", 0))
     )
 
-def _build_accessory_sections_for_md(user_id: str):
-    data = _get_data(str(user_id))
+def _build_accessory_sections_for_md(user_id: str, *, data=None):
+    if data is None:
+        data = _get_data(str(user_id))
     if not data:
         return []
 

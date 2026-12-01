@@ -671,8 +671,20 @@ from tests.parameter_cases_dufang_bet import register as register_dufang_bet
 
 register_dufang_bet(case)
 
+from tests.parameter_cases_accessory_read_views import register as register_accessory_read_views
+
+register_accessory_read_views(case)
+
+from tests.parameter_cases_info_group import register as register_info_group
+
+register_info_group(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
+    if args.minimal_info:
+        # Import before driver initialization, then let prepare load the real
+        # info entrypoint without registering unrelated gameplay matchers.
+        import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map)
     entries = inventory()
     matrix = parameter_inventory(entries)
@@ -719,6 +731,8 @@ def main():
     parser.add_argument("--inventory-only", action="store_true")
     parser.add_argument("--minimal-map", action="store_true",
                         help="register the real legacy map module without loading unrelated plugin matchers")
+    parser.add_argument("--minimal-info", action="store_true",
+                        help="load the real info entrypoint without unrelated plugin matchers")
     parser.add_argument("--base-sha", default="505f4cb70f82304da5d9c56721e980abaf75f226")
     args = parser.parse_args()
     with args.report.open("w", encoding="utf-8") as report:
