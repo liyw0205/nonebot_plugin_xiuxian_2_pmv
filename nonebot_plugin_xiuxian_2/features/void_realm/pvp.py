@@ -10,7 +10,7 @@ from .content import CONTENT_VERSION, EQUIPMENT, GRADES, IDENTITIES, ITEMS, RULE
 from .map import equipment_instance
 from .schemas import Rejection, identity_fighter
 from .randomness import RandomStreams
-from .repository import encode
+from .repository import encode, owner_namespace_filter
 from .strategy import STRATEGIES, automatic_action, automatic_turn
 
 
@@ -126,11 +126,14 @@ class VoidRealmPvpApplication:
             return None if row is None else (json.loads(row["build_json"]), row["version"])
 
     def invitations(self, owner):
+        now = int(self.clock())
         with self.repository._uow() as uow:
             self.repository.require_schema(uow)
             return [{"id": r["invite_id"], "version": r["version"], "expires_at": r["expires_at"],
                      "state": json.loads(r["state_json"])} for r in uow.query_all(
-                "SELECT * FROM void_realm_invites WHERE (inviter=? OR target=?) AND expires_at>=? AND json_extract(state_json,'$.phase') IN ('invited','accepted') ORDER BY expires_at DESC LIMIT 20", (owner, owner, int(self.clock())))]
+                "SELECT * FROM (SELECT * FROM (SELECT rowid AS sequence,* FROM void_realm_invites WHERE inviter=? AND expires_at>=? AND json_extract(state_json,'$.phase') IN ('invited','accepted') ORDER BY expires_at DESC,rowid LIMIT 20) "
+                "UNION SELECT * FROM (SELECT rowid AS sequence,* FROM void_realm_invites WHERE target=? AND expires_at>=? AND json_extract(state_json,'$.phase') IN ('invited','accepted') ORDER BY expires_at DESC,rowid LIMIT 20)) ORDER BY expires_at DESC,sequence LIMIT 20",
+                (owner, now, owner, now))]
 
     def invitation(self, owner, invite_id):
         with self.repository._uow() as uow:
@@ -161,26 +164,36 @@ class VoidRealmPvpApplication:
     def pending(self, limit=20):
         with self.repository._uow() as uow:
             self.repository.require_schema(uow)
+            # Keep the activity table outermost, including when all history is finished.
             return [{"id": r["match_id"], "version": r["version"], "owner": r["owner"]}
-                    for r in uow.query_all("SELECT m.match_id,m.version,a.owner FROM void_realm_matches m JOIN void_realm_pvp_active a ON a.match_id=m.match_id WHERE a.owner=json_extract(m.state_json,'$.owners[0]') ORDER BY m.updated_at,m.match_id LIMIT ?", (min(50, max(1, limit)),))]
+                    for r in uow.query_all("SELECT m.match_id,m.version,a.owner FROM void_realm_pvp_active a CROSS JOIN void_realm_matches m WHERE m.match_id=a.match_id AND a.owner=json_extract(m.state_json,'$.owners[0]') ORDER BY m.updated_at,m.match_id LIMIT ?", (min(50, max(1, limit)),))]
 
     def records(self, owner, limit=10):
+        limit = min(50, max(1, limit))
         with self.repository._uow() as uow:
             self.repository.require_schema(uow)
             return [{"id": row["match_id"], "state": json.loads(row["state_json"])} for row in uow.query_all(
-                "SELECT match_id,state_json FROM void_realm_matches WHERE (json_extract(state_json,'$.owners[0]')=? OR json_extract(state_json,'$.owners[1]')=?) AND json_extract(state_json,'$.result')<>'' ORDER BY updated_at DESC,match_id LIMIT ?", (owner, owner, min(50, max(1, limit))))]
+                "SELECT match_id,state_json FROM (SELECT * FROM (SELECT match_id,state_json,updated_at FROM void_realm_matches WHERE json_extract(state_json,'$.owners[0]')=? AND json_extract(state_json,'$.result')<>'' ORDER BY updated_at DESC,match_id LIMIT ?) "
+                "UNION SELECT * FROM (SELECT match_id,state_json,updated_at FROM void_realm_matches WHERE json_extract(state_json,'$.owners[1]')=? AND json_extract(state_json,'$.result')<>'' ORDER BY updated_at DESC,match_id LIMIT ?)) ORDER BY updated_at DESC,match_id LIMIT ?", (owner, limit, owner, limit, limit))]
 
     def opponents(self, owner):
         namespace = owner.rsplit(":", 1)[0] + ":"
+        owner_filter, params = owner_namespace_filter("owner", namespace)
         with self.repository._uow() as uow:
             self.repository.require_schema(uow)
-            return [r["owner"] for r in uow.query_all("SELECT owner FROM void_realm_builds WHERE owner<>? AND substr(owner,1,?)=? ORDER BY owner LIMIT 100", (owner, len(namespace), namespace))]
+            return [r["owner"] for r in uow.query_all("SELECT owner FROM void_realm_builds WHERE owner<>? AND " + owner_filter + " ORDER BY owner LIMIT 100", (owner, *params))]
 
     def leaderboard(self, namespace, limit=20):
+        owners = [f"json_extract(state_json,'$.owners[{side}]')" for side in (0, 1)]
+        partitions = [owner_namespace_filter(column, namespace) for column in owners]
         with self.repository._uow() as uow:
             self.repository.require_schema(uow)
             rows = uow.query_all(
-                "WITH played AS (SELECT json_extract(state_json,'$.owners[0]') AS owner,json_extract(state_json,'$.result') AS outcome FROM void_realm_matches WHERE json_extract(state_json,'$.result')<>'' UNION ALL SELECT json_extract(state_json,'$.owners[1]'),CASE json_extract(state_json,'$.result') WHEN 'won' THEN 'loss' WHEN 'loss' THEN 'won' ELSE 'draw' END FROM void_realm_matches WHERE json_extract(state_json,'$.result')<>'') SELECT owner,SUM(outcome='won') AS wins,SUM(outcome='draw') AS draws,COUNT(*) AS games FROM played WHERE substr(owner,1,?)=? GROUP BY owner ORDER BY wins DESC,owner LIMIT ?", (len(namespace), namespace, min(50, max(1, limit))))
+                ("WITH played AS (SELECT {left} AS owner,json_extract(state_json,'$.result') AS outcome FROM void_realm_matches WHERE json_extract(state_json,'$.result')<>'' AND {left_filter} "
+                 "UNION ALL SELECT {right},CASE json_extract(state_json,'$.result') WHEN 'won' THEN 'loss' WHEN 'loss' THEN 'won' ELSE 'draw' END FROM void_realm_matches WHERE json_extract(state_json,'$.result')<>'' AND {right_filter}) "
+                 "SELECT owner,SUM(outcome='won') AS wins,SUM(outcome='draw') AS draws,COUNT(*) AS games FROM played GROUP BY owner ORDER BY wins DESC,owner LIMIT ?").format(
+                     left=owners[0], right=owners[1], left_filter=partitions[0][0], right_filter=partitions[1][0]),
+                (*partitions[0][1], *partitions[1][1], min(50, max(1, limit))))
             result, previous, rank = [], None, 0
             for position, row in enumerate(rows, 1):
                 if row["wins"] != previous:

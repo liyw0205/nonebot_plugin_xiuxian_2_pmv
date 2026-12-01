@@ -57,11 +57,12 @@ def centered(draw, x, y, text, font, color="#242424"):
     draw.text((x, y), text, font=font, fill=color, anchor="mt")
 
 
-def fitted_font(font_path, text, size, width):
-    font = ImageFont.truetype(str(font_path), size)
+def fitted_font(font_path, text, size, width, load_font=None):
+    load_font = load_font or (lambda size: ImageFont.truetype(str(font_path), size))
+    font = load_font(size)
     while font.getlength(text) > width and size > 16:
         size -= 1
-        font = ImageFont.truetype(str(font_path), size)
+        font = load_font(size)
     return font
 
 
@@ -86,7 +87,14 @@ class RouteImageRenderer:
         self.max_entries, self.max_bytes, self.ttl = max_entries, max_bytes, ttl
         self.clock = clock or time.monotonic
         self.cache = OrderedDict()
+        self._fonts = {}
+        self._font_identity = None
         self.lock = RLock()
+
+    def _font(self, size):
+        if size not in self._fonts:
+            self._fonts[size] = ImageFont.truetype(self._font_identity[0], size)
+        return self._fonts[size]
 
     @property
     def cache_bytes(self):
@@ -102,7 +110,11 @@ class RouteImageRenderer:
         static = [{k: v for k, v in node.items() if k != "state"} for node in view["nodes"]]
         digest = hashlib.sha256(json.dumps([static, view["edges"]], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         font_stat = Path(font_path).stat()
-        key = (view["run_id"], view["stage"], digest, RENDER_VERSION, str(font_path), font_stat.st_mtime_ns)
+        identity = (str(font_path), font_stat.st_dev, font_stat.st_ino, font_stat.st_size, font_stat.st_mtime_ns, font_stat.st_ctime_ns)
+        if identity != self._font_identity:
+            self._fonts.clear()
+            self._font_identity = identity
+        key = (view["run_id"], view["stage"], digest, RENDER_VERSION, identity)
         now = self.clock()
         for old in list(self.cache):
             if now - self.cache[old][0] > self.ttl or old[0] == key[0] and old[1] != key[1]:
@@ -112,8 +124,8 @@ class RouteImageRenderer:
             return self.cache[key][1].copy()
         canvas = Image.new("RGB", (WIDTH, HEIGHT), "white")
         draw = ImageDraw.Draw(canvas)
-        font = ImageFont.truetype(str(font_path), 23)
-        title_font = ImageFont.truetype(str(font_path), 32)
+        font = self._font(23)
+        title_font = self._font(32)
         centered(draw, 600, 27, f"虚空幻境路线图 · 第{view['stage']}/3轮", title_font)
         for route, x in (("A", 210), ("B", 600), ("C", 990)):
             centered(draw, x, 145, route + " · " + ROUTE_NAMES[route], font)
@@ -126,8 +138,8 @@ class RouteImageRenderer:
             label = str(node["depth"]) + " · " + node["kind_name"]
             if node.get("side"):
                 label = ("左" if node["side"] == "left" else "右") + " · " + node["kind_name"]
-            centered(draw, x, y + 27, label, fitted_font(font_path, label, 23, 188))
-            centered(draw, x, y + 53, node["name"], fitted_font(font_path, node["name"], 22, 188))
+            centered(draw, x, y + 27, label, fitted_font(font_path, label, 23, 188, self._font))
+            centered(draw, x, y + 53, node["name"], fitted_font(font_path, node["name"], 22, 188, self._font))
         draw.line((60, 1614, 1140, 1614), fill="#cccccc", width=1)
         for index, (kind, label) in enumerate((("normal", "普通战"), ("elite", "精英战"), ("stage_boss", "首领"),
                                                 ("fortune", "福缘"), ("encounter", "奇遇"), ("shop", "商店"), ("accident", "事故"))):
@@ -150,7 +162,7 @@ class RouteImageRenderer:
         with self.lock:
             canvas = self._base(view, font_path)
             draw = ImageDraw.Draw(canvas)
-            font = ImageFont.truetype(str(font_path), 22)
+            font = self._font(22)
             centered(draw, 600, 78, view["position"], font)
             coords = positions(view)
             states = {n["id"]: n["state"] for n in view["nodes"]}
@@ -176,7 +188,7 @@ class RouteImageRenderer:
                 elif state == "unreachable":
                     draw.line((x - 8, y - 8, x + 8, y + 8), fill=color, width=2)
                     draw.line((x + 8, y - 8, x - 8, y + 8), fill=color, width=2)
-                centered(draw, x, y + 79, label, fitted_font(font_path, label, 21, 188), color)
+                centered(draw, x, y + 79, label, fitted_font(font_path, label, 21, 188, self._font), color)
             buffer = BytesIO()
             image_format = "WEBP" if str(img_type).lower() == "webp" else "JPEG"
             try:

@@ -18,6 +18,8 @@ from .screens import (
 )
 from .strategy import STRATEGIES
 
+_RECEIPT_UNSET = object()
+
 HELP = {
     "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "A、B第2、6处分叉，左右二选一后回本线；C前四处准备，第5～7处为连续险战。", "第8处三线交汇，每轮第10处为同一首领，击败后才可跨轮。", "虚空幻境 路线图：查看当前轮完整地图；虚空幻境 路线：文字路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
     "战斗": ["每回合一个行动：普攻、防守、技能、药品或凝神。战后不自动回血。", "防守减伤35%；盾先承伤，盾上限为最大生命的一半。", "毒火与控制按回合结算；技能冷却、能量和目标条件决定能否施放。", "撤退率随本场回合为10/30/50/70/90/100%，与尝试次数无关。", "普通遭遇撤退会跳过，轮末首领保存原遭遇供续战；结束本局不掷概率。", "虚空幻境 攻击/防守/凝神/撤退；虚空幻境 施放 S01；虚空幻境 续战"],
@@ -67,6 +69,11 @@ class VoidRealmCommands:
     def __init__(self, pve, pvp, names=None):
         self.pve, self.pvp, self.repository = pve, pvp, pve.repository
         self.names = names or (lambda owner, fallback="": fallback or "旅人")
+
+    def _names(self, owners):
+        owners = tuple(dict.fromkeys(owners))
+        many = getattr(self.names, "many", None)
+        return many(owners) if callable(many) else {owner: self.names(owner) for owner in owners}
 
     def _active(self, owner):
         value = self.pve.current(owner)
@@ -124,12 +131,13 @@ class VoidRealmCommands:
         if not words:
             return self.menu(owner)
         action, args = words[0], words[1:]
-        if action.upper() != "PVP" and operation and self.repository.receipt(owner, operation):
-            self._require_operation(owner, operation, raw)
-            return self._result_screen(owner, self.repository.receipt(owner, operation)[1], True)
+        previous = self.repository.receipt(owner, operation) if action.upper() != "PVP" and operation else None
+        if previous:
+            self._require_operation(owner, operation, raw, previous)
+            return self._result_screen(owner, previous[1], True)
         if action == "取消确认":
             arity(args, 0)
-            self._require_operation(owner, operation, raw)
+            self._require_operation(owner, operation, raw, previous)
             result = self.repository.cancel_preview(owner, operation, scene, int(self.pve.clock()), raw)
             screen = self.menu(owner)
             screen.prepend("已取消待确认的选择。")
@@ -172,14 +180,14 @@ class VoidRealmCommands:
         if action == "奖励选择":
             arity(args, 1)
             run, version = self._active(owner)
-            return self._preview(owner, operation, scene, raw, run, version, "reward", {"choice": integer(args[0], 1, 3, "reward_choice_invalid")}, mark)
+            return self._preview(owner, operation, scene, raw, run, version, "reward", {"choice": integer(args[0], 1, 3, "reward_choice_invalid")}, mark, previous=previous)
         if action == "事件" and self._active(owner)[0].phase == "accident":
             arity(args, 1, 2)
             run, version = self._active(owner)
             payload = {"choice": integer(args[0], 1, 2, "event_choice_invalid")}
             if len(args) == 2:
                 payload["equipment"] = self._instance(run.equipment_bag, args[1], "equipment_missing")
-            return self._preview(owner, operation, scene, raw, run, version, "accident", payload, mark)
+            return self._preview(owner, operation, scene, raw, run, version, "accident", payload, mark, previous=previous)
         if action == "事故物品":
             arity(args, 1, 2)
             run, _ = self._active(owner)
@@ -235,11 +243,8 @@ class VoidRealmCommands:
             return self.pvp_command(owner, operation, args, mark, raw, scene)
         if action in ("结束", "重开") and not args:
             run, version = self._active(owner)
-            return self._preview(owner, operation, scene, raw, run, version, "restart" if action == "重开" else "end", {}, mark)
-        self._require_operation(owner, operation, raw)
-        previous = self.repository.receipt(owner, operation)
-        if previous:
-            return self._result_screen(owner, previous[1], True)
+            return self._preview(owner, operation, scene, raw, run, version, "restart" if action == "重开" else "end", {}, mark, previous=previous)
+        self._require_operation(owner, operation, raw, previous)
         if action == "称号":
             arity(args, 1)
             selected = "" if args[0] == "空" else definition(args[0], TITLES)
@@ -254,12 +259,12 @@ class VoidRealmCommands:
             mapped, payload = self._pve_action(owner, action, args)
         if mark is None and mapped in ("buy", "refresh", "upgrade", "discard", "sell_book", "sell_equipment", "learn") and action not in confirmations:
             run, version = self._active(owner)
-            return self._preview(owner, operation, scene, raw, run, version, mapped, payload)
+            return self._preview(owner, operation, scene, raw, run, version, mapped, payload, previous=previous)
         if mark is None and mapped == "event" and "equipment" in payload and action not in confirmations:
             run, version = self._active(owner)
             options = EVENTS[run.node["event"]].options if run.phase == "event" else ()
             if 1 <= payload["choice"] <= len(options) and options[payload["choice"] - 1].op == "grade_up":
-                return self._preview(owner, operation, scene, raw, run, version, "grade_up", payload)
+                return self._preview(owner, operation, scene, raw, run, version, "grade_up", payload, previous=previous)
         if mark is None and (action in confirmations or mapped in ("take", "accident", "end", "restart")):
             payload = self.repository.pending_args(owner, scene, mapped, payload)
             payload["_confirmation"] = True
@@ -272,9 +277,9 @@ class VoidRealmCommands:
                                   issued_at=issued, display_name=self.names(owner, nickname))
         return self._result_screen(owner, result)
 
-    def _preview(self, owner, operation, scene, raw, run, version, kind, args, mark=None):
+    def _preview(self, owner, operation, scene, raw, run, version, kind, args, mark=None, *, previous=_RECEIPT_UNSET):
         from .interaction import preview
-        self._require_operation(owner, operation, raw)
+        self._require_operation(owner, operation, raw, previous)
         now = int(self.pve.clock())
         if mark is not None:
             _, saved_version, issued = self._scope(mark, run.id, version)
@@ -297,12 +302,14 @@ class VoidRealmCommands:
             return bag[int(reference) - 1]["id"]
         raise Rejection(reason, reference)
 
-    def _require_operation(self, owner, operation, raw):
+    def _require_operation(self, owner, operation, raw, prior=_RECEIPT_UNSET):
         if not operation:
             raise Rejection("operation_identity_missing")
-        prior = self.repository.receipt(owner, operation)
+        if prior is _RECEIPT_UNSET:
+            prior = self.repository.receipt(owner, operation)
         if prior and prior[0].get("args", {}).get("_input") != raw:
             raise Rejection("operation_conflict", operation)
+        return prior
 
     def _result_screen(self, owner, result, replayed=False):
         replayed = replayed or result.get("replayed", False)
@@ -629,8 +636,9 @@ class VoidRealmCommands:
             risk = integer(args[2], 0, 3)
             namespace = owner.rsplit(":", 1)[0] + ":"
             rows = self.repository.leaderboard(dict(content_version=CONTENT_VERSION, rules_version=CONTENT_VERSION, map_profile=MAP_PROFILE, difficulty=difficulty, identity=identity, risk_stages=risk), namespace=namespace)
+            names = self._names(r["owner"] for r in rows)
             lines = [f"{'普通' if difficulty == 'normal' else '困难'} · {IDENTITIES[identity].name} · 险路{risk}轮"]
-            lines.extend(f"{r['rank']}. {self.names(r['owner'])} {r['score']}" for r in rows if r["owner"].startswith(namespace))
+            lines.extend(f"{r['rank']}. {names[r['owner']]} {r['score']}" for r in rows if r["owner"].startswith(namespace))
             return Screen(lines, [("返回分榜", command("榜"))])
         raise Rejection("run_command_invalid", action)
 
@@ -643,17 +651,24 @@ class VoidRealmCommands:
         if action == "道友":
             arity(args, 0, 1)
             page = integer(args[0], 1, 999, "page_invalid") if args else 1
-            return self._page(self.pvp.opponents(owner), page, "PVP 道友", self.names,
-                              lambda target: ("邀请 " + self.names(target), command("PVP 邀请 " + target.split(":", 2)[-1], token("build", self.pvp.build(owner)[1] if self.pvp.build(owner) else 0, self.pvp.clock()))), "可邀请道友")
+            opponents = self.pvp.opponents(owner)
+            page = min(page, max(1, (len(opponents) + 3) // 4))
+            names = self._names(opponents[(page - 1) * 4:page * 4])
+            build = self.pvp.build(owner) if opponents else None
+            mark_text = token("build", build[1] if build else 0, self.pvp.clock())
+            return self._page(opponents, page, "PVP 道友", names.__getitem__,
+                              lambda target: ("邀请 " + names[target], command("PVP 邀请 " + target.split(":", 2)[-1], mark_text)), "可邀请道友")
         if action in ("配置", "构筑"):
             arity(args, 0)
             return self.pvp_screen(owner)
         if action == "邀请列表":
             arity(args, 0)
             lines, buttons = ["PVP邀请", "标准装备词条 · 全自动友谊战 · 邀请15分钟内有效"], []
-            for number, invite in enumerate(self.pvp.invitations(owner)[:3], 1):
+            invitations = self.pvp.invitations(owner)[:3]
+            names = self._names(participant for invite in invitations for participant in invite["state"]["owners"])
+            for number, invite in enumerate(invitations, 1):
                 state = invite["state"]
-                lines.append(f"邀请{number} · {self.names(state['owners'][0])}邀请{self.names(state['owners'][1])} · {'待应战' if state['phase'] == 'invited' else '待邀请者确认'}")
+                lines.append(f"邀请{number} · {names[state['owners'][0]]}邀请{names[state['owners'][1]]} · {'待应战' if state['phase'] == 'invited' else '待邀请者确认'}")
                 for index, build in enumerate(state["builds"]):
                     if build:
                         lines.extend(self.build_lines(build, "甲" if index == 0 else "乙"))
@@ -718,9 +733,10 @@ class VoidRealmCommands:
             return Screen(lines, [("战报" + str(i), command("PVP 战况 " + str(i))) for i, row in enumerate(rows, 1)], [("友谊榜", command("PVP 榜"))])
         if action == "榜":
             arity(args, 0)
-            return Screen(["PVP友谊战 · 胜场记录"] + [f"{r['rank']}. {self.names(r['owner'])} · {r['wins']}胜 {r['draws']}平 / {r['games']}场" for r in self.pvp.leaderboard(namespace)], [("PVP构筑", command("PVP"))])
-        self._require_operation(owner, operation, raw)
-        previous = self.repository.receipt(owner, operation)
+            rows = self.pvp.leaderboard(namespace)
+            names = self._names(r["owner"] for r in rows)
+            return Screen(["PVP友谊战 · 胜场记录"] + [f"{r['rank']}. {names[r['owner']]} · {r['wins']}胜 {r['draws']}平 / {r['games']}场" for r in rows], [("PVP构筑", command("PVP"))])
+        previous = self._require_operation(owner, operation, raw)
         if previous:
             screen = self.pvp_screen(owner)
             screen.prepend("此操作已完成，未重复执行。")

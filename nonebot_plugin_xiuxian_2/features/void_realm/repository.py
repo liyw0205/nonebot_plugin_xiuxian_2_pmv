@@ -12,6 +12,16 @@ from .run import Gain, Run
 MAX_STATE_BYTES = 1024 * 1024
 
 
+def owner_namespace_filter(column, namespace):
+    # Increment the last non-maximal code point for an exact BINARY prefix range.
+    # Unlike LIKE/GLOB, tenant names containing wildcard characters stay literal.
+    for index in range(len(namespace) - 1, -1, -1):
+        if ord(namespace[index]) < 0x10ffff:
+            upper = namespace[:index] + chr(ord(namespace[index]) + 1)
+            return f"{column}>=? AND {column}<?", (namespace, upper)
+    return f"{column}>=?", (namespace,)
+
+
 def encode(value):
     result = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
     if len(result.encode("utf-8")) > MAX_STATE_BYTES:
@@ -109,11 +119,12 @@ class VoidRealmRepository:
         if set(dimensions) != set(allowed):
             raise Rejection("leaderboard_dimension_invalid")
         where = " AND ".join(f"json_extract(state_json,'$.summary.{key}')=?" for key in allowed)
+        owner_filter, owner_params = owner_namespace_filter("owner", namespace)
         with self._uow() as uow:
             self.require_schema(uow)
             rows = uow.query_all(
-                "SELECT owner,MAX(CAST(json_extract(state_json,'$.summary.score') AS INTEGER)) AS score FROM void_realm_runs WHERE json_extract(state_json,'$.phase')='terminal' AND json_extract(state_json,'$.summary.score') IS NOT NULL AND substr(owner,1,?)=? AND " + where + " GROUP BY owner ORDER BY score DESC,owner LIMIT ?",
-                (len(namespace), namespace, *[dimensions[k] for k in allowed], min(50, max(1, limit))))
+                "SELECT owner,MAX(CAST(json_extract(state_json,'$.summary.score') AS INTEGER)) AS score FROM void_realm_runs WHERE json_extract(state_json,'$.phase')='terminal' AND json_extract(state_json,'$.summary.score') IS NOT NULL AND " + owner_filter + " AND " + where + " GROUP BY owner ORDER BY score DESC,owner LIMIT ?",
+                (*owner_params, *[dimensions[k] for k in allowed], min(50, max(1, limit))))
             result, previous, rank = [], None, 0
             for position, row in enumerate(rows, 1):
                 if row["score"] != previous:
