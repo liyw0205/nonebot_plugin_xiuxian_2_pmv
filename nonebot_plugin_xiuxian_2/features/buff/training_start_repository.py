@@ -7,12 +7,14 @@ from pathlib import Path
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork
+from .domain import require_cultivation_write
 
 
 class NormalTrainingStartResult:
     def __init__(self, status: str, kind: str = "", create_time: str = "", scheduled_time: str = "", reason: str = "") -> None:
         self.status, self.kind, self.create_time, self.scheduled_time = status, kind, create_time, scheduled_time
         self.reason = reason
+        self.subject = "actor"
 
 
 class NormalTrainingStartSqlRepository:
@@ -57,9 +59,10 @@ class NormalTrainingStartSqlRepository:
             return NormalTrainingStartResult("user_missing")
         if int(cd["type"]) != 0 or (as_int_like(user["exp"]), as_int_like(user["stone"])) != (int(expected_exp), int(expected_stone)):
             return NormalTrainingStartResult("state_changed", reason="activity_type_changed" if int(cd["type"]) != 0 else "exp_changed" if as_int_like(user["exp"]) != int(expected_exp) else "stone_changed")
-        if uow.execute("UPDATE user_cd SET type=5,create_time=?,scheduled_time=? WHERE user_id=? AND COALESCE(type,0)=0", (create_time, scheduled_time, user_id)).rowcount != 1:
-            return NormalTrainingStartResult("state_changed", reason="activity_write_rejected")
-        uow.execute("INSERT INTO normal_training_operations(operation_id,user_id,payload,kind,create_time,scheduled_time,status) VALUES(?,?,?,?,?,?,?)", (operation_id, user_id, payload, kind, create_time, scheduled_time, "pending"))
+        changed = uow.execute("UPDATE user_cd SET type=5,create_time=?,scheduled_time=? WHERE user_id=? AND COALESCE(type,0)=0", (create_time, scheduled_time, user_id))
+        require_cultivation_write(changed, "normal_training_start_write_rejected")
+        receipt = uow.execute("INSERT INTO normal_training_operations(operation_id,user_id,payload,kind,create_time,scheduled_time,status) VALUES(?,?,?,?,?,?,?)", (operation_id, user_id, payload, kind, create_time, scheduled_time, "pending"))
+        require_cultivation_write(receipt, "normal_training_receipt_write_rejected")
         return NormalTrainingStartResult("started", kind, create_time, scheduled_time)
 
 

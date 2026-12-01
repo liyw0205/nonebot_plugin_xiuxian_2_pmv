@@ -10,6 +10,7 @@ from typing import Any
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
 from ...infrastructure.clock_parsing import cd_time_matches, is_blank_cd_time
+from .domain import require_cultivation_write
 
 
 class ClosingSettlementResult:
@@ -160,7 +161,7 @@ class ClosingSettlementSqlRepository:
             if int(cd["type"] or 0) != 1 or not cd_time_matches(
                 cd["create_time"], expected_create_time
             ):
-                return ClosingSettlementResult("state_changed", reason="closing_type_changed" if int(cd["type"] or 0) != 1 else "closing_time_changed")
+                return ClosingSettlementResult("state_changed", reason="ordinary_closing_type_changed" if int(cd["type"] or 0) != 1 else "closing_time_changed")
             if as_int_like(user["stone"]) < values[1]:
                 return ClosingSettlementResult("stone_insufficient")
 
@@ -184,8 +185,8 @@ class ClosingSettlementSqlRepository:
                     "AND type=1 AND CAST(create_time AS TEXT)=?",
                     (user_id, str(expected_create_time)),
                 )
-            if changed.rowcount != 1 or cleared.rowcount != 1:
-                raise DomainError("closing_player_write_rejected" if changed.rowcount != 1 else "closing_session_write_rejected", "closing settlement write count mismatch")
+            require_cultivation_write(changed, "closing_player_write_rejected")
+            require_cultivation_write(cleared, "closing_session_write_rejected")
 
             event_payload = self._effect_payload(
                 operation_id=operation_id,
@@ -202,7 +203,11 @@ class ClosingSettlementSqlRepository:
                 event_type=self.effects_event_type,
                 payload=event_payload,
             )
-            uow.execute(
+            event = self.outbox.get(uow, effects_event_id)
+            if event is None or json.loads(event["payload_json"]) != event_payload:
+                raise DomainError("closing_outbox_write_rejected", "closing effect receipt missing or inconsistent",
+                                  {"reason": "closing_outbox_write_rejected", "subject": "actor"})
+            receipt = uow.execute(
                 "INSERT INTO closing_settlement_operations "
                 "(operation_id,payload,result_json,exp_time,effects_event_id,occurred_at) VALUES(?,?,?,?,?,?)",
                 (
@@ -214,6 +219,7 @@ class ClosingSettlementSqlRepository:
                     occurred_at,
                 ),
             )
+            require_cultivation_write(receipt, "closing_receipt_write_rejected")
             return ClosingSettlementResult(
                 "applied", *values, exp_time=duration,
                 effects_event_id=effects_event_id, occurred_at=occurred_at,

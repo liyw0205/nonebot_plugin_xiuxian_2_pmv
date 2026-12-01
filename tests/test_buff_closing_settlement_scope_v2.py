@@ -45,7 +45,7 @@ def test_out_closing_contract_preserves_alias_and_application_boundaries() -> No
     assert "buff_application.closing_replay(" in handler
     assert "buff_application.calculate_closing_reward(" in handler
     assert "buff_application.closing_settle(" in handler
-    assert "str(event.message) == \"灵石出关\"" in handler
+    assert 'stone_exit=command == ("灵石出关",)' in handler
     assert "_closing_settlement_service().settle(" not in handler
     assert "_apply_spirit_vein_exp_bonus(" not in handler
     assert "OtherSet().set_closing_type(" not in handler

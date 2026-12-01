@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ...core.errors import OperationConflictError
 from ...infrastructure.database import DatabaseUnitOfWork
+from .domain import require_cultivation_write
 
 
 class ClosingStatisticsRepository:
@@ -50,17 +51,19 @@ class ClosingStatisticsRepository:
                         raise OperationConflictError(str(event_id), "buff.closing.statistics")
                     continue
                 wrote = True
-                uow.execute(
+                receipt = uow.execute(
                     "INSERT INTO closing_statistics_events(event_id,event_key,user_id,increment,created_at) "
                     "VALUES(?,?,?,?,?)",
                     (str(event_id), event_key, str(user_id), increment, str(occurred_at)),
                 )
-                uow.execute(
+                require_cultivation_write(receipt, "closing_statistics_receipt_write_rejected")
+                changed = uow.execute(
                     f'INSERT INTO statistics(user_id,"{event_key}") VALUES (?,?) '
                     f'ON CONFLICT(user_id) DO UPDATE SET "{event_key}"='
                     f'COALESCE(statistics."{event_key}",0)+excluded."{event_key}"',
                     (str(user_id), increment),
                 )
+                require_cultivation_write(changed, "closing_statistics_write_rejected")
         return wrote
 
 

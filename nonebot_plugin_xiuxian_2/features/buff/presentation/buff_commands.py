@@ -33,7 +33,8 @@ from ....infrastructure.database.game_storage import (
 )
 from ....infrastructure.config.main import XiuConfig, convert_rank
 from ....infrastructure.config.game_catalog import jsondata
-from nonebot.params import CommandArg
+from nonebot.params import Command, CommandArg
+from ....core.errors import DomainError
 from ....core.number_format import number_to
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import get_player_attributes
@@ -169,6 +170,11 @@ def _closing_settlement_operation_id(event, user_id):
     return f"buff-closing-settle:{user_id}:{runtime_ids.new_id()}"
 
 
+def _local_runtime_now():
+    current = runtime_clock.now()
+    return current.astimezone().replace(tzinfo=None) if current.tzinfo is not None else current
+
+
 def _closing_reward_inputs(user_id, user_mes, user_cd_message):
     """Read the legacy snapshot once before the feature-owned calculation."""
     from ...world_events.presentation.world_events_commands import (
@@ -190,7 +196,7 @@ def _closing_reward_inputs(user_id, user_mes, user_cd_message):
     )
     create_time = normalize_cd_time_token(user_cd_message.get("create_time"))
     exp_time = elapsed_minutes_from_cd_time(
-        user_cd_message.get("create_time"), on_error=0
+        user_cd_message.get("create_time"), now=_local_runtime_now(), on_error=0
     )
     level_rate = _sql_message().get_root_rate(
         user_mes["root_type"], user_id, root_level=user_mes.get("root_level", 0)
@@ -580,6 +586,7 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
 
 
 @reset_exp.handle(parameterless=[Cooldown(cd_time=60)])
+@guard_command("重置修炼状态")
 async def reset_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """重置修炼状态"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -602,12 +609,17 @@ async def reset_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         msg = "已重置修炼状态！"
         await handle_send(bot, event, msg, md_type="buff", k1="修炼", v1="修炼", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
     else:
+        current = _sql_message().get_user_cd(user_id) or {}
+        if current.get("type") == user_type and current.get("create_time") == reset_create_time:
+            raise DomainError("normal_training_reset_write_rejected", "training reset was ignored",
+                              {"reason": "normal_training_reset_write_rejected", "subject": "actor"})
         msg = "修炼状态已是目标状态，无需重复重置。"
         await handle_send(bot, event, msg, md_type="buff", k1="修炼", v1="修炼", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
     await reset_exp.finish()
         
     
 @up_exp.handle(parameterless=[Cooldown(cd_time=60)])
+@guard_command("修炼")
 async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """修炼"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -616,6 +628,30 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         await handle_send(bot, event, msg, md_type="我要修仙")
         await up_exp.finish()
     user_id = user_info['user_id']
+    operation_id = _normal_training_operation_id(event, user_id)
+    previous = buff_application.training_replay(operation_id=operation_id, user_id=str(user_id))
+    if previous is not None:
+        result = previous
+        if previous.ok and (previous.data or {}).get("status") == "started":
+            from ....infrastructure.clock_parsing import parse_cd_datetime
+
+            scheduled = parse_cd_datetime(previous.data.get("scheduled_time"))
+            if scheduled and scheduled.tzinfo is not None:
+                scheduled = scheduled.astimezone().replace(tzinfo=None)
+            remaining = max(0, min(60, (scheduled - _local_runtime_now()).total_seconds())) if scheduled else 60
+            if remaining:
+                await asyncio.sleep(remaining)
+            iso = runtime_clock.now().isocalendar()
+            result = buff_application.training_complete(
+                operation_id=operation_id, user_id=str(user_id), task_period=f"{iso.year}-W{iso.week:02d}"
+            )
+        if not result.ok:
+            await handle_send(bot, event, result_failure("修炼结算", result))
+        else:
+            data = result.data or {}
+            reward_msg = f"灵石+{number_to(data.get('stone_gain', 0))}" if data.get("kind") == "mining" else f"修为+{number_to(data.get('exp_gain', 0))}"
+            await handle_send(bot, event, f"修炼结算已完成：{reward_msg}\n该修炼请求已经处理，无需重复提交。")
+        await up_exp.finish()
     user_mes = dict(user_info)
     level = user_mes['level']
     use_exp = user_mes['exp']
@@ -739,15 +775,11 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         user_get_exp_max = 0
 
     msg = args.extract_plain_text().strip()
-    stone_num = re.findall(r"\d+", msg)  # 灵石数
-
-    if stone_num:
-        pass
-    else:
+    stone_num = int(msg) if len(msg) <= 4096 and re.fullmatch(r"\d+", msg) else 0
+    if stone_num <= 0:
         msg = "请输入正确的灵石数量！"
         await handle_send(bot, event, msg, md_type="buff", k1="灵石修炼", v1="灵石修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
         await stone_exp.finish()
-    stone_num = int(stone_num[0])
     # 先 settle：成功后灵石减少，前置“灵石不足”会挡住同事件重放。
     level_rate = _sql_message().get_root_rate(
         user_mes['root_type'], user_id, root_level=user_mes.get('root_level', 0)
@@ -780,6 +812,7 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
 
 
 @in_closing.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("闭关")
 async def in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """闭关"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -794,7 +827,7 @@ async def in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     result = buff_application.closing_enter(
         operation_id=_closing_enter_operation_id(event, user_id),
         user_id=str(user_id),
-        started_at=runtime_clock.now().strftime("%Y-%m-%d %H:%M:%S.%f"),
+        started_at=_local_runtime_now().strftime("%Y-%m-%d %H:%M:%S.%f"),
     )
     result_data = result.data if isinstance(result.data, dict) else {}
     result_status = str(result_data.get("status") or result.code or result.status)
@@ -818,7 +851,7 @@ async def in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await in_closing.finish()
 @out_closing.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("闭关结算")
-async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
+async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, command: tuple[str, ...] = Command()):
     """结算闭关收益、恢复和灵石消耗。"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     isUser, user_info, msg = check_user(event)
@@ -867,7 +900,7 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     expected_create_time = snapshot.pop("expected_create_time")
     reward = buff_application.calculate_closing_reward(
         **snapshot,
-        stone_exit=str(event.message) == "灵石出关",
+        stone_exit=command == ("灵石出关",),
     )
     try:
         result = buff_application.closing_settle(

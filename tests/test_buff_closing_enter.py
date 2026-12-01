@@ -20,7 +20,7 @@ def test_closing_enter_handler_uses_application_boundary() -> None:
 
     assert "buff_application.closing_enter(" in handler
     assert "operation_id=_closing_enter_operation_id(event, user_id)" in handler
-    assert "started_at=runtime_clock.now().strftime" in handler
+    assert "started_at=_local_runtime_now().strftime" in handler
     assert "_sql_message().in_closing(" not in handler
     assert "check_user_type(" not in handler
     assert "update_statistics_value(" not in handler

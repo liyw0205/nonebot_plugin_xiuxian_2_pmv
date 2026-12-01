@@ -104,7 +104,7 @@ class ClosingEnterApplicationTests(unittest.TestCase):
         functions = []
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {
-                "in_closing_", "_closing_enter_operation_id",
+                "in_closing_", "_closing_enter_operation_id", "_local_runtime_now",
             }:
                 node.decorator_list = []
                 node.returns = None
@@ -170,13 +170,24 @@ class ClosingEnterApplicationTests(unittest.TestCase):
             conn.execute("DELETE FROM user_xiuxian WHERE user_id='u'")
         self._assert_rejected_handler_replay("u", "user_missing")
 
-    def test_handler_failed_cas_replay_remains_rejected(self):
+    def test_failed_cas_is_specific_and_retryable_without_ledger_changes(self):
+        from nonebot_plugin_xiuxian_2.core.errors import DomainError
+
         with db_backend.transaction(self.game) as conn:
             conn.execute(
                 "CREATE TRIGGER ignore_closing_enter BEFORE UPDATE OF type ON user_cd "
                 "BEGIN SELECT RAISE(IGNORE); END"
             )
-        self._assert_rejected_handler_replay("u", "state_changed")
+        before = self.state()
+        with self.assertRaises(DomainError) as caught:
+            self.application.closing_enter(operation_id="ignored-cas", user_id="u", started_at="now")
+        self.assertEqual("closing_enter_session_write_rejected", caught.exception.details["reason"])
+        self.assertEqual("actor", caught.exception.details["subject"])
+        self.assertEqual(before, self.state())
+        with db_backend.transaction(self.game) as conn:
+            self.assertEqual(0, conn.execute("SELECT COUNT(*) FROM operation_ledger").fetchone()[0])
+            conn.execute("DROP TRIGGER ignore_closing_enter")
+        self.assertTrue(self.application.closing_enter(operation_id="ignored-cas", user_id="u", started_at="now").ok)
 
     def test_handler_success_replay_preserves_single_entry_and_log(self):
         messages, logs, outcomes = self._handler_replies("u")

@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...core.errors import DomainError
+
+
+def _require_progress_write(cursor, reason: str) -> None:
+    if cursor.rowcount != 1:
+        raise DomainError(reason, "task progress write count mismatch",
+                          {"reason": reason, "subject": "actor"})
 
 
 @dataclass(frozen=True)
@@ -117,7 +124,8 @@ class TasksProgressRepository:
             (user_id,),
         )
         if row is None:
-            uow.execute("INSERT INTO xiuxian_tasks(user_id) VALUES(?)", (user_id,))
+            changed = uow.execute("INSERT INTO xiuxian_tasks(user_id) VALUES(?)", (user_id,))
+            _require_progress_write(changed, "task_progress_write_rejected")
             return {field: None for field in fields}
         return row
 
@@ -153,10 +161,11 @@ class TasksProgressRepository:
             parameters.extend((period, cls._json(progress), cls._json(claimed)))
         if assignments:
             parameters.append(user_id)
-            uow.execute(
+            changed = uow.execute(
                 "UPDATE xiuxian_tasks SET " + ",".join(assignments) + " WHERE user_id=?",
                 tuple(parameters),
             )
+            _require_progress_write(changed, "task_progress_write_rejected")
 
     def get_states(
         self, user_id: str, periods: Mapping[str, str]
@@ -289,11 +298,12 @@ class TasksProgressRepository:
                 self._write_states(uow, user_id, states)
 
             result_json = self._json({"completed": completed})
-            uow.execute(
+            receipt = uow.execute(
                 "INSERT INTO task_progress_event_operations(operation_id,payload,result_json) "
                 "VALUES(?,?,?)",
                 (operation_id, payload, result_json),
             )
+            _require_progress_write(receipt, "task_progress_receipt_write_rejected")
             return TaskProgressEventResult("applied", tuple(completed))
 
 

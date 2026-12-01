@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
-from ...core.errors import ConflictError, OperationConflictError, ValidationError
+from ...core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
+from ...core.player_reasons import reason_text
 from ...core.result import OperationOutcome
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import (
@@ -28,6 +31,8 @@ from .operation_schema import operations_ready, stone_training_ready
 from .pvp_repository import NormalPvpSqlRepository
 from .closing_enter_repository import ClosingEnterSqlRepository, ClosingEnterResult
 from .closing_reward import ClosingRewardCalculator, ClosingRewardSnapshot
+
+logger = logging.getLogger(__name__)
 
 
 class _TrainingSchemaMissing(RuntimeError):
@@ -233,7 +238,7 @@ class BuffApplication(LegacyApplication):
                     outcome = OperationOutcome.rejected(
                         operation_id,
                         action,
-                        "当前状态无法进入闭关。",
+                        reason_text(data.get("reason") or result.status) or "当前状态无法进入闭关。",
                         code=result.status,
                         data=data,
                         audit_category="buff",
@@ -241,6 +246,8 @@ class BuffApplication(LegacyApplication):
                     )
                 self.ledger.finish(uow, outcome)
                 return outcome
+        except DomainError:
+            raise
         except Exception as exc:
             self.ledger.record_failure(
                 self.game_database, operation_id, action, payload, str(exc)
@@ -287,6 +294,38 @@ class BuffApplication(LegacyApplication):
                 (self.game_database, self.player_database),
             )
         return self._action("training_complete", operation_id=operation_id, user_id=user_id, **kwargs)
+
+    def training_replay(self, *, operation_id: str, user_id: str):
+        """Resume an accepted event using its saved reward and session identity."""
+        with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+            row = uow.query_one(
+                "SELECT user_id,kind,create_time,scheduled_time,status,result_json FROM normal_training_operations WHERE operation_id=?",
+                (operation_id,),
+            )
+            if row is None:
+                return None
+            if str(row["user_id"]) != str(user_id):
+                raise OperationConflictError(operation_id, "buff.training_start")
+            if str(row["status"]) == "applied":
+                return OperationOutcome.applied(
+                    operation_id, "buff.training_complete",
+                    data={"status": "duplicate", "kind": str(row["kind"]),
+                          "create_time": str(row["create_time"]), **json.loads(str(row["result_json"] or "{}"))},
+                    audit_category="buff", clock=self.clock,
+                ).replay()
+            completed = self.ledger.get(uow, operation_id, "buff.training_complete")
+            if completed is not None and completed.status in {"applied", "rejected"}:
+                previous = completed.outcome()
+                if previous is not None:
+                    return previous.replay()
+            if str(row["status"]) != "pending":
+                raise ConflictError("修炼回执状态不一致", reason="training_resolved")
+            return OperationOutcome.applied(
+                operation_id, "buff.training_start",
+                data={"status": "started", "kind": str(row["kind"]),
+                      "create_time": str(row["create_time"]), "scheduled_time": str(row["scheduled_time"])},
+                audit_category="buff", clock=self.clock,
+            ).replay()
 
     @staticmethod
     def _training_result_data(result: Any) -> dict[str, Any]:
@@ -349,6 +388,8 @@ class BuffApplication(LegacyApplication):
                 code="schema_missing", data={"status": "schema_missing"},
                 audit_category="buff", clock=self.clock,
             )
+        except DomainError:
+            raise
         except Exception as exc:
             self.ledger.record_failure(
                 self.game_database, operation_id, action, payload, str(exc)
@@ -378,6 +419,7 @@ class BuffApplication(LegacyApplication):
         return {
             "status": str(result.status),
             "reason": getattr(result, "reason", ""),
+            "subject": "actor",
             "exp_gain": int(result.exp_gain),
             "stone_cost": int(result.stone_cost),
             "hp": int(result.hp),
@@ -404,21 +446,24 @@ class BuffApplication(LegacyApplication):
                     replayed = previous.replay()
                     uow.commit()
                     return self._apply_closing_effects(replayed)
+            reservation = self.ledger.get(uow, operation_id, action)
 
-        result = ClosingSettlementSqlRepository(
-            self.game_database, clock=self.clock, outbox=self.outbox
-        ).settle(
-            operation_id,
-            user_id,
-            kwargs["expected_create_time"],
-            kwargs["exp_gain"],
-            kwargs["stone_cost"],
-            kwargs["new_hp"],
-            kwargs["new_mp"],
-            kwargs["new_atk"],
-            kwargs["new_power"],
-            kwargs.get("exp_time", 0),
-        )
+        try:
+            result = ClosingSettlementSqlRepository(
+                self.game_database, clock=self.clock, outbox=self.outbox
+            ).settle(
+                operation_id, user_id, kwargs["expected_create_time"],
+                kwargs["exp_gain"], kwargs["stone_cost"], kwargs["new_hp"],
+                kwargs["new_mp"], kwargs["new_atk"], kwargs["new_power"],
+                kwargs.get("exp_time", 0),
+            )
+        except Exception:
+            if reservation is not None:
+                with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+                    committed = uow.query_one("SELECT 1 FROM closing_settlement_operations WHERE operation_id=?", (operation_id,))
+                    if committed is None:
+                        self.ledger.release_unsettled(uow, reservation)
+            raise
         data = self._closing_data(result)
         if result.status in {"applied", "duplicate"}:
             outcome = OperationOutcome.applied(
@@ -465,16 +510,26 @@ class BuffApplication(LegacyApplication):
             )
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                 self.outbox.mark_sent(uow, str(event_id))
+                saved = self.outbox.get(uow, str(event_id))
+                if saved is None or str(saved["status"]) != "sent":
+                    raise DomainError("closing_outbox_status_write_rejected", "closing outbox acknowledgement rejected",
+                                      {"reason": "closing_outbox_status_write_rejected", "subject": "actor"})
             return outcome
-        except Exception:
+        except Exception as exc:
+            reference = uuid4().hex[:12]
+            reason = exc.details.get("reason", exc.code) if isinstance(exc, DomainError) else ""
+            logger.error("closing effects failed event_id=%s reason=%s subject=%s reference=%s",
+                         event_id, reason, exc.details.get("subject", "") if isinstance(exc, DomainError) else "",
+                         reference, exc_info=True)
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     self.outbox.mark_failed(uow, str(event_id))
             except Exception:
-                pass
+                logger.error("closing effects retry marker failed event_id=%s reference=%s", event_id, reference, exc_info=True)
+            detail = reason_text(reason) or f"处理时发生内部异常（定位号：{reference}）"
             return replace(
                 outcome,
-                message="闭关结算已完成，统计和进度正在补偿。",
+                message=f"闭关结算已完成，统计和进度正在补偿。{detail}",
             )
 
     def closing_replay(self, operation_id: str):

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import AttachedDatabaseUnitOfWork
+from .domain import require_cultivation_write
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class ClosingEnterResult:
     status: str
     started_at: str = ""
     entry_count: int = 0
+    reason: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -25,6 +27,8 @@ class ClosingEnterResult:
             "status": self.status,
             "started_at": self.started_at,
             "entry_count": int(self.entry_count),
+            "reason": self.reason or {"busy": "activity_type_changed"}.get(self.status, ""),
+            "subject": "actor",
         }
 
 
@@ -159,24 +163,24 @@ class ClosingEnterSqlRepository:
             "AND COALESCE(type,0)=0",
             (started_at, user_id),
         )
-        if changed.rowcount != 1:
-            return ClosingEnterResult("state_changed")
+        require_cultivation_write(changed, "closing_enter_session_write_rejected")
 
         # Migration-owned statistics schema gives this statement a stable
         # unique key, allowing a first entry for players without a row yet.
-        uow.execute(
+        changed = uow.execute(
             'INSERT INTO player_data.statistics(user_id,"闭关次数") VALUES(?,1) '
             'ON CONFLICT(user_id) DO UPDATE SET "闭关次数"='
             'COALESCE(player_data.statistics."闭关次数",0)+1',
             (user_id,),
         )
+        require_cultivation_write(changed, "closing_enter_statistics_write_rejected")
         stat = uow.query_one(
             'SELECT COALESCE("闭关次数",0) AS entry_count '
             "FROM player_data.statistics WHERE user_id=?",
             (user_id,),
         )
         if stat is None:
-            return ClosingEnterResult("state_changed")
+            raise RuntimeError("closing entry statistic disappeared after write")
         entry_count = int(stat["entry_count"] or 0)
         result_json = json.dumps(
             {"started_at": started_at, "entry_count": entry_count},
@@ -184,11 +188,12 @@ class ClosingEnterSqlRepository:
             separators=(",", ":"),
             sort_keys=True,
         )
-        uow.execute(
+        receipt = uow.execute(
             "INSERT INTO closing_enter_operations"
             "(operation_id,payload,result_json) VALUES(?,?,?)",
             (operation_id, payload, result_json),
         )
+        require_cultivation_write(receipt, "closing_enter_receipt_write_rejected")
         return ClosingEnterResult("applied", started_at, entry_count)
 
     def enter(self, operation_id: str, user_id: str, started_at: str) -> ClosingEnterResult:

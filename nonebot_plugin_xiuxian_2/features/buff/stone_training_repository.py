@@ -62,6 +62,8 @@ class StoneTrainingSqlRepository:
             current_stone = require_exact_integer(user["stone"], field="stone", subject="actor")
             if (current_exp, current_stone) != (expected_exp, expected_stone):
                 return StoneTrainingResult("state_changed", reason="exp_changed" if current_exp != expected_exp else "stone_changed")
+            if requested_stone < 10:
+                return StoneTrainingResult("amount_too_small", reason="stone_training_amount_too_small")
             if exp_gain <= 0:
                 return StoneTrainingResult("exp_capped")
             if expected_stone < stone_cost:

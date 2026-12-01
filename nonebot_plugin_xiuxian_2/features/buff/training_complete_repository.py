@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .domain import require_cultivation_write
 
 
 class NormalTrainingCompleteResult:
@@ -12,6 +13,7 @@ class NormalTrainingCompleteResult:
         self.status, self.kind, self.create_time = status, kind, create_time
         self.exp_gain, self.stone_gain, self.hp_gain, self.mp_gain = exp_gain, stone_gain, hp_gain, mp_gain
         self.reason = reason
+        self.subject = "actor"
 
 
 class NormalTrainingCompleteSqlRepository:
@@ -126,8 +128,7 @@ class NormalTrainingCompleteSqlRepository:
                 "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(exp,0),?)=0 AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')=0",
                 (stone_gain, saved_user_id, expected_exp, expected_stone),
             )
-        if changed.rowcount != 1:
-            raise RuntimeError("normal training player snapshot changed during settlement")
+        require_cultivation_write(changed, "normal_training_reward_write_rejected")
 
         stat_amounts = (
             ("修炼次数", 1), ("修炼修为", exp_gain)
@@ -141,8 +142,7 @@ class NormalTrainingCompleteSqlRepository:
             "WHERE user_id=? AND type=5 AND CAST(create_time AS TEXT)=?",
             (saved_user_id, create_time),
         )
-        if cleared.rowcount != 1:
-            raise RuntimeError("normal training cooldown changed during settlement")
+        require_cultivation_write(cleared, "normal_training_finish_write_rejected")
         saved = {
             "exp_gain": exp_gain, "stone_gain": stone_gain,
             "hp_gain": hp_gain, "mp_gain": mp_gain,
@@ -152,8 +152,7 @@ class NormalTrainingCompleteSqlRepository:
             "WHERE operation_id=? AND status='pending'",
             (json.dumps(saved, separators=(",", ":")), operation_id),
         )
-        if changed.rowcount != 1:
-            raise RuntimeError("normal training receipt changed during settlement")
+        require_cultivation_write(changed, "normal_training_receipt_write_rejected")
         return NormalTrainingCompleteResult("applied", kind, create_time, **saved)
 
     @staticmethod
@@ -162,17 +161,19 @@ class NormalTrainingCompleteSqlRepository:
     ) -> None:
         fields = tuple(field for field, _ in amounts)
         assignments = ",".join(f'"{field}"=COALESCE("{field}",0)+?' for field in fields)
+        exists = uow.query_one("SELECT 1 FROM player_data.statistics WHERE user_id=?", (user_id,))
         changed = uow.execute(
             f"UPDATE player_data.statistics SET {assignments} WHERE user_id=?",
             tuple(amount for _, amount in amounts) + (user_id,),
         )
-        if changed.rowcount == 0:
+        if exists is None:
             names = ",".join(f'"{field}"' for field in fields)
             placeholders = ",".join("?" for _ in range(len(fields) + 1))
-            uow.execute(
+            changed = uow.execute(
                 f"INSERT INTO player_data.statistics(user_id,{names}) VALUES({placeholders})",
                 (user_id,) + tuple(amount for _, amount in amounts),
             )
+        require_cultivation_write(changed, "normal_training_statistics_write_rejected")
 
     @staticmethod
     def _increment_weekly_task(uow: DatabaseUnitOfWork, user_id: str, task_period: str) -> None:
@@ -194,11 +195,12 @@ class NormalTrainingCompleteSqlRepository:
             "UPDATE player_data.xiuxian_tasks SET weekly_period=?,weekly_progress=? WHERE user_id=?",
             (task_period, encoded, user_id),
         )
-        if changed.rowcount == 0:
-            uow.execute(
+        if row is None:
+            changed = uow.execute(
                 "INSERT INTO player_data.xiuxian_tasks(user_id,weekly_period,weekly_progress) VALUES(?,?,?)",
                 (user_id, task_period, encoded),
             )
+        require_cultivation_write(changed, "normal_training_task_write_rejected")
 
 
 __all__ = ["NormalTrainingCompleteSqlRepository", "NormalTrainingCompleteResult"]
