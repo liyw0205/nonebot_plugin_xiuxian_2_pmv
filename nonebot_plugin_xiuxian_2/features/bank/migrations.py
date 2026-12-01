@@ -25,6 +25,14 @@ def apply_bank_accounts(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_bank_operation_history_index(uow: DatabaseUnitOfWork) -> None:
+    # SQLite reverses both created_at and the implicit rowid for newest-first ties.
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS bank_account_operations_user_created "
+        "ON bank_account_operations(user_id,created_at)"
+    )
+
+
 def _assert_legacy_account_migration_space(
     uow: DatabaseUnitOfWork, *, row_count: int, payload_bytes: int
 ) -> None:

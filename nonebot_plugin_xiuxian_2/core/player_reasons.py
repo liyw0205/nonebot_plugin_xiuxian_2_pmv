@@ -124,6 +124,7 @@ REASONS = {
     "boss_reward_not_eligible": "当前首领排名不在申请的奖励档位内，请查看可领档位。",
     "bank_account_write_rejected": "灵庄存款记录保存失败，请联系管理员核对该次账户操作。",
     "bank_level_write_rejected": "灵庄会员升级结果保存失败，请联系管理员核对会员记录。",
+    "bank_receipt_write_rejected": "灵庄操作回执保存失败，本次操作已撤销，故障解除后可重试原指令。",
     "training_player_write_rejected": "历练角色收益保存失败，请联系管理员核对该次历练结算。",
     "bank_account_missing": "灵庄账户记录不存在，请查看灵庄账户；已有存款时请联系管理员核对。",
     "bank_saved_changed": "灵庄存款余额与操作前不一致，请查看当前存款后重新操作。",

@@ -16,7 +16,9 @@ from nonebot_plugin_xiuxian_2.features.bank.history_view import (
     BankOperationView,
     render_bank_history,
 )
-from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_accounts
+from nonebot_plugin_xiuxian_2.features.bank.migrations import (
+    apply_bank_accounts, apply_bank_operation_history_index,
+)
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
@@ -104,6 +106,33 @@ class BankHistoryViewTests(unittest.TestCase):
         kinds = [row.kind for row in self.application.recent_operations(user_id="u1")]
 
         self.assertEqual(kinds, ["会员升级", "结息", "取出", "存入"])
+
+    def test_history_index_preserves_rows_and_timestamp_ties_without_scan_or_sort(self) -> None:
+        from nonebot_plugin_xiuxian_2.plugin import build_migrations
+
+        migration = next(item for item in build_migrations() if item.version == "bank.005")
+        self.assertEqual(migration.name, "bank_operation_history_index")
+        for index in range(12):
+            self.insert(f"tie-{index}", deposited=index + 1)
+            self.insert(f"other-{index}", user_id="u2", deposited=1000 + index)
+        before = self.application.recent_operations(user_id="u1")
+        with DatabaseUnitOfWork(self.database) as uow:
+            records = uow.query_all("SELECT * FROM bank_account_operations ORDER BY rowid")
+            apply_bank_operation_history_index(uow)
+            apply_bank_operation_history_index(uow)
+            plan = uow.query_all(
+                "EXPLAIN QUERY PLAN SELECT deposited,interest,wallet_after,saved_after,created_at,payload "
+                "FROM bank_account_operations WHERE user_id=? ORDER BY created_at DESC,rowid DESC LIMIT ?",
+                ("u1", 5),
+            )
+            details = " ".join(str(row["detail"]) for row in plan)
+            self.assertIn("USING INDEX bank_account_operations_user_created", details)
+            self.assertNotIn("SCAN", details)
+            self.assertNotIn("TEMP B-TREE", details)
+            self.assertEqual(records, uow.query_all("SELECT * FROM bank_account_operations ORDER BY rowid"))
+        after = self.application.recent_operations(user_id="u1")
+        self.assertEqual(before, after)
+        self.assertEqual([row.amount for row in after], [12, 11, 10, 9, 8])
 
     def test_bad_payload_and_fields_degrade_without_raising(self) -> None:
         self.insert("bad-json", deposited=7, payload="not-json")

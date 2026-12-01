@@ -199,6 +199,7 @@ from .features.bank.manifest import FEATURE as BANK_FEATURE
 from .features.bank.migrations import (
     apply_bank,
     apply_bank_accounts,
+    apply_bank_operation_history_index,
     apply_bank_legacy_accounts_exact,
     apply_bank_legacy_accounts_v3 as apply_bank_legacy_accounts,
 )
@@ -421,6 +422,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("bank.002", "bank_accounts", apply_bank_accounts),
         Migration("bank.003", "bank_legacy_account_backfill", apply_bank_legacy_accounts),
         Migration("bank.004", "bank_legacy_account_backfill_exact", apply_bank_legacy_accounts_exact),
+        Migration("bank.005", "bank_operation_history_index", apply_bank_operation_history_index),
         Migration("base.001", "base_feature_migrations", apply_base),
         Migration("base.002", "player_rename_operations", apply_base_player_rename_operations),
         Migration("base.003", "stone_contest_operations", apply_base_stone_contest_operations),
