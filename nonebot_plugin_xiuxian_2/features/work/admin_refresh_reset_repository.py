@@ -6,6 +6,7 @@ from pathlib import Path
 from ...core.errors import OperationConflictError
 from ...core.result import OperationOutcome
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
+from .write_verification import reject
 
 
 @dataclass(frozen=True)
@@ -103,12 +104,13 @@ class WorkAdminRefreshResetSqlRepository:
                 (reset_count,),
             )
             updated = uow.execute(
-                "UPDATE user_xiuxian SET work_num=? WHERE work_num IS NOT ?",
-                (reset_count, reset_count),
+                "UPDATE user_xiuxian SET work_num=? "
+                "WHERE work_num<? OR work_num>? OR work_num IS NULL",
+                (reset_count, reset_count, reset_count),
             )
             affected_rows = int(updated.rowcount)
             if affected_rows != int(counts["changed_rows"] or 0):
-                raise RuntimeError("work refresh reset target changed")
+                reject("admin_reset", "players")
             outcome = OperationOutcome.applied(
                 operation_id,
                 self.ACTION,
@@ -121,6 +123,12 @@ class WorkAdminRefreshResetSqlRepository:
                 audit_category="work_maintenance",
             )
             self.ledger.finish(uow, outcome)
+            final = uow.query_one(
+                "SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN work_num IS NOT ? THEN 1 ELSE 0 END),0) AS invalid "
+                "FROM user_xiuxian", (reset_count,),
+            )
+            if int(final["total"]) != int(counts["total_rows"]) or int(final["invalid"]):
+                reject("admin_reset", "players")
             return WorkAdminRefreshResetResult("applied", operation_id, affected_rows)
 
 

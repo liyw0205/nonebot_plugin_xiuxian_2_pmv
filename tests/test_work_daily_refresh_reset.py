@@ -33,7 +33,7 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
         handler = source.split("async def resetrefreshnum", 1)[1].split(
             "async def _send_work_reminder", 1
         )[0]
-        self.assertIn("work_daily_refresh_application.reset(", handler)
+        self.assertIn("await asyncio.to_thread(work_daily_refresh_application.reset,", handler)
         self.assertNotIn("_work_daily_refresh_reset_service().reset(", handler)
 
     def setUp(self):
@@ -115,6 +115,7 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
         applied = self.reset()
         conflict = self.reset(count=6)
         self.assertEqual((applied.task_status, conflict.status), ("completed", "operation_conflict"))
+        self.assertEqual((conflict.reason, conflict.subject), ("work_daily_reset_config_conflict", "reset_count"))
         self.assertEqual(self.users(), {"u1": 5, "u2": 5, "u3": 5})
 
     def test_failed_chunk_rolls_back_and_next_run_resumes_pending_targets(self):
@@ -199,7 +200,7 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
         handler = source.split("async def resetrefreshnum", 1)[1].split(
             "async def _send_work_reminder", 1
         )[0]
-        self.assertIn("work_daily_refresh_application.reset(", handler)
+        self.assertIn("await asyncio.to_thread(work_daily_refresh_application.reset,", handler)
         self.assertNotIn("_work_daily_refresh_reset_service().reset(", handler)
         self.assertIn("return result", handler)
         self.assertIn("await asyncio.sleep(0)", handler)

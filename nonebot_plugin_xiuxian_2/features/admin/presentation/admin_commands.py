@@ -1867,32 +1867,28 @@ async def create_new_rift_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     await create_rift(bot, event)
 
 @do_work_cz.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("重置悬赏令", known_rejections=("work_admin_reset_players_write_rejected",))
 async def do_work_cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """重置所有用户的悬赏令"""
     from ...work.presentation.work_commands import count
     operation_id = _admin_operation_id(event, "work-refresh-reset", "all")
     operator_id = str(get_user_id(event) or "unknown")
-    try:
-        result = await asyncio.to_thread(
-            work_admin_refresh_reset_application.reset_all,
-            operation_id,
-            operator_id,
-            count,
-        )
-    except Exception as exc:
-        logger.exception(f"全服悬赏令刷新次数重置事务失败：{exc}")
-        msg = "用户悬赏令刷新次数重置失败，请检查服务日志。"
+    result = await asyncio.to_thread(
+        work_admin_refresh_reset_application.reset_all,
+        operation_id,
+        operator_id,
+        count,
+    )
+    if result.status == "schema_missing":
+        msg = "悬赏令刷新次数重置服务尚未就绪，请检查启动迁移。"
+    elif result.status == "operation_conflict":
+        msg = "本次悬赏令刷新次数重置与已记录操作冲突。"
+    elif result.status == "duplicate":
+        msg = "该悬赏令刷新次数重置请求此前已完成。"
+    elif result.succeeded:
+        msg = "用户悬赏令刷新次数重置成功"
     else:
-        if result.status == "schema_missing":
-            msg = "悬赏令刷新次数重置服务尚未就绪，请检查启动迁移。"
-        elif result.status == "operation_conflict":
-            msg = "本次悬赏令刷新次数重置与已记录操作冲突。"
-        elif result.status == "duplicate":
-            msg = "该悬赏令刷新次数重置请求此前已完成。"
-        elif result.succeeded:
-            msg = "用户悬赏令刷新次数重置成功"
-        else:
-            msg = "用户悬赏令刷新次数重置未完成，请检查服务日志。"
+        msg = "用户悬赏令刷新次数重置未完成，请检查服务日志。"
     await handle_send(bot, event, msg)
     await do_work_cz.finish()
 

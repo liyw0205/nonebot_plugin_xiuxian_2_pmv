@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .write_verification import changed, reject, verify
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,8 @@ class WorkDailyRefreshResetResult:
     total: int = 0
     completed: int = 0
     changed: int = 0
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -48,7 +51,31 @@ class WorkDailyRefreshResetRepository:
         return WorkDailyRefreshResetResult(
             status, business_date, str(row["status"]), int(row["reset_count"]),
             int(row["total"]), int(row["completed"]), int(row["changed"]),
+            "work_daily_reset_config_conflict" if status == "operation_conflict" else "",
+            "reset_count" if status == "operation_conflict" else "",
         )
+
+    @staticmethod
+    def _verify_chunk(uow, business_date, reset_count, updated_at):
+        invalid_player = uow.query_one(
+            "SELECT 1 FROM temp.work_daily_reset_chunk c WHERE "
+            "(SELECT COUNT(*) FROM user_xiuxian u WHERE u.user_id=c.user_id)<>c.row_count "
+            "OR EXISTS(SELECT 1 FROM user_xiuxian u WHERE u.user_id=c.user_id AND u.work_num IS NOT ?) LIMIT 1",
+            (reset_count,),
+        )
+        if invalid_player is not None:
+            reject("daily_reset", "players")
+        invalid_target = uow.query_one(
+            "SELECT 1 FROM temp.work_daily_reset_chunk c LEFT JOIN work_daily_refresh_reset_targets t "
+            "ON t.business_date=? AND t.user_id=c.user_id WHERE t.user_id IS NULL "
+            "OR t.status IS NOT CASE WHEN c.row_count>0 THEN 'applied' ELSE 'skipped' END "
+            "OR t.previous_count IS NOT CASE WHEN c.row_count>0 THEN c.previous_count ELSE NULL END "
+            "OR t.final_count IS NOT CASE WHEN c.row_count>0 THEN ? ELSE NULL END "
+            "OR t.updated_at IS NOT ? LIMIT 1",
+            (business_date, reset_count, updated_at),
+        )
+        if invalid_target is not None:
+            reject("daily_reset", "targets")
 
     def reset(
         self,
@@ -69,24 +96,36 @@ class WorkDailyRefreshResetRepository:
             raise ValueError("reset count must not be negative")
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             operation = uow.query_one(
-                "SELECT reset_count,status FROM work_daily_refresh_reset_operations WHERE business_date=?",
+                "SELECT * FROM work_daily_refresh_reset_operations WHERE business_date=?",
                 (business_date,),
             )
             if operation is None:
-                user_ids = tuple(
-                    str(row["user_id"])
-                    for row in uow.query_all("SELECT DISTINCT user_id FROM user_xiuxian ORDER BY user_id")
-                )
-                uow.execute(
+                total = int(uow.query_one(
+                    "SELECT COUNT(*) AS n FROM (SELECT DISTINCT user_id FROM user_xiuxian)"
+                )["n"])
+                operation = dict(business_date=business_date, reset_count=reset_count, total=total,
+                                 completed=0, changed=0, status="running" if total else "completed",
+                                 created_at=updated_at, updated_at=updated_at)
+                changed(uow.execute(
                     "INSERT INTO work_daily_refresh_reset_operations "
                     "(business_date,reset_count,total,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-                    (business_date, reset_count, len(user_ids), "completed" if not user_ids else "running", updated_at, updated_at),
+                    (business_date, reset_count, total, operation["status"], updated_at, updated_at),
+                ), "daily_reset", "operation")
+                frozen = uow.execute(
+                    "INSERT INTO work_daily_refresh_reset_targets(business_date,user_id,updated_at) "
+                    "SELECT ?,COALESCE(CAST(user_id AS TEXT),'None'),? FROM user_xiuxian GROUP BY user_id",
+                    (business_date, updated_at),
                 )
-                uow.executemany(
-                    "INSERT INTO work_daily_refresh_reset_targets(business_date,user_id,updated_at) VALUES(?,?,?)",
-                    ((business_date, user_id, updated_at) for user_id in user_ids),
+                saved = uow.query_one(
+                    "SELECT COUNT(*) AS n FROM work_daily_refresh_reset_targets WHERE business_date=? "
+                    "AND status='pending' AND previous_count IS NULL AND final_count IS NULL AND updated_at=?",
+                    (business_date, updated_at),
                 )
-                if not user_ids:
+                if frozen.rowcount != total or int(saved["n"]) != total:
+                    reject("daily_reset", "targets")
+                verify(uow, "work_daily_refresh_reset_operations", "business_date", business_date,
+                       operation, "daily_reset", "operation")
+                if not total:
                     return self._result(uow, business_date, "applied")
             else:
                 if int(operation["reset_count"]) != reset_count:
@@ -94,48 +133,59 @@ class WorkDailyRefreshResetRepository:
                 if str(operation["status"]) == "completed":
                     return self._result(uow, business_date, "duplicate")
 
-            pending = uow.query_all(
-                "SELECT user_id FROM work_daily_refresh_reset_targets "
-                "WHERE business_date=? AND status='pending' ORDER BY user_id LIMIT ?",
-                (business_date, chunk_size),
-            )
-            changed = 0
-            for pending_row in pending:
-                user_id = str(pending_row["user_id"])
-                user = uow.query_one(
-                    "SELECT COUNT(*) AS row_count,MIN(COALESCE(work_num,0)) AS previous_count,"
-                    "MAX(COALESCE(work_num,0)) AS previous_max FROM user_xiuxian WHERE user_id=?",
-                    (user_id,),
-                )
-                row_count = int(user["row_count"] or 0) if user else 0
-                if row_count == 0:
-                    uow.execute(
-                        "UPDATE work_daily_refresh_reset_targets SET status='skipped',updated_at=? "
-                        "WHERE business_date=? AND user_id=? AND status='pending'",
-                        (updated_at, business_date, user_id),
-                    )
-                    continue
-                previous_count, previous_max = int(user["previous_count"] or 0), int(user["previous_max"] or 0)
-                updated = uow.execute("UPDATE user_xiuxian SET work_num=? WHERE user_id=?", (reset_count, user_id))
-                if updated.rowcount != row_count:
-                    raise RuntimeError("work refresh reset target changed")
-                changed += int(previous_count != reset_count or previous_max != reset_count)
-                uow.execute(
-                    "UPDATE work_daily_refresh_reset_targets SET status='applied',previous_count=?,final_count=?,updated_at=? "
-                    "WHERE business_date=? AND user_id=? AND status='pending'",
-                    (previous_count, reset_count, updated_at, business_date, user_id),
-                )
-            progress = uow.query_one(
-                "SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN status='pending' THEN 1 ELSE 0 END),0) AS pending "
-                "FROM work_daily_refresh_reset_targets WHERE business_date=?",
-                (business_date,),
-            )
-            completed = int(progress["total"]) - int(progress["pending"])
-            task_status = "completed" if int(progress["pending"]) == 0 else "running"
+            # Keep only one chunk in SQLite; no full-player Python projection or daily progress scan.
             uow.execute(
-                "UPDATE work_daily_refresh_reset_operations SET completed=?,changed=changed+?,status=?,updated_at=? WHERE business_date=?",
-                (completed, changed, task_status, updated_at, business_date),
+                "CREATE TEMP TABLE IF NOT EXISTS work_daily_reset_chunk("
+                "user_id TEXT PRIMARY KEY,row_count INTEGER,previous_count INTEGER,is_changed INTEGER)"
             )
+            uow.execute("DELETE FROM temp.work_daily_reset_chunk")
+            uow.execute(
+                "INSERT INTO temp.work_daily_reset_chunk "
+                "SELECT t.user_id,COUNT(u.user_id),MIN(COALESCE(u.work_num,0)),"
+                "CASE WHEN COUNT(u.user_id)>0 AND (MIN(COALESCE(u.work_num,0))<>? "
+                "OR MAX(COALESCE(u.work_num,0))<>?) THEN 1 ELSE 0 END "
+                "FROM (SELECT user_id FROM work_daily_refresh_reset_targets "
+                "WHERE business_date=? AND status='pending' ORDER BY user_id LIMIT ?) t "
+                "LEFT JOIN user_xiuxian u ON u.user_id=t.user_id GROUP BY t.user_id",
+                (reset_count, reset_count, business_date, chunk_size),
+            )
+            chunk = uow.query_one(
+                "SELECT COUNT(*) AS total,COALESCE(SUM(row_count),0) AS rows,"
+                "COALESCE(SUM(is_changed),0) AS changed FROM temp.work_daily_reset_chunk"
+            )
+            completed = int(operation["completed"]) + int(chunk["total"])
+            if not chunk["total"] or completed > int(operation["total"]):
+                reject("daily_reset", "targets")
+            updated = uow.execute(
+                "UPDATE user_xiuxian SET work_num=? WHERE user_id IN ("
+                "SELECT user_id FROM temp.work_daily_reset_chunk WHERE row_count>0)", (reset_count,),
+            )
+            if updated.rowcount != int(chunk["rows"]):
+                reject("daily_reset", "players")
+            targets = uow.execute(
+                "UPDATE work_daily_refresh_reset_targets SET "
+                "status=CASE WHEN (SELECT row_count FROM temp.work_daily_reset_chunk c "
+                "WHERE c.user_id=work_daily_refresh_reset_targets.user_id)>0 THEN 'applied' ELSE 'skipped' END,"
+                "previous_count=(SELECT CASE WHEN row_count>0 THEN previous_count ELSE NULL END "
+                "FROM temp.work_daily_reset_chunk c WHERE c.user_id=work_daily_refresh_reset_targets.user_id),"
+                "final_count=CASE WHEN (SELECT row_count FROM temp.work_daily_reset_chunk c "
+                "WHERE c.user_id=work_daily_refresh_reset_targets.user_id)>0 THEN ? ELSE NULL END,updated_at=? "
+                "WHERE business_date=? AND status='pending' AND user_id IN (SELECT user_id FROM temp.work_daily_reset_chunk)",
+                (reset_count, updated_at, business_date),
+            )
+            if targets.rowcount != int(chunk["total"]):
+                reject("daily_reset", "targets")
+            final = dict(operation, completed=completed, changed=int(operation["changed"]) + int(chunk["changed"]),
+                         status="completed" if completed == int(operation["total"]) else "running", updated_at=updated_at)
+            changed(uow.execute(
+                "UPDATE work_daily_refresh_reset_operations SET completed=?,changed=?,status=?,updated_at=? "
+                "WHERE business_date=? AND completed=? AND changed=? AND status='running'",
+                (completed, final["changed"], final["status"], updated_at, business_date,
+                 operation["completed"], operation["changed"]),
+            ), "daily_reset", "operation")
+            self._verify_chunk(uow, business_date, reset_count, updated_at)
+            verify(uow, "work_daily_refresh_reset_operations", "business_date", business_date,
+                   final, "daily_reset", "operation")
             return self._result(uow, business_date, "applied")
 
 

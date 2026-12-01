@@ -34,6 +34,7 @@ from ..reward_application import WorkRewardApplication
 from ..abort_cleanup_application import WorkAbortCleanupApplication
 from ..refresh_application import WorkRefreshApplication
 from ..reminder_application import WorkReminderApplication
+from ....core.errors import DomainError
 from ..status_application import WorkStatusApplication
 from ..work_item_use_application import WorkItemUseApplication
 from ..maintenance_application import WorkDailyRefreshResetApplication
@@ -467,9 +468,10 @@ def get_work_msg(work_):
 async def resetrefreshnum():
     business_date = runtime_clock.now().date().isoformat()
     while True:
-        result = work_daily_refresh_application.reset(business_date, count)
+        result = await asyncio.to_thread(work_daily_refresh_application.reset, business_date, count)
         if result.status == "operation_conflict":
-            raise RuntimeError(f"悬赏令刷新次数重置配置冲突：{business_date}")
+            raise DomainError(result.reason, "work daily reset configuration conflict",
+                              {"reason": result.reason, "subject": result.subject})
         if result.task_status != "running":
             logger.opt(colors=True).info(
                 f"用户悬赏令刷新次数重置完成：{result.completed}/{result.total}，"

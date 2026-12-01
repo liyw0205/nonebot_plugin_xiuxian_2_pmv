@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.features.work.admin_refresh_reset_repository import WorkAdminRefreshResetSqlRepository
 
@@ -91,3 +92,19 @@ def test_reset_rolls_back_when_audit_write_fails(work_reset_db: Path) -> None:
     with DatabaseUnitOfWork(work_reset_db, read_only=True) as uow:
         assert [row["work_num"] for row in uow.query_all("SELECT work_num FROM user_xiuxian ORDER BY rowid")] == [1, 0, 5, None]
         assert uow.query_one("SELECT COUNT(*) AS count FROM operation_ledger")["count"] == 0
+
+
+@pytest.mark.parametrize("body", [
+    "UPDATE user_xiuxian SET work_num=0 WHERE user_id='same';",
+    "DELETE FROM user_xiuxian WHERE user_id='same';",
+])
+def test_late_audit_trigger_cannot_rewrite_or_remove_reset_players(work_reset_db, body):
+    with DatabaseUnitOfWork(work_reset_db) as uow:
+        before = uow.query_all("SELECT * FROM user_xiuxian ORDER BY rowid")
+        uow.execute(f"CREATE TRIGGER rewrite_work_reset AFTER INSERT ON operation_audit BEGIN {body} END")
+    with pytest.raises(DomainError) as error:
+        WorkAdminRefreshResetSqlRepository(work_reset_db).reset_all("late-reset", "admin", 5)
+    assert error.value.code == "work_admin_reset_players_write_rejected"
+    with DatabaseUnitOfWork(work_reset_db, read_only=True) as uow:
+        assert uow.query_all("SELECT * FROM user_xiuxian ORDER BY rowid") == before
+        assert uow.query_one("SELECT COUNT(*) AS n FROM operation_ledger")["n"] == 0

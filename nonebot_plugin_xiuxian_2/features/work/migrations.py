@@ -87,6 +87,16 @@ def apply_work_settlement_operations(uow: DatabaseUnitOfWork) -> None:
         uow.execute("ALTER TABLE work_settlement_operations ADD COLUMN result_json TEXT")
 
 
+def apply_work_daily_pending_index(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_work_daily_reset_pending "
+        "ON work_daily_refresh_reset_targets(business_date,user_id) WHERE status='pending'"
+    )
+    columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(user_xiuxian)")}
+    if "work_num" in columns:
+        uow.execute("CREATE INDEX IF NOT EXISTS idx_work_refresh_count ON user_xiuxian(work_num)")
+
+
 __all__ = [
     "apply_work",
     "apply_work_abort_cleanup",
@@ -96,4 +106,5 @@ __all__ = [
     "apply_work_item_use",
     "apply_work_offer_snapshots",
     "apply_work_refresh_operations",
+    "apply_work_daily_pending_index",
 ]

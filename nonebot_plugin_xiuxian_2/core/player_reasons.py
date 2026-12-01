@@ -1,6 +1,11 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "work_admin_reset_players_write_rejected": "全服悬赏刷新次数保存失败，本次重置事务已撤销，请重试原消息。",
+    "work_daily_reset_operation_write_rejected": "每日悬赏重置进度保存失败，本分块事务已撤销。",
+    "work_daily_reset_targets_write_rejected": "每日悬赏重置目标保存失败，本分块事务已撤销。",
+    "work_daily_reset_players_write_rejected": "每日悬赏刷新次数保存失败，本分块事务已撤销。",
+    "work_daily_reset_config_conflict": "当日悬赏刷新次数重置配置与已记录任务不一致。",
     "work_item_inventory_count_changed": "悬赏道具数量与发起时不一致，请查看背包后重试。",
     "work_item_cooldown_write_rejected": "悬赏道具进度保存失败，本次道具事务已撤销，请重试原消息。",
     "work_item_active_snapshot_write_rejected": "悬赏道具活动快照保存失败，本次道具事务已撤销，请重试原消息。",

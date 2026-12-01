@@ -3491,6 +3491,7 @@
     "work_claim_operations",
     "work_daily_refresh_reset_operations",
     "work_daily_refresh_reset_targets",
+    "work_daily_reset_chunk",
     "work_feature_migrations",
     "work_item_use_operations",
     "work_offer_snapshots",

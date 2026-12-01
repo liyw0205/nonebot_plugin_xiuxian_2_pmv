@@ -719,9 +719,13 @@ from tests.parameter_cases_work_related import load_work_related, register as re
 
 register_work_related(case)
 
+from tests.parameter_cases_work_maintenance import load_work_maintenance, register as register_work_maintenance
+
+register_work_maintenance(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
-    if getattr(args, "minimal_work_related", False):
+    if getattr(args, "minimal_work_related", False) or getattr(args, "minimal_work_maintenance", False):
         args.minimal_work = True
     minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
@@ -757,6 +761,8 @@ async def execute(args, checkpoint, *, minimal_map=False):
         load_work(context)
     if getattr(args, "minimal_work_related", False):
         load_work_related(context)
+    if getattr(args, "minimal_work_maintenance", False):
+        load_work_maintenance(context)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -805,6 +811,7 @@ def main():
     parser.add_argument("--minimal-tasks", action="store_true")
     parser.add_argument("--minimal-work", action="store_true")
     parser.add_argument("--minimal-work-related", action="store_true")
+    parser.add_argument("--minimal-work-maintenance", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)
