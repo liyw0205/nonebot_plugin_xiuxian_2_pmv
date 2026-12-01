@@ -17,7 +17,7 @@ from nonebot.exception import MatcherException, ProcessException
 
 from ...core.errors import DomainError
 from ...core.result import ReplyPlan
-from .command_guard import report_exception, result_failure, failure_reply
+from .command_guard import guard_command, report_exception, result_failure, failure_reply
 from .context import CommandContext, context_from_event
 
 
@@ -372,10 +372,12 @@ def register_migrated_matchers(driver: Any, holder: dict[str, Any]) -> tuple[typ
         return await _dispatch(holder, event, bot, "daily_fortune", _build_daily)
 
     @sign.handle()
+    @guard_command("签到", send=lambda bot, event, text: _send(holder, event, bot, ReplyPlan(text, reference=True)))
     async def _sign_handler(bot: Bot, event: Event):
         return await _dispatch(holder, event, bot, "sign_in", _build_sign)
 
     @sign_makeup.handle()
+    @guard_command("补签", send=lambda bot, event, text: _send(holder, event, bot, ReplyPlan(text, reference=True)))
     async def _sign_makeup_handler(
         bot: Bot, event: Event, args: Message = CommandArg()
     ):

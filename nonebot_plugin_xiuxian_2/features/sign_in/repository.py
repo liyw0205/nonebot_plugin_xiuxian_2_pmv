@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ...core.numeric import as_int_like, require_exact_integer
+from ...core.errors import ConflictError, DomainError
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
@@ -58,10 +59,13 @@ class SignInRepository:
         return int(cursor.rowcount)
 
     def insert_operation(self, uow: DatabaseUnitOfWork, record: SignInRecord) -> None:
-        uow.execute(
+        cursor = uow.execute(
             "INSERT INTO sign_in_operations(operation_id, user_id, stone) VALUES(?,?,xiuxian_int_store(?,'stone','actor'))",
             (record.operation_id, record.user_id, record.stone),
         )
+        if cursor.rowcount != 1:
+            raise DomainError("sign_operation_write_rejected", "sign operation receipt rejected",
+                              {"reason": "sign_operation_write_rejected", "subject": "receipt"})
 
     @staticmethod
     def daily_schema_exists(uow: DatabaseUnitOfWork) -> bool:
@@ -119,7 +123,12 @@ class SignInRepository:
             "(user_id,business_date,stone,operation_id,source) VALUES(?,?,xiuxian_int_store(?,'stone','actor'),?,?)",
             (str(user_id), str(business_date), 0, str(operation_id), "makeup"),
         )
-        return int(cursor.rowcount) == 1
+        if cursor.rowcount == 1:
+            return True
+        if self.daily_signed(uow, user_id, business_date):
+            return False
+        raise DomainError("sign_daily_write_rejected", "makeup daily receipt rejected",
+                          {"reason": "sign_daily_write_rejected", "subject": "receipt"})
 
     def daily_source(
         self, uow: DatabaseUnitOfWork, user_id: str, business_date: str
@@ -163,7 +172,10 @@ class SignInRepository:
             (str(user_id), str(business_date), int(stone), str(operation_id)),
         )
         if int(cursor.rowcount) != 1:
-            raise RuntimeError("sign_in_daily receipt conflict")
+            if self.daily_signed(uow, user_id, business_date):
+                raise ConflictError("sign_in_daily receipt conflict", reason="sign_receipt_exists", subject="receipt")
+            raise DomainError("sign_daily_write_rejected", "sign daily receipt rejected",
+                              {"reason": "sign_daily_write_rejected", "subject": "receipt"})
         return True
 
     def daily_dates(

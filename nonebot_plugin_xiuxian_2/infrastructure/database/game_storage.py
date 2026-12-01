@@ -27,6 +27,7 @@ from ...bootstrap.legacy import register_legacy_shutdown
 from ...features.impart.config import config_impart
 from .player_data_manager import PlayerDataManager
 from .game_repositories import EconomyRepository, UserRepository
+from .game_schema import ensure_user_xiuxian_table
 from ...features.base.cultivation_rules import OtherSet, XiuxianJsonDate
 from ...features.back.item_info_messages import (
     get_armor_info_msg,
@@ -210,30 +211,7 @@ class XiuxianDateManage:
                     try:
                         c.execute(f"select count(1) from {i}")
                     except db_backend.OperationalError:
-                        c.execute("""CREATE TABLE "user_xiuxian" (
-      "id" INTEGER PRIMARY KEY,
-      "user_id" TEXT NOT NULL,
-      "sect_id" INTEGER DEFAULT NULL,
-      "sect_position" INTEGER DEFAULT NULL,
-      "stone" integer DEFAULT 0,
-      "root" TEXT,
-      "root_type" TEXT,
-      "root_level" integer DEFAULT 0,
-      "level" TEXT,
-      "power" integer DEFAULT 0,
-      "create_time" integer,
-      "is_sign" integer DEFAULT 0,
-      "is_beg" integer DEFAULT 0,
-      "is_novice" integer DEFAULT 0,
-      "is_ban" integer DEFAULT 0,
-      "exp" integer DEFAULT 0,
-      "work_num" integer DEFAULT 5,
-      "user_name" TEXT DEFAULT NULL,
-      "level_up_cd" integer DEFAULT NULL,
-      "level_up_rate" integer DEFAULT 0,
-      "mixelixir_num" integer DEFAULT 0,
-      "puppet_status" integer DEFAULT 0
-    );""")
+                        ensure_user_xiuxian_table(self.conn)
                 elif i == "user_cd":
                     try:
                         c.execute(f"select count(1) from {i}")

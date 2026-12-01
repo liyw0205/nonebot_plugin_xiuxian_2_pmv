@@ -1003,6 +1003,7 @@ async def sign_in_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await sign_in.finish()
 
 @hongyun.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("鸿运", send=lambda bot, event, text: handle_send(bot, event, text))
 async def hongyun_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """查看中奖记录和当前奖池"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)

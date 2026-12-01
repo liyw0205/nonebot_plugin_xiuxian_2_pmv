@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ...core.errors import DomainError
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
@@ -22,7 +23,10 @@ class SignInTaskRepository:
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             inserted = uow.execute("INSERT INTO sign_in_task_events(operation_id,user_id,occurred_at) VALUES(?,?,?) ON CONFLICT(operation_id) DO NOTHING", (str(operation_id), str(user_id), occurred_at.isoformat()))
             if inserted.rowcount != 1:
-                return []
+                if uow.query_one("SELECT 1 FROM sign_in_task_events WHERE operation_id=?", (str(operation_id),)):
+                    return []
+                raise DomainError("sign_tasks_write_rejected", "sign task event rejected",
+                                  {"reason": "sign_tasks_write_rejected", "subject": "actor"})
             day = occurred_at.date().isoformat()
             week = f"{occurred_at.isocalendar().year}-W{occurred_at.isocalendar().week:02d}"
             previous_daily = 0
@@ -30,13 +34,16 @@ class SignInTaskRepository:
             row = uow.query_one("SELECT daily_period,daily_progress,weekly_period,weekly_progress FROM sign_in_task_projection WHERE user_id=?", (str(user_id),))
             if row is None:
                 daily_progress, weekly_progress = 1, 1
-                uow.execute("INSERT INTO sign_in_task_projection VALUES(?,?,?,?,?)", (str(user_id), day, daily_progress, week, weekly_progress))
+                projected = uow.execute("INSERT INTO sign_in_task_projection VALUES(?,?,?,?,?)", (str(user_id), day, daily_progress, week, weekly_progress))
             else:
                 previous_daily = int(row["daily_progress"]) if str(row["daily_period"]) == day else 0
                 previous_weekly = int(row["weekly_progress"]) if str(row["weekly_period"]) == week else 0
                 daily_progress = min(1, previous_daily + 1)
                 weekly_progress = min(6, previous_weekly + 1)
-                uow.execute("UPDATE sign_in_task_projection SET daily_period=?,daily_progress=?,weekly_period=?,weekly_progress=? WHERE user_id=?", (day, daily_progress, week, weekly_progress, str(user_id)))
+                projected = uow.execute("UPDATE sign_in_task_projection SET daily_period=?,daily_progress=?,weekly_period=?,weekly_progress=? WHERE user_id=?", (day, daily_progress, week, weekly_progress, str(user_id)))
+            if projected.rowcount != 1:
+                raise DomainError("sign_tasks_write_rejected", "sign task projection rejected",
+                                  {"reason": "sign_tasks_write_rejected", "subject": "actor"})
             completed = []
             if row is None or previous_daily == 0:
                 completed.append("今日问道")

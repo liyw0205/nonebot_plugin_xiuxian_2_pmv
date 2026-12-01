@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ...core.numeric import as_int_like
+from ...core.errors import DomainError
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
@@ -60,12 +61,17 @@ class LotteryRepository:
         return LotterySettlement(status=status, operation_id=str(row["operation_id"]), user_id=str(row["user_id"]), user_name=str(row["user_name"]), business_date=str(row["business_date"]), lottery_number=int(row["lottery_number"]), prize_tier=str(row["prize_tier"]), prize=int(row["prize_amount"]), deposit=int(row["deposit_amount"]), pool_before=int(row["pool_before"]), pool_after=int(row["pool_after"]), participants=int(row["participant_count"]), wallet_stone=as_int_like(row["wallet_stone"]))
 
     def insert(self, uow: DatabaseUnitOfWork, result: LotterySettlement, occurred_at: str) -> None:
-        uow.execute("INSERT INTO lottery_participants(business_date,user_id,operation_id,participated_at) VALUES(?,?,?,?)", (result.business_date, result.user_id, result.operation_id, occurred_at))
-        uow.execute("UPDATE lottery_pool_state SET pool_amount=?,updated_at=? WHERE state_id=1", (result.pool_after, occurred_at))
+        def write(statement, parameters):
+            if uow.execute(statement, parameters).rowcount != 1:
+                raise DomainError("sign_lottery_write_rejected", "lottery settlement write rejected",
+                                  {"reason": "sign_lottery_write_rejected", "subject": "receipt"})
+
+        write("INSERT INTO lottery_participants(business_date,user_id,operation_id,participated_at) VALUES(?,?,?,?)", (result.business_date, result.user_id, result.operation_id, occurred_at))
+        write("UPDATE lottery_pool_state SET pool_amount=?,updated_at=? WHERE state_id=1", (result.pool_after, occurred_at))
         if result.prize > 0:
-            uow.execute("INSERT INTO lottery_winner_history(operation_id,user_id,user_name,prize_tier,lottery_number,prize_amount,won_at) VALUES(?,?,?,?,?,?,?)", (result.operation_id, result.user_id, result.user_name, result.prize_tier, result.lottery_number, result.prize, occurred_at))
-            uow.execute("INSERT INTO economy_log(user_id,source,action,stone_delta,item_delta,detail,trace_id,created_at) VALUES(?,?,?,xiuxian_int_store(?,'stone_delta','actor'),?,?,?,?)", (result.user_id, "lottery", "lottery_prize", result.prize, "[]", "{}", result.operation_id, occurred_at))
-        uow.execute("INSERT INTO lottery_settlement_operations(operation_id,user_id,user_name,business_date,deposit_amount,lottery_number,prize_tier,prize_amount,pool_before,pool_after,participant_count,wallet_stone,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,xiuxian_int_store(?,'stone','actor'),?)", (result.operation_id,result.user_id,result.user_name,result.business_date,result.deposit,result.lottery_number,result.prize_tier,result.prize,result.pool_before,result.pool_after,result.participants,result.wallet_stone,occurred_at))
+            write("INSERT INTO lottery_winner_history(operation_id,user_id,user_name,prize_tier,lottery_number,prize_amount,won_at) VALUES(?,?,?,?,?,?,?)", (result.operation_id, result.user_id, result.user_name, result.prize_tier, result.lottery_number, result.prize, occurred_at))
+            write("INSERT INTO economy_log(user_id,source,action,stone_delta,item_delta,detail,trace_id,created_at) VALUES(?,?,?,xiuxian_int_store(?,'stone_delta','actor'),?,?,?,?)", (result.user_id, "lottery", "lottery_prize", result.prize, "[]", "{}", result.operation_id, occurred_at))
+        write("INSERT INTO lottery_settlement_operations(operation_id,user_id,user_name,business_date,deposit_amount,lottery_number,prize_tier,prize_amount,pool_before,pool_after,participant_count,wallet_stone,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,xiuxian_int_store(?,'stone','actor'),?)", (result.operation_id,result.user_id,result.user_name,result.business_date,result.deposit,result.lottery_number,result.prize_tier,result.prize,result.pool_before,result.pool_after,result.participants,result.wallet_stone,occurred_at))
 
 
 __all__ = ["LotteryRepository"]

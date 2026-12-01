@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ...core.errors import DomainError
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
@@ -31,12 +32,18 @@ class SignInStatisticsRepository:
                 (str(operation_id), str(user_id), str(event_key), occurred_at.isoformat()),
             )
             if cursor.rowcount != 1:
-                return False
-            uow.execute(
+                if uow.query_one("SELECT 1 FROM sign_in_statistics_events WHERE operation_id=?", (str(operation_id),)):
+                    return False
+                raise DomainError("sign_statistics_write_rejected", "sign statistics event rejected",
+                                  {"reason": "sign_statistics_write_rejected", "subject": "player_statistics"})
+            projected = uow.execute(
                 "INSERT INTO sign_in_statistics_projection(user_id,event_key,value) VALUES (?, ?, 1) "
                 "ON CONFLICT(user_id,event_key) DO UPDATE SET value=value+1",
                 (str(user_id), str(event_key)),
             )
+            if projected.rowcount != 1:
+                raise DomainError("sign_statistics_write_rejected", "sign statistics projection rejected",
+                                  {"reason": "sign_statistics_write_rejected", "subject": "player_statistics"})
             return True
 
     def value(self, *, user_id: str, event_key: str) -> int:

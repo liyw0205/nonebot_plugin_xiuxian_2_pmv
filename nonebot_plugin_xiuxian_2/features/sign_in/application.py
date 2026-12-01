@@ -6,8 +6,11 @@ from dataclasses import replace
 from calendar import monthrange
 from pathlib import Path
 from typing import Any
+import logging
+from uuid import uuid4
 
 from ...core.errors import ConflictError, DomainError, ValidationError
+from ...core.player_reasons import reason_text
 from ...core.result import INTENT_MARKDOWN, OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger, OutboxStore
 from ...infrastructure.observability import trace_context
@@ -19,6 +22,8 @@ from .domain import SignInRecord, validate_limits
 from .effects import NullSignInEffects, SignInEffects
 from .repository import SignInRepository
 from .schemas import SignInMakeupRequest, SignInRequest
+
+logger = logging.getLogger(__name__)
 
 
 class SignInApplication:
@@ -107,16 +112,27 @@ class SignInApplication:
             message = self.reconcile_outbox_event({"payload": payload, "replayed": replayed})
             with DatabaseUnitOfWork(self.database, immediate=True) as uow:
                 self.outbox.mark_sent(uow, event_id)
-        except Exception:
+        except Exception as exc:
             # Asset mutation is already committed; side-effect failures must not
             # turn a successful operation into a retry that can duplicate assets.
             try:
                 with DatabaseUnitOfWork(self.database, immediate=True) as uow:
                     self.outbox.mark_failed(uow, event_id)
             except Exception:
-                pass
-            message = "签到资产已结算，但附加奖励稍后补偿。"
+                logger.exception("sign-in effects retry receipt failed operation=%s", operation_id)
+            message = self._effects_failure_message(exc, "签到资产已结算，但附加奖励稍后补偿。", operation_id)
         return replace(outcome, message=message or outcome.message)
+
+    @staticmethod
+    def _effects_failure_message(exc: Exception, message: str, operation_id: str) -> str:
+        reference = uuid4().hex[:12]
+        logger.error("sign-in effects failed operation=%s reference=%s reason=%s subject=%s",
+                     operation_id, reference, getattr(exc, "details", {}).get("reason", ""),
+                     getattr(exc, "details", {}).get("subject", ""), exc_info=True)
+        detail = ""
+        if isinstance(exc, DomainError):
+            detail = reason_text(exc.details.get("reason", "")) or reason_text(exc.code)
+        return message + (f"\n{detail}" if detail else f"（定位号：{reference}）")
 
     def lookup(self, operation_id: str) -> SignInRecord | None:
         with DatabaseUnitOfWork(self.database) as uow:
@@ -195,7 +211,7 @@ class SignInApplication:
                         )
                         self.ledger.finish(uow, outcome)
                         return outcome
-                    if all(state == 1 for state in states):
+                    if all(state != 0 for state in states):
                         outcome = OperationOutcome.rejected(
                             request.operation_id,
                             self.action,
@@ -223,18 +239,9 @@ class SignInApplication:
                         return outcome
                     stone = int(self.random.randint(lower, upper))
                     changed = self.repository.apply(uow, request.user_id, stone)
-                    if changed < 1:
-                        outcome = OperationOutcome.rejected(
-                            request.operation_id,
-                            self.action,
-                            "今日已经签到",
-                            code="already_signed",
-                            before=before,
-                            after=before,
-                            audit_category="sign_in",
-                        )
-                        self.ledger.finish(uow, outcome)
-                        return outcome
+                    if changed != states.count(0):
+                        raise DomainError("sign_reward_write_rejected", "sign reward update rejected",
+                                          {"reason": "sign_reward_write_rejected", "subject": "actor"})
                     record = SignInRecord(request.user_id, request.operation_id, stone)
                     self.repository.insert_operation(uow, record)
                     self.repository.record_daily(
@@ -373,7 +380,8 @@ class SignInApplication:
                         )
                         != 1
                     ):
-                        raise ConflictError("灵石余额已变化，请重试", reason="stone_changed")
+                        raise DomainError("sign_makeup_charge_rejected", "makeup stone charge rejected",
+                                          {"reason": "sign_makeup_charge_rejected", "subject": "stone_wallet"})
 
                     after = self.repository.user_snapshot(uow, request.user_id)
                     month_start = today.replace(day=1)
@@ -443,8 +451,9 @@ class SignInApplication:
                 occurred_at=datetime.combine(day, time(12, 0)),
                 replayed=replayed,
             )
-        except Exception:
-            return replace(outcome, message="补签已记账，但签到统计稍后补偿。")
+        except Exception as exc:
+            return replace(outcome, message=self._effects_failure_message(
+                exc, "补签已记账，但签到统计稍后补偿。", request.operation_id))
         return replace(outcome, message=message or outcome.message)
 
     def reply_makeup(self, **kwargs: Any) -> ReplyPlan:
@@ -469,6 +478,8 @@ class SignInApplication:
         if result.replayed:
             lines.append("")
             lines.append("该补签请求已经处理，无需重复提交。")
+        if result.message:
+            lines.append(result.message)
         return ReplyPlan("\n".join(lines), reference=True, intent=INTENT_MARKDOWN)
 
     def calendar_text(self, user_id: str) -> str:

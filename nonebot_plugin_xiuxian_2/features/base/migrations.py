@@ -1,6 +1,16 @@
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
+def apply_base_user_schema(uow: DatabaseUnitOfWork) -> None:
+    from ...infrastructure.database.game_schema import ensure_user_xiuxian_table
+
+    ensure_user_xiuxian_table(uow.connection)
+    columns = {str(row["name"]).casefold() for row in uow.query_all("PRAGMA table_info(user_xiuxian)")}
+    for name in ("is_beg", "is_sign"):
+        if name not in columns:
+            uow.execute(f"ALTER TABLE user_xiuxian ADD COLUMN {name} INTEGER DEFAULT 0")
+
+
 def apply_base(uow: DatabaseUnitOfWork) -> None:
     uow.execute("CREATE TABLE IF NOT EXISTS base_feature_migrations (version TEXT PRIMARY KEY)")
     uow.execute("INSERT OR IGNORE INTO base_feature_migrations(version) VALUES ('base.001')")

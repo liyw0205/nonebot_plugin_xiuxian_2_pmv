@@ -21,11 +21,14 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
+import logging
+from uuid import uuid4
 
 from ...infrastructure.database import DatabaseUnitOfWork
 
 # 与写入侧完全一致的投影键，不猜测其他键名。
 EVENT_KEY = "修仙签到"
+logger = logging.getLogger(__name__)
 
 
 class SignInStatisticsViewApplication:
@@ -117,8 +120,9 @@ class SignInStatisticsViewApplication:
                             payload["total"] = int((counted or {}).get("total") or 0)
                 return payload
         except Exception:
-            # 只读视图绝不向玩家抛异常。
-            return self._empty("暂时无法读取签到统计，请稍后再试。")
+            reference = uuid4().hex[:12]
+            logger.exception("sign-in statistics read failed reference=%s", reference)
+            return self._empty(f"暂时无法读取签到统计，请稍后再试。（定位号：{reference}）")
 
 
 def _format_time(raw: Any) -> str:

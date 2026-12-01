@@ -74,12 +74,18 @@ def apply_lottery_audit(uow: DatabaseUnitOfWork) -> None:
     uow.execute("CREATE TABLE IF NOT EXISTS economy_log(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT,source TEXT NOT NULL,action TEXT NOT NULL,stone_delta INTEGER NOT NULL DEFAULT 0,item_delta TEXT NOT NULL DEFAULT '[]',detail TEXT NOT NULL DEFAULT '{}',trace_id TEXT,created_at TEXT NOT NULL)")
 
 
+def apply_sign_in_query_indexes(uow: DatabaseUnitOfWork) -> None:
+    uow.execute("CREATE INDEX IF NOT EXISTS sign_in_flagged_rows ON user_xiuxian(is_sign) WHERE is_sign IS NOT 0")
+    uow.execute("CREATE INDEX IF NOT EXISTS sign_in_statistics_user_events ON sign_in_statistics_events(user_id,event_key,created_at)")
+
+
 __all__ = [
     "apply_lottery",
     "apply_lottery_audit",
     "apply_sign_in",
     "apply_sign_in_daily",
     "apply_sign_in_makeup_source",
+    "apply_sign_in_query_indexes",
     "apply_sign_in_statistics",
     "apply_sign_in_tasks",
 ]

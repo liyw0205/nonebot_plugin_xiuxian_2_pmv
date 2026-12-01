@@ -691,11 +691,17 @@ from tests.parameter_cases_beg_group import load_beg, register as register_beg_g
 
 register_beg_group(case)
 
+from tests.parameter_cases_sign_in_group import load_sign_in, register as register_sign_in_group
+
+register_sign_in_group(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
-    minimal_map = minimal_map or bool(getattr(args, "minimal_help", None)) or getattr(args, "minimal_beg", False)
+    minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
+                   or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False))
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
-            or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)):
+            or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)
+            or getattr(args, "minimal_sign_in", False)):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map)
@@ -705,6 +711,8 @@ async def execute(args, checkpoint, *, minimal_map=False):
         load_help_group(args.minimal_help)
     if getattr(args, "minimal_beg", False):
         load_beg(context)
+    if getattr(args, "minimal_sign_in", False):
+        load_sign_in(context)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -746,6 +754,7 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--minimal-help", choices=HELP_GROUPS)
     parser.add_argument("--minimal-beg", action="store_true")
+    parser.add_argument("--minimal-sign-in", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)
