@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -79,6 +79,9 @@ class WorkStatusApplication:
     ) -> tuple[int, dict[str, Any] | None]:
         user_id = str(user_id)
         current_time = now or datetime.now()
+        if current_time.tzinfo is not None:
+            # Work's SystemClock timestamps are stored as UTC without an offset.
+            current_time = current_time.astimezone(timezone.utc).replace(tzinfo=None)
         state: WorkStatusState = self.repository.get_state(user_id)
         cooldown = state.cooldown
         cd_type = int((cooldown or {}).get("type", 0) or 0)

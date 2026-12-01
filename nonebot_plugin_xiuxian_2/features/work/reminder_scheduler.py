@@ -9,11 +9,16 @@ be wired into the matcher incrementally.
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Awaitable, Callable, Mapping, Protocol
+from uuid import uuid4
 
+from ...core.errors import DomainError
 from ...infrastructure.clock import SystemClock
+
+logger = logging.getLogger(__name__)
 
 
 class ReminderClock(Protocol):
@@ -55,6 +60,9 @@ class ReminderResult:
     state: ReminderState | None = None
     notification: ReminderNotification | None = None
     error: str | None = None
+    reason: str = ""
+    subject: str = ""
+    reference: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -95,6 +103,7 @@ class WorkReminderScheduler:
         clock: ReminderClock | None = None,
         sleep: Sleep = asyncio.sleep,
         create_task: CreateTask = asyncio.create_task,
+        passthrough_exceptions: tuple[type[Exception], ...] = (),
     ) -> None:
         if delay_seconds < 0:
             raise ValueError("delay_seconds must not be negative")
@@ -105,9 +114,11 @@ class WorkReminderScheduler:
         self.clock = clock or SystemClock()
         self._sleep = sleep
         self._create_task = create_task
+        self._passthrough_exceptions = passthrough_exceptions
         self._states: dict[str, ReminderState] = {}
         self._tasks: dict[str, Any] = {}
         self._next_generation: dict[str, int] = {}
+        self._consuming: set[tuple[str, int]] = set()
 
     def state(self, user_id: str) -> ReminderState | None:
         return self._states.get(str(user_id))
@@ -208,15 +219,51 @@ class WorkReminderScheduler:
             return ReminderResult("not_pending", state)
         if generation is not None and state.generation != generation:
             return ReminderResult("stale", state)
+        key = (user_id, state.generation)
+        if key in self._consuming:
+            return ReminderResult("in_progress", state)
+        self._consuming.add(key)
+        try:
+            return await self._consume(state, status_reader, notifier, context)
+        finally:
+            self._consuming.discard(key)
 
+    def _is_current(self, state: ReminderState) -> bool:
+        current = self._states.get(state.user_id)
+        return current is not None and current.pending and current.generation == state.generation
+
+    def _failure(self, state: ReminderState, exc: Exception, phase: str,
+                 notification: ReminderNotification | None = None) -> ReminderResult:
+        reference = ""
+        if isinstance(exc, DomainError):
+            reason = str(exc.details.get("reason") or exc.code)
+            subject = str(exc.details.get("subject") or "")
+            logger.warning("Work reminder rejected: reason=%s subject=%s phase=%s", reason, subject, phase)
+        else:
+            reason, subject, reference = "work_reminder_failed", phase, uuid4().hex[:12]
+            logger.exception("Work reminder failed: phase=%s reference=%s", phase, reference)
+        if not self._is_current(state):
+            return ReminderResult("stale", self.state(state.user_id), notification,
+                                  error=reason, reason=reason, subject=subject, reference=reference)
+        failed = replace(state, outcome="failed")
+        self._states[state.user_id] = failed
+        return ReminderResult("failed", failed, notification, error=reason,
+                              reason=reason, subject=subject, reference=reference)
+
+    async def _consume(self, state: ReminderState, status_reader: StatusReader,
+                       notifier: Notifier, context: Any) -> ReminderResult:
+        user_id = state.user_id
         try:
             current_status = _status_value(await _maybe_await(status_reader(user_id)))
         except asyncio.CancelledError:
             raise
+        except self._passthrough_exceptions:
+            raise
         except Exception as exc:
-            failed = replace(state, outcome="failed")
-            self._states[user_id] = failed
-            return ReminderResult("failed", failed, error=str(exc))
+            return self._failure(state, exc, "status_reader")
+
+        if not self._is_current(state):
+            return ReminderResult("stale", self.state(user_id))
 
         if current_status != 3:
             skipped = replace(
@@ -242,10 +289,13 @@ class WorkReminderScheduler:
             await _maybe_await(notifier(notification))
         except asyncio.CancelledError:
             raise
+        except self._passthrough_exceptions:
+            raise
         except Exception as exc:
-            failed = replace(state, outcome="failed")
-            self._states[user_id] = failed
-            return ReminderResult("failed", failed, notification, str(exc))
+            return self._failure(state, exc, "notifier", notification)
+
+        if not self._is_current(state):
+            return ReminderResult("stale", self.state(user_id), notification)
 
         consumed = replace(
             state,
@@ -283,6 +333,22 @@ class WorkReminderScheduler:
                     state, pending=False, reminded=False, outcome="cancelled"
                 )
             raise
+        except self._passthrough_exceptions:
+            raise
+        except Exception as exc:
+            state = self._states.get(user_id)
+            if state is None or state.generation != generation:
+                if isinstance(exc, DomainError):
+                    reason = str(exc.details.get("reason") or exc.code)
+                    subject = str(exc.details.get("subject") or "")
+                    reference = ""
+                    logger.warning("Stale Work reminder rejected: reason=%s subject=%s", reason, subject)
+                else:
+                    reason, subject, reference = "work_reminder_failed", "task", uuid4().hex[:12]
+                    logger.exception("Stale Work reminder task failed: reference=%s", reference)
+                return ReminderResult("stale", state, error=reason, reason=reason,
+                                      subject=subject, reference=reference)
+            return self._failure(state, exc, "task")
         finally:
             if self._states.get(user_id) is not None and self._states[user_id].generation == generation:
                 self._tasks.pop(user_id, None)

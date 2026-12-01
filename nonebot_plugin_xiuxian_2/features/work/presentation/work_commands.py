@@ -1,7 +1,9 @@
 import asyncio
+from datetime import timezone
 from typing import Tuple, Any
 from ....adapters.nonebot.matchers import on_regex
 from nonebot.params import RegexGroup
+from nonebot.exception import MatcherException, ProcessException
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from . import refresh_count_line, settlement_exp_note
 from ....adapters.nonebot.event_bridge import (
@@ -49,6 +51,7 @@ work_reward_application = WorkRewardApplication()
 work_reminder_application = WorkReminderApplication(
     clock=runtime_clock,
     expire_minutes=WORK_EXPIRE_MINUTES,
+    passthrough_exceptions=(MatcherException, ProcessException),
 )
 work_claim_application = WorkClaimApplication(
     get_paths().game_db,
@@ -179,7 +182,7 @@ def calculate_remaining_time(
         return 0, int(total_minutes or 0), total_minutes
 
     try:
-        elapsed_minutes = elapsed_minutes_from_cd_time(create_time, on_error=0)
+        elapsed_minutes = elapsed_minutes_from_cd_time(create_time, now=runtime_clock.now(), on_error=0)
         total_minutes = None
         if work_name:
             total_minutes = int(
@@ -212,7 +215,7 @@ def get_user_work_status(user_id: str) -> Tuple[int, Any]:
         3 - 未过期的悬赏令
         4 - 已过期的悬赏令
     """
-    return work_status_application.get_user_work_status(user_id)
+    return work_status_application.get_user_work_status(user_id, now=runtime_clock.now())
 
 async def get_work_status_message(user_id: str, work_data: dict, *, status_result=None, user_info=None) -> str:
     """获取悬赏令状态消息"""
@@ -505,13 +508,23 @@ def _schedule_work_reminder(
     bot: Bot,
     event: GroupMessageEvent | PrivateMessageEvent,
     user_id: str,
+    *,
+    offer: dict | None = None,
 ) -> None:
+    from ....infrastructure.clock_parsing import parse_cd_datetime
+
+    now = runtime_clock.now()
+    refreshed_at = parse_cd_datetime((offer or {}).get("refresh_time"), default=now)
+    if refreshed_at.tzinfo is None and now.tzinfo is not None:
+        refreshed_at = refreshed_at.replace(tzinfo=timezone.utc)
+    elif refreshed_at.tzinfo is not None and now.tzinfo is None:
+        refreshed_at = refreshed_at.astimezone(timezone.utc).replace(tzinfo=None)
     work_reminder_application.schedule(
         user_id,
         status=3,
         status_reader=get_user_work_status,
         notifier=_send_work_reminder,
-        refresh_time=runtime_clock.now(),
+        refresh_time=refreshed_at,
         context=(bot, event),
     )
 
@@ -648,7 +661,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         
         # Reuse the SQL-backed status read above instead of reading the same offer again.
         if status == 3:
-            _schedule_work_reminder(bot, event, user_id)
+            _schedule_work_reminder(bot, event, user_id, offer=work_data)
             
             msg = (
                 f"您已有未接取的悬赏令\n"
@@ -684,7 +697,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
                 await do_work.finish()
             msg = generate_work_message(work_msg, result.remaining_count)
             
-            _schedule_work_reminder(bot, event, user_id)
+            _schedule_work_reminder(bot, event, user_id, offer=result.offer)
             
             await send_work_message(bot, event, msg, md_type="悬赏令", k1="悬赏壹", v1="悬赏令接取 1", k2="悬赏贰", v2="悬赏令接取 2", k3="悬赏叁", v3="悬赏令接取 3", k4="刷新", v4="悬赏令确认刷新")
             await do_work.finish()
@@ -738,7 +751,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
             await do_work.finish()
         msg = generate_work_message(work_msg, result.remaining_count)
         
-        _schedule_work_reminder(bot, event, user_id)
+        _schedule_work_reminder(bot, event, user_id, offer=result.offer)
         
         await send_work_message(bot, event, msg, md_type="悬赏令", k1="悬赏壹", v1="悬赏令接取 1", k2="悬赏贰", v2="悬赏令接取 2", k3="悬赏叁", v3="悬赏令接取 3", k4="刷新", v4="悬赏令确认刷新")
         await do_work.finish()
@@ -1116,6 +1129,6 @@ async def _send_capture_offer(bot, event, user_id, result):
     
     await handle_send(bot, event, msg2)
     if result.status != "duplicate":
-        _schedule_work_reminder(bot, event, user_id)
+        _schedule_work_reminder(bot, event, user_id, offer=work_data)
     await send_work_message(bot, event, msg, md_type="悬赏令", k1="悬赏壹", v1="悬赏令接取 1", k2="悬赏贰", v2="悬赏令接取 2", k3="悬赏叁", v3="悬赏令接取 3", k4="刷新", v4="悬赏令确认刷新")
     return

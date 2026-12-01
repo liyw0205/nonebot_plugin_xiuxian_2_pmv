@@ -723,6 +723,10 @@ from tests.parameter_cases_work_maintenance import load_work_maintenance, regist
 
 register_work_maintenance(case)
 
+from tests.parameter_cases_work_background import register as register_work_background
+
+register_work_background(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
     if getattr(args, "minimal_work_related", False) or getattr(args, "minimal_work_maintenance", False):

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -51,6 +51,15 @@ class WorkStatusApplicationTests(unittest.TestCase):
         self.assertEqual(status, 3)
         self.assertEqual(offer, sql_offer)
         reader.assert_not_called()
+
+    def test_aware_clock_uses_utc_offer_time_and_strict_expiration_boundary(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db = Path(temp) / "game.db"
+            self._database(db, offer={"status": 1, "refresh_time": "2026-10-08 09:50:00"})
+            app = WorkStatusApplication(db)
+            boundary = datetime(2026, 10, 8, 18, 20, tzinfo=timezone(timedelta(hours=8)))
+            self.assertEqual(app.get_user_work_status("u", now=boundary)[0], 3)
+            self.assertEqual(app.get_user_work_status("u", now=boundary + timedelta(microseconds=1))[0], 4)
 
     def test_get_offer_prefers_sql_snapshot(self):
         with tempfile.TemporaryDirectory() as temp:

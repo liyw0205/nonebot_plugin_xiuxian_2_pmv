@@ -26,7 +26,7 @@ class WorkFacadeLazyReaderTests(unittest.TestCase):
             "__work_help__", 1
         )[0]
 
-        self.assertIn("work_status_application.get_user_work_status(user_id)", status_reader)
+        self.assertIn("work_status_application.get_user_work_status(user_id, now=runtime_clock.now())", status_reader)
         self.assertNotIn("_sql_message()", status_reader)
         self.assertIn("work_reminder_application.schedule(", source)
         self.assertIn("status_reader=get_user_work_status", source)
