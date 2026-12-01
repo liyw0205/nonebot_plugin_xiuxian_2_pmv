@@ -16,6 +16,7 @@ from nonebot.exception import FinishedException
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 from tests.test_db_backend import db_backend
 
@@ -331,9 +332,10 @@ class WorkItemUseApplicationTests(unittest.TestCase):
                 "BEGIN SELECT RAISE(IGNORE); END"
             )
 
-        result = self.accelerate("state-changed")
-
-        self.assertEqual(result.status, "state_changed")
+        with self.assertRaises(DomainError) as error:
+            self.accelerate("state-changed")
+        self.assertEqual(error.exception.code, "work_item_inventory_write_rejected")
+        self.assertEqual(error.exception.details["subject"], "inventory")
         with db_backend.connection(self.database) as conn:
             work = conn.execute("SELECT create_time FROM user_cd WHERE user_id='u'").fetchone()[0]
             item_count = conn.execute("SELECT goods_num FROM back WHERE goods_id=20014").fetchone()[0]
@@ -482,7 +484,7 @@ class WorkItemUseApplicationTests(unittest.TestCase):
         with (
             patch.object(back_module, "assign_bot", new=AsyncMock(return_value=(fake_bot, None))),
             patch.object(work_module, "assign_bot", new=AsyncMock(return_value=(fake_bot, None))),
-            patch.object(back_module, "check_user", return_value=(True, {"user_id": "u"}, "")),
+            patch.object(back_module, "check_user", return_value=(True, {"user_id": "u", "level": 10, "exp": 12345}, "")),
             patch.object(work_module, "check_user", return_value=(True, {"user_id": "u", "level": 10, "exp": 12345}, "")),
             patch.object(work_module, "check_user_type", return_value=(True, "")),
             patch.object(back_module, "items") as items,

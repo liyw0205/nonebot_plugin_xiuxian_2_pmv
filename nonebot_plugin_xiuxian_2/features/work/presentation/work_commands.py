@@ -947,21 +947,49 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         msg = f"\n{__work_help__}"
         await send_help_message(bot, event, msg, k1="查看", v1="悬赏令查看", k2="刷新", v2="悬赏令确认刷新", k3="帮助", v3="悬赏令帮助")
 
-async def use_work_order(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, item_id, quantity):
+_WORK_ITEM_REJECTIONS = (
+    "work_item_cooldown_write_rejected", "work_item_active_snapshot_write_rejected",
+    "work_item_offer_snapshot_write_rejected", "work_item_inventory_write_rejected",
+    "work_item_receipt_write_rejected",
+)
+
+
+@guard_command("悬赏道具", known_rejections=_WORK_ITEM_REJECTIONS)
+async def use_work_order(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, item_id, quantity, *, user_info=None):
     """使用悬赏令立即结算当前悬赏"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
+    if user_info is None:
+        isUser, user_info, msg = check_user(event, raise_profile_errors=True)
+        if not isUser:
+            await handle_send(bot, event, msg, md_type="我要修仙")
+            return
     
     user_id = user_info['user_id']
+    event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    operation_id = f"work-item-accelerate:{user_id}:{event_message_id or runtime_ids.new_id()}"
+    previous = work_item_use_application.get_result(operation_id, user_id, item_id, "accelerate")
+    if previous is not None:
+        if not previous.succeeded:
+            await handle_send(bot, event, _work_cleanup_failure(previous, "悬赏道具请求发生冲突。"))
+            return
+        settled = work_settlement_application.replay(f"work-settlement:{user_id}:{event_message_id}", user_id) if event_message_id else None
+        if settled is not None:
+            await _send_settlement_replay(bot, event, user_id, settled)
+            return
+        resumed = work_item_use_application.resume_acceleration(operation_id, user_id, item_id)
+        if not resumed.succeeded:
+            await handle_send(bot, event, _work_cleanup_failure(resumed, "该道具请求已经处理，请查看当前悬赏。"))
+            return
+        _, current_work = get_user_work_status(user_id)
+        await settle_work(bot, event, user_id, current_work)
+        return
     
     status, work_data = get_user_work_status(user_id)
     if status in (1, 2):
-        event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-        operation_id = f"work-item-accelerate:{user_id}:{event_message_id or runtime_ids.new_id()}"
         item_count = _sql_message().goods_num(user_id, item_id)
+        if item_count <= 0:
+            await handle_send(bot, event, "背包中的悬赏令数量不足。")
+            return
         result = work_item_use_application.accelerate(
             operation_id,
             user_id,
@@ -978,7 +1006,7 @@ async def use_work_order(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             await handle_send(bot, event, result_card("悬赏令", kind="fail", summary="背包中的悬赏令数量不足。"), **nav_kwargs("work", md_type="悬赏令", extra=[("背包","我的背包")]))
             return
         if result.status in {"state_changed", "user_missing", "operation_conflict"}:
-            await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="悬赏信息已更新，请重新查看悬赏后再操作。"), **nav_kwargs("work", md_type="悬赏令"))
+            await handle_send(bot, event, result_card("悬赏令", kind="warn", summary=_work_cleanup_failure(result, "悬赏信息已更新，请重新查看悬赏后再操作。")), **nav_kwargs("work", md_type="悬赏令"))
             return
         await handle_send(bot, event, result_card("悬赏令", kind="ok", summary="悬赏令燃起灵光，当前悬赏立即进入结算。"), **nav_kwargs(md_type="悬赏令", buttons=[("结算","悬赏令结算"),("查看","悬赏令查看"),("帮助","悬赏令帮助")]))
         _, current_work = get_user_work_status(user_id)
@@ -995,15 +1023,26 @@ async def use_work_order(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     await handle_send(bot, event, msg, md_type="悬赏令", k1="查看", v1="悬赏令查看", k2="接取", v2="悬赏令接取", k3="帮助", v3="悬赏令帮助")
     return
 
-async def use_work_capture_order(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, item_id, quantity):
+@guard_command("悬赏道具", known_rejections=_WORK_ITEM_REJECTIONS)
+async def use_work_capture_order(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, item_id, quantity, *, user_info=None):
     """使用追捕令刷新悬赏"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
+    if user_info is None:
+        isUser, user_info, msg = check_user(event, raise_profile_errors=True)
+        if not isUser:
+            await handle_send(bot, event, msg, md_type="我要修仙")
+            return
     
     user_id = user_info['user_id']
+    event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    operation_id = f"work-item-capture:{user_id}:{event_message_id or runtime_ids.new_id()}"
+    previous = work_item_use_application.get_result(operation_id, user_id, item_id, "capture")
+    if previous is not None:
+        if not previous.succeeded:
+            await handle_send(bot, event, _work_cleanup_failure(previous, "悬赏道具请求发生冲突。"))
+            return
+        await _send_capture_offer(bot, event, user_id, previous)
+        return
     
     # 检查当前状态
     is_type, msg = check_user_type(user_id, 0)
@@ -1011,6 +1050,10 @@ async def use_work_capture_order(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, msg, md_type="0", k2="修仙帮助", v2="修仙帮助", k3="悬赏令帮助", v3="悬赏令帮助")
         return
     
+    item_count = _sql_message().goods_num(user_id, item_id)
+    if item_count <= 0:
+        await handle_send(bot, event, "背包中的追捕令数量不足。")
+        return
     # 随机结果先固定，事务成功后再同步旧 JSON 读取投影。
     work_msg, work_data, reward_multiplier = work_reward_application.generate_capture_offer(
         user_id=user_id,
@@ -1024,9 +1067,6 @@ async def use_work_capture_order(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, msg, md_type="悬赏令", k1="接取", v1="悬赏令接取", k2="刷新", v2="悬赏令确认刷新", k3="帮助", v3="悬赏令帮助")
         return
     
-    event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    operation_id = f"work-item-capture:{user_id}:{event_message_id or runtime_ids.new_id()}"
-    item_count = _sql_message().goods_num(user_id, item_id)
     user_cd = _sql_message().get_user_cd(user_id)
     result = work_item_use_application.capture(
         operation_id,
@@ -1041,8 +1081,12 @@ async def use_work_capture_order(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, result_card("悬赏令", kind="fail", summary="背包中的追捕令数量不足。"), **nav_kwargs("work", md_type="悬赏令", extra=[("背包","我的背包")]))
         return
     if result.status in {"state_changed", "user_missing", "operation_conflict"}:
-        await handle_send(bot, event, result_card("悬赏令", kind="warn", summary="悬赏信息已更新，请重新查看悬赏后再操作。"), **nav_kwargs("work", md_type="悬赏令"))
+        await handle_send(bot, event, result_card("悬赏令", kind="warn", summary=_work_cleanup_failure(result, "悬赏信息已更新，请重新查看悬赏后再操作。")), **nav_kwargs("work", md_type="悬赏令"))
         return
+    await _send_capture_offer(bot, event, user_id, result)
+
+
+async def _send_capture_offer(bot, event, user_id, result):
     work_data = dict(result.result_snapshot["offer"])
     
     # 更新work_msg显示数据
@@ -1065,8 +1109,11 @@ async def use_work_capture_order(bot: Bot, event: GroupMessageEvent | PrivateMes
         msg2 = "※使用追捕令效果：悬赏信息已更新。"
     else:
         msg2 = f"※使用追捕令效果：所有悬赏修为奖励提升{int(applied_multiplier)}倍！"
+    if result.status == "duplicate":
+        msg2 += "\n该追捕令请求已经处理，无需重复使用。"
     
     await handle_send(bot, event, msg2)
-    _schedule_work_reminder(bot, event, user_id)
+    if result.status != "duplicate":
+        _schedule_work_reminder(bot, event, user_id)
     await send_work_message(bot, event, msg, md_type="悬赏令", k1="悬赏壹", v1="悬赏令接取 1", k2="悬赏贰", v2="悬赏令接取 2", k3="悬赏叁", v3="悬赏令接取 3", k4="刷新", v4="悬赏令确认刷新")
     return

@@ -19,6 +19,12 @@ class WorkItemUseApplication:
         self.repository = repository or WorkItemUseSqlRepository(database)
         self.legacy_projection_writer = legacy_projection_writer
 
+    def get_result(self, operation_id: str, user_id: str, item_id: int, action: str) -> WorkItemUseResult | None:
+        return self.repository.get_result(operation_id, str(user_id), int(item_id), action)
+
+    def resume_acceleration(self, operation_id: str, user_id: str, item_id: int) -> WorkItemUseResult:
+        return self.repository.resume_acceleration(operation_id, str(user_id), int(item_id))
+
     def accelerate(
         self,
         operation_id: str,

@@ -715,8 +715,14 @@ from tests.parameter_cases_work_group import load_work, register as register_wor
 
 register_work_group(case)
 
+from tests.parameter_cases_work_related import load_work_related, register as register_work_related
+
+register_work_related(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
+    if getattr(args, "minimal_work_related", False):
+        args.minimal_work = True
     minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
                    or getattr(args, "minimal_cultivation", False) or getattr(args, "minimal_buff_display", False)
@@ -749,6 +755,8 @@ async def execute(args, checkpoint, *, minimal_map=False):
         load_tasks(context)
     if getattr(args, "minimal_work", False):
         load_work(context)
+    if getattr(args, "minimal_work_related", False):
+        load_work_related(context)
     entries = inventory()
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
@@ -796,6 +804,7 @@ def main():
     parser.add_argument("--minimal-training-group", action="store_true")
     parser.add_argument("--minimal-tasks", action="store_true")
     parser.add_argument("--minimal-work", action="store_true")
+    parser.add_argument("--minimal-work-related", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)

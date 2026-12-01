@@ -24,6 +24,7 @@ from ....adapters.nonebot.cooldown import assign_bot, assign_bot_group, Cooldown
 from ....infrastructure.config.game_catalog import jsondata
 from ....infrastructure.config.item_catalog import Items
 from ....adapters.nonebot.player_checks import check_user
+from ....adapters.nonebot.command_guard import guard_command
 from ....infrastructure.messaging.text_image import get_msg_pic
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....infrastructure.messaging.text_image import Txt2Img
@@ -1495,10 +1496,11 @@ async def confirm_use_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     await confirm_use.finish()
 
 @use_item.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("道具使用")
 async def use_item_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """道具使用 - 用于使用特殊道具"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await use_item.finish()
@@ -1551,7 +1553,7 @@ async def use_item_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, ar
         
     # 祈愿石由结算服务按原始请求数量校验库存，确保同一消息可以幂等重放。
     if goods_id != 20005:
-        replay_safe_item_ids = {20001, 20007, 20012, 20013, 20018}
+        replay_safe_item_ids = {20001, 20007, 20012, 20013, 20014, 20015, 20018}
         if goods_id not in replay_safe_item_ids:
             goods_num = _sql_message().goods_num(user_info['user_id'], goods_id)
             if goods_num <= 0:
@@ -1587,7 +1589,7 @@ async def use_item_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, ar
     handler_func = ITEM_HANDLERS.get(goods_id, None)
     if handler_func:
         handler_kwargs = {}
-        if goods_id in {20010, 20019, 20020, 20021, 20022, *PET_EGG_IDS}:
+        if goods_id in {20010, 20014, 20015, 20019, 20020, 20021, 20022, *PET_EGG_IDS}:
             handler_kwargs['user_info'] = user_info
         if int(goods_id) == 20019:
             handler_kwargs['target_item_name'] = parts[2] if len(parts) == 3 else ""

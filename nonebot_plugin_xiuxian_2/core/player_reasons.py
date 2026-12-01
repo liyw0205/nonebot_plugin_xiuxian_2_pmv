@@ -1,6 +1,12 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "work_item_inventory_count_changed": "悬赏道具数量与发起时不一致，请查看背包后重试。",
+    "work_item_cooldown_write_rejected": "悬赏道具进度保存失败，本次道具事务已撤销，请重试原消息。",
+    "work_item_active_snapshot_write_rejected": "悬赏道具活动快照保存失败，本次道具事务已撤销，请重试原消息。",
+    "work_item_offer_snapshot_write_rejected": "悬赏道具列表保存失败，本次道具事务已撤销，请重试原消息。",
+    "work_item_inventory_write_rejected": "悬赏道具库存保存失败，本次道具事务已撤销，请重试原消息。",
+    "work_item_receipt_write_rejected": "悬赏道具回执保存失败，本次道具事务已撤销，请重试原消息。",
     "work_refresh_count_changed": "悬赏刷新次数与发起时不一致，请查看剩余次数后重试。",
     "work_refresh_count_invalid": "悬赏刷新次数记录无法解析，请联系管理员核对。",
     "work_state_changed": "悬赏行动状态与发起时不一致，请查看当前悬赏。",
