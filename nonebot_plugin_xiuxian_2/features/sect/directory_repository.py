@@ -66,13 +66,17 @@ class SectDirectorySqlRepository:
             )
             return [normalize_sect_row(row) for row in rows]
 
-    def list_scale_rank(self) -> list[tuple[Any, ...]]:
+    def scale_position(self, sect_id: int | str) -> int | None:
         with DatabaseUnitOfWork(self.database, read_only=True) as uow:
-            rows = uow.query_all(
-                "SELECT sect_id,sect_name,sect_scale FROM sects "
-                "WHERE sect_owner IS NOT NULL ORDER BY xiuxian_int_text(sect_scale) COLLATE xiuxian_integer DESC"
+            # The legacy list lookup compared IDs without SQLite affinity coercion.
+            row = uow.query_one(
+                "WITH ranked AS (SELECT sect_id, ROW_NUMBER() OVER ("
+                "ORDER BY xiuxian_int_sort_key_compact(sect_scale) DESC, rowid) AS position "
+                "FROM sects WHERE sect_owner IS NOT NULL) "
+                "SELECT MIN(position) AS position FROM ranked WHERE +sect_id COLLATE BINARY = ?",
+                (sect_id,),
             )
-        return [(row["sect_id"], row["sect_name"], row["sect_scale"]) for row in rows]
+        return row["position"]
 
     def list_combat_power_rank(self) -> list[tuple[Any, ...]]:
         key = shared_snapshot_key(self.database, "sect-combat-power-rank-v1", 50)

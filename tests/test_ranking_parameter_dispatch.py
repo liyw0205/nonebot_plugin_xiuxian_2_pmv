@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -18,6 +19,8 @@ def test_real_ranking_categories_top50_empty_and_isolation():
                 sys.executable,
                 "-m",
                 "tests.parameter_probe",
+                "--minimal-help",
+                "foundation",
                 "--case",
                 "ranking-five-categories-top50-empty-readonly",
                 "--report",
@@ -26,6 +29,8 @@ def test_real_ranking_categories_top50_empty_and_isolation():
                 "7e7ca019935f69f207ebb0543ee74c25274f3972",
             ],
             cwd=Path(__file__).resolve().parents[1],
+            env=dict(os.environ, XIUXIAN_TEST_DATA_DIR=str(report.parent / "data"),
+                     XIUXIAN_DATA_DIR=str(report.parent / "data"), TMPDIR=str(report.parent)),
             text=True,
             capture_output=True,
             timeout=120,

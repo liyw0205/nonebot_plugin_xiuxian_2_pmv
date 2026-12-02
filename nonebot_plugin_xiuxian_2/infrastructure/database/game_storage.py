@@ -2110,9 +2110,10 @@ class XiuxianDateManage:
 
     def scale_top(self):
         """宗门建设度排行榜"""
-        sql = "SELECT sect_id, sect_name, sect_scale FROM sects WHERE sect_owner is NOT NULL ORDER BY xiuxian_int_text(sect_scale) COLLATE xiuxian_integer DESC"
+        sql = ("SELECT sect_id, sect_name, sect_scale FROM sects WHERE sect_owner IS NOT NULL "
+               "ORDER BY xiuxian_int_sort_key_compact(sect_scale) DESC, rowid LIMIT 50")
         return XiuxianDateManage._shared_rank_snapshot(
-            self.database_path, "sect-scale", 0, lambda: self._read_query(sql)
+            self.database_path, "sect-scale", 50, lambda: self._read_query(sql)
         )
 
     def root_top(self):

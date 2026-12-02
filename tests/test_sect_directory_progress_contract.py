@@ -19,7 +19,7 @@ class SectDirectoryProgressContractTests(unittest.TestCase):
         source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
         ).read_text(encoding="utf-8")
-        self.assertIn("sect_application.list_sect_scale_rank()", source)
+        self.assertIn("sect_application.sect_scale_position(sect_id)", source)
         self.assertIn("sect_application.list_sect_combat_power_rank()", source)
         self.assertNotIn("_sql_message().scale_top()", source)
         self.assertNotIn("_sql_message().combat_power_top()", source)

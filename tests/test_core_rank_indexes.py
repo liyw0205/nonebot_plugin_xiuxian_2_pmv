@@ -870,6 +870,20 @@ class CoreRankIndexTests(unittest.TestCase):
             [tuple(row) for row in XiuxianDateManage.scale_top(second)],
         )
 
+        # The public command shows 50, even when a tie crosses the cutoff.
+        first.conn.executemany("INSERT INTO sects VALUES(%s,%s,%s,%s)", [
+            (i, str(i), str(10**50 + i % 3), "owner" if i < 61 else None)
+            for i in range(2, 63)
+        ])
+        first.conn.commit()
+        process_read_cache.invalidate_snapshot_database(self.database)
+        reference = first.conn.execute(
+            "SELECT sect_id,sect_name,sect_scale FROM sects WHERE sect_owner IS NOT NULL "
+            "ORDER BY xiuxian_int_text(sect_scale) COLLATE xiuxian_integer DESC LIMIT 50"
+        ).fetchall()
+        self.assertEqual([tuple(row) for row in reference],
+                         [tuple(row) for row in XiuxianDateManage.scale_top(second)])
+
 
 if __name__ == "__main__":
     unittest.main()

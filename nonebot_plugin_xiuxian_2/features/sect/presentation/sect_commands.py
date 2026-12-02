@@ -3279,8 +3279,7 @@ async def my_sect_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     owner_position = int(owner_idx[0]) if len(owner_idx) == 1 else 0
     
     if sect_id:
-        sql_res = sect_application.list_sect_scale_rank()
-        top_idx_list = [_[0] for _ in sql_res]
+        position = sect_application.sect_scale_position(sect_id)
         if int(sect_info['elixir_room_level']) == 0:
             elixir_room_name = "暂无"
         else:
@@ -3329,7 +3328,7 @@ async def my_sect_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 炼体堂
 > {fairyland_text}
 宗门排名
-> {top_idx_list.index(sect_id) + 1 if sect_id in top_idx_list else "未上榜"}
+> {position if position is not None else "未上榜"}
 宗门拥有资材
 > {number_to(sect_info['sect_materials'])}
 宗门贡献度

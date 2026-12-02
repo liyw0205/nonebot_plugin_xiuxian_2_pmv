@@ -22,23 +22,24 @@ class SectDirectoryRepositoryTests(unittest.TestCase):
                     "sect_scale INTEGER,sect_owner TEXT,combat_power INTEGER)"
                 )
                 uow.execute("INSERT INTO sects VALUES(1,'青云',100,'owner',300)")
+                uow.execute("INSERT INTO sects VALUES(2,'赤霄',150,'second',200)")
 
             first = SectApplication(database)
             second = SectApplication(database)
-            self.assertEqual([(1, "青云", 100)], first.list_sect_scale_rank())
-            self.assertEqual([(1, "青云", 300)], first.list_sect_combat_power_rank())
+            self.assertEqual(2, first.sect_scale_position(1))
+            self.assertEqual([(1, "青云", 300), (2, "赤霄", 200)], first.list_sect_combat_power_rank())
             self.assertEqual(1, process_read_cache.stats()["misses"])
 
             with DatabaseUnitOfWork(database) as uow:
                 uow.execute(
                     "UPDATE sects SET sect_scale=200,combat_power=500 WHERE sect_id=1"
                 )
-            self.assertEqual([(1, "青云", 200)], second.list_sect_scale_rank())
-            self.assertEqual([(1, "青云", 300)], second.list_sect_combat_power_rank())
+            self.assertEqual(1, second.sect_scale_position(1))
+            self.assertEqual([(1, "青云", 300), (2, "赤霄", 200)], second.list_sect_combat_power_rank())
             self.assertEqual(1, process_read_cache.stats()["hits"])
 
             process_read_cache.invalidate_snapshot_database(database)
-            self.assertEqual([(1, "青云", 500)], second.list_sect_combat_power_rank())
+            self.assertEqual([(1, "青云", 500), (2, "赤霄", 200)], second.list_sect_combat_power_rank())
 
     def test_lists_all_sects_with_owner_name_and_member_count(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -61,7 +62,6 @@ class SectDirectoryRepositoryTests(unittest.TestCase):
             application = SectApplication(database)
             result = application.list_sects_with_member_count()
             active_names = application.list_active_sect_names()
-            scale_rank = application.list_sect_scale_rank()
             power_rank = application.list_sect_combat_power_rank()
 
             self.assertEqual(
@@ -73,7 +73,9 @@ class SectDirectoryRepositoryTests(unittest.TestCase):
                 result,
             )
             self.assertEqual(["青云", "赤霄"], active_names)
-            self.assertEqual([(3, "赤霄", 250), (1, "青云", 100)], scale_rank)
+            self.assertEqual(1, application.sect_scale_position(3))
+            self.assertEqual(2, application.sect_scale_position(1))
+            self.assertIsNone(application.sect_scale_position(2))
             self.assertEqual([(1, "青云", 300), (3, "赤霄", 200)], power_rank)
 
     def test_combat_power_rank_is_limited_to_fifty_active_sects(self):
@@ -95,6 +97,27 @@ class SectDirectoryRepositoryTests(unittest.TestCase):
             self.assertEqual(50, len(rank))
             self.assertEqual((52, "sect-52", 52), rank[0])
             self.assertEqual((3, "sect-3", 3), rank[-1])
+
+    def test_personal_position_matches_legacy_list_for_duplicate_ids_ties_and_nulls(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "sect.db"
+            with DatabaseUnitOfWork(database) as uow:
+                uow.execute("CREATE TABLE sects(sect_id,sect_owner TEXT,sect_scale TEXT)")
+                huge = 10**50
+                uow.executemany("INSERT INTO sects VALUES(?,?,?)", [
+                    (4, "b", str(huge)), (5, "a", str(huge)), (6, "d", str(huge+1)),
+                    (4, "e", "-1"), (7, "c", None), (8, None, str(huge+2)),
+                    ("4", "f", "-2"), ("A", "g", "-3"),
+                ])
+                reference = [r["sect_id"] for r in uow.query_all(
+                    "SELECT sect_id FROM sects WHERE sect_owner IS NOT NULL "
+                    "ORDER BY xiuxian_int_text(sect_scale) COLLATE xiuxian_integer DESC"
+                )]
+            application = SectApplication(database)
+            for key in (4, "4", 5, 6, 7, 8, "A", "a", "5"):
+                with self.subTest(key=key):
+                    expected = reference.index(key) + 1 if key in reference else None
+                    self.assertEqual(expected, application.sect_scale_position(key))
 
 
 if __name__ == "__main__":

@@ -47,6 +47,8 @@ def register(case):
         group="ranking-parameters",
     )
     async def five_rankings_are_read_only(probe):
+        from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import process_read_cache
+
         game = probe.context.paths.game_db
         manager = probe.managers[0]
         connection = manager.conn
@@ -73,6 +75,7 @@ def register(case):
             )
         connection.commit()
         manager._clear_read_cache()
+        process_read_cache.invalidate_snapshot_database(game)
         before = database_projection(probe)
         cases = (
             ("排行榜", "排行榜", "位面境界排行榜", "榜单玩家54", "榜单玩家05", "榜单玩家04"),
@@ -100,6 +103,9 @@ def register(case):
         connection.execute("UPDATE sects SET sect_owner=NULL")
         connection.commit()
         manager._clear_read_cache()
+        # The public preview remains fixed until its snapshot is invalidated.
+        assert await probe.command("宗门排行榜", number=979_199) == replies["宗门排行榜"]
+        process_read_cache.invalidate_snapshot_database(game)
         empty_before = database_projection(probe)
         empty_cases = cases[:1] + cases[3:]
         for index, (command, text, heading, *_rest) in enumerate(empty_cases):

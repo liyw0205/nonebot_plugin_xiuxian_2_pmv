@@ -113,8 +113,8 @@ class SectApplication:
     def list_active_sect_names(self) -> list[str | None]:
         return self.directory_repository.list_active_sect_names()
 
-    def list_sect_scale_rank(self) -> list[tuple[Any, ...]]:
-        return self.directory_repository.list_scale_rank()
+    def sect_scale_position(self, sect_id: int | str) -> int | None:
+        return self.directory_repository.scale_position(sect_id)
 
     def list_sect_combat_power_rank(self) -> list[tuple[Any, ...]]:
         return self.directory_repository.list_combat_power_rank()
