@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import json
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...core.errors import DomainError
 from ...infrastructure.database import DatabaseUnitOfWork
 from .schema import (
     PAST_LIFE_COLUMNS,
@@ -277,24 +279,74 @@ class PastLifeResetSqlRepository:
             if running is not None:
                 status = "resumed" if bool(int(running["clear_history"] or 0)) == clear_history else "operation_conflict"
                 return self._result(uow, str(running["operation_id"]), status)
-            targets = []
-            for row in uow.query_all("SELECT * FROM player_data.past_life ORDER BY user_id"):
-                state = self._normalize(row)
-                user = str(row["user_id"])
-                targets.append((user, self._canonical(state), self._canonical(self._reset_state(state, clear_history))))
-            task_status = "completed" if not targets else "running"
+            # Finish the frozen projection before persistent insert triggers can
+            # alter player rows. Only one decoded profile lives in Python.
+            uow.execute(
+                "CREATE TEMP TABLE past_life_reset_roster(ordinal INTEGER PRIMARY KEY,"
+                "user_id TEXT NOT NULL,expected_json TEXT NOT NULL,final_json TEXT NOT NULL)"
+            )
+
+            def projected(cursor):
+                for ordinal, row in enumerate(cursor):
+                    state = self._normalize(row)
+                    yield (ordinal, str(row["user_id"]), self._canonical(state),
+                           self._canonical(self._reset_state(state, clear_history)))
+
+            with closing(uow.execute("SELECT * FROM player_data.past_life ORDER BY user_id")) as cursor:
+                uow.executemany(
+                    "INSERT INTO past_life_reset_roster VALUES(?,?,?,?)", projected(cursor)
+                )
+            total = int(uow.query_one("SELECT COUNT(*) AS total FROM past_life_reset_roster")["total"])
+            task_status = "completed" if total == 0 else "running"
             self._insert_operation(
                 uow, columns,
                 {
                     "operation_id": operation_id, "mode": "all", "clear_history": int(clear_history),
-                    "payload": payload, "status": task_status, "total": len(targets),
+                    "payload": payload, "status": task_status, "total": total,
                     "created_at": "", "updated_at": "",
                 },
             )
-            uow.executemany(
-                "INSERT INTO past_life_reset_targets(operation_id,ordinal,user_id,expected_json,final_json,updated_at) VALUES(?,?,?,?,?,?)",
-                [(operation_id, index, user, expected, final, "") for index, (user, expected, final) in enumerate(targets)],
+            saved_operation = uow.query_one(
+                "SELECT mode,user_id,clear_history,payload,status,total,processed,applied,conflicted,missing,"
+                "last_error,created_at,updated_at FROM past_life_reset_operations WHERE operation_id=?",
+                (operation_id,),
             )
+            expected_operation = {
+                "mode": "all", "user_id": "", "clear_history": int(clear_history), "payload": payload,
+                "status": task_status, "total": total, "processed": 0, "applied": 0, "conflicted": 0,
+                "missing": 0, "last_error": "", "created_at": "", "updated_at": "",
+            }
+            if saved_operation != expected_operation:
+                reason = "past_life_reset_freeze_operation_write_rejected"
+                raise DomainError(reason, f"{reason}: {operation_id}", {"reason": reason, "subject": operation_id})
+            inserted = uow.execute(
+                "INSERT INTO past_life_reset_targets(operation_id,ordinal,user_id,expected_json,final_json,updated_at) "
+                "SELECT ?,ordinal,user_id,expected_json,final_json,'' FROM past_life_reset_roster ORDER BY ordinal",
+                (operation_id,),
+            )
+            mismatch = uow.query_one(
+                "SELECT r.user_id FROM past_life_reset_roster r LEFT JOIN past_life_reset_targets t "
+                "ON t.operation_id=? AND t.user_id=r.user_id WHERE t.user_id IS NULL "
+                "OR t.ordinal IS NOT r.ordinal OR t.expected_json IS NOT r.expected_json "
+                "OR t.final_json IS NOT r.final_json OR t.status IS NOT 'pending' "
+                "OR t.error_text IS NOT '' OR t.updated_at IS NOT '' ORDER BY r.ordinal LIMIT 1",
+                (operation_id,),
+            )
+            saved_total = uow.query_one(
+                "SELECT COUNT(*) AS total FROM past_life_reset_targets WHERE operation_id=?", (operation_id,)
+            )["total"]
+            if inserted.rowcount != total or saved_total != total or mismatch is not None:
+                reason = "past_life_reset_freeze_target_write_rejected"
+                subject = str(mismatch["user_id"]) if mismatch is not None else operation_id
+                raise DomainError(reason, f"{reason}: {subject}", {"reason": reason, "subject": subject})
+            if uow.query_one(
+                "SELECT mode,user_id,clear_history,payload,status,total,processed,applied,conflicted,missing,"
+                "last_error,created_at,updated_at FROM past_life_reset_operations WHERE operation_id=?",
+                (operation_id,),
+            ) != expected_operation:
+                reason = "past_life_reset_freeze_operation_write_rejected"
+                raise DomainError(reason, f"{reason}: {operation_id}", {"reason": reason, "subject": operation_id})
+            uow.execute("DROP TABLE temp.past_life_reset_roster")
             return self._result(uow, operation_id, "created")
 
     def reset_all_batch(self, operation_id, *, batch_size=500):

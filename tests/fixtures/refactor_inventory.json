@@ -3319,6 +3319,7 @@
     "past_life_feature_migrations",
     "past_life_final_operations",
     "past_life_reset_operations",
+    "past_life_reset_roster",
     "past_life_reset_targets",
     "past_life_start_operations",
     "permanent_atk_item_operations",

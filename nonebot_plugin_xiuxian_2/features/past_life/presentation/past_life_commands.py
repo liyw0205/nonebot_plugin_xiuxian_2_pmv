@@ -7,12 +7,15 @@ import hashlib
 from types import SimpleNamespace
 from ....adapters.nonebot.matchers import on_command
 from nonebot.permission import SUPERUSER
+from nonebot.exception import MatcherException, ProcessException
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent, get_at_user_id
 from nonebot.params import CommandArg
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_msg_handler
+from ....adapters.nonebot.command_guard import guard_command, report_exception
+from ....core.errors import DomainError
 from ....infrastructure.observability.player_logs import log_message
 from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_help_message
@@ -287,6 +290,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await past_rank_cmd.finish()
 
 @reset_past_life_cmd.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("重置前尘")
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     text = args.extract_plain_text().strip()
@@ -323,11 +327,23 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             if pending is not None
             else f"past-life-reset-all:{event_id}"
         )
-        result = pending or past_life_application.reset_all_create(
-            operation_id=operation_id,
-            user_id=str(getattr(event, "user_id", "admin")),
-            clear_history=clear_history,
-        )
+        try:
+            result = pending or past_life_application.reset_all_create(
+                operation_id=operation_id,
+                user_id=str(getattr(event, "user_id", "admin")),
+                clear_history=clear_history,
+            )
+        except DomainError as exc:
+            if exc.code not in {
+                "past_life_reset_freeze_operation_write_rejected",
+                "past_life_reset_freeze_target_write_rejected",
+            }:
+                raise
+            await handle_send(
+                bot, event,
+                f"全服前尘重置名单保存被拒绝（原因：{exc.details['reason']}；主体：{exc.details['subject']}）。",
+            )
+            return
         if not result.succeeded:
             message = (
                 "前尘数据尚未就绪，请检查启动迁移。"
@@ -345,12 +361,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
                     batch_size=500,
                 )
                 await asyncio.sleep(0)
-        except Exception:
+        except (MatcherException, ProcessException):
+            raise
+        except Exception as exc:
+            failure = report_exception("全服前尘重置", exc, event=event)
             progress = past_life_application.reset_all_pending() or result
             await handle_send(
                 bot,
                 event,
-                f"全服前尘重置暂时中断，已保存进度 "
+                f"{failure}\n全服前尘重置暂时中断，已保存进度 "
                 f"{progress.processed}/{progress.total}，再次执行同模式命令可续跑。",
             )
             return
