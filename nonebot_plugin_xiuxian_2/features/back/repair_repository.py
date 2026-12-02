@@ -9,6 +9,13 @@ from threading import RLock
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .migrations import apply_backpack_repair, apply_backpack_repair_targets
+
+
+class _RepairRefused(Exception):
+    def __init__(self, reason, subject=""):
+        super().__init__(reason)
+        self.subject = subject
 
 
 class _RepairConnection:
@@ -27,8 +34,15 @@ class _RepairConnection:
     def execute(self, sql: str, params: Any = ()):
         return self._uow.execute(sql.replace("%s", "?"), params)
 
+    def ensure_repair_schema(self):
+        apply_backpack_repair(self._uow)
+        apply_backpack_repair_targets(self._uow)
+
     def commit(self) -> None:
         self._uow.commit()
+
+    def executemany(self, sql, params):
+        return self._uow.executemany(sql, params)
 
     def rollback(self) -> None:
         if self._uow.connection is not None:
@@ -56,6 +70,7 @@ class BackpackRepairResult:
     equipment_fixed: int = 0
     missing_definitions: int = 0
     details: tuple[dict, ...] = ()
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -73,7 +88,6 @@ class BackpackRepairSqlRepository:
         "payload",
         "catalog_json",
         "max_goods_num",
-        "targets_json",
         "next_index",
         "total",
         "quantity_fixed",
@@ -95,25 +109,6 @@ class BackpackRepairSqlRepository:
         self._database = Path(database)
         self._lock = lock or RLock()
         self._ensure_schema_on_run = bool(ensure_schema)
-
-    @staticmethod
-    def _ensure_schema(conn) -> None:
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS backpack_repair_tasks("
-            "operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,"
-            "catalog_json TEXT NOT NULL,max_goods_num INTEGER NOT NULL,"
-            "targets_json TEXT NOT NULL,"
-            "next_index INTEGER NOT NULL DEFAULT 0,total INTEGER NOT NULL,"
-            "quantity_fixed INTEGER NOT NULL DEFAULT 0,"
-            "bind_fixed INTEGER NOT NULL DEFAULT 0,"
-            "name_fixed INTEGER NOT NULL DEFAULT 0,"
-            "equipment_fixed INTEGER NOT NULL DEFAULT 0,"
-            "missing_definitions INTEGER NOT NULL DEFAULT 0,"
-            "details_json TEXT NOT NULL DEFAULT '[]',"
-            "status TEXT NOT NULL DEFAULT 'running',"
-            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,"
-            "updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
-        )
 
     @staticmethod
     def _json(value) -> str:
@@ -143,32 +138,50 @@ class BackpackRepairSqlRepository:
     @classmethod
     def _fetch_task(cls, conn, operation_id: str):
         row = conn.execute(
-            "SELECT " + ",".join(cls._TASK_COLUMNS) +
+            "SELECT " + ",".join(cls._TASK_COLUMNS) + ",targets_json='null'" +
             " FROM backpack_repair_tasks WHERE operation_id=%s",
             (operation_id,),
         ).fetchone()
         if row is None:
             return None
-        return dict(zip(cls._TASK_COLUMNS, row))
+        return dict(zip((*cls._TASK_COLUMNS, "indexed_targets"), row))
 
     @staticmethod
-    def _collect_targets(conn) -> list[dict[str, str]]:
-        targets = {}
+    def _freeze_targets(conn, operation_id: str) -> int:
+        # Stage normalized keys before assigning the original lexicographic positions.
+        conn.execute("CREATE TEMP TABLE repair_roster(user_id TEXT PRIMARY KEY,user_name TEXT NOT NULL) WITHOUT ROWID")
         if conn.table_exists("user_xiuxian"):
-            for user_id, user_name in conn.execute(
-                "SELECT user_id,user_name FROM user_xiuxian ORDER BY user_id"
-            ).fetchall():
-                targets[str(user_id)] = str(user_name or user_id)
+            rows = conn.execute("SELECT user_id,user_name FROM user_xiuxian ORDER BY user_id")
+            conn.executemany("INSERT OR REPLACE INTO repair_roster VALUES(?,?)",
+                             ((str(uid), str(name or uid)) for uid, name in rows))
         if conn.table_exists("back"):
-            for row in conn.execute(
-                "SELECT DISTINCT user_id FROM back ORDER BY user_id"
-            ).fetchall():
-                user_id = str(row[0])
-                targets.setdefault(user_id, user_id)
-        return [
-            {"user_id": user_id, "user_name": targets[user_id]}
-            for user_id in sorted(targets)
-        ]
+            rows = conn.execute("SELECT DISTINCT user_id FROM back ORDER BY user_id")
+            conn.executemany("INSERT OR IGNORE INTO repair_roster VALUES(?,?)",
+                             ((str(row[0]), str(row[0])) for row in rows))
+        total, = conn.execute("SELECT COUNT(*) FROM repair_roster").fetchone()
+        inserted = conn.execute(
+            "INSERT INTO backpack_repair_targets(operation_id,position,user_id,user_name) "
+            "SELECT ?,ROW_NUMBER() OVER (ORDER BY user_id)-1,user_id,user_name FROM repair_roster",
+            (operation_id,),
+        )
+        conn.execute("DROP TABLE temp.repair_roster")
+        if inserted.rowcount != total:
+            raise _RepairRefused("target_snapshot_rejected")
+        return total
+
+    @staticmethod
+    def _index_legacy_snapshot(conn, task):
+        operation_id = task["operation_id"]
+        inserted = conn.execute(
+            "INSERT INTO backpack_repair_targets(operation_id,position,user_id,user_name) "
+            "SELECT t.operation_id,j.key,json_extract(j.value,'$.user_id'),json_extract(j.value,'$.user_name') "
+            "FROM backpack_repair_tasks t,json_each(t.targets_json) j WHERE t.operation_id=?",
+            (operation_id,),
+        )
+        if inserted.rowcount != task["total"] or conn.execute(
+            "UPDATE backpack_repair_tasks SET targets_json='null' WHERE operation_id=?", (operation_id,),
+        ).rowcount != 1:
+            raise _RepairRefused("target_snapshot_rejected")
 
     @classmethod
     def _result(cls, task, status: str | None = None) -> BackpackRepairResult:
@@ -244,11 +257,13 @@ class BackpackRepairSqlRepository:
                 "action_time": now,
             }
             names = [name for name in values if name in back_columns]
-            conn.execute(
+            inserted = conn.execute(
                 "INSERT INTO back(" + ",".join(names) + ") VALUES(" +
                 ",".join(["%s"] * len(names)) + ")",
                 tuple(values[name] for name in names),
             )
+            if inserted.rowcount != 1:
+                raise _RepairRefused("equipment_write_rejected", f"{user_id}:{item_id}")
             fixes.extend(("quantity", "state", "name"))
         else:
             goods_num = self._as_int(row[0])
@@ -283,11 +298,13 @@ class BackpackRepairSqlRepository:
                     updates.append("action_time=%s")
                     params.append(now)
                 params.extend((user_id, item_id))
-                conn.execute(
+                updated = conn.execute(
                     "UPDATE back SET " + ",".join(updates) +
                     " WHERE user_id=%s AND goods_id=%s",
                     tuple(params),
                 )
+                if updated.rowcount != 1:
+                    raise _RepairRefused("equipment_write_rejected", f"{user_id}:{item_id}")
 
         if fixes:
             self._append_detail(
@@ -380,11 +397,13 @@ class BackpackRepairSqlRepository:
                     updates.append("update_time=%s")
                     params.append(datetime.now())
                 params.extend((user_id, item_id))
-                conn.execute(
+                updated = conn.execute(
                     "UPDATE back SET " + ",".join(updates) +
                     " WHERE user_id=%s AND goods_id=%s",
                     tuple(params),
                 )
+                if updated.rowcount != 1:
+                    raise _RepairRefused("inventory_write_rejected", f"{user_id}:{item_id}")
 
         if conn.table_exists("BuffInfo"):
             buff_columns = set(conn.column_names("BuffInfo"))
@@ -452,7 +471,7 @@ class BackpackRepairSqlRepository:
         with self._lock, _RepairConnection(self._database) as conn:
             try:
                 if self._ensure_schema_on_run:
-                    self._ensure_schema(conn)
+                    conn.ensure_repair_schema()
                 created = False
                 resumed_active = False
                 task = self._fetch_task(conn, operation_id)
@@ -469,8 +488,8 @@ class BackpackRepairSqlRepository:
                         if normalized_catalog is None or request_payload is None:
                             conn.rollback()
                             return BackpackRepairResult("task_missing", operation_id)
-                        targets = self._collect_targets(conn)
-                        conn.execute(
+                        total = self._freeze_targets(conn, operation_id)
+                        inserted = conn.execute(
                             "INSERT INTO backpack_repair_tasks("
                             "operation_id,payload,catalog_json,max_goods_num,"
                             "targets_json,total,status) VALUES(%s,%s,%s,%s,%s,%s,%s)",
@@ -479,11 +498,13 @@ class BackpackRepairSqlRepository:
                                 request_payload,
                                 self._json(normalized_catalog),
                                 max_goods_num,
-                                self._json(targets),
-                                len(targets),
-                                "running" if targets else "completed",
+                                "null",
+                                total,
+                                "running" if total else "completed",
                             ),
                         )
+                        if inserted.rowcount != 1:
+                            raise _RepairRefused("task_write_rejected")
                         task = self._fetch_task(conn, operation_id)
                         created = True
 
@@ -504,7 +525,8 @@ class BackpackRepairSqlRepository:
                 catalog_snapshot = json.loads(str(task["catalog_json"]))
                 max_goods_num = int(task["max_goods_num"])
 
-                targets = json.loads(str(task["targets_json"]))
+                if not task["indexed_targets"]:
+                    self._index_legacy_snapshot(conn, task)
                 details = json.loads(str(task["details_json"]) or "[]")
                 start = int(task["next_index"])
                 end = min(start + batch_size, int(task["total"]))
@@ -515,7 +537,14 @@ class BackpackRepairSqlRepository:
                     int(task["equipment_fixed"]),
                     int(task["missing_definitions"]),
                 ]
-                for target in targets[start:end]:
+                targets = conn.execute(
+                    "SELECT user_id,user_name FROM backpack_repair_targets "
+                    "WHERE operation_id=? AND position>=? AND position<? ORDER BY position",
+                    (operation_id, start, end),
+                ).fetchall()
+                if len(targets) != end - start:
+                    raise _RepairRefused("target_snapshot_incomplete")
+                for target in targets:
                     changes = self._repair_user(
                         conn,
                         target,
@@ -526,7 +555,7 @@ class BackpackRepairSqlRepository:
                     counters = [left + right for left, right in zip(counters, changes)]
 
                 status = "completed" if end >= int(task["total"]) else "running"
-                conn.execute(
+                updated = conn.execute(
                     "UPDATE backpack_repair_tasks SET next_index=%s,"
                     "quantity_fixed=%s,bind_fixed=%s,name_fixed=%s,"
                     "equipment_fixed=%s,missing_definitions=%s,details_json=%s,"
@@ -539,8 +568,14 @@ class BackpackRepairSqlRepository:
                         operation_id,
                     ),
                 )
+                if updated.rowcount != 1:
+                    raise _RepairRefused("task_write_rejected")
+                result = self._result(self._fetch_task(conn, operation_id), "applied")
                 conn.commit()
-                return self._result(self._fetch_task(conn, operation_id), "applied")
+                return result
+            except _RepairRefused as exc:
+                conn.rollback()
+                return BackpackRepairResult(str(exc), operation_id, subject=exc.subject or operation_id)
             except Exception:
                 conn.rollback()
                 raise

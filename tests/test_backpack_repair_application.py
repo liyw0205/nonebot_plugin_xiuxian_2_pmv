@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nonebot_plugin_xiuxian_2.features.back.migrations import apply_backpack_repair
+from nonebot_plugin_xiuxian_2.features.back.migrations import apply_backpack_repair, apply_backpack_repair_targets
 from nonebot_plugin_xiuxian_2.features.back.repair_application import BackpackRepairApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
@@ -43,6 +43,7 @@ class BackpackRepairApplicationTests(unittest.TestCase):
     def test_migrated_application_repairs_and_replays(self) -> None:
         with DatabaseUnitOfWork(self.database) as uow:
             apply_backpack_repair(uow)
+            apply_backpack_repair_targets(uow)
         application = BackpackRepairApplication(self.database)
 
         first = application.run(
@@ -67,9 +68,11 @@ class BackpackRepairApplicationTests(unittest.TestCase):
             for key in ("game_db", "player_db", "trade_db", "impart_db", "message_db")
         }
         self.assertIn("back.014", routed["game_db"])
+        self.assertIn("back.018", routed["game_db"])
         for key in routed:
             if key != "game_db":
                 self.assertNotIn("back.014", routed[key])
+                self.assertNotIn("back.018", routed[key])
 
 
 if __name__ == "__main__":

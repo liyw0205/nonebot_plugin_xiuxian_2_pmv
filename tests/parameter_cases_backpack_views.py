@@ -44,6 +44,33 @@ async def command(probe, name, argument="", **kwargs):
 
 
 def register(case):
+    @case("backpack-repair-rollback", "背包检测", "ignored inventory update, retry and replay",
+          "one dirty inventory row and registered players", "specific refusal, atomic retry and cached receipt",
+          group="backpack-repair", outcome="recovery")
+    async def repair(probe):
+        game = probe.context.paths.game_db
+        from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+
+        item, info = next(iter(Items().get_data_by_item_type("丹药").items()))
+        probe.grant_item(int(item), 2)
+        probe.seed(game, "UPDATE back SET goods_name='old' WHERE user_id='900001' AND goods_id=?", (int(item),))
+        probe.seed(game, "CREATE TRIGGER reject_repair BEFORE UPDATE ON back WHEN OLD.goods_name='old' "
+                   "BEGIN SELECT RAISE(IGNORE); END")
+        async def run():
+            return await command(probe, "背包检测", actor="900003", number=1007101)
+
+        reply = await run()
+        assert "inventory_write_rejected" in reply and f"900001:{item}" in reply and "背包检测完成" not in reply, reply
+        assert probe.rows(game, "SELECT COUNT(*) FROM backpack_repair_tasks") == [(0,)]
+        assert probe.rows(game, "SELECT COUNT(*) FROM backpack_repair_targets") == [(0,)]
+        probe.seed(game, "DROP TRIGGER reject_repair")
+        for _ in range(2):
+            reply = await run()
+            assert "背包检测完成" in reply, reply
+            assert probe.rows(game, "SELECT goods_name FROM back WHERE user_id='900001' AND goods_id=?", (int(item),)) == [(info["name"],)]
+            assert probe.rows(game, "SELECT status,next_index,total FROM backpack_repair_tasks") == [("completed", 3, 3)]
+        probe.evidence.update(rollback=True, replay=True, reason="inventory_write_rejected", subject=f"900001:{item}")
+
     views = (("我的背包", "法器"), ("丹药背包", "丹药"), ("药材背包", "药材"),
              ("我的装备", "法器"), ("药材背包详细", "药材"))
     for index, (name, kind) in enumerate(views):

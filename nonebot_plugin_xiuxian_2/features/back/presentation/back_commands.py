@@ -325,6 +325,7 @@ def _backpack_repair_result(outcome):
         equipment_fixed=int(data.get("equipment_fixed", 0) or 0),
         missing_definitions=int(data.get("missing_definitions", 0) or 0),
         details=tuple(data.get("details", ()) or ()),
+        subject=str(data.get("subject") or ""),
     )
 
 
@@ -2566,11 +2567,16 @@ async def check_user_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         messages = {
             "operation_conflict": "本次背包检测与已记录任务参数冲突",
             "task_missing": "背包检测任务不存在，请重新执行指令",
+            "target_snapshot_rejected": "背包检测名单写入被拒绝",
+            "target_snapshot_incomplete": "背包检测的冻结名单不完整",
+            "task_write_rejected": "背包检测任务进度写入被拒绝",
+            "equipment_write_rejected": "背包装备修复写入被拒绝",
+            "inventory_write_rejected": "背包物品修复写入被拒绝",
         }
         await handle_send(
             bot,
             event,
-            messages.get(result.status, f"背包检测任务执行失败（{result.status}）"),
+            f"{messages.get(result.status, '背包检测任务执行失败')}（原因：{result.status}，主体：{result.subject or result.operation_id}）",
         )
         await check_user_back.finish()
 

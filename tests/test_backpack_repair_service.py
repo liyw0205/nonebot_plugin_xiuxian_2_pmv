@@ -11,6 +11,7 @@ nonebot.init()
 from nonebot_plugin_xiuxian_2.features.back.transaction_service import (
     BackpackRepairService,
 )
+from nonebot_plugin_xiuxian_2.features.back.migrations import apply_backpack_repair_targets
 from tests.test_db_backend import db_backend
 
 
@@ -200,6 +201,76 @@ class BackpackRepairServiceTests(unittest.TestCase):
 
         self.assertEqual((500, 0, 0, "旧"), self.item_state("u2", 100))
         self.assertEqual(1, self.task_index("repair-fail"))
+
+    def test_legacy_running_snapshot_indexes_original_names_and_resumes_once(self):
+        self.add_user("u1", "first")
+        self.add_item("orphan", 100, "old", 500)
+        self.service.run("old", {"100": "new"}, 100, batch_size=1)
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("DELETE FROM backpack_repair_targets WHERE operation_id='old'")
+            conn.execute("UPDATE backpack_repair_tasks SET targets_json=%s WHERE operation_id='old'",
+                         ('[{"user_id":"orphan","user_name":"orphan"},{"user_id":"u1","user_name":"first"}]',))
+            conn.execute("UPDATE user_xiuxian SET user_name='changed'")
+            conn.execute("CREATE TRIGGER reject_cursor BEFORE UPDATE OF next_index ON backpack_repair_tasks "
+                         "BEGIN SELECT RAISE(IGNORE); END")
+        self.add_user("u3", "new player")
+        rejected = self.service.run("new", batch_size=1)
+        self.assertEqual((rejected.status, rejected.operation_id), ("task_write_rejected", "old"))
+        with db_backend.transaction(self.database) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM backpack_repair_targets").fetchone()[0], 0)
+            self.assertEqual(conn.execute("SELECT next_index,json_array_length(targets_json) "
+                                          "FROM backpack_repair_tasks").fetchone()[:], (1, 2))
+            conn.execute("DROP TRIGGER reject_cursor")
+        resumed = self.service.run("new", batch_size=1)
+        self.assertEqual((resumed.operation_id, resumed.total, resumed.completed), ("old", 2, 2))
+        with db_backend.connection(self.database) as conn:
+            rows = conn.execute("SELECT user_id,user_name FROM backpack_repair_targets ORDER BY position")
+            self.assertEqual([tuple(row) for row in rows], [("orphan", "orphan"), ("u1", "first")])
+        self.assertEqual(self.service.run("old").status, "duplicate")
+
+    def test_rejected_freeze_or_incomplete_page_never_advances(self):
+        self.add_user("u1", "first")
+        self.add_user("u2", "second")
+        self.add_item("u1", 100, "old", 500)
+        with db_backend.transaction(self.database) as conn:
+            apply_backpack_repair_targets(conn)
+            conn.execute("CREATE TRIGGER ignore_second BEFORE INSERT ON backpack_repair_targets "
+                         "WHEN NEW.user_id='u2' BEGIN SELECT RAISE(IGNORE); END")
+        rejected = self.service.run("freeze", {"100": "new"}, 100, batch_size=1)
+        self.assertEqual(rejected.status, "target_snapshot_rejected")
+        with db_backend.transaction(self.database) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM backpack_repair_targets").fetchone()[0], 0)
+            conn.execute("DROP TRIGGER ignore_second")
+        self.assertEqual(self.item_state("u1", 100)[:2], (500, 0))
+        self.assertEqual(self.service.run("freeze", {"100": "new"}, 100, batch_size=1).completed, 1)
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("DELETE FROM backpack_repair_targets WHERE position=1")
+        self.assertEqual(self.service.run("freeze").status, "target_snapshot_incomplete")
+        self.assertEqual(self.task_index("freeze"), 1)
+
+    def test_rejected_equipment_insert_or_update_rolls_back_only_current_page(self):
+        self.add_user("u1", "first")
+        self.add_user("u2", "second", faqi=200)
+        self.add_item("u1", 100, "old", 500)
+        self.add_item("u2", 100, "old", 500)
+        first = self.service.run("equip", {"100": "item", "200": "weapon"}, 100, batch_size=1)
+        self.assertEqual(first.completed, 1)
+        for verb in ("INSERT", "UPDATE"):
+            with self.subTest(verb=verb):
+                with db_backend.transaction(self.database) as conn:
+                    conn.execute(f"CREATE TRIGGER reject_weapon BEFORE {verb} ON back WHEN NEW.goods_id=200 "
+                                 "BEGIN SELECT RAISE(IGNORE); END")
+                result = self.service.run("equip", batch_size=1)
+                self.assertEqual((result.status, result.subject), ("equipment_write_rejected", "u2:200"))
+                self.assertEqual(self.item_state("u1", 100), (100, 0, 0, "item"))
+                self.assertEqual(self.item_state("u2", 100), (500, 0, 0, "old"))
+                self.assertEqual(self.task_index("equip"), 1)
+                with db_backend.transaction(self.database) as conn:
+                    conn.execute("DROP TRIGGER reject_weapon")
+                if verb == "INSERT":
+                    self.add_item("u2", 200, "weapon", 1)
+        self.assertTrue(self.service.run("equip").done)
+        self.assertEqual(self.service.run("equip").status, "duplicate")
 
     def test_empty_database_task_is_persisted_and_replayed(self) -> None:
         first = self.service.run("repair-empty", {}, 100)

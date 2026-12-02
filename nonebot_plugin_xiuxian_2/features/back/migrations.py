@@ -25,6 +25,15 @@ def apply_backpack_repair(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_backpack_repair_targets(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS backpack_repair_targets("
+        "operation_id TEXT NOT NULL,position INTEGER NOT NULL,"
+        "user_id TEXT NOT NULL,user_name TEXT NOT NULL,"
+        "PRIMARY KEY(operation_id,position)) WITHOUT ROWID"
+    )
+
+
 def apply_pet_egg_use(uow: DatabaseUnitOfWork) -> None:
     uow.execute(
         "CREATE TABLE IF NOT EXISTS batch_pet_egg_use_operations("
@@ -166,4 +175,4 @@ def apply_equipment(uow: DatabaseUnitOfWork) -> None:
         uow.execute("ALTER TABLE equipment_operations ADD COLUMN payload TEXT NOT NULL DEFAULT ''")
 
 
-__all__ = ["apply_accessory_affix_operations", "apply_alchemy", "apply_back", "apply_backpack_repair", "apply_blessed_flag_replace", "apply_breakthrough_rate_item", "apply_cultivation_item", "apply_equipment", "apply_item_use", "apply_lottery_talisman", "apply_permanent_atk_item", "apply_pet_egg_use", "apply_recovery_item", "apply_skill_learning", "apply_stone_reward", "apply_three_cultivation_pill", "apply_unbind"]
+__all__ = ["apply_accessory_affix_operations", "apply_alchemy", "apply_back", "apply_backpack_repair", "apply_backpack_repair_targets", "apply_blessed_flag_replace", "apply_breakthrough_rate_item", "apply_cultivation_item", "apply_equipment", "apply_item_use", "apply_lottery_talisman", "apply_permanent_atk_item", "apply_pet_egg_use", "apply_recovery_item", "apply_skill_learning", "apply_stone_reward", "apply_three_cultivation_pill", "apply_unbind"]
