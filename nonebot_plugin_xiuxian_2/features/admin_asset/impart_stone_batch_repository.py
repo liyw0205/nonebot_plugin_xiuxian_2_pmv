@@ -438,19 +438,6 @@ class AdminImpartStoneBatchSqlRepository:
                 "xiuxian_int_abs(admin_impart_stone_batch_progress.applied_delta))>0",
                 (operation_id, user_id, result.status, result.applied_delta, result_json),
             )
-            counts = uow.query_one(
-                "SELECT total,(SELECT COUNT(*) FROM admin_impart_stone_batch_targets t "
-                "WHERE t.operation_id=o.operation_id AND t.status!='pending') AS completed "
-                "FROM admin_impart_stone_batch_operations o WHERE operation_id=?",
-                (operation_id,),
-            )
-            if counts is not None:
-                status = "completed" if int(counts["completed"]) >= int(counts["total"]) else "running"
-                uow.execute(
-                    "UPDATE admin_impart_stone_batch_operations SET status=?,"
-                    "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
-                    (status, operation_id),
-                )
 
     def adjust(
         self,
@@ -501,8 +488,16 @@ class AdminImpartStoneBatchSqlRepository:
                 raise RuntimeError(f"impart stone batch child operation conflict: {user_id}")
             self._record(operation_id, user_id, result)
 
-        with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
-            return self._result(uow, operation_id, "applied")
+        # Child receipts and targets stay durable if this final summary is interrupted.
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            result = self._result(uow, operation_id, "applied")
+            status = "completed" if result.completed >= result.total else "running"
+            uow.execute(
+                "UPDATE admin_impart_stone_batch_operations SET status=?,"
+                "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
+                (status, operation_id),
+            )
+            return result
 
 
 __all__ = [

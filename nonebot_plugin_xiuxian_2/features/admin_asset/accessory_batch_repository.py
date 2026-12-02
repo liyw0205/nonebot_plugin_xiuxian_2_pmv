@@ -405,20 +405,6 @@ class AdminAccessoryBatchSqlRepository:
                     user_id,
                 ),
             )
-            counts = uow.query_one(
-                "SELECT total,"
-                "(SELECT COUNT(*) FROM admin_accessory_batch_targets t "
-                "WHERE t.operation_id=o.operation_id AND t.status!='pending') AS completed "
-                "FROM admin_accessory_batch_operations o WHERE operation_id=?",
-                (operation_id,),
-            )
-            if counts is not None:
-                status = "completed" if int(counts["completed"]) >= int(counts["total"]) else "running"
-                uow.execute(
-                    "UPDATE admin_accessory_batch_operations SET status=?,"
-                    "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
-                    (status, operation_id),
-                )
 
     def _advance(
         self,
@@ -511,8 +497,16 @@ class AdminAccessoryBatchSqlRepository:
                 raise RuntimeError(f"accessory batch child operation conflict: {user_id}")
             self._record(operation_id, user_id, result)
 
-        with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
-            return self._result(uow, operation_id, "applied", request["action"])
+        # Child receipts and targets stay durable if this final summary is interrupted.
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            result = self._result(uow, operation_id, "applied", request["action"])
+            status = "completed" if result.completed >= result.total else "running"
+            uow.execute(
+                "UPDATE admin_accessory_batch_operations SET status=?,"
+                "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
+                (status, operation_id),
+            )
+            return result
 
     def grant(
         self,

@@ -9,6 +9,28 @@ def bag_rows(probe):
 
 
 def register(case):
+    @case("admin-crystal-all-lifecycle", "传承力量", "all positive/negative exact amounts and message replay",
+          "three registered users with live crystal balances", "exact whole-roster deltas and idempotent replay",
+          group="admin-crystal-ingress")
+    async def crystal(probe):
+        for uid, amount in (("900001", 5), ("900002", 1), ("900003", 0)):
+            probe.impart(uid, stone_num=amount)
+        initial = {"900001": 5, "900002": 1, "900003": 0}
+        huge = 10**45 + 123
+        for number, amount, expected in ((1006200, huge, huge), (1006201, -2, huge - 2)):
+            text = f"传承力量 {amount} all"
+            probe.clear_cooldowns()
+            reply = await probe.command("传承力量", text, actor="900003", number=number)
+            assert "完成" in reply and "3/3" in reply, reply
+            rows = probe.rows(probe.context.paths.impart_db, "SELECT user_id,stone_num_exact FROM xiuxian_impart ORDER BY user_id")
+            assert [(str(uid), int(value)) for uid, value in rows] == [(uid, initial[uid]+expected) for uid in sorted(initial)], rows
+            prior = rows
+            probe.clear_cooldowns()
+            repeated = await probe.command("传承力量", text, actor="900003", number=number)
+            assert "完成" in repeated, repeated
+            assert probe.rows(probe.context.paths.impart_db, "SELECT user_id,stone_num_exact FROM xiuxian_impart ORDER BY user_id") == prior
+        probe.evidence.update(exact_large_integer=True, actual_background=True, replay_zero_write=True)
+
     @case("admin-accessory-all-lifecycle", "创造力量", "grant/destroy all and exact message replay",
           "three real registered users, real accessory catalog and persisted batch targets",
           "full roster gets two, replay adds none, destroy removes one per user",

@@ -71,6 +71,25 @@ class AdminImpartStoneBatchRepositoryTests(unittest.TestCase):
         replay = self.adjust("huge-batch", delta=huge, chunk_size=10)
         self.assertEqual((replay.status, replay.applied_delta), ("duplicate", huge * 3))
 
+    def test_final_summary_failure_resumes_saved_progress_without_reapplying_crystals(self):
+        huge = 10**45 + 123
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("CREATE TRIGGER reject_completion BEFORE UPDATE OF status ON admin_impart_stone_batch_operations "
+                        "WHEN NEW.status='completed' BEGIN SELECT RAISE(ABORT,'completion failure'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "completion failure"):
+            self.adjust("summary-resume", delta=huge, chunk_size=10)
+        with DatabaseUnitOfWork(self.game) as uow:
+            self.assertEqual(uow.query_one("SELECT COUNT(*) AS n FROM admin_impart_stone_batch_targets WHERE status!='pending'")["n"], 3)
+            self.assertEqual(uow.query_one("SELECT status FROM admin_impart_stone_batch_operations")["status"], "running")
+            uow.execute("DROP TRIGGER reject_completion")
+        balances = [self.stone(uid) for uid in ("a", "b", "c")]
+        self.assertEqual(self.repository.find_running("admin", huge), "summary-resume")
+        with patch.object(self.repository.stone_repository, "adjust", side_effect=AssertionError("completed child reapplied")):
+            resumed = self.adjust("summary-resume", delta=huge, chunk_size=10)
+        self.assertEqual((resumed.total, resumed.completed, resumed.applied_delta), (3, 3, huge * 3))
+        self.assertEqual([self.stone(uid) for uid in ("a", "b", "c")], balances)
+        self.assertEqual(self.adjust("summary-resume", delta=huge).status, "duplicate")
+
     def test_precision_refusal_retains_subject_and_reason_in_progress(self):
         with DatabaseUnitOfWork(self.impart) as uow:
             uow.execute("DROP TRIGGER impart_crystal_exact_write_guard")

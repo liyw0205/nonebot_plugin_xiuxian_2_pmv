@@ -348,6 +348,24 @@ class AdminAccessoryBatchRepositoryTests(unittest.TestCase):
         self.assertEqual(duplicate.status, "duplicate")
         self.assertEqual(self.repository.target_count("auto"), 3)
 
+    def test_final_summary_failure_resumes_saved_progress_without_regenerating_assets(self):
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("CREATE TRIGGER reject_completion BEFORE UPDATE OF status ON admin_accessory_batch_operations "
+                        "WHEN NEW.status='completed' BEGIN SELECT RAISE(ABORT,'completion failure'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "completion failure"):
+            self.grant("summary-resume", None, lambda uid: self.accessory(uid))
+        with DatabaseUnitOfWork(self.game) as uow:
+            self.assertEqual(uow.query_one("SELECT COUNT(*) AS n FROM admin_accessory_batch_targets WHERE status!='pending'")["n"], 3)
+            self.assertEqual(uow.query_one("SELECT status FROM admin_accessory_batch_operations")["status"], "running")
+            uow.execute("DROP TRIGGER reject_completion")
+        self.assertEqual(self.repository.find_running("grant", "admin", 10, "测试饰品", 3, 1, 10), "summary-resume")
+        resumed = self.grant("summary-resume", None, lambda _: self.fail("completed child regenerated"))
+        self.assertEqual((resumed.total, resumed.completed, resumed.affected_quantity), (3, 3, 3))
+        duplicate = self.grant("summary-resume", None, lambda _: self.fail("duplicate factory"))
+        self.assertEqual(duplicate.status, "duplicate")
+        for uid in ("a", "b", "c"):
+            self.assertEqual([item["uid"] for item in self.bag(uid)], [uid])
+
     def test_auto_roster_rejects_no_space_and_empty_without_persisting_a_plan(self):
         with patch.object(self.repository, "_has_space", return_value=False):
             result = self.grant("space", None, lambda _: self.fail("factory"))
