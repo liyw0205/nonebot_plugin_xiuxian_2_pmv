@@ -170,14 +170,22 @@ class ActivityBossRankClaimRepository:
 
     @staticmethod
     def _rank_snapshot(uow: DatabaseUnitOfWork, request: Mapping[str, Any]) -> tuple[int, str, dict[str, Any]] | tuple[int, str, None]:
-        ordered = [str(row["user_id"]) for row in uow.query_all(
+        user_id = str(request["user_id"])
+        rank = 0
+        cursor = uow.execute(
             "SELECT user_id FROM activity_boss_damage WHERE activity_key=? ORDER BY total_damage DESC",
             (request["activity_key"],),
-        )]
-        user_id = str(request["user_id"])
-        if user_id not in ordered:
+        )
+        try:
+            # Keep the legacy SQL ordering, including ties and zero damage.
+            for position, row in enumerate(cursor, 1):
+                if str(row["user_id"]) == user_id:
+                    rank = position
+                    break
+        finally:
+            cursor.close()
+        if not rank:
             return 0, "not_participant", None
-        rank = ordered.index(user_id) + 1
         tier = next((row for row in request["tiers"] if int(row["rank_min"]) <= rank <= int(row["rank_max"])), None)
         if tier is None:
             return rank, "not_eligible", None
