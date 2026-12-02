@@ -115,14 +115,31 @@ class TowerHistoryApplication:
         }
 
     def _rows(self, uow: DatabaseUnitOfWork, user_id: str, since: str) -> list[Any]:
+        query = (
+            "SELECT payload, result_json, created_at "
+            "FROM tower_settlement_operations{index} "
+            "WHERE {guard}json_extract(payload, '$[0]') = ? "
+            "AND CAST(json_extract(payload, '$[1]') AS INTEGER) > 0 "
+            "AND created_at >= ? "
+            "ORDER BY created_at DESC, rowid DESC"
+        )
+        try:
+            # Bad JSON anywhere used to trigger the bounded legacy fallback.
+            # Check its partial index before seeking only the current actor.
+            invalid = uow.query_one(
+                "SELECT 1 FROM tower_settlement_operations INDEXED BY tower_history_invalid_payload_idx "
+                "WHERE NOT json_valid(payload) LIMIT 1"
+            )
+            if invalid is None:
+                return uow.query_all(
+                    query.format(index=" INDEXED BY tower_history_owner_created_idx", guard="json_valid(payload) AND "),
+                    (user_id, since),
+                )
+        except Exception:
+            pass
         try:
             return uow.query_all(
-                "SELECT payload, result_json, created_at "
-                "FROM tower_settlement_operations "
-                "WHERE json_extract(payload, '$[0]') = ? "
-                "AND CAST(json_extract(payload, '$[1]') AS INTEGER) > 0 "
-                "AND created_at >= ? "
-                "ORDER BY created_at DESC, rowid DESC",
+                query.format(index="", guard=""),
                 (user_id, since),
             )
         except Exception:

@@ -242,6 +242,7 @@ from .features.training.migrations import apply_training_event_operations, apply
 from .features.training.migrations import apply_training_exact_rank_indexes, apply_training_history_index, apply_training_display_indexes
 from .features.tower.manifest import FEATURE as TOWER_FEATURE
 from .features.tower.migrations import apply_tower, apply_tower_purchase, apply_tower_settlement, apply_tower_state, apply_tower_exact_rank_indexes
+from .features.tower.migrations import apply_tower_history_indexes
 from .features.sect_fairyland.manifest import FEATURE as SECT_FAIRYLAND_FEATURE
 from .features.sect_fairyland.migrations import apply_sect_fairyland, apply_sect_fairyland_player
 from .features.world_events.manifest import FEATURE as WORLD_EVENTS_FEATURE
@@ -296,6 +297,7 @@ from .features.dongfu.migrations import (
     apply_dongfu_infiltrate_success,
     apply_dongfu_operations,
 )
+from .features.dongfu.migrations import apply_dongfu_history_index
 from .features.auction.migrations import (
     apply_auction,
     apply_auction_settlement,
@@ -483,6 +485,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("dongfu.003", "dongfu_infiltrate_failure_operations", apply_dongfu_infiltrate_failure),
         Migration("dongfu.004", "dongfu_action_operations", apply_dongfu_operations),
         Migration("dongfu.005", "dongfu_event_replay_plans", apply_dongfu_event_replay),
+        Migration("dongfu.006", "dongfu_history_index", apply_dongfu_history_index),
         Migration("dungeon.001", "dungeon_feature_migrations", apply_dungeon),
         Migration("dungeon.002", "dungeon_purchase_operations", apply_dungeon_purchase),
         Migration("dungeon.003", "dungeon_session_operations", apply_dungeon_session),
@@ -636,6 +639,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("tower.003", "tower_settlement_operations", apply_tower_settlement),
         Migration("tower.004", "tower_state_operations", apply_tower_state),
         Migration("tower.005", "tower_exact_rank_indexes", apply_tower_exact_rank_indexes),
+        Migration("tower.006", "tower_history_indexes", apply_tower_history_indexes),
         Migration("trade.001", "trade_feature_migrations", apply_trade),
         Migration("trade.002", "trade_guishi_deposit_operations", apply_trade_guishi_deposit),
         Migration("trade.003", "guishi_info", apply_trade_guishi_schema),

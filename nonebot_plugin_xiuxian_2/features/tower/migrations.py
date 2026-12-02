@@ -45,4 +45,17 @@ def apply_tower_exact_rank_indexes(uow: DatabaseUnitOfWork) -> None:
         uow.execute(TOWER_ORDER_INDEXES[field].create_sql)
 
 
-__all__ = ["apply_tower", "apply_tower_purchase", "apply_tower_settlement", "apply_tower_state", "apply_tower_exact_rank_indexes"]
+def apply_tower_history_indexes(uow: DatabaseUnitOfWork) -> None:
+    apply_tower_settlement(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS tower_history_owner_created_idx "
+        "ON tower_settlement_operations(json_extract(payload, '$[0]'),created_at) "
+        "WHERE json_valid(payload)"
+    )
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS tower_history_invalid_payload_idx "
+        "ON tower_settlement_operations(operation_id) WHERE NOT json_valid(payload)"
+    )
+
+
+__all__ = ["apply_tower", "apply_tower_purchase", "apply_tower_settlement", "apply_tower_state", "apply_tower_exact_rank_indexes", "apply_tower_history_indexes"]

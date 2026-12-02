@@ -63,10 +63,20 @@ def apply_dongfu_event_replay(uow: DatabaseUnitOfWork) -> None:
         raise RuntimeError("dongfu infiltration operation schema is unsupported")
 
 
+def apply_dongfu_history_index(uow: DatabaseUnitOfWork) -> None:
+    apply_dongfu_operations(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS dongfu_harvest_owner_created_idx "
+        "ON dongfu_harvest_operations(json_extract(payload, '$[0]'),created_at) "
+        "WHERE json_valid(payload)"
+    )
+
+
 __all__ = [
     "apply_dongfu",
     "apply_dongfu_infiltrate_success",
     "apply_dongfu_infiltrate_failure",
     "apply_dongfu_operations",
     "apply_dongfu_event_replay",
+    "apply_dongfu_history_index",
 ]
