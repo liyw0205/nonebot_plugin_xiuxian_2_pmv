@@ -2182,11 +2182,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     # 获取所有境界列表（从低到高）
     _, all_ranks = convert_rank("江湖好手")
 
-    # 构建境界 → 人数 的映射
-    realm_count = {}
-    for rank in all_ranks:
-        count = _sql_message().get_user_count_by_level(rank)
-        realm_count[rank] = count
+    realm_count = _sql_message().get_user_counts_by_level()
 
     total_users = sum(realm_count.values())
 

@@ -759,6 +759,20 @@ class XiuxianDateManage:
         )
         return result[0] if result else 0
 
+    def get_user_counts_by_level(self) -> dict[str, int]:
+        """Count the displayed realms in one scan, retaining the display cache."""
+        _, levels = convert_rank("江湖好手")
+        placeholders = ",".join(["%s"] * len(levels))
+        rows = self._read_query(
+            f"SELECT level,COUNT(*) FROM user_xiuxian "
+            f"WHERE level IN ({placeholders}) GROUP BY level",
+            tuple(levels),
+            cache_key=("get_user_counts_by_level", tuple(levels)),
+            cache_ttl=10,
+        )
+        counts = dict(rows)
+        return {level: int(counts.get(level, 0)) for level in levels}
+
     def get_top_users_by_level(self, level_name: str, limit: int = 10):
         """获取指定大境界或小境界修为最高的用户列表"""
         level_name = str(level_name or "").strip()
