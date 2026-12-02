@@ -207,6 +207,13 @@ def apply_sect_operations(uow: DatabaseUnitOfWork) -> None:
         uow.execute(statement)
 
 
+def apply_sect_member_index(uow: DatabaseUnitOfWork) -> None:
+    """Seek one sect's current members without scanning every player."""
+    columns = {row["name"].casefold() for row in uow.query_all('PRAGMA table_info("user_xiuxian")')}
+    if "sect_id" in columns:
+        uow.execute("CREATE INDEX IF NOT EXISTS idx_sect_member_user_sect ON user_xiuxian(sect_id)")
+
+
 __all__ = [
     "apply_sect",
     "apply_sect_rename",
@@ -228,4 +235,5 @@ __all__ = [
     "apply_sect_task_settlement_operations",
     "apply_sect_task_weekly_event_status",
     "apply_sect_operations",
+    "apply_sect_member_index",
 ]

@@ -89,6 +89,7 @@ from .features.sect.manifest import FEATURE as SECT_FEATURE
 from .features.sect.migrations import apply_sect, apply_sect_rename, apply_sect_join, apply_sect_removal, apply_sect_position, apply_sect_donation, apply_sect_shop, apply_sect_mainbuff, apply_sect_secbuff, apply_sect_elixir, apply_sect_weekly, apply_sect_weekly_player, apply_sect_manual_disband
 from .features.sect.migrations import apply_sect_fairyland_upgrade
 from .features.sect.migrations import apply_sect_scheduled_materials
+from .features.sect.migrations import apply_sect_member_index
 from .features.sect.migrations import (
     apply_sect_task_claim_operations,
     apply_sect_task_settlement_operations,
@@ -593,6 +594,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sect.018", "sect_task_settlement_operations", apply_sect_task_settlement_operations),
         Migration("sect.019", "sect_operation_receipts", apply_sect_operations),
         Migration("sect.020", "sect_task_weekly_event_status", apply_sect_task_weekly_event_status),
+        Migration("sect.021", "sect_member_index", apply_sect_member_index),
         Migration("sect_fairyland.001", "sect_fairyland_feature_migrations", apply_sect_fairyland),
         Migration("sect_fairyland.002", "sect_fairyland_claim_player_schema", apply_sect_fairyland_player),
         Migration("sign_in.001", "sign_in_operations", apply_sign_in),
