@@ -25,6 +25,14 @@ def apply_activity_claim_all(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_activity_claim_history_index(uow: DatabaseUnitOfWork) -> None:
+    apply_activity_claim_all(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_activity_claim_user_updated "
+        "ON activity_claim_all_operations(user_id,COALESCE(updated_at,created_at))"
+    )
+
+
 def apply_activity_claim_all_legacy_receipts(uow: DatabaseUnitOfWork) -> None:
     legacy_database = uow.database.parent / "activity" / "activity.db"
     if not legacy_database.is_file():
@@ -745,6 +753,7 @@ def apply_activity_boss_rank_legacy_receipts(uow: DatabaseUnitOfWork) -> None:
 
 __all__ = [
     "apply_activity_claim_all",
+    "apply_activity_claim_history_index",
     "apply_activity_claim_all_legacy_receipts",
     "apply_activity_reward",
     "apply_activity_task_claim",

@@ -199,6 +199,7 @@ from .features.arena.manifest import FEATURE as ARENA_FEATURE
 from .features.arena.migrations import apply_arena, apply_arena_challenge_purchase, apply_arena_challenge_ticket, apply_arena_daily_reward_player, apply_arena_purchase, apply_arena_purchase_receipt, apply_arena_season_reward, apply_arena_settlement, apply_arena_state, apply_arena_weekly_rank_reduction
 from .features.arena.migrations import apply_arena_exact_rank_indexes
 from .features.arena.migrations import apply_arena_match_history_index
+from .features.arena.migrations import apply_arena_season_history_index
 from .features.auction.manifest import FEATURE as AUCTION_FEATURE
 from .features.auction.jobs import settle as auction_settle_job
 from .features.bank.manifest import FEATURE as BANK_FEATURE
@@ -212,6 +213,7 @@ from .features.bank.migrations import (
 from .features.activity_reward.manifest import FEATURE as ACTIVITY_REWARD_FEATURE
 from .features.activity_reward.migrations import (
     apply_activity_claim_all,
+    apply_activity_claim_history_index,
     apply_activity_claim_all_legacy_receipts,
     apply_activity_reward,
     apply_activity_task_claim,
@@ -382,6 +384,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("activity_reward.009", "activity_boss_milestone_legacy_receipts", apply_activity_boss_milestone_legacy_receipts),
         Migration("activity_reward.010", "activity_boss_rank_reward_claims", apply_activity_boss_rank_claim),
         Migration("activity_reward.011", "activity_boss_rank_legacy_receipts", apply_activity_boss_rank_legacy_receipts),
+        Migration("activity_reward.012", "activity_claim_history_index", apply_activity_claim_history_index),
         Migration("activity_state.001", "activity_state_schema", apply_activity_state_schema),
         Migration("activity_state.002", "activity_state_legacy_backfill", apply_activity_state_legacy),
         Migration("activity_state.003", "activity_event_receipts", apply_activity_event_receipts),
@@ -414,6 +417,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("arena.010", "arena_purchase_receipt", apply_arena_purchase_receipt),
         Migration("arena.011", "arena_exact_rank_indexes", apply_arena_exact_rank_indexes),
         Migration("arena.012", "arena_match_history_index", apply_arena_match_history_index),
+        Migration("arena.013", "arena_season_history_index", apply_arena_season_history_index),
         Migration("auction.001", "auction_feature_migrations", apply_auction),
         Migration("auction.002", "auction_session_settlement_schema", apply_auction_settlement),
         Migration("auction.003", "auction_queue_operations", apply_auction_queue_operations),

@@ -69,6 +69,14 @@ def apply_arena_season_reward(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_arena_season_history_index(uow: DatabaseUnitOfWork) -> None:
+    apply_arena_season_reward(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_arena_season_reward_user_season "
+        "ON arena_season_reward_operations(user_id,season_key)"
+    )
+
+
 def apply_arena_daily_reward_player(uow: DatabaseUnitOfWork) -> None:
     uow.execute(
         "CREATE TABLE IF NOT EXISTS arena ("
@@ -133,4 +141,4 @@ def apply_arena_exact_rank_indexes(uow: DatabaseUnitOfWork) -> None:
     uow.execute(ARENA_SCORE_RANK_INDEX.create_sql)
 
 
-__all__ = ["apply_arena", "apply_arena_challenge_purchase", "apply_arena_challenge_ticket", "apply_arena_daily_reward_player", "apply_arena_exact_rank_indexes", "apply_arena_purchase", "apply_arena_purchase_receipt", "apply_arena_season_reward", "apply_arena_settlement", "apply_arena_state", "apply_arena_weekly_rank_reduction", "apply_arena_match_history_index"]
+__all__ = ["apply_arena", "apply_arena_challenge_purchase", "apply_arena_challenge_ticket", "apply_arena_daily_reward_player", "apply_arena_exact_rank_indexes", "apply_arena_purchase", "apply_arena_purchase_receipt", "apply_arena_season_reward", "apply_arena_season_history_index", "apply_arena_settlement", "apply_arena_state", "apply_arena_weekly_rank_reduction", "apply_arena_match_history_index"]
