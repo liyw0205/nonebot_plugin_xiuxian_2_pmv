@@ -4,7 +4,7 @@ import json
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Iterator, Mapping, Sequence
 from ...core.numeric import as_int_like
 
 from ...infrastructure.database import DatabaseUnitOfWork
@@ -157,10 +157,15 @@ class ArenaSeasonRewardRepository:
             return table_ready(uow, "arena", DAILY_CANDIDATE_COLUMNS)
 
     def daily_candidates(self) -> tuple[dict[str, Any], ...]:
+        return tuple(self.iter_daily_candidates())
+
+    def iter_daily_candidates(self) -> Iterator[dict[str, Any]]:
         with DatabaseUnitOfWork(self.player_database) as uow:
             if not table_ready(uow, "arena", DAILY_CANDIDATE_COLUMNS):
-                return ()
-            rows = uow.query_all(
+                return
+            # Invalid legacy scores never compare greater than another score;
+            # keep their old position=1 while ranking valid numeric peers only.
+            cursor = uow.execute(
                 "SELECT a.user_id,COALESCE(a.score,0) AS score,COALESCE(a.rank,'') AS rank,"
                 "COALESCE(a.honor_points,0) AS honor_points,"
                 "COALESCE(a.total_honor_earned,0) AS total_honor_earned,"
@@ -169,11 +174,18 @@ class ArenaSeasonRewardRepository:
                 "COALESCE(a.daily_challenge_buys,0) AS daily_challenge_buys,"
                 "COALESCE(a.last_reset_date,'') AS last_reset_date,"
                 "COALESCE(a.last_buy_date,'') AS last_buy_date,"
-                "1+(SELECT COUNT(*) FROM arena AS higher WHERE xiuxian_int_cmp(COALESCE(higher.score,0),COALESCE(a.score,0))>0) AS position "
+                "CASE WHEN xiuxian_int_cmp(COALESCE(a.score,0),COALESCE(a.score,0)) IS NULL THEN 1 "
+                "ELSE RANK() OVER ("
+                "PARTITION BY xiuxian_int_cmp(COALESCE(a.score,0),COALESCE(a.score,0)) IS NULL "
+                "ORDER BY xiuxian_int_text(COALESCE(a.score,0)) COLLATE xiuxian_integer DESC) END AS position "
                 "FROM arena AS a ORDER BY xiuxian_int_text(COALESCE(a.score,0)) COLLATE xiuxian_integer DESC,a.user_id"
             )
-        numeric_fields = DAILY_CANDIDATE_COLUMNS - {"user_id", "rank", "last_reset_date", "last_buy_date"}
-        return tuple({key: as_int_like(value) if key in numeric_fields else value for key, value in row.items()} for row in rows)
+            numeric_fields = DAILY_CANDIDATE_COLUMNS - {"user_id", "rank", "last_reset_date", "last_buy_date"}
+            try:
+                for row in cursor:
+                    yield {key: as_int_like(row[key]) if key in numeric_fields else row[key] for key in row.keys()}
+            finally:
+                cursor.close()
 
     def claim(
         self,

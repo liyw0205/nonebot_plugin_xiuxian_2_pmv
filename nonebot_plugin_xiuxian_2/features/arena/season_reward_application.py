@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -102,35 +103,36 @@ class ArenaSeasonRewardApplication:
         season_key = now.date().isoformat()
         settled: list[dict[str, Any]] = []
         failures: list[ArenaSeasonRewardResult] = []
-        for candidate in self.repository.daily_candidates():
-            user_id = str(candidate["user_id"])
-            position = int(candidate["position"])
-            total, base, bonus = self._reward(str(candidate["rank"]), position)
-            result = self.claim(
-                f"arena-season-reward:{season_key}:{user_id}",
-                user_id,
-                season_key,
-                int(candidate["score"]),
-                str(candidate["rank"]),
-                position,
-                int(candidate["honor_points"]),
-                int(candidate["total_honor_earned"]),
-                base,
-                bonus,
-                expected_reset=candidate,
-            )
-            if result.succeeded and total > 0:
-                settled.append(
-                    {
-                        "user_id": user_id,
-                        "total": total,
-                        "base": base,
-                        "bonus": bonus,
-                        "status": result.status,
-                    }
+        with closing(self.repository.iter_daily_candidates()) as candidates:
+            for candidate in candidates:
+                user_id = str(candidate["user_id"])
+                position = int(candidate["position"])
+                total, base, bonus = self._reward(str(candidate["rank"]), position)
+                result = self.claim(
+                    f"arena-season-reward:{season_key}:{user_id}",
+                    user_id,
+                    season_key,
+                    int(candidate["score"]),
+                    str(candidate["rank"]),
+                    position,
+                    int(candidate["honor_points"]),
+                    int(candidate["total_honor_earned"]),
+                    base,
+                    bonus,
+                    expected_reset=candidate,
                 )
-            elif not result.succeeded:
-                failures.append(result)
+                if result.succeeded and total > 0:
+                    settled.append(
+                        {
+                            "user_id": user_id,
+                            "total": total,
+                            "base": base,
+                            "bonus": bonus,
+                            "status": result.status,
+                        }
+                    )
+                elif not result.succeeded:
+                    failures.append(result)
         if failures:
             raise ArenaSeasonRewardResetError(failures[0])
         return tuple(settled)
