@@ -71,7 +71,7 @@ from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
 from .features.package_reward.migrations import apply_package_reward
-from .features.past_life.migrations import apply_past_life_game, apply_past_life_player
+from .features.past_life.migrations import apply_past_life_game, apply_past_life_player, apply_past_life_rank_index
 from .features.pet.manifest import FEATURE as PET_FEATURE
 from .features.pet.migrations import (
     apply_pet,
@@ -562,6 +562,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("package_reward.001", "package_reward_operations", apply_package_reward),
         Migration("past_life.002", "past_life_player_operations", apply_past_life_player),
         Migration("past_life.003", "past_life_game_receipts", apply_past_life_game),
+        Migration("past_life.004", "past_life_rank_index", apply_past_life_rank_index),
         Migration("pet.001", "pet_feature_migrations", apply_pet),
         Migration("pet.002", "pet_hatch_operations", apply_pet_hatch),
         Migration("pet.003", "pet_skill_replace_operations", apply_pet_skill_replace),
@@ -691,6 +692,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "arena.009",
         "arena.011",
         "past_life.002",
+        "past_life.004",
         "pet.005",
         "tower.004",
         "tower.005",
@@ -779,6 +781,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
     {
+        "past_life.004",
         "tianti_training.009",
         "trade.016",
         "legacy.admin.003",

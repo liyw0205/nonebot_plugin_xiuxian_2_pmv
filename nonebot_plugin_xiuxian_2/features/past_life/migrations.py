@@ -67,4 +67,15 @@ def apply_past_life_game(uow: DatabaseUnitOfWork) -> None:
     )
 
 
-__all__ = ["apply_past_life", "apply_past_life_game", "apply_past_life_player"]
+def apply_past_life_rank_index(uow: DatabaseUnitOfWork) -> None:
+    apply_past_life_player(uow)
+    columns = {str(row["name"]).casefold() for row in uow.query_all("PRAGMA table_info(past_life)")}
+    if "best_score" in columns:
+        uow.execute(
+            "CREATE INDEX IF NOT EXISTS past_life_positive_score_order_idx "
+            "ON past_life(xiuxian_positive_json_number_key(best_score) DESC) "
+            "WHERE xiuxian_positive_json_number_key(best_score) IS NOT NULL"
+        )
+
+
+__all__ = ["apply_past_life", "apply_past_life_game", "apply_past_life_player", "apply_past_life_rank_index"]

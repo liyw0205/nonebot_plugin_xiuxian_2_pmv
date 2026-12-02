@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+import json
 from math import isfinite
 from typing import Any, Iterable, Mapping
 
@@ -152,6 +153,9 @@ def register_numeric_functions(connection: Any) -> NumericFunctionState:
     connection.create_function(
         "xiuxian_int_sort_key_compact", 1, sqlite_int_sort_key, deterministic=True
     )
+    connection.create_function(
+        "xiuxian_positive_json_number_key", 1, sqlite_positive_json_number_key, deterministic=True
+    )
     connection.create_function("xiuxian_int_add", 2, _sqlite_int_add, deterministic=True)
     connection.create_function("xiuxian_int_sub", 2, _sqlite_int_sub, deterministic=True)
     connection.create_function("xiuxian_int_store", 1, _sqlite_int_store, deterministic=True)
@@ -208,6 +212,30 @@ def sqlite_int_sort_key(value: Any) -> bytes | None:
             255 - byte for byte in magnitude
         )
     return b"\x01" + length + magnitude
+
+
+def sqlite_positive_json_number_key(value: Any) -> bytes | None:
+    """Order positive JSON/Python numbers without rounding integers to REAL."""
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return None
+    if not isinstance(value, (int, float)) or not value > 0:
+        return None
+    if isinstance(value, float):
+        if not isfinite(value):
+            return b"\xff"
+        numerator, denominator = value.as_integer_ratio()
+    else:
+        numerator, denominator = value, 1
+    # The binary exponent orders magnitudes; left-aligned significant bits
+    # distinguish exact integers and floats within the same power of two.
+    bits = numerator.bit_length()
+    exponent = bits - denominator.bit_length()
+    width = (bits + 7) // 8
+    significand = (numerator << (width * 8 - bits)).to_bytes(width, "big").rstrip(b"\x00")
+    return b"\x01" + (exponent + 2**63).to_bytes(8, "big") + significand
 
 
 def _legacy_crystal_value(value: Any, storage_type: Any) -> int | None:

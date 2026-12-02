@@ -135,11 +135,28 @@ class PastLifeLimit:
                 if user_column is None or score_column is None:
                     return {"has_scores": False, "rows": []}
 
-                scores = uow.query_all(
+                score_query = (
                     f"SELECT {self._quote_identifier(user_column)} AS user_id, "
                     f"{self._quote_identifier(score_column)} AS value "
                     f"FROM {self._quote_identifier(table_name)}"
                 )
+                table_sql = uow.query_one(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                    (table_name,),
+                )
+                if (
+                    table_sql
+                    and "without rowid" not in str(table_sql["sql"]).casefold()
+                    and not {"rowid", "_rowid_", "oid"}.intersection(columns)
+                ):
+                    score_key = f"xiuxian_positive_json_number_key({self._quote_identifier(score_column)})"
+                    scores = uow.query_all(
+                        score_query + f" WHERE {score_key} IS NOT NULL "
+                        f"ORDER BY {score_key} DESC,rowid ASC LIMIT ?",
+                        (limit,),
+                    )
+                else:
+                    scores = uow.query_all(score_query)
                 ordered_scores = []
                 for row in scores:
                     value = row["value"]
