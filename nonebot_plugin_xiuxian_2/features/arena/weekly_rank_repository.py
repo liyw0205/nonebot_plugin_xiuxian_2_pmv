@@ -1,6 +1,7 @@
 from __future__ import annotations
-from ...core.numeric import as_int_like, sqlite_int_compare
+from ...core.numeric import as_int_like, bind_sqlite_param, sqlite_int_compare
 
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -137,6 +138,70 @@ class ArenaWeeklyRankRepository:
         )
         return actual == expected
 
+    def _freeze_targets(self, uow, week, steps, stamp):
+        # The writer lock excludes other writers. A separate WAL snapshot also
+        # keeps target-insert triggers from changing the source being frozen.
+        with DatabaseUnitOfWork(self.database, read_only=True) as source:
+            total = int(source.query_one("SELECT COUNT(*) AS total FROM arena")["total"])
+            status = "completed" if total == 0 else "running"
+            inserted_operation = uow.execute(
+                "INSERT INTO arena_weekly_rank_reduction_operations "
+                "(business_week,reduce_steps,total,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                (week, steps, total, status, stamp, stamp),
+            )
+            saved_operation = uow.query_one(
+                "SELECT reduce_steps,total,status FROM arena_weekly_rank_reduction_operations "
+                "WHERE business_week=?", (week,)
+            )
+            if (
+                inserted_operation.rowcount != 1
+                or saved_operation is None
+                or saved_operation["reduce_steps"] != steps
+                or saved_operation["total"] != total
+                or str(saved_operation["status"]) != status
+            ):
+                self._reject("arena_weekly_rank_operation_write_rejected", week)
+            sql = (
+                "SELECT user_id,COALESCE(score,1000) AS score,"
+                "COALESCE(rank,'') AS rank,COALESCE(win_streak,0) AS win_streak "
+                "FROM arena ORDER BY user_id"
+            )
+
+            def targets(cursor):
+                for ordinal, row in enumerate(cursor):
+                    score = as_int_like(row["score"])
+                    rank = str(row["rank"] or "")
+                    streak = as_int_like(row["win_streak"])
+                    target_rank, target_score = self._target(score, rank, steps)
+                    yield (week, str(row["user_id"]), ordinal, score, rank, streak,
+                           target_score, target_rank, stamp)
+
+            with closing(source.execute(sql)) as cursor:
+                inserted_targets = uow.executemany(
+                    "INSERT INTO arena_weekly_rank_reduction_targets "
+                    "(business_week,user_id,ordinal,previous_score,previous_rank,previous_win_streak,"
+                    "target_score,target_rank,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
+                    ((week, user_id, ordinal, bind_sqlite_param(score, exact=True), rank,
+                      bind_sqlite_param(streak, exact=True), target_score, target_rank, stamp)
+                     for week, user_id, ordinal, score, rank, streak, target_score, target_rank, stamp
+                     in targets(cursor)),
+                )
+            if inserted_targets.rowcount != total:
+                self._reject("arena_weekly_rank_target_write_rejected", week)
+            with closing(source.execute(sql)) as original, closing(uow.execute(
+                "SELECT ordinal,user_id,previous_score,previous_rank,previous_win_streak,"
+                "target_score,target_rank,status,error_text FROM arena_weekly_rank_reduction_targets "
+                "WHERE business_week=? ORDER BY ordinal", (week,)
+            )) as saved:
+                for _, user_id, ordinal, score, rank, streak, target_score, target_rank, _ in targets(original):
+                    row = saved.fetchone()
+                    expected = (user_id, score, rank, streak, target_score, target_rank, "pending", "")
+                    if row is None or row["ordinal"] != ordinal or not self._target_matches(row, expected):
+                        self._reject("arena_weekly_rank_target_write_rejected", week)
+                if saved.fetchone() is not None:
+                    self._reject("arena_weekly_rank_target_write_rejected", week)
+            return total
+
     @staticmethod
     def _result(uow: DatabaseUnitOfWork, week: str, status: str) -> ArenaWeeklyRankReductionResult:
         row = uow.query_one(
@@ -167,63 +232,7 @@ class ArenaWeeklyRankRepository:
                     (week,),
                 )
                 if operation is None:
-                    users = tuple(
-                        (
-                            str(row["user_id"]),
-                            as_int_like(row["score"]),
-                            str(row["rank"] or ""),
-                            as_int_like(row["win_streak"]),
-                        )
-                        for row in uow.query_all(
-                            "SELECT user_id,COALESCE(score,1000) AS score,"
-                            "COALESCE(rank,'') AS rank,COALESCE(win_streak,0) AS win_streak "
-                            "FROM arena ORDER BY user_id"
-                        )
-                    )
-                    inserted_operation = uow.execute(
-                        "INSERT INTO arena_weekly_rank_reduction_operations "
-                        "(business_week,reduce_steps,total,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-                        (week, steps, len(users), "completed" if not users else "running", stamp, stamp),
-                    )
-                    saved_operation = uow.query_one(
-                        "SELECT reduce_steps,total,status FROM arena_weekly_rank_reduction_operations "
-                        "WHERE business_week=?", (week,)
-                    )
-                    if (
-                        inserted_operation.rowcount != 1
-                        or saved_operation is None
-                        or saved_operation["reduce_steps"] != steps
-                        or saved_operation["total"] != len(users)
-                        or str(saved_operation["status"]) != ("completed" if not users else "running")
-                    ):
-                        self._reject("arena_weekly_rank_operation_write_rejected", week)
-                    targets = []
-                    for ordinal, (user_id, score, rank, streak) in enumerate(users):
-                        target_rank, target_score = self._target(score, rank, steps)
-                        targets.append(
-                            (week, user_id, ordinal, score, rank, streak, target_score, target_rank, stamp)
-                        )
-                    inserted_targets = uow.executemany(
-                        "INSERT INTO arena_weekly_rank_reduction_targets "
-                        "(business_week,user_id,ordinal,previous_score,previous_rank,previous_win_streak,"
-                        "target_score,target_rank,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                        targets,
-                    )
-                    saved_targets = uow.query_all(
-                        "SELECT user_id,previous_score,previous_rank,previous_win_streak,target_score,target_rank,status,error_text "
-                        "FROM arena_weekly_rank_reduction_targets WHERE business_week=? ORDER BY ordinal",
-                        (week,),
-                    )
-                    expected_targets = [
-                        (user_id, score, rank, streak, target_score, target_rank, "pending", "")
-                        for _week, user_id, _ordinal, score, rank, streak, target_score, target_rank, _stamp in targets
-                    ]
-                    if inserted_targets.rowcount != len(targets) or len(saved_targets) != len(expected_targets) or any(
-                        not self._target_matches(row, expected)
-                        for row, expected in zip(saved_targets, expected_targets)
-                    ):
-                        self._reject("arena_weekly_rank_target_write_rejected", week)
-                    if not users:
+                    if self._freeze_targets(uow, week, steps, stamp) == 0:
                         return self._result(uow, week, "applied")
                 elif int(operation["reduce_steps"]) != steps:
                     return self._result(uow, week, "operation_conflict")
@@ -302,7 +311,8 @@ class ArenaWeeklyRankRepository:
                             "UPDATE arena SET score=?,rank=?,win_streak=0 WHERE user_id=? "
                             "AND xiuxian_int_cmp(COALESCE(score,1000),?)=0 AND COALESCE(rank,'')=? "
                             "AND xiuxian_int_cmp(COALESCE(win_streak,0),?)=0",
-                            (target[0], target[1], user_id, previous[0], previous[1], previous[2]),
+                            (target[0], target[1], user_id, bind_sqlite_param(previous[0], exact=True),
+                             previous[1], bind_sqlite_param(previous[2], exact=True)),
                         )
                         if updated.rowcount != 1:
                             self._reject("arena_weekly_rank_player_write_rejected", user_id)

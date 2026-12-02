@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import nonebot
 
@@ -381,6 +382,89 @@ class ArenaWeeklyRankReductionTests(unittest.TestCase):
         ))
         self.assertEqual("skipped", self.targets()[1][6])
         self.assertEqual("user_missing", self.targets()[1][7])
+
+    def test_freeze_streams_snapshot_and_resume_does_not_rescan_arena(self):
+        original = DatabaseUnitOfWork.query_all
+
+        def bounded(uow, sql, params=()):
+            if "FROM arena" in sql:
+                self.assertIn("LIMIT", sql)
+            return original(uow, sql, params)
+
+        with patch.object(DatabaseUnitOfWork, "query_all", bounded):
+            self.assertEqual(1, self.reduce(chunk_size=1).completed)
+            self.assertEqual(4, self.reduce(chunk_size=10).completed)
+
+    def test_target_insert_trigger_cannot_change_frozen_source_snapshot(self):
+        with db_backend.transaction(self.database) as conn:
+            conn.execute(
+                "CREATE TRIGGER change_source AFTER INSERT ON arena_weekly_rank_reduction_targets "
+                "WHEN NEW.user_id='u1' BEGIN "
+                "UPDATE arena SET score=3401 WHERE user_id='u3'; "
+                "DELETE FROM arena WHERE user_id='u4'; "
+                "INSERT INTO arena(user_id,score,rank,win_streak) VALUES('u5',2800,'钻石',4); END"
+            )
+        result = self.reduce()
+        self.assertEqual((4, 4, 2, 2, 1), (
+            result.total, result.completed, result.changed, result.skipped, result.conflicted,
+        ))
+        self.assertEqual(["u1", "u2", "u3", "u4"], [row[0] for row in self.targets()])
+        self.assertEqual((3300, "王者", 5), self.targets()[2][1:4])
+        self.assertEqual(("conflict", "state_changed"), self.targets()[2][-2:])
+        self.assertEqual(("skipped", "user_missing"), self.targets()[3][-2:])
+        self.assertEqual((2800, "钻石", 4), self.users()["u5"])
+
+    def test_freeze_rejected_targets_roll_back_and_retry_with_reason_subject(self):
+        triggers = (
+            "BEFORE INSERT ON arena_weekly_rank_reduction_targets "
+            "WHEN NEW.user_id='u2' BEGIN SELECT RAISE(IGNORE); END",
+            "AFTER INSERT ON arena_weekly_rank_reduction_targets "
+            "WHEN NEW.user_id='u2' BEGIN UPDATE arena_weekly_rank_reduction_targets "
+            "SET previous_score=previous_score+1 WHERE user_id='u2'; END",
+            "AFTER INSERT ON arena_weekly_rank_reduction_targets "
+            "WHEN NEW.user_id='u2' BEGIN UPDATE arena_weekly_rank_reduction_targets "
+            "SET ordinal=99 WHERE user_id='u2'; END",
+        )
+        before = self.users()
+        for trigger in triggers:
+            with self.subTest(trigger=trigger):
+                with db_backend.transaction(self.database) as conn:
+                    conn.execute("CREATE TRIGGER reject_freeze " + trigger)
+                with self.assertRaisesRegex(RuntimeError, "arena_weekly_rank_target_write_rejected") as caught:
+                    self.reduce()
+                self.assertEqual("arena_weekly_rank_target_write_rejected", caught.exception.reason)
+                self.assertEqual(self.business_week, caught.exception.subject)
+                self.assertEqual(before, self.users())
+                self.assertEqual([], self.targets())
+                with db_backend.transaction(self.database) as conn:
+                    self.assertEqual(0, conn.execute(
+                        "SELECT COUNT(*) FROM arena_weekly_rank_reduction_operations"
+                    ).fetchone()[0])
+                    conn.execute("DROP TRIGGER reject_freeze")
+        self.assertEqual("completed", self.reduce().task_status)
+
+    def test_large_exact_score_and_streak_freeze_cas_conflict_and_replay(self):
+        from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
+
+        huge = 10**45 + 123
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            uow.execute("DELETE FROM arena")
+            uow.executemany("INSERT INTO arena(user_id,score,rank,win_streak) VALUES(?,?,?,?)", (
+                (user_id, bind_sqlite_param(huge, exact=True), "王者",
+                 bind_sqlite_param(huge + 1, exact=True)) for user_id in ("a", "b", "c")
+            ))
+        self.assertEqual(1, self.reduce(chunk_size=1).completed)
+        self.assertEqual((2300, "铂金", 0), self.users()["a"])
+        frozen = self.targets()[0]
+        self.assertEqual((huge, "王者", huge + 1), (int(frozen[1]), frozen[2], int(frozen[3])))
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            uow.execute("UPDATE arena SET score=? WHERE user_id='b'",
+                        (bind_sqlite_param(huge + 1, exact=True),))
+        done = self.reduce(chunk_size=10)
+        self.assertEqual((3, 2, 1), (done.completed, done.changed, done.conflicted))
+        self.assertEqual((huge + 1, "王者", huge + 1), self.users()["b"])
+        self.assertEqual((2300, "铂金", 0), self.users()["c"])
+        self.assertEqual("duplicate", self.reduce().status)
 
     def test_empty_arena_completes_and_replays(self):
         with db_backend.transaction(self.database) as conn:
