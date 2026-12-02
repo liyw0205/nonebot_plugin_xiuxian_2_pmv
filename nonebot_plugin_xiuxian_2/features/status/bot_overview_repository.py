@@ -72,21 +72,12 @@ class BotOverviewSqlRepository:
             seven_days_ago = (now - timedelta(days=6)).strftime("%Y-%m-%d")
             create_date = "substr(CAST(create_time AS TEXT), 1, 10)"
             total_users = self._scalar(uow, "SELECT COUNT(*) FROM user_xiuxian")
-            active_today = self._scalar(
-                uow,
-                f"SELECT COUNT(DISTINCT user_id) FROM user_cd WHERE {create_date} = ?",
-                (today,),
-            )
-            active_yesterday = self._scalar(
-                uow,
-                f"SELECT COUNT(DISTINCT user_id) FROM user_cd WHERE {create_date} = ?",
-                (yesterday,),
-            )
-            active_last_week = self._scalar(
-                uow,
-                f"SELECT COUNT(DISTINCT user_id) FROM user_cd WHERE {create_date} >= ?",
-                (seven_days_ago,),
-            )
+            active_today, active_yesterday, active_last_week = uow.execute(
+                f"SELECT COUNT(DISTINCT user_id) FILTER (WHERE {create_date} = ?), "
+                f"COUNT(DISTINCT user_id) FILTER (WHERE {create_date} = ?), "
+                f"COUNT(DISTINCT user_id) FROM user_cd WHERE {create_date} >= ?",
+                (today, yesterday, seven_days_ago),
+            ).fetchone()
             total_items = self._scalar(uow, "SELECT SUM(goods_num) FROM back") or 0
         return (
             int(total_users or 0),

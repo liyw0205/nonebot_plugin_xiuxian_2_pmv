@@ -33,6 +33,9 @@ class BotOverviewSqlRepositoryTests(unittest.TestCase):
                         ("yesterday-2", (now - timedelta(days=1)).strftime("%Y-%m-%d 02:00:00")),
                         ("six-days-ago", (now - timedelta(days=6)).strftime("%Y-%m-%d 01:00:00")),
                         ("seven-days-ago", (now - timedelta(days=7)).strftime("%Y-%m-%d 01:00:00")),
+                        ("today-1", (now - timedelta(days=1)).strftime("%Y-%m-%d")),
+                        ("future", (now + timedelta(days=1)).strftime("%Y-%m-%d")),
+                        (None, now.strftime("%Y-%m-%d")),
                     ],
                 )
                 uow.execute("CREATE TABLE back(goods_num INTEGER)")
@@ -67,7 +70,7 @@ class BotOverviewSqlRepositoryTests(unittest.TestCase):
                     snapshot.total_items_quantity,
                     snapshot.total_goods_quantity,
                 ),
-                (5, 2, 2, 5, 12, 9),
+                (5, 2, 3, 6, 12, 9),
             )
 
             with DatabaseUnitOfWork(game_database) as uow:

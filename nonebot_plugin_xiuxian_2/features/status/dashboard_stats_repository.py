@@ -74,9 +74,10 @@ class DashboardStatsSqlRepository:
                 activity_counts = (
                     f"COUNT(DISTINCT CASE WHEN {create_date} = ? THEN user_id END), "
                     f"COUNT(DISTINCT CASE WHEN {create_date} = ? THEN user_id END), "
-                    f"COUNT(DISTINCT CASE WHEN {create_date} >= ? THEN user_id END)"
+                    "COUNT(DISTINCT user_id COLLATE BINARY)"
                 )
-                sql = f"SELECT {total_users}, {total_sects}, {activity_counts} FROM user_cd"
+                sql = (f"SELECT {total_users}, {total_sects}, {activity_counts} "
+                       f"FROM user_cd WHERE {create_date} >= ?")
                 params = (today, yesterday, seven_days_ago)
             else:
                 sql = f"SELECT {total_users}, {total_sects}, 0, 0, 0"

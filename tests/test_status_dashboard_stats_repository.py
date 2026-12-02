@@ -27,13 +27,14 @@ class DashboardStatsTests(unittest.TestCase):
                     "INSERT INTO sects(sect_owner) VALUES (?)",
                     [("owner-1",), ("owner-2",), (None,)],
                 )
-                uow.execute("CREATE TABLE user_cd(user_id TEXT, create_time TEXT)")
+                uow.execute("CREATE TABLE user_cd(user_id TEXT COLLATE NOCASE, create_time TEXT)")
                 uow.executemany(
                     "INSERT INTO user_cd(user_id, create_time) VALUES (?, ?)",
                     [
                         ("today-1", now.strftime("%Y-%m-%d 01:00:00")),
                         ("today-1", now.strftime("%Y-%m-%d 02:00:00")),
                         ("today-2", now.strftime("%Y-%m-%d 03:00:00")),
+                        ("TODAY-2", now.strftime("%Y-%m-%d")),
                         ("yesterday", (now - timedelta(days=1)).strftime("%Y-%m-%d 01:00:00")),
                         ("six-days-ago", (now - timedelta(days=6)).strftime("%Y-%m-%d 01:00:00")),
                         ("seven-days-ago", (now - timedelta(days=7)).strftime("%Y-%m-%d 01:00:00")),
@@ -53,9 +54,9 @@ class DashboardStatsTests(unittest.TestCase):
                 {
                     "total_users": 3,
                     "total_sects": 2,
-                    "active_users": 2,
+                    "active_users": 3,
                     "yesterday_users": 1,
-                    "seven_days_avg": 4,
+                    "seven_days_avg": 5,
                     "msg_received": 2,
                     "msg_sent": 1,
                 },
