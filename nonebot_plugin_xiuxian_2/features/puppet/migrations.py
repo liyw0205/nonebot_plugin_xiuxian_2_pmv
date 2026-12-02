@@ -41,4 +41,11 @@ def apply_puppet_operations(uow: DatabaseUnitOfWork) -> None:
     uow.execute("INSERT OR IGNORE INTO puppet_feature_migrations(version) VALUES ('puppet.003')")
 
 
-__all__ = ["apply_puppet", "apply_puppet_operations", "apply_puppet_status"]
+def apply_puppet_harvest_history_index(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_puppet_harvest_user_created "
+        "ON puppet_harvest_operations(user_id,created_at)"
+    )
+
+
+__all__ = ["apply_puppet", "apply_puppet_operations", "apply_puppet_status", "apply_puppet_harvest_history_index"]
