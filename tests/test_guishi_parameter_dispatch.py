@@ -37,11 +37,11 @@ class GuishiParameterDispatchTests(unittest.TestCase):
     def test_orders_settlement_take_cancel_and_scheduled_return(self):
         self.check_group("market-guishi-parameters", 6, {"success": 5, "rejection": 1})
 
-    def check_group(self, group, count, outcomes):
+    def check_group(self, group, count, outcomes, *, probe_flags=()):
         with tempfile.TemporaryDirectory() as directory:
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
-                [sys.executable, "-m", "tests.parameter_probe", "--group", group,
+                [sys.executable, "-m", "tests.parameter_probe", *probe_flags, "--group", group,
                  "--report", str(report), "--base-sha", "guishi-schedule-regression"],
                 cwd=Path(__file__).resolve().parents[1], text=True,
                 capture_output=True, timeout=120,

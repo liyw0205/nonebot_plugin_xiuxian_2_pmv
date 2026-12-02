@@ -3,13 +3,14 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from datetime import date, datetime
+from itertools import zip_longest
 from pathlib import Path
 from threading import RLock
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from ...core.errors import DomainError
-from ...core.numeric import require_exact_integer
+from ...core.numeric import bind_sqlite_param, require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...infrastructure.clock import SystemClock
 from ..base.receipt_payload import build_payload, payload_matches
@@ -517,6 +518,10 @@ class WorldBossDailyLimitResetSqlRepository:
     REQUIRED_TARGET_COLUMNS = {"business_date", "user_id", "status", "previous_integral", "previous_stone", "previous_battle_count", "updated_at"}
     FIELDS = ("boss_integral", "boss_stone", "boss_battle_count")
     PREVIOUS = ("previous_integral", "previous_stone", "previous_battle_count")
+    TARGET_SELECT = (
+        "SELECT business_date,user_id,status,previous_integral,previous_stone,previous_battle_count,updated_at "
+        "FROM world_boss_daily_limit_reset_targets WHERE business_date=?"
+    )
 
     def __init__(self, database: str | Path, lock: RLock | None = None, *, clock: Any | None = None,
                  business_timezone: Any = "Asia/Shanghai") -> None:
@@ -524,6 +529,7 @@ class WorldBossDailyLimitResetSqlRepository:
         self.lock = lock or RLock()
         self.clock = clock or SystemClock()
         self.business_timezone = ZoneInfo(business_timezone) if isinstance(business_timezone, str) else business_timezone
+        self._checkpoint = None
 
     def _normalize_date(self, value: Any) -> str:
         if value is None:
@@ -566,11 +572,9 @@ class WorldBossDailyLimitResetSqlRepository:
             "SELECT business_date,total,completed,changed,skipped,status,created_at,updated_at "
             "FROM world_boss_daily_limit_reset_operations WHERE business_date=?", (business_date,))
 
-    @staticmethod
-    def _targets(uow, business_date):
-        return uow.query_all(
-            "SELECT business_date,user_id,status,previous_integral,previous_stone,previous_battle_count,updated_at "
-            "FROM world_boss_daily_limit_reset_targets WHERE business_date=? ORDER BY user_id", (business_date,))
+    @classmethod
+    def _targets(cls, uow, business_date):
+        return (dict(row) for row in uow.execute(cls.TARGET_SELECT + " ORDER BY user_id", (business_date,)))
 
     @classmethod
     def _validate_progress(cls, operation, targets, business_date):
@@ -581,8 +585,9 @@ class WorldBossDailyLimitResetSqlRepository:
                 raise WorldBossDailyResetError('world_boss_reset_progress_invalid', business_date)
             # Completed receipts remain authoritative after target-detail retention.
             return
-        completed = changed = skipped = 0
+        total = completed = changed = skipped = 0
         for target in targets:
+            total += 1
             status = target['status']
             previous = tuple(target[field] for field in cls.PREVIOUS)
             if status not in {'pending', 'applied', 'skipped'} or (
@@ -598,10 +603,64 @@ class WorldBossDailyLimitResetSqlRepository:
                 changed += int(any(values))
             completed += int(status != 'pending')
             skipped += int(status == 'skipped')
-        expected = (len(targets), completed, changed, skipped,
-                    'completed' if completed == len(targets) else 'running')
+        expected = (total, completed, changed, skipped, 'completed' if completed == total else 'running')
         if operation is None or tuple(operation[key] for key in ('total', 'completed', 'changed', 'skipped', 'status')) != expected:
             raise WorldBossDailyResetError('world_boss_reset_progress_invalid', business_date)
+
+    def _freeze(self, uow, business_date, updated_at):
+        if uow.query_one(self.TARGET_SELECT + " LIMIT 1", (business_date,)):
+            raise WorldBossDailyResetError('world_boss_reset_progress_invalid', business_date)
+        # An operation or target trigger may change boss during the freeze. Read its committed WAL snapshot.
+        with DatabaseUnitOfWork(self.database, read_only=True, require_exists=True) as source:
+            total = source.query_one("SELECT COUNT(*) AS n FROM boss")['n']
+            status = 'running' if total else 'completed'
+            operation = dict(business_date=business_date, total=total, completed=0, changed=0, skipped=0,
+                             status=status, created_at=updated_at, updated_at=updated_at)
+            inserted = uow.execute(
+                "INSERT INTO world_boss_daily_limit_reset_operations(business_date,total,status,created_at,updated_at) "
+                "VALUES(?,?,?,?,?)", (business_date, total, status, updated_at, updated_at))
+            if inserted.rowcount != 1:
+                raise WorldBossDailyResetError('world_boss_reset_operation_write_rejected', business_date)
+            ids = "SELECT user_id FROM boss ORDER BY user_id"
+            frozen = uow.executemany(
+                "INSERT INTO world_boss_daily_limit_reset_targets(business_date,user_id,updated_at) VALUES(?,?,?)",
+                ((business_date, str(row['user_id']), updated_at) for row in source.execute(ids)))
+            if frozen.rowcount != total:
+                raise WorldBossDailyResetError('world_boss_reset_freeze_write_rejected', business_date)
+            if self._operation(uow, business_date) != operation:
+                raise WorldBossDailyResetError('world_boss_reset_operation_write_rejected', business_date)
+            for actor, target in zip_longest(source.execute(ids), self._targets(uow, business_date)):
+                if (actor is None or target is None or target['user_id'] != str(actor['user_id'])
+                        or target['status'] != 'pending' or target['updated_at'] != updated_at
+                        or any(target[field] is not None for field in self.PREVIOUS)):
+                    raise WorldBossDailyResetError('world_boss_reset_freeze_write_rejected', business_date)
+        return operation
+
+    @staticmethod
+    def _version(uow):
+        # data_version covers other writers; total_changes also covers writes using this scoped handle.
+        return (uow.connection, uow.query_one('PRAGMA data_version')['data_version'], uow.connection.total_changes)
+
+    def _check_target_writes(self, uow, business_date, pending, indirect):
+        if indirect:
+            # Compare trigger side effects to the committed pre-chunk image while still holding the writer lock.
+            updated = {row['user_id']: row for row in pending}
+            with DatabaseUnitOfWork(self.database, read_only=True, require_exists=True) as source:
+                expected = (updated.get(row['user_id'], row) for row in self._targets(source, business_date))
+                for before, after in zip_longest(expected, self._targets(uow, business_date)):
+                    if before != after:
+                        subject = business_date
+                        for row in self._targets(source, business_date):
+                            key = row['user_id']
+                            if uow.query_one(self.TARGET_SELECT + " AND user_id=?", (business_date, key)) != updated.get(key, row):
+                                subject = key
+                                break
+                        raise WorldBossDailyResetError('world_boss_reset_target_write_rejected', subject)
+        else:
+            for row in pending:
+                actual = uow.query_one(self.TARGET_SELECT + " AND user_id=?", (business_date, row['user_id']))
+                if actual != row:
+                    raise WorldBossDailyResetError('world_boss_reset_target_write_rejected', row['user_id'])
 
     def reset(self, business_date: Any = None, *, chunk_size: int = 500, updated_at: Any = None) -> WorldBossDailyLimitResetResult:
         business_date = self._normalize_date(business_date)
@@ -623,111 +682,104 @@ class WorldBossDailyLimitResetSqlRepository:
                 raise WorldBossDailyResetError('schema_missing', business_date)
             operation = self._operation(uow, business_date)
             if operation is None:
-                if self._targets(uow, business_date):
-                    raise WorldBossDailyResetError('world_boss_reset_progress_invalid', business_date)
-                user_ids = tuple(str(row["user_id"]) for row in uow.query_all("SELECT user_id FROM boss ORDER BY user_id"))
-                task_status = "completed" if not user_ids else "running"
-                inserted = uow.execute(
-                    "INSERT INTO world_boss_daily_limit_reset_operations(business_date,total,status,created_at,updated_at) VALUES(?,?,?,?,?)",
-                    (business_date, len(user_ids), task_status, updated_at, updated_at),
-                )
-                if inserted.rowcount != 1:
-                    raise WorldBossDailyResetError('world_boss_reset_operation_write_rejected', business_date)
-                frozen = uow.executemany(
-                    "INSERT INTO world_boss_daily_limit_reset_targets(business_date,user_id,updated_at) VALUES(?,?,?)",
-                    ((business_date, user_id, updated_at) for user_id in user_ids),
-                )
-                if frozen.rowcount != len(user_ids):
-                    raise WorldBossDailyResetError('world_boss_reset_freeze_write_rejected', business_date)
-                expected_operation = dict(business_date=business_date, total=len(user_ids), completed=0, changed=0,
-                                          skipped=0, status=task_status, created_at=updated_at, updated_at=updated_at)
-                expected_targets = [dict(business_date=business_date, user_id=user_id, status='pending',
-                                         previous_integral=None, previous_stone=None, previous_battle_count=None,
-                                         updated_at=updated_at) for user_id in user_ids]
-                operation = self._operation(uow, business_date)
-                if operation != expected_operation:
-                    raise WorldBossDailyResetError('world_boss_reset_operation_write_rejected', business_date)
-                if self._targets(uow, business_date) != expected_targets:
-                    raise WorldBossDailyResetError('world_boss_reset_freeze_write_rejected', business_date)
-                if not user_ids:
+                operation = self._freeze(uow, business_date, updated_at)
+                if not operation['total']:
                     return self._result(operation, "applied")
+                self._checkpoint = (business_date, self._version(uow), None)
+            elif operation['status'] == 'completed':
+                self._validate_progress(operation, (), business_date)
+                return self._result(operation, "duplicate")
             else:
-                targets = [] if operation['status'] == 'completed' else self._targets(uow, business_date)
-                self._validate_progress(operation, targets, business_date)
-                if operation['status'] == 'completed':
-                    return self._result(operation, "duplicate")
+                return self._apply_chunk(uow, operation, business_date, chunk_size, updated_at, baseline)
 
-        # Retain only committed progress; reporting a rejection requires no further I/O.
+        # A rejected first chunk must retain the separately committed freeze.
         baseline[0] = self._result(operation, 'state_changed')
         with self.lock, DatabaseUnitOfWork(self.database, immediate=True, require_exists=True) as uow:
             if not self._schema_ready(uow):
                 raise WorldBossDailyResetError('schema_missing', business_date)
             operation = self._operation(uow, business_date)
-            targets = self._targets(uow, business_date)
-            self._validate_progress(operation, targets, business_date)
-            baseline[0] = self._result(operation, 'state_changed')
-            if operation['status'] == 'completed':
-                return self._result(operation, 'duplicate')
-            pending = [row for row in targets if row['status'] == 'pending'][:chunk_size]
-            changed = skipped = 0
-            reset_users = []
-            for pending_row in pending:
-                user_id = str(pending_row["user_id"])
-                row = uow.query_one(
-                    "SELECT COALESCE(boss_integral,0) AS boss_integral,COALESCE(boss_stone,0) AS boss_stone,COALESCE(boss_battle_count,0) AS boss_battle_count FROM boss WHERE user_id=?",
-                    (user_id,),
-                )
-                if row is None:
-                    skipped += 1
-                    marked = uow.execute(
-                        "UPDATE world_boss_daily_limit_reset_targets SET status='skipped',updated_at=? WHERE business_date=? AND user_id=? AND status='pending'",
-                        (updated_at, business_date, user_id),
-                    )
-                    if marked.rowcount != 1:
-                        raise WorldBossDailyResetError('world_boss_reset_target_write_rejected', user_id)
-                    pending_row.update(status='skipped', updated_at=updated_at)
-                    continue
-                try:
-                    previous = tuple(require_exact_integer(row[field], field=field, subject=user_id) for field in self.FIELDS)
-                except DomainError as exc:
-                    raise WorldBossDailyResetError(exc.details['reason'], user_id) from exc
-                updated = uow.execute(
-                    "UPDATE boss SET boss_integral=0,boss_stone=0,boss_battle_count=0 WHERE user_id=?",
-                    (user_id,),
-                )
-                if updated.rowcount != 1:
-                    raise WorldBossDailyResetError('world_boss_reset_limit_write_rejected', user_id)
-                changed += int(any(previous))
+            return self._apply_chunk(uow, operation, business_date, chunk_size, updated_at, baseline)
+
+    def _apply_chunk(self, uow, operation, business_date, chunk_size, updated_at, baseline):
+        version = self._version(uow)
+        checkpoint = self._checkpoint
+        self._checkpoint = None
+        last_id = None
+        if checkpoint and checkpoint[:2] == (business_date, version):
+            last_id = checkpoint[2]
+        else:
+            self._validate_progress(operation, self._targets(uow, business_date), business_date)
+        baseline[0] = self._result(operation, 'state_changed')
+        if operation['status'] == 'completed':
+            return self._result(operation, 'duplicate')
+        page = self.TARGET_SELECT + " AND status='pending'"
+        params = [business_date]
+        if last_id is not None:
+            page += " AND user_id>?"
+            params.append(last_id)
+        pending = uow.query_all(page + " ORDER BY user_id LIMIT ?", (*params, min(chunk_size, operation['total'])))
+        before_changes = uow.connection.total_changes
+        changed = skipped = 0
+        reset_users = []
+        for pending_row in pending:
+            user_id = str(pending_row["user_id"])
+            row = uow.query_one(
+                "SELECT COALESCE(boss_integral,0) AS boss_integral,COALESCE(boss_stone,0) AS boss_stone,COALESCE(boss_battle_count,0) AS boss_battle_count FROM boss WHERE user_id=?",
+                (user_id,),
+            )
+            if row is None:
+                skipped += 1
                 marked = uow.execute(
-                    "UPDATE world_boss_daily_limit_reset_targets SET status='applied',previous_integral=?,previous_stone=?,previous_battle_count=?,updated_at=? WHERE business_date=? AND user_id=? AND status='pending'",
-                    (*previous, updated_at, business_date, user_id),
+                    "UPDATE world_boss_daily_limit_reset_targets SET status='skipped',updated_at=? WHERE business_date=? AND user_id=? AND status='pending'",
+                    (updated_at, business_date, user_id),
                 )
                 if marked.rowcount != 1:
                     raise WorldBossDailyResetError('world_boss_reset_target_write_rejected', user_id)
-                pending_row.update(status='applied', updated_at=updated_at, **dict(zip(self.PREVIOUS, previous)))
-                reset_users.append(user_id)
-            completed = operation['completed'] + len(pending)
-            task_status = "completed" if completed == operation['total'] else "running"
-            progressed = uow.execute(
-                "UPDATE world_boss_daily_limit_reset_operations SET completed=?,changed=changed+?,skipped=skipped+?,status=?,updated_at=? WHERE business_date=?",
-                (completed, changed, skipped, task_status, updated_at, business_date),
+                pending_row.update(status='skipped', updated_at=updated_at)
+                continue
+            try:
+                previous = tuple(require_exact_integer(row[field], field=field, subject=user_id) for field in self.FIELDS)
+            except DomainError as exc:
+                raise WorldBossDailyResetError(exc.details['reason'], user_id) from exc
+            updated = uow.execute(
+                "UPDATE boss SET boss_integral=0,boss_stone=0,boss_battle_count=0 WHERE user_id=?",
+                (user_id,),
             )
-            if progressed.rowcount != 1:
-                raise WorldBossDailyResetError('world_boss_reset_progress_write_rejected', business_date)
-            # Validate after the last write, including effects from SQLite triggers.
-            for user_id in reset_users:
-                current = uow.query_one('SELECT boss_integral,boss_stone,boss_battle_count FROM boss WHERE user_id=?', (user_id,))
-                if current != dict.fromkeys(self.FIELDS, 0):
-                    raise WorldBossDailyResetError('world_boss_reset_limit_write_rejected', user_id)
-            actual_targets = self._targets(uow, business_date)
-            if actual_targets != targets:
-                mismatched = next((row['user_id'] for row in targets if row not in actual_targets), business_date)
-                raise WorldBossDailyResetError('world_boss_reset_target_write_rejected', mismatched)
-            operation.update(completed=completed, changed=operation['changed']+changed, skipped=operation['skipped']+skipped,
-                             status=task_status, updated_at=updated_at)
-            if self._operation(uow, business_date) != operation:
-                raise WorldBossDailyResetError('world_boss_reset_progress_write_rejected', business_date)
-            return self._result(operation, "applied")
+            if updated.rowcount != 1:
+                raise WorldBossDailyResetError('world_boss_reset_limit_write_rejected', user_id)
+            changed += int(any(previous))
+            stored = tuple(bind_sqlite_param(value, exact=True) for value in previous)
+            marked = uow.execute(
+                "UPDATE world_boss_daily_limit_reset_targets SET status='applied',previous_integral=?,previous_stone=?,previous_battle_count=?,updated_at=? WHERE business_date=? AND user_id=? AND status='pending'",
+                (*stored, updated_at, business_date, user_id),
+            )
+            if marked.rowcount != 1:
+                raise WorldBossDailyResetError('world_boss_reset_target_write_rejected', user_id)
+            pending_row.update(status='applied', updated_at=updated_at, **dict(zip(self.PREVIOUS, stored)))
+            reset_users.append(user_id)
+        completed = operation['completed'] + len(pending)
+        task_status = "completed" if completed == operation['total'] else "running"
+        progressed = uow.execute(
+            "UPDATE world_boss_daily_limit_reset_operations SET completed=?,changed=changed+?,skipped=skipped+?,status=?,updated_at=? WHERE business_date=?",
+            (completed, changed, skipped, task_status, updated_at, business_date),
+        )
+        if progressed.rowcount != 1:
+            raise WorldBossDailyResetError('world_boss_reset_progress_write_rejected', business_date)
+        # Validate after the last write, including effects from SQLite triggers.
+        for user_id in reset_users:
+            current = uow.query_one('SELECT boss_integral,boss_stone,boss_battle_count FROM boss WHERE user_id=?', (user_id,))
+            if current != dict.fromkeys(self.FIELDS, 0):
+                raise WorldBossDailyResetError('world_boss_reset_limit_write_rejected', user_id)
+        direct_changes = len(reset_users) + len(pending) + 1
+        indirect = uow.connection.total_changes - before_changes != direct_changes
+        self._check_target_writes(uow, business_date, pending, indirect)
+        operation.update(completed=completed, changed=operation['changed']+changed, skipped=operation['skipped']+skipped,
+                         status=task_status, updated_at=updated_at)
+        if self._operation(uow, business_date) != operation:
+            raise WorldBossDailyResetError('world_boss_reset_progress_write_rejected', business_date)
+        if task_status == 'running' and uow.has_bound_database_identity:
+            self._checkpoint = (business_date, self._version(uow), pending[-1]['user_id'])
+        return self._result(operation, "applied")
 
 
 __all__ = [

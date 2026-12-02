@@ -11,6 +11,21 @@ from tests.parameter_cases_market import FixedClock
 from tests.parameter_cases_guishi_return import integrity
 
 
+def load_daily_reset(context):
+    from nonebot_plugin_xiuxian_2.features.boss.migrations import apply_boss_player_schema, apply_boss_settlement
+    from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger, OutboxStore
+
+    with DatabaseUnitOfWork(context.paths.game_db) as uow:
+        apply_boss_settlement(uow)
+        OperationLedger().ensure_schema(uow)
+        OutboxStore().ensure_schema(uow)
+    with DatabaseUnitOfWork(context.paths.player_db) as uow:
+        apply_boss_player_schema(uow)
+    from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands  # noqa: F401
+    from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands  # noqa: F401
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands  # noqa: F401
+
+
 @contextmanager
 def setup(probe):
     from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication

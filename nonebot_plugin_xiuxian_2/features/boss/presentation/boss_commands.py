@@ -468,22 +468,23 @@ async def set_boss_limits_reset(business_date=None, *, chunk_size=500):
         if moment.tzinfo is not None:
             moment = moment.astimezone(getattr(scheduler, 'timezone', None) or ZoneInfo('Asia/Shanghai'))
         business_date = moment.date().isoformat()
-    while True:
-        result = boss_application.reset_daily_limit(
-            business_date, chunk_size=chunk_size
-        )
-        if not result.succeeded or result.task_status != "running":
-            if result.succeeded:
-                logger.opt(colors=True).info(
-                    f"<green>世界BOSS额度重置完成：{result.completed}/{result.total}，"
-                    f"实际变更{result.changed}人，跳过{result.skipped}人</green>"
-                )
-            else:
-                logger.error("世界BOSS额度重置未完成：{} subject={}",
-                             getattr(result, 'reason', '') or result.status,
-                             getattr(result, 'subject', '') or business_date)
-            return result
-        await asyncio.sleep(0)
+    with DatabaseUnitOfWork.connection_scope():
+        while True:
+            result = boss_application.reset_daily_limit(
+                business_date, chunk_size=chunk_size
+            )
+            if not result.succeeded or result.task_status != "running":
+                if result.succeeded:
+                    logger.opt(colors=True).info(
+                        f"<green>世界BOSS额度重置完成：{result.completed}/{result.total}，"
+                        f"实际变更{result.changed}人，跳过{result.skipped}人</green>"
+                    )
+                else:
+                    logger.error("世界BOSS额度重置未完成：{} subject={}",
+                                 getattr(result, 'reason', '') or result.status,
+                                 getattr(result, 'subject', '') or business_date)
+                return result
+            await asyncio.sleep(0)
 
 @boss_help.handle(parameterless=[Cooldown(cd_time=0)])
 async def boss_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):

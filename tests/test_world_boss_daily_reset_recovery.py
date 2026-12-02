@@ -407,3 +407,42 @@ def test_bad_previous_value_preserves_numeric_reason_and_subject(state):
     result = state.repo.reset(DAY)
     assert (result.reason, result.subject) == ('previous_stone_invalid_numeric_value', 'u1')
     assert rows(state) == before
+
+
+@pytest.mark.parametrize('other_connection', [True, False])
+def test_running_cursor_revalidates_after_intervening_write(state, other_connection):
+    with DatabaseUnitOfWork.connection_scope():
+        assert state.repo.reset(DAY, chunk_size=1).completed == 1
+        # immediate=True borrows the same scoped writer. False opens another connection.
+        with DatabaseUnitOfWork(state.database, immediate=not other_connection, require_exists=True) as uow:
+            uow.execute(f"UPDATE {TARGETS} SET previous_stone='bad' WHERE user_id='u1'")
+        before = rows(state)
+        result = state.repo.reset(DAY)
+        assert (result.reason, result.subject) == ('previous_stone_invalid_numeric_value', 'u1')
+        assert rows(state) == before
+
+
+def test_trigger_cannot_rewrite_previously_committed_target(state):
+    assert state.repo.reset(DAY, chunk_size=1).completed == 1
+    before = rows(state)
+    with DatabaseUnitOfWork(state.database) as uow:
+        uow.execute(f"CREATE TRIGGER rewrite_history AFTER UPDATE ON {OPERATIONS} BEGIN "
+                    f"UPDATE {TARGETS} SET previous_stone=42 WHERE user_id='u1'; END")
+    result = state.repo.reset(DAY)
+    assert (result.reason, result.subject) == ('world_boss_reset_target_write_rejected', 'u1')
+    assert rows(state) == before
+
+
+def test_freeze_reads_membership_before_operation_triggers_and_keeps_exact_history(state):
+    large = b'123456789012345678901234567890123456789'
+    with DatabaseUnitOfWork(state.database) as uow:
+        uow.execute("UPDATE boss SET boss_stone=? WHERE user_id='u1'", (large,))
+        uow.execute(f"CREATE TRIGGER change_roster AFTER INSERT ON {OPERATIONS} BEGIN "
+                    "DELETE FROM boss WHERE user_id='u2'; INSERT INTO boss VALUES('u3',1,2,3); END")
+    assert state.repo.reset(DAY, chunk_size=1).completed == 1
+    restarted = WorldBossDailyLimitResetSqlRepository(state.database)
+    result = restarted.reset(DAY)
+    assert (result.task_status, result.total, result.changed, result.skipped) == ('completed', 2, 1, 1)
+    players, _, targets, _ = rows(state)
+    assert [row['user_id'] for row in targets] == ['u1', 'u2']
+    assert targets[0]['previous_stone'] == large and players[-1]['boss_stone'] == 2

@@ -738,6 +738,7 @@ register_admin_accessory_all(case)
 
 async def execute(args, checkpoint, *, minimal_map=False):
     minimal_backpack = getattr(args, "minimal_backpack", False)
+    minimal_boss_reset = getattr(args, "minimal_boss_reset", False)
     minimal_admin_batches = getattr(args, "minimal_admin_batches", False)
     if getattr(args, "minimal_work_related", False) or getattr(args, "minimal_work_maintenance", False):
         args.minimal_work = True
@@ -745,16 +746,19 @@ async def execute(args, checkpoint, *, minimal_map=False):
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
                    or getattr(args, "minimal_cultivation", False) or getattr(args, "minimal_buff_display", False)
                    or getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False)
-                   or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches)
+                   or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches or minimal_boss_reset)
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
             or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)
             or getattr(args, "minimal_sign_in", False) or getattr(args, "minimal_cultivation", False)
             or getattr(args, "minimal_buff_display", False) or getattr(args, "minimal_training_group", False)
-            or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches):
+            or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches or minimal_boss_reset):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map,
-                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches))
+                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches or minimal_boss_reset))
+    if minimal_boss_reset:
+        from tests.parameter_cases_world_boss import load_daily_reset
+        load_daily_reset(context)
     if minimal_admin_batches:
         load_admin_batches(context)
     if minimal_backpack:
@@ -832,6 +836,7 @@ def main():
     parser.add_argument("--minimal-work-maintenance", action="store_true")
     parser.add_argument("--minimal-backpack", action="store_true")
     parser.add_argument("--minimal-admin-batches", action="store_true")
+    parser.add_argument("--minimal-boss-reset", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)
