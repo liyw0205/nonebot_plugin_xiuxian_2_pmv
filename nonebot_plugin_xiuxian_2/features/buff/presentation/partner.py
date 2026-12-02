@@ -51,6 +51,7 @@ from ..transaction_service import PartnerBreakthroughService
 from ..transaction_service import PartnerInviteService
 from ..transaction_service import PartnerProtectionService
 from ..mentor_dissolution import render_dissolution_line
+from ..mentor_rank_repository import load_mentor_rank_display
 from ..mentor_dissolution_repository import MentorDissolutionService
 from ..partner_token_application import PartnerTokenUseApplication
 from ...base.economy_application import PlayerEconomyApplication
@@ -2397,75 +2398,9 @@ async def mentor_rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     player_data = _player_data_manager()
 
     def load_display_rows():
-        all_stats = player_data.get_all_fields(
-            "statistics", ("培养出师徒弟", "师徒传功次数", "接受传功次数")
+        return load_mentor_rank_display(
+            player_data, _sql_message().get_user_display_profiles_by_ids
         )
-        all_mentor_rows = player_data.get_all_fields(
-            "mentor", ("mentor_id", "apprentice_ids")
-        )
-        mentor_by_id = {
-            str(row.get("user_id") or ""): row
-            for row in all_mentor_rows
-            if row.get("user_id") is not None
-        }
-        rank_rows = []
-        for stats in all_stats:
-            user_id = str(stats.get("user_id", ""))
-            if not user_id:
-                continue
-            mentor_data = mentor_by_id.get(user_id, {})
-            apprentice_ids = _normalize_id_list(mentor_data.get("apprentice_ids"))
-            apprentice_count = sum(
-                1
-                for apprentice_id in apprentice_ids
-                if apprentice_id in mentor_by_id
-                and not _is_none_like(mentor_by_id[apprentice_id].get("mentor_id"))
-                and str(mentor_by_id[apprentice_id].get("mentor_id")) == user_id
-            )
-            graduate_count = safe_int(stats.get("培养出师徒弟"))
-            transmission_count = safe_int(stats.get("师徒传功次数"))
-            receive_count = safe_int(stats.get("接受传功次数"))
-            score = graduate_count * 1000 + apprentice_count * 100 + transmission_count
-            if score <= 0 and apprentice_count <= 0:
-                continue
-            rank_rows.append({
-                "user_id": user_id,
-                "apprentice_count": apprentice_count,
-                "graduate_count": graduate_count,
-                "transmission_count": transmission_count,
-                "receive_count": receive_count,
-                "score": score,
-            })
-
-        rank_rows.sort(
-            key=lambda row: (
-                row["graduate_count"],
-                row["apprentice_count"],
-                row["transmission_count"],
-                row["receive_count"],
-            ),
-            reverse=True,
-        )
-        display_rows = []
-        for offset in range(0, len(rank_rows), 400):
-            batch = rank_rows[offset : offset + 400]
-            user_profiles = _sql_message().get_user_display_profiles_by_ids(
-                [row["user_id"] for row in batch]
-            )
-            for row in batch:
-                profile = user_profiles.get(row["user_id"])
-                if profile is None:
-                    continue
-                display_rows.append({
-                    **row,
-                    "user_name": profile["user_name"],
-                    "level": profile["level"],
-                })
-                if len(display_rows) == 20:
-                    break
-            if len(display_rows) == 20:
-                break
-        return display_rows
 
     display_rows = process_read_cache.get_or_load(
         shared_snapshot_key(
