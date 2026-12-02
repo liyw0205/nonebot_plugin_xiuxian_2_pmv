@@ -68,7 +68,7 @@ from .features.tasks.migrations import (
     apply_task_progress,
 )
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
-from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits
+from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
 from .features.package_reward.migrations import apply_package_reward
 from .features.past_life.migrations import apply_past_life_game, apply_past_life_player
@@ -605,6 +605,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sign_in.006", "sign_in_query_indexes", apply_sign_in_query_indexes),
         Migration("stone_gift.001", "stone_gift_operations", apply_stone_gift),
         Migration("stone_gift.002", "stone_gift_limits", apply_stone_gift_limits),
+        Migration("stone_gift.003", "stone_gift_history_indexes", apply_stone_gift_history_indexes),
         Migration("tasks.001", "task_progress_schema", apply_task_progress),
         Migration("tasks.002", "task_reward_claim_schema", apply_task_claim),
         Migration("tasks.003", "task_reward_claim_recovery_schema", apply_task_claim_recovery),
