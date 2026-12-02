@@ -11,6 +11,7 @@ from unittest.mock import patch
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.admin_asset.impart_stone_batch_repository import AdminImpartStoneBatchSqlRepository
 from nonebot_plugin_xiuxian_2.features.admin_asset.migrations import (
+    apply_admin_batch_progress_summaries,
     apply_admin_impart_stone_batch,
     apply_admin_impart_stone_operations,
     apply_admin_stone_adjustment,
@@ -36,6 +37,7 @@ class AdminImpartStoneBatchRepositoryTests(unittest.TestCase):
             apply_admin_stone_adjustment(uow)
             apply_admin_impart_stone_operations(uow)
             apply_admin_impart_stone_batch(uow)
+            apply_admin_batch_progress_summaries(uow)
             apply_impart_exact_crystal_game_receipts(uow)
         with DatabaseUnitOfWork(self.impart) as uow:
             uow.execute("CREATE TABLE xiuxian_impart(user_id TEXT,stone_num INTEGER)")

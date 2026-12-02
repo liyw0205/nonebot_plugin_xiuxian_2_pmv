@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .batch_progress import read_summary, record_target, reject_progress, save_batch_status
 from .item_destroy_repository import AdminItemDestroyResult, AdminItemDestroySqlRepository
 from .item_repository import AdminItemResult, AdminItemSqlRepository
 
@@ -163,6 +164,13 @@ class AdminItemBatchSqlRepository:
         )
         if operation is None:
             return AdminItemBatchAdjustmentResult(status, action)
+        summary = read_summary(uow, "item", operation_id)
+        if summary is not None and summary["target_count"] > 0:
+            return AdminItemBatchAdjustmentResult(
+                status, str(operation["action"]), int(operation["total"]), summary["completed"],
+                summary["primary_amount"], summary["secondary_amount"], summary["affected_users"],
+                summary["completed"] - summary["affected_users"],
+            )
         targets = uow.query_one(
             "SELECT COUNT(*) AS total FROM admin_item_batch_targets WHERE operation_id=?",
             (operation_id,),
@@ -503,11 +511,6 @@ class AdminItemBatchSqlRepository:
                 )
                 if int(completed["completed"]) < int(previous["total"]):
                     return self._result(uow, operation_id, "progress_corrupt", action), ()
-                uow.execute(
-                    "UPDATE admin_item_batch_operations SET status='completed',"
-                    "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
-                    (operation_id,),
-                )
             return None, tuple(str(row["user_id"]) for row in pending)
 
     def _grant_snapshot(self, user_id: str, item_id: int) -> tuple[str, int]:
@@ -546,47 +549,44 @@ class AdminItemBatchSqlRepository:
             separators=(",", ":"),
         )
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-            uow.execute(
-                "UPDATE admin_item_batch_targets SET status=?,added_quantity=?,removed_quantity=?,"
-                "result_json=? WHERE operation_id=? AND user_id=? AND status='pending'",
-                (status, int(added), int(removed), result_json, operation_id, user_id),
-            )
-            operation = uow.query_one(
-                "SELECT action,total FROM admin_item_batch_operations WHERE operation_id=?",
-                (operation_id,),
-            )
-            counts = uow.query_one(
-                "SELECT COUNT(*) AS completed,COALESCE(SUM(added_quantity),0) AS added,"
-                "COALESCE(SUM(removed_quantity),0) AS removed FROM admin_item_batch_targets "
-                "WHERE operation_id=? AND status!='pending'",
-                (operation_id,),
-            )
+            record_target(uow, "item", operation_id, user_id,
+                          {"status": status, "added_quantity": int(added), "removed_quantity": int(removed),
+                           "result_json": result_json}, action=action)
             legacy = None
-            if operation is not None and str(operation["action"]) == "grant":
+            if action == "grant":
                 legacy = uow.query_one(
-                    "SELECT 1 AS present FROM admin_item_batch_grant_operations "
+                    "SELECT status FROM admin_item_batch_grant_operations "
                     "WHERE operation_id=?",
                     (operation_id,),
                 )
             if legacy is not None:
+                target = uow.query_one("SELECT status,added_quantity FROM admin_item_batch_targets "
+                                       "WHERE operation_id=? AND user_id=?", (operation_id, user_id))
+                if target is None or target["status"] == "pending":
+                    reject_progress("legacy_progress_write_rejected", user_id)
+                amount = target["added_quantity"]
                 uow.execute(
                     "INSERT OR IGNORE INTO admin_item_batch_grant_progress"
                     "(operation_id,user_id,added) VALUES(?,?,?)",
-                    (operation_id, user_id, int(added)),
+                    (operation_id, user_id, amount),
                 )
-                old_status = "completed" if int(counts["completed"]) >= int(operation["total"]) else "running"
-                uow.execute(
-                    "UPDATE admin_item_batch_grant_operations SET completed=?,added=?,status=?,"
-                    "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
-                    (int(counts["completed"]), int(counts["added"]), old_status, operation_id),
-                )
-            if operation is not None:
-                new_status = "completed" if int(counts["completed"]) >= int(operation["total"]) else "running"
-                uow.execute(
-                    "UPDATE admin_item_batch_operations SET status=?,updated_at=CURRENT_TIMESTAMP "
-                    "WHERE operation_id=?",
-                    (new_status, operation_id),
-                )
+                mirror = uow.query_one("SELECT added FROM admin_item_batch_grant_progress "
+                                       "WHERE operation_id=? AND user_id=?", (operation_id, user_id))
+                if mirror != {"added": amount}:
+                    reject_progress("legacy_progress_write_rejected", user_id)
+                # Old readers also see each durable child when a later child interrupts the chunk.
+                result = self._result(uow, operation_id, "applied", action)
+                self._save_legacy_status(uow, operation_id, result, legacy["status"])
+
+    @staticmethod
+    def _save_legacy_status(uow, operation_id, result, status):
+        update = uow.execute("UPDATE admin_item_batch_grant_operations SET completed=?,added=?,status=?,"
+                             "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
+                             (result.completed, result.added, status, operation_id))
+        saved = uow.query_one("SELECT completed,added,status FROM admin_item_batch_grant_operations WHERE operation_id=?",
+                              (operation_id,))
+        if update.rowcount != 1 or saved != {"completed": result.completed, "added": result.added, "status": status}:
+            reject_progress("legacy_summary_write_rejected", operation_id)
 
     def adjust(
         self,
@@ -710,8 +710,14 @@ class AdminItemBatchSqlRepository:
                     removed=int(result.removed_quantity or 0),
                 )
 
-        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
-            return self._result(uow, operation_id, "applied", action)
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            result = self._result(uow, operation_id, "applied", action)
+            status = save_batch_status(uow, "item", operation_id, result)
+            if action == "grant" and uow.query_one(
+                "SELECT 1 FROM admin_item_batch_grant_operations WHERE operation_id=?", (operation_id,)
+            ) is not None:
+                self._save_legacy_status(uow, operation_id, result, status)
+            return result
 
 
 __all__ = ["AdminItemBatchAdjustmentResult", "AdminItemBatchSqlRepository"]

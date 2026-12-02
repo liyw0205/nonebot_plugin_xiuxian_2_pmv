@@ -12,6 +12,7 @@ from unittest.mock import patch
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.admin_asset.accessory_batch_repository import AdminAccessoryBatchSqlRepository
 from nonebot_plugin_xiuxian_2.features.admin_asset.migrations import (
+    apply_admin_batch_progress_summaries,
     apply_admin_accessory_batch,
     apply_admin_accessory_operations,
     apply_admin_stone_adjustment,
@@ -33,6 +34,7 @@ class AdminAccessoryBatchRepositoryTests(unittest.TestCase):
             apply_admin_stone_adjustment(uow)
             apply_admin_accessory_operations(uow)
             apply_admin_accessory_batch(uow)
+            apply_admin_batch_progress_summaries(uow)
         with DatabaseUnitOfWork(self.player) as uow:
             uow.execute(
                 "CREATE TABLE player_accessory("

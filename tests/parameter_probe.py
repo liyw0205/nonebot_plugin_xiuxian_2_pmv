@@ -731,29 +731,32 @@ from tests.parameter_cases_backpack_views import load_backpack_views, register a
 
 register_backpack_views(case)
 
-from tests.parameter_cases_admin_accessory_all import register as register_admin_accessory_all
+from tests.parameter_cases_admin_accessory_all import load_admin_batches, register as register_admin_accessory_all
 
 register_admin_accessory_all(case)
 
 
 async def execute(args, checkpoint, *, minimal_map=False):
     minimal_backpack = getattr(args, "minimal_backpack", False)
+    minimal_admin_batches = getattr(args, "minimal_admin_batches", False)
     if getattr(args, "minimal_work_related", False) or getattr(args, "minimal_work_maintenance", False):
         args.minimal_work = True
     minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
                    or getattr(args, "minimal_cultivation", False) or getattr(args, "minimal_buff_display", False)
                    or getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False)
-                   or getattr(args, "minimal_work", False) or minimal_backpack)
+                   or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches)
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
             or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)
             or getattr(args, "minimal_sign_in", False) or getattr(args, "minimal_cultivation", False)
             or getattr(args, "minimal_buff_display", False) or getattr(args, "minimal_training_group", False)
-            or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack):
+            or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map,
-                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack))
+                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack or minimal_admin_batches))
+    if minimal_admin_batches:
+        load_admin_batches(context)
     if minimal_backpack:
         load_backpack_views(context)
     if getattr(args, "minimal_bank", False):
@@ -828,6 +831,7 @@ def main():
     parser.add_argument("--minimal-work-related", action="store_true")
     parser.add_argument("--minimal-work-maintenance", action="store_true")
     parser.add_argument("--minimal-backpack", action="store_true")
+    parser.add_argument("--minimal-admin-batches", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)

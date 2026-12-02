@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .batch_progress import read_summary, record_target, save_batch_status
 from .accessory_repository import AdminAccessorySqlRepository
 
 
@@ -125,6 +126,12 @@ class AdminAccessoryBatchSqlRepository:
         )
         if operation is None:
             return AdminAccessoryBatchAdjustmentResult(status, action)
+        summary = read_summary(uow, "accessory", operation_id)
+        if summary is not None and summary["target_count"] > 0:
+            return AdminAccessoryBatchAdjustmentResult(
+                status, str(operation["action"]), int(operation["total"]), summary["completed"],
+                summary["primary_amount"], summary["affected_users"], summary["completed"] - summary["affected_users"],
+            )
         counts = uow.query_one(
             "SELECT SUM(CASE WHEN status!='pending' THEN 1 ELSE 0 END) AS completed,"
             "COALESCE(SUM(affected_quantity),0) AS affected_quantity,"
@@ -394,17 +401,8 @@ class AdminAccessoryBatchSqlRepository:
             separators=(",", ":"),
         )
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-            uow.execute(
-                "UPDATE admin_accessory_batch_targets SET status=?,affected_quantity=?,"
-                "result_json=? WHERE operation_id=? AND user_id=? AND status='pending'",
-                (
-                    result.status,
-                    result.affected_quantity,
-                    result_json,
-                    operation_id,
-                    user_id,
-                ),
-            )
+            record_target(uow, "accessory", operation_id, user_id,
+                          {"status": result.status, "affected_quantity": result.affected_quantity, "result_json": result_json})
 
     def _advance(
         self,
@@ -500,12 +498,7 @@ class AdminAccessoryBatchSqlRepository:
         # Child receipts and targets stay durable if this final summary is interrupted.
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             result = self._result(uow, operation_id, "applied", request["action"])
-            status = "completed" if result.completed >= result.total else "running"
-            uow.execute(
-                "UPDATE admin_accessory_batch_operations SET status=?,"
-                "updated_at=CURRENT_TIMESTAMP WHERE operation_id=?",
-                (status, operation_id),
-            )
+            save_batch_status(uow, "accessory", operation_id, result)
             return result
 
     def grant(

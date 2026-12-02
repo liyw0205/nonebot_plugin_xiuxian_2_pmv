@@ -3017,6 +3017,7 @@
     "admin_accessory_batch_targets",
     "admin_accessory_operations",
     "admin_asset_feature_migrations",
+    "admin_batch_progress_summaries",
     "admin_blackhouse_imports",
     "admin_blackhouse_status_operations",
     "admin_blackhouse_users",

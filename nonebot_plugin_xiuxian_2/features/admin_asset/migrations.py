@@ -231,7 +231,32 @@ def apply_admin_item_batch(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_admin_batch_progress_summaries(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS admin_batch_progress_summaries("
+        "kind TEXT NOT NULL,operation_id TEXT NOT NULL,target_count INTEGER NOT NULL DEFAULT 0,"
+        "completed INTEGER NOT NULL DEFAULT 0,affected_users INTEGER NOT NULL DEFAULT 0,"
+        "primary_amount TEXT NOT NULL DEFAULT '0',secondary_amount TEXT NOT NULL DEFAULT '0',"
+        "generation INTEGER NOT NULL DEFAULT 0,valid INTEGER NOT NULL DEFAULT 0,"
+        "PRIMARY KEY(kind,operation_id))"
+    )
+    for kind in ("accessory", "impart_stone", "item"):
+        table = f"admin_{kind}_batch_targets"
+        if uow.query_one("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)) is None:
+            continue
+        for event, reference in (("INSERT", "NEW"), ("DELETE", "OLD"), ("UPDATE", "OLD")):
+            extra = (f"UPDATE admin_batch_progress_summaries SET valid=0,generation=generation+1 "
+                     f"WHERE kind='{kind}' AND operation_id=NEW.operation_id AND NEW.operation_id!=OLD.operation_id;"
+                     if event == "UPDATE" else "")
+            uow.execute(
+                f"CREATE TRIGGER IF NOT EXISTS admin_{kind}_batch_summary_{event.lower()} AFTER {event} ON {table} "
+                f"BEGIN UPDATE admin_batch_progress_summaries SET valid=0,generation=generation+1 "
+                f"WHERE kind='{kind}' AND operation_id={reference}.operation_id; {extra} END"
+            )
+
+
 __all__ = [
+    "apply_admin_batch_progress_summaries",
     "apply_admin_asset",
     "apply_admin_accessory_operations",
     "apply_admin_accessory_batch",

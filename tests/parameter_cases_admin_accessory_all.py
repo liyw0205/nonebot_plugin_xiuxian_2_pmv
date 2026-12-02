@@ -4,11 +4,53 @@ import json
 from unittest.mock import patch
 
 
+def load_admin_batches(context):
+    from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+    from nonebot_plugin_xiuxian_2.features.accessory_package.repository import AccessoryPackagePlayerRepository
+    from nonebot_plugin_xiuxian_2.plugin import build_migrations
+    from nonebot_plugin_xiuxian_2.features.impart.migrations import (
+        apply_impart_base_schema, apply_impart_exact_crystal_balances, apply_impart_exact_crystal_game_receipts,
+    )
+
+    with DatabaseUnitOfWork(context.paths.game_db) as uow:
+        for migration in build_migrations():
+            if migration.version.startswith("admin_asset."):
+                migration.apply(uow)
+        apply_impart_exact_crystal_game_receipts(uow)
+    with DatabaseUnitOfWork(context.paths.impart_db) as uow:
+        apply_impart_base_schema(uow)
+        apply_impart_exact_crystal_balances(uow)
+    with DatabaseUnitOfWork(context.paths.player_db) as uow:
+        AccessoryPackagePlayerRepository().ensure_schema(uow)
+    from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands  # noqa: F401
+
+
 def bag_rows(probe):
     return probe.rows(probe.context.paths.player_db, "SELECT user_id,bag FROM player_accessory ORDER BY user_id")
 
 
 def register(case):
+    @case("admin-item-all-lifecycle", "创造力量", "ordinary item all grant/destroy and exact message replay",
+          "three registered users and a real medicine catalog entry", "all three receive two and lose one, replays change nothing",
+          group="admin-item-ingress")
+    async def ordinary_item(probe):
+        from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as module
+
+        name = module.items.get_data_by_item_id(7001)["name"]
+        for number, command, quantity, expected in ((1006300, "创造力量", 2, 2), (1006301, "毁灭力量", 1, 1)):
+            text = f"{command} {name} {quantity} all"
+            probe.clear_cooldowns()
+            reply = await probe.command(command, text, actor="900003", number=number)
+            assert "完成" in reply and "3/3" in reply, reply
+            query = "SELECT user_id,goods_num FROM back WHERE goods_id=7001 ORDER BY user_id"
+            rows = probe.rows(probe.context.paths.game_db, query)
+            assert rows == [(uid, expected) for uid in ("900001", "900002", "900003")], rows
+            probe.clear_cooldowns()
+            repeated = await probe.command(command, text, actor="900003", number=number)
+            assert "完成" in repeated, repeated
+            assert probe.rows(probe.context.paths.game_db, query) == rows
+        probe.evidence.update(actual_background=True, ordinary_item_id=7001, replay_zero_write=True)
+
     @case("admin-crystal-all-lifecycle", "传承力量", "all positive/negative exact amounts and message replay",
           "three registered users with live crystal balances", "exact whole-roster deltas and idempotent replay",
           group="admin-crystal-ingress")
