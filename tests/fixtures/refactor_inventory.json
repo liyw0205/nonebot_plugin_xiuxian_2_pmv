@@ -3463,6 +3463,7 @@
     "training_event_resolutions",
     "training_feature_migrations",
     "training_purchase_operations",
+    "training_reset_roster",
     "training_state_operations",
     "tribulation_breakthrough_operations",
     "tribulation_state_migration_operations",

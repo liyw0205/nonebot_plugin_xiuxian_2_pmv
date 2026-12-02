@@ -141,8 +141,79 @@ def test_reset_migration_backfills_legacy_columns_and_is_game_only(tmp_path: Pat
     assert {"status", "previous_state", "updated_at"}.issubset(target_columns)
     migrations = build_migrations()
     assert [m.version for m in migrations_for_database(migrations, "game_db") if m.version.startswith("training.")] == [
-        "training.001", "training.003", "training.004", "training.005"
+        "training.001", "training.003", "training.004", "training.005", "training.008"
     ]
     assert [m.version for m in migrations_for_database(migrations, "player_db") if m.version.startswith("training.")] == [
-        "training.002", "training.006"
+        "training.002", "training.006", "training.007", "training.009"
     ]
+
+
+@pytest.mark.parametrize("trigger,reason,subject", [
+    ("CREATE TRIGGER refuse BEFORE INSERT ON admin_training_reset_operations BEGIN SELECT RAISE(IGNORE); END",
+     "training_reset_freeze_operation_write_rejected", "freeze"),
+    ("CREATE TRIGGER refuse AFTER INSERT ON admin_training_reset_operations BEGIN "
+     "UPDATE admin_training_reset_operations SET total=99 WHERE operation_id=NEW.operation_id; END",
+     "training_reset_freeze_operation_write_rejected", "freeze"),
+    ("CREATE TRIGGER refuse BEFORE INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' "
+     "BEGIN SELECT RAISE(IGNORE); END", "training_reset_freeze_target_write_rejected", "u2"),
+    ("CREATE TRIGGER refuse AFTER INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' "
+     "BEGIN UPDATE admin_training_reset_targets SET status='applied' WHERE user_id='u1'; END",
+     "training_reset_freeze_target_write_rejected", "u1"),
+    ("CREATE TRIGGER refuse AFTER INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' "
+     "BEGIN INSERT INTO admin_training_reset_targets(operation_id,user_id,updated_at) "
+     "VALUES(NEW.operation_id,'unexpected',NEW.updated_at); END",
+     "training_reset_freeze_target_write_rejected", "freeze"),
+])
+def test_freeze_rejection_rolls_back_both_databases_and_recovers(tmp_path, trigger, reason, subject):
+    from nonebot_plugin_xiuxian_2.core.errors import DomainError
+    repo, game, player = _repo(tmp_path)
+    with sqlite3.connect(game) as db:
+        db.execute(trigger)
+    def contents(path):
+        with sqlite3.connect(path) as db:
+            return list(db.iterdump())
+    before = [contents(path) for path in (game, player)]
+    with pytest.raises(DomainError) as error:
+        repo.reset('freeze', 'admin', chunk_size=1)
+    assert error.value.details == {'reason': reason, 'subject': subject}
+    assert [contents(path) for path in (game, player)] == before
+    with sqlite3.connect(game) as db:
+        db.execute('DROP TRIGGER refuse')
+    result = repo.reset('freeze', 'admin', chunk_size=10)
+    assert (result.task_status, result.total, result.completed, result.changed, result.skipped) == (
+        'completed', 3, 3, 1, 1)
+    assert repo.reset('freeze', 'admin').status == 'duplicate'
+
+
+def test_freeze_keeps_pretrigger_roster_and_avoids_python_population_list(tmp_path, monkeypatch):
+    repo, game, player = _repo(tmp_path)
+    with sqlite3.connect(game) as db:
+        db.execute("CREATE TRIGGER change_users AFTER INSERT ON admin_training_reset_operations "
+                   "BEGIN DELETE FROM user_xiuxian WHERE user_id='u2'; "
+                   "INSERT INTO user_xiuxian VALUES('later'); END")
+    original = DatabaseUnitOfWork.query_all
+    def bounded(db, sql, params=()):
+        assert 'SELECT DISTINCT user_id FROM user_xiuxian' not in sql
+        return original(db, sql, params)
+    monkeypatch.setattr(DatabaseUnitOfWork, 'query_all', bounded)
+    first = repo.reset('frozen', 'admin', chunk_size=1)
+    assert (first.total, first.completed) == (3, 1)
+    done = TrainingResetSqlRepository(game, player, clock=FixedClock()).reset('frozen', 'admin')
+    assert (done.total, done.completed, done.skipped) == (3, 3, 2)
+    with sqlite3.connect(game) as db:
+        assert db.execute("SELECT user_id FROM admin_training_reset_targets ORDER BY user_id").fetchall() == [
+            ('u1',), ('u2',), ('u3',)]
+
+
+def test_freeze_empty_and_duplicate_legacy_user_rows_keep_original_identity(tmp_path):
+    repo, game, _ = _repo(tmp_path)
+    with sqlite3.connect(game) as db:
+        db.executescript("DROP TABLE user_xiuxian; CREATE TABLE user_xiuxian(user_id TEXT); "
+                         "INSERT INTO user_xiuxian VALUES('u1'),('u1'),('u2');")
+    result = repo.reset('duplicates', 'admin')
+    assert (result.total, result.completed, result.changed) == (2, 2, 1)
+    with sqlite3.connect(game) as db:
+        db.execute('DELETE FROM user_xiuxian')
+    empty = repo.reset('empty', 'admin')
+    assert (empty.task_status, empty.total, empty.completed) == ('completed', 0, 0)
+    assert repo.reset('empty', 'admin').status == 'duplicate'

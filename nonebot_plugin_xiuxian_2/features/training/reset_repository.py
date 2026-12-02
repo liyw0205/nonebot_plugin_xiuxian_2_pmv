@@ -7,6 +7,7 @@ from pathlib import Path
 from threading import RLock
 from typing import Any
 
+from ...core.errors import DomainError
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database.attached_uow import AttachedDatabaseUnitOfWork
 
@@ -194,6 +195,60 @@ class TrainingResetSqlRepository:
             skipped=int(row["skipped"]),
         )
 
+    @staticmethod
+    def _freeze_targets(
+        uow: AttachedDatabaseUnitOfWork,
+        operation_id: str,
+        payload: str,
+        reset_date: str,
+        updated_at: str,
+    ) -> int:
+        # Stage the original normalized set before persistent triggers can change users.
+        uow.execute("CREATE TEMP TABLE training_reset_roster(user_id TEXT PRIMARY KEY)")
+        source = uow.execute("SELECT DISTINCT user_id FROM user_xiuxian ORDER BY user_id")
+        try:
+            uow.executemany("INSERT INTO temp.training_reset_roster VALUES(?)",
+                            ((str(row["user_id"]),) for row in source))
+        finally:
+            source.close()
+        total = int(uow.query_one("SELECT COUNT(*) AS total FROM temp.training_reset_roster")["total"])
+        status = "completed" if total == 0 else "running"
+        operation = uow.execute(
+            "INSERT INTO admin_training_reset_operations("
+            "operation_id,payload,reset_date,total,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+            (operation_id, payload, reset_date, total, status, updated_at, updated_at),
+        )
+        targets = uow.execute(
+            "INSERT INTO admin_training_reset_targets(operation_id,user_id,updated_at) "
+            "SELECT ?,user_id,? FROM temp.training_reset_roster ORDER BY rowid",
+            (operation_id, updated_at),
+        )
+        invalid = uow.query_one(
+            "SELECT r.user_id FROM temp.training_reset_roster r "
+            "LEFT JOIN admin_training_reset_targets t ON t.operation_id=? AND t.user_id=r.user_id "
+            "WHERE t.user_id IS NULL OR t.status IS NOT 'pending' OR t.previous_state IS NOT NULL "
+            "OR t.updated_at IS NOT ? ORDER BY r.rowid LIMIT 1",
+            (operation_id, updated_at),
+        )
+        saved = uow.query_one(
+            "SELECT payload,reset_date,total,completed,changed,skipped,status,created_at,updated_at "
+            "FROM admin_training_reset_operations WHERE operation_id=?", (operation_id,),
+        )
+        expected = dict(payload=payload, reset_date=reset_date, total=total, completed=0,
+                        changed=0, skipped=0, status=status, created_at=updated_at, updated_at=updated_at)
+        count = uow.query_one(
+            "SELECT COUNT(*) AS total FROM admin_training_reset_targets WHERE operation_id=?", (operation_id,),
+        )["total"]
+        uow.execute("DROP TABLE temp.training_reset_roster")
+        if operation.rowcount != 1 or saved != expected:
+            reason, subject = "training_reset_freeze_operation_write_rejected", operation_id
+        elif targets.rowcount != total or count != total or invalid:
+            reason = "training_reset_freeze_target_write_rejected"
+            subject = str(invalid["user_id"]) if invalid else operation_id
+        else:
+            return total
+        raise DomainError(reason, f"{reason}: subject={subject}", {"reason": reason, "subject": subject})
+
     def reset(
         self,
         operation_id: str,
@@ -228,33 +283,8 @@ class TrainingResetSqlRepository:
                 (operation_id,),
             )
             if operation is None:
-                user_ids = tuple(
-                    str(row["user_id"])
-                    for row in uow.query_all(
-                        "SELECT DISTINCT user_id FROM user_xiuxian ORDER BY user_id"
-                    )
-                )
-                task_status = "completed" if not user_ids else "running"
-                uow.execute(
-                    "INSERT INTO admin_training_reset_operations("
-                    "operation_id,payload,reset_date,total,status,created_at,updated_at) "
-                    "VALUES(?,?,?,?,?,?,?)",
-                    (
-                        operation_id,
-                        payload,
-                        reset_date,
-                        len(user_ids),
-                        task_status,
-                        updated_at,
-                        updated_at,
-                    ),
-                )
-                uow.executemany(
-                    "INSERT INTO admin_training_reset_targets(operation_id,user_id,updated_at) "
-                    "VALUES(?,?,?)",
-                    ((operation_id, user_id, updated_at) for user_id in user_ids),
-                )
-                if not user_ids:
+                total = self._freeze_targets(uow, operation_id, payload, reset_date, updated_at)
+                if total == 0:
                     return self._result(uow, operation_id, "applied")
             else:
                 if str(operation["payload"]) != payload:
