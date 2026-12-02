@@ -425,12 +425,6 @@
       "permission": "user"
     },
     {
-      "aliases": [],
-      "feature": "admin",
-      "name": "修仙适配",
-      "permission": "superuser"
-    },
-    {
       "aliases": [
         "突破"
       ],
@@ -3183,7 +3177,6 @@
     "entertainment_guess_sessions",
     "entertainment_newapi_migrations",
     "equipment_operations",
-    "first_users",
     "fusion_batch_operations",
     "fusion_feature_migrations",
     "fusion_operations",
@@ -3351,7 +3344,6 @@
     "puppet_operations",
     "ranked",
     "ranked_targets",
-    "realm_map",
     "recovery_item_operations",
     "reincarnation_memory",
     "relevant",

@@ -36,7 +36,6 @@ Web「指令管理」按基础修炼、虚神界、传承等玩法分类浏览�
 - `command: 修为调整`
 - `command: 修仙手册`
 - `alias: 修仙管理`
-- `command: 修仙适配`
 - `command: 全局广播`
 - `command: 全量申请`
 - `command: 关闭进群欢迎`

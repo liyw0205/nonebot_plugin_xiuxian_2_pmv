@@ -125,6 +125,12 @@ async def _help_entry(probe, module_name, command):
             for page in range(2, total + 1):
                 pages.append(await request(command, f"{command} {page}"))
             assert len(set(pages)) == total
+            if command == "修仙手册":
+                spellings = {name for route in probe.entries for name in (route["command"], *route["aliases"])}
+                assert "修仙适配" not in spellings
+                manual = "\n".join(pages)
+                assert "修仙适配" not in manual
+                assert all(name in manual and name in spellings for name in ("清空仙缘", "重置新手礼包"))
             assert await request(command, f"{command} 999999") == pages[-1]
             for invalid in ("0", "-1", "abc"):
                 assert await request(command, f"{command} {invalid}") == first

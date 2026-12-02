@@ -2078,28 +2078,19 @@
       "id": "command:admin:修仙适配",
       "kind": "commands",
       "entry": "admin:修仙适配 (aliases: )",
-      "status": "已迁移",
-      "reason": "The default mutation already terminates in the existing feature application/repository listed below; this review closes the frozen evidence rather than introducing a second implementation. Legacy target/profile/config reads and adapter rendering remain compatibility consumers. Single/batch branches retain their repository-specific failure and replay semantics; whole-roster reads are not claimed to be bounded. Result adapters and failure replies are covered by executed source-function regressions.",
+      "legacy_command_exclusion": {
+        "feature": "admin",
+        "name": "修仙适配"
+      },
+      "status": "不可达",
+      "reason": "Retired by user request. The command had no aliases. Its matcher, help entry and dedicated repository were removed.",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:334 xiuxian_updata_level = on_command('修仙适配') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:1773 xiuxian_updata_level_ -> admin_asset_application.adapt_legacy_realms -> AdminAssetApplication -> AdminLegacyRealmAdaptationSqlRepository.adapt"
+        "default startup -> admin presentation -> no legacy realm adaptation registration"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/admin_asset/application.py",
-        "nonebot_plugin_xiuxian_2/features/admin_asset/legacy_realm_adaptation_repository.py",
-        "tests/test_admin_asset_legacy_realm_adaptation_repository.py",
-        "tests/test_admin_mutation_results.py",
-        "tests/test_admin_progress_contract.py",
-        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:334",
-        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py:1773"
+        "nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py",
+        "scripts/phase2_legacy_path_gate.py:evaluate_phase2_scope"
       ],
-      "source_declaration_found": true,
       "source": {
         "feature": "admin",
         "name": "修仙适配"

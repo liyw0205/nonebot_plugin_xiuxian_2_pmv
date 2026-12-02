@@ -333,7 +333,6 @@ set_private_chat = on_command("启用私聊功能", aliases={'禁用私聊功能
 set_auto_root = on_command("开启自动灵根", aliases={'关闭自动灵根'}, permission=SUPERUSER, priority=5, block=True)
 set_auto_sect_name = on_command("启用自动宗名", aliases={'禁用自动宗名'}, permission=SUPERUSER, priority=5, block=True)
 super_help = on_command("修仙手册", aliases={"修仙管理"}, permission=SUPERUSER, priority=15, block=True)
-xiuxian_updata_level = on_command('修仙适配', permission=SUPERUSER, priority=15, block=True)
 clear_xiangyuan = on_command("清空仙缘", permission=SUPERUSER, priority=5, block=True)
 xiuxian_novice = on_command('重置新手礼包', permission=SUPERUSER, priority=15,block=True)
 create_new_rift = on_command("生成秘境", permission=SUPERUSER, priority=6, block=True)
@@ -1780,61 +1779,6 @@ async def set_auto_sect_name_(bot: Bot, event: GroupMessageEvent | PrivateMessag
     await handle_send(bot, event, msg)
     await set_auto_sect_name.finish()
 
-@xiuxian_updata_level.handle(parameterless=[Cooldown(cd_time=0)])
-async def xiuxian_updata_level_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    """将修仙2的境界适配到修仙2魔改"""
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    level_dict = {
-        "搬血境": "感气境",
-        "洞天境": "练气境",
-        "化灵境": "筑基境",
-        "铭纹境": "结丹境",
-        "列阵境": "金丹境",
-        "尊者境": "元神境",
-        "神火境": "化神境",
-        "真一境": "炼神境",
-        "圣祭境": "返虚境",
-        "天神境": "大乘境",
-        "真仙境": "微光境",
-        "仙王境": "星芒境",
-        "准帝境": "月华境",
-        "仙帝境": "耀日境"
-    }
-    
-    operation_id = _admin_operation_id(event, "realm-adaptation-all", "all")
-    operator_id = str(get_user_id(event) or "unknown")
-    try:
-        result = admin_asset_application.adapt_legacy_realms(
-            operation_id=operation_id,
-            operator_id=operator_id,
-            level_mapping=level_dict,
-        )
-    except Exception as exc:
-        logger.exception(f"全服境界适配事务失败：{exc}")
-        msg = "境界适配事务失败，未更新玩家数据，请检查服务日志。"
-    else:
-        if result.status == "schema_missing":
-            msg = "境界适配服务尚未就绪，请检查启动迁移。"
-        elif result.status == "operation_conflict":
-            msg = "本次境界适配请求与已记录操作冲突。"
-        else:
-            if result.status == "duplicate":
-                msg = "该境界适配请求此前已完成。\n"
-            else:
-                msg = "境界适配完成！\n"
-            msg += (
-                f"成功适配：{result.adapted_count} 个用户\n"
-                f"适配失败：{result.failed_count} 个用户\n"
-                f"无需适配：{result.success_count} 个用户"
-            )
-        if result.status in {"applied", "duplicate"}:
-            msg += "\n\n适配规则：\n"
-            for old, new in level_dict.items():
-                msg += f"{old} → {new}\n"
-
-    await handle_send(bot, event, msg)
-    await xiuxian_updata_level.finish()
-
 @clear_xiangyuan.handle(parameterless=[Cooldown(cd_time=0)])
 async def clear_xiangyuan_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     msg = await clear_all_xiangyuan()
@@ -2261,8 +2205,6 @@ async def super_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
 > 重置所有用户状态
 → 重置状态 [道号]
 > 重置指定用户状态
-→ 修仙适配
-> 适配修仙2的境界到修仙2魔改版
 → 背包检测
 > 检测背包数量、物品名和已装备物品异常并修复
 → 重载items

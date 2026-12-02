@@ -3,7 +3,7 @@ from __future__ import annotations
 from ...core.numeric import as_int_like
 from ...core.player_reasons import reason_text
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 import json
@@ -26,7 +26,6 @@ from .item_destroy_repository import AdminItemDestroySqlRepository
 from .item_batch_repository import AdminItemBatchSqlRepository
 from .exp_repository import AdminExpAdjustmentSqlRepository
 from .level_repository import AdminLevelChangeSqlRepository
-from .legacy_realm_adaptation_repository import AdminLegacyRealmAdaptationSqlRepository
 from .novice_reset_repository import AdminNoviceResetSqlRepository
 from .root_repository import AdminRootChangeSqlRepository
 from .accessory_repository import AdminAccessoryAdjustmentResult, AdminAccessorySqlRepository
@@ -472,17 +471,6 @@ class AdminAssetApplication:
         raw = AdminLevelChangeSqlRepository(self.database).change(operation_id, operator_id, user_id, expected_snapshot, new_level, new_exp, level_spend, root_rate, target_name=target_name)
         data = asdict(raw)
         return type("AdminLevelChangeOutcome", (), {"data": data, "status": raw.status, "ok": raw.succeeded})()
-
-    def adapt_legacy_realms(
-        self,
-        *,
-        operation_id: str,
-        operator_id: str,
-        level_mapping: Mapping[str, str],
-    ):
-        return AdminLegacyRealmAdaptationSqlRepository(self.database).adapt(
-            operation_id, operator_id, level_mapping
-        )
 
     def reset_novice_gifts(self, *, operation_id: str, operator_id: str):
         return AdminNoviceResetSqlRepository(self.database, ledger=self.ledger).reset(

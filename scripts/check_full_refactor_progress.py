@@ -2019,7 +2019,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     impart_pk_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py').read_text(encoding="utf-8")
     admin_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
     admin_config_handlers = admin_facade[
-        admin_facade.index("@set_xiuxian.handle") : admin_facade.index("@xiuxian_updata_level.handle")
+        admin_facade.index("@set_xiuxian.handle") : admin_facade.index("@clear_xiangyuan.handle")
     ]
     admin_welcome = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py').read_text(encoding="utf-8")
     admin_config_application = (PACKAGE / "features" / "admin" / "config_application.py").read_text(encoding="utf-8")
@@ -2102,9 +2102,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
     admin_level_handler = admin_facade[
         admin_facade.index("async def zaohua_xiuxian_") : admin_facade.index("@gmm_command.handle")
     ]
-    admin_realm_adaptation_handler = admin_facade[
-        admin_facade.index("@xiuxian_updata_level.handle") : admin_facade.index("@clear_xiangyuan.handle")
-    ]
     admin_novice_reset_handler = admin_facade[
         admin_facade.index("@xiuxian_novice.handle") : admin_facade.index("@create_new_rift.handle")
     ]
@@ -2133,7 +2130,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
     admin_item_repository = (PACKAGE / "features" / "admin_asset" / "item_repository.py").read_text(encoding="utf-8")
     admin_item_batch_repository = (PACKAGE / "features" / "admin_asset" / "item_batch_repository.py").read_text(encoding="utf-8")
     admin_level_repository = (PACKAGE / "features" / "admin_asset" / "level_repository.py").read_text(encoding="utf-8")
-    admin_legacy_realm_adaptation_repository = (PACKAGE / "features" / "admin_asset" / "legacy_realm_adaptation_repository.py").read_text(encoding="utf-8")
     admin_novice_reset_repository = (PACKAGE / "features" / "admin_asset" / "novice_reset_repository.py").read_text(encoding="utf-8")
     admin_root_repository = (PACKAGE / "features" / "admin_asset" / "root_repository.py").read_text(encoding="utf-8")
     admin_impart_stone_repository = (PACKAGE / "features" / "admin_asset" / "impart_stone_repository.py").read_text(encoding="utf-8")
@@ -6678,27 +6674,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "exp_adjust_application_owned": "admin_asset_application.adjust_exp(" in admin_facade,
             "level_change_application_owned": "admin_asset_application.change_level(" in admin_facade,
-            "legacy_realm_adaptation_application_owned": (
-                "admin_asset_application.adapt_legacy_realms(" in admin_realm_adaptation_handler
-                and "_sql_message().updata_level(" not in admin_realm_adaptation_handler
-                and "get_all_user_id()" not in admin_realm_adaptation_handler
-            ),
-            "legacy_realm_adaptation_repository_atomic": (
-                "class AdminLegacyRealmAdaptationSqlRepository" in admin_legacy_realm_adaptation_repository
-                and "DatabaseUnitOfWork" in admin_legacy_realm_adaptation_repository
-                and "immediate=True" in admin_legacy_realm_adaptation_repository
-                and "admin_level_change_operations" in admin_legacy_realm_adaptation_repository
-            ),
-            "legacy_realm_adaptation_request_path_has_no_ddl": (
-                "CREATE TABLE" not in admin_legacy_realm_adaptation_repository
-                and "ALTER TABLE" not in admin_legacy_realm_adaptation_repository
-                and "_schema_ready" in admin_legacy_realm_adaptation_repository
-            ),
-            "legacy_realm_adaptation_replay_and_rollback_covered": (
-                "operation_conflict" in admin_legacy_realm_adaptation_repository
-                and "result_json" in admin_legacy_realm_adaptation_repository
-                and "fail_realm_adaptation_receipt" in (ROOT / 'tests/test_admin_asset_legacy_realm_adaptation_repository.py').read_text(encoding="utf-8")
-            ),
             "novice_reset_application_owned": (
                 "admin_asset_application.reset_novice_gifts(" in admin_novice_reset_handler
                 and "_sql_message().novice_remake(" not in admin_novice_reset_handler
