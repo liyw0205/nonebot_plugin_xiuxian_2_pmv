@@ -228,7 +228,11 @@ class AdminAccessoryBatchSqlRepository:
                                          (operation_id,))
                 if previous is not None:
                     return int(previous["total"])
-            return int(uow.query_one("SELECT COUNT(*) AS total FROM user_xiuxian")["total"])
+            return self._population_count(uow)
+
+    @staticmethod
+    def _population_count(uow: DatabaseUnitOfWork) -> int:
+        return int(uow.query_one("SELECT COUNT(*) AS total FROM user_xiuxian WHERE user_id IS NOT NULL")["total"])
 
     @classmethod
     def _seed_legacy_targets(
@@ -317,15 +321,14 @@ class AdminAccessoryBatchSqlRepository:
                             uow, str(row["operation_id"]), "in_progress", request["action"]
                         ), ()
 
-                target_count = (len(user_ids) if user_ids is not None else
-                                int(uow.query_one("SELECT COUNT(*) AS total FROM user_xiuxian")["total"]))
+                target_count = len(user_ids) if user_ids is not None else self._population_count(uow)
+                if target_count == 0:
+                    return AdminAccessoryBatchAdjustmentResult("no_targets", request["action"]), ()
                 required = self._required_bytes(target_count, request)
                 if not self._has_space(required):
                     return AdminAccessoryBatchAdjustmentResult(
                         "insufficient_space", request["action"], target_count
                     ), ()
-                if target_count == 0:
-                    return AdminAccessoryBatchAdjustmentResult("no_targets", request["action"]), ()
                 uow.execute(
                     "INSERT INTO admin_accessory_batch_operations"
                     "(operation_id,action,payload,total,status) VALUES(?,?,?,0,'running')",
@@ -333,7 +336,7 @@ class AdminAccessoryBatchSqlRepository:
                 )
                 # The first writer transaction freezes the full live roster.
                 # Resume uses these targets and never reads the population again.
-                cursor = uow.execute("SELECT user_id FROM user_xiuxian") if user_ids is None else None
+                cursor = uow.execute("SELECT user_id FROM user_xiuxian WHERE user_id IS NOT NULL") if user_ids is None else None
                 try:
                     targets = (row[0] for row in cursor) if cursor is not None else user_ids
                     total = self._insert_targets(uow, operation_id, targets, self.target_insert_chunk_size)

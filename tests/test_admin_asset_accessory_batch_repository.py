@@ -375,19 +375,23 @@ class AdminAccessoryBatchRepositoryTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.game) as uow:
             self.assertEqual(uow.query_one("SELECT COUNT(*) AS n FROM admin_accessory_batch_operations")["n"], 0)
             uow.execute("DELETE FROM user_xiuxian")
-        result = self.grant("empty", None, lambda _: self.fail("factory"))
+            uow.execute("INSERT INTO user_xiuxian VALUES(NULL)")
+        with patch.object(self.repository, "_has_space", side_effect=AssertionError("empty plan")):
+            result = self.grant("empty", None, lambda _: self.fail("factory"))
         self.assertEqual(result.status, "no_targets")
 
     def test_auto_roster_crosses_insert_chunk_boundary_without_materializing_users(self):
         with DatabaseUnitOfWork(self.game) as uow:
             uow.execute("DELETE FROM user_xiuxian")
             uow.executemany("INSERT INTO user_xiuxian VALUES(?)", ((f"user-{i:04}",) for i in range(501)))
+            uow.execute("INSERT INTO user_xiuxian VALUES(NULL)")
+        self.assertEqual(self.repository.target_count("paged"), 501)
         original_all = DatabaseUnitOfWork.query_all
         original_many = DatabaseUnitOfWork.executemany
         insert_sizes = []
 
         def query_all(uow, sql, params=()):
-            self.assertNotEqual(sql, "SELECT user_id FROM user_xiuxian")
+            self.assertNotIn("FROM user_xiuxian", sql)
             return original_all(uow, sql, params)
 
         def executemany(uow, sql, params):
@@ -415,9 +419,8 @@ class AdminAccessoryBatchRepositoryTests(unittest.TestCase):
         original = DatabaseUnitOfWork.execute
 
         def execute(uow, sql, params=()):
-            self.assertNotIn(sql, (
-                "SELECT user_id FROM user_xiuxian", "SELECT COUNT(*) AS total FROM user_xiuxian"
-            ))
+            if "FROM user_xiuxian" in sql:
+                self.assertIn("WHERE user_id=?", sql)
             return original(uow, sql, params)
 
         with patch.object(DatabaseUnitOfWork, "execute", execute):

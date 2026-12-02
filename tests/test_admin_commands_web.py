@@ -7,8 +7,11 @@ from unittest.mock import patch
 import nonebot
 from flask import session
 
+import nonebot_plugin_xiuxian_2  # Load the package before initializing a driver for Web-only tests.
+
 nonebot.init()
 
+importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web.server")
 core = importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web.core")
 routes = importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web.commands")
 
@@ -171,7 +174,7 @@ def test_execute_command_reports_actual_clamped_single_user_delta():
 
 def test_zero_world_impart_adjustment_does_not_scan_users_or_create_rows():
     with patch.object(core, "ADMIN_IDS", {"admin-1"}), patch.object(
-        routes, "_user_ids", side_effect=AssertionError("zero adjustment must not scan users")
+        routes, "execute_sql", side_effect=AssertionError("zero adjustment must not scan users")
     ):
         response = _admin_client().post(
             "/execute_command",
@@ -213,7 +216,7 @@ def test_execute_command_resumes_accessory_batch_with_empty_current_roster():
     with patch.object(core, "ADMIN_IDS", {"admin-1"}), patch.object(
         routes, "admin_asset_application", Application()
     ), patch.object(routes, "items", item_catalog), patch.object(
-        routes, "_user_ids", lambda: []
+        routes, "execute_sql", side_effect=AssertionError("resume must use frozen targets")
     ), patch.object(routes, "_accessory_tools", lambda: (1000, lambda *_args: {})):
         with core.app.test_request_context(
             "/execute_command", method="POST", json={
@@ -230,7 +233,7 @@ def test_execute_command_resumes_accessory_batch_with_empty_current_roster():
     assert [call[0] for call in calls] == [
         "find_running_accessory_batch", "grant_accessory_batch"
     ]
-    assert calls[1][1][2] == []
+    assert calls[1][1][:3] == ("active-batch", "admin-1", None)
 
 
 def test_execute_command_dispatches_each_asset_family_to_admin_application():
@@ -297,7 +300,7 @@ def test_execute_command_dispatches_each_asset_family_to_admin_application():
         routes, "get_user_by_name", lambda _name: user
     ), patch.object(routes, "items", item_catalog), patch.object(
         routes, "_item_quantity", lambda *_args: 4
-    ), patch.object(routes, "_user_ids", lambda: ["u1"]), patch.object(
+    ), patch.object(
         routes, "_accessory_tools", lambda: (1000, lambda *_args: {"uid": "acc"})
     ), patch.object(routes, "jsondata", data), patch.object(
         routes, "convert_rank", lambda _rank: (None, {"新境界"})
@@ -336,6 +339,8 @@ def test_execute_command_dispatches_each_asset_family_to_admin_application():
         "adjust_impart_stone_batch",
     }
     assert expected_calls.issubset(called), expected_calls - called
+    assert all(args[2] is None for name, args, _ in calls
+               if name in {"grant_accessory_batch", "destroy_accessory_batch"})
     accessory_actions = [kwargs["action"] for name, _args, kwargs in calls if name == "adjust_accessory"]
     assert accessory_actions == ["grant", "destroy"]
     assert sum(name == "destroy_item" for name, _args, _kwargs in calls) == 1

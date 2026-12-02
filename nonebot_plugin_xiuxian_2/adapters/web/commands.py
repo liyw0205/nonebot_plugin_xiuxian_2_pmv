@@ -76,11 +76,6 @@ def _item_quantity(user_id: str, item_id: int) -> int:
     return int(rows[0].get("goods_num") or 0) if rows else 0
 
 
-def _user_ids():
-    rows = execute_sql(DATABASE, "SELECT user_id FROM user_xiuxian", ())
-    return [str(row["user_id"]) for row in rows if row.get("user_id") is not None]
-
-
 def _accessory_tools():
     from ...features.back.accessory_helpers import ACCESSORY_BAG_LIMIT, create_accessory_instance
 
@@ -375,7 +370,6 @@ def execute_command():
                 return _success(f"成功向 {username} 发放 {goods_name} x{amount}")
 
             if is_accessory:
-                user_ids = _user_ids()
                 operation_id = admin_asset_application.find_running_accessory_batch(
                     player_database=PLAYER_DB,
                     action="grant" if grant else "destroy",
@@ -385,23 +379,14 @@ def execute_command():
                     quality=quality if grant else 0,
                     quantity=amount,
                     max_accessories=accessory_limit if grant else 0,
-                )
-                if not user_ids and operation_id is None:
-                    if grant:
-                        return _success(
-                            f"全服发放【{goods_name}】饰品 x{amount}（{quality}阶）成功，影响 0 名用户"
-                        )
-                    return _success(
-                        f"全服扣除【{goods_name}】完成，影响 0 名用户，累计扣除 0 件（仅背包，已装备未扣除）"
-                    )
-                operation_id = operation_id or _operation_id(
+                ) or _operation_id(
                     "accessory-grant-all" if grant else "accessory-destroy-all",
                     str(goods_id),
                 )
                 if grant:
                     result = _run_batch(
                         lambda: admin_asset_application.grant_accessory_batch(
-                            operation_id, operator_id, user_ids, goods_id, goods_name,
+                            operation_id, operator_id, None, goods_id, goods_name,
                             quality, amount, accessory_limit,
                             lambda _user_id: accessory_factory(goods_id, quality),
                             player_database=PLAYER_DB,
@@ -410,7 +395,7 @@ def execute_command():
                 else:
                     result = _run_batch(
                         lambda: admin_asset_application.destroy_accessory_batch(
-                            operation_id, operator_id, user_ids, goods_id, goods_name,
+                            operation_id, operator_id, None, goods_id, goods_name,
                             amount, player_database=PLAYER_DB,
                         )
                     )
