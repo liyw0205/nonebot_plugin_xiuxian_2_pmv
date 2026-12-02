@@ -597,14 +597,23 @@ class ActivityReadModelSqlRepository:
             "ORDER BY b.level DESC,b.total_exp DESC,b.user_id ASC LIMIT ?",
         ),
     }
+    # Simple CASE evaluates each exact comparison once and only parses tied points.
+    _POINT_RANK_COUNTS_SQL = (
+        "SELECT COUNT(*) AS total,COUNT(CASE "
+        "xiuxian_int_cmp(total_points,?,1,'activity_points','actor') "
+        "WHEN 1 THEN 1 WHEN 0 THEN CASE "
+        "xiuxian_int_cmp(points,?,1,'activity_points','actor') "
+        "WHEN 1 THEN 1 WHEN 0 THEN CASE WHEN user_id<? THEN 1 END "
+        "END END) AS better FROM activity_point_balance "
+        "WHERE activity_key=? AND "
+        "xiuxian_int_cmp(total_points,0,1,'activity_points','actor')>0"
+    )
     _BOARD_POSITION_SQL = {
         "points": (
             "activity_point_balance",
             "SELECT b.total_points AS value,b.points AS tie FROM activity_point_balance b "
             "WHERE b.activity_key=? AND b.user_id=?",
-            "SELECT COUNT(*) AS better FROM activity_point_balance b WHERE b.activity_key=? AND xiuxian_int_cmp(b.total_points,0,1,'activity_points','actor')>0 "
-            "AND (xiuxian_int_cmp(b.total_points,?,1,'activity_points','actor')>0 OR (xiuxian_int_cmp(b.total_points,?,1,'activity_points','actor')=0 AND xiuxian_int_cmp(b.points,?,1,'activity_points','actor')>0) "
-            "OR (xiuxian_int_cmp(b.total_points,?,1,'activity_points','actor')=0 AND xiuxian_int_cmp(b.points,?,1,'activity_points','actor')=0 AND b.user_id<?))",
+            _POINT_RANK_COUNTS_SQL,
             "SELECT COUNT(*) AS total FROM activity_point_balance b WHERE b.activity_key=? AND xiuxian_int_cmp(b.total_points,0,1,'activity_points','actor')>0",
         ),
         "pass": (
@@ -792,6 +801,8 @@ class ActivityReadModelSqlRepository:
         tie = max(0, as_int_like((mine or {}).get("tie")))
         if source == "collect":
             better = uow.query_one(better_sql, (key, value, value, uid))
+        elif source == "points":
+            better = uow.query_one(better_sql, (value, tie, uid, key))
         else:
             better = uow.query_one(
                 better_sql, (key, value, value, tie, value, tie, uid)
@@ -983,17 +994,7 @@ class ActivityReadModelSqlRepository:
         tie = max(0, as_int_like((mine or {}).get("tie")))
         if source == "points":
             counts = uow.query_one(
-                "WITH eligible AS ("
-                "SELECT user_id,total_points,points FROM activity_point_balance "
-                "WHERE activity_key=? AND xiuxian_int_cmp(total_points,0,1,'activity_points','actor')>0"
-                ") SELECT COUNT(*) AS total,COUNT(CASE WHEN "
-                "xiuxian_int_cmp(total_points,?,1,'activity_points','actor')>0 "
-                "OR (xiuxian_int_cmp(total_points,?,1,'activity_points','actor')=0 "
-                "AND xiuxian_int_cmp(points,?,1,'activity_points','actor')>0) "
-                "OR (xiuxian_int_cmp(total_points,?,1,'activity_points','actor')=0 "
-                "AND xiuxian_int_cmp(points,?,1,'activity_points','actor')=0 "
-                "AND user_id<?) THEN 1 END) AS better FROM eligible",
-                (key, value, value, tie, value, tie, uid),
+                self._POINT_RANK_COUNTS_SQL, (value, tie, uid, key),
             )
         else:
             counts = uow.query_one(

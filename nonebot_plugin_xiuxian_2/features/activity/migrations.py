@@ -190,7 +190,15 @@ def apply_activity_rank_indexes(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_activity_pass_rank_index(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_activity_pass_rank ON activity_pass_balance"
+        "(activity_key,level DESC,total_exp DESC,user_id ASC) WHERE level>0"
+    )
+
+
 __all__ = [
+    "apply_activity_pass_rank_index",
     "apply_activity_rank_indexes",
     "apply_collect_synthesis",
     "apply_activity",
