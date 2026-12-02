@@ -76,13 +76,18 @@ class SectDailyMaintenanceSqlRepository:
                               {"subject": day}) from exc
         return SectDailyResetResult("duplicate", day, count, outcomes)
 
-    def _check_users(self, uow, user_ids, day):
-        saved = uow.query_all("SELECT user_id,sect_task,sect_elixir_get FROM user_xiuxian ORDER BY user_id")
-        for row in saved:
-            uid = str(row["user_id"])
-            if uid not in user_ids or row["sect_task"] != 0 or row["sect_elixir_get"] != 0:
-                self._reject("user", uid)
-        if {str(row["user_id"]) for row in saved} != user_ids:
+    def _check_users(self, uow, user_count, day):
+        invalid = uow.query_one(
+            "SELECT user_id FROM user_xiuxian AS player WHERE "
+            "typeof(sect_task) NOT IN ('integer','real') OR sect_task!=0 OR "
+            "typeof(sect_elixir_get) NOT IN ('integer','real') OR sect_elixir_get!=0 OR "
+            "NOT EXISTS(SELECT 1 FROM temp.sect_daily_reset_users AS original "
+            "WHERE original.user_id=COALESCE(CAST(player.user_id AS TEXT),'None')) "
+            "ORDER BY user_id LIMIT 1"
+        )
+        if invalid is not None:
+            self._reject("user", str(invalid["user_id"]))
+        if uow.query_one("SELECT COUNT(*) AS total FROM user_xiuxian")["total"] != user_count:
             self._reject("user", day)
 
     def _check_sects(self, uow, expected, day):
@@ -108,11 +113,16 @@ class SectDailyMaintenanceSqlRepository:
             previous = uow.query_one("SELECT payload,user_count,outcomes FROM sect_daily_reset_operations WHERE business_date=?", (day,))
             if previous is not None:
                 return self._replay(previous, day, payload)
-            user_ids = {str(row["user_id"]) for row in uow.query_all("SELECT user_id FROM user_xiuxian")}
+            # Retain the roster in SQLite, so both trigger checks keep exact
+            # membership without materializing every player in Python.
+            uow.execute("CREATE TEMP TABLE sect_daily_reset_users(user_id TEXT PRIMARY KEY) WITHOUT ROWID")
+            snapshot = uow.execute("INSERT OR IGNORE INTO temp.sect_daily_reset_users "
+                                   "SELECT COALESCE(CAST(user_id AS TEXT),'None') FROM user_xiuxian")
+            user_count = snapshot.rowcount
             rows = uow.query_all("SELECT sect_id,COALESCE(sect_name,'') AS sect_name,sect_owner,COALESCE(elixir_room_level,0) AS level,COALESCE(sect_materials,0) AS materials FROM sects ORDER BY sect_id")
             reset = uow.execute("UPDATE user_xiuxian SET sect_task=0,sect_elixir_get=0")
-            self._check_users(uow, user_ids, day)
-            if reset.rowcount != len(user_ids):
+            self._check_users(uow, user_count, day)
+            if reset.rowcount != user_count:
                 self._reject("user", day)
             outcomes = []
             expected = {}
@@ -143,15 +153,16 @@ class SectDailyMaintenanceSqlRepository:
                 expected[sid] = (target, materials, status in {"charged", "downgraded", "disabled"})
                 outcomes.append(SectMaintenanceOutcome(sid, name, status, level, target, cost))
             encoded = json.dumps([row.__dict__ for row in outcomes], ensure_ascii=True, sort_keys=True)
-            recorded = uow.execute("INSERT INTO sect_daily_reset_operations(business_date,payload,user_count,outcomes) VALUES(?,?,?,?)", (day, payload, len(user_ids), encoded))
+            recorded = uow.execute("INSERT INTO sect_daily_reset_operations(business_date,payload,user_count,outcomes) VALUES(?,?,?,?)", (day, payload, user_count, encoded))
             if recorded.rowcount != 1:
                 self._reject("receipt", day)
-            self._check_users(uow, user_ids, day)
+            self._check_users(uow, user_count, day)
             self._check_sects(uow, expected, day)
             receipt = uow.query_one("SELECT payload,user_count,outcomes FROM sect_daily_reset_operations WHERE business_date=?", (day,))
-            if receipt != {"payload": payload, "user_count": len(user_ids), "outcomes": encoded}:
+            if receipt != {"payload": payload, "user_count": user_count, "outcomes": encoded}:
                 self._reject("receipt", day)
-            return SectDailyResetResult("applied", day, len(user_ids), tuple(outcomes))
+            uow.execute("DROP TABLE temp.sect_daily_reset_users")
+            return SectDailyResetResult("applied", day, user_count, tuple(outcomes))
 
 
 __all__ = ["SectDailyMaintenanceSqlRepository", "SectDailyResetResult", "SectMaintenanceOutcome"]

@@ -247,3 +247,46 @@ def test_absent_database_is_not_created(tmp_path):
     path = tmp_path / 'missing.db'
     result = SectDailyMaintenanceSqlRepository(path).settle(DAY, COSTS)
     assert result.status == result.reason == 'schema_missing' and not path.exists()
+
+
+@pytest.mark.parametrize('timing', ['reset', 'receipt'])
+@pytest.mark.parametrize('change,subject', [('add', 'third'), ('delete', DAY), ('replace', 'third')])
+def test_roster_changes_including_equal_count_replacement_roll_back(state, timing, change, subject):
+    statement = ''
+    if change in {'delete', 'replace'}:
+        statement += "DELETE FROM user_xiuxian WHERE user_id='first';"
+    if change in {'add', 'replace'}:
+        statement += "INSERT INTO user_xiuxian VALUES('third',0,0);"
+    target = ("UPDATE ON user_xiuxian WHEN NEW.user_id='second'" if timing == 'reset'
+              else 'INSERT ON sect_daily_reset_operations')
+    with DatabaseUnitOfWork(state.database) as uow:
+        uow.execute(f'CREATE TRIGGER change_roster AFTER {target} BEGIN {statement} END')
+    before = snapshot(state)
+    result = state.app.reset_daily_maintenance(DAY, COSTS)
+    assert result.reason == 'sect_daily_reset_user_write_rejected' and result.subject == subject
+    assert snapshot(state) == before
+
+
+def test_zero_rows_and_reused_connection_do_not_retain_a_roster(state):
+    with DatabaseUnitOfWork(state.database) as uow:
+        uow.execute('DELETE FROM user_xiuxian')
+    with DatabaseUnitOfWork.connection_scope():
+        first = state.app.reset_daily_maintenance(DAY, COSTS)
+        assert first.status == 'applied' and first.user_count == 0
+        with DatabaseUnitOfWork(state.database) as uow:
+            uow.execute("INSERT INTO user_xiuxian VALUES('next-day-player',3,1)")
+            assert uow.query_all("SELECT name FROM sqlite_temp_master WHERE type='table'") == []
+        second = state.app.reset_daily_maintenance('2026-11-19', COSTS)
+        assert second.status == 'applied' and second.user_count == 1
+    assert snapshot(state)[0] == [{'user_id': 'next-day-player', 'sect_task': 0, 'sect_elixir_get': 0}]
+
+
+def test_ignored_zero_counter_write_still_rejects_the_missing_update(state):
+    with DatabaseUnitOfWork(state.database) as uow:
+        uow.execute('UPDATE user_xiuxian SET sect_task=0,sect_elixir_get=0')
+        uow.execute("CREATE TRIGGER ignore_reset BEFORE UPDATE ON user_xiuxian "
+                    "WHEN NEW.user_id='second' BEGIN SELECT RAISE(IGNORE); END")
+    before = snapshot(state)
+    result = state.app.reset_daily_maintenance(DAY, COSTS)
+    assert result.reason == 'sect_daily_reset_user_write_rejected' and result.subject == DAY
+    assert snapshot(state) == before

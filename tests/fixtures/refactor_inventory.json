@@ -3377,6 +3377,7 @@
     "sect_close_mountain_operations",
     "sect_creation_operations",
     "sect_daily_reset_operations",
+    "sect_daily_reset_users",
     "sect_disband_operations",
     "sect_donation_operations",
     "sect_elixir_claim_operations",
