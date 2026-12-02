@@ -148,7 +148,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(2, len(calls))
         self.assertTrue(all("cache_key" not in kwargs for _, kwargs in calls))
 
-    def test_all_user_accessory_actions_resolve_the_live_target_list(self) -> None:
+    def test_all_user_accessory_actions_use_the_live_batch_snapshot(self) -> None:
         source_path = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
         )
@@ -162,7 +162,8 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual({"cz_", "hmll_"}, set(handlers))
         for name, handler in handlers.items():
             with self.subTest(handler=name):
-                self.assertIn("_sql_message().get_all_user_id()", handler)
+                self.assertNotIn("get_all_user_id()", handler)
+                self.assertIn("admin_asset_application.accessory_batch_target_count(", handler)
 
     def test_economy_repository_updates_stones_and_experience(self) -> None:
         repository = repositories.EconomyRepository(

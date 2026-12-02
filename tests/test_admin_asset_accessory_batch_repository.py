@@ -327,6 +327,94 @@ class AdminAccessoryBatchRepositoryTests(unittest.TestCase):
         self.assertEqual(generated, Counter({"a": 1}))
         self.assertEqual([item["uid"] for item in self.bag("a")], ["fixed-a"])
 
+    def test_database_roster_is_streamed_once_then_frozen_across_additions_and_deletions(self):
+        generated = Counter()
+
+        def create(user_id):
+            generated[user_id] += 1
+            return self.accessory("auto-" + user_id)
+
+        self.assertEqual(self.repository.target_count("auto"), 3)
+        first = self.grant("auto", None, create, chunk_size=1)
+        self.assertEqual((first.total, first.completed), (3, 1))
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("DELETE FROM user_xiuxian WHERE user_id='c'")
+            uow.execute("INSERT INTO user_xiuxian VALUES('new')")
+        resumed = self.grant("auto", None, create, chunk_size=10)
+        self.assertEqual((resumed.total, resumed.completed), (3, 3))
+        self.assertEqual(self.bag("new"), [])
+        self.assertEqual(generated, Counter({"a": 1, "b": 1}))
+        duplicate = self.grant("auto", None, lambda _: self.fail("duplicate factory"))
+        self.assertEqual(duplicate.status, "duplicate")
+        self.assertEqual(self.repository.target_count("auto"), 3)
+
+    def test_auto_roster_rejects_no_space_and_empty_without_persisting_a_plan(self):
+        with patch.object(self.repository, "_has_space", return_value=False):
+            result = self.grant("space", None, lambda _: self.fail("factory"))
+        self.assertEqual(result.status, "insufficient_space")
+        with DatabaseUnitOfWork(self.game) as uow:
+            self.assertEqual(uow.query_one("SELECT COUNT(*) AS n FROM admin_accessory_batch_operations")["n"], 0)
+            uow.execute("DELETE FROM user_xiuxian")
+        result = self.grant("empty", None, lambda _: self.fail("factory"))
+        self.assertEqual(result.status, "no_targets")
+
+    def test_auto_roster_crosses_insert_chunk_boundary_without_materializing_users(self):
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("DELETE FROM user_xiuxian")
+            uow.executemany("INSERT INTO user_xiuxian VALUES(?)", ((f"user-{i:04}",) for i in range(501)))
+        original_all = DatabaseUnitOfWork.query_all
+        original_many = DatabaseUnitOfWork.executemany
+        insert_sizes = []
+
+        def query_all(uow, sql, params=()):
+            self.assertNotEqual(sql, "SELECT user_id FROM user_xiuxian")
+            return original_all(uow, sql, params)
+
+        def executemany(uow, sql, params):
+            if "INSERT OR IGNORE INTO admin_accessory_batch_targets" in sql:
+                insert_sizes.append(len(params))
+            return original_many(uow, sql, params)
+
+        request = self.repository._request("destroy", "admin", 10, "测试饰品", 0, 1, 0)
+        with patch.object(DatabaseUnitOfWork, "query_all", query_all), patch.object(
+            DatabaseUnitOfWork, "executemany", executemany
+        ):
+            result, pending = self.repository._begin("chunked-roster", request, None, 1)
+        self.assertIsNone(result)
+        self.assertEqual(pending, ("user-0000",))
+        self.assertEqual(insert_sizes, [500, 1])
+        with DatabaseUnitOfWork(self.game, read_only=True) as uow:
+            targets = uow.query_all("SELECT user_id FROM admin_accessory_batch_targets ORDER BY user_id")
+        self.assertEqual([row["user_id"] for row in targets], [f"user-{i:04}" for i in range(501)])
+
+    def test_auto_roster_resume_after_population_deleted_uses_only_saved_targets(self):
+        first = self.grant("deleted-roster", None, lambda uid: self.accessory(uid), chunk_size=1)
+        self.assertEqual((first.total, first.completed), (3, 1))
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("DELETE FROM user_xiuxian")
+        original = DatabaseUnitOfWork.execute
+
+        def execute(uow, sql, params=()):
+            self.assertNotIn(sql, (
+                "SELECT user_id FROM user_xiuxian", "SELECT COUNT(*) AS total FROM user_xiuxian"
+            ))
+            return original(uow, sql, params)
+
+        with patch.object(DatabaseUnitOfWork, "execute", execute):
+            self.assertEqual(self.repository.target_count("deleted-roster"), 3)
+            resumed = self.grant("deleted-roster", None, lambda _: self.fail("deleted user factory"))
+        self.assertEqual((resumed.total, resumed.completed, resumed.skipped_users), (3, 3, 2))
+
+    def test_auto_roster_target_insertion_aborts_plan_and_all_targets(self):
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("CREATE TRIGGER fail_roster BEFORE INSERT ON admin_accessory_batch_targets "
+                        "WHEN NEW.user_id='b' BEGIN SELECT RAISE(ABORT,'roster failure'); END")
+        with self.assertRaisesRegex(sqlite3.IntegrityError, "roster failure"):
+            self.grant("failure", None, lambda _: self.fail("factory"))
+        with DatabaseUnitOfWork(self.game, read_only=True) as uow:
+            for table in ("admin_accessory_batch_operations", "admin_accessory_batch_targets"):
+                self.assertEqual(uow.query_one(f"SELECT COUNT(*) AS n FROM {table}")["n"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

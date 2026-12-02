@@ -1,0 +1,59 @@
+"""Full-roster accessory commands with real permissions, SQL and background jobs."""
+
+import json
+from unittest.mock import patch
+
+
+def bag_rows(probe):
+    return probe.rows(probe.context.paths.player_db, "SELECT user_id,bag FROM player_accessory ORDER BY user_id")
+
+
+def register(case):
+    @case("admin-accessory-all-lifecycle", "创造力量", "grant/destroy all and exact message replay",
+          "three real registered users, real accessory catalog and persisted batch targets",
+          "full roster gets two, replay adds none, destroy removes one per user",
+          group="admin-accessory-ingress")
+    async def lifecycle(probe):
+        from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as module
+        from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
+
+        catalog = module.items.get_data_by_item_type("饰品")
+        item_id, item = next(iter(catalog.items()))
+        observed = []
+        original = XiuxianDateManage.get_all_user_id
+
+        def roster(manager):
+            rows = original(manager)
+            observed.append(len(rows or ()))
+            return rows
+
+        with patch.object(XiuxianDateManage, "get_all_user_id", roster):
+            for number, name, amount in ((1006100, "创造力量", 2), (1006101, "毁灭力量", 1)):
+                text = f"{name} {item['name']} {amount} all"
+                probe.clear_cooldowns()
+                reply = await probe.command(name, text, actor="900003", number=number)
+                assert "完成" in reply and "3/3" in reply, reply
+                rows = bag_rows(probe)
+                assert len(rows) == 3 and all(len(json.loads(row[1])) == (2 if amount == 2 else 1) for row in rows), rows
+                prior = rows
+                probe.clear_cooldowns()
+                repeated = await probe.command(name, text, actor="900003", number=number)
+                assert "完成" in repeated and bag_rows(probe) == prior, repeated
+        assert not observed, observed
+        probe.evidence.update(roster_reads=observed, actual_background=True, persisted_targets=True,
+                              item_id=item_id, replay_zero_write=True)
+
+    @case("admin-accessory-all-empty", "创造力量", "both all actions on empty roster",
+          "empty isolated user table", "specific empty message without starting an asset batch",
+          group="admin-accessory-ingress")
+    async def empty(probe):
+        from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as module
+
+        item = next(iter(module.items.get_data_by_item_type("饰品").values()))
+        probe.seed(probe.context.paths.game_db, "DELETE FROM user_xiuxian")
+        for name, phrase in (("创造力量", "没有可发放"), ("毁灭力量", "没有可扣除")):
+            probe.clear_cooldowns()
+            reply = await probe.command(name, f"{name} {item['name']} 1 all", actor="900003")
+            assert phrase in reply, reply
+        assert probe.rows(probe.context.paths.game_db, "SELECT COUNT(*) FROM admin_accessory_batch_operations") == [(0,)]
+        probe.evidence.update(empty_roster=True, zero_operations=True)

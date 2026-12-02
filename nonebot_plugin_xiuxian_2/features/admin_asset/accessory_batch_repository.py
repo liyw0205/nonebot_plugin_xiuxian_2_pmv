@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
-from collections.abc import Callable, Sized
+from collections.abc import Callable, Iterable, Sized
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -214,6 +214,15 @@ class AdminAccessoryBatchSqlRepository:
             return False
         return min(game_free, player_free) >= required
 
+    def target_count(self, operation_id: str) -> int:
+        with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+            if self._schema_exists(uow, "admin_accessory_batch_operations"):
+                previous = uow.query_one("SELECT total FROM admin_accessory_batch_operations WHERE operation_id=?",
+                                         (operation_id,))
+                if previous is not None:
+                    return int(previous["total"])
+            return int(uow.query_one("SELECT COUNT(*) AS total FROM user_xiuxian")["total"])
+
     @classmethod
     def _seed_legacy_targets(
         cls,
@@ -242,7 +251,7 @@ class AdminAccessoryBatchSqlRepository:
     def _insert_targets(
         uow: DatabaseUnitOfWork,
         operation_id: str,
-        user_ids: Sized,
+        user_ids: Iterable,
         chunk_size: int,
     ) -> int:
         inserted = []
@@ -276,7 +285,7 @@ class AdminAccessoryBatchSqlRepository:
         self,
         operation_id: str,
         request: dict[str, Any],
-        user_ids: Sized,
+        user_ids: Sized | None,
         chunk_size: int,
     ) -> tuple[AdminAccessoryBatchAdjustmentResult | None, tuple[str, ...]]:
         payload_json = self._payload(request)
@@ -301,19 +310,29 @@ class AdminAccessoryBatchSqlRepository:
                             uow, str(row["operation_id"]), "in_progress", request["action"]
                         ), ()
 
-                required = self._required_bytes(len(user_ids), request)
+                target_count = (len(user_ids) if user_ids is not None else
+                                int(uow.query_one("SELECT COUNT(*) AS total FROM user_xiuxian")["total"]))
+                required = self._required_bytes(target_count, request)
                 if not self._has_space(required):
                     return AdminAccessoryBatchAdjustmentResult(
-                        "insufficient_space", request["action"], len(user_ids)
+                        "insufficient_space", request["action"], target_count
                     ), ()
+                if target_count == 0:
+                    return AdminAccessoryBatchAdjustmentResult("no_targets", request["action"]), ()
                 uow.execute(
                     "INSERT INTO admin_accessory_batch_operations"
                     "(operation_id,action,payload,total,status) VALUES(?,?,?,0,'running')",
                     (operation_id, request["action"], payload_json),
                 )
-                total = self._insert_targets(
-                    uow, operation_id, user_ids, self.target_insert_chunk_size
-                )
+                # The first writer transaction freezes the full live roster.
+                # Resume uses these targets and never reads the population again.
+                cursor = uow.execute("SELECT user_id FROM user_xiuxian") if user_ids is None else None
+                try:
+                    targets = (row[0] for row in cursor) if cursor is not None else user_ids
+                    total = self._insert_targets(uow, operation_id, targets, self.target_insert_chunk_size)
+                finally:
+                    if cursor is not None:
+                        cursor.close()
                 if total <= 0:
                     raise ValueError("accessory batch requires at least one target")
                 uow.execute(
@@ -405,14 +424,15 @@ class AdminAccessoryBatchSqlRepository:
         self,
         operation_id: str,
         request: dict[str, Any],
-        user_ids: Sized,
+        user_ids: Sized | None,
         *,
         chunk_size: int,
         create_accessory: Callable[[str], dict[str, Any]] | None = None,
     ) -> AdminAccessoryBatchAdjustmentResult:
         operation_id = str(operation_id).strip()
         try:
-            user_count = len(user_ids)
+            if user_ids is not None:
+                len(user_ids)
         except TypeError as exc:
             raise ValueError("accessory batch targets must be a sized collection") from exc
         chunk_size = max(1, int(chunk_size))
@@ -498,7 +518,7 @@ class AdminAccessoryBatchSqlRepository:
         self,
         operation_id: str,
         operator_id: str,
-        user_ids: Sized,
+        user_ids: Sized | None,
         item_id: int,
         item_name: str,
         quality: int,
@@ -523,7 +543,7 @@ class AdminAccessoryBatchSqlRepository:
         self,
         operation_id: str,
         operator_id: str,
-        user_ids: Sized,
+        user_ids: Sized | None,
         item_id: int,
         item_name: str,
         quantity: int,

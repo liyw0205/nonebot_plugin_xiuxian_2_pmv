@@ -731,6 +731,10 @@ from tests.parameter_cases_backpack_views import load_backpack_views, register a
 
 register_backpack_views(case)
 
+from tests.parameter_cases_admin_accessory_all import register as register_admin_accessory_all
+
+register_admin_accessory_all(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
     minimal_backpack = getattr(args, "minimal_backpack", False)

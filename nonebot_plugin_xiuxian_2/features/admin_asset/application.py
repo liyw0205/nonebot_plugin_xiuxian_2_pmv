@@ -292,6 +292,9 @@ class AdminAssetApplication:
             chunk_size=chunk_size,
         )
 
+    def accessory_batch_target_count(self, operation_id: str, *, player_database: str | Path) -> int:
+        return AdminAccessoryBatchSqlRepository(self.database, player_database).target_count(operation_id)
+
     def destroy_accessory_batch(
         self,
         operation_id: str,

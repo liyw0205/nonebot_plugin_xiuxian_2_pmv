@@ -1053,10 +1053,6 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
     if target and str(target).lower() == "all":
         operator_id = str(get_user_id(event) or "unknown")
         if is_accessory:
-            users = _sql_message().get_all_user_id()
-            if not users:
-                await handle_send(bot, event, "当前没有可发放的用户。")
-                await cz.finish()
             operation_id = admin_asset_application.find_running_accessory_batch(
                 player_database=get_paths().player_db,
                 action="grant",
@@ -1067,13 +1063,17 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
                 quantity=quantity,
                 max_accessories=ACCESSORY_BAG_LIMIT,
             ) or _admin_operation_id(event, "accessory-grant-all", str(goods_id))
+            target_count = admin_asset_application.accessory_batch_target_count(operation_id, player_database=get_paths().player_db)
+            if not target_count:
+                await handle_send(bot, event, "当前没有可发放的用户。")
+                await cz.finish()
 
             def _work():
                 return run_chunked_until_done(
                     lambda: admin_asset_application.grant_accessory_batch(
                         operation_id,
                         operator_id,
-                        users,
+                        None,
                         goods_id,
                         item_info["name"],
                         quality,
@@ -1093,6 +1093,8 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
                     return "可用磁盘空间不足，未启动全服饰品发放。"
                 if result.status == "not_ready":
                     return "全服饰品发放服务尚未就绪，请检查启动迁移和玩家饰品数据。"
+                if result.status == "no_targets":
+                    return "当前没有可发放的用户。"
                 return (
                     f"全服饰品发放完成！已处理 {result.completed}/{result.total} 名玩家，"
                     f"实际向 {result.affected_users} 名玩家发放 "
@@ -1106,7 +1108,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
                 job_key=f"accessory-grant-all:{goods_id}:{quality}:{quantity}",
                 start_msg=(
                     f"🔄 全服饰品【{item_info['name']}】发放已在后台开始"
-                    f"（共 {len(users)} 人），完成后另行通知。"
+                    f"（当前名单 {target_count} 人），完成后另行通知。"
                 ),
                 work=_work,
                 done_msg=_done,
@@ -1339,10 +1341,6 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
     if target and str(target).lower() == "all":
         operator_id = str(get_user_id(event) or "unknown")
         if is_accessory:
-            users = _sql_message().get_all_user_id()
-            if not users:
-                await handle_send(bot, event, "当前没有可扣除的用户。")
-                await hmll.finish()
             operation_id = admin_asset_application.find_running_accessory_batch(
                 player_database=get_paths().player_db,
                 action="destroy",
@@ -1353,13 +1351,17 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
                 quantity=quantity,
                 max_accessories=0,
             ) or _admin_operation_id(event, "accessory-destroy-all", str(goods_id))
+            target_count = admin_asset_application.accessory_batch_target_count(operation_id, player_database=get_paths().player_db)
+            if not target_count:
+                await handle_send(bot, event, "当前没有可扣除的用户。")
+                await hmll.finish()
 
             def _work():
                 return run_chunked_until_done(
                     lambda: admin_asset_application.destroy_accessory_batch(
                         operation_id,
                         operator_id,
-                        users,
+                        None,
                         goods_id,
                         item_info["name"],
                         quantity,
@@ -1376,6 +1378,8 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
                     return "可用磁盘空间不足，未启动全服饰品扣除。"
                 if result.status == "not_ready":
                     return "全服饰品扣除服务尚未就绪，请检查启动迁移和玩家饰品数据。"
+                if result.status == "no_targets":
+                    return "当前没有可扣除的用户。"
                 return (
                     f"全服饰品扣除完成！已处理 {result.completed}/{result.total} 名玩家，"
                     f"共影响 {result.affected_users} 名玩家，累计扣除"
@@ -1389,7 +1393,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
                 job_key=f"accessory-destroy-all:{goods_id}:{quantity}",
                 start_msg=(
                     f"🔄 全服饰品【{item_info['name']}】扣除已在后台开始"
-                    f"（共 {len(users)} 人），完成后另行通知。"
+                    f"（当前名单 {target_count} 人），完成后另行通知。"
                 ),
                 work=_work,
                 done_msg=_done,
