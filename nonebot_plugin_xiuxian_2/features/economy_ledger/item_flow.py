@@ -16,7 +16,9 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from pathlib import Path
+import sqlite3
 from typing import Any, Mapping
+from loguru import logger
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from .schemas import ITEM_FLOW_DAYS, ITEM_FLOW_RECENT, ITEM_FLOW_TOP_N
@@ -95,8 +97,10 @@ class ItemFlowApplication:
                     f"ORDER BY {time_sql} DESC,{id_sql} DESC",
                     (user_id, since),
                 )
-        except Exception:
-            return self._empty("暂时无法读取物品流水，请稍后再试。")
+        except sqlite3.Error as exc:
+            logger.opt(exception=exc).error("物品流水读取失败 subject=item_flow")
+            return dict(self._empty("暂时无法读取物品流水，请稍后再试。"),
+                        reason="item_flow_read_failed", subject="item_flow")
 
         gained: dict[str, dict[str, Any]] = {}
         spent: dict[str, dict[str, Any]] = {}

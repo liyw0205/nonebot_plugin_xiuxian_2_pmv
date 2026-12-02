@@ -58,6 +58,11 @@ class ParseBackpackArgTests(unittest.TestCase):
         self.assertEqual(parse_backpack_arg("-1"), {"keyword": "-1", "page": 1})
         self.assertEqual(parse_backpack_arg("丹药 0"), {"keyword": "丹药 0", "page": 1})
 
+    def test_unconvertible_digits_remain_a_keyword(self) -> None:
+        for value in ("9" * 5000, "\u00b2", "丹药 " + "9" * 5000):
+            with self.subTest(length=len(value)):
+                self.assertEqual(parse_backpack_arg(value), {"keyword": value, "page": 1})
+
 
 class FilterTests(unittest.TestCase):
     def test_matches_name_and_type(self) -> None:
@@ -109,7 +114,7 @@ class NoticeTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("parse_backpack_arg(args.extract_plain_text()", src)
         self.assertIn("filter_sections(sections, keyword)", src)
-        self.assertIn("filter_lines(msg_list, keyword)", src)
+        self.assertIn("get_user_main_back_msg(user_id, keyword=keyword)", src)
         self.assertIn("empty_notice(keyword)", src)
         self.assertIn("我的背包 关键词 [页码]", src)
 

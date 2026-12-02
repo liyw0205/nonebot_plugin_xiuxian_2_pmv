@@ -26,6 +26,7 @@ REASONS = {
     "work_refresh_offer_snapshot_write_rejected": "悬赏刷新列表保存失败，本次刷新事务已撤销，请重试原消息。",
     "work_refresh_receipt_write_rejected": "悬赏刷新回执保存失败，本次刷新事务已撤销，请重试原消息。",
     "profile_read_failed": "玩家档案读取失败，请稍后重试或联系管理员核查数据源。",
+    "inventory_read_failed": "背包物品读取失败，请稍后重试或联系管理员核查数据源。",
     "task_claim_inventory_write_rejected": "任务奖励入库失败，本次发奖事务已撤销，请在故障解除后重试原消息。",
     "task_claim_progress_write_rejected": "任务领奖确认保存失败，奖励可能已经入库；请在故障解除后重试原消息完成确认，不会重复发奖。",
     "task_claim_reservation_write_rejected": "任务奖励预留记录保存失败，请在故障解除后重试原消息恢复。",

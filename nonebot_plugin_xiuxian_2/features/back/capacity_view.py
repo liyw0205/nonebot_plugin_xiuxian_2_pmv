@@ -22,12 +22,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+import sqlite3
 from typing import Any
+from loguru import logger
 
 from ...infrastructure.database import DatabaseUnitOfWork
 
 TABLE = "back"
-WARN_RATIO = 0.8
+WARN_PERCENT = 80
+WARN_RATIO = WARN_PERCENT / 100
 TOP_N = 3
 
 
@@ -93,8 +96,10 @@ class BackpackCapacityApplication:
                     "ORDER BY COALESCE(goods_num,0) DESC,goods_name ASC",
                     (user_id,),
                 )
-        except Exception:
-            return self._empty("暂时无法读取背包数据，请稍后再试。")
+        except sqlite3.Error as exc:
+            logger.opt(exception=exc).error("背包容量读取失败 subject=backpack")
+            return dict(self._empty("暂时无法读取背包数据，请稍后再试。"),
+                        reason="inventory_read_failed", subject="backpack")
 
         payload = self._empty()
         payload["entries"] = len(rows)
@@ -118,7 +123,7 @@ class BackpackCapacityApplication:
             item["ratio"] = round(item["count"] / limit, 4)
 
         payload["top"] = items[:TOP_N]
-        payload["warnings"] = [item for item in items if item["ratio"] >= WARN_RATIO]
+        payload["warnings"] = [item for item in items if item["count"] * 100 >= limit * WARN_PERCENT]
         payload["has_warning"] = bool(payload["warnings"])
         if payload["has_warning"]:
             worst = payload["warnings"][0]

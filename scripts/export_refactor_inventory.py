@@ -175,8 +175,9 @@ def _json_files() -> list[str]:
 
 
 def _registry_export() -> dict[str, Any]:
-    # The live manifests read framework configuration, so a standalone export
-    # run has to initialize NoneBot before the first plugin import.
+    # Load the package before the driver so this static export does not register
+    # unrelated gameplay matchers. Manifests still receive framework configuration.
+    import nonebot_plugin_xiuxian_2
     import nonebot
 
     try:
@@ -190,6 +191,11 @@ def _registry_export() -> dict[str, Any]:
 
 
 def build_inventory() -> dict[str, Any]:
+    # Parse source before retaining the runtime manifest's imports in memory.
+    legacy_routes = _legacy_routes()
+    legacy_jobs = _legacy_jobs()
+    database_tables = _database_tables()
+    json_files = _json_files()
     registry = _registry_export()
     features = registry.get("features", [])
     commands = [
@@ -229,10 +235,10 @@ def build_inventory() -> dict[str, Any]:
         "commands": sorted(commands, key=lambda item: (str(item["name"]), str(item["feature"]))),
         "routes": sorted(routes, key=lambda item: (str(item["path"]), str(item["feature"]))),
         "jobs": sorted(jobs, key=lambda item: (str(item["id"]), str(item["feature"]))),
-        "legacy_routes": _legacy_routes(),
-        "legacy_jobs": _legacy_jobs(),
-        "database_tables": _database_tables(),
-        "json_files": _json_files(),
+        "legacy_routes": legacy_routes,
+        "legacy_jobs": legacy_jobs,
+        "database_tables": database_tables,
+        "json_files": json_files,
         "database_files": [
             "data/xiuxian/player.db",
             "data/xiuxian/xiuxian.db",

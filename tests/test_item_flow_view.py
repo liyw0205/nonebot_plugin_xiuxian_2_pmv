@@ -18,6 +18,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import nonebot
 
@@ -66,6 +67,34 @@ def items(*rows) -> str:
 
 
 class ItemFlowTests(unittest.TestCase):
+    def test_unknown_reader_failure_reaches_the_command_guard(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.economy_ledger import item_flow
+
+        with patch.object(item_flow, "DatabaseUnitOfWork", side_effect=RuntimeError("private fixture")):
+            with self.assertRaisesRegex(RuntimeError, "private fixture"):
+                ItemFlowApplication("unused").summary("u1")
+
+    def test_denied_read_keeps_reason_and_subject(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.economy_ledger import item_flow
+
+        with tempfile.TemporaryDirectory() as temp:
+            game = self.build(temp)
+            base = item_flow.DatabaseUnitOfWork
+
+            class Denied(base):
+                def __enter__(self):
+                    result = super().__enter__()
+                    self.connection.set_authorizer(lambda action, table, *_:
+                        sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == "economy_log" else sqlite3.SQLITE_OK)
+                    return result
+
+            with patch.object(item_flow, "DatabaseUnitOfWork", Denied):
+                payload = ItemFlowApplication(game, clock=_Clock(NOW)).summary("u1")
+            self.assertFalse(payload["ok"])
+            self.assertEqual(payload["reason"], "item_flow_read_failed")
+            self.assertEqual(payload["subject"], "item_flow")
+            self.assertIn("无法读取", format_item_flow(payload))
+
     def build(self, temp: str) -> Path:
         game = Path(temp) / "game.db"
         with DatabaseUnitOfWork(str(game), immediate=True) as uow:

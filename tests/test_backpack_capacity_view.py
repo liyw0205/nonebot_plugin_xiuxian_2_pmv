@@ -21,6 +21,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import nonebot
 
@@ -121,6 +122,50 @@ class BackpackCapacityTests(unittest.TestCase):
         self.assertTrue(p["has_warning"], f"阈值应为 {WARN_RATIO}")
         self.assertEqual(p["warnings"][0]["name"], "刚好79")
         self.assertIn("80", format_backpack_capacity(p))
+
+    def test_display_rounding_does_not_raise_an_early_warning(self) -> None:
+        create_back(self.db)
+        seed(self.db, [{"user_id": ME, "goods_id": 1, "goods_name": "near", "goods_num": 79996}])
+        app = BackpackCapacityApplication(self.db, 100000)
+        self.assertEqual(app.capacity(ME)["top"][0]["ratio"], 0.8)
+        self.assertFalse(app.capacity(ME)["has_warning"])
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("UPDATE back SET goods_num=80000")
+        self.assertTrue(app.capacity(ME)["has_warning"])
+
+    def test_missing_optional_name_uses_item_id(self) -> None:
+        create_back(self.db, columns=("user_id", "goods_id", "goods_num"))
+        seed(self.db, [{"user_id": ME, "goods_id": 7, "goods_num": 90}])
+        payload = self.app.capacity(ME)
+        self.assertTrue(payload["ok"], payload)
+        self.assertEqual(payload["top"][0]["name"], "物品#7")
+
+    def test_denied_read_keeps_reason_and_subject(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.back import capacity_view
+
+        create_back(self.db)
+        base = capacity_view.DatabaseUnitOfWork
+
+        class Denied(base):
+            def __enter__(self):
+                result = super().__enter__()
+                self.connection.set_authorizer(lambda action, table, *_:
+                    sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == "back" else sqlite3.SQLITE_OK)
+                return result
+
+        with patch.object(capacity_view, "DatabaseUnitOfWork", Denied):
+            payload = self.app.capacity(ME)
+        self.assertFalse(payload["ok"])
+        self.assertEqual(payload["reason"], "inventory_read_failed")
+        self.assertEqual(payload["subject"], "backpack")
+        self.assertIn("无法读取", format_backpack_capacity(payload))
+
+    def test_unknown_reader_failure_reaches_the_command_guard(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.back import capacity_view
+
+        with patch.object(capacity_view, "DatabaseUnitOfWork", side_effect=RuntimeError("private fixture")):
+            with self.assertRaisesRegex(RuntimeError, "private fixture"):
+                self.app.capacity(ME)
 
     # -------------------------------------------------- 4. 空背包
     def test_empty_backpack(self) -> None:

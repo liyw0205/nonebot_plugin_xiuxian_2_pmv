@@ -101,6 +101,85 @@ class InventoryReadProjectionTests(unittest.TestCase):
         raw.set_authorizer(None)
         self.assertEqual(2, len(manager.get_back_msg("u", goods_types=("药材",))))
 
+    def test_backpack_reader_preserves_injected_manager_and_sql_failure_details(self):
+        from nonebot_plugin_xiuxian_2.core.errors import DomainError
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
+
+        manager, raw = self.reader()
+        expected = manager.get_back_msg("u", goods_types=("药材",))
+        with patch.object(back_util, "_sql_message", side_effect=AssertionError("unexpected manager")):
+            self.assertEqual(expected, back_util.read_backpack_rows("u", manager=manager, goods_types=("药材",)))
+            raw.set_authorizer(lambda action, *_: sqlite3.SQLITE_DENY
+                               if action == sqlite3.SQLITE_READ else sqlite3.SQLITE_OK)
+            try:
+                with self.assertRaises(DomainError) as raised:
+                    back_util.read_backpack_rows("u", manager=manager, goods_types=("药材",))
+            finally:
+                raw.set_authorizer(None)
+            self.assertEqual(raised.exception.code, "inventory_read_failed")
+            self.assertEqual(raised.exception.details, {"reason": "inventory_read_failed", "subject": "backpack"})
+            self.assertIsInstance(raised.exception.__cause__, sqlite3.DatabaseError)
+            self.assertEqual(expected, back_util.read_backpack_rows("u", manager=manager, goods_types=("药材",)))
+        with patch.object(back_util, "_sql_message", return_value=manager):
+            self.assertEqual(expected, back_util.read_backpack_rows("u", goods_types=("药材",)))
+
+    def test_backpack_reader_keeps_unknown_errors_and_missing_catalog_behavior(self):
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
+
+        manager, _ = self.reader()
+        with self.assertRaises(ValueError):
+            back_util.read_backpack_rows("u", manager=manager, goods_types=("unknown",))
+        broken = SimpleNamespace(get_back_msg=Mock(side_effect=RuntimeError("private reader failure")))
+        with self.assertRaisesRegex(RuntimeError, "private reader failure"):
+            back_util.read_backpack_rows("u", manager=broken, compact=True)
+        with (
+            patch.object(back_util, "_sql_message", return_value=manager),
+            patch.object(back_util.items, "get_data_by_item_id", return_value=None),
+        ):
+            for keyword in ("", "no-match"):
+                for name in ("get_user_main_back_msg", "get_user_equipment_msg", "get_user_yaocai_back_msg",
+                             "get_user_yaocai_detail_back_msg"):
+                    with self.subTest(view=name, keyword=keyword), self.assertRaises(TypeError):
+                        getattr(back_util, name)("u", keyword=keyword)
+                self.assertEqual([], back_util.get_user_danyao_back_msg("u", keyword=keyword))
+
+    def test_plain_views_filter_catalog_names_and_types_before_rendering_live_rows(self):
+        from nonebot_plugin_xiuxian_2.features.back.presentation import back_util
+
+        manager, raw = self.reader(indexed=True)
+        raw.execute("DELETE FROM back")
+        catalog = back_util.items
+        chosen = {}
+        for kind, stored_type in (("法器", "装备"), ("丹药", "丹药"), ("药材", "药材")):
+            chosen[kind] = list(catalog.get_data_by_item_type(kind).items())[:2]
+            self.assertEqual(len(chosen[kind]), 2)
+            for index, (goods_id, info) in enumerate(chosen[kind]):
+                raw.execute("INSERT INTO back VALUES(?,?,?,?,?,?,?,?)",
+                            ("u", int(goods_id), info["name"], stored_type, 5 + index, 1, 1, "unused"))
+        raw.commit()
+        original_changes = raw.total_changes
+        views = (("get_user_main_back_msg", "法器"), ("get_user_equipment_msg", "法器"),
+                 ("get_user_danyao_back_msg", "丹药"), ("get_user_yaocai_back_msg", "药材"),
+                 ("get_user_yaocai_detail_back_msg", "药材"))
+        with patch.object(back_util, "_sql_message", return_value=manager):
+            for reader, kind in views:
+                with self.subTest(view=reader):
+                    read = getattr(back_util, reader)
+                    names = [info["name"] for _, info in chosen[kind]]
+                    rows = read("u", keyword=kind)
+                    self.assertTrue(any("------" in row for row in rows), rows)
+                    for name in names:
+                        self.assertTrue(any(name in row for row in rows), (name, rows))
+                    selected = "\n".join(read("u", keyword=names[0]))
+                    self.assertIn(names[0], selected)
+                    self.assertNotIn(names[1], selected)
+                    self.assertEqual([], read("u", keyword="fixture-no-such-item"))
+            self.assertEqual(raw.total_changes, original_changes)
+            item_id = int(chosen["丹药"][0][0])
+            raw.execute("UPDATE back SET goods_num=17 WHERE goods_id=?", (item_id,))
+            raw.commit()
+            self.assertIn("拥有数量：17", "\n".join(back_util.get_user_danyao_back_msg("u", keyword=chosen["丹药"][0][1]["name"])))
+
 
 class InventoryProjectionCallerTests(unittest.TestCase):
     @classmethod

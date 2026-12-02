@@ -17,7 +17,10 @@ BACKPACK_ARG_HINT = "我的背包 [页码|关键词]"
 
 def _is_page(token: str) -> bool:
     text = str(token or "").strip()
-    return text.isdigit() and int(text) > 0
+    try:
+        return text.isdecimal() and int(text) > 0
+    except ValueError:
+        return False
 
 
 def parse_backpack_arg(raw: Any) -> dict[str, Any]:
@@ -49,7 +52,7 @@ def matches_keyword(row: Mapping[str, Any], keyword: str) -> bool:
     query = _normalize(keyword)
     if not query:
         return True
-    return query in _normalize(row.get("name")) or query in _normalize(row.get("goods_type"))
+    return any(query in _normalize(row.get(field)) for field in ("name", "goods_type", "item_type"))
 
 
 def filter_sections(

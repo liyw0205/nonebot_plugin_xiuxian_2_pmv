@@ -52,7 +52,6 @@ from ..capacity_view import (
 )
 from ..backpack_search import (
     empty_notice,
-    filter_lines,
     filter_sections,
     parse_backpack_arg,
 )
@@ -633,10 +632,11 @@ async def back_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await back_help.finish()
 
 @xiuxian_sone.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("灵石")
 async def xiuxian_sone_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """我的灵石信息"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await xiuxian_sone.finish()
@@ -2070,7 +2070,7 @@ async def chakan_wupin_(
     await chakan_wupin.finish()
 
 def _build_main_backpack_sections_for_md(user_id: str):
-    back_data = _sql_message().get_back_msg(user_id, compact=True)
+    back_data = read_backpack_rows(user_id, manager=_sql_message(), compact=True)
     if not back_data:
         return []
 
@@ -2129,6 +2129,7 @@ def _build_main_backpack_sections_for_md(user_id: str):
         item_info = items.get_data_by_item_id(row["goods_id"])
         if not item_info:
             continue
+        row["item_type"] = item_info.get("item_type", "")
 
         if goods_type == "装备":
             it = item_info.get("item_type", "")
@@ -2187,7 +2188,7 @@ def _build_danyao_sections_for_md(user_id: str):
     - 按 buff_type 分类
     - 同分类按名字排序
     """
-    back_data = _sql_message().get_back_msg(user_id, goods_types=("丹药",))
+    back_data = read_backpack_rows(user_id, manager=_sql_message(), goods_types=("丹药",))
     if not back_data:
         return []
 
@@ -2219,7 +2220,7 @@ def _build_danyao_sections_for_md(user_id: str):
         buckets.setdefault(bt, {})
         name = b["goods_name"]
         if name not in buckets[bt]:
-            buckets[bt][name] = {"name": name, "count": 0, "bind": 0}
+            buckets[bt][name] = {"name": name, "goods_type": "丹药", "count": 0, "bind": 0}
         buckets[bt][name]["count"] += int(b.get("goods_num", 0))
         buckets[bt][name]["bind"] += int(b.get("bind_num", 0))
 
@@ -2236,7 +2237,7 @@ def _build_yaocai_sections_for_md(user_id: str):
     - 按 一~九品药材 分类
     - 同分类按名字排序
     """
-    back_data = _sql_message().get_back_msg(user_id, goods_types=("药材",))
+    back_data = read_backpack_rows(user_id, manager=_sql_message(), goods_types=("药材",))
     if not back_data:
         return []
 
@@ -2254,7 +2255,7 @@ def _build_yaocai_sections_for_md(user_id: str):
             continue
         name = b["goods_name"]
         if name not in buckets[lv]:
-            buckets[lv][name] = {"name": name, "count": 0, "bind": 0}
+            buckets[lv][name] = {"name": name, "goods_type": "药材", "count": 0, "bind": 0}
         buckets[lv][name]["count"] += int(b.get("goods_num", 0))
         buckets[lv][name]["bind"] += int(b.get("bind_num", 0))
 
@@ -2266,10 +2267,11 @@ def _build_yaocai_sections_for_md(user_id: str):
     return sections
 
 @item_flow.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("我的物品流水")
 async def item_flow_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """我的物品流水：本人近 7 天物品获得/消耗概览（只读）。"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await item_flow.finish()
@@ -2293,10 +2295,11 @@ async def item_flow_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 
 @backpack_capacity.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("背包容量")
 async def backpack_capacity_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """背包容量：本人单件物品上限占用与接近上限的条目（只读）。"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await backpack_capacity.finish()
@@ -2320,10 +2323,11 @@ async def backpack_capacity_(bot: Bot, event: GroupMessageEvent | PrivateMessage
 
 
 @main_back.handle(parameterless=[Cooldown(cd_time=5)])
+@guard_command("我的背包")
 async def main_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """我的背包 - 显示所有物品（不含丹和材）"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await main_back.finish()
@@ -2355,8 +2359,7 @@ async def main_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         await main_back.finish()
 
     # 非 markdown 逻辑保持原有
-    msg_list = get_user_main_back_msg(user_id)
-    msg_list = filter_lines(msg_list, keyword)
+    msg_list = get_user_main_back_msg(user_id, keyword=keyword)
     title = f"{user_info['user_name']}的背包"
 
     if not msg_list:
@@ -2371,10 +2374,11 @@ async def main_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
 
 
 @danyao_back.handle(parameterless=[Cooldown(cd_time=5)])
+@guard_command("丹药背包")
 async def danyao_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """丹药背包 - 显示丹药类物品"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await danyao_back.finish()
@@ -2404,8 +2408,7 @@ async def danyao_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await danyao_back.finish()
 
     # 非 markdown 逻辑保持原有
-    msg_list = get_user_danyao_back_msg(user_id)
-    msg_list = filter_lines(msg_list, keyword)
+    msg_list = get_user_danyao_back_msg(user_id, keyword=keyword)
     title = f"{user_info['user_name']}的丹药背包"
 
     if not msg_list:
@@ -2420,10 +2423,11 @@ async def danyao_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
 
 
 @yaocai_back.handle(parameterless=[Cooldown(cd_time=5)])
+@guard_command("药材背包")
 async def yaocai_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """药材背包 - 显示药材类物品"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await yaocai_back.finish()
@@ -2453,8 +2457,7 @@ async def yaocai_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await yaocai_back.finish()
 
     # 非 markdown 逻辑保持原有
-    msg_list = get_user_yaocai_back_msg(user_id)
-    msg_list = filter_lines(msg_list, keyword)
+    msg_list = get_user_yaocai_back_msg(user_id, keyword=keyword)
     title = f"{user_info['user_name']}的药材背包"
 
     if not msg_list:
@@ -2468,10 +2471,11 @@ async def yaocai_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     await yaocai_back.finish()
 
 @my_equipment.handle(parameterless=[Cooldown(cd_time=5)])
+@guard_command("我的装备")
 async def my_equipment_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """查看我的装备及其详细信息"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await my_equipment.finish()
@@ -2482,8 +2486,7 @@ async def my_equipment_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     keyword = parsed["keyword"]
     
     user_id = user_info['user_id']
-    msg_list = get_user_equipment_msg(user_id)
-    msg_list = filter_lines(msg_list, keyword)
+    msg_list = get_user_equipment_msg(user_id, keyword=keyword)
     title = f"{user_info['user_name']}的装备"
     
     if not msg_list:
@@ -2497,10 +2500,11 @@ async def my_equipment_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     await my_equipment.finish()
 
 @yaocai_detail_back.handle(parameterless=[Cooldown(cd_time=5)])
+@guard_command("药材背包详细")
 async def yaocai_detail_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """药材背包详情版 - 显示药材详细信息"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
+    isUser, user_info, msg = check_user(event, raise_profile_errors=True)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await yaocai_detail_back.finish()
@@ -2511,8 +2515,7 @@ async def yaocai_detail_back_(bot: Bot, event: GroupMessageEvent | PrivateMessag
     keyword = parsed["keyword"]
     
     user_id = user_info['user_id']
-    msg_list = get_user_yaocai_detail_back_msg(user_id)
-    msg_list = filter_lines(msg_list, keyword)
+    msg_list = get_user_yaocai_detail_back_msg(user_id, keyword=keyword)
     title = f"{user_info['user_name']}的药材背包详情"
     
     if not msg_list:

@@ -2,7 +2,10 @@ try:
     import ujson as json
 except ImportError:
     import json
+import sqlite3
+from ....core.errors import DomainError
 from ....infrastructure.config.item_catalog import Items
+from ..backpack_search import matches_keyword as _matches_backpack_keyword
 from ....infrastructure.config.game_catalog import jsondata
 from ....core.number_format import number_to
 from ....infrastructure.database.game_storage import (
@@ -360,12 +363,31 @@ def check_equipment_use_msg(user_id, goods_id, *, back_item=None):
         is_use = True
     return is_use
 
-def get_user_main_back_msg(user_id):
+def _backpack_items(rows, keyword):
+    for row in rows:
+        info = items.get_data_by_item_id(row['goods_id'])
+        if not info or not keyword or _matches_backpack_keyword({
+            "name": info.get("name", row.get("goods_name", "")),
+            "goods_type": row.get("goods_type", ""),
+            "item_type": info.get("item_type", ""),
+        }, keyword):
+            yield row, info
+
+
+def read_backpack_rows(user_id, *, manager=None, **options):
+    try:
+        return (manager if manager is not None else _sql_message()).get_back_msg(user_id, **options)
+    except sqlite3.Error as exc:
+        raise DomainError("inventory_read_failed", "backpack could not be read",
+                          {"reason": "inventory_read_failed", "subject": "backpack"}) from exc
+
+
+def get_user_main_back_msg(user_id, *, keyword=""):
     """
     获取背包内的所有物品信息（已装备的装备会显示在前面）
     """
     l_msg = []
-    user_backs = _sql_message().get_back_msg(user_id, compact=True)
+    user_backs = read_backpack_rows(user_id, compact=True)
     if not user_backs:
         return l_msg
     
@@ -388,8 +410,7 @@ def get_user_main_back_msg(user_id):
     l_ldl_msg = []
     l_libao_msg = []
     
-    for user_back in user_backs:
-        item_info = items.get_data_by_item_id(user_back['goods_id'])
+    for user_back, item_info in _backpack_items(user_backs, keyword):
         
         if user_back['goods_type'] == "装备":
             is_equipped = check_equipment_use_msg(
@@ -500,12 +521,12 @@ def get_user_main_back_msg(user_id):
     
     return l_msg
 
-def get_user_equipment_msg(user_id):
+def get_user_equipment_msg(user_id, *, keyword=""):
     """
     获取背包内的所有装备及其详细信息
     """
     l_msg = []
-    user_backs = _sql_message().get_back_msg(user_id, goods_types=("装备",))
+    user_backs = read_backpack_rows(user_id, goods_types=("装备",))
     if not user_backs:
         return l_msg
     
@@ -514,9 +535,8 @@ def get_user_equipment_msg(user_id):
     equipped_armors = []
     unequipped_armors = {rank: [] for rank in EQUIPMENT_RANK_ORDER}
     
-    for user_back in user_backs:
+    for user_back, item_info in _backpack_items(user_backs, keyword):
         if user_back['goods_type'] == "装备":
-            item_info = items.get_data_by_item_id(user_back['goods_id'])
             is_equipped = check_equipment_use_msg(
                 user_id, user_back['goods_id'], back_item=user_back
             )
@@ -574,7 +594,7 @@ def get_user_equipment_msg(user_id):
     return l_msg
 
 
-def get_user_danyao_back_msg(user_id):
+def get_user_danyao_back_msg(user_id, *, keyword=""):
     """
     获取丹药背包信息
     按丹药类型分类展示：
@@ -587,7 +607,7 @@ def get_user_danyao_back_msg(user_id):
     - 其他丹药
     """
     l_msg = []
-    user_backs = _sql_message().get_back_msg(user_id, goods_types=("丹药",))
+    user_backs = read_backpack_rows(user_id, goods_types=("丹药",))
     if not user_backs:
         return l_msg
 
@@ -614,9 +634,8 @@ def get_user_danyao_back_msg(user_id):
         "其他丹药": []
     }
 
-    for user_back in user_backs:
+    for user_back, item_info in _backpack_items(user_backs, keyword):
         if user_back['goods_type'] == "丹药":
-            item_info = items.get_data_by_item_id(user_back['goods_id'])
             if not item_info:
                 continue
 
@@ -646,20 +665,19 @@ def get_user_danyao_back_msg(user_id):
     return l_msg
 
 
-def get_user_yaocai_back_msg(user_id):
+def get_user_yaocai_back_msg(user_id, *, keyword=""):
     """
     获取药材背包信息
     """
     l_msg = []
-    user_backs = _sql_message().get_back_msg(user_id, goods_types=("药材",))
+    user_backs = read_backpack_rows(user_id, goods_types=("药材",))
     if not user_backs:
         return l_msg
     
     sorted_yaocai = {k: [] for k in YAOCAI_RANK_ORDER}
     
-    for user_back in user_backs:
+    for user_back, item_info in _backpack_items(user_backs, keyword):
         if user_back['goods_type'] == "药材":
-            item_info = items.get_data_by_item_id(user_back['goods_id'])
             level = item_info['level']
             if level in sorted_yaocai:
                 sorted_yaocai[level].append({
@@ -681,20 +699,19 @@ def get_user_yaocai_back_msg(user_id):
     
     return l_msg
 
-def get_user_yaocai_detail_back_msg(user_id):
+def get_user_yaocai_detail_back_msg(user_id, *, keyword=""):
     """
     获取药材背包详细信息
     """
     l_msg = []
-    user_backs = _sql_message().get_back_msg(user_id, goods_types=("药材",))
+    user_backs = read_backpack_rows(user_id, goods_types=("药材",))
     if not user_backs:
         return l_msg
     
     sorted_yaocai = {k: [] for k in YAOCAI_RANK_ORDER}
     
-    for user_back in user_backs:
+    for user_back, item_info in _backpack_items(user_backs, keyword):
         if user_back['goods_type'] == "药材":
-            item_info = items.get_data_by_item_id(user_back['goods_id'])
             level = item_info['level']
             if level in sorted_yaocai:
                 yaocai_detail = {

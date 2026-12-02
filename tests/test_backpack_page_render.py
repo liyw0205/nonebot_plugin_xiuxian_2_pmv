@@ -16,6 +16,7 @@ from nonebot_plugin_xiuxian_2.features.back.backpack_render import (
     _build_backpack_md_with_sections,
     build_backpack_markdown_page,
 )
+from nonebot_plugin_xiuxian_2.features.back.backpack_search import filter_lines, parse_backpack_arg
 
 
 # handler, ordinary reader, Markdown reader, title, command, send type, empty label
@@ -38,8 +39,9 @@ class BackpackPageHandlerTests(unittest.IsolatedAsyncioTestCase):
             patch.object(back, "assign_bot", AsyncMock(return_value=(bot, None))),
             patch.object(back, "check_user", return_value=(registered, {"user_id": "u", "user_name": "甲"}, "未注册")),
             patch.object(back, "XiuConfig", return_value=SimpleNamespace(markdown_status=markdown)),
-            patch.object(back, reader, return_value=rows) as plain_read,
-            patch.object(back, md_reader or reader, return_value=rows) as selected_read,
+            patch.object(back, reader, side_effect=lambda _, keyword="": filter_lines(rows, keyword)) as plain_read,
+            patch.object(back, md_reader or reader, **({"return_value": rows} if md_reader else
+                         {"side_effect": lambda _, keyword="": filter_lines(rows, keyword)})) as selected_read,
             patch.object(back, "handle_send", AsyncMock()) as send,
             patch.object(back, "send_msg_handler", AsyncMock()) as send_page,
             patch.object(getattr(back, name), "finish", AsyncMock(side_effect=FinishedException)),
@@ -48,7 +50,10 @@ class BackpackPageHandlerTests(unittest.IsolatedAsyncioTestCase):
                 await getattr(back, name + "_")(bot, event, args)
             if registered:
                 active = selected_read if markdown or md_reader is None else plain_read
-                active.assert_called_once_with("u")
+                if markdown and md_reader:
+                    active.assert_called_once_with("u")
+                else:
+                    active.assert_called_once_with("u", keyword=parse_backpack_arg(argument)["keyword"])
                 if md_reader:
                     (plain_read if markdown else selected_read).assert_not_called()
             else:

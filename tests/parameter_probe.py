@@ -727,24 +727,31 @@ from tests.parameter_cases_work_background import register as register_work_back
 
 register_work_background(case)
 
+from tests.parameter_cases_backpack_views import load_backpack_views, register as register_backpack_views
+
+register_backpack_views(case)
+
 
 async def execute(args, checkpoint, *, minimal_map=False):
+    minimal_backpack = getattr(args, "minimal_backpack", False)
     if getattr(args, "minimal_work_related", False) or getattr(args, "minimal_work_maintenance", False):
         args.minimal_work = True
     minimal_map = (minimal_map or bool(getattr(args, "minimal_help", None))
                    or getattr(args, "minimal_beg", False) or getattr(args, "minimal_sign_in", False)
                    or getattr(args, "minimal_cultivation", False) or getattr(args, "minimal_buff_display", False)
                    or getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False)
-                   or getattr(args, "minimal_work", False))
+                   or getattr(args, "minimal_work", False) or minimal_backpack)
     if (getattr(args, "minimal_info", False) or getattr(args, "minimal_bank", False)
             or getattr(args, "minimal_help", None) or getattr(args, "minimal_beg", False)
             or getattr(args, "minimal_sign_in", False) or getattr(args, "minimal_cultivation", False)
             or getattr(args, "minimal_buff_display", False) or getattr(args, "minimal_training_group", False)
-            or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False)):
+            or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack):
         # Import before driver initialization to load only the selected entrypoints.
         import nonebot_plugin_xiuxian_2
     context, managers = await prepare(minimal_map=minimal_map,
-                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False)))
+                                      minimal_training=bool(getattr(args, "minimal_training_group", False) or getattr(args, "minimal_tasks", False) or getattr(args, "minimal_work", False) or minimal_backpack))
+    if minimal_backpack:
+        load_backpack_views(context)
     if getattr(args, "minimal_bank", False):
         from nonebot_plugin_xiuxian_2.features.bank.presentation import bank_commands
     if getattr(args, "minimal_help", None):
@@ -816,6 +823,7 @@ def main():
     parser.add_argument("--minimal-work", action="store_true")
     parser.add_argument("--minimal-work-related", action="store_true")
     parser.add_argument("--minimal-work-maintenance", action="store_true")
+    parser.add_argument("--minimal-backpack", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
     parser.add_argument("--retry-from", type=Path)
