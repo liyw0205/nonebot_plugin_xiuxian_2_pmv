@@ -224,7 +224,7 @@ class AuctionQuerySqlRepository:
                     "SELECT auction_id,item_id,item_name,final_price,seller_id,seller_name,"
                     "winner_id,winner_name,status,fee,seller_earnings,end_time "
                     "FROM auction_history WHERE seller_id=? OR winner_id=? "
-                    "ORDER BY end_time DESC LIMIT ?",
+                    "ORDER BY end_time DESC,rowid ASC LIMIT ?",
                     (user_id, user_id, limit),
                 ):
                     seller = str(row["seller_id"]) == user_id

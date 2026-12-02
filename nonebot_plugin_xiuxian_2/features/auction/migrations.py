@@ -157,6 +157,26 @@ def apply_auction_pending_delivery(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_auction_history_indexes(uow: DatabaseUnitOfWork) -> None:
+    apply_auction_settlement(uow)
+    apply_auction_bid_operations(uow)
+    for name, columns, condition in (
+        ("auction_history_seller_end_idx", "seller_id,end_time DESC", ""),
+        ("auction_history_winner_end_idx", "winner_id,end_time DESC", ""),
+        ("auction_history_lot_end_idx", "auction_id,end_time DESC", ""),
+        ("auction_history_recent_deal_idx", "status,end_time DESC", " WHERE final_price IS NOT NULL"),
+    ):
+        uow.execute(f"CREATE INDEX IF NOT EXISTS {name} ON auction_history({columns}){condition}")
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS auction_bid_history_bidder_idx "
+        "ON auction_bid_operations(bidder_id)"
+    )
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS auction_bid_history_lot_idx "
+        "ON auction_bid_operations(auction_id,bidder_id)"
+    )
+
+
 __all__ = [
     "apply_auction",
     "apply_auction_settlement",
@@ -167,4 +187,5 @@ __all__ = [
     "apply_auction_settlement_game_effects",
     "apply_auction_settlement_statistics",
     "apply_auction_pending_delivery",
+    "apply_auction_history_indexes",
 ]

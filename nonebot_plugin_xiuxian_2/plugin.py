@@ -160,6 +160,7 @@ from .features.trade.migrations import (
     apply_trade_xianshi_removal,
     apply_trade_xianshi_purchase,
     apply_trade_xianshi_watch,
+    apply_trade_history_indexes,
 )
 from .features.map.manifest import FEATURE as MAP_FEATURE
 from .infrastructure.database.message_store import (
@@ -308,6 +309,7 @@ from .features.auction.migrations import (
     apply_auction_settlement_game_effects,
     apply_auction_settlement_statistics,
     apply_auction_pending_delivery,
+    apply_auction_history_indexes,
 )
 # Operational slices without SQLite schemas still declare their surface here so
 # the registry stays the complete inventory of feature boundaries.
@@ -413,6 +415,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("auction.007", "auction_settlement_game_effect_receipts", apply_auction_settlement_game_effects),
         Migration("auction.008", "auction_settlement_statistics_projection", apply_auction_settlement_statistics),
         Migration("auction.009", "auction_pending_delivery", apply_auction_pending_delivery),
+        Migration("auction.010", "auction_history_indexes", apply_auction_history_indexes),
         Migration("back.001", "back_feature_migrations", apply_back),
         Migration("back.002", "alchemy_operations", apply_alchemy),
         Migration("back.003", "unbind_item_operations", apply_unbind),
@@ -657,6 +660,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("trade.014", "xianshi_watchlist", apply_trade_xianshi_watch),
         Migration("trade.015", "guishi_immediate_match_requests", apply_trade_guishi_immediate_match),
         Migration("trade.016", "guishi_match_statistics", apply_trade_guishi_match_statistics),
+        Migration("trade.017", "market_history_indexes", apply_trade_history_indexes),
         Migration("training.001", "training_event_operations", apply_training_event_operations),
         Migration("training.002", "training_event_player_schema", apply_training_event_player),
         Migration("training.003", "training_purchase_operations", apply_training_purchase_operations),

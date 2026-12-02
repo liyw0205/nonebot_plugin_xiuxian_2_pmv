@@ -222,6 +222,18 @@ def apply_trade_xianshi_watch(uow: DatabaseUnitOfWork) -> None:
     uow.execute("INSERT OR IGNORE INTO trade_feature_migrations(version) VALUES ('trade.014')")
 
 
+def apply_trade_history_indexes(uow: DatabaseUnitOfWork) -> None:
+    apply_trade_xianshi_purchase(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS xianshi_history_buyer_idx "
+        "ON xianshi_operations(buyer_id)"
+    )
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS xianshi_history_seller_idx "
+        "ON xianshi_operations(seller_id)"
+    )
+
+
 __all__ = [
     "apply_trade",
     "apply_trade_guishi_deposit",
@@ -239,4 +251,5 @@ __all__ = [
     "apply_trade_xianshi_removal",
     "apply_trade_xianshi_purchase",
     "apply_trade_xianshi_watch",
+    "apply_trade_history_indexes",
 ]
