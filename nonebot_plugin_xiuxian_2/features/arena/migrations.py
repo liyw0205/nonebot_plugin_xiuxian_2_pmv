@@ -2,6 +2,14 @@ from ...infrastructure.database import DatabaseUnitOfWork
 from ..base.indexed_ranking import ARENA_SCORE_ORDER_INDEX, ARENA_SCORE_RANK_INDEX
 
 
+def apply_arena_match_history_index(uow: DatabaseUnitOfWork) -> None:
+    apply_arena_settlement(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_arena_match_history_user_time "
+        "ON arena_challenge_settlement_operations(challenger_id,created_at)"
+    )
+
+
 def apply_arena(uow: DatabaseUnitOfWork) -> None:
     uow.execute("CREATE TABLE IF NOT EXISTS arena_feature_migrations (version TEXT PRIMARY KEY)")
     uow.execute("INSERT OR IGNORE INTO arena_feature_migrations(version) VALUES ('arena.001')")
@@ -125,4 +133,4 @@ def apply_arena_exact_rank_indexes(uow: DatabaseUnitOfWork) -> None:
     uow.execute(ARENA_SCORE_RANK_INDEX.create_sql)
 
 
-__all__ = ["apply_arena", "apply_arena_challenge_purchase", "apply_arena_challenge_ticket", "apply_arena_daily_reward_player", "apply_arena_exact_rank_indexes", "apply_arena_purchase", "apply_arena_purchase_receipt", "apply_arena_season_reward", "apply_arena_settlement", "apply_arena_state", "apply_arena_weekly_rank_reduction"]
+__all__ = ["apply_arena", "apply_arena_challenge_purchase", "apply_arena_challenge_ticket", "apply_arena_daily_reward_player", "apply_arena_exact_rank_indexes", "apply_arena_purchase", "apply_arena_purchase_receipt", "apply_arena_season_reward", "apply_arena_settlement", "apply_arena_state", "apply_arena_weekly_rank_reduction", "apply_arena_match_history_index"]

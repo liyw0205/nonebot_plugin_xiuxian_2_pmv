@@ -214,6 +214,14 @@ def apply_sect_member_index(uow: DatabaseUnitOfWork) -> None:
         uow.execute("CREATE INDEX IF NOT EXISTS idx_sect_member_user_sect ON user_xiuxian(sect_id)")
 
 
+def apply_sect_task_history_index(uow: DatabaseUnitOfWork) -> None:
+    apply_sect_task_settlement_operations(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_sect_task_history_user_time "
+        "ON sect_task_settlement_operations(user_id,created_at)"
+    )
+
+
 __all__ = [
     "apply_sect",
     "apply_sect_rename",
@@ -236,4 +244,5 @@ __all__ = [
     "apply_sect_task_weekly_event_status",
     "apply_sect_operations",
     "apply_sect_member_index",
+    "apply_sect_task_history_index",
 ]

@@ -263,10 +263,19 @@ def apply_dungeon_explore_player_schema(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_dungeon_history_index(uow: DatabaseUnitOfWork) -> None:
+    apply_dungeon_explore(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_dungeon_explore_history_actor "
+        "ON dungeon_explore_operations(request_identity,phase,result_status)"
+    )
+
+
 __all__ = [
     "apply_dungeon",
     "apply_dungeon_explore",
     "apply_dungeon_explore_resolution_intent",
+    "apply_dungeon_history_index",
     "apply_dungeon_purchase",
     "apply_dungeon_session",
     "apply_dungeon_team",

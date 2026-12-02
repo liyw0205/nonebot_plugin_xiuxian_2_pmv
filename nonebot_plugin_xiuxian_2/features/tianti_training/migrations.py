@@ -92,4 +92,18 @@ def apply_training_state(uow: DatabaseUnitOfWork) -> None:
     )
 
 
-__all__ = ["apply_tianti_breakthrough_operations", "apply_tianti_item_reward_operations", "apply_tianti_medicine_bath_operations", "apply_tianti_player_info", "apply_tianti_qiaoxue_operations", "apply_tianti_training", "apply_tianti_training_operations", "apply_training_state"]
+def apply_tianti_player_history_indexes(uow: DatabaseUnitOfWork) -> None:
+    apply_tianti_breakthrough_operations(uow)
+    apply_tianti_qiaoxue_operations(uow)
+    for table in ("tianti_breakthrough_operations", "tianti_qiaoxue_operations"):
+        uow.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_user_time ON {table}(user_id,created_at)")
+
+
+def apply_tianti_game_history_indexes(uow: DatabaseUnitOfWork) -> None:
+    apply_tianti_training_operations(uow)
+    apply_tianti_medicine_bath_operations(uow)
+    for table in ("tianti_stone_training_operations", "tianti_medicine_bath_operations"):
+        uow.execute(f"CREATE INDEX IF NOT EXISTS idx_{table}_user_time ON {table}(user_id,created_at)")
+
+
+__all__ = ["apply_tianti_breakthrough_operations", "apply_tianti_item_reward_operations", "apply_tianti_medicine_bath_operations", "apply_tianti_player_info", "apply_tianti_qiaoxue_operations", "apply_tianti_training", "apply_tianti_training_operations", "apply_training_state", "apply_tianti_player_history_indexes", "apply_tianti_game_history_indexes"]

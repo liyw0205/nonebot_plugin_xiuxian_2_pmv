@@ -90,6 +90,7 @@ from .features.sect.migrations import apply_sect, apply_sect_rename, apply_sect_
 from .features.sect.migrations import apply_sect_fairyland_upgrade
 from .features.sect.migrations import apply_sect_scheduled_materials
 from .features.sect.migrations import apply_sect_member_index
+from .features.sect.migrations import apply_sect_task_history_index
 from .features.sect.migrations import (
     apply_sect_task_claim_operations,
     apply_sect_task_settlement_operations,
@@ -195,6 +196,7 @@ from .features.accessory_package.migrations import apply_accessory_package
 from .features.arena.manifest import FEATURE as ARENA_FEATURE
 from .features.arena.migrations import apply_arena, apply_arena_challenge_purchase, apply_arena_challenge_ticket, apply_arena_daily_reward_player, apply_arena_purchase, apply_arena_purchase_receipt, apply_arena_season_reward, apply_arena_settlement, apply_arena_state, apply_arena_weekly_rank_reduction
 from .features.arena.migrations import apply_arena_exact_rank_indexes
+from .features.arena.migrations import apply_arena_match_history_index
 from .features.auction.manifest import FEATURE as AUCTION_FEATURE
 from .features.auction.jobs import settle as auction_settle_job
 from .features.bank.manifest import FEATURE as BANK_FEATURE
@@ -235,6 +237,7 @@ from .features.tianti_settlement.manifest import FEATURE as TIANTI_SETTLEMENT_FE
 from .features.tianti_settlement.migrations import apply_tianti_settlement, apply_tianti_settlement_operations
 from .features.tianti_training.manifest import FEATURE as TIANTI_TRAINING_FEATURE
 from .features.tianti_training.migrations import apply_tianti_breakthrough_operations, apply_tianti_item_reward_operations, apply_tianti_medicine_bath_operations, apply_tianti_player_info, apply_tianti_qiaoxue_operations, apply_tianti_training, apply_tianti_training_operations, apply_training_state
+from .features.tianti_training.migrations import apply_tianti_player_history_indexes, apply_tianti_game_history_indexes
 from .features.training.migrations import apply_training_event_operations, apply_training_event_player, apply_training_event_resolutions, apply_training_leaderboard_indexes, apply_training_purchase_operations, apply_training_reset_operations
 from .features.training.migrations import apply_training_exact_rank_indexes, apply_training_history_index, apply_training_display_indexes
 from .features.tower.manifest import FEATURE as TOWER_FEATURE
@@ -285,6 +288,7 @@ from .features.boss.migrations import (
 )
 from .features.dungeon.manifest import FEATURE as DUNGEON_FEATURE
 from .features.dungeon.migrations import apply_dungeon, apply_dungeon_explore, apply_dungeon_explore_player_schema, apply_dungeon_explore_resolution_intent, apply_dungeon_purchase, apply_dungeon_session, apply_dungeon_team, apply_dungeon_team_invite_expiry, apply_dungeon_team_members_index, apply_dungeon_team_schema
+from .features.dungeon.migrations import apply_dungeon_history_index
 from .features.fusion.migrations import apply_fusion_operations
 from .features.dongfu.migrations import (
     apply_dongfu_event_replay,
@@ -397,6 +401,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("arena.009", "arena_state_operations", apply_arena_state),
         Migration("arena.010", "arena_purchase_receipt", apply_arena_purchase_receipt),
         Migration("arena.011", "arena_exact_rank_indexes", apply_arena_exact_rank_indexes),
+        Migration("arena.012", "arena_match_history_index", apply_arena_match_history_index),
         Migration("auction.001", "auction_feature_migrations", apply_auction),
         Migration("auction.002", "auction_session_settlement_schema", apply_auction_settlement),
         Migration("auction.003", "auction_queue_operations", apply_auction_queue_operations),
@@ -488,6 +493,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("dungeon.008", "dungeon_explore_resolution_intent", apply_dungeon_explore_resolution_intent),
         Migration("dungeon.009", "dungeon_team_members_index", apply_dungeon_team_members_index),
         Migration("dungeon.010", "dungeon_team_invite_expiry", apply_dungeon_team_invite_expiry),
+        Migration("dungeon.011", "dungeon_history_index", apply_dungeon_history_index),
         Migration("economy_ledger.001", "economy_ledger_read_indexes", apply_economy_ledger_read_indexes),
         Migration("economy_ledger.002", "economy_log_canonical_schema", apply_economy_log_schema),
         Migration("economy_ledger.003", "economy_operations", apply_economy_operations),
@@ -595,6 +601,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sect.019", "sect_operation_receipts", apply_sect_operations),
         Migration("sect.020", "sect_task_weekly_event_status", apply_sect_task_weekly_event_status),
         Migration("sect.021", "sect_member_index", apply_sect_member_index),
+        Migration("sect.022", "sect_task_history_index", apply_sect_task_history_index),
         Migration("sect_fairyland.001", "sect_fairyland_feature_migrations", apply_sect_fairyland),
         Migration("sect_fairyland.002", "sect_fairyland_claim_player_schema", apply_sect_fairyland_player),
         Migration("sign_in.001", "sign_in_operations", apply_sign_in),
@@ -620,6 +627,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("tianti_training.006", "tianti_medicine_bath_operations", apply_tianti_medicine_bath_operations),
         Migration("tianti_training.007", "tianti_item_reward_operations", apply_tianti_item_reward_operations),
         Migration("tianti_training.008", "training_state_operations", apply_training_state),
+        Migration("tianti_training.009", "tianti_player_history_indexes", apply_tianti_player_history_indexes),
+        Migration("tianti_training.010", "tianti_game_history_indexes", apply_tianti_game_history_indexes),
         Migration("title.001", "title_feature_migrations", apply_title),
         Migration("title.002", "title_schema", apply_title_schema),
         Migration("tower.001", "tower_feature_migrations", apply_tower),
@@ -705,6 +714,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "tianti_training.004",
         "tianti_training.005",
         "tianti_training.008",
+        "tianti_training.009",
         "trade.003",
         "trade.005",
         "trade.006",
@@ -765,6 +775,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
     {
+        "tianti_training.009",
         "trade.016",
         "legacy.admin.003",
         "legacy.admin.005",
