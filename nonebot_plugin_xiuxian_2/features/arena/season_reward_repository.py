@@ -8,6 +8,7 @@ from typing import Any, Iterator, Mapping, Sequence
 from ...core.numeric import as_int_like
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ..base.indexed_ranking import ARENA_SCORE_RANK_INDEX, rank_index_available
 from .schema import SCHEMA_MISSING, table_ready
 
 
@@ -286,10 +287,17 @@ class ArenaSeasonRewardRepository:
                     as_int_like(arena["score"]), str(arena["rank"]), as_int_like(arena["honor_points"]), as_int_like(arena["total_honor_earned"])
                 ) != (expected_score, str(expected_rank), expected_honor, expected_total_honor):
                     return self._result("state_changed", 0, expected_honor, expected_total_honor)
-                ranking = uow.query_one(
-                    "SELECT COUNT(*)+1 AS position FROM player_data.arena WHERE xiuxian_int_cmp(COALESCE(score,0),?)>0",
-                    (expected_score,),
-                )
+                if rank_index_available(uow, self.player_database, ARENA_SCORE_RANK_INDEX, schema="player_data"):
+                    ranking = uow.query_one(
+                        "SELECT COUNT(*)+1 AS position FROM player_data.arena WHERE "
+                        f"{ARENA_SCORE_RANK_INDEX.key}>xiuxian_int_sort_key_compact(?)",
+                        (expected_score,),
+                    )
+                else:
+                    ranking = uow.query_one(
+                        "SELECT COUNT(*)+1 AS position FROM player_data.arena WHERE xiuxian_int_cmp(COALESCE(score,0),?)>0",
+                        (expected_score,),
+                    )
                 if ranking is None or (expected_position > 0 and int(ranking["position"]) != expected_position):
                     return self._result("state_changed", 0, expected_honor, expected_total_honor)
                 if reset is not None:

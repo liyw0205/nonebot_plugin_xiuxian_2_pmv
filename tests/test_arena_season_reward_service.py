@@ -74,6 +74,67 @@ class ArenaSeasonRewardServiceTests(unittest.TestCase):
         self.assertEqual((result.status, result.honor, result.honor_points, result.total_honor_earned), ("applied", 800, 810, 820))
         self.assertEqual(self.state(), ((810, 820, 0, 0, 0, "2026-07-13", "2026-07-13"), (2, 2)))
 
+    def test_claim_uses_validated_exact_index_and_replay_remains_idempotent(self):
+        from nonebot_plugin_xiuxian_2.features.arena.migrations import apply_arena_exact_rank_indexes
+
+        with DatabaseUnitOfWork(self.player) as db:
+            db.executemany("INSERT INTO arena(user_id,score) VALUES(?,?)", (
+                ("huge", b"10000000000000000000000000000000000000000001"),
+                ("tie", 2000), ("lower", 1999), ("invalid", "Infinity"), ("null", None),
+            ))
+            apply_arena_exact_rank_indexes(db)
+        original = DatabaseUnitOfWork.query_one
+        plans = []
+
+        def observed(uow, sql, params=()):
+            if "COUNT(*)+1 AS position FROM player_data.arena" in sql:
+                plans.extend(dict(row) for row in uow.execute("EXPLAIN QUERY PLAN " + sql, params))
+            return original(uow, sql, params)
+
+        with patch.object(DatabaseUnitOfWork, "query_one", observed):
+            result = self.claim(position=2)
+            self.assertEqual("applied", result.status)
+            self.assertEqual("duplicate", self.claim(position=2).status)
+        self.assertIn("SEARCH", str(plans))
+        self.assertIn("arena_score_exact_rank_v1", str(plans))
+        self.assertEqual(self.state()[0][:2], (810, 820))
+
+    def test_claim_live_index_rejects_new_higher_player_then_accepts_current_position(self):
+        from nonebot_plugin_xiuxian_2.features.arena.migrations import apply_arena_exact_rank_indexes
+
+        with DatabaseUnitOfWork(self.player) as db:
+            apply_arena_exact_rank_indexes(db)
+        # Warm only schema evidence, then change live data between operations.
+        self.assertEqual(1, self.service.repository.daily_candidates()[0]["position"])
+        with DatabaseUnitOfWork(self.player) as db:
+            db.execute("INSERT INTO arena(user_id,score) VALUES('higher',2001)")
+        before = self.snapshot()
+        self.assertEqual("state_changed", self.claim("changed-position", position=1).status)
+        self.assertEqual(before, self.snapshot())
+        self.assertEqual("applied", self.claim("changed-position", position=2).status)
+
+    def test_claim_missing_or_impostor_rank_index_uses_legacy_numeric_guard(self):
+        from nonebot_plugin_xiuxian_2.features.arena.migrations import apply_arena_exact_rank_indexes
+
+        with DatabaseUnitOfWork(self.player) as db:
+            db.execute("INSERT INTO arena(user_id,score) VALUES('higher',2001)")
+            apply_arena_exact_rank_indexes(db)
+            db.execute("DROP INDEX arena_score_exact_rank_v1")
+            db.execute("CREATE INDEX arena_score_exact_rank_v1 ON arena(user_id)")
+        original = DatabaseUnitOfWork.query_one
+        rank_sql = []
+
+        def observed(uow, sql, params=()):
+            if "COUNT(*)+1 AS position FROM player_data.arena" in sql:
+                rank_sql.append(sql)
+            return original(uow, sql, params)
+
+        with patch.object(DatabaseUnitOfWork, "query_one", observed):
+            self.assertEqual("state_changed", self.claim(position=1).status)
+            self.assertEqual("applied", self.claim(position=2).status)
+        self.assertTrue(rank_sql)
+        self.assertTrue(all("xiuxian_int_cmp(COALESCE(score,0),?)>0" in sql for sql in rank_sql))
+
     def test_daily_reset_uses_injected_clock_and_feature_candidates(self):
         class FixedClock:
             def now(self):
