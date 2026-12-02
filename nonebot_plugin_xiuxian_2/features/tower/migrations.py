@@ -1,4 +1,5 @@
 from ...infrastructure.database import DatabaseUnitOfWork
+from ..base.indexed_ranking import TOWER_ORDER_INDEXES, TOWER_RANK_INDEXES
 
 
 def apply_tower(uow: DatabaseUnitOfWork) -> None:
@@ -37,4 +38,11 @@ def apply_tower_state(uow: DatabaseUnitOfWork) -> None:
     )
 
 
-__all__ = ["apply_tower", "apply_tower_purchase", "apply_tower_settlement", "apply_tower_state"]
+def apply_tower_exact_rank_indexes(uow: DatabaseUnitOfWork) -> None:
+    apply_tower_state(uow)
+    for field in TOWER_RANK_INDEXES:
+        uow.execute(TOWER_RANK_INDEXES[field].create_sql)
+        uow.execute(TOWER_ORDER_INDEXES[field].create_sql)
+
+
+__all__ = ["apply_tower", "apply_tower_purchase", "apply_tower_settlement", "apply_tower_state", "apply_tower_exact_rank_indexes"]

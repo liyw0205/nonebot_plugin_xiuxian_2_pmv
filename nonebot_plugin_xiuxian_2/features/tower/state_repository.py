@@ -13,6 +13,9 @@ from ..base.public_display_snapshot import (
     shared_display_snapshot_with_live_value,
 )
 from ..base.ranking_position import PersonalRank
+from ..base.indexed_ranking import (
+    TOWER_ORDER_INDEXES, TOWER_RANK_INDEXES, indexed_personal_rank, rank_index_available,
+)
 from ..base.schema_catalog import sqlite_table_columns
 
 
@@ -254,12 +257,19 @@ class TowerStateRepository:
             columns = sqlite_table_columns(uow, self.player_database, "tower")
             if not {"user_id", field} <= columns:
                 return []
-            rows = uow.query_all(
-                f'SELECT user_id,COALESCE("{field}",0) AS value '
-                f'FROM tower ORDER BY xiuxian_int_text(COALESCE("{field}",0)) COLLATE xiuxian_integer DESC,user_id ASC LIMIT ?',
-                (limit,),
-            )
+            rows = self._top_in_uow(uow, field, limit)
         return [(str(row["user_id"]), as_int_like(row["value"])) for row in rows]
+
+    def _top_in_uow(self, uow: DatabaseUnitOfWork, field: str, limit: int):
+        spec = TOWER_ORDER_INDEXES[field]
+        if rank_index_available(uow, self.player_database, spec):
+            order = f"{spec.key} DESC,user_id ASC"
+        else:
+            order = f'xiuxian_int_text(COALESCE("{field}",0)) COLLATE xiuxian_integer DESC,user_id ASC'
+        return uow.query_all(
+            f'SELECT user_id,COALESCE("{field}",0) AS value FROM tower ORDER BY {order} LIMIT ?',
+            (limit,),
+        )
 
     def ranking_snapshot(self, field: str, limit: int = 50) -> dict[str, Any]:
         if field not in {"current_floor", "score"}:
@@ -302,11 +312,7 @@ class TowerStateRepository:
             columns = sqlite_table_columns(uow, self.player_database, "tower")
             if not {"user_id", field} <= columns:
                 return [], PersonalRank()
-            rows = uow.query_all(
-                f'SELECT user_id,COALESCE("{field}",0) AS value '
-                f'FROM tower ORDER BY xiuxian_int_text(COALESCE("{field}",0)) COLLATE xiuxian_integer DESC,user_id ASC LIMIT ?',
-                (limit,),
-            )
+            rows = self._top_in_uow(uow, field, limit)
             rank = self._rank_in_uow(uow, user_id, field)
         return [(str(row["user_id"]), as_int_like(row["value"])) for row in rows], rank
 
@@ -323,10 +329,12 @@ class TowerStateRepository:
                 return PersonalRank()
             return self._rank_in_uow(uow, user_id, field)
 
-    @staticmethod
     def _rank_in_uow(
-        uow: DatabaseUnitOfWork, user_id: str, field: str
+        self, uow: DatabaseUnitOfWork, user_id: str, field: str
     ) -> PersonalRank:
+        spec = TOWER_RANK_INDEXES[field]
+        if rank_index_available(uow, self.player_database, spec):
+            return indexed_personal_rank(uow, spec, user_id)
         row = uow.query_one(
             f'WITH target AS (SELECT COALESCE((SELECT "{field}" FROM tower '
             "WHERE user_id=? ORDER BY rowid ASC LIMIT 1),0) AS value) "

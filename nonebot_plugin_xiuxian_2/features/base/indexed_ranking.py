@@ -65,9 +65,19 @@ SEASON_SCORE_ORDER_INDEX = _RankIndex(
     "season_rank", "score", "season_score_exact_order_v1", valid_numeric=False,
     partition=("rank_key",), coalesce=False, tie_fields=("updated_at", "user_id", "sect_id"),
 )
+TOWER_RANK_INDEXES = {
+    field: _RankIndex("tower", field, f"tower_{field}_exact_rank_v1")
+    for field in ("current_floor", "score")
+}
+TOWER_ORDER_INDEXES = {
+    field: _RankIndex("tower", field, f"tower_{field}_exact_order_v1", valid_numeric=False,
+                      tie_fields=("user_id",))
+    for field in ("current_floor", "score")
+}
 _INDEXES = (*TRAINING_RANK_INDEXES.values(), ARENA_SCORE_RANK_INDEX, ARENA_SCORE_ORDER_INDEX,
             BOSS_INTEGRAL_RANK_INDEX, BOSS_INTEGRAL_ORDER_INDEX,
-            SEASON_SCORE_RANK_INDEX, SEASON_SCORE_ORDER_INDEX)
+            SEASON_SCORE_RANK_INDEX, SEASON_SCORE_ORDER_INDEX,
+            *TOWER_RANK_INDEXES.values(), *TOWER_ORDER_INDEXES.values())
 
 
 def _validate(spec: _RankIndex, schema: str) -> None:
@@ -183,5 +193,6 @@ __all__ = [
     "ARENA_SCORE_ORDER_INDEX", "ARENA_SCORE_RANK_INDEX", "TRAINING_RANK_INDEXES",
     "BOSS_INTEGRAL_ORDER_INDEX", "BOSS_INTEGRAL_RANK_INDEX",
     "SEASON_SCORE_ORDER_INDEX", "SEASON_SCORE_RANK_INDEX",
+    "TOWER_RANK_INDEXES", "TOWER_ORDER_INDEXES",
     "indexed_personal_rank", "rank_index_available",
 ]

@@ -291,7 +291,8 @@ class TowerRankTests(_TempDatabaseTestCase):
             first, first_rank = application.ranking_snapshot_with_rank(
                 "viewer", "current_floor", 2
             )
-        self.assertEqual(1, len(schema_probes))
+        # Column metadata plus the rank/order index definitions are checked once.
+        self.assertEqual(3, len(schema_probes))
         self.assertEqual(PersonalRank(2, 2, 10), first_rank)
         with DatabaseUnitOfWork(database) as uow:
             uow.execute("UPDATE tower SET current_floor=25 WHERE user_id='viewer'")
