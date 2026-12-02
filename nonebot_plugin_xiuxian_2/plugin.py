@@ -113,6 +113,7 @@ from .features.buff.migrations import (
     apply_stone_training_operations,
     apply_partner_cultivation_operations,
     apply_partner_cultivation_player_schema,
+    apply_partner_rank_index,
     apply_partner_token_operations,
     apply_partner_token_usage,
     apply_normal_pvp_operations,
@@ -479,6 +480,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("buff.015", "stone_training_operations", apply_stone_training_operations),
         Migration("buff.016", "mentor_dissolution_operations", apply_mentor_dissolution_operations),
         Migration("buff.017", "mentor_dissolution_player_schema", apply_mentor_dissolution_player_schema),
+        Migration("buff.018", "partner_affection_order", apply_partner_rank_index),
         Migration("combat_settlement.001", "combat_settlement_feature_migrations", apply_combat_settlement),
         Migration("combat_settlement.002", "map_combat_settlement_operations", apply_combat_settlement_operations),
         Migration("combat_settlement.003", "map_dao_battle_operations", apply_dao_battle_operations),
@@ -691,6 +693,7 @@ def build_migrations() -> tuple[Migration, ...]:
 
 _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
     {
+        "buff.018",
         "arena.006",
         "arena.008",
         "arena.009",
@@ -785,6 +788,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
     {
+        "buff.018",
         "past_life.004",
         "tianti_training.009",
         "trade.016",

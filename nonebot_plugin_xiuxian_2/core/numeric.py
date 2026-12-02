@@ -5,6 +5,11 @@ import json
 from math import isfinite
 from typing import Any, Iterable, Mapping
 
+try:
+    import ujson as _field_json
+except ImportError:
+    _field_json = json
+
 
 OVERFLOW_NUM_FIELDS = frozenset(
     {
@@ -156,6 +161,9 @@ def register_numeric_functions(connection: Any) -> NumericFunctionState:
     connection.create_function(
         "xiuxian_positive_json_number_key", 1, sqlite_positive_json_number_key, deterministic=True
     )
+    connection.create_function(
+        "xiuxian_integer_field_sort_key", 1, sqlite_integer_field_sort_key, deterministic=True
+    )
     connection.create_function("xiuxian_int_add", 2, _sqlite_int_add, deterministic=True)
     connection.create_function("xiuxian_int_sub", 2, _sqlite_int_sub, deterministic=True)
     connection.create_function("xiuxian_int_store", 1, _sqlite_int_store, deterministic=True)
@@ -236,6 +244,16 @@ def sqlite_positive_json_number_key(value: Any) -> bytes | None:
     width = (bits + 7) // 8
     significand = (numerator << (width * 8 - bits)).to_bytes(width, "big").rstrip(b"\x00")
     return b"\x01" + (exponent + 2**63).to_bytes(8, "big") + significand
+
+
+def sqlite_integer_field_sort_key(value: Any) -> bytes:
+    """Match integer-field decoding followed by as_int_like, including JSON scalars."""
+    if isinstance(value, str) and sqlite_int_compare(value, value) is None:
+        try:
+            value = _field_json.loads(value)
+        except _field_json.JSONDecodeError:
+            pass
+    return sqlite_int_sort_key(as_int_like(value))
 
 
 def _legacy_crystal_value(value: Any, storage_type: Any) -> int | None:

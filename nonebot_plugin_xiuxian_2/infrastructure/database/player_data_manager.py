@@ -375,6 +375,25 @@ class PlayerDataManager:
             if entry is not None:
                 self._field_list_cache_charged_bytes -= entry[2]
 
+    def get_partner_affection_rank(self, limit=50):
+        """Read bounded public rows, retaining the old stable order for legacy tables."""
+        self._ensure_table_exists("partner")
+        self._ensure_field_exists("partner", "affection")
+        with self._conn_lock:
+            columns = {str(name).casefold() for name in self.conn.column_names("partner")}
+            cursor = self._get_cursor()
+            cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='partner'")
+            schema = cursor.fetchone()
+            if schema and "WITHOUT ROWID" not in str(schema[0]).upper() and "rowid" not in columns:
+                cursor.execute(
+                    "SELECT user_id,affection FROM partner "
+                    "ORDER BY xiuxian_integer_field_sort_key(affection) DESC,rowid ASC LIMIT %s",
+                    (max(0, int(limit)),),
+                )
+                return [(user, _decode_field("partner", "affection", value)) for user, value in cursor.fetchall()]
+            rows = self.get_all_field_data("partner", "affection", cache_ttl=0)
+            return sorted(rows, key=lambda row: as_int_like(row[1]), reverse=True)[:max(0, int(limit))]
+
     def _clear_field_list_cache(self):
         with self._conn_lock:
             self._field_list_cache.clear()

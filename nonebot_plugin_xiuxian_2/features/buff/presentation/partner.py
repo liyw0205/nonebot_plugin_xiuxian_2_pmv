@@ -2789,12 +2789,7 @@ async def partner_rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     player_data = _player_data_manager()
 
     def load_partner_rank_rows():
-        affection_rows = player_data.get_all_field_data(
-            "partner", "affection", cache_ttl=0
-        )
-        top_affection = sorted(
-            affection_rows, key=lambda row: safe_int(row[1]), reverse=True
-        )[:50]
+        top_affection = player_data.get_partner_affection_rank(50)
         partner_records = player_data.get_fields_by_ids(
             "partner", [user_id for user_id, _ in top_affection], ("partner_id",)
         )

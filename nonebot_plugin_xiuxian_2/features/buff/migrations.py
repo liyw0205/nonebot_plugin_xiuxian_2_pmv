@@ -215,7 +215,16 @@ def apply_mentor_dissolution_player_schema(uow: DatabaseUnitOfWork) -> None:
         uow.execute('ALTER TABLE statistics ADD COLUMN "师徒清退修为" INTEGER DEFAULT 0')
 
 
+def apply_partner_rank_index(uow: DatabaseUnitOfWork) -> None:
+    apply_partner_cultivation_player_schema(uow)
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS partner_affection_order_idx "
+        "ON partner(xiuxian_integer_field_sort_key(affection) DESC)"
+    )
+
+
 __all__ = [
+    "apply_partner_rank_index",
     "apply_buff",
     "apply_blessed_spot_operations",
     "apply_mentor_dissolution_operations",

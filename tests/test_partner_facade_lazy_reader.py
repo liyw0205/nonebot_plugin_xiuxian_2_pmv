@@ -19,7 +19,7 @@ class PartnerFacadeLazyReaderTests(unittest.TestCase):
         self.assertIn("_player_data_manager().get_fields(", source)
         self.assertIn("player_data = _player_data_manager()", source)
         self.assertIn("player_data.get_fields_by_ids(", source)
-        self.assertIn("player_data.get_all_field_data(", source)
+        self.assertIn("player_data.get_partner_affection_rank(50)", source)
         self.assertIn("bind_partner_storage(", source)
 
 
