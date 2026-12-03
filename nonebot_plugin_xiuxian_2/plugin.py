@@ -167,6 +167,7 @@ from .features.map.manifest import FEATURE as MAP_FEATURE
 from .infrastructure.database.message_store import (
     apply_message_store_schema,
     apply_qq_reply_indexes,
+    apply_message_log_indexes,
     apply_season_rank_schema,
     apply_season_rank_exact_indexes,
 )
@@ -570,6 +571,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("map.020", "map_nearby_player_index", apply_map_nearby_player_index),
         Migration("message.001", "message_store_schema", apply_message_store_schema),
         Migration("message.002", "qq_reply_candidate_indexes", apply_qq_reply_indexes),
+        Migration("message.003", "message_log_user_indexes", apply_message_log_indexes),
         Migration("mixelixir.001", "mixelixir_feature_migrations", apply_mixelixir),
         Migration("mixelixir.002", "mixelixir_refine_claim", apply_mixelixir_refine_claim),
         Migration("mixelixir.003", "mixelixir_refine_claim_player", apply_mixelixir_refine_claim_player),
@@ -737,6 +739,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "map.020",
         "message.001",
         "message.002",
+        "message.003",
         "tianti_settlement.002",
         "tianti_training.003",
         "tianti_training.004",
@@ -891,7 +894,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
 )
 _TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "auction.004"})
 _IMPART_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "impart.007", "impart.009", "impart.011", "impart.012", "impart.013", "impart_pk.004"})
-_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "message.001", "message.002"})
+_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "message.001", "message.002", "message.003"})
 
 
 def migrations_for_database(

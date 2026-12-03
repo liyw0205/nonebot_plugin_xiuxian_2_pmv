@@ -144,6 +144,18 @@ def apply_message_store_schema(uow: DatabaseUnitOfWork) -> None:
         uow.execute(statement)
 
 
+def apply_message_log_indexes(uow: DatabaseUnitOfWork) -> None:
+    """Cover user summaries and locate linked replies without scanning sends."""
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_messages_user_summary "
+        "ON messages(user_id,direction,created_at,message_id)"
+    )
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS idx_messages_sent_source "
+        "ON messages(direction,source_message_id)"
+    )
+
+
 def apply_qq_reply_indexes(uow: DatabaseUnitOfWork) -> None:
     """Index eligible QQ replies without changing the original message migration."""
     predicate = "adapter='QQ' AND direction='recv' AND COALESCE(reply_used_count,0)<5"

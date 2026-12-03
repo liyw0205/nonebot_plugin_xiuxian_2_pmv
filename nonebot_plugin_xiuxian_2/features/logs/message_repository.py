@@ -91,15 +91,17 @@ class MessageLogsRepository:
             if not self._table_exists(uow, "messages"):
                 raise RuntimeError("消息日志数据库缺少 messages 表")
 
+            # Keep received rows bounded before probing replies; the reverse
+            # join order can compare every send with every user message.
             summary_rows = uow.query_all(
                 "WITH " + selected + ", relevant(user_id,id,direction,created_at) AS ("
                 "SELECT selected.user_id,message.id,message.direction,message.created_at "
                 "FROM selected JOIN messages AS message ON message.user_id=selected.user_id "
                 "UNION "
                 "SELECT selected.user_id,sent.id,sent.direction,sent.created_at "
-                "FROM selected JOIN messages AS received ON received.user_id=selected.user_id "
+                "FROM selected CROSS JOIN messages AS received ON received.user_id=selected.user_id "
                 "AND received.direction='recv' AND COALESCE(received.message_id,'')!='' "
-                "JOIN messages AS sent ON sent.direction='send' "
+                "CROSS JOIN messages AS sent ON sent.direction='send' "
                 "AND sent.source_message_id=received.message_id) "
                 "SELECT user_id,COUNT(*) AS message_count,"
                 "SUM(CASE WHEN direction='recv' THEN 1 ELSE 0 END) AS recv_count,"
