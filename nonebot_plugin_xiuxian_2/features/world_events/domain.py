@@ -52,6 +52,8 @@ class WorldEventClaimResult:
     status: str
     stone: int = 0
     exp: int = 0
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:

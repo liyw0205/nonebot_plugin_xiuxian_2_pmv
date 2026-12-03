@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ...core.numeric import as_int_like
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -53,6 +53,12 @@ class DemonClaimApplication:
         self.repository = repository
         self.ledger = ledger or OperationLedger()
 
+    @staticmethod
+    def _stored_outcome(outcome):
+        if outcome.ok or (outcome.data or {}).get("reason"):
+            return outcome
+        return replace(outcome, data={**(outcome.data or {}), "reason": "legacy_rejection", "subject": "receipt"})
+
     def claim(
         self,
         *,
@@ -93,7 +99,7 @@ class DemonClaimApplication:
                     if existing is not None:
                         previous = existing.outcome()
                         if previous is not None:
-                            return previous.replay()
+                            return self._stored_outcome(previous).replay()
                         raise ConflictError("操作正在处理中")
 
                 repository = self.repository or WorldEventClaimSqlRepository(self.game_database, self.player_database)
@@ -130,6 +136,11 @@ class DemonClaimApplication:
                         audit_category="world_events",
                     )
                 else:
+                    from ...core.player_reasons import reason_text
+
+                    reason = str(service_data.get("reason") or status)
+                    subject = str(service_data.get("subject") or "actor")
+                    data.update(reason=reason, subject=subject)
                     messages = {
                         "already_claimed": "你已经领取过本期魔修入侵奖励了。",
                         "inventory_full": "背包物品已达上限，本期奖励尚未领取。",
@@ -139,8 +150,9 @@ class DemonClaimApplication:
                     outcome = OperationOutcome.rejected(
                         request.operation_id,
                         self.action,
-                        messages.get(status, "魔修入侵奖励暂时无法领取。"),
-                        code=status,
+                        (reason_text(reason) if reason.startswith("demon_claim_") or reason == "operation_conflict" else None)
+                        or messages.get(status, "魔修入侵奖励暂时无法领取。"),
+                        code=reason if status == "write_rejected" else status,
                         data=data,
                         audit_category="world_events",
                     )
@@ -162,7 +174,7 @@ class DemonClaimApplication:
         if record is not None and record.status in {"applied", "rejected"}:
             outcome = record.outcome()
             if outcome is not None:
-                return outcome
+                return self._stored_outcome(outcome)
 
         previous = (self.repository or WorldEventClaimSqlRepository(
             self.game_database, self.player_database

@@ -1608,7 +1608,7 @@ async def claim_demon_reward_(bot: Bot, event: GroupMessageEvent | PrivateMessag
         await handle_send(bot, event, "背包物品已达上限，本期奖励尚未领取。")
         await claim_demon_reward.finish()
     if claim_result_status in {"state_changed", "user_missing"}:
-        await handle_send(bot, event, "领奖未完成：贡献或领奖状态已更新，请重新领取。")
+        await handle_send(bot, event, claim_outcome.message or "领奖未完成：贡献或领奖状态已更新，请重新领取。")
         await claim_demon_reward.finish()
     if not claim_outcome.ok:
         await handle_send(bot, event, claim_outcome.message or "魔修入侵奖励暂时无法领取。")

@@ -1,6 +1,14 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "demon_claim_event_changed": "领奖对应的魔修入侵期次已变化，请查看当前状态后重新领取。",
+    "demon_claim_claimed_invalid": "魔修入侵领奖记录无法解析，请联系管理员核对。",
+    "demon_claim_claimed_changed": "魔修入侵领奖记录已变化，请查看当前状态后重新领取。",
+    "demon_claim_claimed_write_rejected": "魔修入侵领奖标记保存失败，本次发奖已回滚，请稍后使用新请求重新领取。",
+    "demon_claim_statistics_write_rejected": "魔修入侵领奖统计保存失败，本次发奖已回滚，请稍后使用新请求重新领取。",
+    "demon_claim_assets_write_rejected": "魔修入侵奖励灵石或修为保存失败，本次发奖已回滚，请稍后使用新请求重新领取。",
+    "demon_claim_inventory_write_rejected": "魔修入侵奖励物品入库失败，本次发奖已回滚，请稍后使用新请求重新领取。",
+    "demon_claim_receipt_write_rejected": "魔修入侵领奖回执保存失败，本次发奖已回滚，请稍后使用新请求重新领取。",
     "mixelixir_recipe_user_missing": "丹方保存时未找到玩家炼丹记录，请联系管理员核对。",
     "mixelixir_recipe_count_changed": "炼丹次数与生成丹方时不一致，请查看炼丹信息后重新生成。",
     "mixelixir_recipe_materials_changed": "药材库存与生成丹方时不一致，请查看药材背包后重新生成。",
