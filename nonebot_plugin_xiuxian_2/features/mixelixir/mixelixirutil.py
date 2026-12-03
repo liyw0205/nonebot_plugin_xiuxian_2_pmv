@@ -64,6 +64,9 @@ async def get_mix_elixir_msg(yaocai: Dict) -> List[Dict]:
     
     # 随机打乱药材顺序，增加随机性
     yaocai_list = list(yaocai.values())
+    counts_by_name = {}
+    for herb in yaocai_list:
+        counts_by_name.setdefault(herb['name'], []).append(herb['num'])
     shuffle(yaocai_list)
     
     # 按照品阶优先级分类药材
@@ -158,7 +161,7 @@ async def get_mix_elixir_msg(yaocai: Dict) -> List[Dict]:
                         fuyao['name']: fuyao_num
                     }
                     
-                    if not await _check_yaocai_sufficient(yaocai, required_counts):
+                    if not await _check_yaocai_sufficient(yaocai, required_counts, counts_by_name=counts_by_name):
                         continue
                     
                     # 检查调和
@@ -411,10 +414,19 @@ async def _check_tiaohe_early(zhuyao: Dict, yaoyin: Dict, zhuyao_num: int, yaoyi
     yaoyin_power = yaoyin['药引']['h_a_c'] * yaoyin_num
     return await absolute(zhuyao_power + yaoyin_power) > yonhudenji
 
-async def _check_yaocai_sufficient(yaocai: Dict, required_counts: Dict[str, int]) -> bool:
+async def _check_yaocai_sufficient(
+    yaocai: Dict, required_counts: Dict[str, int], *, counts_by_name: Dict | None = None,
+) -> bool:
     """
     检查药材数量是否足够
     """
+    if counts_by_name is not None:
+        # Every same-name stack must meet the request, as in the legacy scan.
+        return not any(
+            quantity < required
+            for name, required in required_counts.items()
+            for quantity in counts_by_name.get(name, ())
+        )
     for name, required in required_counts.items():
         for yao in yaocai.values():
             if yao['name'] == name and yao['num'] < required:
