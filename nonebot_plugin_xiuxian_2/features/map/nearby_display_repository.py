@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from collections.abc import Iterator
 from typing import Any, Callable
 
@@ -72,7 +72,8 @@ class MapNearbyDisplaySqlQueryRepository(MapRandomTargetSqlQueryRepository):
                                 ),
                             }
 
-                yield rows()
+                with closing(cursor), closing(rows()) as candidates:
+                    yield candidates
         except Exception as exc:
             if isinstance(exc, MapNearbyDisplayReadError):
                 raise
@@ -141,7 +142,8 @@ class MapNearbyDisplaySqlQueryRepository(MapRandomTargetSqlQueryRepository):
                                 ),
                             }
 
-                yield status, rows()
+                with closing(cursor), closing(rows()) as candidates:
+                    yield status, candidates
         except Exception as exc:
             if isinstance(exc, MapNearbyDisplayReadError):
                 raise
