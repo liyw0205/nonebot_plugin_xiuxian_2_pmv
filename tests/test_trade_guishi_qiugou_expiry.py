@@ -20,6 +20,8 @@ from nonebot_plugin_xiuxian_2.features.trade.guishi_lifecycle import (
 from nonebot_plugin_xiuxian_2.features.trade.guishi_qiugou_expiry import (
     GuishiQiugouExpiryService,
 )
+from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, MigrationRunner
+from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 
 
 class _FixedClock:
@@ -310,6 +312,37 @@ class GuishiQiugouExpiryServiceTests(unittest.TestCase):
 
         self.assertEqual([], application.guishi_expire_qiugou())
         self.assertEqual(1, len(application.guishi_get_orders(user_id="buyer") or []))
+
+    def test_anchor_lookup_index_migration_is_trade_only_and_preserves_refund(self) -> None:
+        catalog = build_migrations()
+        migration = next(item for item in catalog if item.version == "trade.018")
+        trade_versions = {item.version for item in migrations_for_database(catalog, "trade_db")}
+        game_versions = {item.version for item in migrations_for_database(catalog, "game_db")}
+        self.assertIn(migration.version, trade_versions)
+        self.assertNotIn(migration.version, game_versions)
+
+        runner = MigrationRunner((migration,))
+        with DatabaseUnitOfWork(self.trade_database) as uow:
+            self.assertEqual([migration.version], runner.apply(uow))
+            self.assertEqual([], runner.apply(uow))
+            index = uow.query_one(
+                "SELECT sql FROM sqlite_master WHERE type='index' AND name=?",
+                ("guishi_create_order_anchor_idx",),
+            )
+            plan = uow.query_all(
+                "EXPLAIN QUERY PLAN SELECT MAX(created_at) FROM guishi_order_create_operations "
+                "WHERE order_id=? AND order_type IN ('qiugou','求购')",
+                ("expired-indexed",),
+            )
+        self.assertIn("order_id,order_type,created_at", index["sql"])
+        self.assertTrue(any("guishi_create_order_anchor_idx" in row["detail"] for row in plan))
+
+        self._add_qiugou("expired-indexed", price=20, quantity=5, filled=2)
+        service = self._service(datetime(2026, 3, 6, 9, 0, tzinfo=timezone.utc))
+        result, = service.expire()
+        self.assertEqual(("cancelled", 60), (result.status, result.refunded_stone))
+        self.assertEqual(160, self._stone("buyer"))
+        self.assertEqual([], self._orders())
 
 
 class GuishiQiugouExpiryWiringTests(unittest.TestCase):

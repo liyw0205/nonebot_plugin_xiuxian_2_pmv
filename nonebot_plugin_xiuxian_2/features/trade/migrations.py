@@ -234,6 +234,14 @@ def apply_trade_history_indexes(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_trade_guishi_expiry_indexes(uow: DatabaseUnitOfWork) -> None:
+    """Index creation receipts used by the shared Guishi expiry sweep."""
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS guishi_create_order_anchor_idx "
+        "ON guishi_order_create_operations(order_id,order_type,created_at)"
+    )
+
+
 __all__ = [
     "apply_trade",
     "apply_trade_guishi_deposit",
@@ -252,4 +260,5 @@ __all__ = [
     "apply_trade_xianshi_purchase",
     "apply_trade_xianshi_watch",
     "apply_trade_history_indexes",
+    "apply_trade_guishi_expiry_indexes",
 ]
