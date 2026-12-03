@@ -144,6 +144,22 @@ def apply_message_store_schema(uow: DatabaseUnitOfWork) -> None:
         uow.execute(statement)
 
 
+def apply_qq_reply_indexes(uow: DatabaseUnitOfWork) -> None:
+    """Index eligible QQ replies without changing the original message migration."""
+    predicate = "adapter='QQ' AND direction='recv' AND COALESCE(reply_used_count,0)<5"
+    for scope, target in (("group", "group_id"), ("private", "user_id")):
+        # Retain the equality prefix so SQLite prefers this over the old time index without ANALYZE.
+        uow.execute(
+            f"CREATE INDEX IF NOT EXISTS idx_messages_qq_{scope}_reply_time "
+            f"ON messages(scene,adapter,direction,{target},created_at DESC,id DESC) WHERE {predicate} "
+            "AND message_id IS NOT NULL AND message_id!=''"
+        )
+        uow.execute(
+            f"CREATE INDEX IF NOT EXISTS idx_messages_qq_{scope}_reply_id "
+            f"ON messages(scene,{target},message_id,created_at DESC,id DESC) WHERE {predicate}"
+        )
+
+
 def apply_season_rank_schema(uow: DatabaseUnitOfWork) -> None:
     """Create the season-rank table in the game database (idempotent).
 
@@ -224,6 +240,7 @@ __all__ = [
     "USER_NICKNAMES_INDEXES",
     "MESSAGE_TABLES",
     "apply_message_store_schema",
+    "apply_qq_reply_indexes",
     "apply_season_rank_schema",
     "apply_season_rank_exact_indexes",
     "schema_ready",
