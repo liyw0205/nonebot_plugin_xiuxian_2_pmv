@@ -157,7 +157,7 @@ class MessageHistoryRepository:
                     params,
                 )
             else:
-                fetched = uow.query_all(
+                cursor = uow.execute(
                     "SELECT created_at FROM messages "
                     f"WHERE {' AND '.join(where)} "
                     "ORDER BY created_at DESC, id DESC LIMIT 5000",
@@ -165,14 +165,17 @@ class MessageHistoryRepository:
                 )
                 seen_dates: set[str] = set()
                 date_rows = []
-                for row in fetched:
-                    day = str(row.get("created_at") or "")[:10]
-                    if not day or day in seen_dates:
-                        continue
-                    seen_dates.add(day)
-                    date_rows.append({"d": day, "c": None})
-                    if len(date_rows) >= 60:
-                        break
+                try:
+                    for row in cursor:
+                        day = str(row["created_at"] or "")[:10]
+                        if not day or day in seen_dates:
+                            continue
+                        seen_dates.add(day)
+                        date_rows.append({"d": day, "c": None})
+                        if len(date_rows) >= 60:
+                            break
+                finally:
+                    cursor.close()
 
         current_day = today or datetime.now().strftime("%Y-%m-%d")
         rows = []
