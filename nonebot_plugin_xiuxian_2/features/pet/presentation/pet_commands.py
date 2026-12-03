@@ -395,8 +395,12 @@ def _filter_pet_rows(rows, keyword):
         )
     ]
 
-def _format_pet_bag(data: dict, page: int = 1, per_page: int = 15, keyword: str = ""):
-    rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
+def _format_pet_bag(
+    data: dict, page: int = 1, per_page: int = 15, keyword: str = "", *,
+    rows: list[dict] | None = None, total_count: int | None = None,
+):
+    if rows is None:
+        rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
     if not rows:
         return "宠物背包为空。"
 
@@ -405,7 +409,9 @@ def _format_pet_bag(data: dict, page: int = 1, per_page: int = 15, keyword: str 
     start = (page - 1) * per_page
     end = start + per_page
 
-    lines = ["【宠物背包】", f"容量：{get_pet_total_count(data)}/{PET_BAG_LIMIT}"]
+    if total_count is None:
+        total_count = get_pet_total_count(data)
+    lines = ["【宠物背包】", f"容量：{total_count}/{PET_BAG_LIMIT}"]
     for pet in rows[start:end]:
         active_flag = "【出战中】" if pet.get("is_active") else ""
         lines.append(
@@ -430,14 +436,20 @@ def _build_pet_bag_md_text(
     current_page: int,
     per_page: int = 15,
     keyword: str = "",
+    *,
+    rows: list[dict] | None = None,
+    total_count: int | None = None,
 ) -> tuple[str, int, int]:
-    rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
+    if rows is None:
+        rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
     total_pages = max(1, (len(rows) + per_page - 1) // per_page)
     current_page = max(1, min(int(current_page), total_pages))
     start = (current_page - 1) * per_page
     end = start + per_page
 
-    lines = [f"【{title}】", "", f"容量：{get_pet_total_count(data)}/{PET_BAG_LIMIT}", ""]
+    if total_count is None:
+        total_count = get_pet_total_count(data)
+    lines = [f"【{title}】", "", f"容量：{total_count}/{PET_BAG_LIMIT}", ""]
 
     for pet in rows[start:end]:
         name = pet.get("form_name", pet.get("name", "未知宠物"))
@@ -474,16 +486,22 @@ def _build_pet_bag_plain_text(
     current_page: int,
     per_page: int = 15,
     keyword: str = "",
+    *,
+    rows: list[dict] | None = None,
+    total_count: int | None = None,
 ) -> str:
-    rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
+    if rows is None:
+        rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
     total_pages = max(1, (len(rows) + per_page - 1) // per_page)
     current_page = max(1, min(int(current_page), total_pages))
     start = (current_page - 1) * per_page
     end = start + per_page
 
+    if total_count is None:
+        total_count = get_pet_total_count(data)
     lines = [
         f"【{title}】",
-        f"容量：{get_pet_total_count(data)}/{PET_BAG_LIMIT}",
+        f"容量：{total_count}/{PET_BAG_LIMIT}",
         "",
     ]
 
@@ -1008,22 +1026,28 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     keyword = parsed["keyword"]
 
     data = get_pet_doc(str(user_info["user_id"]))
-    if not _filter_pet_rows(get_pet_bag_rows(data), keyword):
+    rows = _filter_pet_rows(get_pet_bag_rows(data), keyword)
+    if not rows:
         await handle_send(bot, event, empty_notice(keyword, "宠物背包"))
         return
 
+    total_count = get_pet_total_count(data)
     if XiuConfig().markdown_status:
         md_text, _, _ = _build_pet_bag_md_text(
             title=f"{user_info.get('user_name', '道友')}的宠物背包",
             data=data,
             current_page=current_page,
             keyword=keyword,
+            rows=rows,
+            total_count=total_count,
         )
         fallback_text = _build_pet_bag_plain_text(
             title=f"{user_info.get('user_name', '道友')}的宠物背包",
             data=data,
             current_page=current_page,
             keyword=keyword,
+            rows=rows,
+            total_count=total_count,
         )
         try:
             await delivery_service.reply(bot, event, MessageSegment.markdown(bot, md_text))
@@ -1034,7 +1058,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     await handle_send(
         bot,
         event,
-        _format_pet_bag(data, current_page, keyword=keyword),
+        _format_pet_bag(data, current_page, keyword=keyword, rows=rows, total_count=total_count),
         md_type="背包",
         k1="我的宠物",
         v1="我的宠物",
