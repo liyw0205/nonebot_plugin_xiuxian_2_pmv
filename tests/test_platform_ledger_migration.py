@@ -51,7 +51,12 @@ class PlatformLedgerMigrationTests(unittest.TestCase):
                             "SELECT name FROM sqlite_master WHERE type='table' "
                             "AND name IN ('operation_ledger', 'operation_audit', 'domain_outbox')"
                         )
+                        index = uow.query_one(
+                            "SELECT name FROM sqlite_master WHERE type='index' "
+                            "AND name='operation_audit_operation_action'"
+                        )
                     self.assertEqual({row["name"] for row in rows}, {"operation_ledger", "operation_audit", "domain_outbox"})
+                    self.assertIsNotNone(index, spec.key)
             finally:
                 asyncio.run(lifecycle.shutdown())
 

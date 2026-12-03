@@ -28,6 +28,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database.ledger import (
     OperationLedger,
     outcome_message,
 )
+from nonebot_plugin_xiuxian_2.plugin import apply_operation_audit_indexes
 
 
 class _Capture:
@@ -89,6 +90,7 @@ class LedgerEmitTests(unittest.TestCase):
         self.ledger = OperationLedger()
         with DatabaseUnitOfWork(self.database) as uow:
             self.ledger.ensure_schema(uow)
+            apply_operation_audit_indexes(uow)
 
     def tearDown(self) -> None:
         self.temp.cleanup()

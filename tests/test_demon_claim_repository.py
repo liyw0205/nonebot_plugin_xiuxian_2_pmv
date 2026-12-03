@@ -14,7 +14,7 @@ from nonebot_plugin_xiuxian_2.features.world_events.migrations import (
 )
 from nonebot_plugin_xiuxian_2.features.world_events.repository import WorldEventClaimSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
+from nonebot_plugin_xiuxian_2.plugin import apply_operation_audit_indexes, build_migrations, migrations_for_database
 
 
 def prepare_databases(tmp_path):
@@ -106,6 +106,35 @@ def test_rejected_claim_result_is_replayed_without_mutating_either_database(tmp_
     assert replay is not None and not replay.ok and replay.replayed
     assert replay.code == "inventory_full"
     assert read_state(game, player) == ((10, 20), (19, 19), 0, {}, None)
+
+
+def test_indexed_ledger_finish_failure_recovers_committed_claim_without_regrant(tmp_path):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        apply_operation_audit_indexes(uow)
+        uow.execute(
+            "CREATE TRIGGER reject_applied_audit BEFORE INSERT ON operation_audit "
+            "WHEN NEW.status='applied' BEGIN SELECT RAISE(IGNORE); END"
+        )
+    app = DemonClaimApplication(game, player)
+
+    with pytest.raises(RuntimeError, match="operation audit finish write rejected"):
+        app.claim(**claim_kwargs("audit-recovery"))
+
+    committed = ((110, 220), (2, 2), 1, {"u": True}, 1)
+    assert read_state(game, player) == committed
+    recovered = app.get_result("audit-recovery")
+    assert recovered is not None and recovered.ok and recovered.replayed
+    assert (recovered.data["stone"], recovered.data["exp"]) == (100, 200)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("DROP TRIGGER reject_applied_audit")
+    retried = app.claim(**claim_kwargs("audit-recovery"))
+    assert retried.ok
+    assert read_state(game, player) == committed
+    with DatabaseUnitOfWork(game, read_only=True) as uow:
+        assert [row["status"] for row in uow.query_all(
+            "SELECT status FROM operation_audit WHERE operation_id=? ORDER BY audit_id", ("audit-recovery",)
+        )] == ["failed", "applied"]
 
 
 def test_claim_failure_rolls_back_game_and_player_changes(tmp_path):

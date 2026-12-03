@@ -368,6 +368,13 @@ def apply_platform_schema(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_operation_audit_indexes(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS operation_audit_operation_action "
+        "ON operation_audit(operation_id,action)"
+    )
+
+
 def build_migrations() -> tuple[Migration, ...]:
     """Return the one migration catalog used by every runtime entry point.
 
@@ -592,6 +599,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("pet.005", "pet_player_operation_receipts", apply_pet_player_operations),
         Migration("pet.006", "pet_game_operation_receipts", apply_pet_game_operations),
         Migration("platform.001", "operation_ledger_outbox", apply_platform_schema),
+        Migration("platform.002", "operation_audit_lookup_index", apply_operation_audit_indexes),
         Migration("puppet.001", "puppet_feature_migrations", apply_puppet),
         Migration("puppet.002", "puppet_status_column", apply_puppet_status),
         Migration("puppet.003", "puppet_operations", apply_puppet_operations),
@@ -831,6 +839,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "game_events.001",
         "game_events.002",
         "platform.001",
+        "platform.002",
         "past_life.002",
         "pet.005",
         "title.001",
@@ -894,9 +903,9 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "boss.008",
     }
 )
-_TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "auction.004"})
-_IMPART_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "impart.007", "impart.009", "impart.011", "impart.012", "impart.013", "impart_pk.004"})
-_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "message.001", "message.002", "message.003"})
+_TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "auction.004"})
+_IMPART_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "impart.007", "impart.009", "impart.011", "impart.012", "impart.013", "impart_pk.004"})
+_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "platform.002", "message.001", "message.002", "message.003"})
 
 
 def migrations_for_database(
@@ -933,7 +942,7 @@ def migrations_for_database(
             for migration in migrations
             if migration.version in _MESSAGE_DATABASE_MIGRATION_VERSIONS
         )
-    return tuple(migration for migration in migrations if migration.version == "platform.001")
+    return tuple(migration for migration in migrations if migration.version in {"platform.001", "platform.002"})
 
 
 def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()) -> FeatureRegistry:
