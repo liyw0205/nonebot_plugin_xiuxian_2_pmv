@@ -41,7 +41,7 @@ class EconomyLedgerSliceContractTests(unittest.TestCase):
         self.assertEqual(migrations.MIGRATIONS[0], FEATURE.migration_version)
         self.assertEqual(
             migrations.MIGRATIONS,
-            ("economy_ledger.001", "economy_ledger.002", "economy_ledger.003"),
+            ("economy_ledger.001", "economy_ledger.002", "economy_ledger.003", "economy_ledger.004"),
         )
         self.assertEqual(FEATURE.migration_version, "economy_ledger.001")
         self.assertTrue(callable(migrations.apply_economy_ledger_read_indexes))

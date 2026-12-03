@@ -48,6 +48,7 @@ from .features.interactive.manifest import FEATURE as INTERACTIVE_FEATURE
 from .features.interactive.migrations import apply_interactive
 from .features.economy_ledger.migrations import (
     apply_economy_ledger_read_indexes,
+    apply_economy_ledger_user_name_index,
     apply_economy_log_schema,
     apply_economy_operations,
 )
@@ -518,6 +519,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("economy_ledger.001", "economy_ledger_read_indexes", apply_economy_ledger_read_indexes),
         Migration("economy_ledger.002", "economy_log_canonical_schema", apply_economy_log_schema),
         Migration("economy_ledger.003", "economy_operations", apply_economy_operations),
+        Migration("economy_ledger.004", "economy_ledger_user_name_index", apply_economy_ledger_user_name_index),
         VOID_REALM_MIGRATION,
         VOID_REALM_INTERACTION_MIGRATION,
         VOID_REALM_READ_MIGRATION,

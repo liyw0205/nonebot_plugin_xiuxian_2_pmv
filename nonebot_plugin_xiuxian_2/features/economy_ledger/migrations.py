@@ -7,7 +7,20 @@ from ...infrastructure.database.economy_operations import ECONOMY_OPERATIONS_DDL
 
 # The composition root owns execution; this tuple records the feature's
 # startup migration without creating a second migration runner.
-MIGRATIONS = ("economy_ledger.001", "economy_ledger.002", "economy_ledger.003")
+MIGRATIONS = ("economy_ledger.001", "economy_ledger.002", "economy_ledger.003", "economy_ledger.004")
+
+
+def apply_economy_ledger_user_name_index(uow: DatabaseUnitOfWork) -> None:
+    """Match the ledger's historical text-cast identity join exactly."""
+    columns = {
+        str(row["name"]).casefold()
+        for row in uow.query_all('PRAGMA table_info("user_xiuxian")')
+    }
+    if {"user_id", "user_name"}.issubset(columns):
+        uow.execute(
+            "CREATE INDEX IF NOT EXISTS idx_user_xiuxian_ledger_identity "
+            "ON user_xiuxian(CAST(user_id AS TEXT))"
+        )
 
 
 def apply_economy_ledger_read_indexes(uow: DatabaseUnitOfWork) -> None:
@@ -79,4 +92,5 @@ __all__ = [
     "apply_economy_ledger_read_indexes",
     "apply_economy_log_schema",
     "apply_economy_operations",
+    "apply_economy_ledger_user_name_index",
 ]
