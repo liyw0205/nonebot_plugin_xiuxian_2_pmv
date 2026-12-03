@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.uow import PLAYER_PROJECTION_READ_OWNER
 
 
 CANDIDATE_PAGE_SIZE = 256
@@ -18,15 +19,32 @@ class DongfuCandidateReadError(RuntimeError):
 
 
 class DongfuRandomTargetSqlQueryRepository:
-    """Short read-only transactions; no connection survives a returned page."""
+    """Short read-only transactions with an idle reader between calls."""
 
     def __init__(self, game_database: str | Path, player_database: str | Path) -> None:
         self.game_database = Path(game_database)
         self.player_database = Path(player_database)
+        self._candidate_projection: tuple[tuple[str, int, int, int], str] | None = None
+
+    def _candidate_fields(self, uow: DatabaseUnitOfWork) -> str:
+        version = int(uow.query_one("PRAGMA schema_version")["schema_version"])
+        key = (*uow.database_identity, version)
+        cached = self._candidate_projection
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(dongfu_status)")}
+        if not {"user_id", "built"}.issubset(columns):
+            raise DongfuCandidateReadError("candidate schema unavailable")
+        selected = ",".join(f"cave.{field}" for field in _CANDIDATE_FIELDS if field in columns)
+        self._candidate_projection = key, selected
+        return selected
 
     def upper_rowid(self) -> int | None:
         try:
-            with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
+            with DatabaseUnitOfWork(
+                self.player_database, read_only=True,
+                read_owner=PLAYER_PROJECTION_READ_OWNER.when_unscoped(),
+            ) as uow:
                 row = uow.query_one("SELECT MAX(rowid) AS upper_rowid FROM dongfu_status")
             return int(row["upper_rowid"]) if row["upper_rowid"] is not None else None
         except Exception as exc:
@@ -36,7 +54,10 @@ class DongfuRandomTargetSqlQueryRepository:
         where = "rowid<=?" if after_rowid is None else "rowid>? AND rowid<=?"
         bounds = (upper_rowid,) if after_rowid is None else (after_rowid, upper_rowid)
         try:
-            with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
+            with DatabaseUnitOfWork(
+                self.player_database, read_only=True,
+                read_owner=PLAYER_PROJECTION_READ_OWNER.when_unscoped(),
+            ) as uow:
                 # Bound raw rows, not matching rows: sparse eligible sets still advance.
                 rows = uow.query_all(
                     "SELECT rowid AS cursor,user_id,built=? AS is_built FROM dongfu_status "
@@ -49,17 +70,12 @@ class DongfuRandomTargetSqlQueryRepository:
 
     def candidate(self, user_id: str) -> dict[str, Any] | None:
         try:
-            with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
-                columns = {
-                    str(row["name"])
-                    for row in uow.query_all("PRAGMA table_info(dongfu_status)")
-                }
-                if not {"user_id", "built"}.issubset(columns):
-                    raise DongfuCandidateReadError("candidate schema unavailable")
+            with DatabaseUnitOfWork(
+                self.player_database, read_only=True,
+                read_owner=PLAYER_PROJECTION_READ_OWNER.when_unscoped(),
+            ) as uow:
                 # Optional legacy fields use the normalizer's existing defaults.
-                selected = ",".join(
-                    f"cave.{field}" for field in _CANDIDATE_FIELDS if field in columns
-                )
+                selected = self._candidate_fields(uow)
                 uow.attach_database(
                     f"{self.game_database.resolve().as_uri()}?mode=ro", "game_data"
                 )

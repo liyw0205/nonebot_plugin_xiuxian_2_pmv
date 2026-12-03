@@ -402,6 +402,102 @@ def test_candidate_state_is_rechecked_after_page_metadata(candidates, monkeypatc
     assert select(repository) is None
 
 
+def test_reused_reader_has_no_transaction_or_attachment_at_yields(candidates, monkeypatch):
+    repository, player, game = candidates
+    with DatabaseUnitOfWork(player) as uow:
+        uow.executemany(
+            "INSERT INTO dongfu_status (user_id,built,plant_slots) VALUES (?,'1',?)",
+            [(str(index), '[{"seed_id":1}]') for index in range(70)],
+        )
+    with DatabaseUnitOfWork(game) as uow:
+        uow.executemany("INSERT INTO user_xiuxian VALUES (?,?)", [(str(i), f"name-{i}") for i in range(70)])
+    connections, metadata = [], []
+    connect, execute = sqlite3.connect, DatabaseUnitOfWork.execute
+
+    def tracked_connect(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        connections.append(connection)
+        return connection
+
+    def tracked_execute(uow, sql, params=()):
+        if "table_info" in sql:
+            metadata.append(sql)
+        return execute(uow, sql, params)
+
+    async def sleep(_):
+        assert len(connections) == 1 and not connections[0].in_transaction
+        assert [row[1] for row in connections[0].execute("PRAGMA database_list")] == ["main"]
+
+    monkeypatch.setattr(sqlite3, "connect", tracked_connect)
+    monkeypatch.setattr(DatabaseUnitOfWork, "execute", tracked_execute)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    assert select(repository)["user_id"] == "69"
+    assert len(connections) == len(metadata) == 1
+    assert not connections[0].in_transaction
+
+
+def test_cached_projection_refreshes_after_schema_change(candidates):
+    repository, player, _ = candidates
+    add(candidates, "target")
+    assert select(repository) is not None
+    with DatabaseUnitOfWork(player) as uow:
+        uow.execute("ALTER TABLE dongfu_status RENAME COLUMN plant_slots TO old_slots")
+    assert select(repository) is None
+    with DatabaseUnitOfWork(player) as uow:
+        uow.execute("ALTER TABLE dongfu_status ADD COLUMN plant_slots TEXT")
+        uow.execute("UPDATE dongfu_status SET plant_slots='[{\"seed_id\":1}]'")
+    assert select(repository) is not None
+
+
+def test_cached_projection_refreshes_for_replaced_file_with_same_schema_version(candidates):
+    repository, player, _ = candidates
+    add(candidates, "target")
+    with sqlite3.connect(player) as connection:
+        connection.execute("PRAGMA journal_mode=DELETE")
+        version = connection.execute("PRAGMA schema_version").fetchone()[0]
+    assert repository.candidate("target")["plant_slots"] == '[{"seed_id":1}]'
+    replacement = player.with_name("replacement.db")
+    with sqlite3.connect(replacement) as connection:
+        connection.execute("CREATE TABLE dongfu_status (user_id TEXT,built TEXT,planting TEXT,plant_seed_id TEXT)")
+        connection.execute("INSERT INTO dongfu_status VALUES ('target','1','1','1')")
+        assert connection.execute("PRAGMA schema_version").fetchone()[0] == version
+    replacement.replace(player)
+    state = repository.candidate("target")
+    assert "plant_slots" not in state and state["planting"] == "1"
+    assert select(repository) == {"user_id": "target", "user_name": "name-target"}
+
+
+def test_cached_projection_preserves_legacy_exact_column_names(candidates):
+    repository, player, _ = candidates
+    add(candidates, "target")
+    with DatabaseUnitOfWork(player) as uow:
+        uow.execute("ALTER TABLE dongfu_status RENAME COLUMN plant_slots TO PLANT_SLOTS")
+    assert "plant_slots" not in repository.candidate("target")
+    assert select(repository) is None
+
+
+def test_file_replacement_during_metadata_read_does_not_poison_projection(candidates, monkeypatch):
+    repository, player, _ = candidates
+    add(candidates, "target")
+    replacement = player.with_name("replacement.db")
+    with sqlite3.connect(replacement) as connection:
+        connection.execute("CREATE TABLE dongfu_status (user_id TEXT,built TEXT,planting TEXT,plant_seed_id TEXT)")
+        connection.execute("INSERT INTO dongfu_status VALUES ('target','1','1','1')")
+    query = DatabaseUnitOfWork.query_one
+
+    def replace_after_version(uow, sql, params=()):
+        result = query(uow, sql, params)
+        if sql == "PRAGMA schema_version" and replacement.exists():
+            replacement.replace(player)
+        return result
+
+    monkeypatch.setattr(DatabaseUnitOfWork, "query_one", replace_after_version)
+    with pytest.raises(DongfuCandidateReadError):
+        repository.candidate("target")
+    assert "plant_slots" not in repository.candidate("target")
+    assert select(repository) == {"user_id": "target", "user_name": "name-target"}
+
+
 def test_seed_configuration_is_frozen_before_cooperative_yield(candidates, monkeypatch):
     repository, player, _ = candidates
     with DatabaseUnitOfWork(player) as uow:
