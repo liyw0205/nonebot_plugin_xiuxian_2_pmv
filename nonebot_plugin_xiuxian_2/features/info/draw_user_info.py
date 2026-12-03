@@ -8,6 +8,7 @@ import time
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from threading import Lock
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from loguru import logger
@@ -24,6 +25,7 @@ RANDOM_BG_CACHE = CACHE_PATH / "user_info_random_background.png"
 BASE_SIZE = (1100, 2680)
 BACKGROUND_CACHE_SECONDS = 6 * 60 * 60
 BACKGROUND_TIMEOUT = ClientTimeout(total=6)
+_DEFAULT_BACKGROUND_LOCK = Lock()
 
 first_color = (242, 250, 242)
 second_color = (57, 57, 57)
@@ -126,8 +128,22 @@ def _load_cached_background(allow_stale: bool) -> Image.Image | None:
         return None
 
 
+@lru_cache(maxsize=1)
+def _default_background_image(
+    path: Path, size: tuple[int, int], version: tuple[int, ...]
+) -> Image.Image:
+    with Image.open(path) as image:
+        return _cover_resize(image.convert("RGBA"), size)
+
+
 def _load_default_background() -> Image.Image:
-    return _cover_resize(Image.open(TEXT_PATH / "back.png").convert("RGBA"), BASE_SIZE)
+    path = TEXT_PATH / "back.png"
+    # Serialize cache misses; stat failures must not reuse an obsolete image.
+    with _DEFAULT_BACKGROUND_LOCK:
+        stat = path.stat()
+        version = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_dev, stat.st_ino)
+        background = _default_background_image(path, BASE_SIZE, version)
+    return background.copy()
 
 
 def _prepare_background(img: Image.Image) -> Image.Image:
