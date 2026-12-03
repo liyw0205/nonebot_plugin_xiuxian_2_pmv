@@ -126,28 +126,36 @@ def render_personal_contribution(
     ]
 
     if current:
-        rows = [
-            dict(row)
-            for row in participants.values()
-            if isinstance(row, Mapping)
-            and str(row.get("realm")) == str(realm)
-            and _wave(row) == max(int(wave), 1)
-            and max(_as_int(row.get("damage")), 0) > 0
-        ]
-        rows.sort(key=lambda row: (-max(_as_int(row.get("damage")), 0), str(row.get("user_id"))))
-        rank = next(
+        realm, wave = str(realm), max(int(wave), 1)
+        # Legacy keys can duplicate a user; the old sort ranks their best row.
+        best_damage = max(
             (
-                index
-                for index, row in enumerate(rows, 1)
-                if str(row.get("user_id")) == user_id
+                _as_int(row.get("damage"))
+                for row in records
+                if str(row.get("realm")) == realm and _wave(row) == wave
+                and _as_int(row.get("damage")) > 0
             ),
-            len(rows) or 1,
+            default=None,
         )
+        count, preceding, wave_damage = 0, 0, 0
+        for row in participants.values():
+            if not isinstance(row, Mapping) or str(row.get("realm")) != realm or _wave(row) != wave:
+                continue
+            row_damage = max(_as_int(row.get("damage")), 0)
+            if row_damage == 0:
+                continue
+            count += 1
+            wave_damage += row_damage
+            if best_damage is not None and (
+                row_damage > best_damage
+                or (row_damage == best_damage and str(row.get("user_id")) < user_id)
+            ):
+                preceding += 1
+        rank = preceding + 1 if best_damage is not None else count or 1
         damage = max(_as_int(current.get("damage")), 0)
-        wave_damage = sum(max(_as_int(row.get("damage")), 0) for row in rows)
         share = (damage / wave_damage * 100) if wave_damage > 0 else 0.0
         lines.append(
-            f"本境界第{max(int(wave), 1)}波：第 {rank}/{len(rows) or 1} 名，"
+            f"本境界第{wave}波：第 {rank}/{count or 1} 名，"
             f"本波伤害 {number(damage)}（占 {share:.1f}%）"
         )
     else:

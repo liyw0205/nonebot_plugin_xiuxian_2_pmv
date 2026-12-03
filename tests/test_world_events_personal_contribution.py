@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from collections import UserDict
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.world_events.contribution_view import (
@@ -161,6 +162,51 @@ class PersonalContributionTests(unittest.TestCase):
 
         self.assertIn("真实伤害 0", lines[1])
         self.assertIn("第 1/1 名", lines[2])
+
+    def test_tied_damage_uses_user_id_not_insertion_order(self) -> None:
+        participants = _participants(_record("z", 100), _record("m", 100), _record("a", 100))
+        lines = render_personal_contribution(participants, {}, "m", "练气境", 1, active=True)
+        self.assertIn("第 2/3 名", lines[2])
+
+    def test_duplicate_legacy_rows_rank_the_best_but_show_current_damage(self) -> None:
+        participants = {
+            "练气境:1:u1": _record("u1", 10),
+            "练气境:u1": _record("u1", 100),
+            "other": _record("a", 50),
+            "tie": _record("z", 100),
+        }
+        lines = render_personal_contribution(participants, {}, "u1", "练气境", 1, active=False)
+        self.assertIn("真实伤害 110", lines[1])
+        self.assertIn("第 1/4 名", lines[2])
+        self.assertIn("本波伤害 10（占 3.8%）", lines[2])
+
+    def test_zero_current_without_ranked_self_uses_original_fallback(self) -> None:
+        participants = _participants(_record("u1", 0), _record("a", 20), _record("b", 10), _record("c", -1))
+        lines = render_personal_contribution(participants, {}, "u1", "练气境", 1, active=True)
+        self.assertIn("第 2/2 名", lines[2])
+        self.assertIn("本波伤害 0（占 0.0%）", lines[2])
+
+    def test_rank_accepts_mapping_and_excludes_other_realm_wave_and_bad_rows(self) -> None:
+        participants = {
+            "练气境:1:u1": UserDict(_record("u1", 10)),
+            "bad": None,
+            "zero": _record("a", "bad"),
+            "wave": _record("b", 100, wave=2),
+            "realm": _record("c", 100, realm="筑基境"),
+            "same": _record("d", 20),
+        }
+        lines = render_personal_contribution(participants, {}, "u1", "练气境", 1, active=True)
+        self.assertIn("第 2/2 名", lines[2])
+        self.assertIn("本波伤害 10（占 33.3%）", lines[2])
+
+    def test_keyed_record_mismatching_wave_keeps_rank_fallback(self) -> None:
+        participants = {
+            "练气境:1:u1": _record("u1", 10, wave=2),
+            "other": _record("a", 20),
+        }
+        lines = render_personal_contribution(participants, {}, "u1", "练气境", 1, active=False)
+        self.assertIn("第 1/1 名", lines[2])
+        self.assertIn("本波伤害 10（占 50.0%）", lines[2])
 
 
 class PersonalContributionWiringTests(unittest.TestCase):
