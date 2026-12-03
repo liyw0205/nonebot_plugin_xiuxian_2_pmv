@@ -7,6 +7,7 @@ from typing import Any, Iterable
 
 from ...core.numeric import normalize_user_row
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.uow import LIVE_PROJECTION_READ_OWNER, PLAYER_PROJECTION_READ_OWNER
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,7 +39,10 @@ class TitleEligibilitySqlRepository:
         tower: dict[str, Any] = {}
         if keys:
             try:
-                with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
+                with DatabaseUnitOfWork(
+                    self.player_database, read_only=True,
+                    read_owner=PLAYER_PROJECTION_READ_OWNER.when_unscoped(),
+                ) as uow:
                     statistics = self._read_fields(
                         uow, "statistics", str(statistics_user_id), keys
                     )
@@ -60,7 +64,10 @@ class TitleEligibilitySqlRepository:
 
     def _read_profile(self, user_id: str) -> dict[str, Any] | None:
         try:
-            with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+            with DatabaseUnitOfWork(
+                self.game_database, read_only=True,
+                read_owner=LIVE_PROJECTION_READ_OWNER.when_unscoped(),
+            ) as uow:
                 row = uow.query_one(
                     "SELECT * FROM user_xiuxian WHERE user_id = ? "
                     "ORDER BY rowid ASC LIMIT 1",
