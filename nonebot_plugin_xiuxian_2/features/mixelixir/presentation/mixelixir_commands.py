@@ -400,10 +400,6 @@ async def mix_elixir_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     await mix_elixir_help.finish()
 
 
-user_ldl_dict = {}
-user_ldl_flag = {}
-
-
 def remove_herbs_by_levels(herb_dict, levels_to_remove):
     """根据数字品级删除对应药材"""
     level_map = {i: f"{['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'][i]}品药材" for i in
@@ -421,7 +417,18 @@ def _recipe_inventory_snapshot(user_back, goods_type):
     ]
 
 
-def _saved_recipe(recipe, furnace_id, furnace_name):
+def _recipe_message_body(recipe, furnace_name, reward):
+    msg = f"名字：{reward['name']}\n"
+    msg += f"效果：{reward['desc']}\n"
+    msg += f"配方：{recipe['配方简写']}丹炉{furnace_name}"
+    msg += "\n【药材清单】\n"
+    for role in ("主药", "药引", "辅药"):
+        if role != "辅药" or recipe[role + "_num"] != 0:
+            msg += f"{role}：{recipe[role]},{recipe[role + '_level']}，数量：{recipe[role + '_num']}\n"
+    return msg
+
+
+def _saved_recipe(recipe, furnace_id, furnace_name, title="炼丹配方"):
     material_specs = (
         ("主药", "主药_num"),
         ("药引", "药引_num"),
@@ -445,17 +452,47 @@ def _saved_recipe(recipe, furnace_id, furnace_name):
         "furnace": {"id": int(furnace_id), "name": str(furnace_name)},
         "reward_id": int(recipe["id"]),
         "reward_name": str(reward["name"]),
+        "reply": {"title": title, "body": _recipe_message_body(recipe, furnace_name, reward)},
     }
+
+
+def _saved_recipe_messages(recipes):
+    messages = []
+    title = "炼丹配方"
+    for index, recipe in enumerate(recipes, 1):
+        reply = recipe.get("reply")
+        if reply is None:
+            # Historical successful receipts predate the frozen reply snapshot.
+            reward = items.get_data_by_item_id(recipe["reward_id"])
+            body = f"名字：{recipe['reward_name']}\n效果：{reward['desc']}\n"
+            body += f"配方：{recipe['recipe_key']}\n【药材清单】\n"
+            for role, material in zip(("主药", "药引", "辅药"), recipe["materials"]):
+                herb = items.get_data_by_item_id(material["id"])
+                body += f"{role}：{material['name']},{herb['level']}，数量：{material['quantity']}\n"
+        else:
+            body = reply["body"]
+            title = reply["title"]
+        messages.append(f"配方{index}：\n" + body)
+    return title, messages
+
+
 @mix_elixir.handle(parameterless=[Cooldown(cd_time=10)])
+@guard_command("丹方生成", known_rejections=("operation_conflict",))
 async def mix_elixir_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """炼丹,用来生成配方"""
-    global user_ldl_dict, user_ldl_flag
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     isUser, user_info, msg = check_user(event)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await mix_elixir.finish()
     user_id = user_info['user_id']
+    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    operation_id = f"mixelixir-recipe:{event_id}:{user_id}" if event_id else f"mixelixir-recipe:{user_id}:{runtime_ids.new_id()}"
+    previous = _mixelixir_recipe_service().get_result(operation_id)
+    if previous is not None:
+        title, messages = _saved_recipe_messages(previous.recipes)
+        await send_msg_handler(bot, event, '配方', bot.self_id, messages, title=title)
+        await mix_elixir.finish()
     user_back = _sql_message().get_back_msg(user_id, compact=True)
     if not user_back:
         msg = "道友的背包空空如也，无法炼丹"
@@ -463,23 +500,20 @@ async def mix_elixir_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         await mix_elixir.finish()
 
     yaocai_dict = {}
-    user_ldl_flag[user_id] = False  # 初始化炼丹炉标志
+    user_furnaces = {}
     for back in user_back:
         if back['goods_type'] == "药材":
             yaocai_dict[back['goods_id']] = items.get_data_by_item_id(back['goods_id'])
             yaocai_dict[back['goods_id']]['num'] = back['goods_num']
         elif back['goods_type'] == "炼丹炉":
-            if user_id not in user_ldl_dict:
-                user_ldl_dict[user_id] = {}
-            user_ldl_dict[user_id][back['goods_id']] = back['goods_name']
-            user_ldl_flag[user_id] = True
+            user_furnaces[back['goods_id']] = back['goods_name']
 
     if yaocai_dict == {}:
         msg = "道友的背包内没有药材，无法炼丹！"
         await handle_send(bot, event, msg)
         await mix_elixir.finish()
 
-    if not user_ldl_flag[user_id]:
+    if not user_furnaces:
         msg = "道友背包内没有炼丹炉，无法炼丹！"
         await handle_send(bot, event, msg)
         await mix_elixir.finish()
@@ -520,12 +554,11 @@ async def mix_elixir_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="炼丹", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
         await mix_elixir.finish()
     else:
-        furnace_id, ldl_name = sorted(user_ldl_dict[user_id].items(), key=lambda x: x[0], reverse=False)[0]
+        furnace_id, ldl_name = sorted(user_furnaces.items(), key=lambda x: x[0], reverse=False)[0]
+        title = f"【{dan_name}】配方" if dan_name else "炼丹配方"
         saved_recipes = [
-            _saved_recipe(recipe, furnace_id, ldl_name) for recipe in mix_elixir_msgs
+            _saved_recipe(recipe, furnace_id, ldl_name, title) for recipe in mix_elixir_msgs
         ]
-        event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-        operation_id = f"mixelixir-recipe:{event_id}:{user_id}" if event_id else f"mixelixir-recipe:{user_id}:{runtime_ids.new_id()}"
         saved = _mixelixir_recipe_service().save(
             operation_id,
             user_id,
@@ -535,25 +568,9 @@ async def mix_elixir_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
             saved_recipes,
         )
         if not saved.succeeded:
-            await handle_send(bot, event, "丹方生成未完成：炼丹次数已更新，请重新生成。")
+            await handle_send(bot, event, result_failure("丹方生成", saved))
             await mix_elixir.finish()
-        if not dan_name:
-            title = "炼丹配方"
-        else:
-            title = f"【{dan_name}】配方"
-        msg_list = []  # 构建多个配方的消息
-        for idx, mix_elixir_msg in enumerate(mix_elixir_msgs, 1):
-            goods_info = items.get_data_by_item_id(mix_elixir_msg['id'])
-            msg = f"配方{idx}：\n"
-            msg += f"名字：{goods_info['name']}\n"
-            msg += f"效果：{goods_info['desc']}\n"
-            msg += f"配方：{mix_elixir_msg['配方简写']}丹炉{ldl_name}"
-            msg += f"\n【药材清单】\n"
-            msg += f"主药：{mix_elixir_msg['主药']},{mix_elixir_msg['主药_level']}，数量：{mix_elixir_msg['主药_num']}\n"
-            msg += f"药引：{mix_elixir_msg['药引']},{mix_elixir_msg['药引_level']}，数量：{mix_elixir_msg['药引_num']}\n"
-            if mix_elixir_msg['辅药_num'] != 0:
-                msg += f"辅药：{mix_elixir_msg['辅药']},{mix_elixir_msg['辅药_level']}，数量：{mix_elixir_msg['辅药_num']}\n"
-            msg_list.append(msg)
+        title, msg_list = _saved_recipe_messages(saved.recipes)
 
         # 将所有配方的消息合并发送
         await send_msg_handler(bot, event, '配方', bot.self_id, msg_list, title=title)

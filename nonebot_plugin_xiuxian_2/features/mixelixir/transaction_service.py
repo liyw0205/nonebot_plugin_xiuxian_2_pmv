@@ -13,6 +13,8 @@ class MixelixirRecipeSaveResult:
     status: str
     recipe_set_id: str
     recipes: tuple[dict, ...]
+    reason: str = ""
+    subject: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -78,6 +80,12 @@ class MixelixirRecipeService:
         recipe_set_id = operation_id
 
         with self._lock, db_backend.connection(self._database, row_factory=None) as conn:
+            def reject(status, reason, subject):
+                conn.rollback()
+                return MixelixirRecipeSaveResult(status, "", (), reason, subject)
+
+            write_reason = ""
+            write_subject = ""
             try:
                 conn.execute("BEGIN IMMEDIATE")
                 conn.execute(
@@ -98,18 +106,16 @@ class MixelixirRecipeService:
                 if previous is not None:
                     conn.rollback()
                     if str(previous[0]) != payload:
-                        return MixelixirRecipeSaveResult("state_changed", "", ())
+                        return reject("state_changed", "operation_conflict", "actor")
                     return MixelixirRecipeSaveResult("duplicate", str(previous[1]), self._decode_recipes(str(previous[2])))
 
                 user = conn.execute(
                     "SELECT COALESCE(mixelixir_num,0) FROM user_xiuxian WHERE user_id=%s", (user_id,)
                 ).fetchone()
                 if user is None:
-                    conn.rollback()
-                    return MixelixirRecipeSaveResult("user_missing", "", ())
+                    return reject("user_missing", "mixelixir_recipe_user_missing", "player_mixelixir")
                 if int(user[0]) != expected_daily_count:
-                    conn.rollback()
-                    return MixelixirRecipeSaveResult("state_changed", "", ())
+                    return reject("state_changed", "mixelixir_recipe_count_changed", "player_mixelixir")
 
                 current_materials = self._normalize_inventory(
                     {"id": row[0], "name": row[1], "quantity": row[2]}
@@ -127,33 +133,59 @@ class MixelixirRecipeService:
                         (user_id, "炼丹炉"),
                     ).fetchall()
                 )
-                if current_materials != material_snapshot or current_furnaces != furnace_snapshot:
-                    conn.rollback()
-                    return MixelixirRecipeSaveResult("state_changed", "", ())
+                if current_materials != material_snapshot:
+                    return reject("state_changed", "mixelixir_recipe_materials_changed", "source")
+                if current_furnaces != furnace_snapshot:
+                    return reject("state_changed", "mixelixir_recipe_furnaces_changed", "source")
 
-                conn.execute(
+                expected_set = (
+                    recipe_set_id,
+                    expected_daily_count,
+                    json.dumps(material_snapshot, ensure_ascii=False),
+                    json.dumps(furnace_snapshot, ensure_ascii=False),
+                    recipes_json,
+                )
+                write_reason = "mixelixir_recipe_set_write_rejected"
+                write_subject = "player_mixelixir"
+                changed = conn.execute(
                     "INSERT INTO mixelixir_recipe_sets "
                     "(user_id,recipe_set_id,daily_count,materials_json,furnaces_json,recipes_json) "
                     "VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(user_id) DO UPDATE SET "
                     "recipe_set_id=EXCLUDED.recipe_set_id,daily_count=EXCLUDED.daily_count,"
                     "materials_json=EXCLUDED.materials_json,furnaces_json=EXCLUDED.furnaces_json,"
                     "recipes_json=EXCLUDED.recipes_json,created_at=CURRENT_TIMESTAMP",
-                    (
-                        user_id,
-                        recipe_set_id,
-                        expected_daily_count,
-                        json.dumps(material_snapshot, ensure_ascii=False),
-                        json.dumps(furnace_snapshot, ensure_ascii=False),
-                        recipes_json,
-                    ),
+                    (user_id, *expected_set),
                 )
-                conn.execute(
+                if changed.rowcount != 1:
+                    return reject("write_rejected", write_reason, write_subject)
+                current_set = conn.execute(
+                    "SELECT recipe_set_id,daily_count,materials_json,furnaces_json,recipes_json "
+                    "FROM mixelixir_recipe_sets WHERE user_id=%s", (user_id,),
+                ).fetchone()
+                if current_set != expected_set:
+                    return reject("write_rejected", "mixelixir_recipe_set_projection_mismatch", write_subject)
+                write_reason = "mixelixir_recipe_receipt_write_rejected"
+                write_subject = "receipt"
+                receipt = conn.execute(
                     "INSERT INTO mixelixir_recipe_save_operations "
                     "(operation_id,payload,recipe_set_id,recipes_json) VALUES (%s,%s,%s,%s)",
                     (operation_id, payload, recipe_set_id, recipes_json),
                 )
+                if receipt.rowcount != 1:
+                    return reject("write_rejected", write_reason, write_subject)
+                current_receipt = conn.execute(
+                    "SELECT payload,recipe_set_id,recipes_json FROM mixelixir_recipe_save_operations "
+                    "WHERE operation_id=%s", (operation_id,),
+                ).fetchone()
+                if current_receipt != (payload, recipe_set_id, recipes_json):
+                    return reject("write_rejected", "mixelixir_recipe_receipt_projection_mismatch", write_subject)
                 conn.commit()
                 return MixelixirRecipeSaveResult("applied", recipe_set_id, normalized_recipes)
+            except db_backend.IntegrityError:
+                if not write_reason:
+                    conn.rollback()
+                    raise
+                return reject("write_rejected", write_reason, write_subject)
             except Exception:
                 conn.rollback()
                 raise

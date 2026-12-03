@@ -1,6 +1,14 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "mixelixir_recipe_user_missing": "丹方保存时未找到玩家炼丹记录，请联系管理员核对。",
+    "mixelixir_recipe_count_changed": "炼丹次数与生成丹方时不一致，请查看炼丹信息后重新生成。",
+    "mixelixir_recipe_materials_changed": "药材库存与生成丹方时不一致，请查看药材背包后重新生成。",
+    "mixelixir_recipe_furnaces_changed": "丹炉库存与生成丹方时不一致，请查看丹炉背包后重新生成。",
+    "mixelixir_recipe_set_write_rejected": "丹方保存失败，本次丹方保存事务已撤销，原丹方保留，请重试原消息。",
+    "mixelixir_recipe_set_projection_mismatch": "丹方保存结果与生成结果不一致，本次保存已撤销，请联系管理员核对。",
+    "mixelixir_recipe_receipt_write_rejected": "丹方回执保存失败，本次丹方保存事务已撤销，原丹方保留，请重试原消息。",
+    "mixelixir_recipe_receipt_projection_mismatch": "丹方回执与保存结果不一致，本次保存已撤销，请联系管理员核对。",
     "work_admin_reset_players_write_rejected": "全服悬赏刷新次数保存失败，本次重置事务已撤销，请重试原消息。",
     "work_daily_reset_operation_write_rejected": "每日悬赏重置进度保存失败，本分块事务已撤销。",
     "work_daily_reset_targets_write_rejected": "每日悬赏重置目标保存失败，本分块事务已撤销。",

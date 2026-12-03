@@ -73,6 +73,10 @@ def test_refine_failure_reasons_survive_onebot_qq_markdown_and_fallback():
         at_sender=False,
     )
     failures = (
+        ("mixelixir_recipe_materials_changed", "source", "材料"),
+        ("mixelixir_recipe_furnaces_changed", "source", "材料"),
+        ("mixelixir_recipe_count_changed", "player_mixelixir", "玩家炼丹记录"),
+        ("mixelixir_recipe_receipt_write_rejected", "receipt", "操作回执"),
         ("mixelixir_refine_cost_material_write_rejected", "item:3001", "3001"),
         ("mixelixir_refine_cost_receipt_write_rejected", "receipt", "操作回执"),
         ("mixelixir_refine_reward_player_write_rejected", "player_mixelixir", "玩家炼丹记录"),
