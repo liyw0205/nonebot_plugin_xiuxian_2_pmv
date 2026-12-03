@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Callable
 
 from ...infrastructure.database import DatabaseUnitOfWork
 
@@ -43,6 +44,29 @@ class DufangSharingPreferencesSqlRepository:
                 (excluded,),
             )
         return tuple(str(row["user_id"]) for row in rows)
+
+    def sample_enabled_users(
+        self, excluding_user_id: str, count: int, *, sample: Callable[[range, int], list[int]],
+    ) -> list[str] | None:
+        if not self.player_database.is_file():
+            return None
+        excluded = str(excluding_user_id)
+        with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
+            if not self._schema_ready(uow):
+                return None
+            predicate = "FROM dufang_sharing_preferences WHERE user_id<>'' AND user_id<>?"
+            total = int(uow.query_one("SELECT COUNT(*) AS total " + predicate, (excluded,))["total"])
+            if not total:
+                return []
+            # Sampling positions preserves the legacy sorted-list draw and RNG state.
+            offsets = sample(range(total), min(count, total))
+            return [
+                str(uow.query_one(
+                    "SELECT user_id " + predicate + " ORDER BY user_id LIMIT 1 OFFSET ?",
+                    (excluded, offset),
+                )["user_id"])
+                for offset in offsets
+            ]
 
     def set_enabled(self, user_id: str, enabled: bool, updated_at: str) -> bool | None:
         user_id, updated_at = str(user_id).strip(), str(updated_at).strip()

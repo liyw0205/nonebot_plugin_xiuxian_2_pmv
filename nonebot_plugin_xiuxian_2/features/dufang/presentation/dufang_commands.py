@@ -153,12 +153,8 @@ def is_sharing_user(user_id):
 
 # 获取随机共享用户(排除自己)
 def get_random_sharing_users(user_id, count=3):
-    users = load_sharing_users()
-    users = [uid for uid in users if uid != str(user_id)]
-    if not users:
-        return []
-    count = min(count, len(users))
-    return runtime_random.sample(users, count)
+    users = dufang_application.random_sharing_user_ids(str(user_id), count, sample=runtime_random.sample)
+    return [] if users is None else users
 
 # 鉴石数据管理
 def get_unseal_data(user_id):

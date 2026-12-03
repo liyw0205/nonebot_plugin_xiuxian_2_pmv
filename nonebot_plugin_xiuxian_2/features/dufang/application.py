@@ -102,6 +102,11 @@ class DufangApplication(MigratedFeatureApplication):
     def sharing_user_ids(self, excluding_user_id: str = "") -> tuple[str, ...] | None:
         return self.repository.sharing_user_ids(str(excluding_user_id))
 
+    def random_sharing_user_ids(
+        self, excluding_user_id: str, count: int, *, sample: Callable[[range, int], list[int]],
+    ) -> list[str] | None:
+        return self.repository.random_sharing_user_ids(str(excluding_user_id), count, sample=sample)
+
     def set_sharing_enabled(self, user_id: str, enabled: bool, updated_at: str) -> bool | None:
         return self.repository.set_sharing_enabled(str(user_id), bool(enabled), str(updated_at))
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from .._service_port import ServicePort
@@ -126,6 +126,13 @@ class DufangRepository(ServicePort):
         if self.sharing_preferences is None:
             return None
         return self.sharing_preferences.enabled_users(excluding_user_id)
+
+    def random_sharing_user_ids(
+        self, excluding_user_id: str, count: int, *, sample: Callable[[range, int], list[int]],
+    ) -> list[str] | None:
+        if self.sharing_preferences is None:
+            return None
+        return self.sharing_preferences.sample_enabled_users(excluding_user_id, count, sample=sample)
 
     def set_sharing_enabled(self, user_id: str, enabled: bool, updated_at: str) -> bool | None:
         if self.sharing_preferences is None:
