@@ -270,8 +270,10 @@ class SectRenameSqlRepository:
                 return {"status": "schema_missing", **base, "reason": "schema_missing", "subject": operation_id}
             old=uow.query_one("SELECT user_id,sect_id,buff_id,materials_cost,materials_left FROM sect_secbuff_learn_operations WHERE operation_id=?",(operation_id,))
             if old:
-                if (str(old["user_id"]),int(old["sect_id"]),int(old["buff_id"]),int(old["materials_cost"]))!=(user_id,sect_id,buff_id,materials_cost):return {**base, "status":"state_changed", "reason": "operation_conflict", "subject": operation_id}
-                return {"status":"duplicate","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"materials_cost":old["materials_cost"],"materials_left":old["materials_left"]}
+                old_cost = require_exact_integer(old["materials_cost"], field="sect_secbuff_receipt_cost", subject=operation_id)
+                old_left = require_exact_integer(old["materials_left"], field="sect_secbuff_receipt_balance", subject=operation_id)
+                if (str(old["user_id"]),int(old["sect_id"]),int(old["buff_id"]),old_cost)!=(user_id,sect_id,buff_id,materials_cost):return {**base, "status":"state_changed", "reason": "operation_conflict", "subject": operation_id}
+                return {"status":"duplicate","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"materials_cost":old_cost,"materials_left":old_left}
             user=uow.query_one("SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id=?",(user_id,));
             if user is None or user["sect_id"] is None or int(user["sect_id"])!=sect_id:return {"status":"membership_changed","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"reason":"user_missing" if user is None else "sect_changed"}
             if int(user["sect_position"] or 0) in {int(v) for v in forbidden_positions}:return {"status":"position_forbidden","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id}
@@ -295,13 +297,14 @@ class SectRenameSqlRepository:
             saved_buff=uow.query_one("SELECT sec_buff FROM BuffInfo WHERE user_id=?",(user_id,))
             if saved_buff is None or require_exact_integer(saved_buff["sec_buff"], field="sec_buff", subject=user_id) != buff_id:
                 self._secbuff_reject("buff", user_id)
-            recorded=uow.execute("INSERT INTO sect_secbuff_learn_operations(operation_id,user_id,sect_id,buff_id,materials_cost,materials_left) VALUES(?,?,?,?,?,?)",(operation_id,user_id,sect_id,buff_id,materials_cost,left))
+            recorded=uow.execute("INSERT INTO sect_secbuff_learn_operations(operation_id,user_id,sect_id,buff_id,materials_cost,materials_left) VALUES(?,?,?,?,?,?)",(operation_id,user_id,sect_id,buff_id,bind_sqlite_param(materials_cost, exact=True),bind_sqlite_param(left, exact=True)))
             if recorded.rowcount != 1:
                 self._secbuff_reject("receipt", operation_id)
             saved_receipt=uow.query_one("SELECT user_id,sect_id,buff_id,materials_cost,materials_left FROM sect_secbuff_learn_operations WHERE operation_id=?",(operation_id,))
             if (saved_receipt is None or str(saved_receipt["user_id"]) != user_id or int(saved_receipt["sect_id"]) != sect_id
-                    or int(saved_receipt["buff_id"]) != buff_id or int(saved_receipt["materials_cost"]) != materials_cost
-                    or int(saved_receipt["materials_left"]) != left):
+                    or int(saved_receipt["buff_id"]) != buff_id
+                    or require_exact_integer(saved_receipt["materials_cost"], field="sect_secbuff_receipt_cost", subject=operation_id) != materials_cost
+                    or require_exact_integer(saved_receipt["materials_left"], field="sect_secbuff_receipt_balance", subject=operation_id) != left):
                 self._secbuff_reject("receipt", operation_id)
             return {"status":"learned","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"materials_cost":materials_cost,"materials_left":left}
     def learn_main(self, operation_id, user_id, sect_id, buff_id, materials_cost, *, expected_catalog, forbidden_positions=(12,14,15)):
@@ -339,8 +342,10 @@ class SectRenameSqlRepository:
                 return {"status": "schema_missing", **base, "reason": "schema_missing", "subject": operation_id}
             old=uow.query_one("SELECT user_id,sect_id,buff_id,materials_cost,materials_left FROM sect_mainbuff_learn_operations WHERE operation_id=?",(operation_id,))
             if old:
-                if (str(old["user_id"]),int(old["sect_id"]),int(old["buff_id"]),int(old["materials_cost"]))!=(user_id,sect_id,buff_id,materials_cost):return {**{"status":"state_changed","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id}, "reason": "operation_conflict", "subject": operation_id}
-                return {"status":"duplicate","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"materials_cost":old["materials_cost"],"materials_left":old["materials_left"]}
+                old_cost = require_exact_integer(old["materials_cost"], field="sect_mainbuff_receipt_cost", subject=operation_id)
+                old_left = require_exact_integer(old["materials_left"], field="sect_mainbuff_receipt_balance", subject=operation_id)
+                if (str(old["user_id"]),int(old["sect_id"]),int(old["buff_id"]),old_cost)!=(user_id,sect_id,buff_id,materials_cost):return {**{"status":"state_changed","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id}, "reason": "operation_conflict", "subject": operation_id}
+                return {"status":"duplicate","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"materials_cost":old_cost,"materials_left":old_left}
             user=uow.query_one("SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id=?",(user_id,));
             if user is None or user["sect_id"] is None or int(user["sect_id"])!=sect_id:return {"status":"membership_changed","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"reason":"user_missing" if user is None else "sect_changed"}
             if int(user["sect_position"] or 0) in {int(v) for v in forbidden_positions}:return {"status":"position_forbidden","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id}
@@ -364,13 +369,14 @@ class SectRenameSqlRepository:
             saved_buff=uow.query_one("SELECT main_buff FROM BuffInfo WHERE user_id=?",(user_id,))
             if saved_buff is None or require_exact_integer(saved_buff["main_buff"], field="main_buff", subject=user_id) != buff_id:
                 self._mainbuff_reject("buff", user_id)
-            recorded=uow.execute("INSERT INTO sect_mainbuff_learn_operations(operation_id,user_id,sect_id,buff_id,materials_cost,materials_left) VALUES(?,?,?,?,?,?)",(operation_id,user_id,sect_id,buff_id,materials_cost,left))
+            recorded=uow.execute("INSERT INTO sect_mainbuff_learn_operations(operation_id,user_id,sect_id,buff_id,materials_cost,materials_left) VALUES(?,?,?,?,?,?)",(operation_id,user_id,sect_id,buff_id,bind_sqlite_param(materials_cost, exact=True),bind_sqlite_param(left, exact=True)))
             if recorded.rowcount != 1:
                 self._mainbuff_reject("receipt", operation_id)
             saved_receipt=uow.query_one("SELECT user_id,sect_id,buff_id,materials_cost,materials_left FROM sect_mainbuff_learn_operations WHERE operation_id=?",(operation_id,))
             if (saved_receipt is None or str(saved_receipt["user_id"]) != user_id or int(saved_receipt["sect_id"]) != sect_id
-                    or int(saved_receipt["buff_id"]) != buff_id or int(saved_receipt["materials_cost"]) != materials_cost
-                    or int(saved_receipt["materials_left"]) != left):
+                    or int(saved_receipt["buff_id"]) != buff_id
+                    or require_exact_integer(saved_receipt["materials_cost"], field="sect_mainbuff_receipt_cost", subject=operation_id) != materials_cost
+                    or require_exact_integer(saved_receipt["materials_left"], field="sect_mainbuff_receipt_balance", subject=operation_id) != left):
                 self._mainbuff_reject("receipt", operation_id)
             return {"status":"learned","user_id":user_id,"sect_id":sect_id,"buff_id":buff_id,"materials_cost":materials_cost,"materials_left":left}
     def purchase(self, operation_id, user_id, sect_id, item_id, item_name, item_type, quantity, unit_cost, weekly_limit, legacy_purchased, max_goods_num, week_key=None):
