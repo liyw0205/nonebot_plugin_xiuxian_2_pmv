@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import ast
 import sqlite3
+import sys
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import nonebot
 
@@ -18,6 +20,8 @@ from nonebot_plugin_xiuxian_2.features.economy_ledger.contribution_flow import (
     format_contribution_flow,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+from nonebot_plugin_xiuxian_2.infrastructure.database.economy import apply_economy_log
+from nonebot_plugin_xiuxian_2.features.economy_ledger.flow_expressions import flow_delta_expressions
 
 # 真实 economy_log 列集（features/tasks|dufang migrations 与兼容写入方共建的 15 列）。
 ECONOMY_LOG_DDL = (
@@ -143,6 +147,164 @@ class ContributionFlowTests(unittest.TestCase):
             stamps = [r["created_at"] for r in payload["recent"]]
             self.assertEqual(stamps, sorted(stamps, reverse=True))
             self.assertLessEqual(len(payload["recent"]), 5)
+
+    def test_summary_uses_one_group_aggregate_and_no_totals_scan(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            app = self.app(temp)
+            statements = []
+            query_one, query_all = DatabaseUnitOfWork.query_one, DatabaseUnitOfWork.query_all
+
+            def record(original):
+                def query(uow, sql, params=()):
+                    statements.append(sql)
+                    return original(uow, sql, params)
+                return query
+
+            with patch.object(DatabaseUnitOfWork, "query_one", record(query_one)), \
+                    patch.object(DatabaseUnitOfWork, "query_all", record(query_all)):
+                payload = app.summary("u1")
+            self.assertTrue(payload["ok"])
+            aggregates = [sql for sql in statements if "xiuxian_int_sum" in sql]
+            self.assertEqual(len(aggregates), 1)
+            self.assertIn("GROUP BY", aggregates[0])
+            self.assertNotIn(" AS net", aggregates[0])
+            self.assertEqual(sum("ORDER BY created_at DESC,id DESC" in sql for sql in statements), 1)
+
+    def test_totals_include_groups_outside_top_three_and_mixed_signs(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            game = self.build(temp)
+            with DatabaseUnitOfWork(game) as uow:
+                uow.execute("DELETE FROM economy_log")
+                for i in range(6):
+                    for delta in (10, -3):
+                        uow.execute(
+                            "INSERT INTO economy_log(user_id,source,action,sect_contribution_delta,created_at)"
+                            " VALUES('u1','sect',?,?,'2026-10-30 11:00:00')",
+                            (f"custom-{i}", delta),
+                        )
+            payload = ContributionFlowApplication(game, clock=_Clock(NOW)).summary("u1")
+            self.assertEqual((payload["gained"], payload["spent"], payload["net"], payload["records"]),
+                             (60, 18, 42, 12))
+            self.assertEqual([row["action"] for row in payload["sources"]],
+                             ["custom-0", "custom-1", "custom-2"])
+            self.assertEqual(payload["sources"], payload["uses"])
+            self.assertEqual([row["action"] for row in payload["recent"]],
+                             ["custom-5", "custom-5", "custom-4", "custom-4", "custom-3"])
+            self.assertEqual([row["delta"] for row in payload["recent"]], [-3, 10, -3, 10, -3])
+
+    def test_canonical_schema_matches_legacy_totals_for_permissive_values(self) -> None:
+        values = [2**62, 2**62, -(2**63), str(10**80 + 17).encode("ascii"),
+                  str(-(10**80 + 3)).encode("ascii"), "1.25e3", 1.75, -1.75,
+                  0, "bad", "Infinity", "NaN", ""]
+        with tempfile.TemporaryDirectory() as temp:
+            game = Path(temp) / "game.db"
+            with DatabaseUnitOfWork(game) as uow:
+                apply_economy_log(uow)
+                for i, value in enumerate(values):
+                    uow.execute(
+                        "INSERT INTO economy_log(user_id,source,action,sect_contribution_delta,created_at)"
+                        " VALUES('u1','sect',?,?,'2026-10-30 09:00:00')",
+                        (f"action-{i % 5}", value),
+                    )
+                expressions = flow_delta_expressions({"sect_contribution_delta"}, asset="contribution")
+                legacy = uow.query_one(
+                    f'SELECT COUNT(*) AS records,{expressions["in"]} AS gained,'
+                    f'{expressions["out"]} AS spent,{expressions["net"]} AS net '
+                    'FROM economy_log WHERE user_id=? AND created_at>=? '
+                    'AND xiuxian_int_cmp(COALESCE(sect_contribution_delta,0),0)<>0',
+                    ("u1", "2026-10-23 12:00:00"),
+                )
+            payload = ContributionFlowApplication(game, clock=_Clock(NOW)).summary("u1")
+            self.assertTrue(payload["ok"])
+            self.assertEqual({key: payload[key] for key in ("gained", "spent", "net", "records")},
+                             {key: int(value) for key, value in legacy.items()})
+            self.assertEqual(payload["net"], 1264)
+
+    def test_lower_bound_is_inclusive_without_future_upper_bound(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            game = self.build(temp)
+            with DatabaseUnitOfWork(game) as uow:
+                uow.execute("DELETE FROM economy_log")
+                uow.executemany(
+                    "INSERT INTO economy_log(user_id,source,action,sect_contribution_delta,created_at)"
+                    " VALUES('u1','sect','donate',?,?)",
+                    [(999, "2026-10-23 11:59:59"), (2, "2026-10-23 12:00:00"),
+                     (3, "2026-10-30 20:00:00")],
+                )
+            payload = ContributionFlowApplication(game, clock=_Clock(NOW)).summary("u1")
+            self.assertEqual((payload["gained"], payload["records"]), (5, 2))
+            self.assertEqual([row["delta"] for row in payload["recent"]], [3, 2])
+
+    def test_empty_groups_skip_recent_and_keep_live_balance(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            game = self.build(temp)
+            with DatabaseUnitOfWork(game) as uow:
+                uow.execute("DELETE FROM economy_log")
+            app = ContributionFlowApplication(game, clock=_Clock(NOW))
+            query_all = DatabaseUnitOfWork.query_all
+
+            def reject_recent(uow, sql, params=()):
+                self.assertNotIn("ORDER BY created_at", sql)
+                return query_all(uow, sql, params)
+
+            with patch.object(DatabaseUnitOfWork, "query_all", reject_recent):
+                self.assertEqual(app.summary("u1")["balance"], 8800)
+                with DatabaseUnitOfWork(game) as uow:
+                    uow.execute("UPDATE user_xiuxian SET sect_contribution=99 WHERE user_id='u1'")
+                payload = app.summary("u1")
+            self.assertEqual(payload["balance"], 99)
+            self.assertTrue(payload["ok"])
+            self.assertEqual((payload["records"], payload["sources"], payload["uses"], payload["recent"]),
+                             (0, [], [], []))
+
+    def test_group_read_failure_retains_unavailable_notice(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            app = self.app(temp)
+            query_all = DatabaseUnitOfWork.query_all
+
+            def fail_groups(uow, sql, params=()):
+                if "GROUP BY" in sql:
+                    raise sqlite3.OperationalError("fixture read failure")
+                return query_all(uow, sql, params)
+
+            with patch.object(DatabaseUnitOfWork, "query_all", fail_groups):
+                payload = app.summary("u1")
+            self.assertFalse(payload["ok"])
+            self.assertEqual(payload["notice"], "暂时无法读取宗门贡献流水，请稍后再试。")
+            self.assertEqual(payload["records"], 0)
+
+    def test_legacy_empty_ledger_without_group_columns_keeps_balance(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            game = Path(temp) / "game.db"
+            with DatabaseUnitOfWork(game) as uow:
+                uow.execute("CREATE TABLE economy_log(user_id TEXT,sect_contribution_delta INTEGER,created_at TEXT)")
+                uow.execute("CREATE TABLE user_xiuxian(user_id TEXT,sect_contribution INTEGER)")
+                uow.execute("INSERT INTO user_xiuxian VALUES('u1',42)")
+                uow.execute("INSERT INTO economy_log VALUES('u1',0,'2026-10-30')")
+            app = ContributionFlowApplication(game, clock=_Clock(NOW))
+            payload = app.summary("u1")
+            self.assertTrue(payload["ok"])
+            self.assertEqual((payload["records"], payload["balance"]), (0, 42))
+            with DatabaseUnitOfWork(game) as uow:
+                uow.execute("INSERT INTO economy_log VALUES('u1',1,'2026-10-30')")
+            self.assertFalse(app.summary("u1")["ok"])
+
+    def test_group_totals_keep_legacy_decimal_size_limit_failure(self) -> None:
+        limit = sys.get_int_max_str_digits()
+        if not limit:
+            self.skipTest("interpreter has no decimal size limit")
+        with tempfile.TemporaryDirectory() as temp:
+            game = Path(temp) / "game.db"
+            with DatabaseUnitOfWork(game) as uow:
+                uow.execute("CREATE TABLE economy_log(id INTEGER PRIMARY KEY,user_id TEXT,source TEXT,action TEXT,"
+                            "sect_contribution_delta TEXT,created_at TEXT,detail TEXT)")
+                uow.executemany("INSERT INTO economy_log VALUES(?,'u1','sect',?,?,'2026-10-30','{}')",
+                                [(i, f"group-{i}", f"1e{limit - 1}") for i in range(10)])
+                with self.assertRaises(sqlite3.OperationalError):
+                    uow.query_one("SELECT xiuxian_int_sum(sect_contribution_delta) AS gained FROM economy_log")
+            payload = ContributionFlowApplication(game, clock=_Clock(NOW)).summary("u1")
+            self.assertFalse(payload["ok"])
+            self.assertEqual(payload["notice"], "暂时无法读取宗门贡献流水，请稍后再试。")
 
     # ------------------------------------------------------------ 玩家隔离
     def test_other_player_never_leaks(self) -> None:

@@ -125,23 +125,17 @@ class ContributionFlowApplication:
                 where = f'WHERE user_id=? AND created_at>=?'
                 params = (user_id, since)
                 expressions = flow_delta_expressions(columns, asset="contribution", scope="base")
-                totals = uow.query_one(
-                    f'SELECT COUNT(*) AS records,'
-                    f'{expressions["in"]} AS gained,'
-                    f'{expressions["out"]} AS spent,'
-                    f'{expressions["net"]} AS net '
-                    f'FROM "economy_log" {where} AND xiuxian_int_cmp(COALESCE("{FIELD}",0),0)<>0',
-                    params,
-                )
                 payload = self._empty()
                 payload["balance"], payload["sect_name"] = balance, sect_name
-                payload["records"] = _int((totals or {}).get("records"))
-                payload["gained"] = _int((totals or {}).get("gained"))
-                payload["spent"] = _int((totals or {}).get("spent"))
-                payload["net"] = _int((totals or {}).get("net"))
-                if payload["records"] <= 0:
-                    return payload
-
+                if not {"source", "action"} <= columns:
+                    # Legacy empty ledgers returned before reading group columns.
+                    record = uow.query_one(
+                        f'SELECT 1 FROM "economy_log" {where} '
+                        f'AND xiuxian_int_cmp(COALESCE("{FIELD}",0),0)<>0 LIMIT 1',
+                        params,
+                    )
+                    if record is None:
+                        return payload
                 groups = uow.query_all(
                     f'SELECT COALESCE(source,\'\') AS source,COALESCE(action,\'\') AS action,'
                     f'COUNT(*) AS records,'
@@ -152,6 +146,15 @@ class ContributionFlowApplication:
                     params,
                 )
                 groups = [{**row, "gained": _int(row["gained"]), "spent": _int(row["spent"])} for row in groups]
+                # The untruncated groups partition the same nonzero rows as totals.
+                payload["records"] = sum(_int(row["records"]) for row in groups)
+                # Retain the aggregate's decimal conversion and size-limit failure.
+                payload["gained"] = _int(str(sum(row["gained"] for row in groups)))
+                payload["spent"] = _int(str(sum(row["spent"] for row in groups)))
+                payload["net"] = _int(str(payload["gained"] - payload["spent"]))
+                if payload["records"] <= 0:
+                    return payload
+
                 payload["sources"] = sorted(
                     (dict(row) for row in groups if _int(row["gained"]) > 0),
                     key=lambda row: (-_int(row["gained"]), -_int(row["records"])),
