@@ -96,9 +96,14 @@ class EconomyLedgerApplication:
             filters["anomaly_only"] = "1"
         return filters
 
-    def query_page(self, args: Mapping[str, Any]) -> dict[str, Any]:
+    def query_page(self, args: Mapping[str, Any], *, projection: str = "admin") -> dict[str, Any]:
         page, page_size = _parse_page_args(args)
-        result = self.repository.query_page(self._filters(args), page, page_size)
+        filters = self._filters(args)
+        result = (
+            self.repository.query_page(filters, page, page_size)
+            if projection == "admin"
+            else self.repository.query_page(filters, page, page_size, projection=projection)
+        )
         query_args = self._build_query_args(
             result["filters"], result["page_size"], result["page"]
         )
@@ -167,7 +172,8 @@ class EconomyLedgerApplication:
                     self.clock.now() - timedelta(days=STONE_FLOW_DAYS)
                 ).strftime("%Y-%m-%d %H:%M:%S"),
                 "page_size": STONE_FLOW_RECENT,
-            }
+            },
+            projection="stone_flow",
         )
         if page.get("error"):
             return {
@@ -188,7 +194,9 @@ class EconomyLedgerApplication:
                 "recent": [],
             }
 
-        summary = dict(page.get("summary") or {})
+        page_summary = page.get("summary") or {}
+        summary = {field: int(page_summary.get(field) or 0)
+                   for field in ("records", "stone_in", "stone_out", "stone_net")}
         sources = list(page.get("source_stats") or [])
         income = sorted(
             (row for row in sources if int(row.get("stone_in") or 0) > 0),

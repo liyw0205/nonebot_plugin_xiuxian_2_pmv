@@ -202,7 +202,8 @@ class EconomyLedgerSqlRepository:
 
     @staticmethod
     def _summary(
-        uow: DatabaseUnitOfWork, where_sql: str, params: list[Any], columns: set[str]
+        uow: DatabaseUnitOfWork, where_sql: str, params: list[Any], columns: set[str],
+        *, projection: str = "admin",
     ) -> dict[str, int]:
         if not any(field in columns for field in (*DELTA_FIELDS, "item_delta", "user_id")):
             return _empty_summary()
@@ -212,25 +213,34 @@ class EconomyLedgerSqlRepository:
             return f"COALESCE(xiuxian_int_sum({_quote(field)}{context}), 0)" if field in columns else "0"
 
         stone = flow_delta_expressions(columns, asset="stone", scope="base")
-        unique_users = "COUNT(DISTINCT user_id)" if "user_id" in columns else "0"
+        unique_users = "COUNT(DISTINCT user_id)" if "user_id" in columns and projection == "admin" else "0"
+        expressions = [
+            "COUNT(*) AS records", f"{unique_users} AS unique_users",
+            f'{stone["in"]} AS stone_in', f'{stone["out"]} AS stone_out',
+            f'{stone["net"]} AS stone_net',
+        ]
+        if projection == "admin":
+            expressions.extend([
+                f'{sum_expr("exp_delta")} AS exp_total',
+                f'{sum_expr("sect_contribution_delta")} AS sect_contribution_total',
+                f'{sum_expr("sect_scale_delta")} AS sect_scale_total',
+                f'{sum_expr("sect_materials_delta")} AS sect_materials_total',
+            ])
         item_change = (
             "COALESCE(SUM(CASE WHEN \"item_delta\" IS NOT NULL AND \"item_delta\" <> '' "
             "AND \"item_delta\" <> '[]' AND \"item_delta\" <> '{}' "
             "AND lower(\"item_delta\") <> 'null' THEN 1 ELSE 0 END), 0)"
-            if "item_delta" in columns else "0"
+            if "item_delta" in columns and projection == "admin" else "0"
         )
+        expressions.append(f"{item_change} AS item_change_records")
         row = uow.query_one(
-            f'SELECT COUNT(*) AS records,{unique_users} AS unique_users,'
-            f'{stone["in"]} AS stone_in,{stone["out"]} AS stone_out,{stone["net"]} AS stone_net,'
-            f'{sum_expr("exp_delta")} AS exp_total,'
-            f'{sum_expr("sect_contribution_delta")} AS sect_contribution_total,'
-            f'{sum_expr("sect_scale_delta")} AS sect_scale_total,'
-            f'{sum_expr("sect_materials_delta")} AS sect_materials_total,'
-            f'{item_change} AS item_change_records FROM "economy_log"{where_sql}', params
+            f'SELECT {",".join(expressions)} FROM "economy_log"{where_sql}', params
         )
         if row is None:
             return _empty_summary()
-        return {key: int(row.get(key) or 0) for key in _empty_summary()}
+        result = _empty_summary()
+        result.update({key: int(value or 0) for key, value in row.items()})
+        return result
 
     @staticmethod
     def _coerce_stats(rows: list[Mapping[str, Any]], int_fields: tuple[str, ...]) -> list[dict[str, Any]]:
@@ -326,7 +336,12 @@ class EconomyLedgerSqlRepository:
         rows = cls._rows(uow, selected, where_sql, params, " ORDER BY " + ", ".join(order), limit=limit)
         return [_prepare_row(row) for row in rows]
 
-    def query_page(self, filters: Mapping[str, str], page: int, page_size: int) -> dict[str, Any]:
+    def query_page(
+        self, filters: Mapping[str, str], page: int, page_size: int, *, projection: str = "admin"
+    ) -> dict[str, Any]:
+        if projection not in {"admin", "stone_flow"}:
+            raise ValueError(f"unsupported economy ledger projection: {projection}")
+        stone_flow = projection == "stone_flow"
         if not self.database.is_file():
             return _empty_result(filters, page, page_size, notice="修仙数据库不存在，暂无经济流水。")
         try:
@@ -334,14 +349,17 @@ class EconomyLedgerSqlRepository:
                 if not self._table_exists(uow, "economy_log"):
                     return _empty_result(filters, page, page_size, notice="economy_log 表尚未创建，暂无经济流水。")
                 columns = self._columns(uow, "economy_log")
-                selected = [field for field in ECONOMY_LOG_FIELDS if field in columns]
+                selected = (
+                    [field for field in ("id", "source", "action", "stone_delta", "created_at") if field in columns]
+                    if stone_flow else [field for field in ECONOMY_LOG_FIELDS if field in columns]
+                )
                 if not selected:
                     return _empty_result(filters, page, page_size, error="economy_log 表字段异常，无法展示。")
 
                 where_sql, params = self._build_where(filters, columns)
                 summary_fields = (*DELTA_FIELDS, "item_delta", "user_id")
                 if any(field in columns for field in summary_fields):
-                    summary = self._summary(uow, where_sql, params, columns)
+                    summary = self._summary(uow, where_sql, params, columns, projection=projection)
                     total = summary["records"]
                 else:
                     total_row = uow.query_one(
@@ -356,7 +374,7 @@ class EconomyLedgerSqlRepository:
                     limit=page_size, offset=(page - 1) * page_size,
                 )
                 return {
-                    "rows": [_prepare_row(row) for row in rows],
+                    "rows": [dict(row) for row in rows] if stone_flow else [_prepare_row(row) for row in rows],
                     "filters": dict(filters),
                     "page": page,
                     "page_size": page_size,
@@ -367,12 +385,12 @@ class EconomyLedgerSqlRepository:
                     "has_next": page < total_pages,
                     "summary": summary,
                     "source_stats": self._source_stats(uow, where_sql, params, columns),
-                    "user_stats": self._user_stats(uow, where_sql, params, columns),
-                    "sect_stats": self._sect_stats(uow, where_sql, params, columns),
-                    "large_rows": self._large_rows(uow, selected, where_sql, params, columns),
+                    "user_stats": [] if stone_flow else self._user_stats(uow, where_sql, params, columns),
+                    "sect_stats": [] if stone_flow else self._sect_stats(uow, where_sql, params, columns),
+                    "large_rows": [] if stone_flow else self._large_rows(uow, selected, where_sql, params, columns),
                     "quick_presets": QUICK_PRESETS,
-                    "source_options": self._distinct_options(uow, columns, "source"),
-                    "action_options": self._distinct_options(uow, columns, "action"),
+                    "source_options": [] if stone_flow else self._distinct_options(uow, columns, "source"),
+                    "action_options": [] if stone_flow else self._distinct_options(uow, columns, "action"),
                     "notice": None,
                     "error": None,
                 }

@@ -76,6 +76,34 @@ class StoneFlowViewTests(unittest.TestCase):
         return database
 
     # ------------------------------------------------------------ 汇总口径
+    def test_stone_flow_projection_matches_admin_values_without_admin_only_reads(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            database = self.build(temp, [
+                ("u1", "task", "grant", 5000, 0),
+                ("u1", "trade", "buy", -2000, 1),
+                ("u1", "sign_in", "grant", 1200, 2),
+                ("u2", "task", "grant", 9999, 0),
+            ])
+            application = EconomyLedgerApplication(database)
+            args = {"user_id": "u1", "start_time": "2000-01-01 00:00:00", "page_size": 5}
+            admin_page = application.query_page(args)
+            player_page = application.query_page(args, projection="stone_flow")
+
+            self.assertEqual(3, player_page["summary"]["records"])
+            for field in ("stone_in", "stone_out", "stone_net"):
+                self.assertEqual(admin_page["summary"][field], player_page["summary"][field])
+            self.assertEqual(admin_page["source_stats"], player_page["source_stats"])
+            self.assertEqual(len(admin_page["rows"]), len(player_page["rows"]))
+            for admin_row, player_row in zip(admin_page["rows"], player_page["rows"]):
+                self.assertEqual(
+                    {field: admin_row[field] for field in ("id", "source", "action", "stone_delta", "created_at")},
+                    player_row,
+                )
+            for field in ("user_stats", "sect_stats", "large_rows", "source_options", "action_options"):
+                self.assertEqual([], player_page[field])
+            self.assertEqual(1, len(admin_page["user_stats"]))
+            self.assertTrue(application.stone_flow_summary("u1")["ok"])
+
     def test_summary_counts_income_expense_and_net(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             database = self.build(
