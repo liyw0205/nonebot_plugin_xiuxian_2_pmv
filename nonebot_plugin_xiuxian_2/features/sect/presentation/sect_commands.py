@@ -1187,7 +1187,7 @@ async def sect_buff_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         await sect_buff_info.finish()
 
     # 获取功法列表
-    mainbuff_list = sect_catalog_ids(sect_info['mainbuff'])
+    mainbuff_list = [item_id for item_id in sect_catalog_ids(sect_info['mainbuff']) if item_id]
     if not mainbuff_list:
         msg = f"本宗功法列表为空！"
         await handle_send(bot, event, msg, md_type="宗门", k1="搜寻", v1="宗门功法搜寻", k2="查看", v2="宗门功法查看", k3="捐献", v3="宗门捐献")
@@ -1234,7 +1234,7 @@ async def sect_buff_info2_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         await sect_buff_info2.finish()
 
     # 获取神通列表
-    secbuff_list = sect_catalog_ids(sect_info['secbuff'])
+    secbuff_list = [item_id for item_id in sect_catalog_ids(sect_info['secbuff']) if item_id]
     if not secbuff_list:
         msg = f"本宗神通列表为空！"
         await handle_send(bot, event, msg, md_type="宗门", k1="搜寻", v1="宗门神通搜寻", k2="查看", v2="宗门神通查看", k3="捐献", v3="宗门捐献")
