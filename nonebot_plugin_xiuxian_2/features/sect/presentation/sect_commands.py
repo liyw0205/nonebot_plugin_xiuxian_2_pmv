@@ -14,6 +14,7 @@ from ....adapters.nonebot.command_guard import guard_command, result_failure, re
 from nonebot.exception import MatcherException, ProcessException
 from ....core.errors import DomainError
 from ....core.numeric import require_exact_integer
+from ....infrastructure.database import DatabaseUnitOfWork
 from ....core.player_reasons import reason_text
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -390,19 +391,21 @@ async def materialsupdate_():
     if moment.tzinfo is not None:
         moment = moment.astimezone(getattr(materialsupdate, 'timezone', None) or ZoneInfo('Asia/Shanghai'))
     grant_key = f"sect-materials:{moment.date().isoformat()}"
-    all_sects = sect_application.list_scheduled_material_targets()
     granted = 0
-    for s in all_sects:
-        result = sect_application.grant_scheduled_materials(
-            operation_id=grant_key,
-            sect_id=s[0],
-            multiplier=config["发放宗门资材"]["倍率"],
-        )
-        _require_sect_scheduled_result(
-            result, 'material_grant', f'grant_key={grant_key} sect_id={s[0]}',
-            {'granted', 'duplicate', 'sect_missing', 'sect_inactive'},
-        )
-        granted += int(result.status == 'granted')
+    # Reuse idle handles only; each sect still commits or rolls back separately.
+    with DatabaseUnitOfWork.connection_scope():
+        all_sects = sect_application.list_scheduled_material_targets()
+        for s in all_sects:
+            result = sect_application.grant_scheduled_materials(
+                operation_id=grant_key,
+                sect_id=s[0],
+                multiplier=config["发放宗门资材"]["倍率"],
+            )
+            _require_sect_scheduled_result(
+                result, 'material_grant', f'grant_key={grant_key} sect_id={s[0]}',
+                {'granted', 'duplicate', 'sect_missing', 'sect_inactive'},
+            )
+            granted += int(result.status == 'granted')
 
     logger.opt(colors=True).info(
         f"<green>已更新宗门资材和战力，本次发放 {granted} 个宗门</green>"
