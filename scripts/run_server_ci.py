@@ -24,8 +24,7 @@ import zipfile
 
 ROOT = Path("/home/test")
 PYTHON = "/home/nonebot-shared-venv/bin/python"
-VALIDATION_LOCK = Path("/tmp/nonebot-project-validation.lock")
-CGROUP = Path("/sys/fs/cgroup/system.slice/xiuxian-migration.service")
+CGROUP = None
 OWNER = "xiuxian-server-ci-v1"
 RESOURCE_MODULE = "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py"
 FONT = "font/SarasaMonoSC-Bold.ttf"
@@ -84,9 +83,34 @@ def resource_snapshot():
     result = {"MemAvailable": available}
     for name in ("memory.current", "memory.events", "memory.swap.current", "cpu.stat"):
         result[name] = (CGROUP / name).read_text().strip()
-    if available < 768 * 1024**2 or int(result["memory.current"]) > 700 * 1024**2:
-        raise RuntimeError(f"resource threshold: {json.dumps(result)}")
     return result
+
+
+def validate_validation_cgroup(environ=None, proc_cgroup_text=None, cgroup_root=Path("/sys/fs/cgroup")):
+    environ = os.environ if environ is None else environ
+    if environ.get("XIUXIAN_VALIDATION_SUPERVISED") != "1":
+        raise RuntimeError("server CI must run under the bounded validation entry")
+    configured = Path(environ.get("XIUXIAN_VALIDATION_CGROUP", ""))
+    proc_cgroup_text = Path("/proc/self/cgroup").read_text() if proc_cgroup_text is None else proc_cgroup_text
+    relative = next((line[3:] for line in proc_cgroup_text.splitlines() if line.startswith("0::")), "")
+    if not relative.startswith("/system.slice/xiuxian-validation-") or not relative.endswith(".service"):
+        raise RuntimeError("server CI requires its own transient validation service cgroup")
+    expected = cgroup_root / relative.lstrip("/")
+    if configured.resolve() != expected.resolve():
+        raise RuntimeError("configured validation cgroup does not contain this process")
+
+    controls = {name: (expected / name).read_text().strip() for name in
+                ("cpu.max", "memory.high", "memory.max", "memory.swap.max", "pids.max")}
+    quota, period = (int(value) for value in controls["cpu.max"].split())
+    high, maximum, swap, pids = (int(controls[name]) for name in
+                                 ("memory.high", "memory.max", "memory.swap.max", "pids.max"))
+    if (period <= 0 or quota > period or high > 768 * 1024**2 or maximum > 1024**3
+            or swap != 0 or pids > 128):
+        raise RuntimeError(f"validation cgroup exceeds the approved limits: {controls}")
+    for name in ("memory.current", "memory.stat", "memory.events", "memory.reclaim", "memory.swap.current"):
+        if not (expected / name).is_file():
+            raise RuntimeError(f"validation cgroup is missing {name}")
+    return expected
 
 
 def resource_url(source):
@@ -250,7 +274,7 @@ class ServerCI:
     def preflight(self):
         # Checkout/compile copies are disposable. Release their file pages before
         # measuring the next phase; never reclaim another tree or raise limits.
-        if self.ownership and int((CGROUP / "memory.current").read_text()) > 650 * 1024**2:
+        if CGROUP is not None and self.ownership and int((CGROUP / "memory.current").read_text()) > 650 * 1024**2:
             for directory, _, files in os.walk(self.work):
                 for name in files:
                     path = Path(directory) / name
@@ -463,7 +487,7 @@ class ServerCI:
             if name == "pytest" or name.startswith("pytest-"):
                 command = command + ["--basetemp", str(temporary / "pytest")]
             try:
-                self.run(name, ["flock", "-w", "600", str(VALIDATION_LOCK), "timeout", "--foreground", "--kill-after=5", "1800", *command],
+                self.run(name, ["timeout", "--foreground", "--kill-after=5", "1800", *command],
                          cwd=self.work, env=env, timeout=2410)
             except subprocess.CalledProcessError:
                 if mode != "collect":
@@ -524,8 +548,11 @@ def main():
         parser.error("--framework is only available in collect mode")
     if Path(sys.executable).absolute() != Path(PYTHON):
         parser.error(f"run with {PYTHON}")
-    if "system.slice/xiuxian-migration.service" not in Path("/proc/self/cgroup").read_text():
-        parser.error("run inside the existing xiuxian-migration.service cgroup")
+    try:
+        global CGROUP
+        CGROUP = validate_validation_cgroup()
+    except (OSError, ValueError, RuntimeError) as exc:
+        parser.error(str(exc))
     os.umask(0o077)
 
     def interrupt(signum, frame):

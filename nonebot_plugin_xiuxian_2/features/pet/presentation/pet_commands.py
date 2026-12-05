@@ -34,6 +34,7 @@ from ..storage import (
     find_pet_anywhere,
     get_pet_travel_scenes,
     get_pet_travel_status,
+    get_active_pet,
     get_pet_doc,
     get_pet_active_switch_context,
     get_pet_bag_rows,
@@ -1529,11 +1530,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         return
 
     user_id = str(user_info["user_id"])
-    data = get_pet_doc(user_id)
-    if not data.get("active"):
+    active_pet = get_active_pet(user_id)
+    if not active_pet:
         await handle_send(bot, event, "道友还没有宠物，可先发送【砸蛋】。")
         return
-    active_pet = data.get("active")
     active_stars = int(active_pet.get("stars", 1))
     active_max_stars = int(active_pet.get("max_stars", 5))
     if active_stars >= active_max_stars:
@@ -1561,7 +1561,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         await handle_send(bot, event, f"未找到材料：{item_name}")
         return
 
-    ok, reason = validate_pet_feed_item(data.get("active"), item_info)
+    ok, reason = validate_pet_feed_item(active_pet, item_info)
     if not ok:
         await handle_send(bot, event, reason)
         return
@@ -1599,7 +1599,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     result.status = str(feed_data.get("status", feed_outcome.code or "failed"))
     result.succeeded = feed_outcome.ok
     if result.status == "duplicate":
-        pet = get_pet_doc(user_id).get("active") or active_pet
+        pet = get_active_pet(user_id) or active_pet
         lines = [
             f"喂食成功：消耗{item_info.get('name', item_name)} x{count}",
             f"获得宠物经验：{feed_exp}",
@@ -1616,7 +1616,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if not result.succeeded:
         await handle_send(bot, event, result_failure("喂食宠物", result))
         return
-    pet = get_pet_doc(user_id).get("active")
+    pet = get_active_pet(user_id)
     upgraded = new_stars - old_stars
     form_changes, skill_offers = [], []
 

@@ -29,6 +29,53 @@ class PetActiveSwitchContextTests(unittest.TestCase):
             self.assertIsNone(storage.get_pet_active_switch_context("actor", "absent")["target"])
             self.assertEqual(normalize.call_count, 0)
 
+    def test_active_pet_projection_normalizes_only_active_row(self):
+        self.seed(storage.PET_BAG_LIMIT)
+        expected = self.expected("p-0000")["target"]
+        with patch.object(storage, "_normalize_pet", wraps=storage._normalize_pet) as normalize:
+            self.assertEqual(storage.get_active_pet("actor"), expected)
+            self.assertEqual(normalize.call_count, 1)
+
+    def test_battle_pet_projection_uses_only_active_pet(self):
+        self.seed(storage.PET_BAG_LIMIT)
+        active = self.expected("p-0000")["target"]
+        expected = {
+            "uid": active.get("uid", ""),
+            "name": active.get("name", ""),
+            "form_name": active.get("form_name", active.get("name", "")),
+            "rarity": active.get("rarity", "常见"),
+            "race": active.get("race", "凡兽"),
+            "type": active.get("type", "攻击"),
+            "stars": int(active.get("stars", 1)),
+            "skills": active.get("skills", []),
+            "skill": None,
+        }
+        expected["skill"] = storage.build_pet_battle_skill(active)
+        with patch.object(storage, "_normalize_pet", wraps=storage._normalize_pet) as normalize:
+            self.assertEqual(storage.get_user_pet_for_battle("actor"), expected)
+            self.assertEqual([call.args[0]["uid"] for call in normalize.call_args_list], ["p-0000", "p-0000"])
+
+    def test_active_pet_projection_preserves_legacy_and_dirty_fallback(self):
+        pet = dict(self.template, uid="legacy", stars=1, exp=1, skills=[dict(self.skill)])
+        self.manager.conn.execute("INSERT INTO player_pet(user_id,active,bag) VALUES(%s,%s,%s)",
+                                  ("legacy-user", json.dumps(pet), "[]"))
+        self.manager.conn.commit()
+        active = storage.get_active_pet("legacy-user")
+        self.assertEqual(active["uid"], "legacy")
+        self.assertEqual(active, storage.get_pet_doc("legacy-user")["active"])
+        row = self.manager.conn.execute("SELECT active_uid,bag FROM player_pet WHERE user_id=%s", ("legacy-user",)).fetchone()
+        self.assertEqual(tuple(row), ("legacy", "items:1"))
+
+        self.seed(3)
+        self.manager.conn.execute("UPDATE player_pet_item SET uid=%s WHERE uid=%s", ("", "p-0002"))
+        self.manager.conn.commit()
+        with patch.object(storage, "new_pet_uid", return_value="generated") as new_uid, \
+             patch.object(storage, "roll_basic_pet_skill", return_value=dict(self.skill)) as roll:
+            active = storage.get_active_pet("actor")
+            self.assertEqual(active["uid"], "p-0000")
+            self.assertEqual(new_uid.call_count, 1)
+            roll.assert_not_called()
+
     def test_active_candidate_order_and_metadata_fallback_match_document(self):
         self.seed()
         for flags, meta_uid in (((0, 0, 0), "p-0001"), ((1, 0, 1), "p-0001"),

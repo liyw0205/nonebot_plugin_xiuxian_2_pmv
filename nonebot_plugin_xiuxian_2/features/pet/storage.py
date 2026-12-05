@@ -682,25 +682,28 @@ def get_pet_doc(user_id: str | int):
     return _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
 
 
-def _pet_active_switch_context(doc: dict, target_uid: str):
+def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bool = False):
     target = next(
         (pet for pet in [doc.get("active"), *doc.get("bag", [])]
          if pet and str(pet.get("uid")) == target_uid),
         None,
     )
-    return {
+    context = {
         "active_uid": (doc.get("active") or {}).get("uid", ""),
         "target": target,
         "travel_pet_uid": str((doc.get("travel") or {}).get("pet_uid", "")),
     }
+    if include_active:
+        context["active"] = doc.get("active")
+    return context
 
 
-def get_pet_active_switch_context(user_id: str | int, target_uid: str):
+def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, include_active: bool = False):
     user_id, target_uid = str(user_id), str(target_uid)
     _ensure_pet_storage()
     meta = _get_pet_meta(user_id)
     if _legacy_payload_exists(meta):
-        return _pet_active_switch_context(get_pet_doc(user_id), target_uid)
+        return _pet_active_switch_context(get_pet_doc(user_id), target_uid, include_active=include_active)
     rows = _fetch_pet_rows(user_id)
     templates, skills = load_pet_pool(), load_pet_skill_pool()
     active_uid = _meta_active_uid(meta)
@@ -715,18 +718,23 @@ def get_pet_active_switch_context(user_id: str | int, target_uid: str):
         # Keep the full ordered read for those cases, including unrelated pets.
         if not uid or not template or not skill or skill.get("type") != template.get("type"):
             doc = _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
-            return _pet_active_switch_context(doc, target_uid)
+            return _pet_active_switch_context(doc, target_uid, include_active=include_active)
         pet_uids.add(uid)
         if active_row is None and (_to_int(row.get("is_active", 0), 0) == 1 or uid == active_uid):
             active_row = row
         if uid == target_uid:
             target_row = row
+    active = _row_to_pet(active_row) if include_active and active_row else None
+    target = target_row and (active if active_row is target_row and active is not None else _row_to_pet(target_row))
     travel = _normalize_pet_travel_state(meta.get("travel"))
-    return {
+    context = {
         "active_uid": str(active_row["uid"]) if active_row else "",
-        "target": _row_to_pet(target_row) if target_row else None,
+        "target": target,
         "travel_pet_uid": travel["pet_uid"] if travel and travel["pet_uid"] in pet_uids else "",
     }
+    if include_active:
+        context["active"] = active
+    return context
 
 
 def save_pet_doc(user_id: str | int, data: dict):
@@ -1159,7 +1167,7 @@ def migrate_local_sqlite_pet_storage(sqlite_path: str | Path | None = None):
 
 
 def get_active_pet(user_id: str | int):
-    return get_pet_doc(user_id).get("active")
+    return get_pet_active_switch_context(user_id, "", include_active=True)["active"]
 
 
 def has_any_pet(user_id: str | int) -> bool:

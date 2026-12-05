@@ -36,6 +36,43 @@ class ServerCITests(unittest.TestCase):
         self.root = Path(self.temporary.name) / "ci"
         self.runner = ci.ServerCI(self.root)
 
+    def test_validation_cgroup_requires_bounded_transient_service(self):
+        root = Path(self.temporary.name) / "cgroup"
+        group = root / "system.slice/xiuxian-validation-unit.service"
+        group.mkdir(parents=True)
+        for name, value in {
+            "cpu.max": "100000 100000",
+            "memory.high": str(768 * 1024**2),
+            "memory.max": str(1024**3),
+            "memory.swap.max": "0",
+            "pids.max": "128",
+            "memory.current": "0",
+            "memory.stat": "file 0\nanon 0\n",
+            "memory.events": "oom 0\n",
+            "memory.reclaim": "",
+            "memory.swap.current": "0",
+        }.items():
+            (group / name).write_text(value)
+        environment = {
+            "XIUXIAN_VALIDATION_SUPERVISED": "1",
+            "XIUXIAN_VALIDATION_CGROUP": str(group),
+        }
+        self.assertEqual(
+            ci.validate_validation_cgroup(
+                environment, "0::/system.slice/xiuxian-validation-unit.service\n", root
+            ),
+            group,
+        )
+        with self.assertRaisesRegex(RuntimeError, "transient validation service"):
+            ci.validate_validation_cgroup(
+                environment, "0::/system.slice/xiuxian-migration.service\n", root
+            )
+        (group / "memory.swap.max").write_text("134217728")
+        with self.assertRaisesRegex(RuntimeError, "approved limits"):
+            ci.validate_validation_cgroup(
+                environment, "0::/system.slice/xiuxian-validation-unit.service\n", root
+            )
+
     def test_success_and_failed_check_clean_only_owned_work_and_keep_cache_logs(self):
         for exitcode in (0, 7):
             with self.subTest(exitcode=exitcode):
