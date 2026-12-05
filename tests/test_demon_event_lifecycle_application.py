@@ -1,5 +1,7 @@
 import json
 import sqlite3
+from copy import deepcopy
+from dataclasses import asdict
 
 import pytest
 
@@ -96,6 +98,35 @@ def test_lifecycle_application_can_start_from_an_unpersisted_idle_snapshot(tmp_p
     assert result.status == "applied" and result.state == target
     with DatabaseUnitOfWork(db, read_only=True) as uow:
         assert uow.query_one("SELECT COUNT(*) AS n FROM world_event_state")["n"] == 1
+
+
+@pytest.mark.parametrize("action", ("auto_finish", "manual_finish"))
+def test_finish_receipt_preserves_nested_state_without_copying_it(tmp_path, action, monkeypatch):
+    from nonebot_plugin_xiuxian_2.features.world_events import lifecycle_repository
+
+    db = tmp_path / "player.db"
+    expected = active_state()
+    expected["participants"] = {"actor": {"damage": 10**30, "notes": [None, True, {"wave": 1}]}}
+    expected["claimed"] = {"previous": True}
+    target = dict(deepcopy(expected), active=0, status="finished", last_result="finished")
+    original_target = deepcopy(target)
+    apply_schema(db, expected)
+    app = DemonEventLifecycleApplication(db)
+
+    def unexpected_copy(result):
+        raise AssertionError("receipt serialization must not recursively copy event state")
+
+    monkeypatch.setattr(lifecycle_repository, "asdict", unexpected_copy)
+    first = app.transition(action, "global", action, expected, target)
+    assert first.status == "applied" and first.state == target == original_target
+    assert app.transition(action, "global", action, expected, target) == first
+    assert app.replay(action) == first
+    with DatabaseUnitOfWork(db, read_only=True) as uow:
+        receipt = uow.query_one("SELECT result_json FROM demon_event_lifecycle_operations WHERE operation_id=?", (action,))
+        assert receipt["result_json"] == json.dumps(asdict(first), ensure_ascii=False, sort_keys=True)
+        assert read_event_state(uow, "global") == original_target
+    first.state["participants"]["actor"]["notes"].append("caller-only")
+    assert app.replay(action).state == original_target
 
 
 @pytest.mark.parametrize("manual", (0, 1))

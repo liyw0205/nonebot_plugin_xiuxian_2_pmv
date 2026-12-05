@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Mapping, Protocol
 
@@ -181,7 +180,15 @@ class DemonWaveRefreshSqlRepository:
                 (
                     operation_id,
                     payload,
-                    json.dumps(asdict(result), ensure_ascii=False, sort_keys=True),
+                    json.dumps(
+                        {
+                            "status": result.status,
+                            "refreshed_realms": result.refreshed_realms,
+                            "state": result.state,
+                        },
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
                 ),
             )
             return result

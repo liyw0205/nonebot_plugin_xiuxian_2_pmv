@@ -189,7 +189,11 @@ class DemonEventLifecycleSqlRepository:
                 (
                     operation_id,
                     payload,
-                    json.dumps(asdict(result), ensure_ascii=False, sort_keys=True),
+                    json.dumps(
+                        {"status": result.status, "action": result.action, "state": result.state},
+                        ensure_ascii=False,
+                        sort_keys=True,
+                    ),
                 ),
             )
             return result

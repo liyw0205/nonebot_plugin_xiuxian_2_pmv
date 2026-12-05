@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from copy import deepcopy
+from dataclasses import asdict
 
 import pytest
 
@@ -99,6 +101,35 @@ def test_application_refresh_replays_and_keeps_reward_snapshot_atomic(tmp_path):
     assert result.state["participants"]["p1"]["reward_ready"] == 1
     assert result.state["participants"]["p1"]["reward_base_hp"] == 1000
     assert replay == repeated == result
+
+
+@pytest.mark.parametrize("refresh", (False, True))
+def test_wave_receipt_preserves_complete_nested_state_and_tuple_replay(tmp_path, refresh):
+    database = tmp_path / "player.db"
+    initial = event_state()
+    initial["participants"]["p1"].update(notes=[None, True, {"damage": 10**30}])
+    initial["claimed"] = {"previous": True}
+    if not refresh:
+        initial["bosses"]["练气境"]["boss_hp"] = 100
+    original = deepcopy(initial)
+    create_state_table(database, initial)
+    install_wave_migration(database)
+    app = DemonWaveRefreshApplication(database)
+    next_bosses = {"练气境": {"wave": 2, "boss_hp": 2000, "boss_max_hp": 2000}} if refresh else {}
+
+    first = app.refresh("nested-wave", "global", initial, next_bosses, "refreshed")
+    assert first.status == "applied" and initial == original
+    assert first.refreshed_realms == (("练气境",) if refresh else ())
+    assert first.state["participants"]["p1"]["notes"] == original["participants"]["p1"]["notes"]
+    assert first.state["claimed"] == original["claimed"]
+    assert app.refresh("nested-wave", "global", initial, next_bosses, "refreshed") == first
+    assert app.replay("nested-wave") == first
+    with DatabaseUnitOfWork(database, read_only=True) as uow:
+        receipt = uow.query_one("SELECT result_json FROM demon_wave_refresh_operations WHERE operation_id='nested-wave'")
+        assert receipt["result_json"] == json.dumps(asdict(first), ensure_ascii=False, sort_keys=True)
+    persisted = deepcopy(first.state)
+    first.state["participants"]["p1"]["notes"].append("caller-only")
+    assert app.replay("nested-wave").state == persisted
 
 
 def test_application_rejects_state_and_operation_conflicts(tmp_path):
