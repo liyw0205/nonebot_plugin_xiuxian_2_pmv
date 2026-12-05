@@ -97,6 +97,65 @@ class AccessoryUpgradeApplicationTests(unittest.TestCase):
         self.assertEqual(first.accessory["locked_affixes"], [0])
         self.assertEqual([item["uid"] for item in self.state()[1]], ["other"])
 
+    def test_verbatim_projection_skips_canonical_reencoding(self) -> None:
+        equipped, bag = self.state()
+        repository = self.application.repository
+        with patch.object(repository, "_state_matches", wraps=repository._state_matches) as fallback:
+            result = self.application.upgrade(
+                "verbatim", "u", "戒指", equipped, bag, ("material-1", "material-2"),
+            )
+        self.assertEqual(result.status, "applied")
+        fallback.assert_not_called()
+        self.assertEqual(self.state()[1], [self.other])
+
+    def test_serialization_rewrite_keeps_semantic_projection_and_replay(self) -> None:
+        execute = AttachedDatabaseUnitOfWork.execute
+
+        def reencode(uow, sql, parameters=()):
+            cursor = execute(uow, sql, parameters)
+            if sql.startswith("UPDATE player_data.player_accessory SET equipped=?,bag=?"):
+                encoded = tuple(
+                    json.dumps(json.loads(value), ensure_ascii=True, sort_keys=True, indent=2)
+                    for value in parameters[:2]
+                )
+                execute(uow, "UPDATE player_data.player_accessory SET equipped=?,bag=? WHERE user_id=?",
+                        (*encoded, parameters[2]))
+            return cursor
+
+        equipped, bag = self.state()
+        repository = self.application.repository
+        with patch.object(AttachedDatabaseUnitOfWork, "execute", reencode), \
+                patch.object(repository, "_state_matches", wraps=repository._state_matches) as fallback:
+            result = self.application.upgrade(
+                "reencoded", "u", "戒指", equipped, bag, ("material-1", "material-2"),
+            )
+        self.assertEqual(result.status, "applied")
+        self.assertEqual(fallback.call_count, 2)
+        self.assertEqual(self.state()[1], [self.other])
+        before_replay = self.snapshot()
+        duplicate = self.application.upgrade(
+            "reencoded", "u", "戒指", equipped, bag, ("material-1", "material-2"),
+        )
+        self.assertEqual((duplicate.status, duplicate.accessory), ("duplicate", result.accessory))
+        self.assertEqual(self.snapshot(), before_replay)
+
+    def test_invalid_json_projection_rolls_back_and_recovers(self) -> None:
+        self.assert_rejected_write(
+            self.player, "AFTER UPDATE OF equipped ON player_accessory",
+            "UPDATE player_accessory SET bag='{' WHERE user_id=NEW.user_id",
+            "accessory_upgrade_state_projection_mismatch",
+        )
+
+    def test_untouched_column_rewrite_is_still_rejected(self) -> None:
+        with sqlite3.connect(self.player) as conn:
+            conn.execute("ALTER TABLE player_accessory ADD COLUMN preset_1 TEXT")
+            conn.execute("UPDATE player_accessory SET preset_1='original'")
+        self.assert_rejected_write(
+            self.player, "AFTER UPDATE OF equipped ON player_accessory",
+            "UPDATE player_accessory SET preset_1='changed' WHERE user_id=NEW.user_id",
+            "accessory_upgrade_state_projection_mismatch",
+        )
+
     def test_stale_snapshot_and_material_mismatch_do_not_mutate(self) -> None:
         equipped, bag = self.state()
         stale = dict(equipped, 戒指=dict(self.main, wash_count=99))
