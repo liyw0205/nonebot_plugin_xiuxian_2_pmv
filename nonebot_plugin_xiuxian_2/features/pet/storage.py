@@ -2470,11 +2470,10 @@ def replace_pet_skill(user_id: str | int, uid: str, skill: dict):
 
 
 def prepare_pet_skill_reroll(user_id: str | int, uid: str | None = None, random_seed: str | None = None):
-    data = get_pet_doc(user_id)
     if uid:
-        where, key, pet = find_pet_anywhere(data, uid)
+        pet = get_pet_active_switch_context(user_id, str(uid).strip())["target"]
     else:
-        where, key, pet = ("active", None, data.get("active"))
+        pet = get_active_pet(user_id)
 
     if not pet:
         return None, None, None

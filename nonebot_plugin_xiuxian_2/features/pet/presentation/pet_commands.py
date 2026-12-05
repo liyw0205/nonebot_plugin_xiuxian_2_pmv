@@ -1757,7 +1757,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         user_id=user_id,
         expected_pet=_pet_transaction_snapshot(
             current_pet,
-            get_pet_doc(user_id).get("active", {}).get("uid") == current_pet.get("uid"),
+            get_pet_active_switch_context(user_id, "")["active_uid"] == current_pet.get("uid"),
         ),
         new_skill_id=str(new_skill.get("skill_id", "")),
         item_id=QIMING_STONE_ID,
