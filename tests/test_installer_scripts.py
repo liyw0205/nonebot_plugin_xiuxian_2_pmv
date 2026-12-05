@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
+ARCHIVE_REF = os.environ.get("XIUXIAN_ARCHIVE_REF", "HEAD")
 
 
 class InstallerScriptTests(unittest.TestCase):
@@ -191,7 +192,7 @@ class InstallerScriptTests(unittest.TestCase):
                         "archive",
                         "--format=tar.gz",
                         f"--output={archive}",
-                        "HEAD",
+                        ARCHIVE_REF,
                     ],
                     check=True,
                     cwd=ROOT,
@@ -205,19 +206,15 @@ class InstallerScriptTests(unittest.TestCase):
                 )
                 subprocess.run(["bash", "-c", command], check=True, cwd=ROOT)
 
-    def test_release_update_layout_excludes_test_fixture_but_rejects_runtime_import(self) -> None:
+    def test_release_update_uses_checkout_installer_and_rejects_runtime_import(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             temp_path = Path(temp)
             archive = temp_path / "project.tar.gz"
             subprocess.run(
-                ["git", "archive", "--format=tar.gz", f"--output={archive}", "HEAD"],
+                ["git", "archive", "--format=tar.gz", f"--output={archive}", ARCHIVE_REF],
                 check=True,
                 cwd=ROOT,
             )
-            release_source = temp_path / "release-source"
-            release_source.mkdir()
-            subprocess.run(["tar", "-xzf", str(archive), "-C", str(release_source)], check=True)
-
             for installer in ("install.sh", "install_termux.sh"):
                 with self.subTest(installer=installer):
                     deployment = temp_path / installer / "deployment"
@@ -226,12 +223,13 @@ class InstallerScriptTests(unittest.TestCase):
                     runtime_module = extracted / "nonebot_plugin_xiuxian_2/features/buff/repository.py"
                     command = (
                         "set -e; export XIUXIAN_INSTALLER_LIBRARY_ONLY=1; "
-                        f"source {self._quote(release_source / 'scripts' / installer)}; "
+                        f"source {self._quote(SCRIPTS / installer)}; "
                         f"VENV_PATH={self._quote(Path(sys.executable).parent.parent)}; "
                         f"DIR={self._quote(deployment)}; "
                         f"mkdir -p {self._quote(deployment / 'src/plugins')}; "
                         f"extract_release_resource {self._quote(archive)} {self._quote(extracted)} >/dev/null; "
-                        f"test -f {self._quote(fixture)}; "
+                        f"test ! -e {self._quote(fixture)}; "
+                        f"test ! -e {self._quote(extracted / 'scripts')}; "
                         f"replace_plugin_source {self._quote(extracted / 'nonebot_plugin_xiuxian_2')}; "
                         "validate_deployment; "
                         f"printf '%s\\n' {self._quote('from nonebot_plugin_xiuxian_2.plugin import x')} "

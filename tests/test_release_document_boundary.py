@@ -8,18 +8,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseDocumentBoundaryTests(unittest.TestCase):
-    def test_internal_quality_inputs_are_excluded_without_hiding_user_docs(self) -> None:
+    def test_development_inputs_stay_in_git_but_not_runtime_archives(self) -> None:
         import subprocess
 
         attributes = (ROOT / ".gitattributes").read_text(encoding="utf-8")
-        excluded = {
+        for directory in ("test", "tests", "docs", "scripts"):
+            self.assertIn(f"/{directory} export-ignore", attributes)
+        quality_inputs = {
             "tests/fixtures/refactor_inventory.json",
             "tests/fixtures/refactor_phase2_legacy_paths.json",
             "tests/fixtures/refactor_phase2_legacy_path_items.json",
         }
-        for path in excluded:
+        for path in quality_inputs:
             with self.subTest(path=path):
-                self.assertIn(f"{path} export-ignore", attributes)
                 self.assertTrue((ROOT / path).is_file())
 
         self.assertIn("/doc/", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
@@ -36,7 +37,8 @@ class ReleaseDocumentBoundaryTests(unittest.TestCase):
             "docs/message_channel.md",
         ):
             with self.subTest(path=path):
-                self.assertNotIn(f"{path} export-ignore", attributes)
+                self.assertTrue((ROOT / path).is_file())
+                self.assertNotEqual(subprocess.check_output(["git", "ls-files", path], cwd=ROOT), b"")
 
 
 if __name__ == "__main__":

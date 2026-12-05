@@ -1,4 +1,11 @@
-# Machine-readable quality inputs stay in Git for CI, outside release archives.
-tests/fixtures/refactor_inventory.json export-ignore
-tests/fixtures/refactor_phase2_legacy_path_items.json export-ignore
-tests/fixtures/refactor_phase2_legacy_paths.json export-ignore
+# Runtime archives exclude development inputs; Git checkouts retain them.
+/test export-ignore
+/tests export-ignore
+/docs export-ignore
+/scripts export-ignore
+/.github export-ignore
+/AGENTS.md export-ignore
+/CONTRIBUTING.md export-ignore
+/pytest.ini export-ignore
+/.gitattributes export-ignore
+/.gitignore export-ignore

@@ -2,6 +2,13 @@
 
 ## 版本与下载
 
+`project.tar.gz` 是运行安装包，不包含仓库的 `test/`、`tests/`、`docs/`、`scripts/`
+及开发元数据。插件源码、静态 `data/xiuxian`、依赖清单、许可证和 Docker 构建输入仍保留。
+安装器从下述仓库地址单独获取；本地 source 模式须使用完整 Git checkout 中的
+`scripts/install.sh` 或 `scripts/install_termux.sh`，不能把解压的运行包当作源码 checkout。
+Linux / Termux 的 source 模式同样使用 `git archive`，只将运行所需文件安装到目标目录。
+项目说明和测试仍保留在 Git 中，开发记录放在默认忽略的根 `doc/`。
+
 安装器默认下载最新正式版，资产名为 `project.tar.gz`；如需固定版本，可设置
 `XIUXIAN_RELEASE_TAG=vX.Y.Z`。下载时会尝试测速通过的加速源，并校验归档；加速源不可用时
 回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 [`v1.3.29`](releases/v1.3.29.md)。

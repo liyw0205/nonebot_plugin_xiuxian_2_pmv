@@ -60,6 +60,9 @@ checkout 内。成功、失败和可捕获中断均清理拥有明确 inode/票�
 内部开发笔记、goal、进度、实现计划和验收报告统一放在仓库根 `doc/`，已由 `.gitignore`
 对所有开发者默认忽略。公开 `docs/` 保留安装配置、用户玩法、API、运维及 Release 说明；
 机器质量契约位于 `tests/fixtures/`，不能以文档清理为由修改冻结身份或禁用代码质量检查。
+Release 和安装器 source 模式共用 `git archive` 与根 `.gitattributes` 的 `export-ignore`：
+`test/`、`tests/`、`docs/`、`scripts/` 及开发元数据仅从运行包排除，不从 Git 删除。
+CI 使用 Git clone/checkout 保留这些输入；定向归档回归检查真实成员和运行文件完整性。
 
 不提交运行数据、缓存、凭据或个人标识。保留用户工作树改动，只暂存本批白名单。
 已发布迁移的版本、名称和 checksum 不可改写；新增行为通过新版本迁移与隔离回归交付。

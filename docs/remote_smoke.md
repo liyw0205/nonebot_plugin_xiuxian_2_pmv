@@ -5,16 +5,16 @@
 `scripts/remote_smoke.sh`，但不会猜测远端项目目录、服务管理器或进程名。
 
 执行前必须显式设置 `REMOTE_PROJECT_DIR`、`REMOTE_DATA_DIR`、旧实例停止命令、
-新实例启动/停止命令、可逆写命令和回滚命令。所有命令通过
-`/data/user/0/com.termux/files/home/.ssh/lmm-server.sh` 传输，脚本不会读取、
-打印或复制 wrapper 内的密码/token。
+新实例启动/停止命令、可逆写命令和回滚命令，以及 `SERVER` 指向的 SSH wrapper。
+脚本不会读取、打印或复制 wrapper 内的密码/token。冒烟脚本及 hook 从完整 Git
+checkout 的 `scripts/` 使用，不依赖运行安装包内的脚本。
 
 远端 Python 默认使用 `python3`（可用 `REMOTE_PYTHON` 覆盖）。hook 在远端项目目录
 执行，并可读取脚本注入的 `XIUXIAN_DATA_DIR`、`SMOKE_OPERATION_ID` 和
 `BACKUP_PATH` 环境变量。
 
 ```sh
-SERVER=/data/user/0/com.termux/files/home/.ssh/lmm-server.sh \
+SERVER="$HOME/bin/xiuxian-ssh" \
 REMOTE_PROJECT_DIR=/srv/xiuxian \
 REMOTE_DATA_DIR=/srv/xiuxian-smoke-data \
 REMOTE_STOP_COMMAND='systemctl stop xiuxian-old.service' \
@@ -39,7 +39,7 @@ scripts/remote_smoke.sh
 `scripts/remote_smoke_hooks/` 提供一套可直接复现的 hook 与 wrapper 替身，用于在没有
 生产 SSH 通道时对**隔离主机**（例如容器）执行同一份 `scripts/remote_smoke.sh` 流程：
 
-- `ssh_wrapper.sh`：以 `docker exec` 作为传输层，替代 `lmm-server.sh` 的角色；它只
+- `ssh_wrapper.sh`：以 `docker exec` 作为传输层，替代 SSH wrapper 的角色；它只
   转发命令，不携带凭据。
 - `provision.sh`：迁移 smoke 数据目录、复制一份作为“旧部署”、在 5897 端口启动旧实例
   并等待 `/health/ready`，使 stop/rollback hook 有真实服务可停可启。
@@ -55,5 +55,5 @@ scripts/remote_smoke_hooks/run.sh
 ```
 
 该路径产生的是受控主机上的真实运行证据（真实进程、真实端口、真实备份与恢复），
-但它**不是**生产发布周期，因此不能作为 P7 关闭兼容层的依据；P7 仍需真实部署实例完成
-完整发布周期后的旧 import/旧 URL 零命中日志。
+但它**不是**生产发布周期。兼容层下线仍需真实部署实例完成完整发布周期后的
+旧 import/旧 URL 零命中日志，不能用隔离演练替代。
