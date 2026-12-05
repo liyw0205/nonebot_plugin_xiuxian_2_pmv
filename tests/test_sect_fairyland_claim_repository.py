@@ -9,6 +9,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.clock import SystemClock
 from nonebot_plugin_xiuxian_2.features.sect_fairyland.claim_repository import SectFairylandSqlRepository
 from nonebot_plugin_xiuxian_2.features.sect_fairyland.migrations import apply_sect_fairyland_player
 from nonebot_plugin_xiuxian_2.features.tianti_training.migrations import apply_tianti_player_info
+from nonebot_plugin_xiuxian_2.features.tianti_training.repository import TiantiProfileSqlReader
 
 
 class _Clock:
@@ -156,6 +157,67 @@ class SectFairylandSqlRepositoryTests(unittest.TestCase):
     def query_on(database, sql):
         with DatabaseUnitOfWork(database) as uow:
             return uow.query_one(sql)
+
+
+class SectFairylandDefaultProfileTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.data = Path(self.temp.name) / "data" / "xiuxian"
+        training = self.data / "炼体"
+        training.mkdir(parents=True)
+        self.levels = training / "炼体境界.json"
+        self.levels.write_text(json.dumps({
+            "初境": {"rank": 1, "hp_gain_per_min": 2, "need_hp": 1000},
+            "二境": {"rank": 2, "hp_gain_per_min": 3, "need_hp": 2000},
+        }), encoding="utf-8")
+        (training / "炼体窍穴.json").write_text(json.dumps({"窍穴": [
+            {"name": "fixture", "group": "one", "effect_type": "hp_gain_pct", "effect_value": 0.1},
+        ]}), encoding="utf-8")
+        self.player = self.data / "player.db"
+        with DatabaseUnitOfWork(self.player) as uow:
+            apply_tianti_player_info(uow)
+            apply_sect_fairyland_player(uow)
+        self.repository = SectFairylandSqlRepository(self.player, clock=_Clock())
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def snapshot(self):
+        with DatabaseUnitOfWork(self.player, read_only=True) as uow:
+            self.assertEqual(uow.query_one("PRAGMA integrity_check")["integrity_check"], "ok")
+            return {table: [dict(row) for row in uow.query_all(f"SELECT * FROM {table}")]
+                    for table in ("tianti_info", "sect_fairyland_claim_days", "sect_fairyland_claim_operations")}
+
+    def test_default_root_claim_and_adjacent_profile_replay(self):
+        self.assertEqual(self.repository.profile.path, self.levels)
+        self.assertEqual(self.repository.profile.qiaoxue_pool()[0]["name"], "fixture")
+        first = self.repository.claim("default", "user", "7", "2026-09-27", 1, 30)
+        self.assertEqual(first.status, "claimed")
+        self.assertGreater(first.detail["real_gain"], 0)
+        reader = TiantiProfileSqlReader(self.player)
+        self.assertEqual(reader.profile.path, self.levels)
+        self.assertEqual(reader.read("user")["tianti_hp"], first.detail["new_hp"])
+        before = self.snapshot()
+        replay = self.repository.claim("default", "user", "7", "2026-09-27", 1, 30)
+        self.assertEqual((replay.status, replay.detail), ("duplicate", first.detail))
+        self.assertEqual(self.snapshot(), before)
+        self.assertFalse((self.data / "xiuxian").exists())
+
+    def test_real_profile_receipt_failure_rolls_back_all_claim_writes(self):
+        with DatabaseUnitOfWork(self.player) as uow:
+            uow.execute("CREATE TRIGGER reject_default BEFORE INSERT ON sect_fairyland_claim_operations "
+                        "BEGIN SELECT RAISE(ABORT,'receipt failed'); END")
+        before = self.snapshot()
+        with self.assertRaisesRegex(Exception, "receipt failed"):
+            self.repository.claim("fail", "user", "7", "2026-09-27", 1, 30)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_missing_config_is_not_hidden_and_does_not_partially_claim(self):
+        self.levels.unlink()
+        before = self.snapshot()
+        with self.assertRaises(FileNotFoundError):
+            self.repository.claim("missing", "user", "7", "2026-09-27", 1, 30)
+        self.assertEqual(self.snapshot(), before)
 
 
 if __name__ == "__main__":

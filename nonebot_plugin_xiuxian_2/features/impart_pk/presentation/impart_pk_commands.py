@@ -40,6 +40,7 @@ from ...info.statistics_service import update_statistics_value
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.player_checks import update_last_check_info_time
 from ...map.spirit_vein import apply_spirit_vein_exp_bonus as _apply_spirit_vein_exp_bonus
+from .. import impart_pk_uitls
 from ..impart_pk_uitls import impart_pk_check
 from .xu_world import xu_world
 from .impart_pk import impart_pk

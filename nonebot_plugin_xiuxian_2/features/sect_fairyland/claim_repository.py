@@ -51,7 +51,7 @@ class SectFairylandSqlRepository:
         spirit_vein_multiplier: Callable[[], float] | None = None,
     ) -> None:
         self.player_database = str(player_database)
-        self.profile = profile_reader or TiantiProfileReader(Path(player_database).parent / "xiuxian")
+        self.profile = profile_reader or TiantiProfileReader(Path(player_database).parent)
         self.clock = clock or SystemClock()
         self.spirit_vein_multiplier = spirit_vein_multiplier or (lambda: 1.0)
 
