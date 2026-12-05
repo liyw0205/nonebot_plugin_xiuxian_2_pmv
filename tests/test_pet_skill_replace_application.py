@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import sqlite3
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.pet.application import PetApplication
 from nonebot_plugin_xiuxian_2.features.pet.migrations import apply_pet_skill_replace
 from nonebot_plugin_xiuxian_2.features.pet.repository import PetSkillReplaceSqlRepository
+from nonebot_plugin_xiuxian_2.features.pet.schema import SCHEMA_MISSING
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 
@@ -58,19 +58,17 @@ def test_skill_replace_application_replays_and_updates_snapshot(tmp_path: Path) 
 def test_skill_replace_repository_fails_closed_without_migration(tmp_path: Path) -> None:
     player = _prepare_player(tmp_path, operation_schema=False)
     repository = PetSkillReplaceSqlRepository(player)
-
-    try:
-        repository.replace("missing-schema", "u", "pet-1", "old", "new")
-    except sqlite3.OperationalError:
-        pass
-    else:  # pragma: no cover - missing schema must be surfaced to startup/deployment
-        raise AssertionError("missing pet.003 schema was silently accepted")
+    with DatabaseUnitOfWork(player, read_only=True) as uow:
+        before = list(uow.connection.iterdump())
+    result = repository.replace("missing-schema", "u", "pet-1", "old", "new")
+    assert result.status == SCHEMA_MISSING and not result.succeeded
 
     with DatabaseUnitOfWork(player) as uow:
         assert uow.query_one(
             "SELECT 1 AS present FROM sqlite_master WHERE type='table' "
             "AND name='pet_skill_replace_operations'"
         ) is None
+        assert list(uow.connection.iterdump()) == before
 
 
 def test_pet_skill_replace_migration_is_player_db_only() -> None:

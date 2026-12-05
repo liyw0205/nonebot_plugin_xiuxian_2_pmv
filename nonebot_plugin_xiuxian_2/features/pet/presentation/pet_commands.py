@@ -1407,11 +1407,12 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
     token = args.extract_plain_text().strip()
     user_id = str(user_info["user_id"])
-    pet_doc = get_pet_doc(user_id)
     if token:
-        location, _, pet = find_pet_anywhere(pet_doc, token)
+        context = get_pet_active_switch_context(user_id, token)
+        pet = context["target"]
+        location = "active" if pet and pet.get("uid") == context["active_uid"] else "bag"
     else:
-        location, pet = "active", pet_doc.get("active")
+        location, pet = "active", get_active_pet(user_id)
     if not pet:
         await handle_send(bot, event, "未找到可放生的宠物。")
         return
@@ -1690,7 +1691,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     operation_id = f"pet-fusion-breakthrough:{event_id}:{user_id}"
     ok, result_msg, pet, skill_offer, consumed = prepare_pet_fusion(user_id, tokens, operation_id)
     if ok:
-        current = get_pet_doc(user_id).get("active")
+        current = get_active_pet(user_id)
         result = pet_application.fusion_breakthrough(
             operation_id=operation_id,
             user_id=user_id,
@@ -1799,8 +1800,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         await handle_send(bot, event, "当前没有待替换的宠物技能。")
         return
 
-    data = get_pet_doc(user_id)
-    _, _, current_pet = next(((where, key, pet) for where, key, pet in [("active", None, data.get("active"))] + [("bag", i, pet) for i, pet in enumerate(data.get("bag", []))] if pet and str(pet.get("uid")) == str(pending["uid"])), (None, None, None))
+    current_pet = get_pet_active_switch_context(user_id, str(pending["uid"]))["target"]
     new_skill_id = str(pending["skill"].get("skill_id", ""))
     old_skill_id = str((current_pet or {}).get("skill", {}).get("skill_id", ""))
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or runtime_ids.new_id())
