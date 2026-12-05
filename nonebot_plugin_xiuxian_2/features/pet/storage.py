@@ -163,7 +163,7 @@ def _normalize_pet_travel_state(travel: dict | None):
     }
 
 
-def _normalize_pet_doc(doc: dict):
+def _normalize_pet_doc(doc: dict, *, pets_normalized: bool = False):
     if not isinstance(doc, dict):
         doc = _default_pet_doc()
 
@@ -185,8 +185,8 @@ def _normalize_pet_doc(doc: dict):
     except Exception:
         egg_pity_no_mythic_count = 0
 
-    doc["active"] = _normalize_pet(active) if active else None
-    doc["bag"] = [_normalize_pet(x) for x in bag]
+    doc["active"] = (active if pets_normalized else _normalize_pet(active)) if active else None
+    doc["bag"] = bag if pets_normalized else [_normalize_pet(x) for x in bag]
     doc["egg_pity_count"] = max(0, egg_pity_count)
     doc["egg_pity_no_mythic_count"] = min(9, max(0, egg_pity_no_mythic_count))
     travel = _normalize_pet_travel_state(doc.get("travel"))
@@ -678,7 +678,8 @@ def get_pet_doc(user_id: str | int):
             _save_pet_meta(user_id, doc, len(rows))
             meta = _get_pet_meta(user_id)
 
-    return _normalize_pet_doc(_doc_from_rows(meta, rows))
+    # _row_to_pet already normalizes every pet; metadata/travel checks still run.
+    return _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
 
 
 def save_pet_doc(user_id: str | int, data: dict):
