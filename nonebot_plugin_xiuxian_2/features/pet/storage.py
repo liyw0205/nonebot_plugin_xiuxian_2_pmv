@@ -682,6 +682,53 @@ def get_pet_doc(user_id: str | int):
     return _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
 
 
+def _pet_active_switch_context(doc: dict, target_uid: str):
+    target = next(
+        (pet for pet in [doc.get("active"), *doc.get("bag", [])]
+         if pet and str(pet.get("uid")) == target_uid),
+        None,
+    )
+    return {
+        "active_uid": (doc.get("active") or {}).get("uid", ""),
+        "target": target,
+        "travel_pet_uid": str((doc.get("travel") or {}).get("pet_uid", "")),
+    }
+
+
+def get_pet_active_switch_context(user_id: str | int, target_uid: str):
+    user_id, target_uid = str(user_id), str(target_uid)
+    _ensure_pet_storage()
+    meta = _get_pet_meta(user_id)
+    if _legacy_payload_exists(meta):
+        return _pet_active_switch_context(get_pet_doc(user_id), target_uid)
+    rows = _fetch_pet_rows(user_id)
+    templates, skills = load_pet_pool(), load_pet_skill_pool()
+    active_uid = _meta_active_uid(meta)
+    active_row, target_row = None, None
+    pet_uids = set()
+    for row in rows:
+        uid = str(row.get("uid") or "")
+        template = templates.get(str(row.get("pet_id", "")))
+        skill_id = str(row.get("skill_id") or "").strip()
+        skill = skills.get("basic", {}).get(skill_id) or skills.get("exclusive", {}).get(skill_id)
+        # Dirty rows can generate UIDs or consume RNG during normalization.
+        # Keep the full ordered read for those cases, including unrelated pets.
+        if not uid or not template or not skill or skill.get("type") != template.get("type"):
+            doc = _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
+            return _pet_active_switch_context(doc, target_uid)
+        pet_uids.add(uid)
+        if active_row is None and (_to_int(row.get("is_active", 0), 0) == 1 or uid == active_uid):
+            active_row = row
+        if uid == target_uid:
+            target_row = row
+    travel = _normalize_pet_travel_state(meta.get("travel"))
+    return {
+        "active_uid": str(active_row["uid"]) if active_row else "",
+        "target": _row_to_pet(target_row) if target_row else None,
+        "travel_pet_uid": travel["pet_uid"] if travel and travel["pet_uid"] in pet_uids else "",
+    }
+
+
 def save_pet_doc(user_id: str | int, data: dict):
     _save_pet_doc_to_storage(str(user_id), data)
 

@@ -35,6 +35,7 @@ from ..storage import (
     get_pet_travel_scenes,
     get_pet_travel_status,
     get_pet_doc,
+    get_pet_active_switch_context,
     get_pet_bag_rows,
     get_pet_total_count,
     get_releasable_pets_by_keyword,
@@ -1358,20 +1359,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         return
 
     user_id = str(user_info["user_id"])
-    data = get_pet_doc(user_id)
-    active = data.get("active") or {}
-    target = next(
-        (pet for pet in [data.get("active"), *data.get("bag", [])] if pet and str(pet.get("uid")) == uid),
-        None,
-    )
-    travel_pet_uid = str((data.get("travel") or {}).get("pet_uid", ""))
+    context = get_pet_active_switch_context(user_id, uid)
+    target = context["target"]
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or runtime_ids.new_id())
     result = pet_application.switch(
         operation_id=f"pet-active-switch:{event_id}:{user_id}",
         user_id=user_id,
-        expected_active_uid=active.get("uid", ""),
+        expected_active_uid=context["active_uid"],
         target_uid=uid,
-        travel_pet_uid=travel_pet_uid,
+        travel_pet_uid=context["travel_pet_uid"],
     )
     if result.succeeded:
         pet_name = (target or {}).get("form_name", (target or {}).get("name", "宠物"))
