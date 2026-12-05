@@ -63,9 +63,12 @@ class ArenaOpponentRepository:
             )
             candidates = {}
             for row in rows:
-                if row["score"] is None or sqlite_int_compare(row["score"], row["score"]) is None:
-                    continue
-                score = as_int_like(row["score"])
+                score = row["score"]
+                # SQLite INTEGERs are already finite integers; legacy values still need validation.
+                if not isinstance(score, int):
+                    if score is None or sqlite_int_compare(score, score) is None:
+                        continue
+                    score = as_int_like(score)
                 candidates.setdefault(row["user_id"], {
                     "user_id": row["user_id"], "user_name": str(row["user_name"] or row["user_id"]),
                     "score": score,

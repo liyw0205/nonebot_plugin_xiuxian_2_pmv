@@ -67,6 +67,44 @@ def test_scientific_text_score_is_a_candidate_without_rounding(runtime):
     assert 'bad' not in candidates
 
 
+def test_integer_candidates_do_not_repeat_numeric_validation(runtime):
+    from nonebot_plugin_xiuxian_2.features.arena import opponent_repository as module
+
+    with (
+        patch.object(module, "sqlite_int_compare", wraps=module.sqlite_int_compare) as compare,
+        patch.object(module, "as_int_like", wraps=module.as_int_like) as parse,
+    ):
+        candidates = runtime.repository.candidates("self")
+    assert {row["user_id"]: row["score"] for row in candidates} == {
+        "near1": 900, "near2": 1200, "far": 1800,
+    }
+    compare.assert_called_once_with("invalid-score", "invalid-score")
+    parse.assert_not_called()
+
+
+def test_legacy_candidate_numeric_filtering_matches_shared_contract(runtime):
+    from nonebot_plugin_xiuxian_2.core.numeric import as_int_like, sqlite_int_compare
+
+    values = [None, -2**63, 2**63 - 1, 1.75, float("inf"), "NaN", "",
+              "invalid", "-9.99e2", "1.00000000000000000001e20", b"100000000000000000001",
+              b"-1.5e2", b"\xff"]
+    with sqlite3.connect(runtime.game) as connection:
+        connection.execute("DELETE FROM user_xiuxian WHERE user_id<>'self'")
+        connection.executemany("INSERT INTO user_xiuxian VALUES(?,?)",
+                               [(f"value-{index:02d}", f"name-{index}") for index in range(len(values))])
+    with sqlite3.connect(runtime.player) as connection:
+        connection.execute("DELETE FROM arena WHERE user_id<>'self'")
+        connection.executemany("INSERT INTO arena VALUES(?,?)",
+                               [(f"value-{index:02d}", value) for index, value in enumerate(values)])
+        stored = connection.execute("SELECT user_id,score FROM arena WHERE user_id<>'self' ORDER BY user_id").fetchall()
+    expected = {uid: as_int_like(value) for uid, value in stored
+                if value is not None and sqlite_int_compare(value, value) is not None}
+    actual = runtime.repository.candidates("self")
+    assert {row["user_id"]: row["score"] for row in actual} == expected
+    assert [row["user_id"] for row in actual] == sorted(expected)
+    assert runtime.repository.candidates("self", target_ids=list(expected)[:3]) == actual[:3]
+
+
 def test_find_uses_seeded_nearby_selection_then_nearest_fallback(runtime):
     expected = random.Random("operation").choice(["near1", "near2"])
     assert runtime.application.find("self", "operation") == expected
