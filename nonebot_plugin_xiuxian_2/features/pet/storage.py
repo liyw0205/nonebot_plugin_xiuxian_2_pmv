@@ -682,7 +682,7 @@ def get_pet_doc(user_id: str | int):
     return _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
 
 
-def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bool = False):
+def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bool = False, include_travel: bool = False):
     target = next(
         (pet for pet in [doc.get("active"), *doc.get("bag", [])]
          if pet and str(pet.get("uid")) == target_uid),
@@ -695,15 +695,17 @@ def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bo
     }
     if include_active:
         context["active"] = doc.get("active")
+    if include_travel:
+        context["travel"] = doc.get("travel")
     return context
 
 
-def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, include_active: bool = False):
+def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, include_active: bool = False, include_travel: bool = False):
     user_id, target_uid = str(user_id), str(target_uid)
     _ensure_pet_storage()
     meta = _get_pet_meta(user_id)
     if _legacy_payload_exists(meta):
-        return _pet_active_switch_context(get_pet_doc(user_id), target_uid, include_active=include_active)
+        return _pet_active_switch_context(get_pet_doc(user_id), target_uid, include_active=include_active, include_travel=include_travel)
     rows = _fetch_pet_rows(user_id)
     templates, skills = load_pet_pool(), load_pet_skill_pool()
     active_uid = _meta_active_uid(meta)
@@ -718,7 +720,7 @@ def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, includ
         # Keep the full ordered read for those cases, including unrelated pets.
         if not uid or not template or not skill or skill.get("type") != template.get("type"):
             doc = _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
-            return _pet_active_switch_context(doc, target_uid, include_active=include_active)
+            return _pet_active_switch_context(doc, target_uid, include_active=include_active, include_travel=include_travel)
         pet_uids.add(uid)
         if active_row is None and (_to_int(row.get("is_active", 0), 0) == 1 or uid == active_uid):
             active_row = row
@@ -734,6 +736,8 @@ def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, includ
     }
     if include_active:
         context["active"] = active
+    if include_travel:
+        context["travel"] = travel if travel and travel["pet_uid"] in pet_uids else None
     return context
 
 
@@ -1835,8 +1839,7 @@ def start_pet_travel(
 
 
 def get_pet_travel_status(user_id: str | int):
-    data = get_pet_doc(user_id)
-    return data.get("travel")
+    return get_pet_active_switch_context(user_id, "", include_travel=True)["travel"]
 
 
 def is_pet_travel_done(travel: dict | None):

@@ -829,8 +829,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         return
 
     user_id = str(user_info["user_id"])
-    data = get_pet_doc(user_id)
-    pet = data.get("active")
+    data = get_pet_active_switch_context(user_id, "", include_active=True, include_travel=True)
+    pet = data["active"]
     scene_key = get_pet_travel_scene_key(scene)
     if data.get("travel") or not pet or not scene_key:
         result_msg = "已有宠物正在游历，请先领取游历收获。" if data.get("travel") else "当前没有可派遣的出战宠物。"
