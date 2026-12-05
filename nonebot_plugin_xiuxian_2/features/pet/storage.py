@@ -682,7 +682,7 @@ def get_pet_doc(user_id: str | int):
     return _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
 
 
-def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bool = False, include_travel: bool = False):
+def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bool = False, include_travel: bool = False, include_travel_pet: bool = False):
     target = next(
         (pet for pet in [doc.get("active"), *doc.get("bag", [])]
          if pet and str(pet.get("uid")) == target_uid),
@@ -697,15 +697,18 @@ def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bo
         context["active"] = doc.get("active")
     if include_travel:
         context["travel"] = doc.get("travel")
+    if include_travel_pet:
+        travel = doc.get("travel")
+        context["travel_pet"] = find_pet_anywhere(doc, travel["pet_uid"])[2] if travel else None
     return context
 
 
-def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, include_active: bool = False, include_travel: bool = False):
+def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, include_active: bool = False, include_travel: bool = False, include_travel_pet: bool = False):
     user_id, target_uid = str(user_id), str(target_uid)
     _ensure_pet_storage()
     meta = _get_pet_meta(user_id)
     if _legacy_payload_exists(meta):
-        return _pet_active_switch_context(get_pet_doc(user_id), target_uid, include_active=include_active, include_travel=include_travel)
+        return _pet_active_switch_context(get_pet_doc(user_id), target_uid, include_active=include_active, include_travel=include_travel, include_travel_pet=include_travel_pet)
     rows = _fetch_pet_rows(user_id)
     templates, skills = load_pet_pool(), load_pet_skill_pool()
     active_uid = _meta_active_uid(meta)
@@ -720,7 +723,7 @@ def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, includ
         # Keep the full ordered read for those cases, including unrelated pets.
         if not uid or not template or not skill or skill.get("type") != template.get("type"):
             doc = _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
-            return _pet_active_switch_context(doc, target_uid, include_active=include_active, include_travel=include_travel)
+            return _pet_active_switch_context(doc, target_uid, include_active=include_active, include_travel=include_travel, include_travel_pet=include_travel_pet)
         pet_uids.add(uid)
         if active_row is None and (_to_int(row.get("is_active", 0), 0) == 1 or uid == active_uid):
             active_row = row
@@ -738,6 +741,15 @@ def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, includ
         context["active"] = active
     if include_travel:
         context["travel"] = travel if travel and travel["pet_uid"] in pet_uids else None
+    if include_travel_pet:
+        # Match the legacy consumer's token stripping after exact membership validation.
+        travel_uid = travel["pet_uid"].strip() if travel and travel["pet_uid"] in pet_uids else ""
+        travel_row = next((row for row in rows if travel_uid and str(row.get("uid") or "") == travel_uid), None)
+        context["travel_pet"] = (
+            active if travel_row is active_row and active is not None
+            else target if travel_row is target_row and target is not None
+            else _row_to_pet(travel_row) if travel_row is not None else None
+        )
     return context
 
 
@@ -1952,7 +1964,7 @@ def _roll_travel_item_reward(scene_key: str, multiplier: float, duration_hours: 
 
 
 def prepare_pet_travel_completion(user_id: str | int):
-    data = get_pet_doc(user_id)
+    data = get_pet_active_switch_context(user_id, "", include_travel=True, include_travel_pet=True)
     travel = data.get("travel")
     if not travel:
         return False, "当前没有正在游历的宠物。", None
@@ -1961,7 +1973,7 @@ def prepare_pet_travel_completion(user_id: str | int):
     if remaining > 0:
         return False, f"宠物尚未返回，剩余{format_pet_travel_time(remaining)}。", travel
 
-    _, _, pet = find_pet_anywhere(data, travel["pet_uid"])
+    pet = data["travel_pet"]
     if not pet:
         return False, "游历宠物已不存在，本次游历状态已清理。", None
 
