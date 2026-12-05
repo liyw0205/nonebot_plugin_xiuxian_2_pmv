@@ -9,6 +9,7 @@ from nonebot_plugin_xiuxian_2.features.base.migrations import (
     apply_base_stone_robbery_player_statistics,
 )
 from nonebot_plugin_xiuxian_2.features.base.robbery_repository import BaseStoneRobberySqlRepository
+from nonebot_plugin_xiuxian_2.features.base.application import BaseApplication
 
 
 class BaseStoneRobberyRepositoryTests(unittest.TestCase):
@@ -73,6 +74,23 @@ class BaseStoneRobberyRepositoryTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.player, read_only=True) as uow:
             rows = uow.query_all('SELECT user_id,"抢灵石成功","抢灵石失败" FROM statistics ORDER BY user_id')
         self.assertEqual([tuple(row.values()) for row in rows], [("robber", 1, 0), ("victim", 0, 1)])
+
+    def test_application_owns_player_database_for_settlement_and_replay(self):
+        app = BaseApplication(self.game, self.player)
+        self.assertIsNone(app.get_stone_robbery_result("app-op", "robber", "victim"))
+        first = app.settle_stone_robbery(
+            operation_id="app-op", robber_id="robber", victim_id="victim",
+            expected_robber=self._expected(100, 80, 20, 500, 200),
+            expected_victim=self._expected(120, 90, 30, 600, 1000),
+            robber_final=(70, 80), victim_final=(1, 90), winner_id="robber",
+            battle_messages=["robber wins"],
+        )
+        committed = self._states()
+        replay = app.get_stone_robbery_result("app-op", "robber", "victim")
+        self.assertEqual((first.status, replay.status), ("applied", "duplicate"))
+        self.assertEqual((replay.transferred_amount, replay.battle_messages), (100, ["robber wins"]))
+        self.assertEqual(self._states(), committed)
+        self.assertEqual(app.get_stone_robbery_result("app-op", "robber", "other").status, "operation_conflict")
 
     def test_snapshot_and_operation_conflicts_fail_without_mutation(self):
         stale = self._settle("stale", expected_victim=self._expected(120, 89, 30, 600, 1000))

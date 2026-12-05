@@ -25,6 +25,7 @@ class BaseApplication(LegacyApplication):
 
     def __init__(self, game_database: str | Path, player_database: str | Path, *, repository: BaseRepository | None = None, clock: Any | None = None, direct_breakthrough_effects: Any | None = None) -> None:
         super().__init__(game_database, repository=repository, feature="base")
+        self.player_database = Path(player_database)
         self._stone_contest_repository = BaseStoneContestSqlRepository(game_database)
         self._direct_breakthrough_repository = BaseDirectBreakthroughSqlRepository(game_database, clock=clock)
         self.direct_breakthrough_effects = direct_breakthrough_effects
