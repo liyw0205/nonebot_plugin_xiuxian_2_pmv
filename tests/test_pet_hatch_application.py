@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.pet.application import PetApplication
@@ -59,13 +58,16 @@ def test_pet_hatch_application_uses_migrated_feature_repository(tmp_path: Path) 
 def test_pet_hatch_repository_does_not_create_missing_operation_table(tmp_path: Path) -> None:
     game, player = _prepare_databases(tmp_path, hatch_schema=False)
     repository = PetHatchSqlRepository(game, player)
+    before = {}
+    for database in (game, player):
+        with DatabaseUnitOfWork(database, read_only=True) as uow:
+            before[database] = tuple(uow.connection.iterdump())
 
-    try:
-        repository.hatch("missing-schema", "u", 100, 10, ["", 0, 0, None], [(_pet(), True)], ["pet-1", 1, 0], 10)
-    except sqlite3.OperationalError:
-        pass
-    else:  # pragma: no cover - the repository must fail closed when migration is absent
-        raise AssertionError("missing pet.002 schema was silently accepted")
+    result = repository.hatch("missing-schema", "u", 100, 10, ["", 0, 0, None], [(_pet(), True)], ["pet-1", 1, 0], 10)
+    assert result.status == "schema_missing" and not result.succeeded
+    for database in (game, player):
+        with DatabaseUnitOfWork(database, read_only=True) as uow:
+            assert tuple(uow.connection.iterdump()) == before[database]
 
     with DatabaseUnitOfWork(game) as uow:
         assert uow.query_one(

@@ -1210,8 +1210,8 @@ def get_pet_bag_rows(data: dict):
     return rows
 
 
-def get_pet_total_count(data: dict) -> int:
-    data = _normalize_pet_doc(data)
+def get_pet_total_count(data: dict, *, pets_normalized: bool = False) -> int:
+    data = _normalize_pet_doc(data, pets_normalized=pets_normalized)
     seen = set()
     total = 0
 
@@ -1236,7 +1236,7 @@ def get_pet_total_count(data: dict) -> int:
 
 
 def get_pet_count(user_id: str | int) -> int:
-    return get_pet_total_count(get_pet_doc(user_id))
+    return get_pet_total_count(get_pet_doc(user_id), pets_normalized=True)
 
 
 def get_pet_remaining_capacity(user_id: str | int) -> int:
