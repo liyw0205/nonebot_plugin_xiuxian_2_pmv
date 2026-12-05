@@ -223,7 +223,33 @@ def apply_partner_rank_index(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_mentor_ledger_pair_indexes(uow: DatabaseUnitOfWork) -> None:
+    """Index both authoritative ledgers without changing pair/amount semantics."""
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS mentor_transmission_operations ("
+        "operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,reward_exp INTEGER NOT NULL,"
+        "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
+    )
+    apply_mentor_dissolution_operations(uow)
+    try:
+        available = uow.query_one("SELECT json_valid('[]') AS available")
+    except Exception as exc:
+        if "no such function: json_valid" not in str(exc).lower():
+            raise
+        # Older SQLite keeps the repository's bounded, fail-closed fallback.
+        return
+    if not available or available["available"] != 1:
+        return
+    for table in ("mentor_transmission_operations", "mentor_dissolution_operations"):
+        uow.execute(
+            f"CREATE INDEX IF NOT EXISTS {table}_pair_idx ON {table} "
+            "(json_extract(payload, '$[0]'),json_extract(payload, '$[1]')) "
+            "WHERE json_valid(payload)"
+        )
+
+
 __all__ = [
+    "apply_mentor_ledger_pair_indexes",
     "apply_partner_rank_index",
     "apply_buff",
     "apply_blessed_spot_operations",
