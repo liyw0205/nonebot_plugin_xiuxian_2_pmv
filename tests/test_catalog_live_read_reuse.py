@@ -126,7 +126,7 @@ class CatalogLiveReadReuseTests(unittest.TestCase):
         self.assertEqual(application.cultivation_item.call_args.kwargs["exp_gain"], 10**30 + 1)
         self.assertEqual(application.cultivation_item.call_args.kwargs["operation_id"], "cultivation-item:use-event:u:1")
 
-    def test_catalog_batches_all_matching_ids_before_original_format_and_page_order(self):
+    def test_catalog_batches_only_displayed_ids_before_original_format_and_page_order(self):
         rows = {str(i): {"name": f"skill{i}", "type": "技能", "item_type": "神通"} for i in range(1, 18)}
         formats, replies = [], []
         bot, event = SimpleNamespace(self_id="bot"), SimpleNamespace()
@@ -146,8 +146,9 @@ class CatalogLiveReadReuseTests(unittest.TestCase):
         ):
             with self.assertRaises(FinishedException):
                 asyncio.run(self.module.chakan_wupin_(bot, event, SimpleNamespace(extract_plain_text=lambda: "神通2")))
-        self.manager.goods_max_nums.assert_called_once_with(rows)
-        self.assertEqual(formats, [(key, 9) for key in rows])
+        displayed = {key: rows[key] for key in ("16", "17")}
+        self.manager.goods_max_nums.assert_called_once_with(displayed)
+        self.assertEqual(formats, [(key, 9) for key in displayed])
         self.assertTrue(replies[0].startswith("ID：16\n"))
         self.assertTrue(replies[1].startswith("ID：17\n"))
         self.assertIn("第 2/2 页", "\n".join(replies))

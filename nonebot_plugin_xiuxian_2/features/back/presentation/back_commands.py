@@ -6,6 +6,7 @@ import json
 import copy
 from pathlib import Path
 from datetime import datetime, timedelta
+from itertools import islice
 from nonebot import require
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import (
@@ -2007,12 +2008,18 @@ async def chakan_wupin_(
             await handle_send(bot, event, empty_notice(keyword, item_type))
             await chakan_wupin.finish()
     
+    per_page = 15
+    total_pages = (len(item_data) + per_page - 1) // per_page
+    current_page = max(1, min(current_page, total_pages))
+    start_idx = (current_page - 1) * per_page
+    # Holdings and descriptions are only consumed for the displayed page.
+    page_items = dict(islice(item_data.items(), start_idx, start_idx + per_page))
     goods_totals = {}
-    if item_type in ["功法", "辅修功法", "神通", "身法", "瞳术", "法器", "防具"] and item_data:
-        goods_totals = _sql_message().goods_max_nums(item_data)
+    if item_type in ["功法", "辅修功法", "神通", "身法", "瞳术", "法器", "防具"] and page_items:
+        goods_totals = _sql_message().goods_max_nums(page_items)
     msg_list = []
     
-    for item_id, item_info in item_data.items():
+    for item_id, item_info in page_items.items():
         name = item_info['name']
         if item_type in ["功法", "辅修功法", "神通", "身法", "瞳术", "法器", "防具", "饰品"]:
             desc = get_item_msg(item_id, goods_total=goods_totals.get(item_id, 0))
@@ -2048,19 +2055,9 @@ async def chakan_wupin_(
             msg = f"ID：{item_id}\n{rank}丹药：{name}\n效果：{desc}\n"
         msg_list.append(msg)
     
-    # 分页处理
-    per_page = 15  # 每页显示15条
-    total_pages = (len(msg_list) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-    
-    # 构建消息
-    start_idx = (current_page - 1) * per_page
-    end_idx = start_idx + per_page
-    paged_items = msg_list[start_idx:end_idx]
-    
     title = f"{item_type}列表"
     final_msg = []
-    final_msg.extend(paged_items)
+    final_msg.extend(msg_list)
     final_msg.append(f"\n第 {current_page}/{total_pages} 页")
     
     next_cmd = page_command(f"查看修仙界物品{item_type}", keyword, min(current_page + 1, total_pages))
