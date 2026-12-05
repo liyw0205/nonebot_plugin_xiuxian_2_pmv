@@ -7,7 +7,7 @@ from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.void_realm.application import VoidRealmApplication
 from nonebot_plugin_xiuxian_2.features.void_realm.commands import VoidRealmCommands
-from nonebot_plugin_xiuxian_2.features.void_realm.content import EQUIPMENT, EVENTS, IDENTITIES, ITEMS, SKILLS
+from nonebot_plugin_xiuxian_2.features.void_realm.content import CONTENT_VERSION, EQUIPMENT, EVENTS, IDENTITIES, ITEMS, SKILLS
 from nonebot_plugin_xiuxian_2.features.void_realm.map import equipment_instance
 from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStreams
 from nonebot_plugin_xiuxian_2.features.void_realm.descriptions import equipment_description, item_description, skill_description
@@ -50,7 +50,7 @@ class CommandTests(unittest.TestCase):
 
     def test_new_run_buttons_repeat_and_stale_token_never_overwrite(self):
         menu = self.call("")
-        button = "开始 @new.0.1000.vr_1"
+        button = f"开始 @new.0.1000.{CONTENT_VERSION}"
         self.assertNotIn("@", menu.buttons[0][1])
         self.call(button, operation="same")
         before = self.repo.active(self.owner)
@@ -84,7 +84,7 @@ class CommandTests(unittest.TestCase):
                              ("目录 技能 0", "page_invalid"), ("选线 Z", "route_choice_invalid"),
                              ("施放 no", "definition_missing"), ("PVP 技能 4 S01 1", "parameters_invalid")):
             self.assert_rejection(reason, text)
-        self.assert_rejection("button_expired", f"选线 A @{run.id}.{version}.1.vr_1")
+        self.assert_rejection("button_expired", f"选线 A @{run.id}.{version}.1.{CONTENT_VERSION}")
         self.assert_rejection("button_token_invalid", "选线 A @broken")
         self.assert_rejection("button_content_version_expired", f"选线 A @{run.id}.{version}.1000.old")
         self.assertEqual(self.repo.active(self.owner)[0].to_dict(), before)
@@ -317,6 +317,13 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
                 conn.execute("DROP TRIGGER fail")
             await send("开始", 90001)
             run, _ = fixture.repo.active(fixture.owner)
+            # Keep the accepted full-handler clear on its original content pool.
+            # New content journeys and counter failures are checked separately.
+            from nonebot_plugin_xiuxian_2.features.void_realm.map import make_map
+            run.content_version = "vr_1"
+            run.map = make_map(RandomStreams("normal-8"), "vr_1")
+            with sqlite3.connect(fixture.db) as conn:
+                conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
             run_id = run.id
             used = set()
             for _ in range(1200):

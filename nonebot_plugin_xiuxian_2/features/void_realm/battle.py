@@ -23,6 +23,7 @@ EQUIPMENT_MECHANICS = frozenset({
     "slow_shield", "start_shield", "poison_damage", "ignite_damage", "both_hit_energy",
     "clarity_shield", "interrupt_energy", "clarity_energy", "heal_extra", "ember_shield",
     "crit_damage", "miss_shield", "release_energy",
+    "mixed_dot_energy", "slow_double_chase", "charge_riposte",
 })
 NEGATIVE_ORDER = ("control", "mirage", "poison", "fire", "weakness", "slow")
 
@@ -306,6 +307,14 @@ class Battle:
                 event, amount = "shield", 3
             elif mechanic == "release_energy" and events.get("release_hit"):
                 event, amount = "energy", 1
+            elif mechanic == "mixed_dot_energy" and target.hp > 0 and (
+                    events.get("fire_consumed") and target.dots["poison"]
+                    or events.get("poison_consumed") and target.dots["fire"]):
+                event, amount = "energy", 1
+            elif mechanic == "slow_double_chase" and events.get("slow_before") and events.get("both_hit") and events.get("second_hp"):
+                event, amount = "chase", 3
+            elif mechanic == "charge_riposte" and events.get("charge_start"):
+                event = "riposte"
             if event and self.once(source, key):
                 source.battle_counts[key] = source.battle_counts.get(key, 0) + 1
                 if event in ("poison", "fire"):
@@ -320,6 +329,8 @@ class Battle:
                     self.chase(source, target, amount)
                 elif event == "heal":
                     self.heal(source, amount)
+                elif event == "riposte":
+                    self.buff(source, definition.id, {"coefficient": 5000}, 2)
 
     def advance_intent(self):
         if self.enemy_advanced_turn != self.turn:
@@ -572,7 +583,8 @@ class Battle:
                 self.shield(actor, p.get("consume_shield", 0), source, True)
             if consume >= p.get("heal_threshold", 999) and target.hp > 0:
                 self.heal(actor, p.get("consume_heal", 0), True)
-            self.gear(actor, target, {"fire_consumed": consume > 0 and kind == "fire"})
+            self.gear(actor, target, {"fire_consumed": consume > 0 and kind == "fire",
+                                      "poison_consumed": consume > 0 and kind == "poison"})
         elif op == "buff":
             self.buff(actor, source, {k: v for k, v in p.items() if k in ("attack_bp", "defense", "speed")}, p["turns"])
             self.shield(actor, p.get("extra_shield", 0), source, True)
@@ -613,7 +625,7 @@ class Battle:
         bonus = min(3000, bonus)
         original_mirage = actor.statuses.get("mirage")
         hit_count, direct_hp, second_hp, crit_hp = 0, 0, 0, False
-        events = {"fire_before": fire_before > 0}
+        events = {"fire_before": fire_before > 0, "slow_before": "slow" in target.statuses}
         breaks = []
         for segment in range(p.get("segments", 1)):
             if actor.hp <= 0 or target.hp <= 0:
@@ -722,7 +734,10 @@ class Battle:
                 self.shield(defender, reflection.get("reaction_shield", 0), "vr_sk_thorn_mail", True)
                 self.gear(defender, attacker, {"reflect": True})
         riposte = defender.statuses.get("vr_sk_riposte")
-        coefficient = max(riposte.get("coefficient", 0) if riposte else 0, 5000 if defender.equipped("riposte") else 0)
+        charge_riposte = defender.statuses.get("vr_eq_return_star")
+        coefficient = max(riposte.get("coefficient", 0) if riposte else 0,
+                          charge_riposte.get("coefficient", 0) if charge_riposte else 0,
+                          5000 if defender.equipped("riposte") else 0)
         if hit and defender.hp > 0 and attacker.hp > 0 and coefficient and not defender.budget.get("riposte"):
             amount = max(1, defender.stats()["attack"] * coefficient // 10000 - attacker.stats()["defense"])
             amount = min(amount, 20 - defender.budget.get("reaction", 0))
@@ -730,6 +745,8 @@ class Battle:
                 defender.budget["riposte"] = 1
                 defender.budget["reaction"] = defender.budget.get("reaction", 0) + amount
                 self.damage(defender, attacker, amount, "riposte")
+                if charge_riposte:
+                    defender.statuses.pop("vr_eq_return_star")
                 if riposte:
                     defender.statuses.pop("vr_sk_riposte")
                     self.shield(defender, riposte.get("reaction_shield", 0), "vr_sk_riposte", True)

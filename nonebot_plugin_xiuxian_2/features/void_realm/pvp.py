@@ -6,7 +6,7 @@ import uuid
 from copy import deepcopy
 
 from .battle import Battle, new_battle
-from .content import CONTENT_VERSION, EQUIPMENT, GRADES, IDENTITIES, ITEMS, RULES_VERSION, SKILLS
+from .content import CONTENT_VERSION, EQUIPMENT, GRADES, IDENTITIES, ITEMS, RULES_VERSION, SKILLS, SUPPORTED_CONTENT_VERSIONS
 from .map import equipment_instance
 from .schemas import Rejection, identity_fighter
 from .randomness import RandomStreams
@@ -343,7 +343,7 @@ class VoidRealmPvpApplication:
                     raise Rejection("pvp_match_stale")
                 if state["result"]:
                     raise Rejection("pvp_match_terminal")
-                if state["content_version"] != CONTENT_VERSION or state["rules_version"] != RULES_VERSION:
+                if state["content_version"] not in SUPPORTED_CONTENT_VERSIONS or state["rules_version"] != RULES_VERSION:
                     raise Rejection("saved_content_version_unavailable")
                 battle = Battle.from_dict(state["battle"])
                 if command == "surrender":

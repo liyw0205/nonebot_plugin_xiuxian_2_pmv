@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from .content import COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EVENTS, GRADE_NAMES, GRADES, IDENTITIES, ITEMS, SKILLS, THEMES
+from .content import COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EVENTS, GRADE_NAMES, GRADES, IDENTITIES, ITEMS, SKILLS, THEMES, events_for
 
 KINDS = {"normal": "普通战", "elite": "精英战", "risk_elite": "险路精英", "route_boss": "险路首领",
          "stage_boss": "轮末首领", "fortune": "福缘", "accident": "事故", "shop": "商店", "encounter": "奇遇"}
@@ -125,6 +125,8 @@ def run_screen(run, version, now):
         from .content import ENEMIES
         battle = run.battle
         lines.append(f"第{battle.turn}回合 · {ENEMIES[battle.enemy_definition].name} · 意图：{battle.enemy_action.get('name', '普攻')}")
+        if ENEMIES[battle.enemy_definition].notes:
+            lines.append(ENEMIES[battle.enemy_definition].notes)
         lines.extend(fighter_lines(battle.actors[1]))
         previous = [row for row in battle.trace if row["turn"] == battle.turn - 1]
         if previous:
@@ -163,7 +165,7 @@ def run_screen(run, version, now):
         lines.append("只能选择一项，其余放弃；打开预览尚未获得奖励。")
         buttons.append(("整理", command("背包")))
     elif run.phase in ("event", "accident"):
-        event = EVENTS[run.node["event"]]
+        event = events_for(run.content_version)[run.node["event"]]
         lines.append(event.name)
         if not run.node_state.get("free_used"):
             for i, option in enumerate(event.options, 1):
@@ -195,6 +197,9 @@ def node_preview(run, node):
              f"毒抗{enemy.resists['poison'] / 100:g}% 火抗{enemy.resists['fire'] / 100:g}% · 胜利{low}～{high}币"]
     if enemy.immune:
         lines.append("免疫：" + "、".join({"stun": "晕", "petrify": "石化", "ice": "冰"}.get(k, k) for k in enemy.immune))
+    from .content import ENEMIES
+    if ENEMIES[node["enemy"]].notes:
+        lines.append(ENEMIES[node["enemy"]].notes)
     if node["kind"] != "stage_boss":
         lines.append("胜后书、装备与币或道具三选一；撤退无奖励。")
     return lines

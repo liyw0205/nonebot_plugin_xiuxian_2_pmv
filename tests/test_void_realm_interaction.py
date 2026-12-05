@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 import tests.test_void_realm_commands as fixtures
 from nonebot_plugin_xiuxian_2.features.void_realm.battle import Battle, retreat_probability
 from nonebot_plugin_xiuxian_2.features.void_realm.commands import VoidRealmCommands, definition
-from nonebot_plugin_xiuxian_2.features.void_realm.content import EQUIPMENT, IDENTITIES, ITEMS, SKILLS
+from nonebot_plugin_xiuxian_2.features.void_realm.content import CONTENT_VERSION, EQUIPMENT, IDENTITIES, ITEMS, SKILLS
 from nonebot_plugin_xiuxian_2.features.void_realm.map import equipment_instance
 from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStreams
 from nonebot_plugin_xiuxian_2.features.void_realm.schemas import Rejection
@@ -214,14 +214,14 @@ class InteractionTests(unittest.TestCase):
         self.f.call("奖励 1 出售")
         self.f.call("取消确认")
         run, version = self.f.repo.active(self.f.owner)
-        self.f.call(f"重开 确认 @{run.id}.{version}.1000.vr_1")
-        self.f.assert_rejection("wrong_run", f"选线 A @{run.id}.{version}.1000.vr_1")
+        self.f.call(f"重开 确认 @{run.id}.{version}.1000.{CONTENT_VERSION}")
+        self.f.assert_rejection("wrong_run", f"选线 A @{run.id}.{version}.1000.{CONTENT_VERSION}")
 
     def test_legacy_preview_tokens_are_checked_and_non_grade_event_keeps_its_meaning(self):
         run, version = self.f.save_view_fixture("encounter", "vr_ev_anvil")
         before = self.dump()
-        self.f.assert_rejection("stale_state", f"重开 @{run.id}.{version - 1}.1000.vr_1")
-        self.f.assert_rejection("button_expired", f"重开 @{run.id}.{version}.1.vr_1")
+        self.f.assert_rejection("stale_state", f"重开 @{run.id}.{version - 1}.1000.{CONTENT_VERSION}")
+        self.f.assert_rejection("button_expired", f"重开 @{run.id}.{version}.1.{CONTENT_VERSION}")
         self.assertEqual(self.dump(), before)
         self.f.call("事件 2 1")
         run, _ = self.f.repo.active(self.f.owner)

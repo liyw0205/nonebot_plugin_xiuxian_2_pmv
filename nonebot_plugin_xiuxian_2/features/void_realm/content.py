@@ -4,7 +4,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-CONTENT_VERSION = "vr_1"
+CONTENT_VERSION = "vr_2"
+SUPPORTED_CONTENT_VERSIONS = ("vr_1", CONTENT_VERSION)
 RULES_VERSION = "vr_1"
 GRADES = ("fan", "ling", "fa", "bao", "xian")
 GRADE_NAMES = ("凡器", "灵器", "法器", "宝器", "仙器")
@@ -230,7 +231,17 @@ EQUIPMENT = MappingProxyType({"vr_eq_" + suffix: Equipment(
     ("feather_pendant", "锐羽坠", "accessory", {"crit_bp": 500}, "crit_damage"),
     ("mirage_glass", "折光镜", "accessory", {"speed": 1, "max_hp": 4}, "miss_shield"),
     ("charge_stone", "蓄光石", "accessory", {"max_hp": 6}, "release_energy"),
+    ("cinder_spore", "腐烬珠", "accessory", {"max_hp": 6}, "mixed_dot_energy"),
+    ("frost_echo", "霜回铃", "accessory", {"speed": 1}, "slow_double_chase"),
+    ("return_star", "回星扣", "accessory", {"max_hp": 4}, "charge_riposte"),
 )})
+NEW_EQUIPMENT = frozenset({"vr_eq_cinder_spore", "vr_eq_frost_echo", "vr_eq_return_star"})
+
+
+def equipment_ids(content_version=CONTENT_VERSION):
+    return tuple(key for key in EQUIPMENT if content_version != "vr_1" or key not in NEW_EQUIPMENT)
+
+
 INITIAL_EQUIPMENT = ("vr_eq_plain_sword", "vr_eq_plain_robe", "vr_eq_plain_cord")
 
 
@@ -293,6 +304,7 @@ class Enemy:
     poison_resist: int = 0
     fire_resist: int = 0
     immune: tuple[str, ...] = ()
+    notes: str = ""
 
 
 HIT = _intent("普攻")
@@ -310,6 +322,11 @@ ENEMIES = MappingProxyType({"vr_" + suffix: Enemy("vr_" + suffix, *row)
     ("e_mirror", "镜刃卫", "elite", 50, 11, 3, 12, (_intent("迷刃", energy=2, coefficient=8000, mirage=1), _intent("镜双刃", energy=2, coefficient=6500, segments=2), HIT)),
     ("e_armor", "岩甲卫", "elite", 60, 10, 5, 7, (_intent("岩盾", "shield", 2, shield=12), _intent("重锤", coefficient=14000), _intent("岩封锤", energy=2, coefficient=7000, control="petrify", stone_defense=4), HIT)),
     ("e_star", "断星卫", "elite", 54, 11, 3, 10, (HIT, _intent("断星蓄", "charge", 3, coefficient=23000), _intent("断星落", "release"), HIT)),
+    ("e_reaver", "断潮猎手", "elite", 52, 10, 3, 12, (HIT,
+        _intent("雷裁", energy=2, coefficient=8000, interrupt=1),
+        _intent("净息", "heal", 2, heal=6, clean_dot_count=2),
+        _intent("护步", "shield", 2, shield=6, clean_slow=1)), 0, 0, (),
+     "普攻→雷裁命中打断蓄力→净息治疗并清毒火→护步加盾清迟缓；无免疫，留意速度与供层时机。"),
     ("b_gate", "镜门守卫", "boss", 120, 12, 5, 10, (_intent("镜门盾", "shield", 2, shield=12), _intent("镜门蓄", "charge", 3, coefficient=25000), _intent("镜门落", "release"), _intent("镜门迷", energy=2, coefficient=8000, mirage=1))),
     ("b_ash", "灰烬巨像", "boss", 130, 12, 5, 7, (HIT, _intent("灰烬涌", energy=2, coefficient=8000, fire=2), _intent("烬盾", "shield", 2, shield=8), _intent("烬星蓄", "charge", 3, coefficient=24000), _intent("烬星落", "release")), 0, 5000, ("petrify",)),
 )})
@@ -337,6 +354,15 @@ THEMES = {
     "mirror": ("镜潮", ("S03", "S04", "S09", "S25", "S26"), ("echo_blade", "frost_robe", "twin_ring", "feather_pendant", "mirage_glass")),
     "star": ("断星", ("S05", "S06", "S17", "S20", "S22"), ("star_spear", "charge_robe", "star_ring", "charge_stone", "guard_charm")),
 }
+LEGACY_THEMES = dict(THEMES)
+for _theme, _addition in (("thorn", "cinder_spore"), ("ember", "cinder_spore"),
+                          ("mirror", "frost_echo"), ("star", "return_star")):
+    _name, _skills, _equipment = THEMES[_theme]
+    THEMES[_theme] = (_name, _skills, (*_equipment, _addition))
+
+
+def themes_for(content_version=CONTENT_VERSION):
+    return LEGACY_THEMES if content_version == "vr_1" else THEMES
 
 
 @dataclass(frozen=True)
@@ -374,6 +400,19 @@ EVENTS = MappingProxyType({"vr_ev_" + suffix: Event("vr_ev_" + suffix, name, kin
     ("sealed_gate", "封门", "accident", (_option("留下背包装备", "lose_equipment_or_coin", coin_bp=1000), _option("迎战石壳偶", "battle", enemy="vr_m_stone", tier="accident"))),
     ("echo_tide", "回潮", "accident", (_option("用能量换幻币", "energy_for_coin", bp=2500, amount=12), _option("探回声", "item", 5000, definition="vr_it_hp_35"))),
 )})
+LEGACY_EVENTS = EVENTS
+EVENTS = MappingProxyType({**EVENTS,
+    "vr_ev_mirror_chest": Event("vr_ev_mirror_chest", "逆镜柜", "accident", (
+        _option("以血开左柜", "equipment_offer", count=3, minimum_grade=1, hp_cost_bp=1000),
+        _option("开右柜取币", "coin", amount=16))),
+    "vr_ev_echo_tide": Event("vr_ev_echo_tide", "回潮", "accident", (
+        _option("以能量择主题书", "theme_books", count=2, energy_cost_bp=2500),
+        _option("探回声", "item", 5000, definition="vr_it_hp_35"))),
+})
+
+
+def events_for(content_version=CONTENT_VERSION):
+    return LEGACY_EVENTS if content_version == "vr_1" else EVENTS
 
 
 @dataclass(frozen=True)
@@ -407,7 +446,7 @@ TITLES = {
 
 
 def validate_content() -> None:
-    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 31, 24, 18, 14, 12, 5, 5):
+    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 31, 27, 18, 15, 12, 5, 5):
         raise ValueError("content_count_invalid")
     if len(SKILL_NAMES) != 155:
         raise ValueError("skill_name_collision")

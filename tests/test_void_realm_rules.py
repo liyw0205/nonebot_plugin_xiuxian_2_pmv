@@ -40,8 +40,8 @@ class ContentTests(unittest.TestCase):
     def test_complete_counts_and_references(self):
         c.validate_content()
         self.assertEqual([len(c.IDENTITIES), len(c.SKILLS), len(c.SKILL_NAMES), len(c.EQUIPMENT),
-                          len(c.ITEMS), len(c.ENEMIES), len(c.EVENTS)], [6, 31, 155, 24, 18, 14, 12])
-        self.assertEqual([sum(e.slot == slot for e in c.EQUIPMENT.values()) for slot in ("weapon", "armor", "accessory")], [6, 6, 12])
+                          len(c.ITEMS), len(c.ENEMIES), len(c.EVENTS)], [6, 31, 155, 27, 18, 15, 12])
+        self.assertEqual([sum(e.slot == slot for e in c.EQUIPMENT.values()) for slot in ("weapon", "armor", "accessory")], [6, 6, 15])
         self.assertTrue({s.op for skill in c.SKILLS.values() for s in skill.stages} <= SKILL_OPS)
         self.assertTrue({i.op for i in c.ITEMS.values()} <= ITEM_OPS)
         self.assertEqual({e.mechanic for e in c.EQUIPMENT.values()}, EQUIPMENT_MECHANICS)

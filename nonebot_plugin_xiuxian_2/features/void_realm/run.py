@@ -6,8 +6,8 @@ from dataclasses import dataclass, field
 from .battle import Battle, advance, finish_actor, new_battle, resume_boss, use_noncombat_item
 from .content import (
     CAPACITIES, COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EQUIPMENT_BUY, EQUIPMENT_SELL,
-    EVENTS, GRADES, IDENTITIES, INITIAL_EQUIPMENT, INITIAL_ITEMS, ITEMS, RULES_VERSION,
-    SKILLS, THEMES, UPGRADE_COST,
+    GRADES, IDENTITIES, INITIAL_EQUIPMENT, INITIAL_ITEMS, ITEMS, RULES_VERSION,
+    SKILLS, THEMES, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for,
 )
 from .map import (
     MAP_PROFILE, ROUTES, enemy_fighter, equipment_instance, grade_limit, make_map,
@@ -200,7 +200,7 @@ def _battle_start(run, enemy, tier):
     state["victory_coin"] = low + run.rng.below(run.node["id"] + "/coin", high - low + 1)
     if tier not in ("stage_boss", "accident"):
         state["offer"] = reward_offer(run.rng, run.node["id"] + "/reward", run.stage, run.depth,
-                                       tier, run.node["theme"], any(i is None for i in run.actor.equipment[2:]))
+                                       tier, run.node["theme"], any(i is None for i in run.actor.equipment[2:]), run.content_version)
     opponent = enemy_fighter(enemy, run.stage, run.depth, tier, "enemy", run.difficulty)
     run.battle = new_battle(run.node["id"] + "/encounter", run.actor, opponent,
                             RandomStreams(run.rng.seed + "/battle/" + run.node["id"]),
@@ -279,7 +279,7 @@ def _shop(run, refresh=False):
     key = run.node["id"] + ("/refresh" if refresh else "/shop")
     stock = []
     for index, slot in enumerate(("weapon", "armor", "accessory")):
-        definition = run.rng.choose(key + f"/equipment/{slot}", tuple(e.id for e in EQUIPMENT.values() if e.slot == slot))
+        definition = run.rng.choose(key + f"/equipment/{slot}", tuple(e for e in equipment_ids(run.content_version) if EQUIPMENT[e].slot == slot))
         allowed = GRADES[:grade_limit(run.stage, run.depth) + 1]
         allowed = allowed if run.stage == 1 else allowed[run.stage - 1:]
         grade = run.rng.choose(key + f"/grade/{slot}", allowed)
@@ -307,7 +307,7 @@ def _open_node(run):
         _battle_start(run, node["enemy"], kind)
     elif kind == "fortune":
         state["offer"] = reward_offer(run.rng, node["id"] + "/fortune", run.stage, run.depth,
-                                       "normal", node["theme"], any(i is None for i in run.actor.equipment[2:]))
+                                       "normal", node["theme"], any(i is None for i in run.actor.equipment[2:]), run.content_version)
         state["offer_after"] = "complete"
         run.phase = "reward"
     elif kind == "shop":
@@ -319,7 +319,7 @@ def _open_node(run):
 
 
 def _event_choice(run, option_index, args, gains):
-    event = EVENTS[run.node["event"]]
+    event = events_for(run.content_version)[run.node["event"]]
     if not isinstance(option_index, int) or isinstance(option_index, bool) or not 1 <= option_index <= len(event.options):
         raise Rejection("event_choice_invalid")
     state = run.node_state
@@ -379,6 +379,12 @@ def _event_choice(run, option_index, args, gains):
         _battle_start(run, p["enemy"], p["tier"])
         return
     elif op in ("item", "stage_potion", "theme_books", "supply", "equipment_offer"):
+        if p.get("hp_cost_bp"):
+            cost = max(1, run.actor.stats()["max_hp"] * p["hp_cost_bp"] // 10000)
+            run.actor.hp -= min(cost, max(0, run.actor.hp - 1))
+        if p.get("energy_cost_bp"):
+            cost = max(1, run.actor.stats()["max_energy"] * p["energy_cost_bp"] // 10000)
+            run.actor.energy -= min(cost, run.actor.energy)
         key = run.node["id"] + "/event_offer"
         if op == "item":
             offers = [{"kind": "item", "definition": p["definition"], "amount": 1}]
@@ -398,7 +404,7 @@ def _event_choice(run, option_index, args, gains):
                 pool.remove(definition)
                 offers.append({"kind": "book", "definition": definition})
         else:
-            pool = list(EQUIPMENT)
+            pool = list(equipment_ids(run.content_version))
             offers = []
             for index in range(p["count"]):
                 definition = run.rng.choose(key + f"/{index}", pool)
@@ -432,7 +438,7 @@ def transition(run: Run, command: str, args: dict | None = None):
     args, gains = dict(args or {}), []
     if updated.phase == "terminal":
         raise Rejection("run_terminal", run.id)
-    if updated.content_version != CONTENT_VERSION or updated.rules_version != RULES_VERSION:
+    if updated.content_version not in SUPPORTED_CONTENT_VERSIONS or updated.rules_version != RULES_VERSION:
         raise Rejection("saved_content_version_unavailable", updated.content_version)
     if command == "route":
         _require_phase(updated, "route")

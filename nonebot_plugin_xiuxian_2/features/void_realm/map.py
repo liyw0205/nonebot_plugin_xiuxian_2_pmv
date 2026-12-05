@@ -1,8 +1,9 @@
 """Three-round route templates and keyed offers shared by the application."""
 
 from .content import (
-    AFFIX_RANGES, ENEMIES, EQUIPMENT, EVENTS, GRADE_WEIGHTS, GRADES,
+    AFFIX_RANGES, CONTENT_VERSION, ENEMIES, EQUIPMENT, EVENTS, GRADE_WEIGHTS, GRADES,
     ITEMS, SKILLS, SKILL_CODES, STAGE_ATTACK_BP, STAGE_BOSSES, STAGE_HP_BP, THEMES,
+    equipment_ids, themes_for,
 )
 from .schemas import Fighter, Rejection
 from .randomness import RandomStreams
@@ -46,13 +47,14 @@ def _theme_pick(rng, key, all_values, theme_values):
 
 
 def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str,
-                 theme: str, empty_accessory: bool = False) -> list[dict]:
-    _, skill_codes, equipment_suffixes = THEMES[theme]
+                 theme: str, empty_accessory: bool = False, content_version=CONTENT_VERSION) -> list[dict]:
+    _, skill_codes, equipment_suffixes = themes_for(content_version)[theme]
+    equipment_pool = equipment_ids(content_version)
     skill = _theme_pick(rng, key + "/book", tuple(SKILLS), tuple(SKILL_CODES[c] for c in skill_codes))
-    definition = _theme_pick(rng, key + "/equipment", tuple(EQUIPMENT),
+    definition = _theme_pick(rng, key + "/equipment", equipment_pool,
                              tuple("vr_eq_" + e for e in equipment_suffixes))
     if empty_accessory and rng.below(key + "/empty_slot", 100) < 35:
-        definition = rng.choose(key + "/accessory", tuple(e.id for e in EQUIPMENT.values() if e.slot == "accessory"))
+        definition = rng.choose(key + "/accessory", tuple(e for e in equipment_pool if EQUIPMENT[e].slot == "accessory"))
     weights = list(GRADE_WEIGHTS[tier][stage - 1])
     if stage == 1 and depth < 6:
         weights[1] += weights[2]
@@ -69,7 +71,7 @@ def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str
             {"kind": "equipment", "instance": equipment}, third]
 
 
-def make_map(rng: RandomStreams) -> dict[str, list[dict]]:
+def make_map(rng: RandomStreams, content_version=CONTENT_VERSION) -> dict[str, list[dict]]:
     result = {}
     for stage in range(1, 4):
         nodes = []
@@ -83,21 +85,22 @@ def make_map(rng: RandomStreams) -> dict[str, list[dict]]:
                         theme = "ember" if route == "A" else "star"
                     node = {"id": key, "route": route, "depth": depth, "side": side,
                             "kind": kind, "theme": theme}
-                    _freeze_node(rng, node, stage)
+                    _freeze_node(rng, node, stage, content_version)
                     nodes.append(node)
         for depth, kind in enumerate(COMMON, 8):
             node = {"id": f"s{stage}/common/{depth}", "route": "common", "depth": depth,
                     "side": "", "kind": kind, "theme": rng.choose(f"map/{stage}/{depth}/theme", tuple(THEMES))}
-            _freeze_node(rng, node, stage)
+            _freeze_node(rng, node, stage, content_version)
             nodes.append(node)
         result[str(stage)] = nodes
     return result
 
 
-def _freeze_node(rng, node, stage):
+def _freeze_node(rng, node, stage, content_version):
     key, kind = node["id"], node["kind"]
     if kind in ("normal", "elite", "risk_elite"):
-        pool = [e.id for e in ENEMIES.values() if e.kind == ("normal" if kind == "normal" else "elite")]
+        pool = [e.id for e in ENEMIES.values() if e.kind == ("normal" if kind == "normal" else "elite")
+                and (content_version != "vr_1" or e.id != "vr_e_reaver")]
         node["enemy"] = rng.choose("map/" + key + "/enemy", pool)
     elif kind == "stage_boss":
         node["enemy"] = STAGE_BOSSES[stage - 1]

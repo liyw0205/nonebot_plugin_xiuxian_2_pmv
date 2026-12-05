@@ -1,6 +1,6 @@
 """Read-only choice previews calculated from the current authoritative run."""
 
-from .content import CAPACITIES, COIN_RANGES, EQUIPMENT_CAPS, EVENTS, ITEMS
+from .content import CAPACITIES, COIN_RANGES, EQUIPMENT_CAPS, ITEMS, events_for
 from .map import enemy_fighter
 from .schemas import Rejection
 from .screens import Screen, command, equipment_name, fighter_lines, reward_name, token
@@ -9,12 +9,18 @@ from .screens import Screen, command, equipment_name, fighter_lines, reward_name
 def accident_preview(run, version, now, choice, instance_id=""):
     if run.phase != "accident":
         raise Rejection("action_unavailable_in_current_view", run.phase)
-    event = EVENTS[run.node["event"]]
+    event = events_for(run.content_version)[run.node["event"]]
     if not 1 <= choice <= len(event.options):
         raise Rejection("event_choice_invalid")
     option = event.options[choice - 1]
     op, p, actor = option.op, dict(option.params), run.actor
     lines = [event.name + " · " + option.label]
+    for resource, key in (("hp", "hp_cost_bp"), ("energy", "energy_cost_bp")):
+        if p.get(key):
+            current = getattr(actor, resource)
+            available = max(0, current - 1) if resource == "hp" else current
+            loss = min(available, max(1, actor.stats()["max_" + resource] * p[key] // 10000))
+            lines.append(f"开候选时扣{'生命' if resource == 'hp' else '能量'} {loss}：{current} → {current - loss}；只扣一次，弃选不返还。")
     buttons = []
     if op == "coin":
         lines.append(f"获得 {p['amount']} 幻境币。")
@@ -57,6 +63,8 @@ def accident_preview(run, version, now, choice, instance_id=""):
         lines.append(f"只有打赢才获得 {low}～{high} 幻境币，无额外掉落。")
     elif op == "equipment_offer":
         lines.append("获得三个装备候选，选择一件；最低灵器。未选装备不解锁。")
+    elif op == "theme_books":
+        lines.append("从本节点主题随机取两本不同技能书，择一；不保证缺件，满技能槽只能出售，不替换已学技能。")
     elif op == "item" and option.probability_bp == 10000:
         lines.append(f"获得 {ITEMS[p['definition']].name} ×1；随后可接收或明确放弃，满包可先整理。")
     elif op == "nothing":

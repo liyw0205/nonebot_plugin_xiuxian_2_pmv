@@ -6,12 +6,14 @@ from copy import deepcopy
 from .battle import validate_item
 from .choices import accident_preview, equipment_contributions, reward_preview
 from .content import (
-    BUILDS, CONTENT_VERSION, EQUIPMENT, EVENTS, GRADE_NAMES, GRADES, IDENTITIES, ITEMS,
+    BUILDS, CONTENT_VERSION, EQUIPMENT, GRADE_NAMES, GRADES, IDENTITIES, ITEMS,
     SKILL_CODES, SKILLS, TITLES, UPGRADE_COST,
 )
 from .map import MAP_PROFILE
 from .schemas import Rejection
 from .pvp import default_build, replay_match
+from .build_guides import SECTIONS, build_screen
+from .content import RULES_VERSION, events_for
 from .screens import (
     KINDS, RESULTS, SLOTS, Screen, command, equipment_name, fighter_lines,
     reward_name, run_screen, token, trace_lines,
@@ -109,7 +111,7 @@ class VoidRealmCommands:
             lines.append("暂无进行中的幻境")
             buttons = [("开始漫游", command("开始", token("new", 0, self.pve.clock()))), ("PVP构筑", command("PVP")), ("战绩", command("战绩")), ("分组帮助", command("帮助"))]
         lines.append("已获得 " + " · ".join(f"{label}{sum(r['kind'] == kind for r in catalog)}/{count}" for kind, label, count in
-                      (("identity", "身份", 6), ("skill", "技能", 31), ("equipment", "装备", 24), ("item", "道具", 18))))
+                      (("identity", "身份", len(IDENTITIES)), ("skill", "技能", len(SKILLS)), ("equipment", "装备", len(EQUIPMENT)), ("item", "道具", len(ITEMS)))))
         return Screen(lines, buttons, [("解锁目录", command("目录")), ("构筑建议", command("构筑建议"))])
 
     def handle(self, owner, operation, text="", nickname="", scene=""):
@@ -262,7 +264,7 @@ class VoidRealmCommands:
             return self._preview(owner, operation, scene, raw, run, version, mapped, payload, previous=previous)
         if mark is None and mapped == "event" and "equipment" in payload and action not in confirmations:
             run, version = self._active(owner)
-            options = EVENTS[run.node["event"]].options if run.phase == "event" else ()
+            options = events_for(run.content_version)[run.node["event"]].options if run.phase == "event" else ()
             if 1 <= payload["choice"] <= len(options) and options[payload["choice"] - 1].op == "grade_up":
                 return self._preview(owner, operation, scene, raw, run, version, "grade_up", payload, previous=previous)
         if mark is None and (action in confirmations or mapped in ("take", "accident", "end", "restart")):
@@ -592,13 +594,16 @@ class VoidRealmCommands:
 
     def collection_view(self, owner, action, args):
         if action == "构筑建议":
-            arity(args, 0, 1)
+            arity(args, 0, 2)
             index = integer(args[0], 1, len(BUILDS)) - 1 if args else 0
             build = BUILDS[index]
-            return Screen([build.name, "身份：" + IDENTITIES[build.identity].name,
-                           "额外技能：" + "、".join(SKILLS[s].at(1).name for s in build.extras),
-                           "装备：" + "、".join(EQUIPMENT[e].name for e in build.equipment)],
-                          [(b.name, command(f"构筑建议 {i}")) for i, b in enumerate(BUILDS, 1)])
+            section = args[1] if len(args) == 2 else "联动"
+            if section not in SECTIONS:
+                raise Rejection("parameters_invalid")
+            current = self.repository.active(owner)
+            screen = build_screen(build, index + 1, section, current[0] if current else None, self.repository.catalog(owner))
+            screen.buttons = [(b.name, command(f"构筑建议 {i} {section}")) for i, b in enumerate(BUILDS, 1)]
+            return screen
         if action == "称号":
             arity(args, 0)
             unlocked = [r["definition"] for r in self.repository.catalog(owner) if r["kind"] == "title"]
@@ -635,7 +640,7 @@ class VoidRealmCommands:
             identity = definition(args[1], IDENTITIES)
             risk = integer(args[2], 0, 3)
             namespace = owner.rsplit(":", 1)[0] + ":"
-            rows = self.repository.leaderboard(dict(content_version=CONTENT_VERSION, rules_version=CONTENT_VERSION, map_profile=MAP_PROFILE, difficulty=difficulty, identity=identity, risk_stages=risk), namespace=namespace)
+            rows = self.repository.leaderboard(dict(content_version=CONTENT_VERSION, rules_version=RULES_VERSION, map_profile=MAP_PROFILE, difficulty=difficulty, identity=identity, risk_stages=risk), namespace=namespace)
             names = self._names(r["owner"] for r in rows)
             lines = [f"{'普通' if difficulty == 'normal' else '困难'} · {IDENTITIES[identity].name} · 险路{risk}轮"]
             lines.extend(f"{r['rank']}. {names[r['owner']]} {r['score']}" for r in rows if r["owner"].startswith(namespace))
@@ -889,7 +894,8 @@ class VoidRealmCommands:
                     buttons.append((kind + "首项移到末尾", command("PVP " + kind + "顺序 " + ",".join(rotated), mark)))
                 if reversed_order != order and reversed_order != rotated:
                     buttons.append(("反转" + kind + "顺序", command("PVP " + kind + "顺序 " + ",".join(reversed_order), mark)))
-            return Screen(["调整自动使用顺序"] + self.build_lines(build), buttons + [("返回构筑", command("PVP"))])
+            return Screen(["调整自动使用顺序", "每回合取首个合法技能，不是依次轮流施放；CD0专属在前可能压住后续技能。",
+                           "不自动等待毒火满层或预判蓄力。三策略主要改生命药阈值50%/25%/65%；净化固定解厄→澄心→明目。"] + self.build_lines(build), buttons + [("返回构筑", command("PVP"))], [("构筑参考", command("构筑建议 1 PVP"))])
         if category == "专属":
             arity(values, 0)
             special = IDENTITIES[build["identity"]].special

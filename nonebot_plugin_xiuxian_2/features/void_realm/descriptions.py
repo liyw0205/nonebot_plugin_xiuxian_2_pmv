@@ -12,7 +12,7 @@ PARAM_NAMES = {
     "poison_shield": "加毒获得盾", "weakness": "降低攻击", "consume_heal": "消耗达标恢复生命", "heal_threshold": "治疗所需消耗层数",
     "attack_bp": "攻击增幅", "speed": "速度增量", "extra_shield": "额外护盾", "clean_slow": "清除迟缓", "clean_weakness": "清除虚弱",
     "clean_count": "最多净化种数", "success_shield": "净化成功获得盾", "heal": "恢复生命", "clean_dot_count": "最多净化毒火种数",
-    "reaction_shield": "反击获得盾", "remove_shield": "移除目标护盾", "dispel": "驱散目标增益种数", "dispel_shield": "驱散成功获得盾",
+    "reaction_shield": "该技能反应后获得盾", "remove_shield": "移除目标护盾", "dispel": "驱散目标增益种数", "dispel_shield": "驱散成功获得盾",
     "crit_bp": "暴击增幅", "siphon_bp": "按实际直伤治疗比例", "siphon_cap": "单次汲生上限", "interrupt": "打断蓄力",
     "interrupt_shield": "打断成功获得盾", "energy": "恢复能量", "discount": "技能能量减免", "break_defense": "盾破后防御增量",
     "reflect_bp": "实际受伤反伤比例", "reflect_cap": "单次反伤上限",
@@ -29,9 +29,12 @@ MECHANICS = {
     "poison_shield": "加毒成功获得3盾", "ignite_shield": "消耗火层获得4盾", "riposte": "受敌主动命中时以自身50%攻击反击，与反戈取高一次；荆甲反伤比例增加5个百分点",
     "charge_shield": "蓄力起手获得8盾，每战最多2次", "slow_shield": "施加迟缓获得4盾", "start_shield": "每战开场获得2盾",
     "poison_damage": "目标至少4毒时毒结算额外伤害2", "ignite_damage": "引爆火层每层额外伤害1，最多4",
-    "both_hit_energy": "双段命中恢复1能量", "clarity_shield": "清明净化成功获得6盾", "interrupt_energy": "每战首次打断成功恢复1能量",
+    "both_hit_energy": "双段命中恢复1能量", "clarity_shield": "清明净化成功获得6盾", "interrupt_energy": "本人每战首次受有效蓄力打断恢复1能量；主动取消不触发",
     "clarity_energy": "清明净化成功恢复1能量", "heal_extra": "技能有效治疗额外恢复3生命", "ember_shield": "火层消耗或反伤触发获得2盾",
     "crit_damage": "暴击扣血时追伤3", "miss_shield": "敌攻击落空获得3盾", "release_energy": "蓄力释放命中恢复1能量",
+    "mixed_dot_energy": "真实消耗火层且敌仍带毒，或消耗毒层且敌仍带火，双方存活时回能1；共用每回合自动回能1上限",
+    "slow_double_chase": "攻击前敌已迟缓，双段均命中且第二段扣血时追伤3；本次新迟缓不算前置，共用追伤6上限",
+    "charge_riposte": "蓄力起手获得至下一回合末的一次50%攻击反击；与反戈、回锋甲取高一次，共用反应伤害20上限；不返蓄力费",
 }
 PASSIVES = {"first_poison": "每战首次加毒额外1层", "first_ignite": "每战首次引燃少消耗1层，伤害按原层数",
             "first_speed": "每战首回合速度+2", "first_miss": "每战首次使敌攻击落空恢复1能量",
@@ -75,6 +78,16 @@ def reward_summary(reward):
 
 
 def event_summary(option):
+    costs = dict(option.params)
+    prefix = ""
+    if costs.get("hp_cost_bp"):
+        prefix += f"开候选时损失最大生命{costs['hp_cost_bp'] / 100:g}%（至少留1），"
+    if costs.get("energy_cost_bp"):
+        prefix += f"开候选时损失最大能量{costs['energy_cost_bp'] / 100:g}%（不足扣至0），"
+    return prefix + _event_summary(option)
+
+
+def _event_summary(option):
     from .content import ENEMIES, ITEMS
     p, op = dict(option.params), option.op
     if op == "coin":
