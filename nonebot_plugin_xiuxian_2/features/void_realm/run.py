@@ -7,7 +7,8 @@ from .battle import Battle, advance, finish_actor, new_battle, resume_boss, use_
 from .content import (
     CAPACITIES, COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EQUIPMENT_BUY, EQUIPMENT_SELL,
     GRADES, IDENTITIES, INITIAL_EQUIPMENT, INITIAL_ITEMS, ITEMS, RULES_VERSION,
-    SKILLS, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for, item_ids, skill_ids, themes_for,
+    SKILLS, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for, item_ids,
+    require_content_references, saved_versions, skill_ids, themes_for,
 )
 from .map import (
     LEGACY_MAP_PROFILE, MAP_PROFILE, ROUTES, SUPPORTED_MAP_PROFILES, enemy_fighter,
@@ -86,6 +87,19 @@ class Run:
     @classmethod
     def from_dict(cls, value):
         data = deepcopy(value)
+        # The first persisted schema already wrote all three versions. Only a
+        # terminal summary provides redundant, authoritative missing-field proof.
+        for key in ("content_version", "rules_version", "map_profile"):
+            summary = data.get("summary", {}) if data.get("phase") == "terminal" else {}
+            if key not in data:
+                if key not in summary:
+                    raise Rejection("saved_version_missing", key)
+                data[key] = summary[key]
+            elif key in summary and data[key] != summary[key]:
+                raise Rejection("saved_version_conflict", key)
+        saved_versions(data)
+        if data["map_profile"] not in SUPPORTED_MAP_PROFILES:
+            raise Rejection("saved_map_profile_unavailable", str(data["map_profile"]))
         data["rng"] = RandomStreams(**data["rng"])
         data["player"] = None if data["player"] is None else Fighter.from_dict(data["player"])
         data["battle"] = None if data["battle"] is None else Battle.from_dict(data["battle"])
@@ -243,6 +257,10 @@ def _battle_result(run, gains):
 
 def _receive(run, reward, mode, gains, source):
     kind = reward["kind"]
+    require_content_references(run.content_version,
+        skills=(reward["definition"],) if kind == "book" else (),
+        equipment=(reward["instance"]["definition"],) if kind == "equipment" else (),
+        items=(reward["definition"],) if kind == "item" else ())
     if mode not in ("receive", "sell", "abandon"):
         raise Rejection("reward_receive_mode_invalid", mode)
     if mode == "abandon":
@@ -451,10 +469,9 @@ def transition(run: Run, command: str, args: dict | None = None):
     args, gains = dict(args or {}), []
     if updated.phase == "terminal":
         raise Rejection("run_terminal", run.id)
-    if updated.content_version not in SUPPORTED_CONTENT_VERSIONS or updated.rules_version != RULES_VERSION:
-        raise Rejection("saved_content_version_unavailable", updated.content_version)
+    saved_versions({"content_version": updated.content_version, "rules_version": updated.rules_version})
     if updated.map_profile not in SUPPORTED_MAP_PROFILES:
-        raise Rejection("route_map_invalid")
+        raise Rejection("saved_map_profile_unavailable", str(updated.map_profile))
     if command == "route":
         _require_phase(updated, "route")
         route = args.get("route", "")

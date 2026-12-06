@@ -21,6 +21,38 @@ AFFIX_RANGES = {"attack": (1, 2), "defense": (1, 2), "max_hp": (4, 8),
                 "speed": (1, 2), "crit_bp": (300, 500)}
 
 
+def require_content_version(version):
+    from .schemas import Rejection
+    if version not in SUPPORTED_CONTENT_VERSIONS:
+        raise Rejection("saved_content_version_unavailable", str(version))
+
+
+def saved_versions(state):
+    from .schemas import Rejection
+    for key in ("content_version", "rules_version"):
+        if key not in state:
+            raise Rejection("saved_version_missing", key)
+    require_content_version(state["content_version"])
+    if state["rules_version"] != RULES_VERSION:
+        raise Rejection("saved_rules_version_unavailable", str(state["rules_version"]))
+    return state["content_version"], state["rules_version"]
+
+
+def menu_content_matches(saved, marked):
+    # The vr_2 plugin used its global marker for surviving vr_1 sessions.
+    return saved == marked or (saved == "vr_1" and marked == "vr_2")
+
+
+def require_content_references(version, *, skills=(), equipment=(), items=()):
+    from .schemas import Rejection
+    for kind, references, pool in (("skill", skills, skill_ids(version)),
+                                   ("equipment", equipment, equipment_ids(version)),
+                                   ("item", items, item_ids(version))):
+        for definition in references:
+            if definition not in pool:
+                raise Rejection("saved_definition_unavailable", f"{version}:{kind}:{definition}")
+
+
 @dataclass(frozen=True)
 class SkillStage:
     name: str
@@ -239,6 +271,7 @@ V2_SKILL_IDS = tuple(s.id for s in _SKILLS[:31])
 
 
 def skill_ids(content_version=CONTENT_VERSION):
+    require_content_version(content_version)
     return tuple(SKILLS) if content_version in THEMED_CONTENT_VERSIONS else V2_SKILL_IDS
 
 
@@ -335,6 +368,7 @@ V3_EQUIPMENT_IDS = tuple(EQUIPMENT)[:51]
 
 
 def equipment_ids(content_version=CONTENT_VERSION):
+    require_content_version(content_version)
     pool = (tuple(EQUIPMENT) if content_version == "vr_4" else
             V3_EQUIPMENT_IDS if content_version == "vr_3" else V2_EQUIPMENT_IDS)
     return tuple(key for key in pool if content_version != "vr_1" or key not in NEW_EQUIPMENT)
@@ -380,6 +414,7 @@ LEGACY_ITEM_IDS = tuple(ITEMS)[:18]
 
 
 def item_ids(content_version=CONTENT_VERSION):
+    require_content_version(content_version)
     return tuple(ITEMS) if content_version == "vr_4" else LEGACY_ITEM_IDS
 
 
@@ -528,6 +563,7 @@ ENEMIES = MappingProxyType({**ENEMIES, **{"vr_" + suffix: Enemy("vr_" + suffix, 
 
 
 def enemy_ids(content_version=CONTENT_VERSION):
+    require_content_version(content_version)
     pool = tuple(ENEMIES) if content_version in THEMED_CONTENT_VERSIONS else V2_ENEMY_IDS
     return tuple(key for key in pool if content_version != "vr_1" or key != "vr_e_reaver")
 STAGE_HP_BP = (10000, 14500, 19500)
@@ -561,6 +597,7 @@ for _theme, _addition in (("thorn", "cinder_spore"), ("ember", "cinder_spore"),
 
 
 def themes_for(content_version=CONTENT_VERSION):
+    require_content_version(content_version)
     return LEGACY_THEMES if content_version == "vr_1" else THEMES
 
 
@@ -639,6 +676,7 @@ EVENTS = MappingProxyType({**EVENTS, **{"vr_ev_" + suffix: Event("vr_ev_" + suff
 
 
 def events_for(content_version=CONTENT_VERSION):
+    require_content_version(content_version)
     return LEGACY_EVENTS if content_version == "vr_1" else V2_EVENTS if content_version == "vr_2" else EVENTS
 
 

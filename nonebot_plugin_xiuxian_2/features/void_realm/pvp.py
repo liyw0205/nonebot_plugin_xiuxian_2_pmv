@@ -6,7 +6,10 @@ import uuid
 from copy import deepcopy
 
 from .battle import Battle, new_battle
-from .content import CONTENT_VERSION, EQUIPMENT, GRADES, IDENTITIES, ITEMS, RULES_VERSION, SKILLS, SUPPORTED_CONTENT_VERSIONS
+from .content import (
+    CONTENT_VERSION, EQUIPMENT, GRADES, IDENTITIES, ITEMS, RULES_VERSION, SKILLS,
+    require_content_references, saved_versions,
+)
 from .map import equipment_instance
 from .schemas import Rejection, identity_fighter
 from .randomness import RandomStreams
@@ -14,7 +17,32 @@ from .repository import encode, owner_namespace_filter
 from .strategy import STRATEGIES, automatic_action, automatic_turn
 
 
-def validate_build(build, catalog):
+def _build_content(build, content_version):
+    require_content_references(content_version,
+        skills=(IDENTITIES[build["identity"]].special, *(s["skill"] for s in build["extras"])),
+        equipment=(e["definition"] for e in build["equipment"] if e), items=build["items"])
+
+
+def _match_versions(state):
+    content_version, _ = saved_versions(state)
+    for build in state["builds"]:
+        _build_content(build, content_version)
+    for key in ("initial_battle", "battle"):
+        for actor in state[key]["actors"]:
+            require_content_references(content_version, skills=actor["skills"],
+                equipment=(e["definition"] for e in actor["equipment"] if e), items=actor["items"])
+
+
+def _read_match(payload, match_id):
+    try:
+        state = json.loads(payload)
+        _match_versions(state)
+        return state
+    except (ValueError, TypeError, KeyError) as exc:
+        raise Rejection("pvp_save_corrupt", match_id) from exc
+
+
+def validate_build(build, catalog, content_version=CONTENT_VERSION):
     if not isinstance(build, dict) or set(build) != {"identity", "special_level", "extras", "equipment", "items", "skill_order", "item_order", "strategy"}:
         raise Rejection("pvp_build_structure_invalid")
     unlocked = {(r["kind"], r["definition"]): r["rank"] for r in catalog}
@@ -69,6 +97,7 @@ def validate_build(build, catalog):
         raise Rejection("pvp_item_priority_invalid")
     if build["strategy"] not in STRATEGIES:
         raise Rejection("pvp_strategy_invalid")
+    _build_content(build, content_version)
     return deepcopy(build)
 
 
@@ -99,6 +128,7 @@ def default_build(catalog):
 
 
 def replay_match(state):
+    _match_versions(state)
     battle = Battle.from_dict(state["initial_battle"])
     for _ in range(state["battle"]["turns_committed"]):
         decisions = [automatic_action(battle, i, **_policy(state["builds"][i])) for i in (0, 1)]
@@ -156,7 +186,7 @@ class VoidRealmPvpApplication:
             row = uow.query_one("SELECT * FROM void_realm_matches WHERE match_id=?", (match_id,))
             if row is None:
                 raise Rejection("pvp_match_missing", match_id)
-            state = json.loads(row["state_json"])
+            state = _read_match(row["state_json"], match_id)
             if owner not in state["owners"]:
                 raise Rejection("pvp_match_not_participant", match_id)
             return state, row["version"]
@@ -172,7 +202,7 @@ class VoidRealmPvpApplication:
         limit = min(50, max(1, limit))
         with self.repository._uow() as uow:
             self.repository.require_schema(uow)
-            return [{"id": row["match_id"], "state": json.loads(row["state_json"])} for row in uow.query_all(
+            return [{"id": row["match_id"], "state": _read_match(row["state_json"], row["match_id"])} for row in uow.query_all(
                 "SELECT match_id,state_json FROM (SELECT * FROM (SELECT match_id,state_json,updated_at FROM void_realm_matches WHERE json_extract(state_json,'$.owners[0]')=? AND json_extract(state_json,'$.result')<>'' ORDER BY updated_at DESC,match_id LIMIT ?) "
                 "UNION SELECT * FROM (SELECT match_id,state_json,updated_at FROM void_realm_matches WHERE json_extract(state_json,'$.owners[1]')=? AND json_extract(state_json,'$.result')<>'' ORDER BY updated_at DESC,match_id LIMIT ?)) ORDER BY updated_at DESC,match_id LIMIT ?", (owner, limit, owner, limit, limit))]
 
@@ -208,7 +238,7 @@ class VoidRealmPvpApplication:
             row = uow.query_one("SELECT state_json FROM void_realm_matches WHERE match_id=?", (match_id,))
             if row is None:
                 raise Rejection("pvp_match_missing", match_id)
-            state = json.loads(row["state_json"])
+            state = _read_match(row["state_json"], match_id)
             if any(not owner.startswith(namespace) for owner in state["owners"]):
                 raise Rejection("pvp_target_namespace_mismatch")
             battle = state["battle"]
@@ -336,15 +366,13 @@ class VoidRealmPvpApplication:
                 row = uow.query_one("SELECT * FROM void_realm_matches WHERE match_id=?", (match_id,))
                 if row is None:
                     raise Rejection("pvp_match_missing")
-                state = json.loads(row["state_json"])
+                state = _read_match(row["state_json"], match_id)
                 if owner not in state["owners"]:
                     raise Rejection("pvp_match_not_participant")
                 if row["version"] != version:
                     raise Rejection("pvp_match_stale")
                 if state["result"]:
                     raise Rejection("pvp_match_terminal")
-                if state["content_version"] not in SUPPORTED_CONTENT_VERSIONS or state["rules_version"] != RULES_VERSION:
-                    raise Rejection("saved_content_version_unavailable")
                 battle = Battle.from_dict(state["battle"])
                 if command == "surrender":
                     if args.get("_confirmation"):

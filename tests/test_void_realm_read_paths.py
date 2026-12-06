@@ -10,6 +10,10 @@ from PIL import ImageFont
 
 import tests.test_void_realm_commands as fixtures
 from nonebot_plugin_xiuxian_2.features.void_realm.names import DisplayNames
+from nonebot_plugin_xiuxian_2.features.void_realm.battle import new_battle
+from nonebot_plugin_xiuxian_2.features.void_realm.content import CONTENT_VERSION, RULES_VERSION
+from nonebot_plugin_xiuxian_2.features.void_realm.pvp import build_actor
+from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStreams
 from nonebot_plugin_xiuxian_2.features.void_realm.read_migration import MIGRATION, apply_read_indexes
 from nonebot_plugin_xiuxian_2.features.void_realm.repository import owner_namespace_filter
 from nonebot_plugin_xiuxian_2.features.void_realm.route_image import RouteImageRenderer
@@ -29,11 +33,19 @@ class ReadPathTests(unittest.TestCase):
     def test_additive_indexes_preserve_existing_rows_and_live_pvp_results(self):
         f = self.f
         owner = f.owner
+        f.call("开始")
+        f.call("PVP 保存")
+        build = f.pvp.build(owner)[0]
         with sqlite3.connect(f.db) as conn:
             for i, (left, right, result) in enumerate(((owner, "other", "won"), ("other", owner, "loss"),
                                                      (owner, owner, "draw"), (owner, "other", ""),
                                                      ("qq:else:10001", "other", "won"))):
-                conn.execute("INSERT INTO void_realm_matches VALUES(?,?,?,?)", (str(i), 1, json.dumps({"owners": [left, right], "result": result}), i))
+                battle = new_battle(str(i), build_actor(build, "0", "甲"), build_actor(build, "1", "乙"),
+                                    RandomStreams("index-fixture"), mode="pvp").to_dict()
+                state = {"owners": [left, right], "result": result, "builds": [build, build],
+                         "content_version": CONTENT_VERSION, "rules_version": RULES_VERSION,
+                         "initial_battle": battle, "battle": battle, "end_reason": "battle" if result else ""}
+                conn.execute("INSERT INTO void_realm_matches VALUES(?,?,?,?)", (str(i), 1, json.dumps(state), i))
             for i, (inviter, target, expiry, phase) in enumerate(((owner, "other", 1000, "invited"),
                     ("other", owner, 1001, "accepted"), (owner, owner, 1002, "invited"),
                     (owner, "other", 999, "invited"), (owner, "other", 2000, "declined"))):

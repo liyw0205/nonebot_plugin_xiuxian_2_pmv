@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
-from .content import EQUIPMENT, IDENTITIES, ITEMS, SKILLS, TITLES
+from .content import EQUIPMENT, IDENTITIES, ITEMS, SKILLS, TITLES, saved_versions
 from .schemas import Rejection
 from .run import Gain, Run
 
@@ -198,6 +198,7 @@ class VoidRealmRepository:
             if row is None:
                 raise Rejection("pvp_match_missing")
             state = json.loads(row["state_json"])
+            saved_versions(state)
             if owner not in state["owners"]:
                 raise Rejection("pvp_match_not_participant")
             if row["version"] != version or state["result"]:
@@ -230,7 +231,7 @@ class VoidRealmRepository:
         match = uow.query_one("SELECT state_json FROM void_realm_matches WHERE match_id=?", (match_id,))
         if match is None or sha256(encode(json.loads(match["state_json"])).encode()).hexdigest() != context["state_hash"]:
             raise Rejection("preview_stale")
-        saved_content = json.loads(match["state_json"])["content_version"]
+        saved_content, _ = saved_versions(json.loads(match["state_json"]))
         if context.get("content_version") != saved_content and not (saved_content == "vr_1" and context.get("content_version") == "vr_2"):
             raise Rejection("preview_stale")
         if uow.execute("DELETE FROM void_realm_previews WHERE owner=? AND context_json=?", (owner, row["context_json"])).rowcount != 1:

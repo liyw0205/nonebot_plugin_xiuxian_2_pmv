@@ -6,7 +6,7 @@ from itertools import product
 from .content import (
     AFFIX_RANGES, CONTENT_VERSION, ENEMIES, EQUIPMENT, EVENTS, GRADE_WEIGHTS, GRADES,
     ITEMS, SKILLS, SKILL_CODES, STAGE_ATTACK_BP, STAGE_BOSSES, STAGE_HP_BP, THEMES,
-    enemy_ids, equipment_ids, events_for, skill_ids, themes_for,
+    enemy_ids, equipment_ids, events_for, require_content_version, skill_ids, themes_for,
 )
 from .schemas import Fighter, Rejection
 from .randomness import RandomStreams
@@ -20,6 +20,7 @@ SUPPORTED_MAP_PROFILES = (LEGACY_MAP_PROFILE, MAP_PROFILE)
 
 
 def map_profile_for(content_version):
+    require_content_version(content_version)
     return MAP_PROFILE if content_version in ("vr_3", "vr_4") else LEGACY_MAP_PROFILE
 
 
@@ -96,6 +97,7 @@ def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str
 
 
 def make_map(rng: RandomStreams, content_version=CONTENT_VERSION) -> dict[str, list[dict]]:
+    require_content_version(content_version)
     if content_version in ("vr_3", "vr_4"):
         return _themed_map(rng)
     return _legacy_map(rng, content_version)

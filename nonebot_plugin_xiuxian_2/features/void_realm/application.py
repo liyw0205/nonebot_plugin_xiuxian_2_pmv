@@ -3,7 +3,7 @@
 import time
 import uuid
 
-from .content import CONTENT_VERSION, SUPPORTED_CONTENT_VERSIONS
+from .content import CONTENT_VERSION, SUPPORTED_CONTENT_VERSIONS, menu_content_matches
 from .schemas import Rejection
 from .repository import VoidRealmRepository
 from .run import new_run, transition
@@ -25,7 +25,9 @@ class VoidRealmApplication:
         explicit_content = content_version is not None
         if not explicit_content:
             prior = self.repository.receipt(owner, operation)
-            content_version = prior[0].get("content_version", CONTENT_VERSION) if prior else CONTENT_VERSION
+            if prior and "content_version" not in prior[0]:
+                raise Rejection("saved_version_missing", "receipt.content_version")
+            content_version = prior[0]["content_version"] if prior else CONTENT_VERSION
         request = {"command": command, "args": args, "run_id": run_id, "version": version,
                    "issued_at": issued_at, "content_version": content_version}
 
@@ -47,7 +49,7 @@ class VoidRealmApplication:
             if active is None:
                 raise Rejection("active_run_missing")
             run, actual_version = active
-            if explicit_content and content_version != run.content_version:
+            if explicit_content and not menu_content_matches(run.content_version, content_version):
                 raise Rejection("button_content_version_expired", content_version)
             if run_id != run.id:
                 raise Rejection("wrong_run", run_id)

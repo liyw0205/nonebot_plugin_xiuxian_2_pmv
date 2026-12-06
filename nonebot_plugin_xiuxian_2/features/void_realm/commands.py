@@ -7,7 +7,7 @@ from .battle import validate_item
 from .choices import accident_preview, equipment_contributions, reward_preview
 from .content import (
     BUILDS, CONTENT_VERSION, EQUIPMENT, GRADE_NAMES, GRADES, IDENTITIES, ITEMS,
-    SKILL_CODES, SKILLS, TITLES, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS,
+    SKILL_CODES, SKILLS, TITLES, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, menu_content_matches,
 )
 from .map import map_profile_for
 from .schemas import Rejection
@@ -286,7 +286,7 @@ class VoidRealmCommands:
         self._require_operation(owner, operation, raw, previous)
         now = int(self.pve.clock())
         if mark is not None:
-            if mark[3] != run.content_version:
+            if not menu_content_matches(run.content_version, mark[3]):
                 raise Rejection("button_content_version_expired", mark[3])
             _, saved_version, issued = self._scope(mark, run.id, version)
             if issued > now + 30 or now - issued > 900:
@@ -777,6 +777,8 @@ class VoidRealmCommands:
                 raise Rejection("pvp_match_missing")
             state, version = value
             match_id = state["battle"]["id"]
+            if mark and not menu_content_matches(state["content_version"], mark[3]):
+                raise Rejection("button_content_version_expired", mark[3])
             if len(args) == 1:
                 self.repository.open_surrender_preview(owner, operation, scene, match_id, version, int(self.pvp.clock()), raw)
                 return Screen(["确认认输？", f"当前自动对局 · 第{state['battle']['turn']}回合", "确认后本场记负，幻境漫游存档不受影响。"], [("确认认输", command("PVP 认输 当前 确认")), ("取消确认", command("取消确认"))])
