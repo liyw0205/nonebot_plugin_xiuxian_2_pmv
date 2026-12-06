@@ -11,21 +11,26 @@ from threading import RLock
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .route_map import ROUTE_NAMES, STATE_NAMES
+from .route_map import STATE_NAMES
+from .map import MAP_PROFILE
 
-WIDTH, HEIGHT = 1200, 1840
-RENDER_VERSION = "route-image-2"
+WIDTH, HEIGHT = 1000, 1800
+RENDER_VERSION = "route-image-3"
+SLOT_CENTERS = {"A": 200, "B": 500, "C": 800, "common": 500}
+START_Y, NODE_Y, DEPTH_STEP = 165, 240, 144
 COLORS = {"current": "#aa2546", "done": "#237053", "entered": "#237053", "skipped": "#91610d",
           "unreachable": "#858585", "future": "#424242", "unknown": "#646464"}
 
 
 def positions(view):
-    result = {"start": (600, 200)}
+    result = {"start": (500, START_Y)}
+    if view.get("profile") == MAP_PROFILE:
+        result = {"start/" + route: (x, START_Y) for route, x in SLOT_CENTERS.items() if route != "common"}
     for node in view["nodes"]:
         route, side = node["route"], node.get("side", "")
-        x = {"A": 210, "B": 600, "C": 990, "common": 600}[route]
-        x += -98 if side == "left" else 98 if side == "right" else 0
-        result[node["id"]] = (x, 288 + (node["depth"] - 1) * 132)
+        x = SLOT_CENTERS[route]
+        x += -70 if side == "left" else 70 if side == "right" else 0
+        result[node["id"]] = (x, NODE_Y + (node["depth"] - 1) * DEPTH_STEP)
     return result
 
 
@@ -77,9 +82,9 @@ def dashed(draw, points, fill):
 
 
 def edge_points(a, b):
-    if a[1] == 200:
+    if a[1] == START_Y:
         return [(a[0], a[1] + 20), (b[0], b[1] - 25)]
-    return [(a[0], a[1] + 102), (b[0], b[1] - 25)]
+    return [(a[0], a[1] + 94), (b[0], b[1] - 25)]
 
 
 class RouteImageRenderer:
@@ -108,7 +113,7 @@ class RouteImageRenderer:
 
     def _base(self, view, font_path):
         static = [{k: v for k, v in node.items() if k != "state"} for node in view["nodes"]]
-        digest = hashlib.sha256(json.dumps([static, view["edges"]], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([static, view["edges"], view["route_names"]], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         font_stat = Path(font_path).stat()
         identity = (str(font_path), font_stat.st_dev, font_stat.st_ino, font_stat.st_size, font_stat.st_mtime_ns, font_stat.st_ctime_ns)
         if identity != self._font_identity:
@@ -126,29 +131,23 @@ class RouteImageRenderer:
         draw = ImageDraw.Draw(canvas)
         font = self._font(23)
         title_font = self._font(32)
-        centered(draw, 600, 27, f"虚空幻境路线图 · 第{view['stage']}/3轮", title_font)
-        for route, x in (("A", 210), ("B", 600), ("C", 990)):
-            centered(draw, x, 145, route + " · " + ROUTE_NAMES[route], font)
+        centered(draw, 500, 27, f"虚空幻境路线图 · 第{view['stage']}/3轮", title_font)
+        for route, x in SLOT_CENTERS.items():
+            if route == "common":
+                continue
+            label = view["route_names"][route]
+            centered(draw, x, 117, label, fitted_font(font_path, label, 27, 280, self._font))
         coords = positions(view)
         for source, target in view["edges"]:
             draw.line(edge_points(coords[source], coords[target]), fill="#b4b4b4", width=2)
-        centered(draw, 600, 184, "起点", font)
+        for source_id, (x, y) in coords.items():
+            if source_id.startswith("start"):
+                centered(draw, x, y - 5, "起点", font)
         for node in view["nodes"]:
             x, y = coords[node["id"]]
-            label = str(node["depth"]) + " · " + node["kind_name"]
-            if node.get("side"):
-                label = ("左" if node["side"] == "left" else "右") + " · " + node["kind_name"]
-            centered(draw, x, y + 27, label, fitted_font(font_path, label, 23, 188, self._font))
-            centered(draw, x, y + 53, node["name"], fitted_font(font_path, node["name"], 22, 188, self._font))
-        draw.line((60, 1614, 1140, 1614), fill="#cccccc", width=1)
-        for index, (kind, label) in enumerate((("normal", "普通战"), ("elite", "精英战"), ("stage_boss", "首领"),
-                                                ("fortune", "福缘"), ("encounter", "奇遇"), ("shop", "商店"), ("accident", "事故"))):
-            x = 83 + index * 161
-            symbol(draw, (x, 1655), kind, "#424242")
-            centered(draw, x, 1682, label, font)
-        centered(draw, 600, 1720, "粗框当前 · 勾记已走 · 斜杠跳过 · 虚线叉记不可达", font)
-        centered(draw, 600, 1752, "空心未走；缺少进入记录时标状态未确认，不推测过去路径", font)
-        centered(draw, 600, 1784, "左右二选一后回本线；第8处交汇，第10处同一轮末首领", font)
+            label = node["kind_name"]
+            width = 116 if node.get("side") else 260
+            centered(draw, x, y + 29, label, fitted_font(font_path, label, 23, width, self._font))
         size = WIDTH * HEIGHT * 3
         if self.max_entries > 0 and size <= self.max_bytes:
             self.cache[key] = (now, canvas, size)
@@ -163,7 +162,7 @@ class RouteImageRenderer:
             canvas = self._base(view, font_path)
             draw = ImageDraw.Draw(canvas)
             font = self._font(22)
-            centered(draw, 600, 78, view["position"], font)
+            centered(draw, 500, 78, view["position"], font)
             coords = positions(view)
             states = {n["id"]: n["state"] for n in view["nodes"]}
             for source, target in view["edges"]:
@@ -171,15 +170,16 @@ class RouteImageRenderer:
                     draw.line(edge_points(coords[source], coords[target]), fill="white", width=4)
                     dashed(draw, edge_points(coords[source], coords[target]), "#858585")
             if view["anchor"] == "start" and not view["fork"]:
-                draw.ellipse((570, 177, 630, 224), outline=COLORS["current"], width=4)
-                centered(draw, 682, 184, "当前", font, COLORS["current"])
+                for key, (x, y) in coords.items():
+                    if key.startswith("start"):
+                        draw.ellipse((x - 34, y - 10, x + 34, y + 26), outline=COLORS["current"], width=4)
             for node in view["nodes"]:
                 x, y = coords[node["id"]]
                 state, color = node["state"], COLORS[node["state"]]
                 symbol(draw, (x, y), node["kind"], color, 4 if state == "current" else 2)
                 label = STATE_NAMES[state]
                 if node["id"] in view["fork"]:
-                    label = "当前分叉 · 待选"
+                    label = "待选"
                     draw.rectangle((x - 25, y - 24, x + 25, y + 24), outline=COLORS["current"], width=3)
                 if state in ("done", "entered"):
                     draw.line((x - 9, y, x - 2, y + 7, x + 11, y - 9), fill=color, width=3)
@@ -188,7 +188,8 @@ class RouteImageRenderer:
                 elif state == "unreachable":
                     draw.line((x - 8, y - 8, x + 8, y + 8), fill=color, width=2)
                     draw.line((x + 8, y - 8, x - 8, y + 8), fill=color, width=2)
-                centered(draw, x, y + 79, label, fitted_font(font_path, label, 21, 188, self._font), color)
+                width = 116 if node.get("side") else 260
+                centered(draw, x, y + 62, label, fitted_font(font_path, label, 21, width, self._font), color)
             buffer = BytesIO()
             image_format = "WEBP" if str(img_type).lower() == "webp" else "JPEG"
             try:

@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.void_realm.application import VoidRealmApplication
-from nonebot_plugin_xiuxian_2.features.void_realm.content import EQUIPMENT, EVENTS, GRADES, SKILL_CODES
+from nonebot_plugin_xiuxian_2.features.void_realm.content import EQUIPMENT, EVENTS, GRADES, SKILL_CODES, V2_EVENTS
 from nonebot_plugin_xiuxian_2.features.void_realm.map import equipment_instance
 from nonebot_plugin_xiuxian_2.features.void_realm.schemas import Rejection
 from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStreams
@@ -23,7 +23,7 @@ def step(run, command, **args):
 
 
 def at_node(kind, event=None):
-    run, _ = new_run("run", "owner", "seed")
+    run, _ = new_run("run", "owner", "seed", content_version="vr_3" if event and event not in V2_EVENTS else "vr_2")
     run = step(run, "route", route="A")
     if event:
         run.map["1"][0]["event"] = event
@@ -192,7 +192,7 @@ class RunTests(unittest.TestCase):
     def test_three_round_complete_normal_and_risk_flow_with_real_engine(self):
         # A strong isolated build makes route/state coverage deterministic;
         # this is not a balance or ordinary-start survivability claim.
-        run, _ = new_run("run", "owner", "full-flow")
+        run, _ = new_run("run", "owner", "full-flow", content_version="vr_2")
         run.actor.base["max_hp"] = 10000
         run.actor.hp = 10000
         run.actor.base["attack"] = 100
@@ -284,6 +284,10 @@ class PersistenceTests(unittest.TestCase):
     def test_restart_resume_new_repository_is_exact(self):
         self.execute("start")
         self.execute("route", {"route": "A"})
+        saved, _ = self.repo.active("onebot:bot:user")
+        saved.depth = next(n["depth"] for n in saved.map["1"] if n["route"] == "A" and n["kind"] in ("normal", "elite"))
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(saved.to_dict()), saved.id))
         self.execute("enter")
         run, version = self.repo.active("onebot:bot:user")
         self.execute("act", {"op": "attack"})

@@ -4,8 +4,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-CONTENT_VERSION = "vr_2"
-SUPPORTED_CONTENT_VERSIONS = ("vr_1", CONTENT_VERSION)
+CONTENT_VERSION = "vr_3"
+SUPPORTED_CONTENT_VERSIONS = ("vr_1", "vr_2", "vr_3")
 RULES_VERSION = "vr_1"
 GRADES = ("fan", "ling", "fa", "bao", "xian")
 GRADE_NAMES = ("凡器", "灵器", "法器", "宝器", "仙器")
@@ -167,10 +167,78 @@ _SKILLS = (
            {"reflect_bp": 2000, "reflect_cap": 10, "turns": 3},
            ({"reflect_bp": 2500}, {"reaction_shield": 3}, {"reflect_bp": 3500},
             {"reflect_cap": 12, "reaction_shield": 5}), "反伤/防御"),
+    _skill("S32", "miasma_rain", "瘴雨/长瘴雨/烬瘴雨/深烬瘴雨/护生瘴天", 2, 2, "poison",
+           {"poison": 3, "poison_ticks": 3},
+           ({"poison_ticks": 4}, {"fire": 1}, {"poison": 4}, {"mixed_shield": 4}), "毒/火/跨系"),
+    _skill("S33", "cinder_venom", "腐烬爆/深腐烬爆/转焰蚀爆/炽骨蚀爆/衰魂腐烬", 2, 2, "venom_burst",
+           {"consume": 3, "per_layer": 4},
+           ({"consume": 4}, {"convert_fire_cap": 2}, {"per_layer": 5}, {"consume_weakness": 1500}), "毒/火/引爆/跨系"),
+    _skill("S34", "frost_cinder", "霜烬/寒烬/缚焰霜烬/凝烬/封焰寒天", 2, 2, "ignite",
+           {"consume": 3, "per_layer": 4},
+           ({"per_layer": 5}, {"consume_slow": 3}, {"consume": 4}, {"consume_control": "ice"}), "火/冰/引爆/迟缓"),
+    _skill("S35", "frost_lock", "霜锁/寒锁/凝寒锁/玄冰锁/护势寒牢", 2, 2, "attack",
+           {"coefficient": 8000, "slow": 2, "slow_turns": 2},
+           ({"slow_turns": 3}, {"slow_control": "ice"}, {"slow": 4}, {"immune_shield": 5}), "冰/迟缓/控制"),
+    _skill("S36", "dream_knot", "心结/梦结/化梦锁心/深梦锁心/返灵解梦", 2, 2, "attack",
+           {"coefficient": 8000, "mirage": 1},
+           ({"coefficient": 11000}, {"mirage_convert_weakness": 2000}, {"miss_weakness": 1000},
+            {"mirage_convert_energy": 1}), "迷/状态转化/回能"),
+    _skill("S37", "quake_pulse", "震脉/撼脉/裂韧震脉/镇岳震脉/断势天震", 3, 2, "attack",
+           {"coefficient": 7000, "control": "stun"},
+           ({"coefficient": 10000}, {"control_chase": 3}, {"pierce": 2000}, {"interrupt": 1}), "晕/控制/打断"),
+    _skill("S38", "array_cut", "破阵连斩/贯阵连斩/回灵连斩/裂阵连斩/缚阵双锋", 2, 1, "attack",
+           {"coefficient": 6000, "segments": 2, "pierce": 1000},
+           ({"coefficient": 7500}, {"both_hit_energy": 1}, {"pierce": 3000}, {"both_hit_slow": 2}), "直伤/双击/穿甲"),
+    _skill("S39", "bastion_lance", "垒锋/重垒锋/贯垒锋/裂城锋/护城破军", 2, 2, "attack",
+           {"coefficient": 10000, "shield_spend": 8, "shield_coefficient": 200},
+           ({"shield_spend": 12}, {"pierce": 2000}, {"coefficient": 13000}, {"spend_defense": 3}), "直伤/护盾/跨系"),
+    _skill("S40", "hunter_eye", "猎瞳/锐猎瞳/贯猎瞳/长明猎瞳/守锋天猎", 1, 2, "eagle_eye",
+           {"crit_bp": 1500, "turns": 2},
+           ({"crit_bp": 2500}, {"pierce": 2000}, {"turns": 3}, {"eye_hit_shield": 4}), "暴击/穿甲/直伤"),
+    _skill("S41", "meteor_charge", "逐星蓄/裂陨蓄/焰陨蓄/贯陨蓄/返灵星坠", 3, 3, "charge",
+           {"coefficient": 26000, "pierce": 3000},
+           ({"coefficient": 30000}, {"fire": 2}, {"pierce": 5000}, {"release_energy": 1}), "蓄力/火/穿甲"),
+    _skill("S42", "sever_momentum", "断势诀/裂势诀/返灵断势/破霆断势/震魂截天", 2, 2, "attack",
+           {"coefficient": 9000, "interrupt": 1},
+           ({"coefficient": 12000}, {"interrupt_energy": 1}, {"coefficient": 15000},
+            {"interrupt_control": "stun"}), "打断/回能/晕"),
+    _skill("S43", "heart_ward", "护心阵/凝心阵/清步心阵/玄心阵/净弱守天", 2, 3, "shield",
+           {"shield": 16, "reduction": 1000, "turns": 2},
+           ({"shield": 20}, {"clean_slow": 1}, {"reduction": 1500}, {"clean_weakness": 1}), "护盾/防御/净化"),
+    _skill("S44", "frost_reversal", "寒回/霜回/缚锋寒回/裂锋寒回/护霜归刃", 2, 2, "riposte",
+           {"coefficient": 7000, "turns": 2},
+           ({"coefficient": 9000}, {"reaction_slow": 3}, {"turns": 3}, {"reaction_shield": 4}), "反击/迟缓"),
+    _skill("S45", "ember_mantle", "返烬衣/炽烬衣/燃锋烬衣/焚锋烬衣/护焰归身", 2, 3, "reflect",
+           {"reflect_bp": 1500, "reflect_cap": 8, "turns": 3},
+           ({"reflect_bp": 2500}, {"reaction_fire": 1}, {"reflect_cap": 12}, {"reaction_shield": 5}), "反伤/火"),
+    _skill("S46", "calamity_step", "解厄步/双解步/护心解厄/三清解厄/返灵净步", 1, 3, "cleanse",
+           {"clean_count": 1, "heal_per_clean": 4},
+           ({"clean_count": 2}, {"success_shield": 4}, {"clean_count": 3}, {"success_energy": 1}), "净化/治疗/回能"),
+    _skill("S47", "illusion_break", "破幻诀/裂幻诀/净身破幻/双净破幻/返灵澄锋", 2, 2, "attack",
+           {"coefficient": 9000, "dispel": 1},
+           ({"coefficient": 12000}, {"clean_on_hit": 1}, {"dispel": 2}, {"dispel_energy": 1}), "净化/反制/直伤"),
+    _skill("S48", "spirit_breath", "灵息/长灵息/净灵息/厚灵息/返灵长生", 2, 3, "heal",
+           {"heal": 14},
+           ({"heal": 18}, {"clean_count": 1}, {"heal": 22}, {"heal_energy": 1}), "治疗/净化/回能"),
+    _skill("S49", "harmonize", "调和/归灵调和/清心调和/长流调和/护灵归元", 0, 4, "energy_flow",
+           {"energy": 3, "discount": 1, "turns": 1},
+           ({"energy": 4}, {"clean_count": 1}, {"turns": 2}, {"extra_shield": 6}), "回能/净化/增益"),
+    _skill("S50", "star_mark", "星痕/明痕/追星痕/长星痕/返灵星印", 1, 2, "attack",
+           {"coefficient": 8000, "mark": 1, "mark_turns": 3, "mark_chase": 2},
+           ({"coefficient": 11000}, {"mark_chase": 3}, {"mark_turns": 4}, {"mark_energy": 1}), "标记/追击/暴击"),
+    _skill("S51", "hunt_mark", "猎印/蚀猎印/缚猎印/深猎印/护生猎天", 2, 2, "attack",
+           {"coefficient": 8000, "poison": 1, "fire": 1, "mark": 1, "mark_turns": 3,
+            "mark_chase": 2, "mark_requires_dot": 1},
+           ({"coefficient": 10000}, {"mark_slow": 2}, {"mark_chase": 3}, {"mark_shield": 4}), "标记/毒/火/跨系"),
 )
 SKILLS = MappingProxyType({s.id: s for s in _SKILLS})
 SKILL_CODES = MappingProxyType({s.code: s.id for s in _SKILLS})
 SKILL_NAMES = MappingProxyType({stage.name: s.id for s in _SKILLS for stage in s.stages})
+V2_SKILL_IDS = tuple(s.id for s in _SKILLS[:31])
+
+
+def skill_ids(content_version=CONTENT_VERSION):
+    return tuple(SKILLS) if content_version == "vr_3" else V2_SKILL_IDS
 
 
 @dataclass(frozen=True)
@@ -234,12 +302,38 @@ EQUIPMENT = MappingProxyType({"vr_eq_" + suffix: Equipment(
     ("cinder_spore", "腐烬珠", "accessory", {"max_hp": 6}, "mixed_dot_energy"),
     ("frost_echo", "霜回铃", "accessory", {"speed": 1}, "slow_double_chase"),
     ("return_star", "回星扣", "accessory", {"max_hp": 4}, "charge_riposte"),
+    ("venom_fang", "蚀脉针", "weapon", {"attack": 2}, "poison_consume_chase"),
+    ("molten_edge", "熔烬刃", "weapon", {"attack": 3}, "fire_consume_chase"),
+    ("ice_string", "寒潭弦", "weapon", {"attack": 2, "speed": 1}, "slow_control_chase"),
+    ("thunder_pike", "引雷枪", "weapon", {"attack": 3}, "interrupt_chase"),
+    ("tomb_sword", "古冢剑", "weapon", {"attack": 3}, "dispel_chase"),
+    ("iron_fist", "玄铁拳", "weapon", {"attack": 2, "defense": 1}, "shield_hit_chase"),
+    ("dream_edge", "梦纹刃", "weapon", {"attack": 2, "speed": 1}, "miss_mark_poison"),
+    ("meteor_bow", "陨星弓", "weapon", {"attack": 2, "crit_bp": 300}, "marked_double_chase"),
+    ("vine_armor", "清藤甲", "armor", {"defense": 3}, "dot_cleanse_shield"),
+    ("lava_robe", "熔岩衣", "armor", {"defense": 2, "max_hp": 5}, "shield_break_guard"),
+    ("lake_robe", "寒潭袍", "armor", {"defense": 3}, "control_block_shield"),
+    ("thunder_armor", "雷纹甲", "armor", {"defense": 2}, "charge_release_shield"),
+    ("dream_robe", "醒梦衣", "armor", {"defense": 2, "speed": 1}, "miss_cleanse"),
+    ("city_armor", "玄城甲", "armor", {"defense": 3}, "low_hp_guard"),
+    ("clear_bead", "清心珠", "accessory", {"max_hp": 4}, "cleanse_energy"),
+    ("purge_bell", "净锋铃", "accessory", {"attack": 1}, "cleanse_chase"),
+    ("herb_knot", "回生结", "accessory", {"max_hp": 5}, "heal_shield"),
+    ("overflow_vial", "盈灵瓶", "accessory", {"max_hp": 4}, "heal_overflow_energy"),
+    ("star_compass", "星痕仪", "accessory", {"crit_bp": 300}, "mark_energy"),
+    ("hunt_token", "猎魂扣", "accessory", {"max_hp": 4}, "mark_consume_shield"),
+    ("stun_chime", "镇魄铃", "accessory", {"speed": 1}, "control_energy"),
+    ("thunder_seed", "霆火种", "accessory", {"attack": 1}, "interrupt_fire"),
+    ("mixed_prism", "双蚀棱", "accessory", {"max_hp": 4}, "mixed_hit_chase"),
+    ("supply_seal", "补灵印", "accessory", {"max_hp": 5}, "item_recover_shield"),
 )})
 NEW_EQUIPMENT = frozenset({"vr_eq_cinder_spore", "vr_eq_frost_echo", "vr_eq_return_star"})
+V2_EQUIPMENT_IDS = tuple(EQUIPMENT)[:27]
 
 
 def equipment_ids(content_version=CONTENT_VERSION):
-    return tuple(key for key in EQUIPMENT if content_version != "vr_1" or key not in NEW_EQUIPMENT)
+    pool = tuple(EQUIPMENT) if content_version == "vr_3" else V2_EQUIPMENT_IDS
+    return tuple(key for key in pool if content_version != "vr_1" or key not in NEW_EQUIPMENT)
 
 
 INITIAL_EQUIPMENT = ("vr_eq_plain_sword", "vr_eq_plain_robe", "vr_eq_plain_cord")
@@ -305,6 +399,7 @@ class Enemy:
     fire_resist: int = 0
     immune: tuple[str, ...] = ()
     notes: str = ""
+    phase_intents: tuple[Intent, ...] = ()
 
 
 HIT = _intent("普攻")
@@ -331,6 +426,97 @@ ENEMIES = MappingProxyType({"vr_" + suffix: Enemy("vr_" + suffix, *row)
     ("b_ash", "灰烬巨像", "boss", 130, 12, 5, 7, (HIT, _intent("灰烬涌", energy=2, coefficient=8000, fire=2), _intent("烬盾", "shield", 2, shield=8), _intent("烬星蓄", "charge", 3, coefficient=24000), _intent("烬星落", "release")), 0, 5000, ("petrify",)),
 )})
 STAGE_BOSSES = ("vr_b_gate", "vr_b_ash", "vr_b_gate")
+V2_ENEMY_IDS = tuple(ENEMIES)
+ENEMIES = MappingProxyType({**ENEMIES, **{"vr_" + suffix: Enemy("vr_" + suffix, *row)
+    for suffix, *row in (
+    ("m_vine", "缠藤灵", "normal", 34, 7, 3, 8,
+     (_intent("缠枝", energy=1, coefficient=7000, slow=2, slow_turns=2), _intent("藤毒", "poison", 1, poison=1, poison_ticks=2), HIT)),
+    ("m_lava", "熔流兽", "normal", 35, 8, 2, 8,
+     (_intent("熔咬", energy=1, coefficient=8000, fire=1), _intent("裂壳", coefficient=11000, pierce=2000), HIT), 0, 2500),
+    ("m_ice_mirror", "寒潭镜灵", "normal", 30, 7, 2, 12,
+     (_intent("薄镜", "mirror_shield", 1, shield=5), _intent("寒息", energy=1, coefficient=7000, slow=2, slow_turns=2), HIT)),
+    ("m_thunder", "引雷隼", "normal", 28, 8, 1, 14,
+     (_intent("掠雷", energy=1, coefficient=7000, interrupt=1), _intent("引雷", "charge", 2, coefficient=18000), _intent("坠雷", "release"), HIT)),
+    ("m_sword_wisp", "残剑游魂", "normal", 30, 8, 2, 11,
+     (_intent("磨剑", "buff", 1, attack_bp=1000, turns=2), _intent("贯锋", coefficient=9000, pierce=3000), HIT)),
+    ("m_clockwork", "机关巡兵", "normal", 36, 7, 4, 7,
+     (_intent("架盾", "shield", 1, shield=6), _intent("双臂", energy=1, coefficient=5000, segments=2), HIT)),
+    ("m_dream_eater", "食梦影", "normal", 29, 7, 2, 12,
+     (_intent("入梦", energy=1, coefficient=6000, mirage=1, miss_weakness=1000), _intent("噬梦息", "heal", 1, heal=4), HIT)),
+    ("m_herb", "药圃灵", "normal", 34, 6, 3, 9,
+     (_intent("药息", "heal", 1, heal=5, clean_dot_count=1), _intent("药刺", energy=1, coefficient=7000, poison=1), HIT), 2500),
+    ("m_meteor", "星砂兽", "normal", 34, 8, 2, 8,
+     (_intent("砂壳", "shield", 1, shield=4), _intent("陨砂蓄", "charge", 2, coefficient=18000), _intent("陨砂落", "release"), HIT)),
+    ("m_phase", "异相虫", "normal", 30, 7, 2, 11,
+     (_intent("蚀相", energy=1, coefficient=6500, poison=1, fire=1), HIT, _intent("错相", coefficient=9000, pierce=1500))),
+    ("e_ember", "爆燃守卫", "elite", 56, 11, 3, 9,
+     (_intent("爆燃刃", energy=2, coefficient=7500, fire=2), _intent("熔盾", "shield", 2, shield=8),
+      _intent("熔刃蓄", "charge", 3, coefficient=22000), _intent("熔刃落", "release")), 0, 2500, (),
+     "火刃→熔盾→蓄力→释放；蓄力回合可打断，火抗不超过25%。"),
+    ("e_frost", "冰镜执卫", "elite", 52, 10, 3, 12,
+     (_intent("冰镜", "mirror_shield", 2, shield=9, break_defense=2),
+      _intent("凝环", energy=2, coefficient=6500, control="ice", ice_break_damage=2),
+      _intent("镜息", "heal", 2, heal=5, clean_dot_count=1), HIT), 0, 0, (),
+     "镜盾→冰控→治疗净一种毒火→普攻；破冰会解控并留下迟缓。"),
+    ("e_herb", "守谷妖植", "elite", 60, 9, 4, 8,
+     (_intent("药蔓", energy=2, coefficient=7500, poison=2),
+      _intent("回息", "heal", 2, heal=8, clean_dot_count=1),
+      _intent("藤垒", "shield", 2, shield=8), _intent("枝落", coefficient=13000)), 2500, 0, (),
+     "药蔓→回息净一种毒火→藤盾→枝落；治疗前后是集中供层窗口。"),
+    ("b_thorn", "幽林棘母", "boss", 136, 11, 4, 9,
+     (_intent("棘雨", energy=2, coefficient=7000, poison=2), _intent("根甲", "shield", 2, shield=9), HIT),
+     2500, 0, (), "半血后扎根：毒沼→缠枝→修根；抗毒25%，治疗前后可引爆。",
+     (_intent("根海毒沼", "poison", 2, poison=3, poison_ticks=3),
+      _intent("缠枝压落", energy=2, coefficient=10000, slow=3, slow_turns=2), _intent("修根", "heal", 2, heal=6))),
+    ("b_lake", "寒渊镜主", "boss", 124, 11, 4, 12,
+     (_intent("寒镜", "mirror_shield", 2, shield=10, break_defense=2),
+      _intent("凝湖", energy=2, coefficient=5500, control="ice", ice_break_damage=3), HIT),
+     0, 0, (), "半血后碎镜：双击迟缓→清息→冰槌蓄放；镜盾破裂会施迷，无状态免疫。",
+     (_intent("碎镜双击", energy=2, coefficient=6000, segments=2, slow=3, slow_turns=2),
+      _intent("清息", "heal", 2, heal=7, clean_dot_count=1),
+      _intent("冰槌蓄", "charge", 3, coefficient=23000), _intent("冰槌落", "release"))),
+    ("b_thunder", "绝岭引雷君", "boss", 125, 12, 4, 13,
+     (_intent("天雷蓄", "charge", 3, coefficient=24000, pierce=3000), _intent("天雷落", "release"), HIT),
+     0, 0, (), "半血后雷裁打断→贯雷蓄放；高速施雷但无免疫，先手打断可破蓄力。",
+     (_intent("雷裁", energy=2, coefficient=9000, interrupt=1),
+      _intent("贯雷蓄", "charge", 3, coefficient=25000, pierce=4000), _intent("贯雷落", "release"), HIT)),
+    ("b_sword", "古冢剑魁", "boss", 126, 12, 5, 11,
+     (_intent("剑卫双斩", energy=2, coefficient=6500, segments=2), _intent("剑架", "shield", 2, shield=8),
+      _intent("贯冢", coefficient=10000, pierce=4000)), 0, 0, (),
+     "半血后磨锋→破盾双斩→剑阵蓄放；护盾与防守可承伤，驱散磨锋或打断剑阵。",
+     (_intent("磨锋", "buff", 2, attack_bp=1500, turns=2),
+      _intent("破盾双斩", energy=2, coefficient=7500, segments=2, remove_shield=4),
+      _intent("剑阵蓄", "charge", 3, coefficient=24000), _intent("剑阵落", "release"))),
+    ("b_city", "玄甲城将", "boss", 148, 11, 6, 7,
+     (_intent("城垒", "shield", 2, shield=14),
+      _intent("镇城锤", energy=2, coefficient=7000, control="petrify", stone_defense=2), HIT),
+     0, 0, (), "半血后修垒净迟缓→修械净毒火→断势锤；高防非免疫，穿甲与护盾剥除有效。",
+     (_intent("修垒", "shield", 2, shield=10, clean_slow=1), _intent("修械", "heal", 2, heal=8, clean_dot_count=1),
+      _intent("断势重锤", energy=2, coefficient=14000, interrupt=1))),
+    ("b_garden", "百谷药王藤", "boss", 138, 10, 4, 9,
+     (_intent("药王息", "heal", 2, heal=6), _intent("药藤刺", energy=2, coefficient=7000, poison=2),
+      _intent("百谷盾", "shield", 2, shield=8)), 2500, 0, (),
+     "半血后回春净毒火→藤鞭双击→枯荣蓄放；恢复有行动代价，毒抗25%并非免疫。",
+     (_intent("回春", "heal", 2, heal=10, clean_dot_count=1),
+      _intent("藤鞭双击", energy=2, coefficient=5500, segments=2, poison=1),
+      _intent("枯荣蓄", "charge", 3, coefficient=23000), _intent("枯荣落", "release"))),
+    ("b_star", "逐星陨兽", "boss", 132, 12, 5, 9,
+     (_intent("陨星蓄", "charge", 3, coefficient=25000, pierce=2000), _intent("陨星落", "release"), HIT),
+     0, 0, (), "半血后逐星加速→砂暴迟缓→贯星蓄放；加速可驱散，蓄力可打断。",
+     (_intent("逐星", "buff", 2, speed=3, turns=2), _intent("砂暴", energy=2, coefficient=10000, slow=3, slow_turns=2),
+      _intent("贯星蓄", "charge", 3, coefficient=26000, pierce=4000), _intent("贯星落", "release"))),
+    ("b_void", "裂隙异相主", "boss", 128, 12, 4, 11,
+     (_intent("腐烬相", energy=2, coefficient=6000, poison=1, fire=1), _intent("异相镜", "mirror_shield", 2, shield=10), HIT),
+     0, 0, (), "半血后迷刃双击→断相打断→裂界蓄放；混合状态均有净化窗口，无永久控制。",
+     (_intent("迷刃双击", energy=2, coefficient=6000, segments=2, mirage=1),
+      _intent("断相", energy=2, coefficient=9000, interrupt=1),
+      _intent("裂界蓄", "charge", 3, coefficient=22000, pierce=3000), _intent("裂界落", "release"))),
+)}})
+
+
+def enemy_ids(content_version=CONTENT_VERSION):
+    pool = tuple(ENEMIES) if content_version == "vr_3" else V2_ENEMY_IDS
+    return tuple(key for key in pool if content_version != "vr_1" or key != "vr_e_reaver")
 STAGE_HP_BP = (10000, 14500, 19500)
 STAGE_ATTACK_BP = (10000, 13000, 16000)
 COIN_RANGES = {
@@ -409,10 +595,38 @@ EVENTS = MappingProxyType({**EVENTS,
         _option("以能量择主题书", "theme_books", count=2, energy_cost_bp=2500),
         _option("探回声", "item", 5000, definition="vr_it_hp_35"))),
 })
+V2_EVENTS = EVENTS
+EVENTS = MappingProxyType({**EVENTS, **{"vr_ev_" + suffix: Event("vr_ev_" + suffix, name, kind, options)
+    for suffix, name, kind, options in (
+    ("thorn_path", "毒雾采药径", "accident", (
+        _option("采解厄草", "item", definition="vr_it_antidote"),
+        _option("穿雾抄近径", "pending_weakness", bp=2000, turns=2))),
+    ("lava_flow", "熔流渡口", "accident", (
+        _option("涉熔流", "lose_hp", bp=1000), _option("耗灵架桥取币", "energy_for_coin", bp=2500, amount=12))),
+    ("frozen_lake", "冻湖补给穴", "encounter", (
+        _option("取湖底补给", "stage_potion"), _option("冰洗一重厄", "clean_pending", count=1))),
+    ("thunder_ledge", "引雷避险台", "accident", (
+        _option("耗能悟雷诀", "theme_books", count=2, energy_cost_bp=2500), _option("带伤越雷台", "lose_hp", bp=1000))),
+    ("sword_array", "古剑阵遗匣", "accident", (
+        _option("以血破阵取器", "equipment_offer", count=3, minimum_grade=1, hp_cost_bp=1000),
+        _option("拾阵外幻币", "coin", amount=12))),
+    ("city_workshop", "古城修械铺", "encounter", (
+        _option("修械升一品", "grade_up"), _option("取守元晶", "item", definition="vr_it_defense_crystal"))),
+    ("dream_door", "真伪梦门", "accident", (
+        _option("留在醒门", "nothing"), _option("探梦取明目露", "item", 5000, definition="vr_it_clear_eye"))),
+    ("herb_garden", "百谷药圃", "encounter", (
+        _option("择生命或能量药", "stage_potion"), _option("取生息种", "item", definition="vr_it_vital_seed"))),
+    ("star_crater", "星陨坑遗物", "accident", (
+        _option("带伤下坑取器", "equipment_offer", count=3, minimum_grade=1, hp_cost_bp=1500),
+        _option("只拾陨坑幻币", "coin", amount=16))),
+    ("void_trade", "错位空间交换", "encounter", (
+        _option("耗能择异相书", "theme_books", count=2, energy_cost_bp=2500),
+        _option("以血换补给", "supply", hp_cost_bp=1000))),
+)}})
 
 
 def events_for(content_version=CONTENT_VERSION):
-    return LEGACY_EVENTS if content_version == "vr_1" else EVENTS
+    return LEGACY_EVENTS if content_version == "vr_1" else V2_EVENTS if content_version == "vr_2" else EVENTS
 
 
 @dataclass(frozen=True)
@@ -446,13 +660,21 @@ TITLES = {
 
 
 def validate_content() -> None:
-    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 31, 27, 18, 15, 12, 5, 5):
+    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 51, 51, 18, 36, 22, 5, 5):
         raise ValueError("content_count_invalid")
-    if len(SKILL_NAMES) != 155:
+    if len(SKILL_NAMES) != 255 or len(SKILL_CODES) != len(SKILLS):
         raise ValueError("skill_name_collision")
     for skill in SKILLS.values():
         if len(skill.stages) != 5 or any(not s.params or not s.name or not s.op for s in skill.stages):
             raise ValueError("skill_stage_incomplete")
+        for stage in skill.stages:
+            p = stage.params
+            if (stage.energy < 0 or stage.cooldown < 0 or p.get("poison", 0) > 6
+                    or p.get("fire", 0) > 5 or p.get("segments", 1) not in (1, 2)
+                    or p.get("pierce", 0) > 8000 or p.get("mark_turns", 0) > 4):
+                raise ValueError("skill_parameter_invalid")
+    if any(e.slot not in ("weapon", "armor", "accessory") for e in EQUIPMENT.values()):
+        raise ValueError("equipment_slot_invalid")
     for identity in IDENTITIES.values():
         if identity.special not in SKILLS:
             raise ValueError("identity_skill_missing")

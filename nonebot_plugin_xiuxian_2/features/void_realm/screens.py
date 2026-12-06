@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 
 from .content import COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EVENTS, GRADE_NAMES, GRADES, IDENTITIES, ITEMS, SKILLS, THEMES, events_for
+from .map import MAP_PROFILE
+from .themes import theme_name
 
 KINDS = {"normal": "普通战", "elite": "精英战", "risk_elite": "险路精英", "route_boss": "险路首领",
          "stage_boss": "轮末首领", "fortune": "福缘", "accident": "事故", "shop": "商店", "encounter": "奇遇"}
@@ -45,8 +47,8 @@ def command(text, token=""):
     return "虚空幻境 " + text
 
 
-def token(scope, version, now):
-    return f"@{scope}.{version}.{int(now)}.{CONTENT_VERSION}"
+def token(scope, version, now, content_version=CONTENT_VERSION):
+    return f"@{scope}.{version}.{int(now)}.{content_version}"
 
 
 def equipment_name(instance):
@@ -72,7 +74,7 @@ def fighter_lines(actor):
     for kind, layers in actor.dots.items():
         if layers:
             state.append(f"{'毒' if kind == 'poison' else '火'} {len(layers)}层")
-    labels = {"control": "无法行动", "slow": "迟缓", "weakness": "虚弱", "mirage": "迷惑", "guard": "防守"}
+    labels = {"control": "无法行动", "slow": "迟缓", "weakness": "虚弱", "mirage": "迷惑", "guard": "防守", "mark": "猎星标记"}
     for key, value in actor.statuses.items():
         name = labels.get(key, SKILLS[key].at(actor.skills.get(key, 1)).name if key in SKILLS else ITEMS[key].name if key in ITEMS else "增益")
         state.append(name + ("·" + {"stun": "晕", "petrify": "石化", "ice": "冰"}[value["kind"]] if key == "control" else ""))
@@ -104,15 +106,21 @@ def run_screen(run, version, now):
         screen.heading("选择本轮路线")
         for route, label in (("A", "蚀棘道"), ("B", "镜影道"), ("C", "星陨险路")):
             nodes = [n for n in run.map[str(run.stage)] if n["route"] == route]
-            themes = "、".join(dict.fromkeys(THEMES[n["theme"]][0] for n in nodes))
-            screen.action(label, command("选线 " + route), themes + ("；前四处准备，第5～7处连续险战" if route == "C" else "；第2、6处左右二选一"))
-        lines.append("第8处三线交汇，第10处为本轮首领；选定后不能换线。")
+            themes = "、".join(dict.fromkeys(theme_name(n["theme"], run.content_version) for n in nodes))
+            if run.map_profile == MAP_PROFILE:
+                forks = sorted({n["depth"] for n in nodes if n.get("side")})
+                screen.action(themes, command("选线 " + route), f"第{forks[0]}、{forks[1]}处分叉")
+            else:
+                screen.action(label, command("选线 " + route), themes + ("；前四处准备，第5～7处连续险战" if route == "C" else "；第2、6处左右二选一"))
+        lines.append("第10处为主题首领；选定后不能换线。" if run.map_profile == MAP_PROFILE else
+                     "第8处三线交汇，第10处为本轮首领；选定后不能换线。")
         buttons.append(("整理", command("背包")))
     elif run.phase == "branch":
         choices = [n for n in run.map[str(run.stage)] if n["route"] == run.route and n["depth"] == run.depth]
         for node in choices:
             side = "左" if node["side"] == "left" else "右"
-            screen.action("走" + side + "侧", command("分叉 " + side), f"{THEMES[node['theme']][0]} · {KINDS[node['kind']]}")
+            affinity = theme_name(node.get("reward_theme", node["theme"]), run.content_version)
+            screen.action("走" + side + "侧", command("分叉 " + side), f"{affinity} · {KINDS[node['kind']]}")
             lines.extend(node_preview(run, node))
         lines.append("只进入所选一边，下一处回到本线。")
         buttons.append(("整理", command("背包")))
@@ -222,6 +230,12 @@ def trace_lines(trace):
             text = f"撤退{'成功' if row['success'] else '失败'}（{row['probability'] / 100:g}%）"
         elif event == "dot_added":
             text = f"增加{'毒' if row['kind'] == 'poison' else '火'}{row['amount']}层"
+        elif event == "boss_phase":
+            text = "首领进入第二阶段"
+        elif event == "shield_spent":
+            text = f"消耗自身护盾{row['amount']}增强攻击"
+        elif event in ("mark_added", "mark_consumed", "mirage_converted"):
+            text = {"mark_added": "留下标记", "mark_consumed": "直伤消耗旧标记", "mirage_converted": "将迷转为虚弱"}[event]
         elif event == "automatic_decision":
             continue
         else:

@@ -231,6 +231,9 @@ class InteractionTests(unittest.TestCase):
     def battle_fixture(self):
         self.f.call("开始")
         self.f.call("选线 A")
+        run, _ = self.f.repo.active(self.f.owner)
+        run.depth = next(n["depth"] for n in run.map["1"] if n["route"] == "A" and n["kind"] in ("normal", "elite"))
+        self.save(run)
         self.f.call("进入")
         run, _ = self.f.repo.active(self.f.owner)
         for actor in run.battle.actors:

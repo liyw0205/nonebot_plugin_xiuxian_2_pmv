@@ -14,7 +14,7 @@ from .randomness import RandomStreams
 
 SKILL_OPS = frozenset({"attack", "shield", "charge", "poison", "ignite", "venom_burst",
                        "buff", "clarity", "heal", "riposte", "eagle_eye", "mirror_shield",
-                       "energy_flow", "reflect"})
+                       "energy_flow", "reflect", "cleanse"})
 ITEM_OPS = frozenset({"recover", "permanent", "shield", "buff", "cleanse", "clear_eye",
                       "antidote", "discount"})
 EQUIPMENT_MECHANICS = frozenset({
@@ -24,8 +24,14 @@ EQUIPMENT_MECHANICS = frozenset({
     "clarity_shield", "interrupt_energy", "clarity_energy", "heal_extra", "ember_shield",
     "crit_damage", "miss_shield", "release_energy",
     "mixed_dot_energy", "slow_double_chase", "charge_riposte",
+    "poison_consume_chase", "fire_consume_chase", "slow_control_chase", "interrupt_chase",
+    "dispel_chase", "shield_hit_chase", "miss_mark_poison", "marked_double_chase",
+    "dot_cleanse_shield", "shield_break_guard", "control_block_shield", "charge_release_shield",
+    "miss_cleanse", "low_hp_guard", "cleanse_energy", "cleanse_chase", "heal_shield",
+    "heal_overflow_energy", "mark_energy", "mark_consume_shield", "control_energy",
+    "interrupt_fire", "mixed_hit_chase", "item_recover_shield",
 })
-NEGATIVE_ORDER = ("control", "mirage", "poison", "fire", "weakness", "slow")
+NEGATIVE_ORDER = ("control", "mirage", "poison", "fire", "weakness", "slow", "mark")
 
 
 def retreat_probability(turn):
@@ -153,7 +159,7 @@ class Battle:
         if effective:
             self.log(actor, "heal", amount=effective, skill=skill)
             if skill:
-                self.gear(actor, self.other(actor), {"heal": True})
+                self.gear(actor, self.other(actor), {"heal": True, "heal_overflow": amount > effective})
         return effective
 
     def other(self, actor):
@@ -205,6 +211,7 @@ class Battle:
 
     def control(self, source, target, kind, params):
         if target.steady or kind in target.immune or "control" in target.statuses:
+            self.gear(target, source, {"control_blocked": True})
             return "blocked"
         target.break_points += 1
         target.break_turn = self.turn
@@ -216,6 +223,7 @@ class Battle:
                                        "ice_break_damage": params.get("ice_break_damage", 0)}
         self.interrupt(target)
         self.log(target, "controlled", kind=kind)
+        self.gear(source, target, {"control_applied": True})
         return "applied"
 
     def clear_control(self, actor):
@@ -224,7 +232,7 @@ class Battle:
             actor.steady = 2
         return status
 
-    def cleanse(self, actor, count, kinds=NEGATIVE_ORDER):
+    def cleanse(self, actor, count, kinds=NEGATIVE_ORDER, notify=True):
         removed = []
         for kind in cleanable(actor, kinds)[:count]:
             if kind in ("poison", "fire"):
@@ -238,7 +246,39 @@ class Battle:
             removed.append(kind)
         if removed:
             self.log(actor, "cleanse", kinds=removed)
+            if notify:
+                self.gear(actor, self.other(actor), {"cleanse": True, "dot_cleanse": bool(set(removed) & {"poison", "fire"})})
         return removed
+
+    def spend_shield(self, actor, amount):
+        spent = 0
+        for shield in sorted(actor.shields, key=lambda s: s["expires"]):
+            take = min(max(0, amount - spent), shield["amount"])
+            shield["amount"] -= take
+            spent += take
+        actor.shields[:] = [s for s in actor.shields if s["amount"] > 0]
+        if spent:
+            self.log(actor, "shield_spent", amount=spent)
+        return spent
+
+    def stance(self, actor, op, strength):
+        choices = [(key, value) for key, value in actor.statuses.items()
+                   if key in SKILLS and SKILLS[key].at(1).op == op]
+        return max(choices, key=lambda row: (row[1].get(strength, 0), row[0]), default=("", None))
+
+    def consume_mark(self, actor, target, mark, events):
+        if not mark or mark["source"] != actor.id or not events.get("direct_hp"):
+            return
+        if mark.get("requires_dot") and not (events["poison_before"] or events["fire_before"]):
+            return
+        target.statuses.pop("mark", None)
+        self.log(actor, "mark_consumed", target=target.id)
+        self.chase(actor, target, mark.get("chase", 0))
+        self.energy(actor, mark.get("energy", 0), True)
+        self.shield(actor, mark.get("shield", 0), "mark", True)
+        if mark.get("slow") and target.hp > 0:
+            events["slow"] = self.slow(target, mark["slow"], 2)
+        events["mark_consumed"] = True
 
     def damage(self, source, target, amount, kind="direct", shield_breaks=None):
         remaining = max(0, amount)
@@ -256,6 +296,8 @@ class Battle:
             if kind == "poison":
                 source.metrics["poison_hp"] = source.metrics.get("poison_hp", 0) + hp_loss
         self.log(source, "damage", target=target.id, amount=amount, hp_loss=hp_loss, kind=kind)
+        if hp_loss and target.hp > 0 and self.mode == "pve" and target is self.actors[1]:
+            self.enemy_intents()
         return hp_loss
 
     def chase(self, source, target, amount):
@@ -315,6 +357,55 @@ class Battle:
                 event, amount = "chase", 3
             elif mechanic == "charge_riposte" and events.get("charge_start"):
                 event = "riposte"
+            elif mechanic == "poison_consume_chase" and events.get("poison_consumed"):
+                event, amount = "chase", 3
+            elif mechanic == "fire_consume_chase" and events.get("fire_consumed"):
+                event, amount = "chase", 3
+            elif mechanic == "slow_control_chase" and events.get("slow_before") and events.get("control_progress"):
+                event, amount = "chase", 3
+            elif mechanic == "interrupt_chase" and events.get("interrupt_success"):
+                event, amount = "chase", 3
+            elif mechanic == "dispel_chase" and events.get("dispel"):
+                event, amount = "chase", 3
+            elif mechanic == "shield_hit_chase" and events.get("shield_before") and events.get("direct_hp"):
+                event, amount = "chase", 3
+            elif mechanic == "miss_mark_poison" and events.get("mirage_before") and events.get("hit") and target.hp > 0:
+                event = "poison"
+            elif mechanic == "marked_double_chase" and events.get("mark_before") and events.get("both_hit") and events.get("second_hp"):
+                event, amount = "chase", 3
+            elif mechanic == "dot_cleanse_shield" and events.get("dot_cleanse"):
+                event, amount = "shield", 4
+            elif mechanic == "shield_break_guard" and events.get("shield_broken"):
+                event, amount = "guard", 1000
+            elif mechanic == "control_block_shield" and events.get("control_blocked"):
+                event, amount = "shield", 4
+            elif mechanic == "charge_release_shield" and events.get("release_hit"):
+                event, amount = "shield", 4
+            elif mechanic == "miss_cleanse" and events.get("enemy_miss") and cleanable(source):
+                event = "cleanse"
+            elif (mechanic == "low_hp_guard" and events.get("received_hp") and not source.battle_counts.get(key)
+                  and source.hp * 10000 <= source.stats()["max_hp"] * 3500):
+                event, amount = "guard", 1500
+            elif mechanic == "cleanse_energy" and events.get("cleanse"):
+                event, amount = "energy", 1
+            elif mechanic == "cleanse_chase" and events.get("cleanse"):
+                event, amount = "chase", 3
+            elif mechanic == "heal_shield" and events.get("heal"):
+                event, amount = "shield", 3
+            elif mechanic == "heal_overflow_energy" and events.get("heal_overflow"):
+                event, amount = "energy", 1
+            elif mechanic == "mark_energy" and events.get("mark_added"):
+                event, amount = "energy", 1
+            elif mechanic == "mark_consume_shield" and events.get("mark_consumed"):
+                event, amount = "shield", 4
+            elif mechanic == "control_energy" and events.get("control_applied"):
+                event, amount = "energy", 1
+            elif mechanic == "interrupt_fire" and events.get("interrupt_success") and target.hp > 0:
+                event = "fire"
+            elif mechanic == "mixed_hit_chase" and events.get("poison_before") and events.get("fire_before") and events.get("direct_hp"):
+                event, amount = "chase", 3
+            elif mechanic == "item_recover_shield" and events.get("item_recover"):
+                event, amount = "shield", 4
             if event and self.once(source, key):
                 source.battle_counts[key] = source.battle_counts.get(key, 0) + 1
                 if event in ("poison", "fire"):
@@ -331,17 +422,39 @@ class Battle:
                     self.heal(source, amount)
                 elif event == "riposte":
                     self.buff(source, definition.id, {"coefficient": 5000}, 2)
+                elif event == "guard":
+                    self.buff(source, definition.id, {"reduction": amount}, 2)
+                elif event == "cleanse":
+                    self.cleanse(source, 1, notify=False)
 
     def advance_intent(self):
         if self.enemy_advanced_turn != self.turn:
-            self.intent_index = (self.intent_index + 1) % len(ENEMIES[self.enemy_definition].intents)
+            intents = self.enemy_intents()
+            if self.actors[1].battle_counts.pop("boss_phase_pending", 0):
+                self.intent_index = 0
+            else:
+                self.intent_index = (self.intent_index + 1) % len(intents)
             self.enemy_advanced_turn = self.turn
+
+    def enemy_intents(self):
+        enemy, actor = ENEMIES[self.enemy_definition], self.actors[1]
+        if enemy.phase_intents:
+            if actor.hp * 2 <= actor.stats()["max_hp"] and not actor.battle_counts.get("boss_phase_two"):
+                actor.battle_counts["boss_phase_two"] = 1
+                actor.battle_counts["boss_phase_pending"] = 1
+                self.log(actor, "boss_phase", phase=2)
+            if actor.battle_counts.get("boss_phase_two"):
+                return enemy.phase_intents
+        return enemy.intents
 
     def plan_enemy(self):
         actor = self.actors[1]
-        intent = ENEMIES[self.enemy_definition].intents[self.intent_index]
+        intents = self.enemy_intents()
+        if actor.battle_counts.pop("boss_phase_pending", 0):
+            self.intent_index = 0
+        intent = intents[self.intent_index % len(intents)]
         if actor.charge:
-            return {"op": "release", "name": intent.name}
+            return {"op": "release", "name": actor.charge.get("release_name", "蓄力释放" if ENEMIES[self.enemy_definition].phase_intents else intent.name)}
         if intent.op == "release" or actor.energy < intent.energy:
             return {"op": "attack", "name": "普攻", "energy": 0, "params": {"coefficient": 10000}}
         p = dict(intent.params)
@@ -386,6 +499,8 @@ class Battle:
             if self.turn >= 9 and (self.mode == "pvp" or actor is self.actors[1]):
                 bp = min(5000, ((self.turn - 9) // 2 + 1) * 1000)
                 self.buff(actor, "erosion", {"attack_bp": bp}, 1)
+        if self.check_death():
+            return
         speeds = [a.stats()["speed"] for a in self.actors]
         if speeds[0] == speeds[1]:
             first = 0 if self.mode == "pve" else (int.from_bytes(
@@ -429,8 +544,11 @@ class Battle:
         if skill.op in ("ignite", "venom_burst") and not self.other(actor).dots["fire" if skill.op == "ignite" else "poison"]:
             raise Rejection("skill_target_has_no_layers", skill_id)
         if skill.op == "heal" and actor.hp == actor.stats()["max_hp"] and not (
-                skill.params.get("clean_dot_count") and cleanable(actor, ("poison", "fire"))):
+                skill.params.get("clean_dot_count") and cleanable(actor, ("poison", "fire"))
+                or skill.params.get("clean_count") and cleanable(actor)):
             raise Rejection("healing_target_full", skill_id)
+        if skill.op == "cleanse" and not cleanable(actor):
+            raise Rejection("skill_no_cleanable_status", skill_id)
 
     def skill_cost(self, actor, energy):
         discount = max((s.get("discount", 0) for s in actor.statuses.values()), default=0)
@@ -446,9 +564,11 @@ class Battle:
         if item.op == "recover":
             amount = recovery_amount(actor, item_id)
             if p["target"] == "hp":
-                self.heal(actor, amount)
+                effective = self.heal(actor, amount)
             else:
-                self.energy(actor, amount)
+                effective = self.energy(actor, amount)
+            if effective:
+                self.gear(actor, self.other(actor), {"item_recover": True})
         elif item.op == "permanent":
             actor.permanent[p["stat"]] = min(p["cap"], actor.permanent.get(p["stat"], 0) + p["amount"])
         elif item.op == "shield":
@@ -535,6 +655,9 @@ class Battle:
             energy = action.get("energy", 0)
             actor.energy -= energy
             self.effect(actor, target, op, action.get("params", {"coefficient": 10000}), "enemy_intent" if actor is self.actors[1] else "basic", 1)
+            if (op == "charge" and actor is self.actors[1] and self.mode == "pve"
+                    and ENEMIES[self.enemy_definition].phase_intents):
+                actor.charge["release_name"] = action.get("name", "蓄力") + "·释放"
             if self.mode == "pve" and actor is self.actors[1] and self.enemy_definition == "vr_b_gate" and op == "shield" and actor.hp * 2 < actor.stats()["max_hp"]:
                 actor.battle_counts["low_hp_shield"] = 1
         if self.mode == "pve" and actor is self.actors[1]:
@@ -557,6 +680,8 @@ class Battle:
                         break_defense=p.get("break_defense", 0), source_level=level)
             if p.get("defense"):
                 self.buff(actor, source, {"defense": p["defense"]}, p.get("turns", 2))
+            if p.get("reduction"):
+                self.buff(actor, source, {"reduction": p["reduction"]}, p["turns"])
             if p.get("clean_slow"):
                 self.cleanse(actor, 1, ("slow",))
             if p.get("clean_weakness"):
@@ -565,6 +690,10 @@ class Battle:
             if self.dot(actor, target, "poison", p["poison"], p.get("poison_ticks")):
                 self.shield(actor, p.get("poison_shield", 0), source, True)
                 self.gear(actor, target, {"poison_added": True})
+            if p.get("fire"):
+                self.dot(actor, target, "fire", p["fire"])
+            if target.dots["poison"] and target.dots["fire"]:
+                self.shield(actor, p.get("mixed_shield", 0), source, True)
         elif op in ("ignite", "venom_burst"):
             kind = "fire" if op == "ignite" else "poison"
             layers = target.dots[kind]
@@ -583,6 +712,15 @@ class Battle:
                 self.shield(actor, p.get("consume_shield", 0), source, True)
             if consume >= p.get("heal_threshold", 999) and target.hp > 0:
                 self.heal(actor, p.get("consume_heal", 0), True)
+            if consume and target.hp > 0:
+                if p.get("convert_fire_cap"):
+                    self.dot(actor, target, "fire", min(consume, p["convert_fire_cap"]))
+                if p.get("consume_weakness"):
+                    self.weakness(target, p["consume_weakness"])
+                if p.get("consume_slow"):
+                    self.slow(target, p["consume_slow"], 2)
+                if p.get("consume_control"):
+                    self.control(actor, target, p["consume_control"], p)
             self.gear(actor, target, {"fire_consumed": consume > 0 and kind == "fire",
                                       "poison_consumed": consume > 0 and kind == "poison"})
         elif op == "buff":
@@ -591,14 +729,27 @@ class Battle:
         elif op == "clarity":
             actor.delayed = {"turn": self.turn + 1, "skill": source, "level": level}
         elif op == "heal":
-            self.heal(actor, p["heal"], True)
+            effective = self.heal(actor, p["heal"], True)
             self.cleanse(actor, p.get("clean_dot_count", 0), ("poison", "fire"))
+            self.cleanse(actor, p.get("clean_count", 0))
+            if effective:
+                self.energy(actor, p.get("heal_energy", 0), True)
+        elif op == "cleanse":
+            removed = self.cleanse(actor, p["clean_count"])
+            if removed:
+                self.heal(actor, len(removed) * p.get("heal_per_clean", 0), True)
+                self.shield(actor, p.get("success_shield", 0), source, True)
+                self.energy(actor, p.get("success_energy", 0), True)
         elif op in ("riposte", "reflect", "eagle_eye"):
+            for key in list(actor.statuses):
+                if key in SKILLS and SKILLS[key].at(1).op == op:
+                    actor.statuses.pop(key)
             self.buff(actor, source, {k: v for k, v in p.items() if k != "turns"}, p["turns"])
         elif op == "energy_flow":
             self.energy(actor, p["energy"])
             self.buff(actor, source, {"discount": p["discount"]}, p["turns"])
             self.shield(actor, p.get("extra_shield", 0), source, True)
+            self.cleanse(actor, p.get("clean_count", 0))
         else:
             raise Rejection("skill_effect_unavailable", source)
 
@@ -610,12 +761,21 @@ class Battle:
         stats = actor.stats()
         coefficient = p.get("coefficient", 10000)
         poison_before, fire_before = len(target.dots["poison"]), len(target.dots["fire"])
+        shield_before = actor.shield_total()
+        target_shield_before = target.shield_total()
+        mark_before = target.statuses.get("mark")
+        target_mirage = target.statuses.get("mirage")
+        if p.get("shield_spend"):
+            spent = self.spend_shield(actor, p["shield_spend"])
+            coefficient += spent * p["shield_coefficient"]
+            if spent and p.get("spend_defense"):
+                self.buff(actor, source, {"defense": p["spend_defense"]}, 2)
         pierce = p.get("pierce", 0)
         if poison_before >= p.get("poison_pierce_threshold", 999):
             pierce += p.get("conditional_pierce", 0)
         if release and actor.equipped("charge_pierce"):
             pierce += 2000
-        eye = actor.statuses.get("vr_sk_eagle_eye")
+        eye_source, eye = self.stance(actor, "eagle_eye", "crit_bp")
         pierce = min(8000, pierce + (eye.get("pierce", 0) if eye else 0))
         if target.hp * 10000 <= target.stats()["max_hp"] * p.get("execute_hp_bp", -1):
             coefficient += p.get("execute_coefficient", 0)
@@ -625,7 +785,10 @@ class Battle:
         bonus = min(3000, bonus)
         original_mirage = actor.statuses.get("mirage")
         hit_count, direct_hp, second_hp, crit_hp = 0, 0, 0, False
-        events = {"fire_before": fire_before > 0, "slow_before": "slow" in target.statuses}
+        events = {"poison_before": poison_before > 0, "fire_before": fire_before > 0,
+                  "slow_before": "slow" in target.statuses, "shield_before": shield_before > 0,
+                  "mark_before": bool(mark_before and mark_before["source"] == actor.id),
+                  "mirage_before": target_mirage is not None}
         breaks = []
         for segment in range(p.get("segments", 1)):
             if actor.hp <= 0 or target.hp <= 0:
@@ -664,6 +827,8 @@ class Battle:
                         break
                 if removed:
                     self.shield(actor, p.get("dispel_shield", 0), source, True)
+                    self.energy(actor, p.get("dispel_energy", 0), True)
+                    events["dispel"] = True
             critical = self.rng.below(key + "/crit", 10000) < stats["crit_bp"]
             raw = stats["attack"] * coefficient * (10000 + bonus) * (15000 if critical else 10000) // (10000 ** 3)
             defense = target.stats()["defense"] * (10000 - pierce) // 10000
@@ -680,6 +845,10 @@ class Battle:
                 self.slow(target, 2, 2)
                 breaker = next(a for a in self.actors if a.id == control["source"])
                 self.chase(breaker, target, control.get("ice_break_damage", 0))
+        events["direct_hp"] = direct_hp > 0
+        self.consume_mark(actor, target, mark_before, events)
+        if hit_count and p.get("clean_on_hit"):
+            self.cleanse(actor, p["clean_on_hit"])
         if hit_count and target.hp > 0:
             if p.get("poison"):
                 events["poison_added"] = bool(self.dot(actor, target, "poison", p["poison"], p.get("poison_ticks")))
@@ -689,31 +858,61 @@ class Battle:
                 events["slow"] = self.slow(target, p["slow"], p.get("slow_turns", 2))
                 self.shield(actor, p.get("slow_shield", 0), source, True)
             if p.get("mirage"):
-                self.mirage(actor, target, p.get("miss_weakness", 0))
-            if p.get("control"):
-                outcome = self.control(actor, target, p["control"], p)
+                if (p.get("mirage_convert_weakness") and target_mirage
+                        and target_mirage["source"] == actor.id):
+                    target.statuses.pop("mirage", None)
+                    target.mirage_guard = 1
+                    self.weakness(target, p["mirage_convert_weakness"])
+                    self.energy(actor, p.get("mirage_convert_energy", 0), True)
+                    self.log(actor, "mirage_converted", target=target.id)
+                else:
+                    self.mirage(actor, target, p.get("miss_weakness", 0))
+            control_kind = p.get("control") or (p.get("slow_control") if events["slow_before"] else None)
+            if control_kind:
+                outcome = self.control(actor, target, control_kind, p)
+                events["control_progress"] = outcome != "blocked"
                 if outcome == "blocked":
                     self.shield(actor, p.get("immune_shield", 0), source, True)
+                if outcome != "applied":
+                    self.chase(actor, target, p.get("control_chase", 0))
             if p.get("defense_down"):
                 self.buff(target, "defense_down", {"defense": -p["defense_down"]}, 2, True)
             if p.get("weakness"):
                 self.weakness(target, p["weakness"])
             if p.get("interrupt") and self.interrupt(target):
                 self.shield(actor, p.get("interrupt_shield", 0), source, True)
+                self.energy(actor, p.get("interrupt_energy", 0), True)
+                events["interrupt_success"] = True
+                if p.get("interrupt_control"):
+                    self.control(actor, target, p["interrupt_control"], p)
             if p.get("segments") == 2 and hit_count == 2 and p.get("both_hit_slow"):
                 events["slow"] = self.slow(target, p["both_hit_slow"], 2)
+            if p.get("mark") and target.hp > 0:
+                self.buff(target, "mark", {"source": actor.id, "chase": p.get("mark_chase", 0),
+                          "energy": p.get("mark_energy", 0), "shield": p.get("mark_shield", 0),
+                          "slow": p.get("mark_slow", 0), "requires_dot": p.get("mark_requires_dot", 0)},
+                          p["mark_turns"], True)
+                self.log(actor, "mark_added", target=target.id)
+                events["mark_added"] = True
         if p.get("siphon_bp") and direct_hp and actor.hp > 0:
             self.heal(actor, min(p["siphon_cap"], direct_hp * p["siphon_bp"] // 10000), True)
         if original_mirage is not None and actor.statuses.get("mirage") is original_mirage:
             actor.statuses.pop("mirage")
             actor.mirage_guard = 2
         if eye is not None:
-            actor.statuses.pop("vr_sk_eagle_eye", None)
+            actor.statuses.pop(eye_source, None)
+            if hit_count:
+                self.shield(actor, eye.get("eye_hit_shield", 0), eye_source, True)
         events.update(hit=hit_count > 0, second_hp=second_hp > 0, crit_hp=crit_hp,
                       both_hit=p.get("segments") == 2 and hit_count == 2, release_hit=release and hit_count > 0)
         if release and hit_count:
             actor.turn_counts["release_hit"] = 1
+            self.energy(actor, p.get("release_energy", 0), True)
+        if events["both_hit"]:
+            self.energy(actor, p.get("both_hit_energy", 0), True)
         self.gear(actor, target, events)
+        self.gear(target, actor, {"received_hp": direct_hp > 0,
+                                 "shield_broken": target_shield_before > 0 and target.shield_total() == 0 and hit_count > 0})
         for broken in breaks:
             if target.hp > 0:
                 self.mirage(target, actor)
@@ -722,7 +921,7 @@ class Battle:
         self.reactions(target, actor, direct_hp, hit_count > 0)
 
     def reactions(self, defender, attacker, direct_hp, hit):
-        reflection = defender.statuses.get("vr_sk_thorn_mail")
+        reflection_source, reflection = self.stance(defender, "reflect", "reflect_bp")
         if reflection and direct_hp > 0 and not defender.budget.get("reflect"):
             bp = min(5000, reflection["reflect_bp"] + (500 if defender.equipped("riposte") else 0))
             amount = min(reflection["reflect_cap"], max(1, direct_hp * bp // 10000),
@@ -731,9 +930,11 @@ class Battle:
             defender.budget["reaction"] = defender.budget.get("reaction", 0) + amount
             self.damage(defender, attacker, amount, "reflect")
             if defender.hp > 0:
-                self.shield(defender, reflection.get("reaction_shield", 0), "vr_sk_thorn_mail", True)
+                self.shield(defender, reflection.get("reaction_shield", 0), reflection_source, True)
+                if reflection.get("reaction_fire") and attacker.hp > 0:
+                    self.dot(defender, attacker, "fire", reflection["reaction_fire"])
                 self.gear(defender, attacker, {"reflect": True})
-        riposte = defender.statuses.get("vr_sk_riposte")
+        riposte_source, riposte = self.stance(defender, "riposte", "coefficient")
         charge_riposte = defender.statuses.get("vr_eq_return_star")
         coefficient = max(riposte.get("coefficient", 0) if riposte else 0,
                           charge_riposte.get("coefficient", 0) if charge_riposte else 0,
@@ -748,8 +949,10 @@ class Battle:
                 if charge_riposte:
                     defender.statuses.pop("vr_eq_return_star")
                 if riposte:
-                    defender.statuses.pop("vr_sk_riposte")
-                    self.shield(defender, riposte.get("reaction_shield", 0), "vr_sk_riposte", True)
+                    defender.statuses.pop(riposte_source)
+                    self.shield(defender, riposte.get("reaction_shield", 0), riposte_source, True)
+                    if riposte.get("reaction_slow") and attacker.hp > 0:
+                        self.slow(attacker, riposte["reaction_slow"], 2)
 
     def check_death(self):
         left, right = (a.hp <= 0 for a in self.actors)
@@ -868,7 +1071,7 @@ def use_noncombat_item(actor: Fighter, item_id: str, saved_battle: Battle | None
         if saved_battle:
             temporary = deepcopy(saved_battle)
             temporary.actors[0] = updated
-            temporary.cleanse(updated, p.get("clean_count", 2), NEGATIVE_ORDER if item.op == "cleanse" else ("poison", "fire"))
+            temporary.cleanse(updated, p.get("clean_count", 2), NEGATIVE_ORDER if item.op == "cleanse" else ("poison", "fire"), notify=False)
         else:
             kinds = NEGATIVE_ORDER if item.op == "cleanse" else ("poison", "fire")
             for key in [k for k in kinds if k in updated.next_effects][:p.get("clean_count", 2)]:

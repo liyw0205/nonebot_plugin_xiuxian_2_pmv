@@ -3,7 +3,7 @@
 import time
 import uuid
 
-from .content import CONTENT_VERSION
+from .content import CONTENT_VERSION, SUPPORTED_CONTENT_VERSIONS
 from .schemas import Rejection
 from .repository import VoidRealmRepository
 from .run import new_run, transition
@@ -19,18 +19,24 @@ class VoidRealmApplication:
         return self.repository.active(owner)
 
     def execute(self, owner, operation, command, args=None, *, run_id="", version=0,
-                issued_at=None, content_version=CONTENT_VERSION, display_name="旅人"):
+                issued_at=None, content_version=None, display_name="旅人"):
         args = dict(args or {})
         now = int(self.clock())
+        explicit_content = content_version is not None
+        if not explicit_content:
+            prior = self.repository.receipt(owner, operation)
+            content_version = prior[0].get("content_version", CONTENT_VERSION) if prior else CONTENT_VERSION
         request = {"command": command, "args": args, "run_id": run_id, "version": version,
                    "issued_at": issued_at, "content_version": content_version}
 
         def apply(active, uow):
-            if content_version != CONTENT_VERSION:
+            if content_version not in SUPPORTED_CONTENT_VERSIONS:
                 raise Rejection("button_content_version_expired", content_version)
             if issued_at is not None and (not isinstance(issued_at, int) or isinstance(issued_at, bool) or issued_at > now + 30 or now - issued_at > 900):
                 raise Rejection("button_expired")
             if command == "start":
+                if explicit_content and content_version != CONTENT_VERSION:
+                    raise Rejection("button_content_version_expired", content_version)
                 if active is not None:
                     raise Rejection("active_run_exists", active[0].id)
                 if run_id or version:
@@ -41,6 +47,8 @@ class VoidRealmApplication:
             if active is None:
                 raise Rejection("active_run_missing")
             run, actual_version = active
+            if explicit_content and content_version != run.content_version:
+                raise Rejection("button_content_version_expired", content_version)
             if run_id != run.id:
                 raise Rejection("wrong_run", run_id)
             if not isinstance(version, int) or isinstance(version, bool) or version != actual_version:

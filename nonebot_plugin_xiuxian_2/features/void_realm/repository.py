@@ -151,10 +151,9 @@ class VoidRealmRepository:
 
     @staticmethod
     def preview_context(run, version, allowed, now):
-        from .content import CONTENT_VERSION
         return {"run_id": run.id, "version": version, "node": "" if run.phase == "route" else run.branch_key,
                 "state_hash": sha256(encode(run.to_dict()).encode()).hexdigest(),
-                "content_version": CONTENT_VERSION, "allowed": allowed, "issued_at": now}
+                "content_version": run.content_version, "allowed": allowed, "issued_at": now}
 
     def open_preview(self, owner, operation, scene, context, now, raw):
         expected = []
@@ -193,7 +192,6 @@ class VoidRealmRepository:
         return dict(owner=owner, scene=scene, context_json=payload, expires_at=now + 900)
 
     def open_surrender_preview(self, owner, operation, scene, match_id, version, now, raw):
-        from .content import CONTENT_VERSION
         expected = []
         def apply(active, uow):
             row = uow.query_one("SELECT * FROM void_realm_matches WHERE match_id=?", (match_id,))
@@ -204,7 +202,7 @@ class VoidRealmRepository:
                 raise Rejection("pvp_match_not_participant")
             if row["version"] != version or state["result"]:
                 raise Rejection("pvp_match_stale")
-            context = {"match": match_id, "version": version, "state_hash": sha256(encode(state).encode()).hexdigest(), "content_version": CONTENT_VERSION,
+            context = {"match": match_id, "version": version, "state_hash": sha256(encode(state).encode()).hexdigest(), "content_version": state["content_version"],
                        "issued_at": now, "allowed": [{"command": "surrender", "args": {"match": match_id}}]}
             expected.append(self._store_preview(uow, owner, scene, context, now))
             return [], [], {"status": "success", "preview": True}
@@ -219,7 +217,6 @@ class VoidRealmRepository:
         return self.operate(owner, operation, {"command": "preview", "args": {"_input": raw}}, now, apply, verify)
 
     def confirm_surrender(self, uow, owner, scene, match_id, version, now):
-        from .content import CONTENT_VERSION
         row = uow.query_one("SELECT * FROM void_realm_previews WHERE owner=?", (owner,))
         if row is None:
             raise Rejection("preview_required")
@@ -228,10 +225,13 @@ class VoidRealmRepository:
         context = json.loads(row["context_json"])
         if row["expires_at"] < now or context["issued_at"] > now + 30:
             raise Rejection("preview_expired")
-        if context.get("match") != match_id or context.get("version") != version or context["content_version"] != CONTENT_VERSION:
+        if context.get("match") != match_id or context.get("version") != version:
             raise Rejection("preview_stale")
         match = uow.query_one("SELECT state_json FROM void_realm_matches WHERE match_id=?", (match_id,))
         if match is None or sha256(encode(json.loads(match["state_json"])).encode()).hexdigest() != context["state_hash"]:
+            raise Rejection("preview_stale")
+        saved_content = json.loads(match["state_json"])["content_version"]
+        if context.get("content_version") != saved_content and not (saved_content == "vr_1" and context.get("content_version") == "vr_2"):
             raise Rejection("preview_stale")
         if uow.execute("DELETE FROM void_realm_previews WHERE owner=? AND context_json=?", (owner, row["context_json"])).rowcount != 1:
             raise Rejection("preview_consume_rejected")
@@ -271,6 +271,9 @@ class VoidRealmRepository:
         if row["expires_at"] < now or context["issued_at"] > now + 30:
             raise Rejection("preview_expired")
         actual = self.preview_context(run, version, context["allowed"], context["issued_at"])
+        # Before per-run previews, vr_1 sessions used the global vr_2 menu marker.
+        if run.content_version == "vr_1" and context.get("content_version") == "vr_2":
+            actual["content_version"] = "vr_2"
         if actual != context:
             raise Rejection("preview_stale")
         choice = {"command": command, "args": {k: v for k, v in args.items() if not k.startswith("_")}}

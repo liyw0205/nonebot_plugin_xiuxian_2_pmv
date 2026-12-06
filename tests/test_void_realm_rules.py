@@ -40,8 +40,8 @@ class ContentTests(unittest.TestCase):
     def test_complete_counts_and_references(self):
         c.validate_content()
         self.assertEqual([len(c.IDENTITIES), len(c.SKILLS), len(c.SKILL_NAMES), len(c.EQUIPMENT),
-                          len(c.ITEMS), len(c.ENEMIES), len(c.EVENTS)], [6, 31, 155, 27, 18, 15, 12])
-        self.assertEqual([sum(e.slot == slot for e in c.EQUIPMENT.values()) for slot in ("weapon", "armor", "accessory")], [6, 6, 15])
+                          len(c.ITEMS), len(c.ENEMIES), len(c.EVENTS)], [6, 51, 255, 51, 18, 36, 22])
+        self.assertEqual([sum(e.slot == slot for e in c.EQUIPMENT.values()) for slot in ("weapon", "armor", "accessory")], [14, 12, 25])
         self.assertTrue({s.op for skill in c.SKILLS.values() for s in skill.stages} <= SKILL_OPS)
         self.assertTrue({i.op for i in c.ITEMS.values()} <= ITEM_OPS)
         self.assertEqual({e.mechanic for e in c.EQUIPMENT.values()}, EQUIPMENT_MECHANICS)
@@ -74,7 +74,7 @@ class ContentTests(unittest.TestCase):
         self.assertEqual(rng.weighted("only", ["a", "b"], [0, 100]), "b")
 
     def test_every_route_branch_is_ten_nodes_with_correct_quotas(self):
-        maps = make_map(RandomStreams("map"))
+        maps = make_map(RandomStreams("map"), "vr_2")
         for stage, route in itertools.product(range(1, 4), ("A", "B", "C")):
             for choices in itertools.product(("left", "right"), repeat=2):
                 path = [selected_node(maps, stage, route, d, choices[int(d == 6)] if d in (2, 6) and route != "C" else "") for d in range(1, 11)]
@@ -100,20 +100,20 @@ class ContentTests(unittest.TestCase):
     def test_offers_frozen_no_early_illegal_grade_and_all_content_reachable(self):
         seen_skills, seen_equipment, seen_items = set(), set(), set()
         for index in range(500):
-            offer = reward_offer(RandomStreams(str(index)), "reward", 1, 2, "normal", "thorn")
+            offer = reward_offer(RandomStreams(str(index)), "reward", 1, 2, "normal", "thorn", content_version="vr_2")
             self.assertEqual([o["kind"] for o in offer[:2]], ["book", "equipment"])
             self.assertIn(offer[1]["instance"]["grade"], ("fan", "ling"))
             seen_skills.add(offer[0]["definition"])
             seen_equipment.add(offer[1]["instance"]["definition"])
             if offer[2]["kind"] == "item":
                 seen_items.add(offer[2]["definition"])
-        self.assertEqual(seen_skills, set(c.SKILLS))
-        self.assertEqual(seen_equipment, set(c.EQUIPMENT))
+        self.assertEqual(seen_skills, set(c.skill_ids("vr_2")))
+        self.assertEqual(seen_equipment, set(c.equipment_ids("vr_2")))
         self.assertEqual(seen_items, set(c.ITEMS))
 
 
 class BattleTests(unittest.TestCase):
-    def test_all_155_skill_stages_execute_actual_effect(self):
+    def test_all_255_skill_stages_execute_actual_effect(self):
         for skill in c.SKILLS.values():
             for level in range(1, 6):
                 with self.subTest(skill=skill.code, level=level):
@@ -139,6 +139,9 @@ class BattleTests(unittest.TestCase):
                         self.assertIsNone(updated.actors[0].delayed)
                         self.assertIn("clarity_success", updated.actors[0].statuses)
                     elif op == "heal":
+                        self.assertGreater(updated.actors[0].hp, 40)
+                    elif op == "cleanse":
+                        self.assertFalse(updated.actors[0].dots["poison"])
                         self.assertGreater(updated.actors[0].hp, 40)
                     elif op in ("attack", "poison", "ignite", "venom_burst"):
                         self.assertLess(updated.actors[1].hp, enemy.hp)

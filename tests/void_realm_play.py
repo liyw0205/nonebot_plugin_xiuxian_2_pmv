@@ -1,6 +1,6 @@
 """Small deterministic player policy, using only legal transitions and offers."""
 
-from nonebot_plugin_xiuxian_2.features.void_realm.content import EQUIPMENT, EVENTS, GRADES, ITEMS, SKILLS, UPGRADE_COST
+from nonebot_plugin_xiuxian_2.features.void_realm.content import EQUIPMENT, GRADES, ITEMS, SKILLS, UPGRADE_COST, events_for
 from nonebot_plugin_xiuxian_2.features.void_realm.schemas import Rejection
 from nonebot_plugin_xiuxian_2.features.void_realm.run import new_run, transition
 from nonebot_plugin_xiuxian_2.features.void_realm.strategy import automatic_action
@@ -96,7 +96,7 @@ def choose(run, route="C"):
                 return "upgrade", {"skill": skill}
         if run.node_state.get("free_used"):
             return "leave", {}
-        event = EVENTS[run.node["event"]]
+        event = events_for(run.content_version)[run.node["event"]]
         for index, option in enumerate(event.options, 1):
             if option.op == "grade_up":
                 for instance in actor.equipment:
@@ -106,7 +106,7 @@ def choose(run, route="C"):
                 return "event", {"choice": index}
         return "leave", {}
     if run.phase == "accident":
-        event = EVENTS[run.node["event"]]
+        event = events_for(run.content_version)[run.node["event"]]
         preferred = next((i for i, o in enumerate(event.options, 1) if o.op in ("coin", "item", "nothing", "equipment_offer")), 1)
         return "accident", {"choice": preferred}
     if run.phase == "shop":

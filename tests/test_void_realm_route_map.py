@@ -20,7 +20,7 @@ from nonebot_plugin_xiuxian_2.paths import get_paths
 
 class ProjectionTests(unittest.TestCase):
     def test_malformed_topology_is_rejected_instead_of_drawing_invented_edges(self):
-        run, _ = new_run("malformed", "owner", "seed")
+        run, _ = new_run("malformed", "owner", "seed", content_version="vr_2")
         for mutation in ("duplicate_side", "extra_depth", "missing_branch"):
             broken = deepcopy(run)
             if mutation == "duplicate_side":
@@ -34,7 +34,7 @@ class ProjectionTests(unittest.TestCase):
             self.assertEqual(caught.exception.reason, "route_map_invalid")
 
     def test_full_real_map_forks_returns_risk_and_single_common_boss(self):
-        run, _ = new_run("topology", "onebot:bot:fixture", "seed")
+        run, _ = new_run("topology", "onebot:bot:fixture", "seed", content_version="vr_2")
         before = run.to_dict()
         view = project_route_map(run)
         self.assertEqual(run.to_dict(), before)
@@ -55,7 +55,7 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual([n["kind"] for n in view["nodes"] if n["route"] == "C" and n["depth"] in (5, 6, 7)], ["risk_elite", "risk_elite", "route_boss"])
 
     def test_branch_and_evidence_do_not_guess_missing_history_from_depth(self):
-        run, _ = new_run("evidence", "owner", "seed")
+        run, _ = new_run("evidence", "owner", "seed", content_version="vr_2")
         run, _ = transition(run, "route", {"route": "A"})
         run.depth, run.phase = 6, "branch"
         run.history = [{"node": "s1/A/1/", "stage": 1, "outcome": "won"}, {"node": "s1/A/3/", "stage": 1, "outcome": "skipped"}]
@@ -75,7 +75,7 @@ class ProjectionTests(unittest.TestCase):
         self.assertEqual(next(n["state"] for n in view["nodes"] if n["id"] == "s1/A/6/left"), "unreachable")
 
     def test_all_active_phases_anchor_real_node_and_stage_change_uses_current_map(self):
-        run, _ = new_run("positions", "owner", "seed")
+        run, _ = new_run("positions", "owner", "seed", content_version="vr_2")
         run, _ = transition(run, "route", {"route": "C"})
         for depth, phase in ((1, "reward"), (2, "event"), (3, "shop"), (5, "battle"), (10, "boss_regroup")):
             run.depth, run.phase = depth, phase
@@ -114,7 +114,7 @@ class ProjectionTests(unittest.TestCase):
         renderer = RouteImageRenderer(max_entries=2, max_bytes=16 * 1024 * 1024, ttl=10, clock=lambda: ticks[0])
         artifacts = os.environ.get("VOID_ROUTE_ARTIFACT_DIR")
         for index, img_type in enumerate(("jpeg", "webp", "jpeg")):
-            run, _ = new_run("image-" + str(index), "owner", "image-seed-" + str(index))
+            run, _ = new_run("image-" + str(index), "owner", "image-seed-" + str(index), content_version="vr_2")
             if index:
                 run, _ = transition(run, "route", {"route": "A"})
                 run.depth, run.phase = 6, "branch"
@@ -203,6 +203,10 @@ class RouteDeliveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(f.repo.active(f.owner), before)
             sent = delivery.reply.await_count
             await dispatch(holder, bot, event(4), "选线 A", delivery)
+            run, _ = f.repo.active(f.owner)
+            run.depth = next(n["depth"] for n in run.map["1"] if n["route"] == "A" and n["kind"] in ("normal", "elite"))
+            with sqlite3.connect(f.db) as conn:
+                conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
             await dispatch(holder, bot, event(5), "进入", delivery)
             await dispatch(holder, bot, event(6), "攻击", delivery)
             self.assertEqual(delivery.reply.await_count, sent)

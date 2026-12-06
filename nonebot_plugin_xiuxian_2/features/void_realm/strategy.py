@@ -61,7 +61,11 @@ def automatic_action(battle: Battle, index: int, skill_order=None, item_order=No
             continue
         stage = SKILLS[skill_id].at(actor.skills[skill_id])
         p = stage.params
-        if stage.op == "heal" and not (actor.hp * 10000 <= stats["max_hp"] * 6000 and stats["max_hp"] - actor.hp >= p["heal"] or p.get("clean_dot_count") and cleanable(actor, ("poison", "fire"))):
+        if stage.op == "heal" and not (actor.hp * 10000 <= stats["max_hp"] * 6000 and stats["max_hp"] - actor.hp >= p["heal"]
+                or p.get("clean_dot_count") and cleanable(actor, ("poison", "fire"))
+                or p.get("clean_count") and cleanable(actor)):
+            continue
+        if stage.op == "cleanse" and not cleanable(actor):
             continue
         if stage.op == "clarity" and (not cleanable(actor) or actor.delayed):
             continue

@@ -16,13 +16,30 @@ PARAM_NAMES = {
     "crit_bp": "暴击增幅", "siphon_bp": "按实际直伤治疗比例", "siphon_cap": "单次汲生上限", "interrupt": "打断蓄力",
     "interrupt_shield": "打断成功获得盾", "energy": "恢复能量", "discount": "技能能量减免", "break_defense": "盾破后防御增量",
     "reflect_bp": "实际受伤反伤比例", "reflect_cap": "单次反伤上限",
+    "mixed_shield": "敌同时带毒火时获得盾", "convert_fire_cap": "按真实耗毒层数转火上限",
+    "consume_weakness": "真实消耗层数后降低攻击", "consume_slow": "真实消耗层数后降低速度",
+    "consume_control": "真实消耗层数后积累控制破韧", "slow_control": "攻击前已迟缓时积累控制破韧",
+    "mirage_convert_weakness": "将本人已施加的迷转为攻击降低", "mirage_convert_energy": "成功转迷自动回能",
+    "control_chase": "硬控未成时追伤", "both_hit_energy": "双段均命中自动回能",
+    "shield_spend": "攻击前最多消耗自身盾", "shield_coefficient": "每点耗盾增加攻击倍率",
+    "spend_defense": "真实耗盾后获得2回合防御", "eye_hit_shield": "强化攻击命中获得盾",
+    "release_energy": "蓄力释放命中自动回能", "interrupt_energy": "主动打断成功自动回能",
+    "interrupt_control": "主动打断成功积累控制破韧", "reduction": "直接伤害减免",
+    "reaction_slow": "反击后降低敌速度2回合", "reaction_fire": "反伤后施加火层",
+    "heal_per_clean": "每净化一种负面恢复生命", "success_energy": "净化成功自动回能",
+    "clean_on_hit": "攻击命中净化自身种数", "dispel_energy": "实际驱散成功自动回能",
+    "heal_energy": "实际技能治疗后自动回能", "mark": "命中留下本人标记",
+    "mark_turns": "标记最长回合", "mark_chase": "后续本人直伤扣血消印追伤",
+    "mark_energy": "消印自动回能", "mark_requires_dot": "消印要求攻击前目标带毒或火",
+    "mark_slow": "消印降低速度2回合", "mark_shield": "消印获得盾",
 }
-PERCENT_PARAMS = {"coefficient", "pierce", "conditional_pierce", "burning_bonus", "miss_weakness", "execute_hp_bp", "execute_coefficient", "weakness", "attack_bp", "crit_bp", "siphon_bp", "reflect_bp"}
+PERCENT_PARAMS = {"coefficient", "pierce", "conditional_pierce", "burning_bonus", "miss_weakness", "execute_hp_bp", "execute_coefficient", "weakness", "attack_bp", "crit_bp", "siphon_bp", "reflect_bp", "consume_weakness", "mirage_convert_weakness", "shield_coefficient", "reduction"}
 OP_NAMES = {"attack": "命中后施加效果", "shield": "获得护盾", "charge": "本回合蓄力，下回合释放或取消",
             "poison": "直接施加毒", "ignite": "引爆火层", "venom_burst": "引爆毒层", "buff": "获得增益",
             "clarity": "下一回合开始时净化，成功才获得攻击增益", "heal": "恢复生命", "riposte": "开启反击姿态",
             "eagle_eye": "强化下一次攻击", "energy_flow": "恢复能量并降低后续技能消耗", "mirror_shield": "获得镜盾，盾破后迷惑攻击者",
-            "reflect": "开启反伤姿态；每回合一次，致命受击仍可返伤"}
+            "reflect": "开启反伤姿态；每回合一次，致命受击仍可返伤",
+            "cleanse": "立即净化；无可净化负面时拒绝施放"}
 MECHANICS = {
     "none": "无额外触发效果", "attack_poison": "攻击命中额外施加1毒", "attack_fire": "命中已燃烧目标额外施加1火",
     "second_hit_damage": "双击第二段扣血时追伤3", "charge_pierce": "蓄力释放穿甲增加20%", "slow_damage": "攻击迟缓目标增伤10%",
@@ -35,6 +52,29 @@ MECHANICS = {
     "mixed_dot_energy": "真实消耗火层且敌仍带毒，或消耗毒层且敌仍带火，双方存活时回能1；共用每回合自动回能1上限",
     "slow_double_chase": "攻击前敌已迟缓，双段均命中且第二段扣血时追伤3；本次新迟缓不算前置，共用追伤6上限",
     "charge_riposte": "蓄力起手获得至下一回合末的一次50%攻击反击；与反戈、回锋甲取高一次，共用反应伤害20上限；不返蓄力费",
+    "poison_consume_chase": "真实耗毒后追伤3", "fire_consume_chase": "真实耗火后追伤3",
+    "slow_control_chase": "攻击前敌已迟缓，本次控制积韧或成控后追伤3；被免疫或定神阻挡不触发",
+    "interrupt_chase": "主动打断敌蓄力成功后追伤3；主动取消不触发",
+    "dispel_chase": "主动攻击实际驱散敌增益后追伤3",
+    "shield_hit_chase": "攻击前自身有盾，主动直伤扣血后追伤3；耗盾攻击也可触发",
+    "miss_mark_poison": "攻击前敌已带迷且主动攻击命中，额外施加1毒；本次新迷不算前置",
+    "marked_double_chase": "攻击前敌带本人标记，双段均命中且第二段扣血后追伤3；不要求成功消印",
+    "dot_cleanse_shield": "战内技能、道具或延迟清明实际净化毒火后获得4盾；战外或醒梦衣的自动净化不触发",
+    "shield_break_guard": "受敌主动攻击耗尽原有盾后获得10%直接减伤，持续至下一回合末；不追溯已受伤害",
+    "control_block_shield": "敌硬控被免疫、定神或已有硬控阻挡时获得4盾；积韧未满不触发",
+    "charge_release_shield": "蓄力释放命中后获得4盾；取消或被打断不触发",
+    "miss_cleanse": "敌主动攻击落空后自动净化自身一种负面；不触发其他净化装备",
+    "low_hp_guard": "每战首次受主动直伤扣血后生命不高于35%时获得15%直接减伤，持续至下一回合末；致命受击不触发",
+    "cleanse_energy": "战内技能、道具或延迟清明净化成功回能1；战外或醒梦衣的自动净化不触发",
+    "cleanse_chase": "战内技能、道具或延迟清明净化成功追伤3；战外或醒梦衣的自动净化不触发",
+    "heal_shield": "技能有效治疗后获得3盾；药品和纯溢出治疗不触发",
+    "heal_overflow_energy": "技能有效治疗且有溢出时回能1；满血无实际治疗不触发",
+    "mark_energy": "主动攻击留下本人标记后回能1；标记消耗不触发",
+    "mark_consume_shield": "后续本人主动直伤扣血成功消印后获得4盾",
+    "control_energy": "硬控积韧达标实际成控后回能1；免疫、定神和未满破韧不触发",
+    "interrupt_fire": "主动打断敌蓄力成功后施加1火；被打断者及主动取消不触发",
+    "mixed_hit_chase": "攻击前敌同时带毒火，主动直伤扣血后追伤3；本次新毒火不算前置",
+    "item_recover_shield": "战内生命或能量药实际恢复后获得4盾；战外用药不触发",
 }
 PASSIVES = {"first_poison": "每战首次加毒额外1层", "first_ignite": "每战首次引燃少消耗1层，伤害按原层数",
             "first_speed": "每战首回合速度+2", "first_miss": "每战首次使敌攻击落空恢复1能量",
@@ -46,18 +86,32 @@ def skill_description(stage):
     for key, value in stage.params.items():
         shown = f"{value / 100:g}%" if key in PERCENT_PARAMS else {"stun": "晕", "petrify": "石化", "ice": "冰"}.get(value, str(value))
         values.append(PARAM_NAMES[key] + " " + shown)
+    if stage.op in ("eagle_eye", "riposte", "reflect"):
+        values.append("同类姿态后施放替换前者")
+    if stage.params.get("mark"):
+        values.append("标记不叠加；本次伤害不消新印；可净化，追伤不触发标记或反应")
+    if any(key in stage.params for key in ("success_energy", "heal_energy", "release_energy", "both_hit_energy", "mark_energy", "dispel_energy", "interrupt_energy", "mirage_convert_energy")):
+        values.append("共用每回合自动回能1上限")
     return "；".join(values)
 
 
 def equipment_description(equipment):
     stats = "、".join(STAT_NAMES[k] + f"+{v / 100:g}%" if k == "crit_bp" else STAT_NAMES[k] + f"+{v}" for k, v in equipment.stats.items())
-    return stats + "；" + MECHANICS[equipment.mechanic] + "。同回合的连锁效果有触发次数上限。"
+    return stats + "；" + MECHANICS[equipment.mechanic] + "。每定义每回合至多一次；自动盾12、自动回能1、追伤6、反应伤害20共用上限；不触发递归反应，首领适用但遵循抗性与破韧。"
 
 
 def skill_summary(stage):
     parts = []
-    for key in ("coefficient", "poison", "fire", "shield", "heal", "control", "consume", "per_layer", "energy", "discount", "attack_bp", "weakness", "mirage", "slow"):
-        if key in stage.params:
+    if stage.params.get("mark"):
+        parts.append("命中留印，后续本人直伤扣血消印" + ("（须已有毒火之一）" if stage.params.get("mark_requires_dot") else ""))
+    if stage.params.get("shield_spend"):
+        parts.append(f"最多耗自身{stage.params['shield_spend']}盾增伤")
+    if stage.params.get("slow_control"):
+        parts.append("攻击前已迟缓才积冰控破韧")
+    if stage.params.get("mirage_convert_weakness"):
+        parts.append("本人旧迷转虚弱，否则施加迷")
+    for key in ("coefficient", "poison", "fire", "shield", "heal", "control", "consume", "per_layer", "energy", "discount", "attack_bp", "weakness", "mirage", "slow", "clean_count", "mark", "reflect_bp", "crit_bp"):
+        if key in stage.params and not (key == "mark" and parts):
             value = stage.params[key]
             shown = f"{value / 100:g}%" if key in PERCENT_PARAMS else {"stun": "眩晕", "petrify": "石化", "ice": "冰冻"}.get(value, str(value))
             parts.append(PARAM_NAMES[key] + shown)

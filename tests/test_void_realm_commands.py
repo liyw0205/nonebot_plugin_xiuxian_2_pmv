@@ -7,9 +7,10 @@ from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.void_realm.application import VoidRealmApplication
 from nonebot_plugin_xiuxian_2.features.void_realm.commands import VoidRealmCommands
-from nonebot_plugin_xiuxian_2.features.void_realm.content import CONTENT_VERSION, EQUIPMENT, EVENTS, IDENTITIES, ITEMS, SKILLS
+from nonebot_plugin_xiuxian_2.features.void_realm.content import CONTENT_VERSION, EQUIPMENT, EVENTS, IDENTITIES, ITEMS, SKILLS, V2_EVENTS
 from nonebot_plugin_xiuxian_2.features.void_realm.map import equipment_instance
 from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStreams
+from nonebot_plugin_xiuxian_2.features.void_realm.run import new_run
 from nonebot_plugin_xiuxian_2.features.void_realm.descriptions import equipment_description, item_description, skill_description
 from nonebot_plugin_xiuxian_2.features.void_realm.jobs import advance_pending
 from nonebot_plugin_xiuxian_2.features.void_realm.schemas import Rejection
@@ -196,8 +197,13 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.repo.profile(self.owner), "vr_title_three_gates")
         self.assertIsNone(self.repo.receipt(self.owner, "title"))
 
-    def save_view_fixture(self, kind, event=None):
+    def save_view_fixture(self, kind, event=None, content_version=None):
         self.call("开始")
+        if content_version:
+            saved, _ = self.repo.active(self.owner)
+            run, _ = new_run(saved.id, self.owner, "seed", content_version=content_version)
+            with sqlite3.connect(self.db) as conn:
+                conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
         self.call("选线 A")
         run, version = self.repo.active(self.owner)
         run.map["1"][0]["kind"] = kind
@@ -214,6 +220,7 @@ class CommandTests(unittest.TestCase):
             if event.kind != "accident":
                 continue
             run, _ = self.repo.active(self.owner)
+            run.content_version = "vr_3" if event.id not in V2_EVENTS else "vr_2"
             run.map["1"][0]["event"] = event.id
             with sqlite3.connect(self.db) as conn:
                 conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
@@ -274,6 +281,10 @@ class CommandTests(unittest.TestCase):
         self.call("确认丢弃")
         self.assertEqual(self.repo.active(self.owner)[0].actor.items["vr_it_hp_25"], 1)
         self.call("选线 A")
+        run, _ = self.repo.active(self.owner)
+        run.depth = next(n["depth"] for n in run.map["1"] if n["route"] == "A" and n["kind"] in ("normal", "elite"))
+        with sqlite3.connect(self.db) as conn:
+            conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
         self.call("进入")
         before = self.repo.active(self.owner)[0].to_dict()
         screen = self.call("道具详情 vr_it_hp_25")
@@ -412,6 +423,10 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(fixture.repo.active(fixture.owner)[0].to_dict(), current)
             self.assertIn("未重复执行", delivery.reply_enhanced.await_args.kwargs["fallback_text"])
             await send("选线 A", 2)
+            run, _ = fixture.repo.active(fixture.owner)
+            run.depth = next(n["depth"] for n in run.map["1"] if n["route"] == "A" and n["kind"] in ("normal", "elite"))
+            with sqlite3.connect(fixture.db) as conn:
+                conn.execute("UPDATE void_realm_runs SET state_json=? WHERE run_id=?", (json.dumps(run.to_dict()), run.id))
             await send("进入", 3)
             self.assertEqual(fixture.repo.active(fixture.owner)[0].phase, "battle")
             await send("攻击 extra", 4)

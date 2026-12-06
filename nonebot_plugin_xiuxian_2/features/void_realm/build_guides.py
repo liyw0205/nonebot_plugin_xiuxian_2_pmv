@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 
-from .content import EQUIPMENT, GRADES, IDENTITIES, SKILLS, SKILL_CODES, THEMES
+from .content import CONTENT_VERSION, EQUIPMENT, GRADES, IDENTITIES, SKILLS, SKILL_CODES
 from .descriptions import skill_description
 from .screens import Screen, command
+from .themes import theme_name
 
 SECTIONS = ("联动", "成长", "取舍", "PVP")
 
@@ -153,7 +154,7 @@ def build_screen(build, index, section, run, catalog):
                   "三额外：" + "、".join(_name(s) for s in build.extras),
                   "五槽参考：" + " / ".join(EQUIPMENT[e].name for e in build.equipment), *guide.chains,
                   "反制/缺件：" + guide.counters,
-                  "主题机会：" + "、".join(THEMES[t][0] for t in build.themes) + "；只是提高部分书/装备出现机会，不是套装保底。"]
+                  "主题机会：" + "、".join(theme_name(t, run.content_version if run else CONTENT_VERSION) for t in build.themes) + "；只是提高部分书/装备出现机会，不是套装保底。"]
     elif section == "成长":
         lines.append("三轮付币强化上限L3/L4/L5；升阶费8/14/24/36，低品阶同装备仍保留机制。")
         lines.extend(GROWTH_CHOICES[build.id])

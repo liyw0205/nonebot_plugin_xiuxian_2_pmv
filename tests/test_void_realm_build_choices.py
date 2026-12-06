@@ -14,6 +14,7 @@ from nonebot_plugin_xiuxian_2.features.void_realm.map import make_map, reward_of
 from nonebot_plugin_xiuxian_2.features.void_realm.randomness import RandomStreams
 from nonebot_plugin_xiuxian_2.features.void_realm.schemas import Rejection
 from nonebot_plugin_xiuxian_2.features.void_realm.pvp import replay_match
+from nonebot_plugin_xiuxian_2.features.void_realm.themes import theme_name
 
 
 class BuildChoicesTests(unittest.TestCase):
@@ -78,6 +79,17 @@ class BuildChoicesTests(unittest.TestCase):
         self.assertIn("毒爆：当前候选，尚未获得", " ".join(self.f.call("构筑建议 1 取舍").lines))
         self.assertEqual(self.dump(), before)
 
+    def test_guide_theme_names_follow_saved_version_or_new_default(self):
+        for index, build in enumerate(c.BUILDS, 1):
+            text = " ".join(self.f.call(f"构筑建议 {index} 联动").lines)
+            self.assertTrue(all(theme_name(t, "vr_3") in text for t in build.themes))
+        self.f.save_view_fixture("fortune", content_version="vr_2")
+        before = self.dump()
+        for index, build in enumerate(c.BUILDS, 1):
+            text = " ".join(self.f.call(f"构筑建议 {index} 联动").lines)
+            self.assertTrue(all(theme_name(t, "vr_2") in text for t in build.themes))
+        self.assertEqual(self.dump(), before)
+
     def test_interrupt_description_is_recipient_not_attacker_and_pvp_priority_explained(self):
         self.assertIn("本人", MECHANICS["interrupt_energy"])
         self.assertIn("受有效", MECHANICS["interrupt_energy"])
@@ -91,10 +103,11 @@ class BuildChoicesTests(unittest.TestCase):
         self.f.call("开始")
         run, _ = self.f.repo.active(self.f.owner)
         run = step(run, "route", route="A")
-        run.depth, run.phase = 2, "branch"
+        run.depth = next(n["depth"] for n in run.map["1"] if n["route"] == "A" and n["side"])
+        run.phase = "branch"
         self.save(run)
         before = self.dump()
-        self.assertIn("装备3/27", " ".join(self.f.call("").lines))
+        self.assertIn("装备3/51", " ".join(self.f.call("").lines))
         for index in range(1, 6):
             self.assertTrue(self.f.call(f"构筑建议 {index} 取舍").lines)
         self.assertEqual(self.dump(), before)
@@ -165,7 +178,8 @@ class BuildChoicesTests(unittest.TestCase):
 
     def test_legacy_events_pools_resume_and_unknown_version_rejected(self):
         self.assertEqual(len(c.equipment_ids("vr_1")), 24)
-        self.assertEqual(len(c.equipment_ids()), 27)
+        self.assertEqual(len(c.equipment_ids("vr_2")), 27)
+        self.assertEqual(len(c.equipment_ids()), 51)
         for seed in range(40):
             old_map = make_map(RandomStreams(str(seed)), "vr_1")
             self.assertFalse(any(n.get("enemy") == "vr_e_reaver" for row in old_map.values() for n in row))

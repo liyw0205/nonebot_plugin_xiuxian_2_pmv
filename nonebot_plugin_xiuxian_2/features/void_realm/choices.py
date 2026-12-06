@@ -87,6 +87,11 @@ def reward_preview(run, version, now, choice):
     reward = offers[choice - 1]
     kind, actor = reward["kind"], run.actor
     lines, buttons = [reward_name(reward)], []
+    if kind == "book":
+        from .content import SKILLS, V2_SKILL_IDS
+        from .descriptions import skill_description
+        if reward["definition"] not in V2_SKILL_IDS:
+            lines.append(skill_description(SKILLS[reward["definition"]].at(1)))
     mark = token(run.id, version, now)
     full = (len(run.books) >= CAPACITIES["books"] if kind == "book" else
             len(run.equipment_bag) >= CAPACITIES["equipment"] if kind == "equipment" else

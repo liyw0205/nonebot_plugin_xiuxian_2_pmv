@@ -7,9 +7,9 @@ from .battle import validate_item
 from .choices import accident_preview, equipment_contributions, reward_preview
 from .content import (
     BUILDS, CONTENT_VERSION, EQUIPMENT, GRADE_NAMES, GRADES, IDENTITIES, ITEMS,
-    SKILL_CODES, SKILLS, TITLES, UPGRADE_COST,
+    SKILL_CODES, SKILLS, TITLES, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS,
 )
-from .map import MAP_PROFILE
+from .map import map_profile_for
 from .schemas import Rejection
 from .pvp import default_build, replay_match
 from .build_guides import SECTIONS, build_screen
@@ -23,7 +23,7 @@ from .strategy import STRATEGIES
 _RECEIPT_UNSET = object()
 
 HELP = {
-    "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "A、B第2、6处分叉，左右二选一后回本线；C前四处准备，第5～7处为连续险战。", "第8处三线交汇，每轮第10处为同一首领，击败后才可跨轮。", "虚空幻境 路线图：查看当前轮完整地图；虚空幻境 路线：文字路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
+    "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "新局每轮从十个主题中抽三条路线，同轮不重复；上轮主题仍可再出现。", "每路十层、两处分叉；左右二选一后回本线，第十层为主题首领，击败后才可跨轮。", "主题影响节点与候选概率，不保证指定技能或装备；旧局继续已保存的原路线。", "虚空幻境 路线图：查看当前轮完整地图；虚空幻境 路线：文字路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
     "战斗": ["每回合一个行动：普攻、防守、技能、药品或凝神。战后不自动回血。", "防守减伤35%；盾先承伤，盾上限为最大生命的一半。", "毒火与控制按回合结算；技能冷却、能量和目标条件决定能否施放。", "撤退率随本场回合为10/30/50/70/90/100%，与尝试次数无关。", "普通遭遇撤退会跳过，轮末首领保存原遭遇供续战；结束本局不掷概率。", "虚空幻境 攻击/防守/凝神/撤退；虚空幻境 施放 S01；虚空幻境 续战"],
     "技能": ["攻击常驻，身份专属固定，额外技能最多三个；学会后不能遗忘或换技。", "技能有五阶段，强化会改名；任一阶段名称或稳定编号均可识别，以当前已学阶段施放。", "奇遇中强化费用8/14/24/36币，三轮最高阶段3/4/5。选择后先预览再确认。", "虚空幻境 技能：已学列表；虚空幻境 技能 棘毒刺：只读详情；虚空幻境 施放 棘毒刺：行动。", "虚空幻境 学习 1；虚空幻境 卖书 1：选择当前技能书列表第一本，预览后确认。", "虚空幻境 强化 棘毒刺：预览下一阶段；历史编号与书的原有名称格式仍可使用。"],
     "装备": ["武器1、防具1、饰品3；同一饰品不能重复佩戴。", "五品阶为凡、灵、法、宝、仙；非战斗可以整理、换装、用道具，战斗中装备与技能不能更换。", "六种药恢复最大生命或能量的25/35/50%，向下取整且至少1；战中喝药占一个行动。", "虚空幻境 背包：当前装备与技能书；虚空幻境 装备选择 1：查看第一件装备。", "虚空幻境 装备 1 1：第一件背包装入武器槽；虚空幻境 卸下 1：卸下武器。", "虚空幻境 用物 小还生露：直接使用，不额外确认；虚空幻境 丢弃 道具 小还生露：先预览。", "出售、丢弃、购买和重开需确认当前对象；虚空幻境 取消确认：取消后可选择另一项。"],
@@ -85,12 +85,12 @@ class VoidRealmCommands:
 
     def _mark(self, owner):
         run, version = self._active(owner)
-        return token(run.id, version, self.pve.clock())
+        return token(run.id, version, self.pve.clock(), run.content_version)
 
     def _scope(self, mark, scope, version):
         if mark is None:
             return scope, version, None
-        saved_scope, saved_version, issued = mark
+        saved_scope, saved_version, issued, _ = mark
         if saved_scope != (scope or "new"):
             raise Rejection("wrong_run", saved_scope)
         return scope, saved_version, issued
@@ -125,11 +125,11 @@ class VoidRealmCommands:
             parts = words.pop()[1:].split(".")
             if len(parts) != 4 or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", parts[0]):
                 raise Rejection("button_token_invalid")
-            if parts[3] != CONTENT_VERSION:
+            if parts[3] not in SUPPORTED_CONTENT_VERSIONS:
                 raise Rejection("button_content_version_expired", parts[3])
             if not re.fullmatch(r"[0-9]{1,9}", parts[1]) or not re.fullmatch(r"[0-9]{1,12}", parts[2]):
                 raise Rejection("button_token_invalid")
-            mark = (parts[0], int(parts[1]), int(parts[2]))
+            mark = (parts[0], int(parts[1]), int(parts[2]), parts[3])
         if not words:
             return self.menu(owner)
         action, args = words[0], words[1:]
@@ -276,7 +276,8 @@ class VoidRealmCommands:
         scope, version = (active[0].id, active[1]) if active else ("", 0)
         scope, version, issued = self._scope(mark, scope, version)
         result = self.pve.execute(owner, operation, mapped, payload, run_id=scope, version=version,
-                                  issued_at=issued, display_name=self.names(owner, nickname))
+                                  issued_at=issued, content_version=mark[3] if mark else active[0].content_version if active else CONTENT_VERSION,
+                                  display_name=self.names(owner, nickname))
         return self._result_screen(owner, result)
 
     def _preview(self, owner, operation, scene, raw, run, version, kind, args, mark=None, *, previous=_RECEIPT_UNSET):
@@ -284,6 +285,8 @@ class VoidRealmCommands:
         self._require_operation(owner, operation, raw, previous)
         now = int(self.pve.clock())
         if mark is not None:
+            if mark[3] != run.content_version:
+                raise Rejection("button_content_version_expired", mark[3])
             _, saved_version, issued = self._scope(mark, run.id, version)
             if issued > now + 30 or now - issued > 900:
                 raise Rejection("button_expired")
@@ -403,7 +406,7 @@ class VoidRealmCommands:
             skill = SKILLS[definition(selection, SKILLS)]
             return Screen(["技能详情 · " + skill.at(1).name] + [f"第{i}阶段 · {s.name} · {s.energy}能量 · 冷却{s.cooldown}回合\n{skill_description(s)}" for i, s in enumerate(skill.stages, 1)], [("返回技能", command("技能"))])
         run, version = self._active(owner)
-        mark = token(run.id, version, self.pve.clock())
+        mark = token(run.id, version, self.pve.clock(), run.content_version)
         from .descriptions import skill_summary
         from .replies import REASONS
         screen = Screen(["已学技能 · " + IDENTITIES[run.actor.identity].name,
@@ -429,7 +432,7 @@ class VoidRealmCommands:
 
     def inventory_view(self, owner, action, args):
         run, version = self._active(owner)
-        mark = token(run.id, version, self.pve.clock())
+        mark = token(run.id, version, self.pve.clock(), run.content_version)
         if action == "强化":
             arity(args, 0, 1)
             from .descriptions import skill_summary
@@ -640,7 +643,7 @@ class VoidRealmCommands:
             identity = definition(args[1], IDENTITIES)
             risk = integer(args[2], 0, 3)
             namespace = owner.rsplit(":", 1)[0] + ":"
-            rows = self.repository.leaderboard(dict(content_version=CONTENT_VERSION, rules_version=RULES_VERSION, map_profile=MAP_PROFILE, difficulty=difficulty, identity=identity, risk_stages=risk), namespace=namespace)
+            rows = self.repository.leaderboard(dict(content_version=CONTENT_VERSION, rules_version=RULES_VERSION, map_profile=map_profile_for(CONTENT_VERSION), difficulty=difficulty, identity=identity, risk_stages=risk), namespace=namespace)
             names = self._names(r["owner"] for r in rows)
             lines = [f"{'普通' if difficulty == 'normal' else '困难'} · {IDENTITIES[identity].name} · 险路{risk}轮"]
             lines.extend(f"{r['rank']}. {names[r['owner']]} {r['score']}" for r in rows if r["owner"].startswith(namespace))

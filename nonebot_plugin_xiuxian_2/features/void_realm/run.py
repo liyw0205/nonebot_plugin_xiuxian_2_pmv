@@ -7,14 +7,15 @@ from .battle import Battle, advance, finish_actor, new_battle, resume_boss, use_
 from .content import (
     CAPACITIES, COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EQUIPMENT_BUY, EQUIPMENT_SELL,
     GRADES, IDENTITIES, INITIAL_EQUIPMENT, INITIAL_ITEMS, ITEMS, RULES_VERSION,
-    SKILLS, THEMES, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for,
+    SKILLS, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for, skill_ids, themes_for,
 )
 from .map import (
-    MAP_PROFILE, ROUTES, enemy_fighter, equipment_instance, grade_limit, make_map,
-    reward_offer, selected_node,
+    LEGACY_MAP_PROFILE, MAP_PROFILE, ROUTES, SUPPORTED_MAP_PROFILES, enemy_fighter,
+    equipment_instance, grade_limit, make_map, map_profile_for, nodes_at, reward_offer, selected_node,
 )
 from .schemas import Fighter, Rejection, identity_fighter
 from .randomness import RandomStreams
+from .themes import themed_pick
 
 
 @dataclass(frozen=True)
@@ -91,9 +92,12 @@ class Run:
         return cls(**data)
 
 
-def new_run(run_id: str, owner: str, seed: str, name: str = "旅人", difficulty="normal"):
+def new_run(run_id: str, owner: str, seed: str, name: str = "旅人", difficulty="normal",
+            content_version=CONTENT_VERSION):
     if difficulty not in ("normal", "hard"):
         raise Rejection("difficulty_invalid", difficulty)
+    if content_version not in SUPPORTED_CONTENT_VERSIONS:
+        raise Rejection("saved_content_version_unavailable", content_version)
     rng = RandomStreams(seed)
     identity = rng.choose("identity", tuple(IDENTITIES))
     actor = identity_fighter(identity, "player", name)
@@ -101,7 +105,8 @@ def new_run(run_id: str, owner: str, seed: str, name: str = "旅人", difficulty
                            for i, definition in enumerate(INITIAL_EQUIPMENT)]
     actor.hp = actor.stats()["max_hp"]
     actor.items = dict(INITIAL_ITEMS)
-    run = Run(run_id, owner, rng, make_map(rng), actor, difficulty=difficulty)
+    run = Run(run_id, owner, rng, make_map(rng, content_version), actor, difficulty=difficulty,
+              content_version=content_version, map_profile=map_profile_for(content_version))
     gains = [Gain("identity", identity), Gain("skill", IDENTITIES[identity].special)]
     gains += [Gain("equipment", d) for d in INITIAL_EQUIPMENT]
     gains += [Gain("item", d) for d in INITIAL_ITEMS]
@@ -163,7 +168,7 @@ def _summary(run, result):
     return {"run_id": run.id, "result": result, "identity": run.actor.identity,
             "difficulty": run.difficulty, "content_version": run.content_version,
             "rules_version": run.rules_version, "map_profile": run.map_profile,
-            "risk_stages": sum(r == "C" for r in run.routes.values()), "counts": counts,
+            "risk_stages": sum(r == "C" for r in run.routes.values()) if run.map_profile == LEGACY_MAP_PROFILE else 0, "counts": counts,
             "metrics": metrics, "score": score if result != "abandoned" and counts["resolved"] else None,
             "titles": titles, "history": deepcopy(run.history)}
 
@@ -191,7 +196,7 @@ def _complete(run, outcome, gains, battle=None):
             run.phase = "route"
     else:
         run.depth += 1
-        run.phase = "branch" if run.route in ("A", "B") and run.depth in (2, 6) else "node"
+        run.phase = "branch" if len(nodes_at(run.map, run.stage, run.route, run.depth)) == 2 else "node"
 
 
 def _battle_start(run, enemy, tier):
@@ -200,7 +205,7 @@ def _battle_start(run, enemy, tier):
     state["victory_coin"] = low + run.rng.below(run.node["id"] + "/coin", high - low + 1)
     if tier not in ("stage_boss", "accident"):
         state["offer"] = reward_offer(run.rng, run.node["id"] + "/reward", run.stage, run.depth,
-                                       tier, run.node["theme"], any(i is None for i in run.actor.equipment[2:]), run.content_version)
+                                       tier, run.node.get("reward_theme", run.node["theme"]), any(i is None for i in run.actor.equipment[2:]), run.content_version)
     opponent = enemy_fighter(enemy, run.stage, run.depth, tier, "enemy", run.difficulty)
     run.battle = new_battle(run.node["id"] + "/encounter", run.actor, opponent,
                             RandomStreams(run.rng.seed + "/battle/" + run.node["id"]),
@@ -279,24 +284,31 @@ def _shop(run, refresh=False):
     key = run.node["id"] + ("/refresh" if refresh else "/shop")
     stock = []
     for index, slot in enumerate(("weapon", "armor", "accessory")):
-        definition = run.rng.choose(key + f"/equipment/{slot}", tuple(e for e in equipment_ids(run.content_version) if EQUIPMENT[e].slot == slot))
+        pool = tuple(e for e in equipment_ids(run.content_version) if EQUIPMENT[e].slot == slot)
+        definition = _content_pick(run, key + f"/equipment/{slot}", pool, "equipment")
         allowed = GRADES[:grade_limit(run.stage, run.depth) + 1]
         allowed = allowed if run.stage == 1 else allowed[run.stage - 1:]
         grade = run.rng.choose(key + f"/grade/{slot}", allowed)
         stock.append({"id": str(index + 1), "stock": 1, "price": EQUIPMENT_BUY[GRADES.index(grade)],
                       "reward": {"kind": "equipment", "instance": equipment_instance(run.rng, key + f"/instance/{index}", definition, grade)}})
-    definition = run.rng.choose(key + "/book", tuple(s for s in SKILLS if s not in run.actor.skills))
+    definition = _content_pick(run, key + "/book", tuple(s for s in skill_ids(run.content_version) if s not in run.actor.skills), "skill")
     stock.append({"id": "4", "stock": 1, "price": 20, "reward": {"kind": "book", "definition": definition}})
     for index, item in enumerate(tuple(ITEMS.values())[:6], 5):
         stock.append({"id": str(index), "stock": 2, "price": item.price,
                       "reward": {"kind": "item", "definition": item.id, "amount": 1}})
     pool = list(tuple(ITEMS)[6:])
     for index in (11, 12):
-        item = run.rng.choose(key + "/functional", pool)
+        item = _content_pick(run, key + "/functional", pool, "item")
         pool.remove(item)
         stock.append({"id": str(index), "stock": 1, "price": ITEMS[item].price,
                       "reward": {"kind": "item", "definition": item, "amount": 1}})
     return stock
+
+
+def _content_pick(run, key, pool, kind):
+    if run.content_version == "vr_3":
+        return themed_pick(run.rng, key, pool, run.node.get("reward_theme", run.node["theme"]), kind)
+    return run.rng.choose(key, pool)
 
 
 def _open_node(run):
@@ -307,7 +319,7 @@ def _open_node(run):
         _battle_start(run, node["enemy"], kind)
     elif kind == "fortune":
         state["offer"] = reward_offer(run.rng, node["id"] + "/fortune", run.stage, run.depth,
-                                       "normal", node["theme"], any(i is None for i in run.actor.equipment[2:]), run.content_version)
+                                       "normal", node.get("reward_theme", node["theme"]), any(i is None for i in run.actor.equipment[2:]), run.content_version)
         state["offer_after"] = "complete"
         run.phase = "reward"
     elif kind == "shop":
@@ -394,20 +406,21 @@ def _event_choice(run, option_index, args, gains):
         elif op == "supply":
             grade = (25, 35, 50)[run.stage - 1]
             offers = [{"kind": "item", "definition": f"vr_it_hp_{grade}", "amount": 1},
-                      {"kind": "item", "definition": run.rng.choose(key, tuple(ITEMS)[6:]), "amount": 1}]
+                      {"kind": "item", "definition": _content_pick(run, key, tuple(ITEMS)[6:], "item"), "amount": 1}]
         elif op == "theme_books":
             from .content import SKILL_CODES
-            pool = [SKILL_CODES[s] for s in THEMES[run.node["theme"]][1]]
+            pool = (list(skill_ids(run.content_version)) if run.content_version == "vr_3" else
+                    [SKILL_CODES[s] for s in themes_for(run.content_version)[run.node["theme"]][1]])
             offers = []
             for index in range(p["count"]):
-                definition = run.rng.choose(key + f"/{index}", pool)
+                definition = _content_pick(run, key + f"/{index}", pool, "skill")
                 pool.remove(definition)
                 offers.append({"kind": "book", "definition": definition})
         else:
             pool = list(equipment_ids(run.content_version))
             offers = []
             for index in range(p["count"]):
-                definition = run.rng.choose(key + f"/{index}", pool)
+                definition = _content_pick(run, key + f"/{index}", pool, "equipment")
                 pool.remove(definition)
                 minimum = p["minimum_grade"]
                 grade = run.rng.choose(key + f"/grade/{index}", GRADES[minimum:grade_limit(run.stage, run.depth) + 1])
@@ -440,6 +453,8 @@ def transition(run: Run, command: str, args: dict | None = None):
         raise Rejection("run_terminal", run.id)
     if updated.content_version not in SUPPORTED_CONTENT_VERSIONS or updated.rules_version != RULES_VERSION:
         raise Rejection("saved_content_version_unavailable", updated.content_version)
+    if updated.map_profile not in SUPPORTED_MAP_PROFILES:
+        raise Rejection("route_map_invalid")
     if command == "route":
         _require_phase(updated, "route")
         route = args.get("route", "")
