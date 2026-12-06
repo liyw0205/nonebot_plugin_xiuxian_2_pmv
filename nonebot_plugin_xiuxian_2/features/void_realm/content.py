@@ -4,8 +4,9 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Mapping
 
-CONTENT_VERSION = "vr_3"
-SUPPORTED_CONTENT_VERSIONS = ("vr_1", "vr_2", "vr_3")
+CONTENT_VERSION = "vr_4"
+SUPPORTED_CONTENT_VERSIONS = ("vr_1", "vr_2", "vr_3", "vr_4")
+THEMED_CONTENT_VERSIONS = ("vr_3", "vr_4")
 RULES_VERSION = "vr_1"
 GRADES = ("fan", "ling", "fa", "bao", "xian")
 GRADE_NAMES = ("凡器", "灵器", "法器", "宝器", "仙器")
@@ -238,7 +239,7 @@ V2_SKILL_IDS = tuple(s.id for s in _SKILLS[:31])
 
 
 def skill_ids(content_version=CONTENT_VERSION):
-    return tuple(SKILLS) if content_version == "vr_3" else V2_SKILL_IDS
+    return tuple(SKILLS) if content_version in THEMED_CONTENT_VERSIONS else V2_SKILL_IDS
 
 
 @dataclass(frozen=True)
@@ -326,13 +327,16 @@ EQUIPMENT = MappingProxyType({"vr_eq_" + suffix: Equipment(
     ("thunder_seed", "霆火种", "accessory", {"attack": 1}, "interrupt_fire"),
     ("mixed_prism", "双蚀棱", "accessory", {"max_hp": 4}, "mixed_hit_chase"),
     ("supply_seal", "补灵印", "accessory", {"max_hp": 5}, "item_recover_shield"),
+    ("shield_flow", "化盾环", "accessory", {"max_hp": 4}, "shield_consume_energy"),
 )})
 NEW_EQUIPMENT = frozenset({"vr_eq_cinder_spore", "vr_eq_frost_echo", "vr_eq_return_star"})
 V2_EQUIPMENT_IDS = tuple(EQUIPMENT)[:27]
+V3_EQUIPMENT_IDS = tuple(EQUIPMENT)[:51]
 
 
 def equipment_ids(content_version=CONTENT_VERSION):
-    pool = tuple(EQUIPMENT) if content_version == "vr_3" else V2_EQUIPMENT_IDS
+    pool = (tuple(EQUIPMENT) if content_version == "vr_4" else
+            V3_EQUIPMENT_IDS if content_version == "vr_3" else V2_EQUIPMENT_IDS)
     return tuple(key for key in pool if content_version != "vr_1" or key not in NEW_EQUIPMENT)
 
 
@@ -369,7 +373,16 @@ ITEMS = MappingProxyType({"vr_it_" + suffix: Item(
     ("clear_eye", "明目露", "clear_eye", {"turns": 2}, 10),
     ("antidote", "解厄丹", "antidote", {"clean_dot_count": 2}, 10),
     ("focus", "蓄灵符", "discount", {"discount": 1, "turns": 3}, 10),
+    ("disrupt", "断势符", "interrupt", {}, 16),
+    ("shield_sunder", "裂盾砂", "shield_sunder", {"remove_shield": 12}, 14),
 )})
+LEGACY_ITEM_IDS = tuple(ITEMS)[:18]
+
+
+def item_ids(content_version=CONTENT_VERSION):
+    return tuple(ITEMS) if content_version == "vr_4" else LEGACY_ITEM_IDS
+
+
 INITIAL_ITEMS = {"vr_it_hp_25": 2, "vr_it_energy_25": 1}
 
 
@@ -515,7 +528,7 @@ ENEMIES = MappingProxyType({**ENEMIES, **{"vr_" + suffix: Enemy("vr_" + suffix, 
 
 
 def enemy_ids(content_version=CONTENT_VERSION):
-    pool = tuple(ENEMIES) if content_version == "vr_3" else V2_ENEMY_IDS
+    pool = tuple(ENEMIES) if content_version in THEMED_CONTENT_VERSIONS else V2_ENEMY_IDS
     return tuple(key for key in pool if content_version != "vr_1" or key != "vr_e_reaver")
 STAGE_HP_BP = (10000, 14500, 19500)
 STAGE_ATTACK_BP = (10000, 13000, 16000)
@@ -649,6 +662,13 @@ BUILDS = tuple(Build("vr_build_" + suffix, name, "vr_id_" + identity,
     ("mirror", "双影汲生", "mirror", ("S09", "S25", "S26"), ("echo_blade", "frost_robe", "twin_ring", "feather_pendant", "mirage_glass"), ("mirror",)),
     ("charge", "磐星蓄势", "star", ("S17", "S22", "S20"), ("star_spear", "charge_robe", "star_ring", "charge_stone", "guard_charm"), ("star",)),
     ("reflect", "荆甲回锋", "bulwark", ("S31", "S22", "S21"), ("plain_sword", "riposte_armor", "plain_cord", "ember_ring", "healer_ring"), ("star", "ember")),
+    ("freeze", "冰封控场", "frost", ("S35", "S37", "S48"), ("ice_string", "frost_robe", "stun_chime", "clear_bead", "herb_knot"), ("mirror", "lightning", "herb")),
+    ("counter", "断招反制", "frost", ("S42", "S38", "S43"), ("thunder_pike", "city_armor", "thunder_seed", "twin_ring", "supply_seal"), ("lightning", "sword", "bastion")),
+    ("hunt", "星痕追猎", "mirror", ("S50", "S38", "S48"), ("meteor_bow", "frost_robe", "star_compass", "hunt_token", "frost_echo"), ("star", "void", "sword")),
+    ("shield", "盾势重击", "bulwark", ("S39", "S43", "S48"), ("iron_fist", "lava_robe", "shield_flow", "herb_knot", "supply_seal"), ("bastion", "herb", "sword")),
+    ("cleanse", "清厄回灵", "thorn", ("S46", "S33", "S49"), ("venom_fang", "vine_armor", "clear_bead", "purge_bell", "overflow_vial"), ("herb", "thorn", "dream")),
+    ("mixed", "混元双蚀", "ember", ("S32", "S33", "S34"), ("venom_fang", "ash_coat", "cinder_spore", "mixed_prism", "supply_seal"), ("thorn", "ember", "void")),
+    ("execute", "破甲斩杀", "frost", ("S08", "S07", "S48"), ("plain_sword", "city_armor", "feather_pendant", "supply_seal", "herb_knot"), ("sword", "lightning", "herb")),
 ))
 TITLES = {
     "vr_title_three_gates": ("三门行者", "clear"),
@@ -660,7 +680,7 @@ TITLES = {
 
 
 def validate_content() -> None:
-    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 51, 51, 18, 36, 22, 5, 5):
+    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 51, 52, 20, 36, 22, 12, 5):
         raise ValueError("content_count_invalid")
     if len(SKILL_NAMES) != 255 or len(SKILL_CODES) != len(SKILLS):
         raise ValueError("skill_name_collision")
@@ -671,7 +691,8 @@ def validate_content() -> None:
             p = stage.params
             if (stage.energy < 0 or stage.cooldown < 0 or p.get("poison", 0) > 6
                     or p.get("fire", 0) > 5 or p.get("segments", 1) not in (1, 2)
-                    or p.get("pierce", 0) > 8000 or p.get("mark_turns", 0) > 4):
+                    or p.get("pierce", 0) > 8000 or p.get("mark_turns", 0) > 4
+                    or not 0 <= p.get("shield_spend", 0) <= 12):
                 raise ValueError("skill_parameter_invalid")
     if any(e.slot not in ("weapon", "armor", "accessory") for e in EQUIPMENT.values()):
         raise ValueError("equipment_slot_invalid")
@@ -683,6 +704,17 @@ def validate_content() -> None:
             raise ValueError("build_invalid")
         if any(s not in SKILLS for s in build.extras) or any(e not in EQUIPMENT for e in build.equipment):
             raise ValueError("build_reference_missing")
+        if len(set((IDENTITIES[build.identity].special, *build.extras))) != 4:
+            raise ValueError("build_duplicate_skill")
+        if tuple(EQUIPMENT[e].slot for e in build.equipment) != ("weapon", "armor", "accessory", "accessory", "accessory"):
+            raise ValueError("build_equipment_slot_invalid")
+        if len(set(build.equipment[2:])) != 3:
+            raise ValueError("build_duplicate_accessory")
+    if len({build.id for build in BUILDS}) != len(BUILDS):
+        raise ValueError("build_id_collision")
+    if any(item.price <= 0 or not 0 <= item.params.get("remove_shield", 0) <= 12
+           or item.op == "shield_sunder" and not item.params.get("remove_shield", 0) for item in ITEMS.values()):
+        raise ValueError("item_parameter_invalid")
     for event in EVENTS.values():
         if event.kind == "accident" and len(event.options) != 2:
             raise ValueError("accident_choices_invalid")

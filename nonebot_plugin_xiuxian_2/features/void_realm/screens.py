@@ -226,6 +226,8 @@ def trace_lines(trace):
             text = SKILLS[row["skill"]].at(row["level"]).name + f" · 消耗{row['cost']}能量"
         elif event == "item_used":
             text = "使用" + ITEMS[row["item"]].name
+        elif event == "shield_sunder":
+            text = f"拆除敌方护盾{row['amount']}，不扣生命"
         elif event == "retreat":
             text = f"撤退{'成功' if row['success'] else '失败'}（{row['probability'] / 100:g}%）"
         elif event == "dot_added":
@@ -242,6 +244,10 @@ def trace_lines(trace):
             text = {"guard": "防守", "action_skipped": "本回合无法行动", "charge_start": "开始蓄力",
                     "charge_interrupted": "蓄力被打断", "controlled": "暂时无法行动", "cleanse": "净化负面", "miss": "攻击落空", "status": "状态变化"}.get(event, "效果结算")
             if event == "action_skipped":
-                text += {"hard_control": "（受控制）", "charge_interrupted": "（蓄力被打断）", "action_condition_lost": "（先手结算后条件不再满足）"}.get(row.get("reason"), "")
+                if row.get("fallback_attack"):
+                    text = "道具条件失效，改用普攻"
+                text += {"hard_control": "（受控制）", "charge_interrupted": "（蓄力被打断）", "action_condition_lost": "（先手结算后条件不再满足）",
+                         "consumable_target_not_charging": "（敌已不在蓄力，道具未消耗）",
+                         "consumable_target_has_no_shield": "（敌已无盾，道具未消耗）"}.get(row.get("reason"), "")
         result.append(prefix + text)
     return result

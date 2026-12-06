@@ -67,11 +67,12 @@ EQUIPMENT_THEMES = MappingProxyType({"vr_eq_" + key: tags for key, tags in (
     ("star_compass", ("star", "void")), ("hunt_token", ("void", "bastion")),
     ("stun_chime", ("lightning", "mirror")), ("thunder_seed", ("lightning", "ember")),
     ("mixed_prism", ("void", "thorn", "ember")), ("supply_seal", ("herb", "general")),
+    ("shield_flow", ("bastion", "herb")),
 )})
 
 
 def theme_name(theme, content_version):
-    if content_version == "vr_3" and theme in ROUTE_THEMES:
+    if content_version in ("vr_3", "vr_4") and theme in ROUTE_THEMES:
         return ROUTE_THEMES[theme].name
     from .content import themes_for
     return themes_for(content_version).get(theme, ("未知主题",))[0]
@@ -83,6 +84,8 @@ def content_tags(kind, definition):
     from .content import ENEMIES, EQUIPMENT, ITEMS, SKILLS
     if kind == "equipment" and definition in EQUIPMENT_THEMES:
         return EQUIPMENT_THEMES[definition]
+    if kind == "item" and definition in ("vr_it_disrupt", "vr_it_shield_sunder"):
+        return ("lightning", "sword") if definition == "vr_it_disrupt" else ("sword", "bastion")
     result = []
     for key, theme in ROUTE_THEMES.items():
         if kind == "enemy":

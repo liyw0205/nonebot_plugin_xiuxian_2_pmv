@@ -40,14 +40,14 @@ def reapply_schema(db):
 
 class RouteJourneyTests(unittest.TestCase):
     def test_new_and_both_legacy_runs_finish_after_every_action_restart(self):
-        self.assertEqual((CONTENT_VERSION, RULES_VERSION), ("vr_3", "vr_1"))
-        for content_version in ("vr_3", "vr_2", "vr_1"):
+        self.assertEqual((CONTENT_VERSION, RULES_VERSION), ("vr_4", "vr_1"))
+        for content_version in ("vr_4", "vr_3", "vr_2", "vr_1"):
             with self.subTest(content_version=content_version):
                 f = fixtures.CommandTests()
                 f.setUp()
                 self.addCleanup(f.doCleanups)
                 app = VoidRealmApplication(f.repo, clock=lambda: 1000, seed_factory=lambda: "normal-6")
-                if content_version == "vr_3":
+                if content_version == CONTENT_VERSION:
                     started = app.execute(f.owner, "start", "start")
                     run, _ = app.current(f.owner)
                 else:
@@ -56,7 +56,7 @@ class RouteJourneyTests(unittest.TestCase):
                                              lambda active, uow: ([(run, 0)], gains, {"status": "success", "run_id": run.id}))
                 self.assertTrue(reapply_schema(f.db))
                 frozen_map = json.dumps(run.map, sort_keys=True)
-                self.assertEqual(run.map_profile, MAP_PROFILE if content_version == "vr_3" else LEGACY_MAP_PROFILE)
+                self.assertEqual(run.map_profile, MAP_PROFILE if content_version in ("vr_3", "vr_4") else LEGACY_MAP_PROFILE)
                 seen_stages, forks, reward_checks, selections = set(), [], 0, []
                 for move in range(1200):
                     app = VoidRealmApplication(VoidRealmRepository(f.db), clock=lambda: 1000)
@@ -110,7 +110,7 @@ class RouteJourneyTests(unittest.TestCase):
                 self.assertEqual(actual.summary["counts"]["stage_boss"], 3)
                 self.assertEqual(seen_stages, {1, 2, 3})
                 self.assertGreater(reward_checks, 3)
-                if content_version == "vr_3":
+                if content_version in ("vr_3", "vr_4"):
                     self.assertEqual(len(forks), 6)
                     for stage in run.map.values():
                         self.assertEqual(len({n["theme"] for n in stage}), 3)

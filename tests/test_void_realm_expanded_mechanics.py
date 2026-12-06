@@ -21,7 +21,7 @@ def effect(battle, code, level=5):
 
 class ExpandedSkillTests(unittest.TestCase):
     def test_counts_stage_names_descriptions_and_old_pools(self):
-        self.assertEqual((len(c.SKILLS), len(c.SKILL_NAMES), len(c.EQUIPMENT)), (51, 255, 51))
+        self.assertEqual((len(c.SKILLS), len(c.SKILL_NAMES), len(c.EQUIPMENT)), (51, 255, 52))
         self.assertEqual((len(c.skill_ids("vr_1")), len(c.skill_ids("vr_2")), len(c.skill_ids("vr_3"))), (31, 31, 51))
         self.assertEqual((len(c.equipment_ids("vr_1")), len(c.equipment_ids("vr_2")), len(c.equipment_ids("vr_3"))), (24, 27, 51))
         for skill in c.SKILLS.values():
@@ -45,7 +45,7 @@ class ExpandedSkillTests(unittest.TestCase):
                 skills.add(offer[0]["definition"])
                 equipment.add(offer[1]["instance"]["definition"])
         self.assertEqual(skills, set(c.SKILLS))
-        self.assertEqual(equipment, set(c.EQUIPMENT))
+        self.assertEqual(equipment, set(c.equipment_ids("vr_3")))
 
     def test_new_stance_and_mark_duration_changes_expire_on_real_turns(self):
         for code, low, high, key, turns in (("S40", 3, 4, c.SKILL_CODES["S40"], 2),
@@ -355,7 +355,7 @@ class ExpandedEquipmentTests(unittest.TestCase):
         return battle
 
     def test_all_24_new_definitions_real_triggers_nontriggers_and_five_grades(self):
-        new = set(c.EQUIPMENT) - set(c.V2_EQUIPMENT_IDS)
+        new = set(c.equipment_ids("vr_3")) - set(c.V2_EQUIPMENT_IDS)
         self.assertEqual(len(new), 24)
         for key in sorted(new):
             for grade in c.GRADES:

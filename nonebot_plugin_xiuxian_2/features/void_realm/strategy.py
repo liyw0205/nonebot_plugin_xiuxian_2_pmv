@@ -23,7 +23,7 @@ def automatic_action(battle: Battle, index: int, skill_order=None, item_order=No
     available = []
     for item_id in item_order:
         try:
-            validate_item(actor, item_id)
+            validate_item(actor, item_id, target=target)
         except Rejection:
             continue
         available.append(item_id)
@@ -47,6 +47,11 @@ def automatic_action(battle: Battle, index: int, skill_order=None, item_order=No
             item = ITEMS[item_id]
             if item.op == "recover" and item.params["target"] == "energy" and stats["max_energy"] - actor.energy >= recovery_amount(actor, item_id):
                 return {"op": "item", "item": item_id}
+    for item_id in available:
+        op = ITEMS[item_id].op
+        if (op == "interrupt" and battle.order[0] == index or
+                op == "shield_sunder" and target.shield_total() >= 6):
+            return {"op": "item", "item": item_id}
     if battle.turn <= 3:
         for item_id in available:
             item = ITEMS[item_id]

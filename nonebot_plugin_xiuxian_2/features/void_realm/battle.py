@@ -16,7 +16,7 @@ SKILL_OPS = frozenset({"attack", "shield", "charge", "poison", "ignite", "venom_
                        "buff", "clarity", "heal", "riposte", "eagle_eye", "mirror_shield",
                        "energy_flow", "reflect", "cleanse"})
 ITEM_OPS = frozenset({"recover", "permanent", "shield", "buff", "cleanse", "clear_eye",
-                      "antidote", "discount"})
+                      "antidote", "discount", "interrupt", "shield_sunder"})
 EQUIPMENT_MECHANICS = frozenset({
     "none", "attack_poison", "attack_fire", "second_hit_damage", "charge_pierce",
     "slow_damage", "poison_shield", "ignite_shield", "riposte", "charge_shield",
@@ -30,6 +30,7 @@ EQUIPMENT_MECHANICS = frozenset({
     "miss_cleanse", "low_hp_guard", "cleanse_energy", "cleanse_chase", "heal_shield",
     "heal_overflow_energy", "mark_energy", "mark_consume_shield", "control_energy",
     "interrupt_fire", "mixed_hit_chase", "item_recover_shield",
+    "shield_consume_energy",
 })
 NEGATIVE_ORDER = ("control", "mirage", "poison", "fire", "weakness", "slow", "mark")
 
@@ -50,14 +51,21 @@ def cleanable(actor: Fighter, kinds=NEGATIVE_ORDER) -> list[str]:
     ]
 
 
-def validate_item(actor: Fighter, item_id: str, in_battle: bool = True) -> None:
+def validate_item(actor: Fighter, item_id: str, in_battle: bool = True, target: Fighter | None = None) -> None:
     if item_id not in ITEMS:
         raise Rejection("consumable_definition_invalid", item_id)
     if actor.items.get(item_id, 0) <= 0:
         raise Rejection("consumable_missing", item_id)
     item = ITEMS[item_id]
     p = item.params
-    if item.op == "recover":
+    if item.op in ("interrupt", "shield_sunder"):
+        if not in_battle or target is None:
+            raise Rejection("consumable_battle_only", item_id)
+        if item.op == "interrupt" and not target.charge:
+            raise Rejection("consumable_target_not_charging", target.id)
+        if item.op == "shield_sunder" and not target.shield_total():
+            raise Rejection("consumable_target_has_no_shield", target.id)
+    elif item.op == "recover":
         if getattr(actor, p["target"]) >= actor.stats()["max_" + p["target"]]:
             raise Rejection("consumable_target_full", p["target"])
     elif item.op == "permanent":
@@ -250,14 +258,14 @@ class Battle:
                 self.gear(actor, self.other(actor), {"cleanse": True, "dot_cleanse": bool(set(removed) & {"poison", "fire"})})
         return removed
 
-    def spend_shield(self, actor, amount):
+    def spend_shield(self, actor, amount, *, notify=True):
         spent = 0
         for shield in sorted(actor.shields, key=lambda s: s["expires"]):
             take = min(max(0, amount - spent), shield["amount"])
             shield["amount"] -= take
             spent += take
         actor.shields[:] = [s for s in actor.shields if s["amount"] > 0]
-        if spent:
+        if spent and notify:
             self.log(actor, "shield_spent", amount=spent)
         return spent
 
@@ -406,6 +414,8 @@ class Battle:
                 event, amount = "chase", 3
             elif mechanic == "item_recover_shield" and events.get("item_recover"):
                 event, amount = "shield", 4
+            elif mechanic == "shield_consume_energy" and events.get("shield_consumed"):
+                event, amount = "energy", 1
             if event and self.once(source, key):
                 source.battle_counts[key] = source.battle_counts.get(key, 0) + 1
                 if event in ("poison", "fire"):
@@ -527,7 +537,7 @@ class Battle:
         if op == "retreat" and self.mode == "pve":
             return
         if op == "item":
-            validate_item(actor, action.get("item", ""))
+            validate_item(actor, action.get("item", ""), target=self.other(actor))
             return
         if op != "skill":
             raise Rejection("battle_action_invalid", str(op))
@@ -584,6 +594,14 @@ class Battle:
             self.buff(actor, item_id, {"immune_mirage": 1}, p["turns"])
         elif item.op == "discount":
             self.buff(actor, item_id, {"discount": p["discount"]}, p["turns"])
+        elif item.op == "interrupt":
+            target = self.other(actor)
+            if self.interrupt(target):
+                self.gear(actor, target, {"interrupt_success": True})
+        elif item.op == "shield_sunder":
+            target = self.other(actor)
+            removed = self.spend_shield(target, p["remove_shield"], notify=False)
+            self.log(actor, "shield_sunder", target=target.id, amount=removed)
         else:
             raise Rejection("item_effect_unavailable", item_id)
 
@@ -598,11 +616,16 @@ class Battle:
             return
         try:
             self.validate_action(actor, action) if self.mode != "pve" or actor is self.actors[0] else None
-        except Rejection:
+        except Rejection as exc:
+            item = ITEMS.get(action.get("item")) if action.get("op") == "item" else None
+            tactical = item is not None and item.op in ("interrupt", "shield_sunder")
+            if tactical:
+                self.log(actor, "action_skipped", reason=exc.reason, subject=exc.subject, fallback_attack=automatic)
             if automatic:
                 action = {"op": "attack"}
             else:
-                self.log(actor, "action_skipped", reason="action_condition_lost")
+                if not tactical:
+                    self.log(actor, "action_skipped", reason="action_condition_lost")
                 return
         op = action["op"]
         if op in ("guard", "cancel", "wait"):
@@ -765,6 +788,7 @@ class Battle:
         target_shield_before = target.shield_total()
         mark_before = target.statuses.get("mark")
         target_mirage = target.statuses.get("mirage")
+        spent = 0
         if p.get("shield_spend"):
             spent = self.spend_shield(actor, p["shield_spend"])
             coefficient += spent * p["shield_coefficient"]
@@ -788,6 +812,7 @@ class Battle:
         events = {"poison_before": poison_before > 0, "fire_before": fire_before > 0,
                   "slow_before": "slow" in target.statuses, "shield_before": shield_before > 0,
                   "mark_before": bool(mark_before and mark_before["source"] == actor.id),
+                  "shield_consumed": spent > 0,
                   "mirage_before": target_mirage is not None}
         breaks = []
         for segment in range(p.get("segments", 1)):

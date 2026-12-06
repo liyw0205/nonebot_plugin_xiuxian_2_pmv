@@ -31,7 +31,7 @@ class BuildChoicesTests(unittest.TestCase):
         with sqlite3.connect(self.f.db) as conn:
             return list(conn.iterdump())
 
-    def test_five_guides_ids_growth_navigation_and_all_queries_are_read_only(self):
+    def test_twelve_guides_ids_growth_navigation_and_all_queries_are_read_only(self):
         self.f.call("开始")
         before = self.dump()
         self.assertEqual(set(GUIDES), {b.id for b in c.BUILDS})
@@ -45,14 +45,15 @@ class BuildChoicesTests(unittest.TestCase):
                 with self.subTest(build=build.id, section=section):
                     screen = self.f.call(f"构筑建议 {index} {section}")
                     self.assertIn(build.name, screen.lines[0])
-                    self.assertEqual(len(screen.buttons), 5)
+                    self.assertEqual(len(screen.buttons), 6 if 5 <= index <= 8 else 5)
+                    self.assertIn((build.name, f"虚空幻境 构筑建议 {index} {section}"), screen.buttons)
                     self.assertEqual(len(screen.links), 4)
                     self.assertIn("不能替换", " ".join(screen.lines))
                     if section == "成长":
                         self.assertEqual(sum(line.startswith("L") for line in screen.lines), 25)
                         self.assertLess(len("\n".join(screen.lines)), 5000)
                     self.assertEqual(self.dump(), before)
-        for text in ("构筑建议 0", "构筑建议 6", "构筑建议 1 未知", "构筑建议 1 成长 extra"):
+        for text in ("构筑建议 0", "构筑建议 13", "构筑建议 1 未知", "构筑建议 1 成长 extra"):
             with self.assertRaises(Rejection):
                 self.f.call(text)
             self.assertEqual(self.dump(), before)
@@ -85,9 +86,13 @@ class BuildChoicesTests(unittest.TestCase):
             self.assertTrue(all(theme_name(t, "vr_3") in text for t in build.themes))
         self.f.save_view_fixture("fortune", content_version="vr_2")
         before = self.dump()
-        for index, build in enumerate(c.BUILDS, 1):
+        for index, build in enumerate(c.BUILDS[:5], 1):
             text = " ".join(self.f.call(f"构筑建议 {index} 联动").lines)
             self.assertTrue(all(theme_name(t, "vr_2") in text for t in build.themes))
+        for index, build in enumerate(c.BUILDS[5:], 6):
+            text = " ".join(self.f.call(f"构筑建议 {index} 联动").lines)
+            self.assertIn("新局规划", text)
+            self.assertTrue(all(theme_name(t, "vr_4") in text for t in build.themes))
         self.assertEqual(self.dump(), before)
 
     def test_interrupt_description_is_recipient_not_attacker_and_pvp_priority_explained(self):
@@ -107,8 +112,8 @@ class BuildChoicesTests(unittest.TestCase):
         run.phase = "branch"
         self.save(run)
         before = self.dump()
-        self.assertIn("装备3/51", " ".join(self.f.call("").lines))
-        for index in range(1, 6):
+        self.assertIn("装备3/52", " ".join(self.f.call("").lines))
+        for index in range(1, 13):
             self.assertTrue(self.f.call(f"构筑建议 {index} 取舍").lines)
         self.assertEqual(self.dump(), before)
 
@@ -179,7 +184,7 @@ class BuildChoicesTests(unittest.TestCase):
     def test_legacy_events_pools_resume_and_unknown_version_rejected(self):
         self.assertEqual(len(c.equipment_ids("vr_1")), 24)
         self.assertEqual(len(c.equipment_ids("vr_2")), 27)
-        self.assertEqual(len(c.equipment_ids()), 51)
+        self.assertEqual(len(c.equipment_ids()), 52)
         for seed in range(40):
             old_map = make_map(RandomStreams(str(seed)), "vr_1")
             self.assertFalse(any(n.get("enemy") == "vr_e_reaver" for row in old_map.values() for n in row))

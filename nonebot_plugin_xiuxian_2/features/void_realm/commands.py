@@ -220,7 +220,8 @@ class VoidRealmCommands:
                     run, version = active
                     mark_text = token(run.id, version, self.pve.clock())
                     try:
-                        validate_item(run.actor, item.id, run.battle is not None)
+                        validate_item(run.actor, item.id, run.battle is not None,
+                                      run.battle.other(run.actor) if run.phase == "battle" else None)
                         buttons.append(("使用", command("用物 " + item.name)))
                     except Rejection:
                         pass
@@ -605,7 +606,13 @@ class VoidRealmCommands:
                 raise Rejection("parameters_invalid")
             current = self.repository.active(owner)
             screen = build_screen(build, index + 1, section, current[0] if current else None, self.repository.catalog(owner))
-            screen.buttons = [(b.name, command(f"构筑建议 {i} {section}")) for i, b in enumerate(BUILDS, 1)]
+            start = index // 4 * 4
+            screen.buttons = [(b.name, command(f"构筑建议 {i} {section}"))
+                              for i, b in enumerate(BUILDS[start:start + 4], start + 1)]
+            if start:
+                screen.buttons.append(("上一组", command(f"构筑建议 {start - 3} {section}")))
+            if start + 4 < len(BUILDS):
+                screen.buttons.append(("下一组", command(f"构筑建议 {start + 5} {section}")))
             return screen
         if action == "称号":
             arity(args, 0)
@@ -898,7 +905,8 @@ class VoidRealmCommands:
                 if reversed_order != order and reversed_order != rotated:
                     buttons.append(("反转" + kind + "顺序", command("PVP " + kind + "顺序 " + ",".join(reversed_order), mark)))
             return Screen(["调整自动使用顺序", "每回合取首个合法技能，不是依次轮流施放；CD0专属在前可能压住后续技能。",
-                           "不自动等待毒火满层或预判蓄力。三策略主要改生命药阈值50%/25%/65%；净化固定解厄→澄心→明目。"] + self.build_lines(build), buttons + [("返回构筑", command("PVP"))], [("构筑参考", command("构筑建议 1 PVP"))])
+                           "不自动等待毒火满层或预判未发生意图；断势符只在本人先手且敌已蓄力时选，裂盾砂只在敌盾至少6时选。",
+                           "急救/固定净化/缺能药优先于战术符砂；三策略主要改生命药阈值50%/25%/65%，净化固定解厄→澄心→明目。"] + self.build_lines(build), buttons + [("返回构筑", command("PVP"))], [("构筑参考", command("构筑建议 1 PVP"))])
         if category == "专属":
             arity(values, 0)
             special = IDENTITIES[build["identity"]].special

@@ -40,8 +40,8 @@ class ContentTests(unittest.TestCase):
     def test_complete_counts_and_references(self):
         c.validate_content()
         self.assertEqual([len(c.IDENTITIES), len(c.SKILLS), len(c.SKILL_NAMES), len(c.EQUIPMENT),
-                          len(c.ITEMS), len(c.ENEMIES), len(c.EVENTS)], [6, 51, 255, 51, 18, 36, 22])
-        self.assertEqual([sum(e.slot == slot for e in c.EQUIPMENT.values()) for slot in ("weapon", "armor", "accessory")], [14, 12, 25])
+                          len(c.ITEMS), len(c.ENEMIES), len(c.EVENTS)], [6, 51, 255, 52, 20, 36, 22])
+        self.assertEqual([sum(e.slot == slot for e in c.EQUIPMENT.values()) for slot in ("weapon", "armor", "accessory")], [14, 12, 26])
         self.assertTrue({s.op for skill in c.SKILLS.values() for s in skill.stages} <= SKILL_OPS)
         self.assertTrue({i.op for i in c.ITEMS.values()} <= ITEM_OPS)
         self.assertEqual({e.mechanic for e in c.EQUIPMENT.values()}, EQUIPMENT_MECHANICS)
@@ -109,7 +109,7 @@ class ContentTests(unittest.TestCase):
                 seen_items.add(offer[2]["definition"])
         self.assertEqual(seen_skills, set(c.skill_ids("vr_2")))
         self.assertEqual(seen_equipment, set(c.equipment_ids("vr_2")))
-        self.assertEqual(seen_items, set(c.ITEMS))
+        self.assertEqual(seen_items, set(c.item_ids("vr_2")))
 
 
 class BattleTests(unittest.TestCase):
@@ -405,6 +405,12 @@ class BattleTests(unittest.TestCase):
                 actor.items[item.id] = 1
                 actor.hp = 20
                 actor.next_effects = {"poison": {"count": 2}, "weakness": {"bp": 2000, "turns": 2}}
+                if item.op in ("interrupt", "shield_sunder"):
+                    with self.assertRaises(Rejection) as caught:
+                        use_noncombat_item(actor, item.id)
+                    self.assertEqual(caught.exception.reason, "consumable_battle_only")
+                    self.assertEqual(actor.items[item.id], 1)
+                    continue
                 used = use_noncombat_item(actor, item.id)
                 self.assertEqual(used.items[item.id], 0)
                 self.assertEqual(used.hp, 20)

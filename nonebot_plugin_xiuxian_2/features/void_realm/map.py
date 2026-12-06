@@ -20,7 +20,7 @@ SUPPORTED_MAP_PROFILES = (LEGACY_MAP_PROFILE, MAP_PROFILE)
 
 
 def map_profile_for(content_version):
-    return MAP_PROFILE if content_version == "vr_3" else LEGACY_MAP_PROFILE
+    return MAP_PROFILE if content_version in ("vr_3", "vr_4") else LEGACY_MAP_PROFILE
 
 
 ROUTES = {
@@ -63,7 +63,7 @@ def _theme_pick(rng, key, all_values, theme_values):
 def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str,
                  theme: str, empty_accessory: bool = False, content_version=CONTENT_VERSION) -> list[dict]:
     equipment_pool = equipment_ids(content_version)
-    if content_version == "vr_3":
+    if content_version in ("vr_3", "vr_4"):
         skill = themed_pick(rng, key + "/book", skill_ids(content_version), theme, "skill")
         definition = themed_pick(rng, key + "/equipment", equipment_pool, theme, "equipment")
     else:
@@ -73,7 +73,7 @@ def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str
                                  tuple("vr_eq_" + e for e in equipment_suffixes))
     if empty_accessory and rng.below(key + "/empty_slot", 100) < 35:
         pool = tuple(e for e in equipment_pool if EQUIPMENT[e].slot == "accessory")
-        definition = (themed_pick(rng, key + "/accessory", pool, theme, "equipment") if content_version == "vr_3"
+        definition = (themed_pick(rng, key + "/accessory", pool, theme, "equipment") if content_version in ("vr_3", "vr_4")
                       else rng.choose(key + "/accessory", pool))
     weights = list(GRADE_WEIGHTS[tier][stage - 1])
     if stage == 1 and depth < 6:
@@ -86,15 +86,17 @@ def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str
     if rng.below(key + "/supply_or_coin", 2) == 0:
         third = {"kind": "coin", "amount": coins}
     else:
-        item = (themed_pick(rng, key + "/item", tuple(ITEMS), theme, "item") if content_version == "vr_3"
-                else rng.choose(key + "/item", tuple(ITEMS)))
+        from .content import item_ids
+        pool = item_ids(content_version)
+        item = (themed_pick(rng, key + "/item", pool, theme, "item") if content_version in ("vr_3", "vr_4")
+                else rng.choose(key + "/item", pool))
         third = {"kind": "item", "definition": item, "amount": 1}
     return [{"kind": "book", "definition": skill, "amount": 1},
             {"kind": "equipment", "instance": equipment}, third]
 
 
 def make_map(rng: RandomStreams, content_version=CONTENT_VERSION) -> dict[str, list[dict]]:
-    if content_version == "vr_3":
+    if content_version in ("vr_3", "vr_4"):
         return _themed_map(rng)
     return _legacy_map(rng, content_version)
 

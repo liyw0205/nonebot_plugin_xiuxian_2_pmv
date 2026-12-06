@@ -7,7 +7,7 @@ from .battle import Battle, advance, finish_actor, new_battle, resume_boss, use_
 from .content import (
     CAPACITIES, COIN_RANGES, CONTENT_VERSION, EQUIPMENT, EQUIPMENT_BUY, EQUIPMENT_SELL,
     GRADES, IDENTITIES, INITIAL_EQUIPMENT, INITIAL_ITEMS, ITEMS, RULES_VERSION,
-    SKILLS, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for, skill_ids, themes_for,
+    SKILLS, UPGRADE_COST, SUPPORTED_CONTENT_VERSIONS, equipment_ids, events_for, item_ids, skill_ids, themes_for,
 )
 from .map import (
     LEGACY_MAP_PROFILE, MAP_PROFILE, ROUTES, SUPPORTED_MAP_PROFILES, enemy_fighter,
@@ -296,7 +296,7 @@ def _shop(run, refresh=False):
     for index, item in enumerate(tuple(ITEMS.values())[:6], 5):
         stock.append({"id": str(index), "stock": 2, "price": item.price,
                       "reward": {"kind": "item", "definition": item.id, "amount": 1}})
-    pool = list(tuple(ITEMS)[6:])
+    pool = list(item_ids(run.content_version)[6:])
     for index in (11, 12):
         item = _content_pick(run, key + "/functional", pool, "item")
         pool.remove(item)
@@ -306,7 +306,7 @@ def _shop(run, refresh=False):
 
 
 def _content_pick(run, key, pool, kind):
-    if run.content_version == "vr_3":
+    if run.content_version in ("vr_3", "vr_4"):
         return themed_pick(run.rng, key, pool, run.node.get("reward_theme", run.node["theme"]), kind)
     return run.rng.choose(key, pool)
 
@@ -406,10 +406,10 @@ def _event_choice(run, option_index, args, gains):
         elif op == "supply":
             grade = (25, 35, 50)[run.stage - 1]
             offers = [{"kind": "item", "definition": f"vr_it_hp_{grade}", "amount": 1},
-                      {"kind": "item", "definition": _content_pick(run, key, tuple(ITEMS)[6:], "item"), "amount": 1}]
+                      {"kind": "item", "definition": _content_pick(run, key, item_ids(run.content_version)[6:], "item"), "amount": 1}]
         elif op == "theme_books":
             from .content import SKILL_CODES
-            pool = (list(skill_ids(run.content_version)) if run.content_version == "vr_3" else
+            pool = (list(skill_ids(run.content_version)) if run.content_version in ("vr_3", "vr_4") else
                     [SKILL_CODES[s] for s in themes_for(run.content_version)[run.node["theme"]][1]])
             offers = []
             for index in range(p["count"]):

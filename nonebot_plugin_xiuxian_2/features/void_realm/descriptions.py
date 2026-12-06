@@ -75,6 +75,7 @@ MECHANICS = {
     "interrupt_fire": "主动打断敌蓄力成功后施加1火；被打断者及主动取消不触发",
     "mixed_hit_chase": "攻击前敌同时带毒火，主动直伤扣血后追伤3；本次新毒火不算前置",
     "item_recover_shield": "战内生命或能量药实际恢复后获得4盾；战外用药不触发",
+    "shield_consume_energy": "主动技能实际消耗自身盾后回能1；被敌打破、自然到期和拆敌盾不触发，共用自动回能1上限",
 }
 PASSIVES = {"first_poison": "每战首次加毒额外1层", "first_ignite": "每战首次引燃少消耗1层，伤害按原层数",
             "first_speed": "每战首回合速度+2", "first_miss": "每战首次使敌攻击落空恢复1能量",
@@ -182,4 +183,8 @@ def item_description(item):
         return "清除毒和火。"
     if item.op == "clear_eye":
         return f"清除迷并免疫迷{p['turns']}回合。"
+    if item.op == "interrupt":
+        return "战内占一次主动行动；仅敌已蓄力时可用，无固有伤害、无命中检定，成功触发主动打断装备。先手可阻止释放；敌先释放则窗口失效，不消耗道具。非战斗及首领整理不可预置。"
+    if item.op == "shield_sunder":
+        return f"战内占一次主动行动；最多拆除敌{p['remove_shield']}盾，不扣生命，不算攻击或镜盾受击，不触发反伤/反击/消印。无盾拒绝；非战斗及首领整理不可预置。"
     return f"后续技能能量消耗减少{p['discount']}，持续{p['turns']}回合，使用技能后消耗此效果。"
