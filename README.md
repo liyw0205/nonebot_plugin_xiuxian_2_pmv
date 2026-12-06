@@ -59,7 +59,7 @@ https://raw.githubusercontent.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/main/scr
 安装器默认下载最新正式版，资产名为 `project.tar.gz`。如需固定版本，设置
 `XIUXIAN_RELEASE_TAG=vX.Y.Z`。下载时会尝试测速通过的加速源（`gh-proxy.com`、
 `ghfast.top`、`ghproxy.vip`、`gh-proxy.org`），校验归档后再安装；加速源不可用时回退
-GitHub 直连。两种方式都失败时安装会停止，不会修改运行数据。最新正式版为 [`v1.3.29`](docs/releases/v1.3.29.md)。
+GitHub 直连。两种方式都失败时安装会停止，不会修改运行数据。最新正式版为 [`v1.3.30`](docs/releases/v1.3.30.md)。
 
 旧版若因 `no such collation sequence: xiuxian_integer` 导致更新备份失败，请优先使用 Linux
 安装器或 `xiu2 update`，操作前停机并冷备数据和配置。旧游戏内更新在下载前即失败，无法自行下载修复；
