@@ -75,6 +75,7 @@ class ActiveCommandControlTests(unittest.IsolatedAsyncioTestCase):
         adapter = Adapter(driver)
         bot = Bot(adapter, "bot")
         delivered = AsyncMock()
+        map_delivered = AsyncMock(return_value=True)
         sequence = 0
 
         async def dispatch(text):
@@ -85,6 +86,8 @@ class ActiveCommandControlTests(unittest.IsolatedAsyncioTestCase):
                                         raw_message=text, font=0, sender={"user_id": 10001, "nickname": "test"})
             with patch.object(routing, "prime_user_blackhouse_status", return_value=False), patch(
                 "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.delivery_service.reply_enhanced", delivered
+            ), patch(
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.void_realm.deliver_route_map", map_delivered
             ):
                 await handle_event(bot, event)
 
@@ -92,6 +95,7 @@ class ActiveCommandControlTests(unittest.IsolatedAsyncioTestCase):
         # These assertions also catch 'successfully disabled' but still writing handlers.
         self.assertIsNone(repo.active("onebot:bot:10001"))
         self.assertEqual(delivered.await_count, 0)
+        map_delivered.assert_not_awaited()
         self.assertIn("虚空幻境", known_commands())
         self.assertIn("幻境帮助", known_commands())
         self.assertIn("幻境PVP", known_commands())
@@ -105,6 +109,9 @@ class ActiveCommandControlTests(unittest.IsolatedAsyncioTestCase):
         await dispatch("虚空幻境 开始")
         self.assertIsNotNone(repo.active("onebot:bot:10001"))
         self.assertEqual(delivered.await_count, 3)
+        map_delivered.assert_awaited_once()
+        self.assertEqual(map_delivered.call_args.args[0].route_map["id"],
+                         repo.active("onebot:bot:10001")[0].id)
         # A separate main command in the same gameplay remains independent.
         self.assertEqual(apply_disable_targets("虚空幻境", disabled=True), (["虚空幻境"], []))
         await dispatch("幻境帮助")

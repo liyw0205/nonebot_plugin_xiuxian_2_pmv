@@ -19,14 +19,14 @@ Design is deliberately narrow:
 * on failure it logs the traceback and sends exactly one line that never contains
   a traceback, SQL fragment or file path;
 * `BaseException` descendants (e.g. ``asyncio.CancelledError``) are not swallowed;
-* ``functools.wraps`` keeps nonebot's dependency injection intact --
-  ``inspect.signature`` (and therefore ``get_typed_signature``) follows
-  ``__wrapped__``.
+* the signature resolves postponed annotations in the handler's namespace,
+  so NoneBot does not look them up in the guard module's globals.
 """
 
 from __future__ import annotations
 
 import functools
+import inspect
 import sqlite3
 from uuid import uuid4
 from typing import Any, Awaitable, Callable
@@ -213,6 +213,8 @@ def guard_command(
                     report_exception(action, delivery_exc, phase="失败回复投递", event=event)
                 return None
 
+        # NoneBot follows __wrapped__ but resolves strings using wrapper globals.
+        wrapper.__signature__ = inspect.signature(func, eval_str=True)
         return wrapper
 
     return decorator
