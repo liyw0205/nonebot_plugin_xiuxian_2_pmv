@@ -16,6 +16,7 @@ import zipfile
 import yaml
 
 from scripts import run_server_ci as ci
+from scripts.run_server_ci import main as run_server_ci_main
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -287,25 +288,40 @@ with patch('scripts.run_server_ci.resource_snapshot', return_value={}):
                     if (root / ".xiuxian-ci-owner.json").exists():
                         ci.ServerCI(root).cleanup()
 
-    def test_full_plan_partitions_pytest_once_and_collects_unittest_compatibility(self):
+    def test_full_plan_partitions_pytest_once_without_unittest_replay(self):
         with patch.object(self.runner, "work", ROOT):
             full = self.runner.checks("full", [])
         self.assertEqual([name for name, _ in full[:3]], ["resource-smoke", "compile", "collect-pytest"])
-        self.assertEqual([name for name, _ in full[-3:]], ["architecture-inventory", "whitespace", "collect-unittest"])
-        batches = [command[5:] for name, command in full if name.startswith("pytest-")]
+        self.assertEqual([name for name, _ in full[-2:]], ["architecture-inventory", "whitespace"])
+        batches = [command[4:] for name, command in full if name.startswith("pytest-")]
+        self.assertTrue(all(command[2] == str(self.runner.logs / (name + ".json"))
+                            for name, command in full if name.startswith("pytest-")))
         modules = [module for batch in batches for module in batch]
         expected = {str(path.relative_to(ROOT)) for path in (ROOT / "tests").rglob("test_*.py")}
         self.assertEqual(set(modules), expected)
         self.assertEqual(len(modules), len(expected))
         self.assertTrue(all(0 < len(batch) <= ci.PYTEST_BATCH_MODULES for batch in batches))
+        self.assertEqual(sum(name == "collect-pytest" for name, _ in full), 1)
+        self.assertFalse(any("unittest" in name or "unittest" in command
+                             for name, command in full))
         selectors = ["tests/test_paths.py", "tests/test_installer_scripts.py::first", "tests/test_installer_scripts.py::second"]
-        quick = self.runner.checks("quick", selectors)
-        self.assertEqual([command[5:] for name, command in quick if name.startswith("pytest-")],
+        affected = self.runner.checks("affected", selectors)
+        self.assertEqual([command[4:] for name, command in affected if name.startswith("pytest-")],
                          [selectors[:1], selectors[1:]])
-        self.assertIn("unittest", full[-1][1])
-        self.assertIn("--against-pytest", full[-1][1])
+        light = self.runner.checks("light", [])
+        self.assertEqual([command[4:] for name, command in light if name.startswith("pytest")],
+                         [["tests/test_server_ci.py"]])
+        collect = self.runner.checks("collect", [])
+        self.assertEqual([name for name, _ in collect], ["collect-pytest"])
+        self.assertEqual(collect[0][1][1:3], ["scripts/collect_test_inventory.py",
+                                              str(self.runner.logs / "pytest-collection.json")])
         self.assertTrue(all(command[0] in (ci.PYTHON, "git") for _, command in full))
-        self.assertEqual(self.runner.checks("quick", ["tests/test_server_ci.py"])[2][1][-1], "tests/test_server_ci.py")
+
+    def test_affected_mode_requires_explicit_selectors(self):
+        with patch.object(sys, "argv", ["run_server_ci.py", "--mode", "affected"]):
+            with self.assertRaises(SystemExit) as caught:
+                run_server_ci_main()
+        self.assertEqual(caught.exception.code, 2)
 
 
 class ReleaseOnlyWorkflowTests(unittest.TestCase):
