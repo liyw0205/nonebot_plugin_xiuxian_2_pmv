@@ -13,6 +13,9 @@
 
 > NoneBot 的 `PORT`（如 8080）是 OneBot / 适配器端口；**管理面板默认 5888**，不要混用。
 
+Docker 安装脚本新建容器默认只发布到宿主 `127.0.0.1`，远程访问需 SSH 隧道或显式绑定地址。
+自定义端口、已有容器的环境/映射维护见 [安装说明](installation.md#docker)；启动已有容器不会更新映射。
+
 远程访问时请：
 
 1. 使用 HTTPS 反向代理或限制只允许可信内网访问
@@ -32,6 +35,8 @@
 - 原 `.env.dev` 会备份为 `.env.dev.bak`。
 - 同 AppID 重新绑定时保留它原有的 `intent` 等扩展字段；不同 AppID 会替换原机器人列表。
 - 完成后面板常驻显示“立即重启”按钮，由管理员主动点击确认。Linux/Termux 一键安装和存在可验证 `manage.sh restart` 的部署可自动重启；Docker、Windows、普通裸 `nb run` 只显示人工命令，不会结束无法自动拉起的宿主进程。
+- 新生成的 Linux 管理脚本带 Bash shebang；旧版无 shebang 脚本仅在可确认为项目管理器且 Bash 可用时兼容执行，不能回退到 `/bin/sh`。不可执行/不可读/缺解释器会拒绝提交并显示原因。
+- “重启任务已提交”仅代表排队，不代表重启完成。后台启动失败会记录 `Web restart launch failed [定位号]`，可据日志排查，不会伪报已重启。
 
 
 | 模块 | 路径 | 说明 |
@@ -51,7 +56,9 @@
 | 更新 | `/update` | GitHub Release 检查与更新（管理员权限） |
 | 终端 | `/terminal` | 浏览器终端（管理员权限并需二次确认，高风险） |
 
-关闭面板：Linux/Termux 编辑项目根 `runtime.env`，Docker 编辑 `config/runtime.env`，设置 `XIUXIAN_WEB_STATUS=false` 后重启。Windows 设置同名系统环境变量后重新运行启动脚本。
+关闭面板：Linux/Termux 编辑项目根 `runtime.env`，设置 `XIUXIAN_WEB_STATUS=false` 后重启。
+Docker 在 `config/runtime.env` 设置同名变量，但已有容器普通重启不会重新读取该文件，需备份后安排人工维护重建；安装脚本不会自动重建。
+Windows 设置同名系统环境变量后重新运行启动脚本。
 
 ## 定时任务页
 

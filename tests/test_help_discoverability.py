@@ -102,6 +102,8 @@ HELP_BLOCKS = {
 }
 
 EXPECTED = {
+    "修炼": "修仙帮助",
+    "灵石修炼": "修仙帮助",
     "我的灵石流水": "修行记录帮助",
     "我的资产总览": "修行记录帮助",
     "我的签到统计": "修行记录帮助",
@@ -126,6 +128,18 @@ EXPECTED = {
 class HelpDiscoverabilityTests(unittest.TestCase):
     def setUp(self) -> None:
         self.registered, self.aliases = registered_commands()
+
+    def test_training_help_distinguishes_cost_and_required_quantity(self) -> None:
+        block = HELP_BLOCKS["修仙帮助"]
+        normal = re.search(r"^- 修炼\n> ([^\n]+)", block, re.MULTILINE).group(1)
+        self.assertIn("不消耗灵石", normal)
+        self.assertIn("60秒", normal)
+        self.assertIn("伪灵根", normal)
+        self.assertIn("挖矿获得灵石", normal)
+        stone = re.search(r"^- 灵石修炼 数量\n> ([^\n]+)", block, re.MULTILINE).group(1)
+        self.assertIn("必填正整数", stone)
+        self.assertIn("消耗灵石", stone)
+        self.assertIn("修为上限", stone)
 
     # ------------------------------------------------------------ 正向
     def test_all_four_commands_are_registered(self) -> None:

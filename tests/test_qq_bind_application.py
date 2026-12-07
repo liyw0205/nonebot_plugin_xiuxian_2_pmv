@@ -199,3 +199,14 @@ def test_restart_requires_explicit_confirmation_and_schedules_only_when_supporte
         detect_restart=lambda root: {"automatic": False, "mode": "manual", "message": "restart manually"}
     )
     assert unavailable.restart(True).status_code == 409
+
+
+def test_restart_preflight_reason_reaches_response():
+    def reject(capability):
+        capability.update(reason="invalid_restart_manager", message="旧版管理器需要 Bash")
+        return False
+
+    result = _application(schedule_restart=reject).restart(True)
+    assert result.status_code == 500
+    assert result.body["reason"] == "invalid_restart_manager"
+    assert result.body["error"] == "旧版管理器需要 Bash"

@@ -121,7 +121,7 @@ def download_xiuxian_data():
     XIUXIAN_TEMP_ZIP_PATH = get_paths().data_root / "xiuxian_data_temp.zip"
     path_xiuxian = get_paths().data
 
-    if FONT_FILE.exists():
+    if FONT_FILE.is_file():
         return True
 
     logger.opt(colors=True).info(f"<yellow>未检测到修仙插件资源文件（字体/图片），开始自动下载更新...</yellow>")    
@@ -191,6 +191,8 @@ def download_xiuxian_data():
         with zipfile.ZipFile(XIUXIAN_TEMP_ZIP_PATH, 'r') as zip_ref:
             _safe_extract_zip(zip_ref, path_xiuxian)
 
+        if not FONT_FILE.is_file():
+            raise RuntimeError(f"资源包缺少必要字体文件: {FONT_FILE.name}")
         logger.opt(colors=True).info(f"<green>修仙插件资源更新完成！</green>")
 
         try:
@@ -198,6 +200,8 @@ def download_xiuxian_data():
             logger.opt(colors=True).info(f"<green>临时下载文件已删除</green>")
         except Exception as e:
             logger.warning(f"<yellow>删除临时文件失败：{e}</yellow>")
+
+        return True
 
     except Exception as e:
         logger.opt(colors=True).error(f"<red>下载或解压过程中出错: {e}</red>")
