@@ -207,6 +207,13 @@ CONFIG_EDITABLE_FIELDS = {
         "type": "str",
         "category": "运行设置"
     },
+    "web_theme": {
+        "name": "面板主题",
+        "description": "保存后立即应用，下次打开面板仍使用此主题",
+        "type": "select",
+        "category": "Web面板",
+        "options": ["jade", "sky", "cinnabar", "stone", "rose"],
+    },
     "web_secret_key": {
         "name": "Web会话密钥",
         "description": "Flask 会话密钥；留空时使用 data/xiuxian/web_secret_key 或自动生成",

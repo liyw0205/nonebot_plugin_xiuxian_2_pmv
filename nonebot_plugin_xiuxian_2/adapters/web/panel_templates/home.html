@@ -3,9 +3,9 @@
 {% block content %}
 <section class="page-hero">
     <div>
-        <p class="page-kicker">Dashboard</p>
+        <p class="page-kicker">工作台 / 概览</p>
         <h1 class="page-title">运行总览</h1>
-        <p class="page-subtitle">管理员 {{ admin_id }}，当前面板聚合机器人、玩家、系统和消息状态。</p>
+        <p class="page-subtitle">管理员 {{ admin_id }}</p>
     </div>
     <div class="hero-actions">
         <a href="https://github.com/liyw0205/nonebot_plugin_xiuxian_2_pmv" target="_blank" class="btn btn-secondary">
@@ -19,7 +19,6 @@
 
 <section class="stats-grid">
     <div class="stat-card">
-        <div class="stat-icon" style="background: var(--accent-color);"><i class="fas fa-robot"></i></div>
         <div class="stat-content">
             <h3 id="bot-count">--</h3>
             <p>在线机器人</p>
@@ -28,7 +27,6 @@
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon" style="background: var(--success-color);"><i class="fas fa-users"></i></div>
         <div class="stat-content">
             <h3 id="total-users">--</h3>
             <p>总用户数</p>
@@ -36,7 +34,6 @@
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon" style="background: var(--info-color);"><i class="fas fa-landmark"></i></div>
         <div class="stat-content">
             <h3 id="total-sects">--</h3>
             <p>宗门数量</p>
@@ -44,7 +41,6 @@
     </div>
 
     <div class="stat-card">
-        <div class="stat-icon" style="background: var(--warning-color); color: #1f2933;"><i class="fas fa-chart-line"></i></div>
         <div class="stat-content">
             <h3 id="active-users">--</h3>
             <p>今日活跃</p>
@@ -60,22 +56,15 @@
                 <h2 class="card-title"><i class="fas fa-microchip"></i> 实时监控</h2>
                 <p id="dashboard-generated">等待刷新</p>
             </div>
-            <span class="status-pill"><i class="fas fa-signal"></i> live</span>
+            <span class="status-pill"><i class="fas fa-signal"></i> 实时</span>
         </div>
 
         <div class="monitor-grid">
             <div class="monitor-card">
                 <h4>CPU 使用率</h4>
                 <div class="monitor-content">
-                    <div class="circular-progress" id="cpu-progress">
-                        <div class="progress-circle">
-                            <svg viewBox="0 0 100 100" aria-hidden="true">
-                                <circle class="progress-bg" cx="50" cy="50" r="45"></circle>
-                                <circle class="progress-fill" cx="50" cy="50" r="45"></circle>
-                            </svg>
-                            <div class="progress-text"><span id="cpu-percent">--</span></div>
-                        </div>
-                    </div>
+                    <div class="resource-number" id="cpu-percent">--</div>
+                    <div class="resource-track" id="cpu-progress" role="progressbar" aria-label="CPU 使用率" aria-valuemin="0" aria-valuemax="100"><div class="resource-fill"></div></div>
                     <div class="monitor-details">
                         <span id="cpu-cores">核心: --</span>
                         <span id="cpu-freq">频率: --</span>
@@ -86,15 +75,8 @@
             <div class="monitor-card">
                 <h4>内存占用</h4>
                 <div class="monitor-content">
-                    <div class="circular-progress" id="mem-progress">
-                        <div class="progress-circle">
-                            <svg viewBox="0 0 100 100" aria-hidden="true">
-                                <circle class="progress-bg" cx="50" cy="50" r="45"></circle>
-                                <circle class="progress-fill" cx="50" cy="50" r="45"></circle>
-                            </svg>
-                            <div class="progress-text"><span id="memory-percent">--</span></div>
-                        </div>
-                    </div>
+                    <div class="resource-number" id="memory-percent">--</div>
+                    <div class="resource-track" id="mem-progress" role="progressbar" aria-label="内存占用" aria-valuemin="0" aria-valuemax="100"><div class="resource-fill"></div></div>
                     <div class="monitor-details">
                         <span id="mem-usage-text">-- / --</span>
                     </div>
@@ -104,15 +86,8 @@
             <div class="monitor-card">
                 <h4>磁盘空间</h4>
                 <div class="monitor-content">
-                    <div class="circular-progress" id="disk-progress">
-                        <div class="progress-circle">
-                            <svg viewBox="0 0 100 100" aria-hidden="true">
-                                <circle class="progress-bg" cx="50" cy="50" r="45"></circle>
-                                <circle class="progress-fill" cx="50" cy="50" r="45"></circle>
-                            </svg>
-                            <div class="progress-text"><span id="disk-percent">--</span></div>
-                        </div>
-                    </div>
+                    <div class="resource-number" id="disk-percent">--</div>
+                    <div class="resource-track" id="disk-progress" role="progressbar" aria-label="磁盘占用" aria-valuemin="0" aria-valuemax="100"><div class="resource-fill"></div></div>
                     <div class="monitor-details">
                         <span id="disk-usage-text">-- / --</span>
                     </div>
@@ -161,7 +136,7 @@
             <div class="detail-item"><span>系统运行</span><span id="sys-uptime">--</span></div>
         </div>
 
-        <h3 class="section-title" style="margin-top: 16px;"><i class="fas fa-list"></i> Top 进程</h3>
+        <h3 class="section-title" style="margin-top: 16px;"><i class="fas fa-list"></i> 进程占用</h3>
         <div class="process-box">
             <div class="process-header">按内存占用排序</div>
             <div id="process-list-container">
@@ -187,23 +162,19 @@ function setText(id, value) {
     if (el) el.textContent = value;
 }
 
-function updateCircularProgress(containerId, percent) {
+function updateResourceProgress(containerId, percent) {
     const container = document.getElementById(containerId);
     if (!container) return;
-    const fill = container.querySelector('.progress-fill');
-    const text = container.querySelector('.progress-text span');
-    const circumference = 2 * Math.PI * 45;
+    const fill = container.querySelector('.resource-fill');
+    const textId = {'cpu-progress': 'cpu-percent', 'mem-progress': 'memory-percent', 'disk-progress': 'disk-percent'}[containerId];
     const safePercent = Math.max(0, Math.min(100, Number(percent) || 0));
 
     if (fill) {
-        fill.style.strokeDashoffset = circumference - (safePercent / 100 * circumference);
-        if (safePercent >= 90) fill.style.stroke = 'var(--danger-color)';
-        else if (safePercent >= 70) fill.style.stroke = 'var(--warning-color)';
-        else if (containerId === 'mem-progress') fill.style.stroke = 'var(--success-color)';
-        else if (containerId === 'disk-progress') fill.style.stroke = 'var(--info-color)';
-        else fill.style.stroke = 'var(--accent-color)';
+        fill.style.width = `${safePercent}%`;
+        fill.style.background = safePercent >= 90 ? 'var(--danger-color)' : '';
     }
-    if (text) text.textContent = `${Math.round(safePercent)}%`;
+    container.setAttribute('aria-valuenow', safePercent);
+    setText(textId, `${Math.round(safePercent)}%`);
 }
 
 function renderBots(bots) {
@@ -268,9 +239,9 @@ function renderDashboard(data) {
     const cpuPercent = parsePercent(cpu['CPU使用率']);
     const memPercent = parsePercent(mem['内存使用率']);
     const diskPercent = parsePercent(disk['磁盘使用率']);
-    updateCircularProgress('cpu-progress', cpuPercent);
-    updateCircularProgress('mem-progress', memPercent);
-    updateCircularProgress('disk-progress', diskPercent);
+    updateResourceProgress('cpu-progress', cpuPercent);
+    updateResourceProgress('mem-progress', memPercent);
+    updateResourceProgress('disk-progress', diskPercent);
 
     setText('cpu-cores', `核心: ${cpu['物理核心数'] || '--'} / ${cpu['逻辑核心数'] || '--'}`);
     setText('cpu-freq', `频率: ${cpu['CPU频率'] || '--'}`);

@@ -49,6 +49,7 @@ def test_application_owns_schema_read_projection_and_write_delegation(tmp_path):
         "put_bot",
         "web_secret_key",
         "webdav_pass",
+        "web_theme",
     }
     assert application.get_values()["webdav_pass"] == "webdav-secret"
 

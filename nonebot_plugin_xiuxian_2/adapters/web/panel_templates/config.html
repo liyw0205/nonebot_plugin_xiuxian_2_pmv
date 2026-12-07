@@ -1,14 +1,21 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="card">
-    <h2>修仙配置管理</h2>
-    <p>修改修仙插件的基本配置，修改后需要重启生效</p>
+<section class="page-hero">
+    <div>
+        <p class="page-kicker">工作台 / 配置</p>
+        <h1 class="page-title">修仙配置管理</h1>
+        <p class="page-subtitle">机器人配置修改后重启生效，面板主题保存后立即生效。</p>
+    </div>
+</section>
+<div class="config-page">
 
+    <details class="qq-bind-disclosure">
+    <summary>QQ 机器人绑定</summary>
     <section class="qq-bind-panel">
         <div class="qq-bind-copy">
             <h3><i class="fas fa-qrcode"></i> QQ 官方机器人扫码绑定</h3>
-            <p>使用 QQ 扫码授权后，面板会将当前项目 <code>.env.dev</code> 的 <code>QQ_BOTS</code> 替换为本次机器人，启用 WebSocket，并自动补全群聊艾特与私聊事件订阅。原配置会备份，Secret 不会显示在页面或日志中。</p>
+            <p>绑定将替换当前机器人的 QQ 账号与事件订阅，并备份原配置。</p>
             <div class="qq-bind-actions">
                 <button type="button" id="qqBindStart" class="btn btn-primary" onclick="startQqBind(false)">
                     <i class="fas fa-qrcode"></i> 开始扫码绑定
@@ -27,11 +34,13 @@
             <small>请使用 QQ 扫码并确认授权，二维码约 10 分钟后失效。</small>
         </div>
     </section>
+    </details>
     
     <!-- 标签导航 -->
-    <div class="tab-nav">
+    <div class="config-workspace">
+    <div class="tab-nav config-categories" role="tablist" aria-label="配置分类">
         {% for category in config_by_category.keys() %}
-        <button class="tab-link {% if loop.first %}active{% endif %}" data-tab="{{ category|replace(' ', '_') }}">
+        <button type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" aria-controls="{{ category|replace(' ', '_') }}" class="tab-link {% if loop.first %}active{% endif %}" data-tab="{{ category|replace(' ', '_') }}">
             <i class="{{ get_config_category_icon(category) }}"></i>
             {{ category }}
         </button>
@@ -41,25 +50,25 @@
     <!-- 配置内容 -->
     <div class="tab-content">
         {% for category, configs in config_by_category.items() %}
-        <div id="{{ category|replace(' ', '_') }}" class="tab-pane {% if loop.first %}active{% endif %}">
+        <div id="{{ category|replace(' ', '_') }}" role="tabpanel" class="tab-pane {% if loop.first %}active{% endif %}">
+            <div class="config-pane-heading"><h2>{{ category }}</h2></div>
             <form class="config-form">
                 {% for config in configs %}
                 <div class="form-group">
                     <label for="{{ config.field_name }}" title="{{ config.description }}">
                         {{ config.name }}
-                        <small class="config-type-hint">({{ config.type }})</small>
                     </label>
                     
                     {% if config.type == 'bool' %}
-                    <select id="{{ config.field_name }}" name="{{ config.field_name }}">
-                        <option value="true" {% if config.value == True %}selected{% endif %}>是</option>
-                        <option value="false" {% if config.value == False %}selected{% endif %}>否</option>
-                    </select>
+                    <span class="config-toggle">
+                        <input type="checkbox" id="{{ config.field_name }}" name="{{ config.field_name }}" value="true" aria-label="{{ config.name }}" {% if config.value == True %}checked{% endif %}>
+                        <span class="config-toggle-track" aria-hidden="true"></span>
+                    </span>
                     
                     {% elif config.type == 'select' and config.options %}
                     <select id="{{ config.field_name }}" name="{{ config.field_name }}">
                         {% for option in config.options %}
-                            <option value="{{ option }}" {% if config.value == option %}selected{% endif %}>{{ option }}</option>
+                            <option value="{{ option }}" {% if config.value == option %}selected{% endif %}>{{ web_themes[option] if config.field_name == 'web_theme' else option }}</option>
                         {% endfor %}
                     </select>
                     
@@ -83,22 +92,32 @@
                     {% endif %}
                     
                     <small class="config-desc">{{ config.description }}</small>
+                    {% if config.field_name == 'web_theme' %}
+                    <div class="theme-choices" aria-label="面板主题">
+                        {% for key, label in web_themes.items() %}
+                        <button type="button" class="theme-choice" data-theme-choice="{{ key }}" aria-pressed="{{ 'true' if config.value == key else 'false' }}">
+                            <span class="theme-swatch" aria-hidden="true"></span><span>{{ label }}</span>
+                        </button>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
                 </div>
                 {% endfor %}
             </form>
         </div>
         {% endfor %}
     </div>
+    </div>
     
-    <div class="form-actions">
+    <div class="form-actions config-save">
         <button type="button" onclick="saveConfig()" class="btn btn-success">
             <i class="fas fa-save"></i> 保存所有配置
         </button>
-        <div id="saveResult" style="margin-left: 15px;"></div>
+        <div id="saveResult" role="status" aria-live="polite"></div>
     </div>
     
     <!-- 导入导出操作按钮 -->
-    <div class="form-actions" style="margin-top: 30px; border-top: 1px solid #eee; padding-top: 20px;">
+    <div class="form-actions config-tools">
         <button type="button" onclick="showExportModal()" class="btn btn-info">
             <i class="fas fa-download"></i> 导出配置
         </button>
@@ -322,6 +341,11 @@
 </style>
 
 <script>
+(function () {
+const pageEvents = new AbortController();
+let persistedTheme = {{ web_theme|tojson }};
+let baselineValues = null;
+let configInitialized = false;
 let currentConfigRestoreTab = 'local';
 let qqBindTaskId = '';
 let qqBindTimer = null;
@@ -431,34 +455,64 @@ async function pollQqBind() {
 }
 
 // 标签切换功能
-document.querySelectorAll('.tab-link').forEach(tab => {
+function selectConfigCategory(tabId) {
+    document.querySelectorAll('.config-categories .tab-link').forEach(tab => {
+        const active = tab.dataset.tab === tabId;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('.config-workspace .tab-pane').forEach(pane => {
+        pane.classList.toggle('active', pane.id === tabId);
+    });
+}
+
+document.querySelectorAll('.config-categories .tab-link').forEach(tab => {
     tab.addEventListener('click', function() {
-        if (this.id === 'cfg-tab-local' || this.id === 'cfg-tab-cloud') return; // 恢复模态框tab单独处理
-        // 移除所有活动状态
-        document.querySelectorAll('.tab-link').forEach(t => {
-            if (t.id !== 'cfg-tab-local' && t.id !== 'cfg-tab-cloud') t.classList.remove('active');
-        });
-        document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-        
-        // 添加当前活动状态
-        this.classList.add('active');
-        const tabId = this.dataset.tab;
-        const pane = document.getElementById(tabId);
-        if (pane) pane.classList.add('active');
+        selectConfigCategory(this.dataset.tab);
     });
 });
+document.querySelector('.config-categories')?.addEventListener('keydown', event => {
+    const tabs = Array.from(document.querySelectorAll('.config-categories .tab-link'));
+    const index = tabs.indexOf(event.target);
+    if (index < 0) return;
+    let next;
+    if (['ArrowDown', 'ArrowRight'].includes(event.key)) next = tabs[(index + 1) % tabs.length];
+    else if (['ArrowUp', 'ArrowLeft'].includes(event.key)) next = tabs[(index + tabs.length - 1) % tabs.length];
+    else if (event.key === 'Home') next = tabs[0];
+    else if (event.key === 'End') next = tabs[tabs.length - 1];
+    if (next) {
+        event.preventDefault();
+        selectConfigCategory(next.dataset.tab);
+        next.focus();
+    }
+});
 
-function saveConfig() {
+function collectConfigValues() {
     const configData = {};
     document.querySelectorAll('.config-form').forEach(form => {
         const formData = new FormData(form);
         formData.forEach((value, key) => {
             configData[key] = value;
         });
+        form.querySelectorAll('input[type="checkbox"][name]').forEach(input => {
+            configData[input.name] = input.checked ? 'true' : 'false';
+        });
     });
+    return configData;
+}
+
+function saveConfig() {
+    const currentValues = collectConfigValues();
+    const configData = Object.fromEntries(Object.entries(currentValues).filter(([key, value]) => baselineValues?.[key] !== value));
 
     const resultDiv = document.getElementById('saveResult');
-    resultDiv.innerHTML = '<span style="color: blue;"><i class="fas fa-spinner fa-spin"></i> 保存中...</span>';
+    if (!Object.keys(configData).length) {
+        resultDiv.textContent = '没有需要保存的修改';
+        return;
+    }
+    resultDiv.textContent = '保存中…';
+    const saveButton = document.querySelector('.config-save button');
+    saveButton.disabled = true;
 
     fetch("{{ url_for('save_config') }}", {
         method: 'POST',
@@ -473,18 +527,42 @@ function saveConfig() {
             throw new Error('后端返回不是 JSON，可能服务报错或被拦截');
         }
 
-        if (result.success) {
-            resultDiv.innerHTML = `<span style="color: green;"><i class="fas fa-check-circle"></i> ${result.message || '配置保存成功'}</span>`;
+        if (response.ok && result.success) {
+            baselineValues = currentValues;
+            resultDiv.textContent = result.message || '配置保存成功';
+            resultDiv.style.color = 'var(--success-color)';
+            if (result.web_theme) {
+                persistedTheme = result.web_theme;
+                previewTheme(result.web_theme, false);
+            }
         } else {
             // 关键：失败优先读 error，没有就给默认文案
             const errMsg = result.error || result.message || '保存失败（未知错误）';
-            resultDiv.innerHTML = `<span style="color: red;"><i class="fas fa-exclamation-circle"></i> 错误: ${errMsg}</span>`;
+            resultDiv.textContent = `保存失败：${errMsg}`;
+            resultDiv.style.color = 'var(--danger-color)';
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<span style="color: red;"><i class="fas fa-exclamation-circle"></i> 请求失败: ${error.message || error}</span>`;
-    });
+        resultDiv.textContent = `请求失败：${error.message || error}`;
+        resultDiv.style.color = 'var(--danger-color)';
+    })
+    .finally(() => { saveButton.disabled = false; });
 }
+
+function previewTheme(theme, markDirty = true) {
+    const select = document.getElementById('web_theme');
+    if (!select || !Array.from(select.options).some(option => option.value === theme)) return;
+    select.value = theme;
+    window.XiuxianWeb?.applyTheme(theme);
+    document.querySelectorAll('[data-theme-choice]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.themeChoice === theme));
+    });
+    if (markDirty) document.getElementById('saveResult').textContent = '尚未保存';
+}
+document.querySelectorAll('[data-theme-choice]').forEach(button => {
+    button.addEventListener('click', () => previewTheme(button.dataset.themeChoice));
+});
+document.getElementById('web_theme')?.addEventListener('change', event => previewTheme(event.target.value));
 
 // 模态框控制函数
 function showExportModal() { document.getElementById('exportModal').style.display = 'flex'; }
@@ -762,10 +840,11 @@ function fillFormWithImportedData(importedData) {
     for (const [fieldName, value] of Object.entries(importedData)) {
         const input = document.getElementById(fieldName);
         if (input) {
-            if (input.type === 'checkbox') input.checked = Boolean(value);
+            if (input.type === 'checkbox') input.checked = value === true || String(value).toLowerCase() === 'true';
             else input.value = value;
         }
     }
+    previewTheme(document.getElementById('web_theme')?.value);
 }
 
 function confirmRestoreFromWindow(type) {
@@ -927,10 +1006,10 @@ document.addEventListener('click', function(event) {
     modals.forEach(modal => {
         if (event.target === modal) modal.style.display = 'none';
     });
-});
+}, {signal: pageEvents.signal});
 
 // 页面初始化
-document.addEventListener('DOMContentLoaded', function() {
+function initConfigPage() {
     const firstTab = document.querySelector('.tab-link.active[data-tab]');
     if (firstTab) {
         const tabId = firstTab.dataset.tab;
@@ -938,7 +1017,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (pane) pane.classList.add('active');
     }
 
-    document.querySelectorAll('select').forEach(select => {
+    if (!configInitialized) document.querySelectorAll('select').forEach(select => {
         select.addEventListener('change', function() {
             const showIf = this.dataset.showIf;
             if (showIf) {
@@ -957,8 +1036,35 @@ document.addEventListener('DOMContentLoaded', function() {
                 });
             }
         });
-        select.dispatchEvent(new Event('change'));
+        if (select.dataset.showIf) select.dispatchEvent(new Event('change'));
     });
+    if (!configInitialized) {
+        baselineValues = collectConfigValues();
+        window.XiuxianWeb?.applyTheme(persistedTheme);
+        configInitialized = true;
+    }
+    const category = decodeURIComponent(window.location.hash.slice(1));
+    if (document.getElementById(category)?.getAttribute('role') === 'tabpanel') selectConfigCategory(category);
+}
+window.addEventListener('hashchange', () => {
+    if (window.location.hash === '#Web面板' || decodeURIComponent(window.location.hash) === '#Web面板') selectConfigCategory('Web面板');
+}, {signal: pageEvents.signal});
+document.addEventListener('xiuxian:page-load', initConfigPage, {signal: pageEvents.signal});
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initConfigPage, {once: true, signal: pageEvents.signal});
+else initConfigPage();
+Object.assign(window, {
+    startQqBind, restartQqBindBot, saveConfig, showExportModal, showImportModal,
+    showBackupModal, showRestoreModal, closeModal, toggleExportSelection,
+    toggleBackupSelection, exportConfig, importConfig, confirmImportFromWindow,
+    cancelImport, backupConfig, restoreConfig, deleteConfigBackup, cancelRestore,
+    confirmRestoreFromWindow, cloudBackupConfig, switchConfigRestoreTab,
+    syncCloudConfigBackup, restoreCloudConfig
 });
+window.__xiuxianPageCleanup = () => {
+    clearTimeout(qqBindTimer);
+    pageEvents.abort();
+    window.XiuxianWeb?.applyTheme(persistedTheme);
+};
+})();
 </script>
 {% endblock %}

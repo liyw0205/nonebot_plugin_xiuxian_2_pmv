@@ -2290,73 +2290,7 @@
 body.messages-layout {
     height: 100vh;
     overflow: hidden;
-    background:
-        linear-gradient(135deg, #e8f3ff 0%, #f6fbff 46%, #edf7f2 100%);
-}
-
-body.messages-layout #particles-js {
-    display: none;
-}
-
-body.messages-layout header {
-    height: 54px;
-    padding: 0 18px;
-    background: rgba(255, 255, 255, 0.82);
-    border-bottom: 1px solid rgba(114, 143, 170, 0.22);
-    box-shadow: 0 8px 24px rgba(36, 74, 110, 0.08);
-}
-
-body.messages-layout .logo-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: #12b7f5;
-    font-size: 1rem;
-}
-
-body.messages-layout .logo-text {
-    font-size: 1.04rem;
-}
-
-body.messages-layout nav {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-
-body.messages-layout nav::-webkit-scrollbar {
-    display: none;
-}
-
-body.messages-layout nav ul {
-    gap: 4px;
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-}
-
-body.messages-layout nav a,
-body.messages-layout .theme-toggle {
-    height: 34px;
-    padding: 0 10px;
-    border-radius: 6px;
-    font-size: 0.84rem;
-}
-
-body.messages-layout .container {
-    width: 100%;
-    max-width: none;
-    height: calc(100vh - 54px);
-    padding: 14px 18px;
-    margin: 0;
-}
-
-body.messages-layout[data-theme='dark'],
-[data-theme='dark'] body.messages-layout {
-    background:
-        linear-gradient(135deg, #162435 0%, #1c2b3c 50%, #1a332f 100%);
+    background: var(--bg-primary);
 }
 
 .qq-page {
@@ -2822,45 +2756,14 @@ body.messages-layout[data-theme='dark'] header {
     border-color: #1d678b;
 }
 
-@media (min-width: 769px) and (max-width: 1180px) {
-    body.messages-layout nav a span {
-        display: none;
-    }
-
-    body.messages-layout nav a,
-    body.messages-layout .theme-toggle {
-        width: 34px;
-        padding: 0;
-        justify-content: center;
-    }
-
-    body.messages-layout .theme-toggle {
-        overflow: hidden;
-    }
-}
-
 @media (max-width: 768px) {
     body.messages-layout {
         height: var(--xiuxian-vvh, 100dvh);
         overflow: hidden;
-        background: #f4f7fb;
-    }
-
-    body.messages-layout header {
-        height: 52px;
-        padding: 0 10px;
-    }
-
-    body.messages-layout nav {
-        top: 52px;
-        height: calc(var(--xiuxian-vvh, 100dvh) - 52px);
-        display: block;
-        overflow-y: auto;
-        overflow-x: hidden;
+        background: var(--bg-primary);
     }
 
     body.messages-layout .container {
-        height: calc(var(--xiuxian-vvh, 100dvh) - 52px);
         padding: 0;
         overflow: hidden;
     }

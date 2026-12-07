@@ -1,0 +1,1263 @@
+/* --- 8. Database Specific Styles --- */
+.database-card {
+    background-color: var(--bg-secondary);
+    border-radius: var(--border-radius-base);
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 10px var(--shadow-color);
+    transition: all var(--transition-speed) ease;
+    border: 1px solid var(--border-color);
+}
+
+.database-card:hover {
+    box-shadow: 0 8px 20px var(--shadow-color);
+}
+
+.database-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-color);
+    cursor: pointer; /* 可点击 */
+}
+
+.database-info h4 {
+    margin-bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: var(--heading-font-weight);
+}
+
+.database-info h4 a {
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: color var(--transition-speed) ease;
+}
+
+.database-info h4 a:hover {
+    color: var(--accent-color);
+}
+
+.database-path {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.table-count {
+    background-color: var(--accent-color);
+    color: white;
+    padding: 0.4rem 0.8rem;
+    border-radius: 20px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: background-color var(--transition-speed) ease;
+}
+
+/* Tables Grid */
+.tables-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 1rem;
+    width: 100%;
+    align-items: start; /* 防止卡片高度不一致时被拉伸 */
+}
+
+/* 表容器滚动限制：表过多时限制高度，内部可滚动 */
+.database-tables {
+    max-height: 65vh; /* 根据视口高度自适应，也可写死如 600px */
+    overflow-y: auto;
+    padding: 10px 5px 10px 0; /* 右侧留白防止滚动条遮挡内容 */
+    scroll-behavior: smooth;
+    border-top: 1px solid transparent;
+}
+
+/* 自定义滚动条（适配你的主题变量） */
+.database-tables::-webkit-scrollbar {
+    width: 6px;
+}
+.database-tables::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--border-color) 60%, transparent);
+    border-radius: 3px;
+    transition: background var(--transition-speed) ease;
+}
+.database-tables::-webkit-scrollbar-thumb:hover {
+    background: var(--accent-color);
+}
+.database-tables::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+/* 响应式断点优化：确保多设备下始终多排/合理单排 */
+@media (max-width: 1024px) {
+    .tables-grid {
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+}
+@media (max-width: 768px) {
+    .tables-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 0.8rem;
+    }
+}
+@media (max-width: 480px) {
+    .tables-grid {
+        grid-template-columns: 1fr;
+    }
+    .database-tables {
+        max-height: 50vh;
+    }
+}
+
+.table-card {
+    background-color: var(--bg-primary); /* 表格卡片背景 */
+    border-radius: var(--border-radius-base);
+    padding: 1.2rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    box-shadow: 0 3px 8px var(--shadow-color);
+    transition: all var(--transition-speed) ease;
+    border: 1px solid var(--border-color);
+}
+
+.table-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 15px var(--shadow-color);
+}
+
+.table-icon {
+    width: 50px;
+    height: 50px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    color: white;
+    background-color: var(--info-color); /* 区分于 stat-icon */
+    transition: background-color var(--transition-speed) ease;
+}
+
+.table-info h5 {
+    margin-bottom: 0.3rem;
+    font-size: 1rem;
+    color: var(--text-primary);
+}
+
+.table-info p {
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    margin: 0;
+}
+
+.table-actions {
+    margin-left: auto;
+}
+
+/* Database table styles */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.5rem 0;
+    background-color: var(--bg-secondary);
+    border-radius: var(--border-radius-base);
+    overflow: hidden;
+    box-shadow: 0 4px 10px var(--shadow-color);
+    border: 1px solid var(--border-color);
+}
+
+th, td {
+    padding: 1rem;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+th {
+    background-color: var(--bg-primary);
+    font-weight: 600;
+}
+
+tr:hover {
+    background-color: var(--bg-primary);
+}
+
+.search-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+.search-form input, .search-form select {
+    flex: 1;
+    min-width: 150px;
+}
+.search-form button {
+    flex-shrink: 0;
+}
+
+.pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-top: 2rem;
+    gap: 0.5rem;
+}
+
+.pagination a, .pagination span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 35px;
+    height: 35px;
+    padding: 0 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    color: var(--text-secondary);
+    text-decoration: none;
+    transition: all var(--transition-speed) ease;
+}
+
+.pagination a:hover {
+    background-color: var(--accent-color);
+    color: white;
+    border-color: var(--accent-color);
+}
+
+.pagination a.active {
+    background-color: var(--accent-color);
+    color: white;
+    border-color: var(--accent-color);
+    font-weight: bold;
+}
+
+.pagination span {
+    background-color: var(--bg-primary);
+    cursor: default;
+}
+
+/* --- 9. Command & Config Management Styles --- */
+
+/* --- 10. Update Page Specific Styles --- */
+.update-available, .no-update, .error-message { /* Renamed .error to .error-message to avoid conflict with generic .error */
+    padding: 20px;
+    border-radius: var(--border-radius-base);
+    margin: 15px 0;
+    transition: all var(--transition-speed) ease;
+}
+
+.update-available {
+    background-color: color-mix(in srgb, var(--success-color) 10%, var(--bg-secondary));
+    border: 1px solid var(--success-color);
+    color: color-mix(in srgb, var(--success-color) 80%, black);
+}
+.update-available h3 { color: var(--success-color); }
+
+.no-update {
+    background-color: color-mix(in srgb, var(--info-color) 5%, var(--bg-secondary));
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+}
+.no-update h3 { color: var(--text-primary); }
+
+.error-message { /* Use this instead of .error */
+    background-color: color-mix(in srgb, var(--danger-color) 10%, var(--bg-secondary));
+    border: 1px solid var(--danger-color);
+    color: color-mix(in srgb, var(--danger-color) 80%, black);
+}
+.error-message h3 { color: var(--danger-color); }
+
+.release-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+    padding: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 4px var(--shadow-color);
+    transition: all var(--transition-speed) ease;
+}
+
+.release-card.current-release {
+    border-color: var(--success-color);
+    background-color: color-mix(in srgb, var(--success-color) 5%, var(--bg-secondary));
+}
+
+.release-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+}
+
+.release-title {
+    flex: 1;
+}
+
+.tag {
+    background-color: var(--accent-color);
+    color: white;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.9em;
+    font-weight: 500;
+}
+
+.current-badge {
+    background-color: var(--success-color);
+    color: white;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.9em;
+    font-weight: 500;
+}
+
+.release-date {
+    color: var(--text-secondary);
+    font-size: 0.9em;
+    margin-top: 5px;
+}
+
+.backup-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+    padding: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 2px 4px var(--shadow-color);
+    transition: all var(--transition-speed) ease;
+}
+
+.backup-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 10px;
+}
+
+.backup-filename {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 1.1em;
+    margin-bottom: 5px;
+    word-break: break-all;
+}
+
+.backup-version {
+    background-color: var(--accent-color);
+    color: white;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 0.8em;
+    margin-top: 5px;
+    display: inline-block;
+}
+
+.backup-details {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-color);
+}
+
+.backup-detail {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 5px;
+    font-size: 0.9em;
+    color: var(--text-secondary);
+}
+
+.backup-detail strong {
+    color: var(--text-primary);
+    margin-right: 10px;
+}
+
+.backup-actions {
+    margin-top: 15px;
+    text-align: right;
+    display: flex; /* Flexbox for buttons */
+    justify-content: flex-end;
+    gap: 8px; /* Gap between buttons */
+    flex-wrap: wrap; /* Allow buttons to wrap */
+}
+
+/* Collapsible sections */
+.toggle-section {
+    margin: 10px 0;
+}
+
+.toggle-btn {
+    background-color: var(--info-color);
+    color: white;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: all var(--transition-speed) ease;
+    box-shadow: 0 2px 4px rgba(0, 123, 255, 0.3);
+}
+
+.toggle-btn:hover {
+    background-color: color-mix(in srgb, var(--info-color) 80%, black);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 8px rgba(0, 123, 255, 0.4);
+}
+
+.collapsible-content {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height var(--transition-speed) ease-out;
+}
+
+.collapsible-content.expanded {
+    max-height: 500px; /* Adjust as needed */
+    transition: max-height 0.5s ease-in;
+}
+
+.release-notes {
+    margin: 10px 0;
+    padding: 15px;
+    background-color: var(--bg-primary);
+    border-radius: 6px;
+    border-left: 4px solid var(--accent-color);
+    transition: all var(--transition-speed) ease;
+}
+
+.release-notes pre {
+    background-color: var(--bg-secondary);
+    padding: 15px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    max-height: 200px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-family: 'Consolas', 'Monaco', monospace;
+    line-height: 1.4;
+    color: var(--text-primary);
+}
+
+.assets-list {
+    margin-top: 10px;
+    padding: 15px;
+    background-color: var(--bg-primary);
+    border-radius: 6px;
+    border-left: 4px solid var(--warning-color);
+    transition: all var(--transition-speed) ease;
+}
+
+.asset-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid var(--border-color);
+    transition: background-color var(--transition-speed) ease;
+    color: var(--text-secondary);
+}
+
+.asset-item:last-child {
+    border-bottom: none;
+}
+
+.asset-item:hover {
+    background-color: var(--bg-secondary);
+}
+
+.asset-name {
+    font-weight: 500;
+    color: var(--text-primary);
+    flex: 1;
+}
+
+.asset-size {
+    color: var(--text-secondary);
+    font-size: 12px;
+    margin-right: 15px;
+}
+
+.asset-download {
+    background-color: var(--success-color);
+    color: white;
+    text-decoration: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    transition: all var(--transition-speed) ease;
+}
+
+.asset-download:hover {
+    background-color: color-mix(in srgb, var(--success-color) 80%, black);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(40, 167, 69, 0.3);
+}
+
+/* --- 11. Home Page Specific Styles --- */
+
+/* --- 指令管理页 --- */
+.command-registry-card {
+    margin-top: 1.25rem;
+}
+
+.command-registry-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--glass-border-muted, rgba(255, 255, 255, 0.08));
+}
+
+.command-registry-filters .form-group {
+    margin: 0;
+    min-width: 12rem;
+    flex: 1 1 14rem;
+}
+
+.command-registry-filters .form-group-check {
+    flex: 0 0 auto;
+    min-width: auto;
+    padding-bottom: 0.35rem;
+}
+
+.checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    font-size: 0.9rem;
+}
+
+.command-registry-toast {
+    margin: 0 0 1rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: var(--radius-md, 10px);
+    font-size: 0.9rem;
+    background: color-mix(in srgb, var(--success-color, #3ecf8e) 18%, transparent);
+    border: 1px solid color-mix(in srgb, var(--success-color, #3ecf8e) 35%, transparent);
+}
+
+.command-registry-toast.is-error {
+    background: color-mix(in srgb, var(--danger-color, #f07178) 18%, transparent);
+    border-color: color-mix(in srgb, var(--danger-color, #f07178) 35%, transparent);
+}
+
+.command-registry-empty {
+    padding: 2rem 0;
+    text-align: center;
+}
+
+.command-registry-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.cmd-mod-group {
+    border: 1px solid var(--glass-border-muted, rgba(255, 255, 255, 0.1));
+    border-radius: var(--radius-md, 12px);
+    background: color-mix(in srgb, var(--bg-secondary, #12101a) 88%, transparent);
+    overflow: hidden;
+}
+
+.cmd-mod-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+
+.cmd-mod-summary::-webkit-details-marker {
+    display: none;
+}
+
+.cmd-mod-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.cmd-mod-chevron {
+    font-size: 0.75rem;
+    opacity: 0.65;
+    transition: transform 0.2s ease;
+}
+
+.cmd-mod-group[open] .cmd-mod-chevron {
+    transform: rotate(90deg);
+}
+
+.cmd-mod-meta {
+    font-size: 0.82rem;
+    color: var(--text-muted, #9a94a8);
+    font-weight: normal;
+}
+
+.cmd-mod-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.cmd-mod-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 1rem 0.75rem;
+    border-top: 1px solid var(--glass-border-muted, rgba(255, 255, 255, 0.06));
+}
+
+.cmd-mod-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--glass-border-muted, #fff) 6%, transparent);
+}
+
+.cmd-mod-row:last-child {
+    border-bottom: none;
+}
+
+.cmd-mod-row.is-disabled .cmd-mod-name {
+    opacity: 0.55;
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--text-muted) 50%, transparent);
+}
+
+.cmd-mod-name {
+    font-family: var(--font-mono, "IBM Plex Mono", monospace);
+    font-size: 0.88rem;
+    word-break: break-all;
+}
+
+.cmd-mod-title strong {
+    overflow-wrap: anywhere;
+}
+
+.cmd-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.cmd-toggle-input {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.cmd-toggle-track {
+    width: 2.4rem;
+    height: 1.35rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--text-muted) 35%, var(--bg-primary));
+    position: relative;
+    transition: background 0.2s ease;
+}
+
+.cmd-toggle-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.35rem - 4px);
+    height: calc(1.35rem - 4px);
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s ease;
+}
+
+.cmd-toggle-input:checked + .cmd-toggle-track {
+    background: color-mix(in srgb, var(--accent-color, #f0b429) 75%, #2a2418);
+}
+
+.cmd-toggle-input:checked + .cmd-toggle-track::after {
+    transform: translateX(1.05rem);
+}
+
+.cmd-toggle-label {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    min-width: 2.2em;
+}
+
+@media (max-width: 640px) {
+    .cmd-mod-summary {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .cmd-mod-bulk {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
+/* ========== 定时任务（scheduler） ========== */
+.scheduler-hero {
+    gap: 14px;
+}
+
+.scheduler-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.scheduler-toast {
+    margin: 0 0 12px;
+}
+
+.scheduler-toolbar-card {
+    margin-bottom: 14px;
+    padding: 14px 16px;
+}
+
+.scheduler-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: flex-end;
+}
+
+.scheduler-search-group {
+    flex: 1 1 220px;
+    min-width: 0;
+    margin: 0;
+}
+
+.scheduler-search-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.scheduler-search-group input[type="search"] {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 0.95rem;
+}
+
+.scheduler-filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.scheduler-filter-chips .chip {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-secondary) 88%, var(--bg-primary));
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 7px 12px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    min-height: 36px;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.scheduler-filter-chips .chip.is-active {
+    background: color-mix(in srgb, var(--accent-color) 18%, var(--bg-secondary));
+    border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color));
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.scheduler-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr));
+    gap: 12px;
+}
+
+.scheduler-empty {
+    grid-column: 1 / -1;
+    padding: 28px 16px;
+    text-align: center;
+    border: 1px dashed var(--border-color);
+    border-radius: 12px;
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--bg-secondary) 70%, transparent);
+}
+
+.scheduler-empty-error {
+    color: var(--danger-color);
+    border-color: color-mix(in srgb, var(--danger-color) 35%, var(--border-color));
+}
+
+.scheduler-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    box-shadow: 0 8px 20px color-mix(in srgb, var(--shadow-color) 55%, transparent);
+    min-width: 0;
+}
+
+.scheduler-card.is-disabled {
+    opacity: 0.88;
+}
+
+.scheduler-card-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: flex-start;
+}
+
+.scheduler-card-title {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.scheduler-card-title strong {
+    font-size: 1.02rem;
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.scheduler-job-id {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    word-break: break-all;
+    background: color-mix(in srgb, var(--bg-primary) 80%, transparent);
+    border-radius: 6px;
+    padding: 2px 6px;
+    width: fit-content;
+    max-width: 100%;
+}
+
+.scheduler-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+
+.scheduler-card .badge {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.scheduler-card .badge-type {
+    background: color-mix(in srgb, var(--info-color) 16%, var(--bg-primary));
+    color: var(--text-primary);
+    border-color: color-mix(in srgb, var(--info-color) 28%, var(--border-color));
+}
+
+.scheduler-card .badge-on {
+    background: color-mix(in srgb, var(--success-color) 18%, var(--bg-primary));
+    color: var(--success-color);
+    border-color: color-mix(in srgb, var(--success-color) 30%, var(--border-color));
+}
+
+.scheduler-card .badge-off {
+    background: color-mix(in srgb, var(--text-secondary) 14%, var(--bg-primary));
+    color: var(--text-secondary);
+    border-color: var(--border-color);
+}
+
+.scheduler-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.scheduler-meta-row {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    gap: 8px;
+    align-items: start;
+}
+
+.scheduler-meta-label {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    padding-top: 2px;
+}
+
+.scheduler-meta-value {
+    font-size: 0.9rem;
+    word-break: break-word;
+}
+
+.schedule-summary {
+    display: block;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--bg-primary) 85%, transparent);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.schedule-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--border-color) 90%, transparent);
+    background: color-mix(in srgb, var(--bg-primary) 55%, var(--bg-secondary));
+}
+
+.schedule-preset-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.schedule-preset-label {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.schedule-preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.schedule-preset-chip {
+    appearance: none;
+    border: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-secondary) 90%, var(--bg-primary));
+    color: var(--text-secondary);
+    border-radius: 999px;
+    padding: 8px 12px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    min-height: 36px;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.schedule-preset-chip:active {
+    transform: scale(0.98);
+}
+
+.schedule-preset-chip.is-active {
+    background: color-mix(in srgb, var(--accent-color) 22%, var(--bg-secondary));
+    border-color: color-mix(in srgb, var(--accent-color) 50%, var(--border-color));
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.schedule-cron-expr-field input.cron-expression {
+    font-family: var(--font-mono, "IBM Plex Mono", ui-monospace, monospace);
+    letter-spacing: 0;
+}
+
+.schedule-interval {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.schedule-hint {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.schedule-cron-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 768px) {
+    .schedule-preset-chips {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .schedule-preset-chip {
+        width: 100%;
+        text-align: center;
+        padding-left: 6px;
+        padding-right: 6px;
+        min-height: 42px;
+    }
+}
+
+@media (max-width: 420px) {
+    .schedule-preset-chips {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.schedule-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.schedule-field-label {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.schedule-field-label small {
+    font-size: 0.68rem;
+    opacity: 0.75;
+    font-family: var(--font-mono, "IBM Plex Mono", monospace);
+}
+
+.schedule-field input,
+.schedule-value,
+.cron-value {
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 0.92rem;
+}
+
+.schedule-field input:focus,
+.schedule-value:focus,
+.cron-value:focus,
+.scheduler-search-group input:focus {
+    outline: none;
+    border-color: color-mix(in srgb, var(--accent-color) 55%, var(--border-color));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-color) 18%, transparent);
+}
+
+.scheduler-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 4px;
+    border-top: 1px solid color-mix(in srgb, var(--border-color) 80%, transparent);
+}
+
+.scheduler-action-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    margin-left: auto;
+}
+
+.scheduler-action-btns .btn {
+    min-height: 38px;
+}
+
+.scheduler-action-btns .btn.is-busy {
+    opacity: 0.7;
+    pointer-events: none;
+}
+
+.scheduler-enable-toggle {
+    min-height: 38px;
+}
+
+/* 兼容旧 class，避免其它页引用时报空 */
+.content-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.content-header h1 {
+    font-size: 1.4rem;
+    margin: 0;
+}
+
+.table-container {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 640px;
+}
+
+.data-table th,
+.data-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-color);
+    text-align: left;
+    vertical-align: top;
+}
+
+.data-table th {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--bg-primary) 70%, var(--bg-secondary));
+    position: sticky;
+    top: 0;
+}
+
+.data-table tr:last-child td {
+    border-bottom: none;
+}
+
+@media (max-width: 768px) {
+    .scheduler-hero {
+        align-items: stretch;
+    }
+
+    .scheduler-hero-actions {
+        width: 100%;
+    }
+
+    .scheduler-hero-actions .btn {
+        flex: 1 1 auto;
+    }
+
+    .scheduler-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .scheduler-filter-chips {
+        width: 100%;
+    }
+
+    .scheduler-filter-chips .chip {
+        flex: 1 1 calc(50% - 8px);
+        text-align: center;
+        justify-content: center;
+    }
+
+    .scheduler-list {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+
+    .scheduler-card {
+        padding: 12px;
+        border-radius: 12px;
+    }
+
+    .scheduler-card-head {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .scheduler-card-badges {
+        justify-content: flex-start;
+    }
+
+    .scheduler-meta-row {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+
+    .scheduler-card-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .scheduler-action-btns {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .scheduler-action-btns .btn {
+        flex: 1 1 calc(50% - 4px);
+    }
+
+    .schedule-cron-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    /* 手机端开关更大，好点 */
+    .scheduler-enable-toggle .cmd-toggle-track {
+        width: 2.8rem;
+        height: 1.55rem;
+    }
+
+    .scheduler-enable-toggle .cmd-toggle-track::after {
+        width: calc(1.55rem - 4px);
+        height: calc(1.55rem - 4px);
+    }
+
+    .scheduler-enable-toggle .cmd-toggle-input:checked + .cmd-toggle-track::after {
+        transform: translateX(1.25rem);
+    }
+}
+
+@media (max-width: 420px) {
+    .schedule-cron-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .scheduler-filter-chips .chip {
+        flex: 1 1 100%;
+    }
+
+    .scheduler-action-btns .btn {
+        flex: 1 1 100%;
+    }
+}
+
+@media (hover: none) and (pointer: coarse) {
+    .schedule-field input,
+    .schedule-value,
+    .cron-value,
+    .scheduler-search-group input[type="search"],
+    .scheduler-filter-chips .chip,
+    .scheduler-action-btns .btn {
+        min-height: 44px;
+    }
+}

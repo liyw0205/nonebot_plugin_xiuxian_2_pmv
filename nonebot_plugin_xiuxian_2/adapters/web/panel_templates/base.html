@@ -1,23 +1,17 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="{{ web_theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block title %}修仙管理面板{% endblock %}</title>
     <meta name="xiuxian-csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="#1f2d3b">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="{{ url_for('static', filename='assets/favicon.png') }}" type="image/png">
+    <link rel="stylesheet" href="{{ url_for('static', filename='assets/fontawesome/css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='components/panel-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='components/ui.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script>
-        (function() {
-            try {
-                const savedTheme = localStorage.getItem('theme') || 'dark';
-                document.documentElement.setAttribute('data-theme', savedTheme === 'light' ? 'light' : 'dark');
-            } catch (e) {
-                document.documentElement.setAttribute('data-theme', 'dark');
-            }
-        })();
         (function() {
             const nativeFetch = window.fetch.bind(window);
             window.xiuxianCsrfToken = function() {
@@ -41,12 +35,7 @@
     </script>
 </head>
 <body class="app-shell {% if is_active('messages_page') %}messages-layout{% endif %} {% if is_active('login') %}login-layout{% endif %}">
-    <div class="ambient-light-field" aria-hidden="true">
-        <span class="ambient-light ambient-light-a"></span>
-        <span class="ambient-light ambient-light-b"></span>
-        <span class="ambient-light ambient-light-c"></span>
-        <span class="ambient-light ambient-light-d"></span>
-    </div>
+    <a class="skip-link" href="#pageContent" data-no-progress="true">跳到内容</a>
     <div class="top-progress" id="topProgress" aria-hidden="true"></div>
     <div class="layout-shell">
         <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
@@ -55,14 +44,14 @@
                 <span class="brand-mark"><i class="fas fa-mountain-sun"></i></span>
                 <span class="brand-copy">
                     <strong>修仙管理面板</strong>
-                    <small>NoneBot Xiuxian Console</small>
+                    <small>XIUXIAN · 管理面板</small>
                 </span>
             </a>
 
             <nav class="app-nav">
                 <div class="nav-section-label">主功能</div>
                 <ul>
-                    <li><a href="{{ url_for('home') }}" data-cache-page="true" data-cache-ttl="300000" {% if is_active('home') %}class="active"{% endif %}><i class="fas fa-gauge-high"></i><span>首页</span></a></li>
+                    <li><a href="{{ url_for('home') }}" title="运行总览" data-cache-page="true" data-cache-ttl="300000" {% if is_active('home') %}class="active"{% endif %}><i class="fas fa-gauge-high"></i><span>运行总览</span></a></li>
                     <li><a href="{{ url_for('database') }}" data-cache-page="true" data-cache-ttl="60000" {% if is_active(['database', 'table_view', 'row_edit']) %}class="active"{% endif %}><i class="fas fa-database"></i><span>数据库</span></a></li>
                     <li><a href="{{ url_for('commands') }}" data-cache-page="true" data-cache-ttl="300000" {% if is_active('commands') %}class="active"{% endif %}><i class="fas fa-wand-magic-sparkles"></i><span>指令中心</span></a></li>
                     <li><a href="{{ url_for('command_registry') }}" data-refresh-page="true" {% if is_active('command_registry') %}class="active"{% endif %}><i class="fas fa-list-check"></i><span>指令管理</span></a></li>
@@ -100,13 +89,13 @@
                     <strong>修仙管理面板</strong>
                     <span>后台工作台</span>
                 </div>
-                <button class="theme-toggle" id="themeToggle" type="button" title="切换主题">
-                    <i class="fas fa-moon"></i>
-                    <span>夜间</span>
-                </button>
+                <a class="theme-toggle" id="themeToggle" href="{{ url_for('config_management') }}#Web面板" data-refresh-page="true" title="面板主题">
+                    <i class="fas fa-palette" aria-hidden="true"></i>
+                    <span>{{ web_themes[web_theme] }}</span>
+                </a>
             </header>
 
-            <main class="container">
+            <main class="container" id="pageContent">
                 {% block content %}{% endblock %}
             </main>
         </div>
@@ -140,19 +129,16 @@
             } catch (e) {}
         }
 
+        const panelThemes = {{ web_themes|tojson }};
         function updateThemeToggle(themeName) {
             if (!themeToggle) return;
-            const isDark = themeName === 'dark';
-            themeToggle.innerHTML = isDark
-                ? '<i class="fas fa-sun"></i><span>日间</span>'
-                : '<i class="fas fa-moon"></i><span>夜间</span>';
-            themeToggle.setAttribute('aria-label', isDark ? '切换到日间主题' : '切换到夜间主题');
+            themeToggle.querySelector('span').textContent = panelThemes[themeName];
+            themeToggle.setAttribute('aria-label', `面板主题：${panelThemes[themeName]}`);
         }
 
         function applyTheme(themeName) {
-            const normalizedTheme = themeName === 'light' ? 'light' : 'dark';
+            const normalizedTheme = Object.hasOwn(panelThemes, themeName) ? themeName : 'jade';
             html.setAttribute('data-theme', normalizedTheme);
-            writeLocalStorage('theme', normalizedTheme);
             updateThemeToggle(normalizedTheme);
         }
 
@@ -376,11 +362,11 @@
                 applyBodyClass(cached.bodyClass);
                 setBodyLayoutForUrl(absoluteUrl);
                 main.innerHTML = cached.content;
-                executePageScripts(main, absoluteUrl);
-                updateActiveNav(absoluteUrl);
                 if (pushState && absoluteUrl !== window.location.href) {
                     history.pushState({spaPage: true}, '', absoluteUrl);
                 }
+                executePageScripts(main, absoluteUrl);
+                updateActiveNav(absoluteUrl);
                 window.scrollTo({top: 0, behavior: 'auto'});
                 finishProgress();
             } catch (error) {
@@ -407,8 +393,10 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            const savedTheme = readLocalStorage('theme', 'dark') === 'light' ? 'light' : 'dark';
-            applyTheme(savedTheme);
+            applyTheme(html.getAttribute('data-theme'));
+            document.querySelectorAll('.app-nav a').forEach(link => {
+                link.title = link.textContent.trim();
+            });
             cacheCurrentPage();
             const activeLink = findExactNavLinkForUrl(window.location.href);
             history.replaceState({cachedPage: activeLink?.dataset.cachePage === 'true'}, '', window.location.href);
@@ -422,15 +410,9 @@
             loadPage: loadCachedPage,
             loadFreshPage,
             closeSidebar,
-            openSidebar
+            openSidebar,
+            applyTheme
         };
-
-        if (themeToggle) {
-            themeToggle.addEventListener('click', () => {
-                const nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-                applyTheme(nextTheme);
-            });
-        }
 
         if (menuToggle && mainNav) {
             menuToggle.addEventListener('click', () => {
