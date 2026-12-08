@@ -460,6 +460,12 @@ def activity_rank_config(config: dict | None = None) -> dict:
     }
 
 
+def _configured_stage_features(config: dict, features) -> list[str]:
+    extensions = config.get("extensions") or {}
+    sign_available = not extensions.get("sign_activity_removed", False) and extensions.get("sign_activity_enabled", True)
+    return [feature for feature in features if sign_available or feature not in {"sign", "task"}]
+
+
 def activity_runtime_state(config: dict | None = None, at_time: datetime | None = None) -> dict:
     cfg = config or load_config()
     ok, reason = activity_state(cfg, at_time=at_time)
@@ -506,7 +512,7 @@ def activity_runtime_state(config: dict | None = None, at_time: datetime | None 
                 "key": "open",
                 "name": "进行中",
                 "stage_type": "open",
-                "features": _default_stage_features("open"),
+                "features": _configured_stage_features(cfg, _default_stage_features("open")),
                 "multiplier": 1.0,
             }
         next_stage = min(future_stages, key=lambda item: item[0])[1] if future_stages else None
@@ -529,7 +535,7 @@ def activity_runtime_state(config: dict | None = None, at_time: datetime | None 
         if start_time and start_time > now:
             next_candidates.append((start_time, stage))
     next_stage = min(next_candidates, key=lambda item: item[0])[1] if next_candidates else None
-    features = list(active_stage.get("features") or [])
+    features = _configured_stage_features(cfg, active_stage.get("features") or [])
     return {
         "ok": True,
         "reason": "",

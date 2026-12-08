@@ -5,41 +5,49 @@
     <div>
         <p class="page-kicker">Activity</p>
         <h1 class="page-title">活动管理</h1>
-        <p class="page-subtitle">通过模板创建节日签到和玩法活动，维护时间、开关、奖励、掉落与兑换。</p>
     </div>
     <div class="hero-actions">
-        <span id="activityStatePill" class="status-pill">
+        <span id="activityStatePill" class="status-pill" title="公共档期状态">
             <i class="fas fa-circle"></i> {{ activity_state.text }}{% if activity_state.ok and activity_state.runtime and activity_state.runtime.stage_name %} · {{ activity_state.runtime.stage_name }}{% endif %}
         </span>
         <details class="activity-config-location">
             <summary><i class="fas fa-file-lines" aria-hidden="true"></i> 配置文件</summary>
             <code>{{ activity_config_path }}</code>
         </details>
+        <button id="campaignSettingsBtn" type="button" class="btn btn-secondary"><i class="fas fa-sliders" aria-hidden="true"></i> 档期设置</button>
+        <button id="newActivityBtn" type="button" class="btn btn-primary"><i class="fas fa-plus" aria-hidden="true"></i> 新增活动</button>
     </div>
 </section>
 
-<nav id="activitySections" class="ui-section-nav" data-ui-tabs aria-label="活动管理分区">
-    <button type="button" class="active" data-ui-tab="activityEditor"><i class="fas fa-pen-to-square" aria-hidden="true"></i> 活动配置</button>
-    <button type="button" data-ui-tab="activityTemplates"><i class="fas fa-layer-group" aria-hidden="true"></i> 模板库</button>
+<nav id="activityListFilters" class="ui-section-nav" aria-label="活动类型">
+    <button type="button" class="active" data-activity-filter="all" aria-pressed="true">全部活动 <span id="activityListCount"></span></button>
+    <button type="button" data-activity-filter="sign" aria-pressed="false">签到与任务</button>
+    <button type="button" data-activity-filter="activity_boss" aria-pressed="false">首领讨伐</button>
+    <button type="button" data-activity-filter="event_points" aria-pressed="false">积分商店</button>
+    <button type="button" data-activity-filter="collect_words" aria-pressed="false">集字兑换</button>
+    <button type="button" data-activity-filter="pass" aria-pressed="false">活动战令</button>
 </nav>
-<section class="activity-layout">
-    <article id="activityTemplates" class="command-card activity-template-panel ui-section-panel" hidden>
-        <div class="command-header">
-            <div class="command-icon"><i class="fas fa-layer-group"></i></div>
-            <div>
-                <h3>模板</h3>
-                <p class="command-description">点击模板查看说明，右侧「添加」再写入配置。</p>
-            </div>
-        </div>
-        <div class="form-group">
-            <label for="activityTemplateCategory">模板分类</label>
-            <select id="activityTemplateCategory">
-                <option value="sign">签到模板</option>
-                {% for group in gameplay_template_groups %}
-                <option value="gameplay-{{ loop.index }}">{{ group.label }}</option>
-                {% endfor %}
-            </select>
-        </div>
+<section class="activity-list-section" aria-label="已配置活动">
+    <div class="activity-list-toolbar">
+        <label class="activity-search"><i class="fas fa-search" aria-hidden="true"></i><input id="activitySearch" type="search" placeholder="搜索活动名称" aria-label="搜索活动名称"></label>
+        <button id="reloadActivityList" type="button" class="icon-button" title="刷新活动列表" aria-label="刷新活动列表"><i class="fas fa-rotate" aria-hidden="true"></i></button>
+    </div>
+    <div id="activityList" class="activity-list" aria-live="polite"></div>
+</section>
+
+<dialog id="activityTemplates" class="ui-dialog activity-template-panel" aria-labelledby="activityTemplateTitle">
+    <div class="ui-dialog-header">
+        <h2 id="activityTemplateTitle">选择活动模板</h2>
+        <button type="button" class="icon-button" data-dialog-close title="关闭模板库" aria-label="关闭模板库"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <div class="ui-dialog-body">
+        <nav id="activityTemplateCategories" class="ui-section-nav" aria-label="模板分类">
+            <button type="button" data-template-category="sign" class="active" aria-pressed="true">签到与任务</button>
+            {% for group in gameplay_template_groups %}
+            <button type="button" data-template-category="{{ group.key }}" aria-pressed="false">{{ group.label }}</button>
+            {% endfor %}
+        </nav>
+        <label class="activity-search activity-template-search"><i class="fas fa-search" aria-hidden="true"></i><input id="activityTemplateSearch" type="search" placeholder="搜索模板" aria-label="搜索模板"></label>
         <div class="activity-template-browser">
         <div class="activity-template-list">
             <div class="activity-template-group" data-template-group="sign">
@@ -50,14 +58,14 @@
                     <strong>{{ template.name }}</strong>
                     <span>{{ template.description }}</span>
                 </button>
-                <button class="activity-template-add btn btn-secondary btn-sm" type="button" data-template-kind="sign" data-template-key="{{ key }}" title="套用到活动配置" aria-label="添加签到模板">
+                <button class="activity-template-add btn btn-secondary btn-sm" type="button" data-template-kind="sign" data-template-key="{{ key }}" title="使用{{ template.name }}" aria-label="使用{{ template.name }}">
                     <i class="fas fa-plus"></i>
                 </button>
             </div>
             {% endfor %}
             </div>
             {% for group in gameplay_template_groups %}
-            <div class="activity-template-group" data-template-group="gameplay-{{ loop.index }}" hidden>
+            <div class="activity-template-group" data-template-group="{{ group.key }}" hidden>
             <div class="activity-template-title activity-template-cat">{{ group.label }}</div>
             {% for template in group.templates %}
             <div class="activity-template-row" data-template-kind="gameplay" data-template-key="{{ template.key }}" data-type-tag="{{ template.type_tag }}">
@@ -65,7 +73,7 @@
                     <strong>{{ template.name }} <span class="activity-type-pill">{{ template.type_label }}</span></strong>
                     <span>{{ template.description }}</span>
                 </button>
-                <button class="activity-template-add btn btn-secondary btn-sm" type="button" data-template-kind="gameplay" data-template-key="{{ template.key }}" title="添加一条玩法" aria-label="添加玩法模板">
+                <button class="activity-template-add btn btn-secondary btn-sm" type="button" data-template-kind="gameplay" data-template-key="{{ template.key }}" title="使用{{ template.name }}" aria-label="使用{{ template.name }}">
                     <i class="fas fa-plus"></i>
                 </button>
             </div>
@@ -74,18 +82,16 @@
             {% endfor %}
         </div>
         <div id="activityTemplateDetail" class="activity-template-detail" aria-live="polite">
-            <p class="activity-template-detail-placeholder">点击模板查看预设内容与说明</p>
+            <p class="activity-template-detail-placeholder">请选择模板</p>
         </div>
         </div>
-    </article>
+    </div>
+</dialog>
 
-    <article id="activityEditor" class="command-card activity-editor-panel ui-section-panel">
-        <div class="command-header">
-            <div class="command-icon"><i class="fas fa-pen-to-square"></i></div>
-            <div>
-                <h3>活动配置</h3>
-                <p class="command-description">保存后机器人命令立即读取新配置。</p>
-            </div>
+<dialog id="activityEditor" class="ui-dialog activity-editor-panel" aria-labelledby="activityEditorTitle">
+        <div class="ui-dialog-header">
+            <h2 id="activityEditorTitle">配置活动</h2>
+            <button id="closeActivityEditor" type="button" class="icon-button" title="关闭配置窗口" aria-label="关闭配置窗口"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
 
         <form id="activityForm" data-no-progress="true">
@@ -98,14 +104,16 @@
                 <button type="button" class="tab-link" data-activity-tab="rewards" role="tab">签到奖励</button>
                 <button type="button" class="tab-link" data-activity-tab="tasks" role="tab">任务</button>
                 <button type="button" class="tab-link" data-activity-tab="gameplay" role="tab">玩法</button>
+                <button type="button" class="tab-link" data-activity-tab="pass" role="tab">战令设置</button>
                 <button type="button" class="tab-link" data-activity-tab="data" role="tab">数据</button>
+                <button type="button" class="tab-link" data-activity-tab="campaign" role="tab">档期</button>
             </nav>
 
-            <div class="activity-tab-panes">
+            <div class="activity-tab-panes ui-dialog-body">
             <div class="tab-pane active activity-tab-pane" id="activityTab-overview" data-activity-tab-pane="overview" role="tabpanel">
             <div class="field-grid">
                 <div class="form-group">
-                    <label for="enabled">活动开关</label>
+                    <label for="enabled">签到与任务开关</label>
                     <select id="enabled">
                         <option value="true" {% if activity_config.get('enabled') %}selected{% endif %}>开启</option>
                         <option value="false" {% if not activity_config.get('enabled') %}selected{% endif %}>关闭</option>
@@ -124,7 +132,7 @@
                     <input id="signCommand" type="text" value="{{ activity_config.get('sign_command', '活动签到') }}">
                 </div>
                 <div class="form-group">
-                    <label for="startTime">开始时间</label>
+                    <label for="startTime">公共档期开始时间</label>
                     <div class="activity-time-control">
                         <input id="startTime" type="datetime-local" step="1">
                         <label class="activity-time-option">
@@ -134,7 +142,7 @@
                     </div>
                 </div>
                 <div class="form-group">
-                    <label for="endTime">结束时间</label>
+                    <label for="endTime">公共档期结束时间</label>
                     <div class="activity-time-control">
                         <input id="endTime" type="datetime-local" step="1">
                         <label class="activity-time-option">
@@ -175,6 +183,26 @@
                 </div>
             </div>
             <p class="activity-tab-hint">机器人：活动（概览）、活动奖励、活动任务、活动玩法 分条查看。</p>
+            </div>
+
+            <div class="tab-pane activity-tab-pane" id="activityTab-pass" data-activity-tab-pane="pass" role="tabpanel">
+                <nav id="activityPassTabs" class="ui-section-nav" aria-label="战令配置">
+                    <button type="button" class="active" data-pass-tab="settings" aria-pressed="true">基础设置</button>
+                    <button type="button" data-pass-tab="rules" aria-pressed="false">经验规则</button>
+                    <button type="button" data-pass-tab="rewards" aria-pressed="false">等级奖励</button>
+                </nav>
+                <div id="passSettings" data-pass-pane="settings" class="field-grid"></div>
+                <section data-pass-pane="rules" hidden><div class="activity-subsection-header"><h4>经验规则</h4><button type="button" class="btn btn-secondary btn-sm" id="addPassRule"><i class="fas fa-plus" aria-hidden="true"></i> 添加规则</button></div><div id="passRules" class="activity-structured-list"></div></section>
+                <section data-pass-pane="rewards" hidden><div class="activity-subsection-header"><h4>等级奖励</h4><button type="button" class="btn btn-secondary btn-sm" id="addPassReward"><i class="fas fa-plus" aria-hidden="true"></i> 添加奖励</button></div><div id="passRewards" class="activity-structured-list"></div></section>
+            </div>
+
+            <div class="tab-pane activity-tab-pane" id="activityTab-campaign" data-activity-tab-pane="campaign" role="tabpanel">
+                <div class="field-grid">
+                    <div class="form-group"><label for="campaignEnabled">公共档期开关</label><select id="campaignEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
+                    <div class="form-group"><label for="campaignName">档期名称</label><input id="campaignName" type="text"></div>
+                    <div class="form-group"><label for="campaignStart">档期开始时间</label><input id="campaignStart" type="datetime-local" step="1"><label class="activity-time-option"><input id="campaignStartImmediate" type="checkbox">立即开始</label></div>
+                    <div class="form-group"><label for="campaignEnd">档期结束时间</label><input id="campaignEnd" type="datetime-local" step="1"><label class="activity-time-option"><input id="campaignEndUnlimited" type="checkbox">不限结束</label></div>
+                </div>
             </div>
 
             <div class="tab-pane activity-tab-pane" id="activityTab-stages" data-activity-tab-pane="stages" role="tabpanel">
@@ -264,11 +292,7 @@
                 <div class="activity-section-header">
                     <div>
                         <h4>玩法活动</h4>
-                        <p>一次运营通常配置 1-3 个玩法活动，可按需要继续添加；掉落事件从预设项中选择。</p>
                     </div>
-                    <button type="button" class="btn btn-secondary btn-sm" onclick="addGameplayActivity()">
-                        <i class="fas fa-plus"></i> 添加玩法
-                    </button>
                 </div>
                 <div id="gameplayActivities" class="activity-gameplay-list"></div>
             </section>
@@ -338,18 +362,16 @@
             </div>
             </div>
 
-            <div class="form-actions activity-form-actions">
+            <div class="ui-dialog-footer activity-form-actions">
                 <button id="saveActivityBtn" type="submit" class="btn btn-success">
                     <i class="fas fa-save"></i> 保存活动
                 </button>
-                <button type="button" class="btn btn-info" onclick="reloadActivityConfig()">
-                    <i class="fas fa-rotate"></i> 重新载入
-                </button>
+                <button id="cancelActivityEditor" type="button" class="btn btn-secondary">取消</button>
+                <button type="button" class="btn btn-secondary" onclick="reloadActivityConfig()"><i class="fas fa-rotate" aria-hidden="true"></i> 重新载入</button>
                 <div id="activitySaveResult" class="command-result" hidden></div>
             </div>
         </form>
-    </article>
-</section>
+</dialog>
 
 <style>
 .activity-layout {
@@ -836,10 +858,68 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+.activity-list-section { min-width: 0; }
+.activity-list-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.activity-search { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-secondary); }
+.activity-search input { width: 280px; max-width: 100%; min-width: 0; }
+.activity-template-search { margin-bottom: 16px; }
+.activity-list-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(180px, 1fr) minmax(100px, .6fr) auto; align-items: center; gap: 16px; padding: 20px 0; border-bottom: 1px solid var(--border-color); }
+.activity-list-row:first-child { border-top: 1px solid var(--border-color); }
+.activity-list-row h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0 0 4px; overflow-wrap: anywhere; }
+.activity-list-meta, .activity-list-time, .activity-list-status { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.activity-list-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.activity-list-time { display: grid; gap: 4px; }
+.activity-list-actions { display: flex; align-items: center; gap: 8px; }
+.activity-list-status[data-state="live"] { color: var(--success-color, #21785a); }
+.activity-empty { padding: 48px 16px; text-align: center; color: var(--text-secondary); }
+.activity-template-panel, .activity-editor-panel { width: min(1040px, calc(100% - 32px)); }
+.activity-editor-panel { height: min(800px, calc(var(--xiuxian-vvh, 100dvh) - 32px)); }
+#activityForm { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.activity-editor-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding: 8px 20px; margin: 0; flex-shrink: 0; border-bottom: 1px solid var(--border-color); }
+.activity-editor-tabs .tab-link { flex: 0 0 auto; padding: 8px 16px; }
+.activity-editor-tabs .tab-link[hidden], #gameplayActivities > .activity-gameplay-row[hidden] { display: none !important; }
+.activity-tab-panes { flex: 1; }
+.activity-tab-panes > .tab-pane[hidden], [data-gameplay-pane][hidden], [data-pass-pane][hidden], .activity-template-group[hidden], .activity-template-row[hidden] { display: none !important; }
+.activity-form-actions { margin: 0; padding: 12px 20px; flex-wrap: wrap; }
+#activitySaveResult { width: 100%; margin: 0; }
+.activity-editor-panel .activity-gameplay-row { padding: 0; border: 0; background: transparent; }
+.activity-editor-panel .activity-gameplay-header { display: none; }
+.activity-editor-panel .activity-gameplay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.activity-structured-list { display: grid; gap: 16px; }
+.activity-structured-row { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 48px 16px 16px; border: 1px solid var(--border-color); border-radius: 8px; }
+.activity-structured-row > .icon-button { position: absolute; top: 12px; right: 8px; }
+.activity-template-detail { position: sticky; top: 0; }
+@media (max-width: 900px) {
+    .activity-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+    .activity-list-time { grid-column: 1; }
+    .activity-list-status { grid-column: 2; grid-row: 1; }
+    .activity-list-actions { grid-column: 2; grid-row: 2; }
+}
+@media (max-width: 600px) {
+    .activity-list-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 16px 0; }
+    .activity-list-row > div:first-child { grid-column: 1 / -1; }
+    .activity-list-meta { gap: 4px 8px; }
+    .activity-list-time { grid-column: 1; grid-row: 3; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; line-height: 16px; }
+    .activity-list-status { grid-column: 1; grid-row: 2; }
+    .activity-list-actions { grid-column: 2; grid-row: 2 / span 2; justify-content: flex-end; }
+    .hero-actions #newActivityBtn { order: 1; }
+    .hero-actions #campaignSettingsBtn { order: 2; }
+    .hero-actions #activityStatePill { order: 3; }
+    .hero-actions .activity-config-location { display: none; }
+    .activity-template-panel, .activity-editor-panel { width: calc(100% - 16px); max-width: calc(100% - 16px); }
+    .activity-editor-panel { height: calc(var(--xiuxian-vvh, 100dvh) - 16px); max-height: calc(var(--xiuxian-vvh, 100dvh) - 16px); }
+    .activity-template-browser { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .activity-template-list { max-height: 36dvh; }
+    .activity-template-detail { position: static; }
+    .activity-editor-panel .activity-gameplay-grid, .activity-structured-row { grid-template-columns: minmax(0, 1fr); }
+    .activity-editor-tabs { padding: 8px 12px; }
+    .activity-form-actions { padding: 12px; }
+}
 </style>
 
 <script>
 (() => {
+const pageScope = window.XiuxianPageScope();
 const activityTemplates = {{ activity_templates|tojson }};
 const gameplayTemplates = {{ gameplay_templates|tojson }};
 const activityEventChoices = {{ activity_event_choices|tojson }};
@@ -866,8 +946,13 @@ stageFeatureChoices.forEach(([value, label]) => {
     stageFeatureLabels[value] = label;
 });
 let activityConfig = {{ activity_config|tojson }};
+let activityDraftConfig = activityConfig;
 let activityConfigRevision = {{ activity_config_revision|tojson }};
 let pendingActivitySave = null;
+let editorState = null;
+let editorBaseline = '';
+let activityBusy = false;
+let activityListFilter = 'all';
 let taskRowSeq = 0;
 let gameplayRowSeq = 0;
 let stageRowSeq = 0;
@@ -884,10 +969,10 @@ function escapeHtml(value) {
     return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-function toDateTimeLocal(value) {
+function toDateTimeLocal(value, isEnd = false) {
     const text = String(value ?? '').trim();
     if (!text || text === '0' || text === '无限') return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return `${text}T00:00:00`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return `${text}T${isEnd ? '23:59:59' : '00:00:00'}`;
     return text.replace(' ', 'T').slice(0, 19);
 }
 
@@ -951,6 +1036,7 @@ function appendActivityStage(row = {}) {
     const selectedFeatures = stageFeatureSet(row);
     const div = document.createElement('div');
     div.className = 'activity-stage-row';
+    div.activitySource = structuredClone(row);
     div.innerHTML = `
         <div class="activity-gameplay-header">
             <h5 class="activity-gameplay-title">阶段 ${index}</h5>
@@ -984,7 +1070,7 @@ function appendActivityStage(row = {}) {
             <div class="form-group">
                 <label>结束时间</label>
                 <div class="activity-time-control">
-                    <input class="stage-end-time" type="datetime-local" step="1" value="${escapeAttr(toDateTimeLocal(row.end_time))}">
+                    <input class="stage-end-time" type="datetime-local" step="1" value="${escapeAttr(toDateTimeLocal(row.end_time, true))}">
                     <label class="activity-time-option">
                         <input class="stage-end-special" type="checkbox" ${!row.end_time || row.end_time === '无限' ? 'checked' : ''}>
                         不限结束
@@ -1424,16 +1510,153 @@ function addGameplayShopItem(button, row = null) {
     if (container) appendGameplayShopItem(container, row || {item_key: '', name: '', cost: 100, reward: '', limit: 1});
 }
 
+const eventFieldOptions = activityEventChoices.map(row => [row.value, row.label]);
+const bossFields = [
+    {key: 'boss_name', label: '首领名称'},
+    {key: 'mode', label: '讨伐方式', options: [['cooperative', '协作讨伐'], ['item_raid', '道具讨伐'], ['both', '协作与道具']]},
+    {key: 'max_hp', label: '首领血量', type: 'text'},
+    {key: 'atk_ratio', label: '攻击伤害系数', type: 'number', min: .01, max: 1, step: .01},
+    {key: 'hit_hp_cap_ratio', label: '单次伤害血量占比', type: 'number', min: .001, max: .2, step: .001},
+    {key: 'daily_fight_limit', label: '每日讨伐次数', type: 'number', min: 1}
+];
+const bossItemFields = [
+    {key: 'id', label: '道具编号'}, {key: 'name', label: '道具名称'},
+    {key: 'damage_min', label: '最低伤害'},
+    {key: 'damage_max', label: '最高伤害'},
+    {key: 'cost', label: '每次消耗', type: 'number', min: 1}
+];
+const bossRankFields = [
+    {key: 'name', label: '奖励名称'}, {key: 'reward', label: '奖励内容'},
+    {key: 'rank_min', label: '起始名次', type: 'number', min: 1},
+    {key: 'rank_max', label: '结束名次', type: 'number', min: 1}
+];
+const bossMilestoneFields = [
+    {key: 'key', label: '奖励编号'}, {key: 'name', label: '奖励名称'},
+    {key: 'hp_percent', label: '剩余血量百分比', type: 'number', min: .1, max: 100, step: .1},
+    {key: 'reward', label: '奖励内容'}
+];
+const passFields = [
+    {key: 'enabled', label: '战令开关', type: 'checkbox'}, {key: 'name', label: '战令名称'},
+    {key: 'exp_name', label: '经验名称'}, {key: 'level_exp', label: '每级所需经验', type: 'number', min: 1},
+    {key: 'max_level', label: '最高等级', type: 'number', min: 1},
+    {key: 'catchup_enabled', label: '开启经验追赶', type: 'checkbox'},
+    {key: 'catchup_start_day', label: '追赶开始天数', type: 'number', min: 1},
+    {key: 'catchup_level_gap', label: '追赶等级差', type: 'number', min: 1},
+    {key: 'catchup_multiplier', label: '追赶经验倍率', type: 'number', min: 1, step: .1}
+];
+const passRuleFields = [
+    {key: 'event', label: '玩法事件', options: eventFieldOptions},
+    {key: 'exp', label: '单次经验', type: 'number', min: 0},
+    {key: 'daily_limit', label: '每日经验上限', type: 'number', min: 0}
+];
+const passRewardFields = [
+    {key: 'level', label: '等级', type: 'number', min: 1},
+    {key: 'name', label: '奖励名称'}, {key: 'reward', label: '奖励内容'}
+];
+let structuredFieldSeq = 0;
+
+function renderFields(container, fields, row) {
+    for (const field of fields) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'form-group';
+        const label = document.createElement('label');
+        label.textContent = field.label;
+        const input = document.createElement(field.options ? 'select' : 'input');
+        input.id = `activityField-${++structuredFieldSeq}`;
+        label.htmlFor = input.id;
+        input.dataset.field = field.key;
+        if (field.options) {
+            for (const [value, text] of field.options) input.add(new Option(text, value));
+            const value = String(row?.[field.key] ?? '');
+            if (value && !field.options.some(option => String(option[0]) === value)) input.add(new Option(value, value));
+        } else {
+            input.type = field.type || 'text';
+            if (field.min !== undefined) input.min = field.min;
+            if (field.max !== undefined) input.max = field.max;
+            if (field.type === 'number') input.step = field.step || 1;
+        }
+        input.value = row?.[field.key] ?? '';
+        if (field.type === 'checkbox') input.checked = Boolean(row?.[field.key]);
+        wrapper.append(label, input);
+        container.append(wrapper);
+    }
+}
+
+function collectFields(container, fields) {
+    return Object.fromEntries(fields.map(field => {
+        const input = container.querySelector(`[data-field="${field.key}"]`);
+        return [field.key, field.type === 'checkbox' ? input.checked : input.value];
+    }));
+}
+
+function appendStructuredRow(container, fields, source = {}) {
+    const row = document.createElement('div');
+    row.className = 'activity-structured-row';
+    row.activitySource = structuredClone(source);
+    renderFields(row, fields, source);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-button';
+    remove.title = '移除条目';
+    remove.setAttribute('aria-label', '移除条目');
+    remove.innerHTML = '<i class="fas fa-trash" aria-hidden="true"></i>';
+    remove.addEventListener('click', () => row.remove());
+    row.append(remove);
+    container.append(row);
+}
+
+function collectStructuredRows(container, fields) {
+    return Array.from(container.querySelectorAll('.activity-structured-row')).map(row => ({...row.activitySource, ...collectFields(row, fields)}));
+}
+
+function appendStructuredSection(parent, pane, title, key, fields, rows) {
+    const section = document.createElement('section');
+    section.className = 'activity-subsection';
+    section.dataset.gameplayPane = pane;
+    section.innerHTML = `<div class="activity-subsection-header"><h4>${escapeHtml(title)}</h4><button type="button" class="btn btn-secondary btn-sm"><i class="fas fa-plus" aria-hidden="true"></i> 添加条目</button></div><div class="activity-structured-list" data-structured-list="${key}"></div>`;
+    const container = section.querySelector('.activity-structured-list');
+    asArray(rows).forEach(row => appendStructuredRow(container, fields, row));
+    section.querySelector('button').addEventListener('click', () => appendStructuredRow(container, fields));
+    parent.append(section);
+}
+
+function bindLocalTabs(root, prefix) {
+    const buttons = Array.from(root.querySelectorAll(`[data-${prefix}-tab]`));
+    function select(key) {
+        buttons.forEach(button => {
+            const selected = button.dataset[`${prefix}Tab`] === key;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
+        root.querySelectorAll(`[data-${prefix}-pane]`).forEach(pane => pane.hidden = pane.dataset[`${prefix}Pane`] !== key);
+    }
+    buttons.forEach(button => button.addEventListener('click', () => select(button.dataset[`${prefix}Tab`])));
+    select('settings');
+}
+
+function renderPass(config) {
+    const settings = document.getElementById('passSettings');
+    settings.replaceChildren();
+    renderFields(settings, passFields, config);
+    for (const [id, fields, rows] of [['passRules', passRuleFields, config.event_rules], ['passRewards', passRewardFields, config.level_rewards]]) {
+        const container = document.getElementById(id);
+        container.replaceChildren();
+        asArray(rows).forEach(row => appendStructuredRow(container, fields, row));
+    }
+}
+
 function appendGameplayActivity(row = {}) {
     const container = document.getElementById('gameplayActivities');
     if (!container) return;
     const index = ++gameplayRowSeq;
     const type = row.type || 'collect_words';
     const isPointActivity = type === 'event_points';
+    const isBossActivity = type === 'activity_boss';
     const selectedEvents = selectedDropEvents(row);
     const div = document.createElement('div');
     div.className = 'activity-gameplay-row';
-    const collectControls = isPointActivity ? '' : `
+    div.activitySource = structuredClone(row);
+    const collectControls = isPointActivity || isBossActivity ? '' : `
             <div class="form-group">
                 <label>每日上限</label>
                 <input class="gameplay-daily-limit" type="number" min="0" step="1" value="${escapeAttr(row.daily_drop_limit ?? 8)}">
@@ -1455,7 +1678,7 @@ function appendGameplayActivity(row = {}) {
                 <label>积分名称</label>
                 <input class="gameplay-point-name" type="text" value="${escapeAttr(row.point_name ?? '活动积分')}">
             </div>` : '';
-    const collectSections = isPointActivity ? '' : `
+    const collectSections = isPointActivity || isBossActivity ? '' : `
         <div class="activity-subsection">
             <div class="activity-subsection-header">
                 <h5>字牌权重</h5>
@@ -1503,7 +1726,12 @@ function appendGameplayActivity(row = {}) {
                 <i class="fas fa-trash"></i> 移除
             </button>
         </div>
-        <div class="activity-gameplay-grid">
+        <nav class="ui-section-nav" aria-label="玩法配置">
+            <button type="button" class="active" data-gameplay-tab="settings" aria-pressed="true">基础设置</button>
+            <button type="button" data-gameplay-tab="rules" aria-pressed="false">${isBossActivity ? '讨伐道具' : isPointActivity ? '积分规则' : '字牌与掉落'}</button>
+            <button type="button" data-gameplay-tab="rewards" aria-pressed="false">${isBossActivity ? '讨伐奖励' : isPointActivity ? '商店商品' : '兑换奖励'}</button>
+        </nav>
+        <div class="activity-gameplay-grid" data-gameplay-pane="settings">
             <div class="form-group">
                 <label>开关</label>
                 <select class="gameplay-enabled">
@@ -1530,7 +1758,7 @@ function appendGameplayActivity(row = {}) {
             <div class="form-group">
                 <label>结束时间</label>
                 <div class="activity-time-control">
-                    <input class="gameplay-end-time" type="datetime-local" step="1" value="${escapeAttr(toDateTimeLocal(row.end_time))}">
+                    <input class="gameplay-end-time" type="datetime-local" step="1" value="${escapeAttr(toDateTimeLocal(row.end_time, true))}">
                     <label class="activity-time-option">
                         <input class="gameplay-end-special" type="checkbox" ${!row.end_time || row.end_time === '无限' ? 'checked' : ''}>
                         不限结束
@@ -1541,7 +1769,7 @@ function appendGameplayActivity(row = {}) {
                 <label>说明</label>
                 <textarea class="gameplay-description" rows="2">${escapeHtml(row.description ?? '')}</textarea>
             </div>
-            <div class="form-group activity-gameplay-wide" ${isPointActivity ? 'hidden' : ''}>
+            <div class="form-group activity-gameplay-wide" ${isPointActivity || isBossActivity ? 'hidden' : ''}>
                 <label>掉落事件</label>
                 <div class="activity-event-options">${renderDropEventChoices(selectedEvents)}</div>
             </div>
@@ -1550,7 +1778,12 @@ function appendGameplayActivity(row = {}) {
         ${pointSections}
     `;
     container.appendChild(div);
-    if (isPointActivity) {
+    if (isBossActivity) {
+        renderFields(div.querySelector('.activity-gameplay-grid'), bossFields, row);
+        appendStructuredSection(div, 'rules', '讨伐道具', 'items', bossItemFields, row.items);
+        appendStructuredSection(div, 'rewards', '伤害榜奖励', 'rank_rewards', bossRankFields, row.rank_rewards);
+        appendStructuredSection(div, 'rewards', '全服进度奖励', 'server_milestones', bossMilestoneFields, row.server_milestones);
+    } else if (isPointActivity) {
         const rules = div.querySelector('.activity-point-rule-list');
         const shop = div.querySelector('.activity-shop-list');
         asArray(row.event_rules).forEach(item => appendGameplayPointRule(rules, item));
@@ -1561,6 +1794,9 @@ function appendGameplayActivity(row = {}) {
         asArray(row.letters).forEach(item => appendGameplayLetter(letters, item));
         asArray(row.phrases).forEach(item => appendGameplayPhrase(phrases, item));
     }
+    const sections = div.querySelectorAll('.activity-subsection');
+    if (!isBossActivity) sections.forEach((section, i) => section.dataset.gameplayPane = i === 0 ? 'rules' : 'rewards');
+    bindLocalTabs(div, 'gameplay');
     div.querySelector('.gameplay-start-special')?.addEventListener('change', () => syncGameplayTimeControls(div));
     div.querySelector('.gameplay-end-special')?.addEventListener('change', () => syncGameplayTimeControls(div));
     syncGameplayTimeControls(div);
@@ -1859,6 +2095,7 @@ function collectTaskRows(containerId) {
 
 function collectGameplayActivities() {
     return Array.from(document.querySelectorAll('#gameplayActivities .activity-gameplay-row')).map(row => ({
+        ...row.activitySource,
         key: row.querySelector('.gameplay-key')?.value || '',
         template_key: row.querySelector('.gameplay-template-key')?.value || '',
         type: row.querySelector('.gameplay-type')?.value || 'collect_words',
@@ -1897,12 +2134,19 @@ function collectGameplayActivities() {
             reward: item.querySelector('.shop-item-reward')?.value || '',
             limit: item.querySelector('.shop-item-limit')?.value || '',
             stock_limit: item.querySelector('.shop-item-stock-limit')?.value || 0
-        }))
+        })),
+        ...(row.activitySource?.type === 'activity_boss' ? {
+            ...collectFields(row, bossFields),
+            items: collectStructuredRows(row.querySelector('[data-structured-list="items"]'), bossItemFields),
+            rank_rewards: collectStructuredRows(row.querySelector('[data-structured-list="rank_rewards"]'), bossRankFields),
+            server_milestones: collectStructuredRows(row.querySelector('[data-structured-list="server_milestones"]'), bossMilestoneFields)
+        } : {})
     }));
 }
 
 function collectActivityStages() {
     return Array.from(document.querySelectorAll('#activityStages .activity-stage-row')).map(row => ({
+        ...row.activitySource,
         key: row.querySelector('.stage-key')?.value || '',
         name: row.querySelector('.stage-name')?.value || '',
         stage_type: row.querySelector('.stage-type')?.value || 'open',
@@ -1917,43 +2161,51 @@ function collectActivityStages() {
 }
 
 function fillActivityForm(config) {
-    activityConfig = config || {};
-    document.getElementById('templateType').value = activityConfig.template_type || 'festival_sign';
-    document.getElementById('templateKey').value = activityConfig.template_key || activityConfig.template_type || 'festival_sign';
-    document.getElementById('enabled').value = activityConfig.enabled ? 'true' : 'false';
-    document.getElementById('festivalName').value = activityConfig.festival_name || 'XX节日';
-    document.getElementById('activityName').value = activityConfig.name || 'XX节日签到活动';
-    document.getElementById('signCommand').value = activityConfig.sign_command || '活动签到';
-    document.getElementById('startImmediate').checked = !activityConfig.start_time || activityConfig.start_time === '0';
-    document.getElementById('endUnlimited').checked = !activityConfig.end_time || activityConfig.end_time === '无限';
-    document.getElementById('startTime').value = toDateTimeLocal(activityConfig.start_time);
-    document.getElementById('endTime').value = toDateTimeLocal(activityConfig.end_time);
+    activityDraftConfig = config || {};
+    document.getElementById('templateType').value = config.template_type || 'festival_sign';
+    document.getElementById('templateKey').value = config.template_key || config.template_type || 'festival_sign';
+    document.getElementById('enabled').value = config.extensions?.sign_activity_enabled !== false ? 'true' : 'false';
+    document.getElementById('festivalName').value = config.festival_name || '节日庆典';
+    document.getElementById('activityName').value = config.name || '签到活动';
+    document.getElementById('signCommand').value = config.sign_command || '活动签到';
+    document.getElementById('startImmediate').checked = !config.start_time || config.start_time === '0';
+    document.getElementById('endUnlimited').checked = !config.end_time || config.end_time === '无限';
+    document.getElementById('startTime').value = toDateTimeLocal(config.start_time);
+    document.getElementById('endTime').value = toDateTimeLocal(config.end_time, true);
     syncSpecialTimeControls();
-    document.getElementById('activityDescription').value = activityConfig.description || '';
-    document.getElementById('extraRules').value = asArray(activityConfig.extra_rules).join('\n');
-    document.getElementById('repeatLastDailyReward').checked = activityConfig.extensions?.repeat_last_daily_reward !== false;
+    document.getElementById('activityDescription').value = config.description || '';
+    document.getElementById('extraRules').value = asArray(config.extra_rules).join('\n');
+    document.getElementById('repeatLastDailyReward').checked = config.extensions?.repeat_last_daily_reward !== false;
     const infoMode = document.getElementById('activityInfoMode');
     const signMode = document.getElementById('signReplyMode');
-    if (infoMode) infoMode.value = activityConfig.extensions?.activity_info_mode || 'brief';
-    if (signMode) signMode.value = activityConfig.extensions?.sign_reply_mode || 'minimal';
-    renderActivityStages(activityConfig.extensions?.stages);
-    renderRewardRows('dailyRewards', activityConfig.daily_rewards, 'day', '第几天');
-    renderRewardRows('milestoneRewards', activityConfig.milestone_rewards, 'days', '累计天数');
-    renderTaskRows('dailyTasks', activityConfig.daily_tasks);
-    renderTaskRows('weeklyTasks', activityConfig.weekly_tasks);
-    renderGameplayActivities(activityConfig.gameplay_activities);
+    if (infoMode) infoMode.value = config.extensions?.activity_info_mode || 'brief';
+    if (signMode) signMode.value = config.extensions?.sign_reply_mode || 'minimal';
+    renderActivityStages(config.extensions?.stages);
+    renderRewardRows('dailyRewards', config.daily_rewards, 'day', '第几天');
+    renderRewardRows('milestoneRewards', config.milestone_rewards, 'days', '累计天数');
+    renderTaskRows('dailyTasks', config.daily_tasks);
+    renderTaskRows('weeklyTasks', config.weekly_tasks);
+    renderGameplayActivities(editorState?.kind === 'gameplay' ? editorState.rows : []);
+    renderPass(config.extensions?.activity_pass || {});
+    document.getElementById('campaignEnabled').value = config.enabled ? 'true' : 'false';
+    document.getElementById('campaignName').value = config.festival_name || '';
+    document.getElementById('campaignStart').value = toDateTimeLocal(config.start_time);
+    document.getElementById('campaignEnd').value = toDateTimeLocal(config.end_time, true);
+    document.getElementById('campaignStartImmediate').checked = config.start_time === '0';
+    document.getElementById('campaignEndUnlimited').checked = config.end_time === '无限';
+    syncCampaignTimes();
     renderActivityDataSelectors();
     markActiveTemplate();
 }
 
 function collectActivityConfig() {
-    const currentExtensions = activityConfig.extensions && typeof activityConfig.extensions === 'object'
-        ? activityConfig.extensions
+    const currentExtensions = activityDraftConfig.extensions && typeof activityDraftConfig.extensions === 'object'
+        ? activityDraftConfig.extensions
         : {};
     return {
         template_type: document.getElementById('templateType').value || 'festival_sign',
         template_key: document.getElementById('templateKey').value || 'custom',
-        enabled: document.getElementById('enabled').value === 'true',
+        enabled: activityDraftConfig.enabled,
         festival_name: document.getElementById('festivalName').value,
         name: document.getElementById('activityName').value,
         description: document.getElementById('activityDescription').value,
@@ -1966,14 +2218,16 @@ function collectActivityConfig() {
         milestone_rewards: collectRewardRows('milestoneRewards', 'days'),
         daily_tasks: collectTaskRows('dailyTasks'),
         weekly_tasks: collectTaskRows('weeklyTasks'),
-        gameplay_activities: collectGameplayActivities(),
+        gameplay_activities: structuredClone(activityConfig.gameplay_activities || []),
         extra_rules: document.getElementById('extraRules').value,
         extensions: {
             ...currentExtensions,
+            sign_activity_enabled: document.getElementById('enabled').value === 'true',
+            sign_activity_removed: false,
             repeat_last_daily_reward: document.getElementById('repeatLastDailyReward').checked,
             activity_info_mode: document.getElementById('activityInfoMode')?.value || 'brief',
             sign_reply_mode: document.getElementById('signReplyMode')?.value || 'minimal',
-            stages: collectActivityStages(),
+            stages: currentExtensions.stages,
         }
     };
 }
@@ -1999,13 +2253,11 @@ function summarizeSignConfig(cfg) {
     const milestone = asArray(cfg?.milestone_rewards).length;
     const dailyTasks = asArray(cfg?.daily_tasks).length;
     const weeklyTasks = asArray(cfg?.weekly_tasks).length;
-    const gameplay = asArray(cfg?.gameplay_activities).length;
     const parts = [];
     if (daily) parts.push(`每日奖励 ${daily} 档`);
     if (milestone) parts.push(`累计奖励 ${milestone} 档`);
     if (dailyTasks) parts.push(`每日任务 ${dailyTasks} 条`);
     if (weeklyTasks) parts.push(`周常任务 ${weeklyTasks} 条`);
-    if (gameplay) parts.push(`内置玩法 ${gameplay} 个`);
     return parts.length ? parts.join(' · ') : '无预设奖励/任务（需自行填写）';
 }
 
@@ -2058,14 +2310,12 @@ function renderTemplateDetail(kind, key) {
     }
     const cfg = meta.config || {};
     const isBundle = meta.type_tag === 'bundle' || !cfg;
-    const actionHint = kind === 'sign'
-        ? '点击右侧 <i class="fas fa-plus"></i> 将覆盖当前签到配置（保留已有玩法列表）。'
-        : (isBundle
-            ? '点击右侧 <i class="fas fa-plus"></i> 将按组合一次追加多条玩法。'
-            : '点击右侧 <i class="fas fa-plus"></i> 在「玩法」页追加一条玩法（不覆盖其它条目）。');
+    const actionHint = kind === 'sign' ? '签到与任务' : meta.type_label || '玩法活动';
     let body;
     if (kind === 'sign') {
         body = `<p>${escapeHtml(meta.description || '')}</p><p><strong>预设概要</strong>：${escapeHtml(summarizeSignConfig(cfg))}</p>`;
+    } else if (meta.type_tag === 'activity_pass') {
+        body = `<p>${escapeHtml(meta.description)}</p><p>每级 ${escapeHtml(cfg.level_exp)} 经验，共 ${escapeHtml(cfg.max_level)} 级。</p>`;
     } else if (isBundle) {
         const keys = asArray(meta.template_keys);
         const names = keys.map(k => gameplayTemplates[k]?.name || k).join('、');
@@ -2076,7 +2326,9 @@ function renderTemplateDetail(kind, key) {
     panel.innerHTML = `
         <h4>${escapeHtml(meta.name || key)}</h4>
         ${body}
-        <p class="activity-template-detail-hint">${actionHint}</p>`;
+        <p class="activity-template-detail-hint">${escapeHtml(actionHint)}</p>
+        <button type="button" class="btn btn-primary" id="useActivityTemplate"><i class="fas fa-plus" aria-hidden="true"></i> 使用此模板</button>`;
+    document.getElementById('useActivityTemplate').addEventListener('click', () => kind === 'sign' ? applySignTemplate(key) : applyGameplayTemplate(key));
     selectedTemplatePreview = { kind, key };
     document.querySelectorAll('.activity-template-row').forEach(row => {
         row.classList.toggle('selected', row.dataset.templateKind === kind && row.dataset.templateKey === key);
@@ -2087,6 +2339,9 @@ function applySignTemplate(key) {
     const template = activityTemplates[key];
     if (!template) return;
     const nextConfig = JSON.parse(JSON.stringify(template.config));
+    nextConfig.enabled = activityConfig.enabled;
+    nextConfig.start_time = activityConfig.start_time;
+    nextConfig.end_time = activityConfig.end_time;
     nextConfig.gameplay_activities = activityConfig.gameplay_activities || [];
     const previousExtensions = activityConfig.extensions && typeof activityConfig.extensions === 'object'
         ? activityConfig.extensions
@@ -2098,36 +2353,39 @@ function applySignTemplate(key) {
         ...previousExtensions,
         ...templateExtensions,
         activity_pass: previousExtensions.activity_pass || templateExtensions.activity_pass,
-        stages: previousExtensions.stages || templateExtensions.stages
+        stages: previousExtensions.stages || templateExtensions.stages,
+        sign_activity_enabled: true,
+        sign_activity_removed: false
     };
-    fillActivityForm(nextConfig);
-    switchActivityTab('overview');
-    setResult(true, `已套用签到模板：${template.name || ''}`);
+    openActivityEditor({kind: 'sign', isNew: true}, nextConfig, template.name);
 }
 
 function applyGameplayTemplate(key) {
     const template = gameplayTemplates[key];
     if (!template) return;
-    if (template.type_tag === 'bundle' && asArray(template.template_keys).length) {
-        const names = [];
-        template.template_keys.forEach(tk => {
-            const sub = gameplayTemplates[tk];
-            if (sub?.config) {
-                appendGameplayActivity(JSON.parse(JSON.stringify(sub.config)));
-                names.push(sub.name || tk);
-            }
-        });
-        switchActivityTab('gameplay');
-        setResult(true, `已添加组合（${names.length} 条）：${names.join('、')}`);
+    if (template.type_tag === 'activity_pass') {
+        const config = structuredClone(activityConfig);
+        config.extensions.activity_pass = structuredClone(template.config);
+        delete config.extensions.activity_pass_removed;
+        openActivityEditor({kind: 'pass', isNew: true}, config, template.name);
         return;
     }
-    if (!template.config) {
-        setResult(false, '该模板无配置');
-        return;
-    }
-    appendGameplayActivity(JSON.parse(JSON.stringify(template.config)));
-    switchActivityTab('gameplay');
-    setResult(true, `已添加玩法：${template.name || ''}`);
+    const sources = template.type_tag === 'bundle'
+        ? asArray(template.template_keys).map(tk => gameplayTemplates[tk]?.config).filter(Boolean)
+        : [template.config].filter(Boolean);
+    const keys = new Set(asArray(activityConfig.gameplay_activities).map(row => row.key));
+    const rows = sources.map(source => {
+        const row = structuredClone(source);
+        const base = row.key || row.template_key || row.type;
+        let key = base;
+        let suffix = 2;
+        while (keys.has(key)) key = `${base}_${suffix++}`;
+        keys.add(key);
+        row.key = key;
+        return row;
+    });
+    if (!rows.length) return;
+    openActivityEditor({kind: 'gameplay', isNew: true, rows}, structuredClone(activityConfig), template.name);
 }
 
 function bindTemplatePanel() {
@@ -2149,6 +2407,188 @@ function bindTemplatePanel() {
     });
 }
 
+function activityEntries() {
+    const entries = [];
+    if (!activityConfig.extensions?.sign_activity_removed) entries.push({
+        kind: 'sign', type: 'sign', name: activityConfig.name || '签到活动',
+        enabled: activityConfig.extensions?.sign_activity_enabled !== false,
+        summary: summarizeSignConfig(activityConfig), source: activityConfig
+    });
+    const pass = activityConfig.extensions?.activity_pass;
+    if (pass && !activityConfig.extensions?.activity_pass_removed) entries.push({
+        kind: 'pass', type: 'pass', name: pass.name || '活动战令', enabled: pass.enabled,
+        summary: `${pass.max_level} 级 · 每级 ${pass.level_exp} ${pass.exp_name || '经验'}`, source: activityConfig
+    });
+    asArray(activityConfig.gameplay_activities).forEach((source, index) => entries.push({
+        kind: 'gameplay', type: source.type, name: source.name || '未命名活动', enabled: source.enabled,
+        index, source, summary: source.type === 'activity_boss' ? source.boss_name || '活动首领'
+            : source.type === 'event_points' ? `${asArray(source.shop).length} 件商品` : `${asArray(source.phrases).length} 个兑换词组`
+    }));
+    return entries;
+}
+
+function activityEntryState(entry) {
+    if (!entry.enabled) return ['disabled', '已关闭'];
+    const now = Date.now();
+    const parseTime = (value, isEnd = false) => ['0', '无限', '', undefined, null].includes(value) ? null : Date.parse(toDateTimeLocal(value, isEnd));
+    for (const source of [activityConfig, entry.source]) {
+        if (!source.enabled) return ['disabled', '公共档期已关闭'];
+        const start = parseTime(source.start_time), end = parseTime(source.end_time, true);
+        if (start !== null && now < start) return ['pending', '未开始'];
+        if (end !== null && now > end) return ['ended', '已结束'];
+    }
+    const required = {sign: 'sign', pass: 'pass', activity_boss: 'boss', event_points: 'points', collect_words: 'collect'}[entry.type];
+    if (!activityRuntime.ok || !asArray(activityRuntime.features).includes(required)) return ['pending', activityRuntime.stage_name || '当前阶段未开放'];
+    return ['live', '进行中'];
+}
+
+let activityRuntime = {{ activity_state.runtime|tojson }};
+
+function renderActivityList() {
+    const entries = activityEntries();
+    const query = document.getElementById('activitySearch').value.trim().toLocaleLowerCase();
+    document.getElementById('activityListCount').textContent = entries.length;
+    const list = document.getElementById('activityList');
+    list.replaceChildren();
+    entries.forEach(entry => {
+        if (activityListFilter !== 'all' && entry.type !== activityListFilter) return;
+        if (query && !entry.name.toLocaleLowerCase().includes(query)) return;
+        const labels = {sign: '签到与任务', pass: '活动战令', ...GAMEPLAY_LABELS};
+        const [state, status] = activityEntryState(entry);
+        const source = entry.source;
+        const start = source.start_time === '0' ? '立即开始' : source.start_time || '立即开始';
+        const end = source.end_time === '无限' ? '不限结束' : source.end_time || '不限结束';
+        const row = document.createElement('article');
+        row.className = 'activity-list-row';
+        row.dataset.activityKind = entry.kind;
+        if (entry.kind === 'gameplay') row.dataset.activityKey = source.key;
+        row.innerHTML = `<div><h2>${escapeHtml(entry.name)}</h2><div class="activity-list-meta"><span>${escapeHtml(labels[entry.type] || entry.type)}</span><span>${escapeHtml(entry.summary)}</span></div></div>
+            <div class="activity-list-time"><span>${escapeHtml(start)}</span><span>${escapeHtml(end)}</span></div>
+            <span class="activity-list-status" data-state="${state}">${escapeHtml(status)}</span>
+            <div class="activity-list-actions"><button type="button" class="btn btn-secondary btn-sm" data-entry-edit><i class="fas fa-pen-to-square" aria-hidden="true"></i> 配置</button><button type="button" class="icon-button" data-entry-remove title="移除${escapeAttr(entry.name)}" aria-label="移除${escapeAttr(entry.name)}"><i class="fas fa-trash" aria-hidden="true"></i></button></div>`;
+        row.querySelector('[data-entry-edit]').addEventListener('click', () => {
+            if (activityBusy) return;
+            openActivityEditor({kind: entry.kind, index: entry.index, rows: entry.kind === 'gameplay' ? [structuredClone(source)] : []}, structuredClone(activityConfig), entry.name);
+        });
+        row.querySelector('[data-entry-remove]').addEventListener('click', () => removeActivityEntry(entry));
+        list.append(row);
+    });
+    if (!list.children.length) list.innerHTML = '<div class="activity-empty">没有符合条件的活动</div>';
+}
+
+const GAMEPLAY_LABELS = {activity_boss: '首领讨伐', event_points: '积分商店', collect_words: '集字兑换'};
+
+function syncCampaignTimes() {
+    document.getElementById('campaignStart').disabled = document.getElementById('campaignStartImmediate').checked;
+    document.getElementById('campaignEnd').disabled = document.getElementById('campaignEndUnlimited').checked;
+}
+
+function openActivityEditor(state, config, name) {
+    if (activityBusy) return;
+    window.XiuxianUI.closeDialog('activityTemplates');
+    editorState = state;
+    fillActivityForm(config);
+    document.getElementById('activityEditorTitle').textContent = state.kind === 'campaign' ? '公共档期设置' : `${state.isNew ? '新增' : '配置'} · ${name}`;
+    const allowed = {sign: ['overview', 'rewards', 'tasks'], pass: ['pass'], gameplay: ['gameplay'], campaign: ['campaign', 'stages', 'data']}[state.kind];
+    document.querySelectorAll('[data-activity-tab]').forEach(button => button.hidden = !allowed.includes(button.dataset.activityTab));
+    switchActivityTab(allowed[0]);
+    document.getElementById('activitySaveResult').hidden = true;
+    // Bundle entries are edited one at a time but committed together.
+    const selector = document.createElement('select');
+    selector.id = 'activityBundleSelection';
+    selector.setAttribute('aria-label', '组合中的活动');
+    document.getElementById('activityBundleSelection')?.remove();
+    if (state.rows?.length > 1) {
+        state.rows.forEach((row, index) => selector.add(new Option(row.name, String(index))));
+        document.querySelector('#activityTab-gameplay .activity-section').prepend(selector);
+        const show = index => document.querySelectorAll('#gameplayActivities > .activity-gameplay-row').forEach((row, i) => row.hidden = i !== index);
+        selector.addEventListener('change', () => show(Number(selector.value)));
+        show(0);
+    }
+    editorBaseline = JSON.stringify(collectEditorConfig());
+    window.XiuxianUI.openDialog('activityEditor');
+}
+
+function collectEditorConfig() {
+    const config = structuredClone(activityConfig);
+    if (editorState.kind === 'sign') return collectActivityConfig();
+    if (editorState.kind === 'pass') {
+        config.extensions.activity_pass = {
+            ...activityDraftConfig.extensions.activity_pass,
+            ...collectFields(document.getElementById('passSettings'), passFields),
+            event_rules: collectStructuredRows(document.getElementById('passRules'), passRuleFields),
+            level_rewards: collectStructuredRows(document.getElementById('passRewards'), passRewardFields)
+        };
+        config.extensions.activity_pass_removed = false;
+    } else if (editorState.kind === 'gameplay') {
+        const rows = collectGameplayActivities();
+        if (editorState.isNew) config.gameplay_activities.push(...rows);
+        else config.gameplay_activities[editorState.index] = rows[0];
+    } else if (editorState.kind === 'campaign') {
+        config.enabled = document.getElementById('campaignEnabled').value === 'true';
+        config.festival_name = document.getElementById('campaignName').value;
+        config.start_time = document.getElementById('campaignStartImmediate').checked ? '0' : document.getElementById('campaignStart').value;
+        config.end_time = document.getElementById('campaignEndUnlimited').checked ? '无限' : document.getElementById('campaignEnd').value;
+        config.start_special = document.getElementById('campaignStartImmediate').checked;
+        config.end_special = document.getElementById('campaignEndUnlimited').checked;
+        config.extensions.stages = collectActivityStages();
+    }
+    return config;
+}
+
+async function requestCloseActivityEditor() {
+    if (activityBusy) return;
+    if (editorState && JSON.stringify(collectEditorConfig()) !== editorBaseline) {
+        const discard = await window.XiuxianUI.confirm({title: '放弃修改？', message: '未保存的活动配置将被放弃。', confirmText: '放弃修改', danger: true});
+        if (!discard) return;
+    }
+    window.XiuxianUI.closeDialog('activityEditor');
+}
+
+function setActivityBusy(busy) {
+    activityBusy = busy;
+    document.querySelectorAll('#saveActivityBtn, #cancelActivityEditor, #closeActivityEditor, #newActivityBtn, #campaignSettingsBtn, #reloadActivityList, [data-entry-edit], [data-entry-remove]').forEach(button => button.disabled = busy);
+    const panes = document.querySelector('.activity-tab-panes');
+    if (panes) panes.inert = busy;
+}
+
+async function commitActivityConfig(config) {
+    const serializedConfig = JSON.stringify(config);
+    if (!pendingActivitySave || pendingActivitySave.serializedConfig !== serializedConfig) {
+        const nonce = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
+        pendingActivitySave = {operationId: `activity-config-web:${nonce}`, serializedConfig};
+    }
+    const data = await getXiuxianWeb().requestJson('/api/activity/config', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({config, operation_id: pendingActivitySave.operationId, expected_revision: activityConfigRevision})
+    });
+    activityConfigRevision = Number(data.config_revision ?? activityConfigRevision);
+    activityConfig = data.config;
+    pendingActivitySave = null;
+    updateStatePill(data.state);
+    renderActivityList();
+    getXiuxianWeb().invalidatePageCache(url => url.pathname === '/activity' || url.pathname === '/database');
+    return data;
+}
+
+async function removeActivityEntry(entry) {
+    if (activityBusy) return;
+    const approved = await window.XiuxianUI.confirm({title: '移除活动？', message: `移除「${entry.name}」的配置，不清空玩家记录，也不影响其他活动。`, confirmText: '移除活动', danger: true});
+    if (!approved || activityBusy) return;
+    const config = structuredClone(activityConfig);
+    if (entry.kind === 'sign') config.extensions.sign_activity_removed = true;
+    else if (entry.kind === 'pass') {
+        config.extensions.activity_pass_removed = true;
+        config.extensions.activity_pass.enabled = false;
+    } else config.gameplay_activities.splice(entry.index, 1);
+    setActivityBusy(true);
+    try {
+        await commitActivityConfig(config);
+        window.XiuxianUI.toast('活动已移除', {kind: 'success'});
+    } catch (error) { if (!pageScope.signal.aborted) window.XiuxianUI.toast(error.message || '移除失败', {kind: 'error'}); }
+    finally { if (!pageScope.signal.aborted) setActivityBusy(false); }
+}
+
 function setResult(ok, text) {
     const result = document.getElementById('activitySaveResult');
     if (!result) return;
@@ -2160,13 +2600,21 @@ function updateStatePill(state) {
     const pill = document.getElementById('activityStatePill');
     if (!pill || !state) return;
     const runtime = state.runtime || {};
+    activityRuntime = runtime;
     const stageText = state.ok && runtime.stage_name ? ` · ${runtime.stage_name}` : '';
     pill.innerHTML = `<i class="fas fa-circle"></i> ${escapeHtml(state.text || '')}${escapeHtml(stageText)}`;
 }
 
 function getXiuxianWeb() {
     if (window.XiuxianWeb?.requestJson) {
-        return window.XiuxianWeb;
+        return {
+            requestJson: async (url, options = {}) => {
+                const result = await window.XiuxianWeb.requestJson(url, {...options, signal: pageScope.signal});
+                if (pageScope.signal.aborted) throw new DOMException('Page closed', 'AbortError');
+                return result;
+            },
+            invalidatePageCache: window.XiuxianWeb.invalidatePageCache
+        };
     }
     return {
         requestJson: async () => {
@@ -2178,55 +2626,49 @@ function getXiuxianWeb() {
 
 async function saveActivityConfig(event) {
     event?.preventDefault();
+    if (activityBusy || !editorState) return;
     const button = document.getElementById('saveActivityBtn');
     const original = button.innerHTML;
-    button.disabled = true;
+    const config = collectEditorConfig();
+    const existing = editorState.kind === 'sign' ? !activityConfig.extensions?.sign_activity_removed
+        : editorState.kind === 'pass' ? !activityConfig.extensions?.activity_pass_removed : false;
+    if (editorState.isNew && existing) {
+        const approved = await window.XiuxianUI.confirm({title: '替换已有活动？', message: '此档期已有同类活动。保存将替换其配置，其他玩法和玩家记录保持不变。', confirmText: '替换配置', danger: true});
+        if (!approved || activityBusy) return;
+    }
+    setActivityBusy(true);
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 保存中...';
     try {
-        const xiuxianWeb = getXiuxianWeb();
-        const config = collectActivityConfig();
-        const serializedConfig = JSON.stringify(config);
-        if (!pendingActivitySave || pendingActivitySave.serializedConfig !== serializedConfig) {
-            const nonce = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
-            pendingActivitySave = {
-                operationId: `activity-config-web:${nonce}`,
-                serializedConfig
-            };
-        }
-        const data = await xiuxianWeb.requestJson('/api/activity/config', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                config,
-                operation_id: pendingActivitySave.operationId,
-                expected_revision: activityConfigRevision
-            })
-        });
-        activityConfigRevision = Number(data.config_revision || activityConfigRevision);
-        pendingActivitySave = null;
-        fillActivityForm(data.config);
-        updateStatePill(data.state);
-        setResult(true, data.message || '活动配置已保存');
-        xiuxianWeb.invalidatePageCache(url => url.pathname === '/activity' || url.pathname === '/database');
+        await commitActivityConfig(config);
+        window.XiuxianUI.closeDialog('activityEditor');
+        window.XiuxianUI.toast('活动配置已保存', {kind: 'success'});
     } catch (error) {
-        setResult(false, error.message || String(error));
+        if (!pageScope.signal.aborted) setResult(false, error.message || String(error));
     } finally {
-        button.disabled = false;
+        if (!pageScope.signal.aborted) setActivityBusy(false);
         button.innerHTML = original;
     }
 }
 
 async function reloadActivityConfig() {
+    if (activityBusy) return;
+    if (document.getElementById('activityEditor').open && JSON.stringify(collectEditorConfig()) !== editorBaseline) {
+        const approved = await window.XiuxianUI.confirm({title: '重新载入配置？', message: '未保存的修改将被放弃。', confirmText: '重新载入'});
+        if (!approved || activityBusy) return;
+    }
+    setActivityBusy(true);
     try {
         const data = await getXiuxianWeb().requestJson('/api/activity/config');
-        activityConfigRevision = Number(data.config_revision || activityConfigRevision);
+        activityConfigRevision = Number(data.config_revision ?? activityConfigRevision);
         pendingActivitySave = null;
-        fillActivityForm(data.config);
+        activityConfig = data.config;
         updateStatePill(data.state);
-        setResult(true, '已重新载入活动配置');
+        renderActivityList();
+        window.XiuxianUI.closeDialog('activityEditor');
+        window.XiuxianUI.toast('活动列表已刷新', {kind: 'success'});
     } catch (error) {
-        setResult(false, error.message || String(error));
-    }
+        if (!pageScope.signal.aborted) window.XiuxianUI.toast(error.message || String(error), {kind: 'error'});
+    } finally { if (!pageScope.signal.aborted) setActivityBusy(false); }
 }
 
 bindTemplatePanel();
@@ -2247,6 +2689,7 @@ window.loadActivityData = loadActivityData;
 window.resetActivityData = resetActivityData;
 window.adjustActivityData = adjustActivityData;
 window.__xiuxianPageCleanup = () => {
+    pageScope.abort();
     delete window.addDailyReward;
     delete window.addMilestoneReward;
     delete window.addDailyTask;
@@ -2269,44 +2712,91 @@ document.getElementById('startImmediate')?.addEventListener('change', syncSpecia
 document.getElementById('endUnlimited')?.addEventListener('change', syncSpecialTimeControls);
 document.getElementById('adjustType')?.addEventListener('change', syncAdjustTypeControls);
 
-const ACTIVITY_TAB_STORAGE_KEY = 'activity_admin_tab';
-
-function switchActivityTab(tabKey, revealEditor = true) {
-    if (revealEditor) window.XiuxianUI?.selectTab('activitySections', 'activityEditor');
+function switchActivityTab(tabKey) {
     const key = tabKey || 'overview';
     document.querySelectorAll('.activity-editor-tabs .tab-link').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.activityTab === key);
+        btn.setAttribute('aria-selected', String(btn.dataset.activityTab === key));
+        btn.setAttribute('aria-controls', `activityTab-${btn.dataset.activityTab}`);
+        btn.tabIndex = btn.dataset.activityTab === key ? 0 : -1;
     });
     document.querySelectorAll('.activity-tab-panes > .tab-pane').forEach(pane => {
         const match = pane.dataset.activityTabPane === key;
         pane.classList.toggle('active', match);
+        pane.hidden = !match;
     });
-    try {
-        localStorage.setItem(ACTIVITY_TAB_STORAGE_KEY, key);
-    } catch (_) { /* ignore */ }
 }
 
 document.querySelectorAll('.activity-editor-tabs .tab-link').forEach(btn => {
     btn.addEventListener('click', () => switchActivityTab(btn.dataset.activityTab));
 });
 
-let initialTab = 'overview';
-try {
-    initialTab = localStorage.getItem(ACTIVITY_TAB_STORAGE_KEY) || 'overview';
-} catch (_) { /* ignore */ }
-if (!document.querySelector(`.activity-tab-panes > .tab-pane[data-activity-tab-pane="${initialTab}"]`)) {
-    initialTab = 'overview';
-}
-switchActivityTab(initialTab, false);
-document.getElementById('activityTemplateCategory').addEventListener('change', event => {
-    document.querySelectorAll('[data-template-group]').forEach(group => {
-        group.hidden = group.dataset.templateGroup !== event.target.value;
+let templateCategory = 'sign';
+function filterTemplateLibrary() {
+    const query = document.getElementById('activityTemplateSearch').value.trim().toLocaleLowerCase();
+    document.querySelectorAll('[data-template-category]').forEach(button => {
+        const selected = button.dataset.templateCategory === templateCategory;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
     });
-    document.getElementById('activityTemplateDetail').innerHTML = '<p class="activity-template-detail-placeholder">点击模板查看预设内容与说明</p>';
+    document.querySelectorAll('[data-template-group]').forEach(group => group.hidden = group.dataset.templateGroup !== templateCategory);
+    document.querySelectorAll('.activity-template-row').forEach(row => row.hidden = Boolean(query && !row.textContent.toLocaleLowerCase().includes(query)));
+    const selected = document.querySelector(`[data-template-group="${templateCategory}"] .activity-template-row:not([hidden])`);
+    if (selected) renderTemplateDetail(selected.dataset.templateKind, selected.dataset.templateKey);
+    else document.getElementById('activityTemplateDetail').innerHTML = '<p class="activity-template-detail-placeholder">没有符合条件的模板</p>';
+}
+document.getElementById('newActivityBtn').addEventListener('click', () => {
+    if (activityBusy) return;
+    document.getElementById('activityTemplateSearch').value = '';
+    filterTemplateLibrary();
+    window.XiuxianUI.openDialog('activityTemplates');
+});
+document.querySelectorAll('[data-template-category]').forEach(button => button.addEventListener('click', () => {
+    templateCategory = button.dataset.templateCategory;
+    filterTemplateLibrary();
+}));
+document.getElementById('activityTemplateSearch').addEventListener('input', filterTemplateLibrary);
+document.getElementById('campaignSettingsBtn').addEventListener('click', () => openActivityEditor({kind: 'campaign'}, structuredClone(activityConfig)));
+document.getElementById('activitySearch').addEventListener('input', renderActivityList);
+document.getElementById('reloadActivityList').addEventListener('click', reloadActivityConfig);
+document.querySelectorAll('[data-activity-filter]').forEach(button => button.addEventListener('click', () => {
+    activityListFilter = button.dataset.activityFilter;
+    document.querySelectorAll('[data-activity-filter]').forEach(candidate => {
+        const selected = candidate === button;
+        candidate.classList.toggle('active', selected);
+        candidate.setAttribute('aria-pressed', String(selected));
+    });
+    renderActivityList();
+}));
+document.getElementById('closeActivityEditor').addEventListener('click', requestCloseActivityEditor);
+document.getElementById('cancelActivityEditor').addEventListener('click', requestCloseActivityEditor);
+document.getElementById('activityEditor').addEventListener('cancel', event => {
+    event.preventDefault();
+    requestCloseActivityEditor();
+});
+document.getElementById('activityEditor').addEventListener('click', event => {
+    if (event.target !== event.currentTarget) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) return;
+    event.stopImmediatePropagation();
+    requestCloseActivityEditor();
+}, true);
+for (const id of ['campaignStartImmediate', 'campaignEndUnlimited']) document.getElementById(id).addEventListener('change', syncCampaignTimes);
+document.getElementById('addPassRule').addEventListener('click', () => appendStructuredRow(document.getElementById('passRules'), passRuleFields, {event: 'sign_in', exp: 10, daily_limit: 30}));
+document.getElementById('addPassReward').addEventListener('click', () => appendStructuredRow(document.getElementById('passRewards'), passRewardFields, {level: 1, name: '', reward: ''}));
+bindLocalTabs(document.getElementById('activityTab-pass'), 'pass');
+document.getElementById('activityEditor').addEventListener('keydown', event => {
+    const selected = event.target.closest('[data-activity-tab]');
+    if (!selected || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const buttons = Array.from(document.querySelectorAll('[data-activity-tab]:not([hidden])'));
+    const index = buttons.indexOf(selected);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
+    event.preventDefault();
+    buttons[next].click();
+    buttons[next].focus();
 });
 document.getElementById('adjustActivityKey')?.addEventListener('change', syncAdjustActivityType);
-fillActivityForm(activityConfig);
-syncAdjustTypeControls();
+renderActivityList();
 })();
 </script>
 {% endblock %}
