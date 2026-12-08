@@ -31,6 +31,47 @@
                 }
                 return nativeFetch(input, init);
             };
+            window.XiuxianPageScope = function() {
+                const controller = new AbortController();
+                const timeouts = new Set();
+                const intervals = new Set();
+                const handlers = {};
+                return {
+                    signal: controller.signal,
+                    async fetch(input, init = {}) {
+                        const response = await window.fetch(input, {...init, signal: controller.signal});
+                        const readJson = response.json.bind(response);
+                        response.json = async () => {
+                            const data = await readJson();
+                            if (controller.signal.aborted) throw new DOMException('Page closed', 'AbortError');
+                            return data;
+                        };
+                        return response;
+                    },
+                    setTimeout(callback, delay) {
+                        const timer = window.setTimeout(() => {
+                            timeouts.delete(timer);
+                            if (!controller.signal.aborted) callback();
+                        }, delay);
+                        timeouts.add(timer);
+                        return timer;
+                    },
+                    setInterval(callback, delay) {
+                        const timer = window.setInterval(callback, delay);
+                        intervals.add(timer);
+                        return timer;
+                    },
+                    expose(exports) { Object.assign(handlers, exports); Object.assign(window, exports); },
+                    cleanup() {
+                        controller.abort();
+                        timeouts.forEach(timer => window.clearTimeout(timer));
+                        intervals.forEach(timer => window.clearInterval(timer));
+                        for (const [name, handler] of Object.entries(handlers)) {
+                            if (window[name] === handler) delete window[name];
+                        }
+                    }
+                };
+            };
         })();
     </script>
 </head>
@@ -102,6 +143,7 @@
     </div>
 
     <script>
+        (function () {
         const html = document.documentElement;
         const themeToggle = document.getElementById('themeToggle');
         const menuToggle = document.getElementById('menuToggle');
@@ -113,6 +155,62 @@
         let progressTimer = null;
         let progressDoneTimer = null;
         let pageLoadToken = 0;
+        let pageRequest = null;
+        let activePageUrl = window.location.href;
+        const pageStates = new Map();
+        const loadedScripts = new Set();
+        window.history.scrollRestoration = 'manual';
+
+        function pageKey(url) {
+            const target = new URL(url, window.location.href);
+            target.hash = '';
+            return target.toString();
+        }
+
+        function rememberPageState() {
+            const main = document.getElementById('pageContent');
+            if (!main) return;
+            const state = {
+                scrollY: window.scrollY,
+                details: Array.from(main.querySelectorAll('details'), el => el.open),
+                tab: main.querySelector('[role="tab"].active[data-tab]')?.dataset.tab,
+                scrolls: Array.from(main.querySelectorAll('[id], .table-scroll, .tabs'), el => ({
+                    id: el.id, top: el.scrollTop, left: el.scrollLeft
+                })).filter(el => el.id && (el.top || el.left)),
+                filters: Array.from(main.querySelectorAll('form[method="get"] input, form[method="get"] select'), el => ({
+                    name: el.name, value: el.value, checked: el.checked
+                }))
+            };
+            const key = pageKey(activePageUrl);
+            pageStates.delete(key);
+            pageStates.set(key, state);
+            if (pageStates.size > 20) pageStates.delete(pageStates.keys().next().value);
+        }
+
+        function restorePageState(url, state) {
+            const main = document.getElementById('pageContent');
+            if (state) {
+                main.querySelectorAll('details').forEach((el, i) => {
+                    if (i < state.details.length) el.open = state.details[i];
+                });
+                state.filters.forEach(saved => {
+                    const el = Array.from(main.querySelectorAll('form[method="get"] [name]')).find(el => el.name === saved.name);
+                    if (el) {
+                        el.value = saved.value;
+                        if (el.type === 'checkbox' || el.type === 'radio') el.checked = saved.checked;
+                    }
+                });
+                if (state.tab && !new URL(url).hash) Array.from(main.querySelectorAll('[role="tab"][data-tab]')).find(el => el.dataset.tab === state.tab)?.click();
+                state.scrolls.forEach(saved => {
+                    const el = document.getElementById(saved.id);
+                    if (el) { el.scrollTop = saved.top; el.scrollLeft = saved.left; }
+                });
+            }
+            const hash = new URL(url).hash;
+            const anchor = hash && document.getElementById(decodeURIComponent(hash.slice(1)));
+            if (anchor && !state) anchor.scrollIntoView();
+            else window.scrollTo({top: state?.scrollY || 0, behavior: 'instant'});
+        }
 
         function readLocalStorage(key, fallback = null) {
             try {
@@ -180,6 +278,7 @@
         }
 
         function openSidebar() {
+            if (window.innerWidth > 900) return;
             if (mainNav) mainNav.classList.add('active');
             if (sidebarBackdrop) sidebarBackdrop.hidden = false;
             document.body.classList.add('sidebar-open');
@@ -187,6 +286,7 @@
         }
 
         function cleanupCurrentPage() {
+            document.dispatchEvent(new CustomEvent('xiuxian:page-unload'));
             if (typeof window.__xiuxianPageCleanup === 'function') {
                 try {
                     window.__xiuxianPageCleanup();
@@ -195,16 +295,25 @@
             window.__xiuxianPageCleanup = null;
         }
 
-        function executePageScripts(container, pageUrl) {
-            container.querySelectorAll('script').forEach(oldScript => {
+        async function executePageScripts(container, pageUrl, token) {
+            for (const oldScript of Array.from(container.querySelectorAll('script'))) {
+                if (token !== pageLoadToken) return;
+                if (oldScript.src && loadedScripts.has(oldScript.src)) { oldScript.remove(); continue; }
                 const script = document.createElement('script');
                 Array.from(oldScript.attributes).forEach(attr => {
                     script.setAttribute(attr.name, attr.value);
                 });
                 script.async = false;
                 script.textContent = oldScript.textContent;
-                oldScript.replaceWith(script);
-            });
+                if (oldScript.src) {
+                    await new Promise((resolve, reject) => {
+                        script.onload = () => { loadedScripts.add(script.src); resolve(); };
+                        script.onerror = () => script.dataset.optional === 'true' ? resolve() : reject(new Error('页面组件加载失败，请重试'));
+                        oldScript.replaceWith(script);
+                    });
+                } else oldScript.replaceWith(script);
+            }
+            if (token !== pageLoadToken) return;
             document.dispatchEvent(new CustomEvent('xiuxian:page-load', {detail: {url: pageUrl}}));
         }
 
@@ -224,10 +333,15 @@
         }
 
         function setCachedPage(url, pageData, ttl = DEFAULT_PAGE_CACHE_TTL) {
+            url = pageKey(url);
+            pageCache.delete(url);
             pageCache.set(url, {
                 ...pageData,
                 expiresAt: Date.now() + ttl
             });
+            while (pageCache.size > 6 || Array.from(pageCache.values()).reduce((size, page) => size + page.content.length, 0) > 4000000) {
+                pageCache.delete(pageCache.keys().next().value);
+            }
         }
 
         function invalidatePageCache(match = null) {
@@ -299,48 +413,51 @@
             return data;
         }
 
-        function cacheCurrentPage() {
-            const activeLink = findExactNavLinkForUrl(window.location.href);
-            const main = document.querySelector('main.container');
-            if (!activeLink || activeLink.dataset.cachePage !== 'true' || !main) return;
-
-            setCachedPage(window.location.href, {
-                title: document.title,
-                bodyClass: document.body.className,
-                content: main.innerHTML
-            }, getLinkCacheTtl(activeLink));
-        }
-
         async function loadCachedPage(url, pushState = true, options = {}) {
-            const absoluteUrl = new URL(url, window.location.origin).toString();
+            const absoluteUrl = new URL(url, window.location.href).toString();
             const main = document.querySelector('main.container');
             if (!main) {
                 window.location.href = absoluteUrl;
                 return;
             }
 
-            if (absoluteUrl === window.location.href && pushState) {
+            if (pageKey(absoluteUrl) === pageKey(activePageUrl) && options.force !== true) {
+                ++pageLoadToken;
+                pageRequest?.abort();
+                finishProgress();
+                if (pushState && absoluteUrl !== window.location.href) window.history.pushState({spaPage: true}, '', absoluteUrl);
+                activePageUrl = absoluteUrl;
                 closeSidebar();
+                if (new URL(absoluteUrl).hash) document.getElementById(decodeURIComponent(new URL(absoluteUrl).hash.slice(1)))?.scrollIntoView();
                 return;
             }
 
             const token = ++pageLoadToken;
+            pageRequest?.abort();
+            pageRequest = new AbortController();
+            const signal = pageRequest.signal;
             startProgress();
             closeSidebar();
+            document.getElementById('navigationError')?.remove();
 
             const bypassCache = options.bypassCache === true;
 
             try {
-                cleanupCurrentPage();
-                let cached = bypassCache ? null : getCachedPage(absoluteUrl);
+                let cached = bypassCache ? null : getCachedPage(pageKey(absoluteUrl));
 
                 if (!cached) {
                     const response = await fetch(absoluteUrl, {
+                        signal,
                         headers: {
                             'Accept': 'text/html',
                             'X-Requested-With': 'fetch'
                         }
                     });
+                    if (token !== pageLoadToken) return;
+                    if (new URL(response.url || absoluteUrl).pathname === '/login') {
+                        window.location.assign(response.url);
+                        return;
+                    }
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     const htmlText = await response.text();
                     const doc = new DOMParser().parseFromString(htmlText, 'text/html');
@@ -358,26 +475,45 @@
 
                 if (token !== pageLoadToken) return;
 
+                rememberPageState();
+                const state = options.preserveState === false ? null : pageStates.get(pageKey(absoluteUrl));
+                cleanupCurrentPage();
                 document.title = cached.title;
                 applyBodyClass(cached.bodyClass);
                 setBodyLayoutForUrl(absoluteUrl);
                 main.innerHTML = cached.content;
                 if (pushState && absoluteUrl !== window.location.href) {
-                    history.pushState({spaPage: true}, '', absoluteUrl);
+                    window.history.pushState({spaPage: true}, '', absoluteUrl);
                 }
-                executePageScripts(main, absoluteUrl);
+                activePageUrl = absoluteUrl;
+                await executePageScripts(main, absoluteUrl, token);
+                if (token !== pageLoadToken) return;
                 updateActiveNav(absoluteUrl);
-                window.scrollTo({top: 0, behavior: 'auto'});
+                restorePageState(absoluteUrl, state);
                 finishProgress();
             } catch (error) {
+                if (token !== pageLoadToken || error.name === 'AbortError') return;
                 finishProgress();
-                window.location.href = absoluteUrl;
+                if (!pushState) window.history.replaceState({spaPage: true}, '', activePageUrl);
+                const notice = document.createElement('div');
+                notice.id = 'navigationError';
+                notice.className = 'navigation-error';
+                notice.setAttribute('role', 'alert');
+                const message = document.createElement('span');
+                message.textContent = `页面加载失败：${error.message}。`;
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'btn btn-secondary btn-sm';
+                retry.textContent = '重试';
+                retry.onclick = () => loadCachedPage(absoluteUrl, pushState, {...options, force: true});
+                notice.append(message, retry);
+                main.prepend(notice);
             }
         }
 
-        async function loadFreshPage(url, pushState = true) {
+        async function loadFreshPage(url, pushState = true, options = {}) {
             invalidatePageCache(url);
-            return loadCachedPage(url, pushState, {bypassCache: true});
+            return loadCachedPage(url, pushState, {...options, bypassCache: true, force: true});
         }
 
         function shouldSpaNavigate(link, url) {
@@ -397,9 +533,9 @@
             document.querySelectorAll('.app-nav a').forEach(link => {
                 link.title = link.textContent.trim();
             });
-            cacheCurrentPage();
             const activeLink = findExactNavLinkForUrl(window.location.href);
-            history.replaceState({cachedPage: activeLink?.dataset.cachePage === 'true'}, '', window.location.href);
+            window.history.replaceState({cachedPage: activeLink?.dataset.cachePage === 'true'}, '', window.location.href);
+            document.querySelectorAll('script[src]').forEach(script => loadedScripts.add(script.src));
         });
 
         window.XiuxianWeb = {
@@ -411,7 +547,8 @@
             loadFreshPage,
             closeSidebar,
             openSidebar,
-            applyTheme
+            applyTheme,
+            createPageScope: window.XiuxianPageScope
         };
 
         if (menuToggle && mainNav) {
@@ -442,6 +579,7 @@
                 closeSidebar();
             }
         });
+        window.addEventListener('resize', () => { if (window.innerWidth > 900) closeSidebar(); });
 
         function isSamePageHashNavigation(url) {
             return url.pathname === window.location.pathname
@@ -473,7 +611,7 @@
                 if (link.dataset.cachePage === 'true') {
                     loadCachedPage(url.toString(), true, {cacheTtl: getLinkCacheTtl(link)});
                 } else {
-                    loadFreshPage(url.toString(), true);
+                    loadCachedPage(url.toString(), true, {bypassCache: true});
                 }
                 return;
             }
@@ -490,17 +628,16 @@
 
             const method = (form.getAttribute('method') || 'get').toLowerCase();
             if (method === 'get' && form.closest('main.container')) {
-                event.preventDefault();
                 const action = form.getAttribute('action') || window.location.pathname;
-                const url = new URL(action, window.location.origin);
-                const formData = new FormData(form);
+                const url = new URL(action, window.location.href);
+                if (url.origin !== window.location.origin) return;
+                event.preventDefault();
+                url.search = '';
+                const formData = new FormData(form, event.submitter);
                 formData.forEach((value, key) => {
-                    url.searchParams.set(key, value);
+                    url.searchParams.append(key, value);
                 });
-                form.querySelectorAll('input[type="checkbox"][name]').forEach((el) => {
-                    if (!el.checked) url.searchParams.delete(el.name);
-                });
-                loadFreshPage(url.toString(), true);
+                loadFreshPage(url.toString(), true, {preserveState: false});
                 return;
             }
 
@@ -515,22 +652,22 @@
                 return;
             }
             if (activeLink && shouldSpaNavigate(activeLink, new URL(href))) {
-                loadFreshPage(href, false);
+                loadCachedPage(href, false, {bypassCache: true});
                 return;
             }
             const path = window.location.pathname;
             if (path.startsWith('/table/')) {
-                loadFreshPage(href, false);
+                loadCachedPage(href, false, {bypassCache: true});
                 return;
             }
-            startProgress();
-            window.location.reload();
+            loadCachedPage(href, false, {bypassCache: true});
         });
 
         window.addEventListener('pageshow', (event) => {
             finishProgress();
             if (event.persisted) return;
         });
+        })();
     </script>
     <script src="{{ url_for('static', filename='components/ui.js') }}" defer></script>
     {% block page_scripts %}{% endblock %}

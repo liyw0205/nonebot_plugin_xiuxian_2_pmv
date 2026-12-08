@@ -44,13 +44,9 @@
     </form>
 </section>
 
-<section class="card">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title"><i class="fas fa-pen-to-square"></i> 批量修改</h2>
-            <p>默认作用于当前搜索结果；勾选整张表时会忽略搜索条件。</p>
-        </div>
-    </div>
+<details class="card batch-tools" id="batchTools">
+    <summary><i class="fas fa-pen-to-square" aria-hidden="true"></i> 批量修改 <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+    <p class="muted-text">默认作用于当前搜索结果；勾选整张表时会忽略搜索条件。</p>
 
     <form id="batchForm" method="post" action="{{ url_for('batch_edit', table_name=table_name) }}">
         <input type="hidden" name="search_field" value="{{ search_field or '' }}">
@@ -107,7 +103,7 @@
             <span id="batchResult"></span>
         </div>
     </form>
-</section>
+</details>
 
 <section class="card">
     <div class="card-header">
@@ -197,6 +193,10 @@
 </section>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
+let batchBusy = false;
 function handleSearchFieldChange() {
     const searchFieldSelect = document.getElementById('searchFieldSelect');
     const searchConditionSelect = document.getElementById('searchConditionSelect');
@@ -239,6 +239,7 @@ document.getElementById('apply_to_all')?.addEventListener('change', function() {
 
 document.getElementById('batchForm')?.addEventListener('submit', function(event) {
     event.preventDefault();
+    if (batchBusy) return;
 
     const applyToAll = document.getElementById('apply_to_all').checked;
     const batchField = document.getElementById('batch_field').value;
@@ -255,6 +256,9 @@ document.getElementById('batchForm')?.addEventListener('submit', function(event)
     if (applyToAll) message += '\n\n此操作将应用到整张表所有记录。';
     if (!confirm(message)) return;
 
+    batchBusy = true;
+    const submit = this.querySelector('[type="submit"]');
+    submit.disabled = true;
     resultSpan.innerHTML = '<span class="status-pill">处理中...</span>';
 
     fetch(this.action, {
@@ -262,27 +266,30 @@ document.getElementById('batchForm')?.addEventListener('submit', function(event)
         body: new FormData(this)
     })
     .then(response => response.json())
-    .then(data => {
+    .then(async data => {
         if (data.success) {
             resultSpan.innerHTML = `<span class="status-pill">${data.message}</span>`;
             window.XiuxianWeb?.invalidatePageCache(url => url.pathname === '/' || url.pathname === '/database');
-            setTimeout(() => {
-                window.XiuxianWeb?.startProgress();
-                location.reload();
-            }, 900);
+            await window.XiuxianWeb.loadFreshPage(window.location.href, false);
+            const feedback = document.getElementById('batchResult');
+            if (feedback) feedback.textContent = data.message;
         } else {
             resultSpan.innerHTML = `<span class="error">错误: ${data.error}</span>`;
         }
     })
     .catch(error => {
+        if (page.signal.aborted) return;
         resultSpan.innerHTML = `<span class="error">请求失败: ${error}</span>`;
-    });
+    }).finally(() => { batchBusy = false; submit.disabled = false; });
 });
 
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', handleSearchFieldChange, {once: true});
+    document.addEventListener('DOMContentLoaded', handleSearchFieldChange, {once: true, signal: page.signal});
 } else {
     handleSearchFieldChange();
 }
+page.expose({handleSearchFieldChange});
+window.__xiuxianPageCleanup = page.cleanup;
+})();
 </script>
 {% endblock %}

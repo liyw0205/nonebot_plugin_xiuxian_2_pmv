@@ -28,8 +28,8 @@ body.app-shell {
     padding-bottom: max(14px, var(--ui-safe-bottom));
 }
 
-body.sidebar-open {
-    overflow: hidden;
+@media (max-width: 900px) {
+    body.sidebar-open { overflow: hidden; }
 }
 
 body.sidebar-open .app-sidebar {
@@ -154,18 +154,19 @@ body.sidebar-open .app-sidebar {
 
 /* search-form used by table_view — treat as filter bar on mobile */
 @media (max-width: 768px) {
-    .search-form {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
+    body .search-form {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 8px;
     }
 
-    .search-form select,
-    .search-form input,
-    .search-form .btn {
+    body .search-form select,
+    body .search-form input,
+    body .search-form .btn {
         width: 100%;
+        min-width: 0;
     }
+    .search-form input { grid-column: 1 / -1; }
 
     .field-grid {
         grid-template-columns: 1fr !important;
@@ -177,77 +178,19 @@ body.sidebar-open .app-sidebar {
     -webkit-overflow-scrolling: touch;
 }
 
-.ui-table-cards {
-    display: none;
-    gap: 10px;
-}
-
-.ui-table-card {
-    border: 1px solid var(--border-color);
-    border-radius: var(--border-radius-base, 8px);
-    background: var(--bg-secondary);
-    padding: 12px 14px;
-    box-shadow: 0 6px 18px var(--shadow-color);
-}
-
-.ui-table-card-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 10px;
-    margin-bottom: 8px;
-}
-
-.ui-table-card-title {
-    font-weight: 600;
-    color: var(--text-primary);
-    word-break: break-word;
-}
-
-.ui-table-card-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    flex-shrink: 0;
-}
-
-.ui-table-card-actions .btn {
-    min-height: 36px;
-}
-
-.ui-table-card-rows {
-    display: grid;
-    gap: 6px;
-}
-
-.ui-table-card-row {
-    display: grid;
-    grid-template-columns: minmax(88px, 34%) 1fr;
-    gap: 8px;
-    font-size: 0.92rem;
-    line-height: 1.35;
-}
-
-.ui-table-card-key {
-    color: var(--text-secondary);
-    word-break: break-all;
-}
-
-.ui-table-card-val {
-    color: var(--text-primary);
-    word-break: break-word;
-    overflow-wrap: anywhere;
-}
+.ui-row-toggle-cell { display: none; }
 
 @media (max-width: 768px) {
-    /* Hide wide native table when cards are generated */
-    .table-scroll.ui-has-cards > table {
-        display: none;
-    }
-
-    .table-scroll.ui-has-cards .ui-table-cards {
-        display: grid;
-    }
+    .ui-responsive-table, .ui-responsive-table tbody { display: block; min-width: 0; width: 100%; }
+    .ui-responsive-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .ui-responsive-table tbody tr { display: block; margin-bottom: 12px; padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; background: var(--bg-secondary); }
+    .ui-responsive-table tbody td { display: flex; align-items: flex-start; gap: 12px; padding: 8px; border: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+    .ui-responsive-table td::before { content: attr(data-label); flex: 0 0 32%; color: var(--text-secondary); font-size: 12px; }
+    .ui-responsive-table td.ui-cell-control { flex-wrap: wrap; align-items: center; }
+    .ui-responsive-table td.ui-cell-detail { display: none; }
+    .ui-responsive-table .ui-row-expanded td.ui-cell-detail { display: flex; }
+    .ui-responsive-table td.ui-row-toggle-cell { display: flex; justify-content: flex-end; }
+    .ui-responsive-table td.ui-row-toggle-cell::before, .ui-responsive-table td[colspan]::before { display: none; }
 
     .table-scroll {
         max-height: none;
@@ -348,15 +291,6 @@ body.sidebar-open .app-sidebar {
 
 /* ---- Messages shell helpers (enhance existing qq-*) ---- */
 @media (max-width: 768px) {
-    .qq-page,
-    .qq-window {
-        min-height: calc(100dvh - 58px - var(--ui-safe-top));
-    }
-
-    .qq-shell {
-        min-height: calc(100dvh - 120px - var(--ui-safe-top) - var(--ui-safe-bottom));
-    }
-
     .qq-composer {
         padding-bottom: max(8px, var(--ui-safe-bottom));
     }

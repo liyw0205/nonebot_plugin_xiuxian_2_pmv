@@ -24,7 +24,7 @@
         <button onclick="toggleReleasesList()" class="btn btn-info">
             <i class="fas fa-history"></i> <span id="btn-text-list">查看历史版本</span>
         </button>
-        <button onclick="manualBackup()" class="btn btn-success">
+        <button onclick="manualBackup(this)" class="btn btn-success">
             <i class="fas fa-folder-plus"></i> 立即创建备份
         </button>
     </div>
@@ -99,6 +99,9 @@
 </style>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
 let currentBackupType = 'local';
 let releasesListExpanded = false;
 
@@ -355,8 +358,7 @@ async function performUpdate(tag) {
     } catch (e) { statusDiv.innerHTML = '<div class="error">机器人正在重启，请稍后刷新页面...</div>'; }
 }
 
-async function manualBackup() {
-    const btn = event.target;
+async function manualBackup(btn) {
     const originalText = btn.innerHTML;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 备份中...';
     btn.disabled = true;
@@ -401,9 +403,16 @@ async function confirmDeleteBackup(filename) {
 function downloadBackup(f) { window.open(`/download_backup/${encodeURIComponent(f)}`, '_blank'); }
 function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 
-document.addEventListener('DOMContentLoaded', () => {
+function initializeUpdate() {
     checkForUpdates();
     switchBackupTab('local');
-});
+}
+page.expose({checkForUpdates, showChangelog, switchBackupTab, refreshCurrentBackupList,
+    toggleReleasesList, syncCloudFile, cloudRestore, performUpdate, manualBackup,
+    confirmRestore, confirmDeleteBackup, downloadBackup, closeModal});
+window.__xiuxianPageCleanup = page.cleanup;
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeUpdate, {once: true, signal: page.signal});
+else initializeUpdate();
+})();
 </script>
 {% endblock %}

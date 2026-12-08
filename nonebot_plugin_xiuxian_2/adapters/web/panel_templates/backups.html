@@ -369,6 +369,10 @@
 </style>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
+const setTimeout = page.setTimeout;
 /* ====================== 勾选缓存 ====================== */
 const selectedLocalPluginBackups = new Set();
 const selectedCloudPluginBackups = new Set();
@@ -403,6 +407,7 @@ function dismissToast(id, immediate=false) {
 }
 
 function showToast(message, type='info', options={}) {
+    if (page.signal.aborted) return null;
     if (!message) return null;
     const container = document.getElementById('backup-toast-container');
     if (!container) {
@@ -1020,13 +1025,20 @@ async function batchDeleteCloudPluginBackups() {
 }
 
 /* ====================== 初始化 ====================== */
-document.addEventListener('DOMContentLoaded', ()=>{
+function initializeBackups() {
     switchBackupSource('db', 'local', document.querySelector('[data-source-switch="db"] .source-switch-btn'));
     switchBackupSource('plugin', 'local', document.querySelector('[data-source-switch="plugin"] .source-switch-btn'));
-    loadDbBackups();
-    loadCloudDbBackups();
-    loadPluginBackups();
-    loadCloudPluginBackups();
-});
+    Promise.allSettled([loadDbBackups(), loadCloudDbBackups(), loadPluginBackups(), loadCloudPluginBackups()]);
+}
+page.expose({switchTab, switchBackupSource, manualDbBackup, manualPluginBackup,
+    loadDbBackups, loadCloudDbBackups, loadPluginBackups, loadCloudPluginBackups,
+    toggleSelectAll, invertSelection, updateSelectionCache, restoreDbBackup,
+    syncCloudDb, cloudRestoreDb, restorePlugin, cloudRestorePlugin,
+    batchDeleteLocalDbBackups, batchSyncCloudDbBackups, batchDeleteCloudDbBackups,
+    batchDeleteLocalPluginBackups, batchSyncCloudPluginBackups, batchDeleteCloudPluginBackups, dismissToast});
+window.__xiuxianPageCleanup = () => { page.cleanup(); toastTimers.forEach(clearTimeout); toastTimers.clear(); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeBackups, {once: true, signal: page.signal});
+else initializeBackups();
+})();
 </script>
 {% endblock %}

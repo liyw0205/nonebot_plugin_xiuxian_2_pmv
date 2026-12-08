@@ -58,6 +58,9 @@
 </section>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
 function submitForm(action) {
     document.getElementById('action').value = action;
     const formData = new FormData(document.getElementById('editForm'));
@@ -79,13 +82,13 @@ function submitForm(action) {
         if (data.success) {
             alert(data.message);
             window.XiuxianWeb?.invalidatePageCache(url => url.pathname === '/' || url.pathname === '/database');
-            window.XiuxianWeb?.startProgress();
-            window.location.href = "{{ url_for('table_view', table_name=table_name) }}";
+            window.XiuxianWeb.loadFreshPage("{{ url_for('table_view', table_name=table_name) }}");
         } else {
             alert('错误：' + data.error);
         }
     })
     .catch(error => {
+        if (page.signal.aborted) return;
         console.error('Error:', error);
         alert('发生错误');
     });
@@ -134,6 +137,7 @@ document.getElementById('importFile').addEventListener('change', function(event)
 
     const reader = new FileReader();
     reader.onload = function(e) {
+        if (page.signal.aborted) return;
         try {
             const importedData = JSON.parse(e.target.result);
             const form = document.getElementById('editForm');
@@ -150,5 +154,8 @@ document.getElementById('importFile').addEventListener('change', function(event)
     };
     reader.readAsText(file);
 });
+page.expose({submitForm, confirmDelete, exportRowData, triggerFileInput});
+window.__xiuxianPageCleanup = page.cleanup;
+})();
 </script>
 {% endblock %}

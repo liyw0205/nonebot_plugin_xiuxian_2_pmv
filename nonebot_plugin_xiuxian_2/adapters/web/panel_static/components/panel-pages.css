@@ -68,10 +68,9 @@
     align-items: start; /* 防止卡片高度不一致时被拉伸 */
 }
 
-/* 表容器滚动限制：表过多时限制高度，内部可滚动 */
 .database-tables {
-    max-height: 65vh; /* 根据视口高度自适应，也可写死如 600px */
-    overflow-y: auto;
+    max-height: none;
+    overflow: visible;
     padding: 10px 5px 10px 0; /* 右侧留白防止滚动条遮挡内容 */
     scroll-behavior: smooth;
     border-top: 1px solid transparent;
@@ -108,9 +107,6 @@
 @media (max-width: 480px) {
     .tables-grid {
         grid-template-columns: 1fr;
-    }
-    .database-tables {
-        max-height: 50vh;
     }
 }
 
@@ -413,14 +409,12 @@ tr:hover {
 }
 
 .collapsible-content {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height var(--transition-speed) ease-out;
+    display: none;
 }
 
 .collapsible-content.expanded {
-    max-height: 500px; /* Adjust as needed */
-    transition: max-height 0.5s ease-in;
+    display: block;
+    max-height: none;
 }
 
 .release-notes {

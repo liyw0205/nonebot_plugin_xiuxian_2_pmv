@@ -144,7 +144,7 @@ def test_panel_styles_are_light_local_and_do_not_override_message_navigation():
     base = (root / "panel_templates/base.html").read_text(encoding="utf-8")
     assert "cdnjs.cloudflare.com" not in base
     assert "assets/fontawesome/css/all.min.css" in base
-    assert base.index("history.pushState({spaPage: true}") < base.index("executePageScripts(main, absoluteUrl)")
+    assert base.index("window.history.pushState({spaPage: true}") < base.index("await executePageScripts(main, absoluteUrl, token)")
     message = (root / "panel_templates/messages.html").read_text(encoding="utf-8")
     assert "body.messages-layout nav {" not in message
     assert "body.messages-layout nav a span {" not in message

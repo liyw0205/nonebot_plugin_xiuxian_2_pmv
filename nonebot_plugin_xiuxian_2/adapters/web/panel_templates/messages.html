@@ -3026,6 +3026,28 @@ body.messages-layout[data-theme='dark'] header {
         color: #edf6ff;
     }
 }
+/* One bounded flex chain; only the conversation and session lists scroll. */
+body.messages-layout .qq-page { flex: 1; height: 100%; min-height: 0; margin: 0; }
+body.messages-layout .qq-window { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+body.messages-layout .qq-window-titlebar { flex-shrink: 0; }
+body.messages-layout .qq-shell { flex: 1; height: auto; min-height: 0; }
+body.messages-layout .qq-session-pane, body.messages-layout .qq-chat-pane { min-height: 0; overflow: hidden; }
+body.messages-layout .qq-session-list, body.messages-layout #messageList { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+body.messages-layout .qq-composer, body.messages-layout .qq-chat-header { flex-shrink: 0; }
+body.messages-layout .qq-composer { min-height: 0; max-height: 55%; overflow-y: auto; overscroll-behavior: contain; }
+body.messages-layout .qq-chat-header { max-height: 35%; overflow-y: auto; }
+@media (max-width: 768px) {
+    body.messages-layout .qq-window-titlebar { display: none; }
+    body.messages-layout .container { padding: 0; }
+}
+@media (max-height: 500px) {
+    body.messages-layout .app-header { min-height: 48px; padding-top: 0; padding-bottom: 0; }
+    body.messages-layout .qq-window-titlebar { display: none; }
+    body.messages-layout .container { padding: 8px; }
+    body.messages-layout .qq-side-header { padding: 4px 8px; height: 48px; }
+    body.messages-layout .qq-side-header p { display: none; }
+    body.messages-layout .broadcast-toggle-row { padding: 4px 8px; }
+}
 </style>
 
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
@@ -3033,6 +3055,12 @@ body.messages-layout[data-theme='dark'] header {
 
 <script>
 window.__xiuxianMessagesPageCleanup?.();
+(function () {
+const pageScope = window.XiuxianPageScope();
+const fetch = pageScope.fetch;
+const setTimeout = pageScope.setTimeout;
+const setInterval = pageScope.setInterval;
+let refreshPending = false;
 
 var messagePageAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
 var messagePageInitialized = false;
@@ -3186,7 +3214,7 @@ function isComposerEditingTarget(el = document.activeElement) {
 function getCurrentMobileViewportHeight() {
     const viewport = window.visualViewport;
     const height = viewport ? viewport.height : window.innerHeight;
-    return Math.max(320, Math.round(height));
+    return Math.max(160, Math.round(height));
 }
 
 function isMobileKeyboardOpen() {
@@ -4903,6 +4931,7 @@ function renderSessionsFromCache(silent = false) {
 }
 
 async function loadSessions(silent = false) {
+    if (pageScope.signal.aborted) return;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
     const list = document.getElementById('sessionList');
@@ -4936,6 +4965,7 @@ async function loadSessions(silent = false) {
 }
 
 async function loadSessionUpdates() {
+    if (pageScope.signal.aborted) return;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
 
@@ -5194,7 +5224,7 @@ function isCurrentMessageRequest(loadToken, context) {
 }
 
 function isCurrentMessageContext(context) {
-    if (!currentSession || !context) return false;
+    if (pageScope.signal.aborted || !currentSession || !context) return false;
 
     const keyword = document.getElementById('keywordInput')?.value.trim() || '';
     return (currentSession.adapter || '') === context.adapter
@@ -6523,6 +6553,7 @@ async function revokeMessage(btn) {
 }
 
 function ensureAutoRefresh() {
+    if (pageScope.signal.aborted) return;
     autoRefresh = true;
     const btn = document.getElementById('autoRefreshBtn');
     btn?.classList.add('auto-refresh-on');
@@ -6533,10 +6564,12 @@ function ensureAutoRefresh() {
     if (autoRefreshTimer) clearInterval(autoRefreshTimer);
 
     autoRefreshTimer = setInterval(async () => {
-        await loadSessionUpdates();
-        if (currentSession) {
-            await loadMessagesSince();
-        }
+        if (refreshPending || pageScope.signal.aborted) return;
+        refreshPending = true;
+        try {
+            await loadSessionUpdates();
+            if (currentSession && !pageScope.signal.aborted) await loadMessagesSince();
+        } finally { refreshPending = false; }
     }, 1500);
 }
 
@@ -6650,6 +6683,7 @@ async function saveMessageConfig() {
 
 function cleanupMessagesPage() {
     messagePageInitialized = false;
+    clearSessionLongPress();
 
     if (autoRefreshTimer) {
         clearInterval(autoRefreshTimer);
@@ -6690,6 +6724,9 @@ function cleanupMessagesPage() {
         messagePageAbort.abort();
         messagePageAbort = null;
     }
+    document.documentElement.style.removeProperty('--xiuxian-vvh');
+    document.body.classList.remove('keyboard-open');
+    pageScope.cleanup();
 }
 
 async function initMessagesPage() {
@@ -6758,17 +6795,34 @@ async function initMessagesPage() {
     addMessagePageListener(window, 'beforeunload', cleanupMessagesPage);
 
     await loadBots();
+    if (pageScope.signal.aborted) return;
     await loadSessions(false);
     ensureAutoRefresh();
 }
 
 window.__xiuxianMessagesPageCleanup = cleanupMessagesPage;
 window.__xiuxianPageCleanup = cleanupMessagesPage;
+pageScope.expose({toggleBroadcastPanel, refreshAll, openMessageConfigPanel, onSceneChange,
+    onAdapterChange, reloadCurrentConversation, viewBroadcastStatus, sendBroadcast,
+    hideSessionActionSheet, onSessionActionRemark, onSessionActionPin, onSessionContextMenu,
+    backToSessions, toggleChatHeaderCollapsed, onDateChange, scrollMessagesToTop,
+    scrollMessagesToBottom, jumpPrevMessage, jumpNextMessage, clearReplyTarget,
+    expandComposer, collapseComposer, openMediaPanel, openStickerPanel, toggleSendMode,
+    handleSendModePointer, toggleActiveSend, toggleMarkdownPreview, clearInput,
+    sendMessage, minimizeMediaPanel, dismissMediaPanel, chooseMediaType, addMediaUrlDraft,
+    onMediaFilePicked, clearMediaQueue, restoreMediaPanel, closeStickerPanel,
+    refreshStickerCatalog, closeMessageConfigPanel, saveMessageConfig, removeMediaQueueItem,
+    insertMentionFromAvatar, startAvatarMentionPress, moveAvatarMentionPress,
+    cancelAvatarMentionPress, openMessageActionMenu, startMessagePress, moveMessagePress,
+    cancelMessagePress, revokeMessage, selectSession, copyActionMenuMessage,
+    useMsgIdActionMenuMessage, quoteActionMenuMessage, selectStickerPack,
+    downloadStickerPack, sendSticker});
 
 if (document.readyState === 'loading') {
     addMessagePageListener(document, 'DOMContentLoaded', initMessagesPage, { once: true });
 } else {
     initMessagesPage();
 }
+})();
 </script>
 {% endblock %}

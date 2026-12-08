@@ -21,21 +21,9 @@
   }
 
   /* ---------- Sidebar helpers (works with base.html classes) ---------- */
-  function getShellEls() {
-    return {
-      nav: document.getElementById("mainNav"),
-      backdrop: document.getElementById("sidebarBackdrop"),
-      toggle: document.getElementById("menuToggle"),
-    };
-  }
-
   function setSidebarOpen(open) {
-    const { nav, backdrop, toggle } = getShellEls();
-    if (!nav) return;
-    nav.classList.toggle("active", !!open);
-    document.body.classList.toggle("sidebar-open", !!open);
-    if (backdrop) backdrop.hidden = !open;
-    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) window.XiuxianWeb?.openSidebar();
+    else window.XiuxianWeb?.closeSidebar();
   }
 
   function closeSidebar() {
@@ -52,99 +40,41 @@
   }
 
   function enhanceTable(table) {
-    if (!table || table.dataset.uiEnhanced === "1") return;
-    const scroll = table.closest(".table-scroll") || table.parentElement;
-    if (!scroll) return;
-
+    if (!table) return;
     const headCells = Array.from(table.querySelectorAll("thead th")).map(textOf);
     if (!headCells.length) return;
-
-    // Remove previous cards if re-run
-    scroll.querySelectorAll(".ui-table-cards").forEach((n) => n.remove());
-
-    const cards = document.createElement("div");
-    cards.className = "ui-table-cards";
-    cards.setAttribute("aria-label", "移动端卡片视图");
-
-    const rows = Array.from(table.querySelectorAll("tbody tr"));
-    let built = 0;
-    rows.forEach((tr) => {
-      const cells = Array.from(tr.children);
-      if (!cells.length) return;
-      // empty-state row with colspan
-      if (cells.length === 1 && cells[0].hasAttribute("colspan")) {
-        const empty = document.createElement("div");
-        empty.className = "ui-table-card";
-        empty.innerHTML = `<div class="ui-table-card-title">${escapeHtml(textOf(cells[0]))}</div>`;
-        cards.appendChild(empty);
-        built += 1;
-        return;
-      }
-
-      const card = document.createElement("div");
-      card.className = "ui-table-card";
-
-      // Prefer first cell with a link/button as actions
-      let actionCell = cells.find((td) => td.querySelector("a,button,.btn"));
-      const titleIdx = actionCell === cells[0] ? 1 : 0;
-      const titleCell = cells[titleIdx] || cells[0];
-
-      const head = document.createElement("div");
-      head.className = "ui-table-card-head";
-      const title = document.createElement("div");
-      title.className = "ui-table-card-title";
-      title.textContent = textOf(titleCell) || headCells[titleIdx] || "记录";
-      head.appendChild(title);
-
-      if (actionCell) {
-        const actions = document.createElement("div");
-        actions.className = "ui-table-card-actions";
-        Array.from(actionCell.querySelectorAll("a,button,.btn")).forEach((node) => {
-          actions.appendChild(node.cloneNode(true));
-        });
-        if (actions.childNodes.length) head.appendChild(actions);
-      }
-      card.appendChild(head);
-
-      const body = document.createElement("div");
-      body.className = "ui-table-card-rows";
+    table.classList.add("ui-responsive-table");
+    // Keep the original controls and their listeners in both layouts.
+    table.querySelectorAll("tbody tr").forEach((tr) => {
+      const cells = Array.from(tr.querySelectorAll(":scope > td"));
+      let primary = 0;
       cells.forEach((td, i) => {
-        if (td === actionCell) return;
-        if (i === titleIdx) return;
-        const key = headCells[i] || `列${i + 1}`;
-        const val = textOf(td);
-        if (!val || val === "NULL") {
-          // still show short NULLs sparingly
-        }
-        const row = document.createElement("div");
-        row.className = "ui-table-card-row";
-        row.innerHTML =
-          `<span class="ui-table-card-key">${escapeHtml(key)}</span>` +
-          `<span class="ui-table-card-val">${escapeHtml(val || "—")}</span>`;
-        body.appendChild(row);
+        td.dataset.label = headCells[i] || "";
+        const control = td.querySelector("a, button, input, select, textarea");
+        td.classList.toggle("ui-cell-control", !!control);
+        td.classList.toggle("ui-cell-detail", !control && ++primary > 3);
       });
-      card.appendChild(body);
-      cards.appendChild(card);
-      built += 1;
+      if (!tr.querySelector(".ui-cell-detail") || tr.querySelector(".ui-row-toggle")) return;
+      const toggleCell = document.createElement("td");
+      toggleCell.className = "ui-row-toggle-cell";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "btn btn-secondary btn-sm ui-row-toggle";
+      const sync = () => {
+        const expanded = tr.classList.contains("ui-row-expanded");
+        toggle.innerHTML = `<i class="fas fa-chevron-${expanded ? 'up' : 'down'}" aria-hidden="true"></i> ${expanded ? '收起详情' : '展开详情'}`;
+        toggle.setAttribute("aria-expanded", String(expanded));
+      };
+      toggle.addEventListener("click", () => { tr.classList.toggle("ui-row-expanded"); sync(); });
+      sync();
+      toggleCell.append(toggle);
+      tr.append(toggleCell);
     });
-
-    if (!built) return;
-    scroll.appendChild(cards);
-    scroll.classList.add("ui-has-cards");
-    table.dataset.uiEnhanced = "1";
   }
 
   function enhanceAllTables(root) {
     const scope = root || document;
     scope.querySelectorAll(".table-scroll table, table.js-responsive-table").forEach(enhanceTable);
-  }
-
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   /* ---------- Collapsible filters ---------- */
@@ -198,6 +128,14 @@
   }
 
   /* ---------- Messages: list/chat pane class for mobile ---------- */
+  let messageObserver = null;
+  function cleanupPage() {
+    messageObserver?.disconnect();
+    messageObserver = null;
+    hideActionSheet();
+    document.body.classList.remove("ui-msg-chat-open");
+  }
+
   function enhanceMessages() {
     if (!document.body.classList.contains("messages-layout")) {
       document.body.classList.remove("ui-msg-chat-open");
@@ -222,49 +160,9 @@
       document.body.classList.toggle("ui-msg-chat-open", open);
     };
 
-    if (shell.dataset.uiMsgReady === "1") {
-      syncChatOpen();
-      return;
-    }
-    shell.dataset.uiMsgReady = "1";
-
-    // Observe session list clicks to mark chat open on mobile
-    const sessionList = document.getElementById("sessionList");
-    if (sessionList) {
-      sessionList.addEventListener(
-        "click",
-        (e) => {
-          if (!isMobile()) return;
-          const item = e.target.closest(
-            "[data-target-id], .qq-session-item, .session-item, .qq-session-card"
-          );
-          if (!item) return;
-          // messages.html may set mobile-chat-open itself; also set our flag
-          shell.dataset.chatOpen = "1";
-          shell.classList.add("chat-open");
-          document.body.classList.add("ui-msg-chat-open");
-        },
-        true
-      );
-    }
-
-    // Back affordance: look for existing back buttons
-    document.addEventListener(
-      "click",
-      (e) => {
-        const back = e.target.closest(
-          "[data-ui-msg-back], .qq-chat-back, #chatBackBtn, .mobile-back, button.mobile-back"
-        );
-        if (!back) return;
-        shell.dataset.chatOpen = "0";
-        shell.classList.remove("chat-open", "show-chat");
-        document.body.classList.remove("ui-msg-chat-open");
-      },
-      true
-    );
-
-    const mo = new MutationObserver(() => syncChatOpen());
-    mo.observe(shell, {
+    messageObserver?.disconnect();
+    messageObserver = new MutationObserver(syncChatOpen);
+    messageObserver.observe(shell, {
       attributes: true,
       attributeFilter: ["class", "data-chat-open"],
     });
@@ -349,8 +247,6 @@
     if (window.XiuxianWeb) {
       Object.assign(window.XiuxianWeb, {
         ui: api,
-        // non-breaking aliases
-        closeSidebar: closeSidebar,
       });
     }
 
@@ -359,6 +255,8 @@
       const main = document.querySelector("main.container");
       initPage(main || document);
     });
+    document.addEventListener("xiuxian:page-unload", cleanupPage);
+    window.addEventListener("pagehide", cleanupPage);
 
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => initPage(document));

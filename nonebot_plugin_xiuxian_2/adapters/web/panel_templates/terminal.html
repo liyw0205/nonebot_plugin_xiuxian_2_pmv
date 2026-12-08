@@ -6,7 +6,7 @@
         <div class="terminal-dots">
             <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
         </div>
-        <div class="terminal-title" id="terminal-title">Console - {{ admin_id }} (Connecting...)</div>
+        <div class="terminal-title" id="terminal-title">终端连接中</div>
     </div>
     
     <!-- 上面：终端内容显示区（会自动根据后端的PS1显示颜色） -->
@@ -30,7 +30,7 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/ansi_up@5.1.0/ansi_up.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ansi_up@5.1.0/ansi_up.min.js" data-optional="true"></script>
 
 <style>
     .terminal-container { background: #000; border: 1px solid #333; height: 80vh; display: flex; flex-direction: column; padding: 0 !important; overflow: hidden; border-radius: 8px; }
@@ -55,13 +55,20 @@
 </style>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
 const terminalBody = document.getElementById('terminal-body');
 const terminalInput = document.getElementById('terminal-input');
 const ctrlBtn = document.getElementById('ctrl-toggle');
 const pwdSpan = document.getElementById('current-pwd');
-const ansiUp = new AnsiUp();
+const ansiUp = typeof window.AnsiUp === 'function' ? new window.AnsiUp() : null;
+const title = document.getElementById('terminal-title');
+let outputReader = null;
+let pwdPending = false;
+let sending = false;
 
-let history = [];
+let commandHistory = [];
 let historyIndex = -1;
 let isCtrlActive = false;
 
@@ -75,16 +82,27 @@ function toggleCtrl() {
 }
 
 async function sendRaw(str) {
-    await fetch('/terminal/write', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ input: str })
-    });
-    updatePwd();
+    try {
+        const response = await fetch('/terminal/write', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ input: str })
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (data.success === false) throw new Error(data.error || '终端拒绝写入');
+        updatePwd();
+        return true;
+    } catch (error) {
+        if (!page.signal.aborted) title.textContent = `发送失败：${error.message}`;
+        return false;
+    }
 }
 
 // 刷新下面输入框旁边的路径显示
 async function updatePwd() {
+    if (pwdPending || page.signal.aborted) return;
+    pwdPending = true;
     try {
         const res = await fetch('/terminal/pwd');
         const data = await res.json();
@@ -92,6 +110,7 @@ async function updatePwd() {
         const folder = data.cwd === "/" ? "/" : data.cwd.split('/').pop();
         pwdSpan.innerText = folder + " $";
     } catch (e) {}
+    finally { pwdPending = false; }
 }
 
 function convertToCtrlCodes(str) {
@@ -104,20 +123,26 @@ function convertToCtrlCodes(str) {
 }
 
 async function handleSend() {
+    if (sending || page.signal.aborted) return;
     const val = terminalInput.value;
     if (!val && !isCtrlActive) return;
-
+    sending = true;
+    document.getElementById('exec-btn').disabled = true;
+    let sent = false;
     if (isCtrlActive) {
         const codes = convertToCtrlCodes(val);
-        if(codes) await sendRaw(codes);
+        if(codes) sent = await sendRaw(codes);
         toggleCtrl();
     } else {
-        if (val.trim()) history.push(val);
+        if (val.trim()) commandHistory.push(val);
+        if (commandHistory.length > 100) commandHistory.shift();
         historyIndex = -1;
-        await sendRaw(val + '\n');
+        sent = await sendRaw(val + '\n');
     }
-    terminalInput.value = '';
+    if (sent) terminalInput.value = '';
     terminalBody.scrollTop = terminalBody.scrollHeight;
+    sending = false;
+    if (!page.signal.aborted) document.getElementById('exec-btn').disabled = false;
 }
 
 document.getElementById('exec-btn').onclick = handleSend;
@@ -126,18 +151,18 @@ terminalInput.onkeydown = async (e) => {
     if (e.key === 'Enter') { e.preventDefault(); handleSend(); } 
     else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        if (history.length > 0) {
-            if (historyIndex === -1) historyIndex = history.length - 1;
+        if (commandHistory.length > 0) {
+            if (historyIndex === -1) historyIndex = commandHistory.length - 1;
             else if (historyIndex > 0) historyIndex--;
-            terminalInput.value = history[historyIndex];
+            terminalInput.value = commandHistory[historyIndex];
         }
     } 
     else if (e.key === 'ArrowDown') {
         e.preventDefault();
         if (historyIndex !== -1) {
-            if (historyIndex < history.length - 1) {
+            if (historyIndex < commandHistory.length - 1) {
                 historyIndex++;
-                terminalInput.value = history[historyIndex];
+                terminalInput.value = commandHistory[historyIndex];
             } else {
                 historyIndex = -1;
                 terminalInput.value = '';
@@ -151,34 +176,48 @@ terminalInput.onkeydown = async (e) => {
 };
 
 async function startOutputListener() {
+    if (page.signal.aborted) return;
     try {
         const response = await fetch('/terminal/output');
+        if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
         const reader = response.body.getReader();
+        outputReader = reader;
         const decoder = new TextDecoder();
         
-        document.getElementById('terminal-title').innerText = "Console - {{ admin_id }} (Connected)";
+        title.textContent = '终端已连接';
 
-        while (true) {
+        while (!page.signal.aborted) {
             const { value, done } = await reader.read();
-            if (done) break;
-            const chunk = decoder.decode(value);
-            // 这里 ansi_up 会自动处理我们在后端 PS1 里设置的颜色代码
-            terminalBody.innerHTML += ansiUp.ansi_to_html(chunk);
-            terminalBody.scrollTop = terminalBody.scrollHeight;
-            if (terminalBody.childNodes.length > 3000) {
-                for(let i=0; i<50; i++) terminalBody.removeChild(terminalBody.firstChild);
+            if (done) {
+                if (!page.signal.aborted) title.textContent = '终端连接已结束，正在重连';
+                break;
             }
+            if (page.signal.aborted) break;
+            const chunk = decoder.decode(value, {stream: true});
+            if (ansiUp) terminalBody.insertAdjacentHTML('beforeend', ansiUp.ansi_to_html(chunk));
+            else terminalBody.append(document.createTextNode(chunk));
+            terminalBody.scrollTop = terminalBody.scrollHeight;
+            if (terminalBody.textContent.length > 200000) terminalBody.textContent = terminalBody.textContent.slice(-100000);
         }
     } catch (e) {
-        document.getElementById('terminal-title').innerText = "Console - Disconnected";
-        setTimeout(startOutputListener, 2000);
+        if (!page.signal.aborted) title.textContent = `终端连接中断：${e.message}，正在重连`;
+    } finally {
+        if (outputReader) { outputReader.cancel().catch(() => {}); outputReader = null; }
+        if (!page.signal.aborted) page.setTimeout(startOutputListener, 2000);
     }
 }
 
 function clearTerminal() { terminalBody.innerHTML = ''; }
 
+page.expose({sendRaw, toggleCtrl, clearTerminal});
+window.__xiuxianPageCleanup = () => {
+    page.cleanup();
+    outputReader?.cancel().catch(() => {});
+    terminalInput.onkeydown = null;
+};
 startOutputListener();
 updatePwd();
-setInterval(updatePwd, 5000); // 没操作时每5秒同步一次路径
+page.setInterval(updatePwd, 5000);
+})();
 </script>
 {% endblock %}

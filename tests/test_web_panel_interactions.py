@@ -1,0 +1,141 @@
+from __future__ import annotations
+
+from html.parser import HTMLParser
+import importlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import tests
+import nonebot
+import pytest
+
+nonebot.init()
+from nonebot_plugin_xiuxian_2.adapters.web import core
+
+for _name in ("pages", "system", "database", "backups", "command_registry_web", "messages"):
+    importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web." + _name)
+
+ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/adapters/web"
+
+
+class InlineScripts(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.scripts = []
+        self.current = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script" and "src" not in dict(attrs):
+            self.current = []
+
+    def handle_data(self, data):
+        if self.current is not None:
+            self.current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self.current is not None:
+            self.scripts.append("".join(self.current))
+            self.current = None
+
+
+def run_node(source, payload):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is required for frontend JavaScript contract checks")
+    result = subprocess.run(
+        [node, "-e", source], input=json.dumps(payload), text=True,
+        capture_output=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.parametrize("template,path,context", [
+    ("backups.html", "/backups", {}),
+    ("update.html", "/update", {}),
+    ("terminal.html", "/terminal", {"admin_id": "test-admin"}),
+    ("messages.html", "/messages", {}),
+    ("command_registry.html", "/command_registry", {
+        "stats": {"total": 1, "disabled": 0, "categories": 1},
+        "groups": [{"label": "基础", "total": 1, "disabled_count": 0,
+                    "commands": [{"name": "修炼", "disabled": False}]}],
+        "categories": [], "filters": {"q": "", "category": "", "only_disabled": False},
+    }),
+    ("table_view.html", "/table/users", {
+        "table_name": "users", "table_info": {"name": "用户", "fields": ["user_id"]},
+        "primary_key": "user_id", "search_field": "", "search_condition": "=",
+        "search_value": "", "data": {"total": 1, "page": 1, "per_page": 1,
+                                      "total_pages": 1, "data": [{"user_id": "10000"}]},
+    }),
+    ("row_edit.html", "/table/users/10000", {
+        "table_name": "users", "table_info": {"name": "用户", "fields": ["user_id"]},
+        "primary_key_fields": ["user_id"], "is_composite_key": False,
+        "row_data": {"user_id": "10000"},
+    }),
+])
+def test_rendered_page_scripts_compile_and_scope_exists_before_content(template, path, context):
+    with core.app.test_request_context(path):
+        core.session["admin_id"] = "test-admin"
+        page = core.render_template(template, **context)
+    parser = InlineScripts()
+    parser.feed(page)
+    run_node(
+        "const vm=require('node:vm'); const scripts=JSON.parse(require('node:fs').readFileSync(0,'utf8')); "
+        "for(const script of scripts) new vm.Script(script);", parser.scripts,
+    )
+    assert page.index("window.XiuxianPageScope = function") < page.index("const page = window.XiuxianPageScope()")
+
+
+def test_page_scope_cancels_timers_fetch_and_only_removes_its_own_handlers():
+    parser = InlineScripts()
+    parser.feed((ROOT / "panel_templates/base.html").read_text(encoding="utf-8"))
+    run_node(r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+let lastInit;
+const window = {
+    location: {href: 'http://localhost/backups', origin: 'http://localhost'},
+    fetch: async (input, init) => { lastInit=init; return {json: async () => ({success: true})}; },
+    setTimeout, clearTimeout, setInterval, clearInterval
+};
+const document = {querySelector: () => ({getAttribute: () => 'csrf-test'})};
+vm.runInNewContext(source, {window, document, AbortController, Request, Headers, URL, DOMException});
+(async () => {
+    const page = window.XiuxianPageScope();
+    let calls = 0;
+    page.setTimeout(() => calls++, 5);
+    page.setInterval(() => calls++, 5);
+    page.expose({action: () => 'old', unchanged: () => 'old'});
+    const replacement = () => 'new';
+    window.action = replacement;
+    const response = await page.fetch('/save', {method: 'POST'});
+    assert.equal(lastInit.headers.get('X-CSRF-Token'), 'csrf-test');
+    assert.equal(lastInit.signal.aborted, false);
+    page.cleanup();
+    assert.equal(lastInit.signal.aborted, true);
+    await assert.rejects(() => response.json(), {name: 'AbortError'});
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(calls, 0);
+    assert.equal(window.action, replacement);
+    assert.equal(window.unchanged, undefined);
+})().catch(error => { console.error(error); process.exit(1); });
+""", parser.scripts[0])
+
+
+def test_navigation_and_mobile_controls_do_not_reintroduce_whole_page_reload():
+    base = (ROOT / "panel_templates/base.html").read_text(encoding="utf-8")
+    assert "pageRequest?.abort()" in base
+    assert "await executePageScripts" in base
+    assert "navigationError" in base
+    assert "window.location.reload()" not in base
+    assert base.index("rememberPageState();") < base.index("cleanupCurrentPage();")
+    ui = (ROOT / "panel_static/components/ui.js").read_text(encoding="utf-8")
+    assert "cloneNode" not in ui
+    assert "ui-cell-detail" in ui
+    assert "messageObserver?.disconnect()" in ui
+    for template in ("command_registry.html", "table_view.html", "row_edit.html"):
+        source = (ROOT / "panel_templates" / template).read_text(encoding="utf-8")
+        assert "location.reload()" not in source
+        assert "window.__xiuxianPageCleanup" in source
