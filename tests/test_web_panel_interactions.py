@@ -66,9 +66,9 @@ def run_node(source, payload):
     ("messages.html", "/messages", {}),
     ("command_registry.html", "/command_registry", {
         "stats": {"total": 1, "disabled": 0, "categories": 1},
-        "groups": [{"label": "基础", "total": 1, "disabled_count": 0,
+        "groups": [{"category": "cultivation", "label": "基础", "total": 1, "disabled_count": 0,
                     "commands": [{"name": "修炼", "disabled": False}]}],
-        "categories": [], "filters": {"q": "", "category": "", "only_disabled": False},
+        "active_category": "cultivation", "filters": {"q": "", "category": "", "only_disabled": False},
     }),
     ("table_view.html", "/table/users", {
         "table_name": "users", "table_info": {"name": "用户", "fields": ["user_id"]},
@@ -186,14 +186,15 @@ const elements = new Map(), stored = new Map();
 class Element extends EventTarget {
     constructor(id, hidden = false) {
         super(); this.id=id; this.hidden=hidden; this.dataset={}; this.attributes={};
-        this.scrollLeft=0; this.classes=new Set();
+        this.scrollLeft=0; this.scrollTop=0; this.classes=new Set();
         this.classList={toggle:(name, active) => active ? this.classes.add(name) : this.classes.delete(name)};
         elements.set(id, this);
     }
     setAttribute(name, value) { this.attributes[name]=value; }
+    getAttribute(name) { return this.attributes[name]; }
     querySelectorAll() { return this.tabs; }
     focus() { document.activeElement=this; }
-    getBoundingClientRect() { return {left:0, right:200}; }
+    getBoundingClientRect() { return this.rect || {left:0, right:200, top:0, bottom:40}; }
 }
 const document={getElementById:id=>elements.get(id)};
 const context={window:{}, document, location:{pathname:'/update'}, WeakMap, CustomEvent,
@@ -229,11 +230,20 @@ assert.equal(monitor.inputValue, 'unsaved'); assert.equal(monitor.hidden, false)
 const before=changes;
 context.selectTab('outer', 'monitor');
 assert.equal(changes, before);
+outer.setAttribute('aria-orientation', 'vertical');
+outer.tabs[1].rect={left:0, right:200, top:80, bottom:120};
+const down=new Event('keydown', {cancelable:true}); Object.defineProperty(down, 'key', {value:'ArrowDown'});
+outer.tabs[0].dispatchEvent(down);
+assert.equal(down.defaultPrevented, true); assert.equal(document.activeElement, outer.tabs[1]);
+assert.equal(outer.scrollTop, 80);
+assert.equal(service.hidden, false);
+context.selectTab('outer', 'monitor');
+const afterVertical=changes;
 assert.equal(context.selectTab('outer', 'missing'), false);
 assert.equal(stored.get('xiuxian:tabs:/update:outer'), 'monitor');
 // Enhancing the same DOM twice must not attach duplicate click listeners.
 context.enhanceTabs(outer); outer.tabs[1].dispatchEvent(new Event('click'));
-assert.equal(changes, before+1);
+assert.equal(changes, afterVertical+1);
 // Re-entering the page restores its last section without rebuilding panels.
 const replacement=group('outer', [new Element('monitor'), new Element('service', true)]);
 context.enhanceTabs(replacement);

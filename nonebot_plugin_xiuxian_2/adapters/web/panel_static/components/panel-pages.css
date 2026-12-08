@@ -508,12 +508,12 @@ tr:hover {
     gap: 0.75rem 1rem;
     margin-bottom: 1.25rem;
     padding-bottom: 1rem;
-    border-bottom: 1px solid var(--glass-border-muted, rgba(255, 255, 255, 0.08));
+    border-bottom: 1px solid var(--border-color);
 }
 
 .command-registry-filters .form-group {
     margin: 0;
-    min-width: 12rem;
+    min-width: 0;
     flex: 1 1 14rem;
 }
 
@@ -550,17 +550,63 @@ tr:hover {
     text-align: center;
 }
 
-.command-registry-accordion {
-    display: flex;
+.command-registry-layout {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+}
+
+.command-registry-layout .command-category-nav {
+    position: sticky;
+    top: 96px;
     flex-direction: column;
-    gap: 0.65rem;
+    max-height: max(240px, calc(100dvh - 220px));
+    margin: 0;
+    padding: 0 12px 0 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--border-color);
+}
+
+.command-registry-layout .command-category-nav > button {
+    justify-content: space-between;
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+}
+
+.command-category-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.command-category-count {
+    min-width: 2ch;
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.command-category-nav > button[aria-selected='true'] .command-category-count {
+    color: var(--accent-color);
+}
+
+.command-registry-panels {
+    min-width: 0;
 }
 
 .cmd-mod-group {
-    border: 1px solid var(--glass-border-muted, rgba(255, 255, 255, 0.1));
-    border-radius: var(--radius-md, 12px);
-    background: color-mix(in srgb, var(--bg-secondary, #12101a) 88%, transparent);
-    overflow: hidden;
+    min-width: 0;
+    scroll-margin-top: 96px;
+}
+
+.cmd-mod-group [hidden] {
+    display: none !important;
 }
 
 .cmd-mod-summary {
@@ -568,14 +614,9 @@ tr:hover {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    padding: 0.85rem 1rem;
-    cursor: pointer;
-    list-style: none;
-    user-select: none;
-}
-
-.cmd-mod-summary::-webkit-details-marker {
-    display: none;
+    flex-wrap: wrap;
+    padding: 0 0 16px;
+    border-bottom: 1px solid var(--border-color);
 }
 
 .cmd-mod-title {
@@ -586,19 +627,17 @@ tr:hover {
     min-width: 0;
 }
 
-.cmd-mod-chevron {
-    font-size: 0.75rem;
-    opacity: 0.65;
-    transition: transform 0.2s ease;
-}
-
-.cmd-mod-group[open] .cmd-mod-chevron {
-    transform: rotate(90deg);
+.cmd-mod-title h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 28px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
 }
 
 .cmd-mod-meta {
-    font-size: 0.82rem;
-    color: var(--text-muted, #9a94a8);
+    font-size: 12px;
+    color: var(--text-secondary);
     font-weight: normal;
 }
 
@@ -610,10 +649,12 @@ tr:hover {
 }
 
 .cmd-mod-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
     list-style: none;
     margin: 0;
-    padding: 0 1rem 0.75rem;
-    border-top: 1px solid var(--glass-border-muted, rgba(255, 255, 255, 0.06));
+    padding: 8px 0;
 }
 
 .cmd-mod-row {
@@ -621,12 +662,10 @@ tr:hover {
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    padding: 0.55rem 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--glass-border-muted, #fff) 6%, transparent);
-}
-
-.cmd-mod-row:last-child {
-    border-bottom: none;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color);
 }
 
 .cmd-mod-row.is-disabled .cmd-mod-name {
@@ -636,12 +675,8 @@ tr:hover {
 }
 
 .cmd-mod-name {
-    font-family: var(--font-mono, "IBM Plex Mono", monospace);
-    font-size: 0.88rem;
-    word-break: break-all;
-}
-
-.cmd-mod-title strong {
+    font-size: 14px;
+    line-height: 20px;
     overflow-wrap: anywhere;
 }
 
@@ -699,7 +734,35 @@ tr:hover {
 .cmd-toggle-input:focus-visible + .cmd-toggle-track { outline: 2px solid var(--accent-color); outline-offset: 3px; }
 .cmd-toggle:has(input:disabled) { opacity: .6; cursor: wait; }
 
+@media (max-width: 900px) {
+    .command-registry-layout {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 16px;
+    }
+
+    .command-registry-layout .command-category-nav {
+        top: 72px;
+        z-index: 2;
+        flex-direction: row;
+        max-height: none;
+        padding: 0 0 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        border-right: 0;
+        border-bottom: 1px solid var(--border-color);
+        background: var(--bg-primary);
+    }
+
+    .command-registry-layout .command-category-nav > button { width: auto; }
+    .command-category-label { white-space: nowrap; }
+    .cmd-mod-group { scroll-margin-top: 144px; }
+}
+
 @media (max-width: 640px) {
+    .command-registry-filters .form-group:not(.form-group-check) { flex-basis: 100%; }
+    .command-registry-filters .form-group-check { flex-basis: 100%; }
+    .cmd-mod-list { grid-template-columns: minmax(0, 1fr); }
+
     .cmd-mod-summary {
         flex-direction: column;
         align-items: flex-start;

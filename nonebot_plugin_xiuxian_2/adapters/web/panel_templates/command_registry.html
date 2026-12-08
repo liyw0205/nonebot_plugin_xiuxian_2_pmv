@@ -7,26 +7,19 @@
         <h1 class="page-title">指令管理</h1>
     </div>
     <div class="hero-actions">
-        <span class="status-pill"><i class="fas fa-layer-group"></i> <span data-cmd-count="categories">{{ stats.categories }}</span> 个玩法分类</span>
+        <span class="status-pill"><i class="fas fa-layer-group"></i> <span data-cmd-count="categories">{{ stats.categories }}</span> 个分类</span>
         <span class="status-pill"><i class="fas fa-terminal"></i> <span data-cmd-count="total">{{ stats.total }}</span> 条指令</span>
         <span class="status-pill"><i class="fas fa-ban"></i> 已禁用 <span data-cmd-count="disabled">{{ stats.disabled }}</span></span>
     </div>
 </section>
 
-<div class="card command-registry-card">
-    <form class="command-registry-filters" method="get" action="{{ url_for('command_registry') }}">
+<div class="command-registry-card">
+    <!-- Navigation state must not be restored as a pending search field. -->
+    <input id="cmdCategory" name="category" type="hidden" value="{{ active_category }}" form="commandRegistrySearch">
+    <form id="commandRegistrySearch" class="command-registry-filters" method="get" action="{{ url_for('command_registry') }}">
         <div class="form-group">
-            <label for="cmdFilterQ">筛选</label>
+            <label for="cmdFilterQ">搜索指令</label>
             <input id="cmdFilterQ" name="q" type="search" value="{{ filters.q }}" placeholder="指令名、别名或玩法">
-        </div>
-        <div class="form-group">
-            <label for="cmdCategory">玩法分类</label>
-            <select id="cmdCategory" name="category">
-                <option value="">全部玩法</option>
-                {% for category in categories %}
-                <option value="{{ category.category }}" {% if filters.category == category.category %}selected{% endif %}>{{ category.label }}</option>
-                {% endfor %}
-            </select>
         </div>
         <div class="form-group form-group-check">
             <label class="checkbox-label">
@@ -34,27 +27,35 @@
                 仅显示已禁用
             </label>
         </div>
-        <button type="submit" class="btn btn-primary"><i class="fas fa-filter"></i> 应用</button>
-        <a class="btn btn-secondary" href="{{ url_for('command_registry') }}">重置</a>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-search" aria-hidden="true"></i> 搜索</button>
+        <a class="btn btn-secondary" href="{{ url_for('command_registry', category=groups[0].category) if groups else url_for('command_registry') }}"><i class="fas fa-undo" aria-hidden="true"></i> 重置</a>
     </form>
 
     {% if not groups %}
-    <p class="muted-text command-registry-empty">无匹配指令。可重载插件后刷新，或清空筛选条件。</p>
+    <p class="muted-text command-registry-empty">暂无已登记的指令。</p>
     {% else %}
-    <div class="command-registry-accordion">
+    <div class="command-registry-layout">
+        <nav id="commandCategories" class="ui-section-nav command-category-nav" data-ui-tabs aria-label="指令分类">
+            {% for group in groups %}
+            <button type="button" data-ui-tab="cmdCategory-{{ group.category }}" data-category="{{ group.category }}" aria-selected="{{ 'true' if group.category == active_category else 'false' }}">
+                <span class="command-category-label">{{ group.label }}</span>
+                <span class="command-category-count">{{ group.total }}</span>
+            </button>
+            {% endfor %}
+        </nav>
+        <div class="command-registry-panels">
         {% for group in groups %}
-        <details class="cmd-mod-group" {% if filters.q or filters.category or loop.first %}open{% endif %}>
-            <summary class="cmd-mod-summary">
-                <span class="cmd-mod-title">
-                    <i class="fas fa-chevron-right cmd-mod-chevron" aria-hidden="true"></i>
-                    <strong>{{ group.label }}</strong>
+        <section id="cmdCategory-{{ group.category }}" class="cmd-mod-group ui-section-panel" data-category="{{ group.category }}" {% if group.category != active_category %}hidden{% endif %}>
+            <header class="cmd-mod-summary">
+                <div class="cmd-mod-title">
+                    <h2>{{ group.label }}</h2>
                     <span class="cmd-mod-meta">{{ group.total }} 条{% if group.disabled_count %} · 禁用 {{ group.disabled_count }}{% endif %}</span>
-                </span>
-                <span class="cmd-mod-bulk" data-no-progress="true">
+                </div>
+                <div class="cmd-mod-bulk" data-no-progress="true" {% if not group.total %}hidden{% endif %}>
                     <button type="button" class="btn btn-secondary btn-sm cmd-bulk-enable" title="启用此分类中当前筛选出的 {{ group.total }} 条指令"><i class="fas fa-check" aria-hidden="true"></i> 启用当前 {{ group.total }} 条</button>
                     <button type="button" class="btn btn-secondary btn-sm cmd-bulk-disable" title="禁用此分类中当前筛选出的 {{ group.total }} 条指令"><i class="fas fa-ban" aria-hidden="true"></i> 禁用当前 {{ group.total }} 条</button>
-                </span>
-            </summary>
+                </div>
+            </header>
             <ul class="cmd-mod-list">
                 {% for cmd in group.commands %}
                 <li class="cmd-mod-row {% if cmd.disabled %}is-disabled{% endif %}" data-cmd-name="{{ cmd.name|e }}">
@@ -67,8 +68,10 @@
                 </li>
                 {% endfor %}
             </ul>
-        </details>
+            <p class="muted-text command-registry-empty" {% if group.total %}hidden{% endif %}>此分类没有匹配指令。</p>
+        </section>
         {% endfor %}
+        </div>
     </div>
     {% endif %}
 </div>
@@ -77,7 +80,37 @@
 (function () {
     const page = window.XiuxianPageScope();
     const root = document.getElementById('pageContent');
+    const onlyDisabled = {{ filters.only_disabled|tojson }};
+    const nav = root.querySelector('#commandCategories');
     let busy = false;
+    let categoryNavReady = false;
+
+    function initCategoryNav() {
+        if (!nav) return;
+        const compact = window.matchMedia('(max-width: 900px)');
+        function orientNav() {
+            nav.setAttribute('aria-orientation', compact.matches ? 'horizontal' : 'vertical');
+        }
+        orientNav();
+        compact.addEventListener('change', orientNav, {signal: page.signal});
+        nav.addEventListener('xiuxian:tab-change', function () {
+            const panel = root.querySelector('#' + nav.dataset.activePanel);
+            root.querySelector('#cmdCategory').value = panel.dataset.category;
+            const visibleTop = compact.matches ? nav.getBoundingClientRect().bottom + 16 : 96;
+            if (categoryNavReady && panel.getBoundingClientRect().top < visibleTop) {
+                panel.scrollIntoView({block: 'start', behavior: 'instant'});
+            }
+        });
+        window.XiuxianUI.initPage(root);
+        const selected = root.querySelector('#' + nav.dataset.activePanel);
+        if ({{ filters.category|tojson }} || (!selected.querySelector('.cmd-mod-row') && {{ stats.total }})) {
+            window.XiuxianUI.selectTab(nav.id, {{ ('cmdCategory-' + active_category)|tojson }});
+        }
+        root.querySelector('#cmdCategory').value = root.querySelector('#' + nav.dataset.activePanel).dataset.category;
+        categoryNavReady = true;
+    }
+    if (window.XiuxianUI) initCategoryNav();
+    else document.addEventListener('DOMContentLoaded', initCategoryNav, {once: true, signal: page.signal});
 
     function setBusy(value) {
         busy = value;
@@ -94,12 +127,14 @@
             row.querySelector('input').checked = !data.disabled;
             row.querySelector('.cmd-toggle-label').textContent = data.disabled ? '禁用' : '启用';
             row.querySelector('.cmd-toggle').title = data.disabled ? '点击启用' : '点击禁用';
-            if (root.querySelector('input[name="only_disabled"]').checked && !data.disabled) row.remove();
+            if (onlyDisabled && !data.disabled) row.remove();
         });
         root.querySelectorAll('.cmd-mod-group').forEach(group => {
             const total = group.querySelectorAll('.cmd-mod-row').length;
             const disabled = group.querySelectorAll('.cmd-mod-row.is-disabled').length;
-            if (!total) { group.remove(); return; }
+            nav.querySelector(`[data-category="${group.dataset.category}"] .command-category-count`).textContent = total;
+            group.querySelector('.cmd-mod-bulk').hidden = !total;
+            group.querySelector('.command-registry-empty').hidden = !!total;
             group.querySelector('.cmd-mod-meta').textContent = `${total} 条${disabled ? ` · 禁用 ${disabled}` : ''}`;
             for (const [selector, verb, icon] of [['.cmd-bulk-enable', '启用', 'check'], ['.cmd-bulk-disable', '禁用', 'ban']]) {
                 const button = group.querySelector(selector);
@@ -107,14 +142,8 @@
                 button.title = `${verb}此分类中当前筛选出的 ${total} 条指令`;
             }
         });
-        for (const [name, selector] of [['categories', '.cmd-mod-group'], ['total', '.cmd-mod-row'], ['disabled', '.cmd-mod-row.is-disabled']]) {
+        for (const [name, selector] of [['categories', '.cmd-mod-group:has(.cmd-mod-row)'], ['total', '.cmd-mod-row'], ['disabled', '.cmd-mod-row.is-disabled']]) {
             root.querySelector(`[data-cmd-count="${name}"]`).textContent = root.querySelectorAll(selector).length;
-        }
-        if (!root.querySelector('.cmd-mod-row') && !root.querySelector('.command-registry-empty')) {
-            const empty = document.createElement('p');
-            empty.className = 'muted-text command-registry-empty';
-            empty.textContent = '无匹配指令。可清空筛选条件查看其他指令。';
-            root.querySelector('.command-registry-accordion')?.append(empty);
         }
         window.XiuxianWeb.invalidatePageCache('/command_registry');
     }
@@ -169,7 +198,7 @@
                 if (busy) return;
                 const group = btn.closest('.cmd-mod-group');
                 const names = Array.from(group.querySelectorAll('.cmd-toggle-input'), input => input.dataset.name);
-                const label = group.querySelector('strong').textContent;
+                const label = group.querySelector('h2').textContent;
                 const verb = disabled ? '禁用' : '启用';
                 if (!await window.XiuxianUI.confirm({title: verb + '指令', danger: disabled, confirmText: verb,
                     message: '确定' + verb + '「' + label + '」当前筛选的 ' + names.length + ' 条指令？\n' + names.join('、')})) return;

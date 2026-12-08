@@ -93,6 +93,10 @@ def test_registry_page_auth_gameplay_categories_and_filtered_scope(command_regis
     body = client.get("/command_registry").get_data(as_text=True)
     assert _page_counts(body) == {"categories": 4, "total": 13, "disabled": 0}
     assert "data-module" not in body
+    assert 'id="commandCategories"' in body and 'data-ui-tabs' in body
+    assert 'form="commandRegistrySearch"' in body
+    assert '<select id="cmdCategory"' not in body
+    assert '<details class="cmd-mod-group"' not in body
     assert "当前筛选" in body and "names: names" in body
     assert "querySelectorAll('.cmd-toggle-input')" in body
     filtered = client.get("/command_registry?category=void_realm&q=虚空幻境").get_data(as_text=True)
@@ -107,6 +111,52 @@ def test_registry_page_auth_gameplay_categories_and_filtered_scope(command_regis
     assert 'data-name="修仙签到"' not in filtered
     assert 'data-name="灵石"' in filtered
     assert 'data-name="指令禁用"' not in filtered
+
+
+@pytest.mark.parametrize("category,active", [
+    ("void_realm", "void_realm"), ("missing", "cultivation"), ("", "cultivation"),
+])
+def test_category_selects_a_panel_without_discarding_other_navigation_groups(command_registry_client, category, active):
+    client, _, _ = command_registry_client
+    _login(client)
+    with patch.object(routes, "render_template", wraps=routes.render_template) as render:
+        response = client.get("/command_registry", query_string={"category": category})
+    context = render.call_args.kwargs
+    assert context["active_category"] == active
+    assert context["filters"]["category"] == (category if category == "void_realm" else "")
+    assert [group["category"] for group in context["groups"]] == ["cultivation", "inheritance", "virtual_god", "void_realm"]
+    assert context["stats"] == {"categories": 4, "total": 13, "disabled": 0}
+    body = response.get_data(as_text=True)
+    assert 'data-name="虚空幻境"' in body and 'data-name="灵石"' in body
+    assert f'id="cmdCategory" name="category" type="hidden" value="{active}"' in body
+
+
+def test_empty_search_keeps_category_navigation_and_hides_bulk_controls(command_registry_client):
+    client, _, _ = command_registry_client
+    _login(client)
+    with patch.object(routes, "render_template", wraps=routes.render_template) as render:
+        response = client.get("/command_registry?q=not-a-command&category=void_realm")
+    context = render.call_args.kwargs
+    assert context["active_category"] == "void_realm"
+    assert len(context["groups"]) == 4
+    assert all(group["total"] == 0 and not group["commands"] for group in context["groups"])
+    body = response.get_data(as_text=True)
+    assert _page_counts(body) == {"categories": 0, "total": 0, "disabled": 0}
+    assert body.count('class="cmd-mod-bulk" data-no-progress="true" hidden') == 4
+    assert 'data-name="灵石"' not in body
+    assert "此分类没有匹配指令。" in body
+
+
+def test_unregistered_commands_have_a_safe_empty_page(command_registry_client):
+    client, _, factory = command_registry_client
+    _login(client)
+    factory.return_value.collect_command_list_rows = Mock(return_value=[])
+    response = client.get("/command_registry")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert "暂无已登记的指令。" in body
+    assert 'id="commandCategories"' not in body
+    assert _page_counts(body) == {"categories": 0, "total": 0, "disabled": 0}
 
 
 def test_post_auth_csrf_and_non_admin_session(command_registry_client):

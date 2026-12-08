@@ -376,6 +376,10 @@
         const button = tabs[selected].getBoundingClientRect();
         if (button.left < strip.left) nav.scrollLeft += button.left - strip.left;
         if (button.right > strip.right) nav.scrollLeft += button.right - strip.right;
+        if (nav.getAttribute('aria-orientation') === 'vertical') {
+          if (button.top < strip.top) nav.scrollTop += button.top - strip.top;
+          if (button.bottom > strip.bottom) nav.scrollTop += button.bottom - strip.bottom;
+        }
       }
       if (changed) nav.dispatchEvent(new CustomEvent('xiuxian:tab-change', {detail: {id}}));
       return true;
@@ -385,8 +389,9 @@
       tab.addEventListener('click', () => select(panels[index].id));
       tab.addEventListener('keydown', event => {
         let next;
-        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-        else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+        const vertical = nav.getAttribute('aria-orientation') === 'vertical';
+        if (event.key === 'ArrowRight' || (vertical && event.key === 'ArrowDown')) next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft' || (vertical && event.key === 'ArrowUp')) next = (index + tabs.length - 1) % tabs.length;
         else if (event.key === 'Home') next = 0;
         else if (event.key === 'End') next = tabs.length - 1;
         else return;
