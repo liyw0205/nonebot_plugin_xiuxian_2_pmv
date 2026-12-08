@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable
 
@@ -23,8 +24,8 @@ class PluginConfigApplication:
             get_paths().package_root / "infrastructure" / "config" / "main.py"
         )
         self._writer = writer
-        self._theme_signature = None
-        self._theme_value = "jade"
+        self._source_signature = None
+        self._saved_values: dict[str, Any] = {}
 
     @staticmethod
     def _default_config_factory():
@@ -47,17 +48,18 @@ class PluginConfigApplication:
             for field_name in CONFIG_EDITABLE_FIELDS
             if hasattr(config, field_name)
         }
-        values["web_theme"] = self.get_web_theme()
+        values.update(deepcopy(self._get_saved_values()))
+        values["web_theme"] = normalize_web_theme(values.get("web_theme", "jade"))
         return values
 
-    def get_web_theme(self) -> str:
-        # Read only this literal so panel saves apply without reloading game settings.
+    def _get_saved_values(self) -> dict[str, Any]:
+        # Display persisted literals without executing source or reloading game settings.
         try:
             stat = self._config_file.stat()
             signature = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
-            if signature != self._theme_signature:
+            if signature != self._source_signature:
                 tree = ast.parse(self._config_file.read_text(encoding="utf-8"))
-                value = getattr(self._config_factory(), "web_theme", "jade")
+                saved: dict[str, Any] = {}
                 for node in tree.body:
                     if not isinstance(node, ast.ClassDef) or node.name != "XiuConfig":
                         continue
@@ -65,19 +67,36 @@ class PluginConfigApplication:
                         if not isinstance(method, ast.FunctionDef) or method.name != "__init__":
                             continue
                         for assignment in method.body:
-                            if isinstance(assignment, ast.Assign) and any(
-                                isinstance(target, ast.Attribute)
-                                and isinstance(target.value, ast.Name)
-                                and target.value.id == "self"
-                                and target.attr == "web_theme"
-                                for target in assignment.targets
-                            ):
-                                value = ast.literal_eval(assignment.value)
-                self._theme_value = normalize_web_theme(value)
-                self._theme_signature = signature
-            return self._theme_value
-        except (OSError, SyntaxError, ValueError, TypeError):
-            return normalize_web_theme(getattr(self._config_factory(), "web_theme", "jade"))
+                            if isinstance(assignment, ast.Assign):
+                                targets = assignment.targets
+                            elif isinstance(assignment, ast.AnnAssign):
+                                targets = [assignment.target]
+                            else:
+                                continue
+                            for target in targets:
+                                if not (
+                                    isinstance(target, ast.Attribute)
+                                    and isinstance(target.value, ast.Name)
+                                    and target.value.id == "self"
+                                    and target.attr in CONFIG_EDITABLE_FIELDS
+                                ):
+                                    continue
+                                try:
+                                    saved[target.attr] = ast.literal_eval(assignment.value)
+                                except (ValueError, TypeError, SyntaxError):
+                                    saved.pop(target.attr, None)
+                self._saved_values = saved
+                self._source_signature = signature
+            return self._saved_values
+        except (OSError, UnicodeError, SyntaxError):
+            return {}
+
+    def get_web_theme(self) -> str:
+        saved = self._get_saved_values()
+        value = saved.get("web_theme") if "web_theme" in saved else getattr(
+            self._config_factory(), "web_theme", "jade"
+        )
+        return normalize_web_theme(value)
 
     def config_by_category(self) -> dict[str, list[dict[str, Any]]]:
         current_config = self.get_values()
@@ -144,7 +163,7 @@ class PluginConfigApplication:
         }
         ok, message = writer(self._config_file, new_values or {}, field_types)
         if ok:
-            self._theme_signature = None
+            self._source_signature = None
         needs_restart = any(name != "web_theme" for name in (new_values or {}))
         if include_restart_notice and ok and needs_restart and "重启" not in message:
             message = message.rstrip("。") + "，重启机器人后生效。"
