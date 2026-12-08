@@ -137,13 +137,12 @@
 </div>
 
 <!-- 导出配置模态框 -->
-<div id="exportModal" class="modal" style="display: none;">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h3>导出配置</h3>
-            <span class="close" onclick="closeModal('exportModal')">×</span>
+<dialog id="exportModal" class="ui-dialog" aria-labelledby="exportConfigTitle">
+        <div class="ui-dialog-header">
+            <h2 id="exportConfigTitle">导出配置</h2>
+            <button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="modal-body">
+        <div class="ui-dialog-body">
             <div class="form-group">
                 <label>
                     <input type="checkbox" id="exportAll" checked onchange="toggleExportSelection()">
@@ -151,7 +150,7 @@
                 </label>
             </div>
             
-            <div id="exportSelection" style="display: none; max-height: 300px; overflow-y: auto; margin: 15px 0; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+            <div id="exportSelection" class="config-field-selection" style="display: none;">
                 <h4>选择要导出的配置项：</h4>
                 {% for category, configs in config_by_category.items() %}
                 <div style="margin-bottom: 15px;">
@@ -171,20 +170,18 @@
                 <button onclick="closeModal('exportModal')" class="btn btn-secondary">取消</button>
             </div>
         </div>
-    </div>
-</div>
+</dialog>
 
 <!-- 导入配置模态框 -->
-<div id="importModal" class="modal" style="display: none;">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h3>导入配置</h3>
-            <span class="close" onclick="closeModal('importModal')">×</span>
+<dialog id="importModal" class="ui-dialog" aria-labelledby="importConfigTitle">
+        <div class="ui-dialog-header">
+            <h2 id="importConfigTitle">导入配置</h2>
+            <button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="modal-body">
+        <div class="ui-dialog-body">
             <div class="form-group">
                 <label for="importFile">选择配置文件 (JSON格式)</label>
-                <input type="file" id="importFile" accept=".json" style="padding: 8px; border: 1px solid #ddd; border-radius: 5px; width: 100%;">
+                <input type="file" id="importFile" accept=".json">
             </div>
             
             <div id="importResult" style="margin: 15px 0;"></div>
@@ -194,17 +191,15 @@
                 <button onclick="closeModal('importModal')" class="btn btn-secondary">取消</button>
             </div>
         </div>
-    </div>
-</div>
+</dialog>
 
 <!-- 备份配置模态框 -->
-<div id="backupModal" class="modal" style="display: none;">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h3>备份配置</h3>
-            <span class="close" onclick="closeModal('backupModal')">×</span>
+<dialog id="backupModal" class="ui-dialog" aria-labelledby="backupConfigTitle">
+        <div class="ui-dialog-header">
+            <h2 id="backupConfigTitle">备份配置</h2>
+            <button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="modal-body">
+        <div class="ui-dialog-body">
             <div class="form-group">
                 <label>
                     <input type="checkbox" id="backupAll" checked onchange="toggleBackupSelection()">
@@ -212,7 +207,7 @@
                 </label>
             </div>
             
-            <div id="backupSelection" style="display: none; max-height: 300px; overflow-y: auto; margin: 15px 0; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+            <div id="backupSelection" class="config-field-selection" style="display: none;">
                 <h4>选择要备份的配置项：</h4>
                 {% for category, configs in config_by_category.items() %}
                 <div style="margin-bottom: 15px;">
@@ -234,17 +229,15 @@
                 <button onclick="closeModal('backupModal')" class="btn btn-secondary">取消</button>
             </div>
         </div>
-    </div>
-</div>
+</dialog>
 
 <!-- 恢复配置模态框（已支持本地/云端） -->
-<div id="restoreModal" class="modal" style="display: none;">
-    <div class="modal-content">
-        <div class="modal-header">
-            <h3>恢复配置</h3>
-            <span class="close" onclick="closeModal('restoreModal')">×</span>
+<dialog id="restoreModal" class="ui-dialog" aria-labelledby="restoreConfigTitle">
+        <div class="ui-dialog-header">
+            <h2 id="restoreConfigTitle">恢复配置</h2>
+            <button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
         </div>
-        <div class="modal-body">
+        <div class="ui-dialog-body">
             <div class="tab-nav" style="margin-bottom: 10px;">
                 <button type="button" class="tab-link mini-tab active" id="cfg-tab-local" onclick="switchConfigRestoreTab('local')">本地备份</button>
                 <button type="button" class="tab-link mini-tab" id="cfg-tab-cloud" onclick="switchConfigRestoreTab('cloud')">云端备份</button>
@@ -271,8 +264,7 @@
                 <button onclick="closeModal('restoreModal')" class="btn btn-secondary">取消</button>
             </div>
         </div>
-    </div>
-</div>
+</dialog>
 
 <style>
 .qq-bind-actions {
@@ -565,21 +557,21 @@ document.querySelectorAll('[data-theme-choice]').forEach(button => {
 document.getElementById('web_theme')?.addEventListener('change', event => previewTheme(event.target.value));
 
 // 模态框控制函数
-function showExportModal() { document.getElementById('exportModal').style.display = 'flex'; }
+function showExportModal() { window.XiuxianUI.openDialog('exportModal'); }
 function showImportModal() {
-    document.getElementById('importModal').style.display = 'flex';
+    window.XiuxianUI.openDialog('importModal');
     document.getElementById('importResult').innerHTML = '';
 }
 function showBackupModal() {
-    document.getElementById('backupModal').style.display = 'flex';
+    window.XiuxianUI.openDialog('backupModal');
     document.getElementById('backupResult').innerHTML = '';
 }
 function showRestoreModal() {
-    document.getElementById('restoreModal').style.display = 'flex';
+    window.XiuxianUI.openDialog('restoreModal');
     switchConfigRestoreTab('local');
     document.getElementById('restoreResult').innerHTML = '';
 }
-function closeModal(modalId) { document.getElementById(modalId).style.display = 'none'; }
+function closeModal(modalId) { window.XiuxianUI.closeDialog(modalId); }
 
 function toggleExportSelection() {
     const exportAll = document.getElementById('exportAll').checked;
@@ -607,7 +599,7 @@ async function exportConfig() {
         const checkboxes = document.querySelectorAll('input[name="export_fields"]:checked');
         selectedFields = Array.from(checkboxes).map(cb => cb.value);
         if (selectedFields.length === 0) {
-            alert('请至少选择一个配置项');
+            window.XiuxianUI.toast('请至少选择一个配置项', {kind: 'error'});
             return;
         }
     }
@@ -632,10 +624,10 @@ async function exportConfig() {
             URL.revokeObjectURL(url);
             closeModal('exportModal');
         } else {
-            alert('导出失败: ' + data.error);
+            window.XiuxianUI.toast('导出失败: ' + data.error, {kind: 'error'});
         }
     } catch (error) {
-        alert('导出失败: ' + error);
+        if (!pageEvents.signal.aborted) window.XiuxianUI.toast('导出失败: ' + error, {kind: 'error'});
     }
 }
 
@@ -644,7 +636,7 @@ async function importConfig() {
     const fileInput = document.getElementById('importFile');
     const file = fileInput.files[0];
     if (!file) {
-        alert('请选择要导入的配置文件');
+        window.XiuxianUI.toast('请选择要导入的配置文件', {kind: 'error'});
         return;
     }
 
@@ -701,7 +693,7 @@ async function backupConfig() {
         const checkboxes = document.querySelectorAll('input[name="backup_fields"]:checked');
         selectedFields = Array.from(checkboxes).map(cb => cb.value);
         if (selectedFields.length === 0) {
-            alert('请至少选择一个配置项');
+            window.XiuxianUI.toast('请至少选择一个配置项', {kind: 'error'});
             return;
         }
     }
@@ -766,7 +758,7 @@ async function loadBackupList() {
 async function restoreConfig() {
     const selectedBackup = document.querySelector('input[name="restore_backup"]:checked');
     if (!selectedBackup) {
-        alert('请选择一个本地备份文件');
+        window.XiuxianUI.toast('请选择一个本地备份文件', {kind: 'error'});
         return;
     }
 
@@ -810,12 +802,12 @@ async function restoreConfig() {
 async function deleteConfigBackup() {
     const selectedBackup = document.querySelector('input[name="restore_backup"]:checked');
     if (!selectedBackup) {
-        alert('请选择一个本地备份文件');
+        window.XiuxianUI.toast('请选择一个本地备份文件', {kind: 'error'});
         return;
     }
 
     const backupFilename = selectedBackup.value;
-    if (!confirm(`确定要删除配置备份文件 ${backupFilename} 吗？\n\n此操作不可撤销！`)) return;
+    if (!await window.XiuxianUI.confirm({title: '删除配置备份', message: `确定要删除配置备份文件 ${backupFilename} 吗？\n此操作不可撤销。`, confirmText: '删除备份', danger: true}) || pageEvents.signal.aborted) return;
 
     const response = await fetch('/delete_config_backup', {
         method: 'POST',
@@ -824,10 +816,10 @@ async function deleteConfigBackup() {
     });
     const data = await response.json();
     if (data.success) {
-        alert(`✅ ${data.message}`);
+        window.XiuxianUI.toast(data.message, {kind: 'success'});
         loadBackupList();
     } else {
-        alert(`❌ ${data.error}`);
+        window.XiuxianUI.toast(data.error, {kind: 'error'});
     }
 }
 
@@ -857,14 +849,14 @@ function confirmRestoreFromWindow(type) {
 
 // 云端备份配置
 async function cloudBackupConfig() {
-    if (!confirm('确定要将当前配置备份并上传到云端吗？')) return;
+    if (!await window.XiuxianUI.confirm({title: '云端备份配置', message: '确定要将当前配置备份并上传到云端吗？', confirmText: '备份配置'}) || pageEvents.signal.aborted) return;
     try {
         const res = await fetch('/cloud_backup_config', { method: 'POST' });
         const data = await res.json();
-        if (data.success) alert('✅ ' + data.message);
-        else alert('❌ ' + data.error);
+        if (data.success) window.XiuxianUI.toast(data.message, {kind: 'success'});
+        else window.XiuxianUI.toast(data.error, {kind: 'error'});
     } catch (e) {
-        alert('❌ 云端备份请求失败: ' + e);
+        if (!pageEvents.signal.aborted) window.XiuxianUI.toast('云端备份请求失败: ' + e, {kind: 'error'});
     }
 }
 
@@ -943,15 +935,15 @@ async function syncCloudConfigBackup(filename, overwrite=false) {
         });
         const data = await res.json();
         if (data.success) {
-            alert('✅ ' + data.message);
+            window.XiuxianUI.toast(data.message, {kind: 'success'});
             loadBackupList();
         } else if (data.error === 'FILE_EXISTS') {
-            if (confirm(data.message)) await syncCloudConfigBackup(filename, true);
+            if (await window.XiuxianUI.confirm({title: '覆盖配置备份', message: data.message, confirmText: '覆盖', danger: true}) && !pageEvents.signal.aborted) await syncCloudConfigBackup(filename, true);
         } else {
-            alert('❌ ' + data.error);
+            window.XiuxianUI.toast(data.error, {kind: 'error'});
         }
     } catch (e) {
-        alert('❌ 同步失败: ' + e);
+        if (!pageEvents.signal.aborted) window.XiuxianUI.toast('同步失败: ' + e, {kind: 'error'});
     }
 }
 
@@ -959,7 +951,7 @@ async function syncCloudConfigBackup(filename, overwrite=false) {
 async function restoreCloudConfig() {
     const selected = document.querySelector('input[name="cloud_restore_backup"]:checked');
     if (!selected) {
-        alert('请选择一个云端配置备份');
+        window.XiuxianUI.toast('请选择一个云端配置备份', {kind: 'error'});
         return;
     }
 
@@ -999,14 +991,6 @@ async function restoreCloudConfig() {
         document.getElementById('restoreResult').innerHTML = `<div style="color:red;">❌ 云恢复失败: ${e}</div>`;
     }
 }
-
-// 点击遮罩关闭模态框
-document.addEventListener('click', function(event) {
-    const modals = document.querySelectorAll('.modal');
-    modals.forEach(modal => {
-        if (event.target === modal) modal.style.display = 'none';
-    });
-}, {signal: pageEvents.signal});
 
 // 页面初始化
 function initConfigPage() {

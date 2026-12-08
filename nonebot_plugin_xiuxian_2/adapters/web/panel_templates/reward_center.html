@@ -224,7 +224,6 @@
 }
 
 @media (max-width: 720px) {
-    .reward-kind-tabs,
     .reward-record-meta {
         grid-template-columns: 1fr;
     }
@@ -285,6 +284,7 @@ function setCurrentKind(kind) {
     document.getElementById('rewardKind').value = kind;
     document.querySelectorAll('.reward-kind-tab').forEach(button => {
         button.classList.toggle('active', button.dataset.kind === kind);
+        button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
     });
     document.querySelectorAll('.redeem-only').forEach(el => {
         el.hidden = kind !== 'redeem';

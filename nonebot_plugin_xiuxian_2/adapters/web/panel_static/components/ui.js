@@ -1,6 +1,5 @@
 /**
  * Shared frontend UI components for Xiuxian Web console.
- * - No new/changed backend APIs; only progressive enhancement of existing DOM.
  * - Hooks: DOMContentLoaded + custom event `xiuxian:page-load` (SPA navigations).
  */
 (function () {
@@ -133,6 +132,8 @@
     messageObserver?.disconnect();
     messageObserver = null;
     hideActionSheet();
+    openDialogs.forEach((_, dialog) => dialog.close());
+    clearToasts();
     document.body.classList.remove("ui-msg-chat-open");
   }
 
@@ -219,6 +220,121 @@
     if (sheetEl) sheetEl.classList.remove("is-open");
   }
 
+  /* ---------- Dialogs and nonblocking feedback ---------- */
+  const openDialogs = new Map();
+  const dialogBindings = new WeakSet();
+  const toasts = new Map();
+
+  function openDialog(target) {
+    const dialog = typeof target === "string" ? document.getElementById(target) : target;
+    if (!dialog || dialog.open) return;
+    if (!dialogBindings.has(dialog)) {
+      let pressedBackdrop = false;
+      const outside = event => {
+        const rect = dialog.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom;
+      };
+      dialog.addEventListener("pointerdown", event => { pressedBackdrop = event.target === dialog && outside(event); });
+      dialog.addEventListener("click", event => {
+        if ((event.target === dialog && pressedBackdrop && outside(event)) || event.target.closest("[data-dialog-close]")) dialog.close();
+        pressedBackdrop = false;
+      });
+      dialog.addEventListener("close", () => {
+        const invoker = openDialogs.get(dialog);
+        openDialogs.delete(dialog);
+        document.body.classList.toggle("ui-dialog-open", openDialogs.size > 0);
+        if (invoker?.isConnected) invoker.focus({preventScroll: true});
+      });
+      dialogBindings.add(dialog);
+    }
+    dialog.returnValue = "cancel";
+    openDialogs.set(dialog, document.activeElement);
+    dialog.showModal();
+    document.body.classList.add("ui-dialog-open");
+  }
+
+  function closeDialog(target) {
+    const dialog = typeof target === "string" ? document.getElementById(target) : target;
+    if (dialog?.open) dialog.close();
+  }
+
+  async function confirmAction({title = "确认操作", message = "", confirmText = "确认", danger = false} = {}) {
+    if (document.querySelector(".ui-confirm-dialog[open]")) return false;
+    const dialog = document.createElement("dialog");
+    dialog.className = "ui-dialog ui-confirm-dialog";
+    dialog.setAttribute("aria-labelledby", "uiConfirmTitle");
+    dialog.setAttribute("aria-describedby", "uiConfirmMessage");
+    dialog.innerHTML = '<div class="ui-dialog-header"><h2 id="uiConfirmTitle"></h2>' +
+      '<button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button></div>' +
+      '<div class="ui-dialog-body"><p id="uiConfirmMessage" class="ui-confirm-message"></p></div>' +
+      '<div class="ui-dialog-footer"><button type="button" class="btn btn-secondary" data-dialog-close autofocus>取消</button>' +
+      '<button type="button" class="btn ui-confirm-submit"></button></div>';
+    dialog.querySelector("h2").textContent = title;
+    dialog.querySelector("p").textContent = message;
+    const submit = dialog.querySelector(".ui-confirm-submit");
+    submit.classList.add(danger ? "btn-danger" : "btn-primary");
+    submit.textContent = confirmText;
+    submit.addEventListener("click", () => dialog.close("confirm"));
+    document.body.append(dialog);
+    const result = new Promise(resolve => dialog.addEventListener("close", () => {
+      resolve(dialog.returnValue === "confirm");
+      dialog.remove();
+    }, {once: true}));
+    openDialog(dialog);
+    return result;
+  }
+
+  function clearToasts() {
+    toasts.forEach((timer, el) => { clearTimeout(timer); el.remove(); });
+    toasts.clear();
+    document.querySelectorAll(".ui-toast-stack").forEach(el => el.remove());
+  }
+
+  async function copyText(value) {
+    const text = String(value || "");
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const invoker = document.activeElement;
+    const input = document.createElement("textarea");
+    input.value = text;
+    input.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+    (Array.from(openDialogs.keys()).at(-1) || document.body).append(input);
+    try {
+      input.select();
+      if (!document.execCommand("copy")) throw new Error("复制失败，请手动选择文本");
+    } finally {
+      input.remove();
+      if (invoker?.isConnected) invoker.focus({preventScroll: true});
+    }
+  }
+
+  function toast(message, {kind = "info", duration = kind === "error" ? 8000 : 3500} = {}) {
+    const parent = Array.from(openDialogs.keys()).at(-1) || document.body;
+    let stack = parent.querySelector(":scope > .ui-toast-stack");
+    if (!stack) {
+      stack = document.createElement("div"); stack.className = "ui-toast-stack"; parent.append(stack);
+    }
+    const el = document.createElement("div");
+    el.className = "ui-toast";
+    el.dataset.kind = kind;
+    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    el.innerHTML = '<i class="fas" aria-hidden="true"></i><span></span>' +
+      '<button type="button" aria-label="关闭提示"><i class="fas fa-times" aria-hidden="true"></i></button>';
+    el.querySelector(".fas").classList.add(kind === "error" ? "fa-circle-exclamation" : kind === "success" ? "fa-circle-check" : "fa-circle-info");
+    el.querySelector("span").textContent = String(message);
+    const remove = () => { clearTimeout(toasts.get(el)); toasts.delete(el); el.remove(); if (!stack.children.length) stack.remove(); };
+    el.querySelector("button").addEventListener("click", remove);
+    stack.append(el);
+    toasts.set(el, setTimeout(remove, duration));
+    if (toasts.size > 3) {
+      const oldest = toasts.keys().next().value;
+      oldest.querySelector("button").click();
+    }
+  }
+
   /* ---------- Page init ---------- */
   function initPage(root) {
     enhanceAllTables(root || document);
@@ -241,6 +357,12 @@
       enhanceFilters,
       showActionSheet,
       hideActionSheet,
+      openDialog,
+      closeDialog,
+      confirm: confirmAction,
+      toast,
+      clearToasts,
+      copyText,
       initPage,
     };
     window.XiuxianUI = api;

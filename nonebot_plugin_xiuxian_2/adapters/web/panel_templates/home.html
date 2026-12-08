@@ -11,7 +11,7 @@
         <a href="https://github.com/liyw0205/nonebot_plugin_xiuxian_2_pmv" target="_blank" class="btn btn-secondary">
             <i class="fab fa-github"></i> GitHub
         </a>
-        <button type="button" class="btn btn-primary" onclick="loadDashboard(true)">
+        <button id="dashboardRefresh" type="button" class="btn btn-primary" onclick="loadDashboard(true)">
             <i class="fas fa-rotate"></i> 刷新
         </button>
     </div>
@@ -146,7 +146,34 @@
     </aside>
 </section>
 
+<dialog id="processDialog" class="ui-dialog" aria-labelledby="processDialogTitle">
+    <div class="ui-dialog-header">
+        <h2 id="processDialogTitle">进程详情</h2>
+        <button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <div class="ui-dialog-body">
+        <dl class="process-details">
+            <div><dt>PID</dt><dd id="process-detail-pid"></dd></div>
+            <div><dt>进程名称</dt><dd id="process-detail-name"></dd></div>
+            <div><dt>CPU 使用率</dt><dd id="process-detail-cpu"></dd></div>
+            <div><dt>内存 RSS</dt><dd id="process-detail-memory"></dd></div>
+            <div><dt>启动时间</dt><dd id="process-detail-start"></dd></div>
+            <div><dt>运行时长</dt><dd id="process-detail-runtime"></dd></div>
+        </dl>
+        <div class="process-command">
+            <div><span>启动命令</span><button id="processCopyCommand" type="button" class="icon-button" title="复制命令" aria-label="复制启动命令"><i class="fas fa-copy" aria-hidden="true"></i></button></div>
+            <pre id="process-detail-command"></pre>
+        </div>
+        <p id="process-detail-status" class="ui-status" role="status"></p>
+    </div>
+</dialog>
+
 <script>
+(() => {
+const page = window.XiuxianPageScope();
+let dashboardLoading = false;
+let selectedProcess = null;
+
 function formatNumber(value) {
     const number = Number(value || 0);
     return Number.isFinite(number) ? number.toLocaleString() : '--';
@@ -191,12 +218,31 @@ function renderBots(bots) {
 
     status.textContent = '在线';
     status.classList.remove('offline');
-    container.innerHTML = bots.map(bot => `
-        <div class="detail-item">
-            <span>${bot.adapter || '未知适配器'}</span>
-            <span>${bot.bot_id || '--'}</span>
-        </div>
-    `).join('');
+    container.replaceChildren();
+    bots.forEach(bot => {
+        const row = document.createElement('div'); row.className = 'detail-item';
+        [bot.adapter || '未知适配器', bot.bot_id || '--'].forEach(value => {
+            const span = document.createElement('span'); span.textContent = value; row.append(span);
+        });
+        container.append(row);
+    });
+}
+
+function cpuText(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? `${value.toFixed(1)}%` : '等待采样';
+}
+
+function updateProcessDetails(proc) {
+    selectedProcess = proc;
+    setText('process-detail-pid', proc.pid ?? '--');
+    setText('process-detail-name', proc.name || '--');
+    setText('process-detail-cpu', cpuText(proc.cpu_percent));
+    setText('process-detail-memory', proc.memory || '--');
+    setText('process-detail-start', proc.started_at?.replace('T', ' ') || '无法读取');
+    setText('process-detail-runtime', proc.time || '--');
+    setText('process-detail-command', proc.command || '无法读取启动命令');
+    document.getElementById('processCopyCommand').disabled = !proc.command;
+    setText('process-detail-status', 'CPU 按两次采样的间隔计算，多核进程可能超过 100%。');
 }
 
 function renderProcesses(processes) {
@@ -204,15 +250,38 @@ function renderProcesses(processes) {
     if (!container) return;
     if (!processes || processes.length === 0) {
         container.innerHTML = '<div class="loading-sm">暂无进程数据</div>';
+        if (selectedProcess) setText('process-detail-status', '本次采样没有进程数据，以上保留上次采样信息。');
         return;
     }
 
-    container.innerHTML = processes.map(proc => `
-        <div class="process-row">
-            <span class="p-name" title="${proc.name || ''}">${proc.name || '--'}</span>
-            <span class="p-mem">${proc.memory || '--'}</span>
-        </div>
-    `).join('');
+    const previousButtons = new Map(Array.from(container.querySelectorAll('.process-row-button'), button => [button.dataset.key, button]));
+    const buttons = [];
+    processes.forEach(proc => {
+        const key = JSON.stringify([proc.pid, proc.started_at]);
+        let button = previousButtons.get(key);
+        if (!button) {
+            button = document.createElement('button');
+            button.type = 'button'; button.className = 'process-row-button'; button.dataset.key = key;
+            button.innerHTML = '<span><strong></strong><span class="process-pid"></span><small></small></span>' +
+                '<span class="process-memory"></span><i class="fas fa-chevron-right" aria-hidden="true"></i>';
+            button.addEventListener('click', () => { updateProcessDetails(button.processInfo); window.XiuxianUI.openDialog('processDialog'); });
+        }
+        button.processInfo = proc;
+        button.querySelector('strong').textContent = proc.name || '--';
+        button.querySelector('.process-pid').textContent = `PID ${proc.pid ?? '--'}`;
+        button.querySelector('small').textContent = proc.command || '启动命令暂不可用';
+        button.querySelector('.process-memory').textContent = proc.memory || '--';
+        buttons.push(button);
+    });
+    Array.from(container.children).forEach(child => { if (!buttons.includes(child)) child.remove(); });
+    buttons.forEach((button, index) => {
+        if (container.children[index] !== button) container.insertBefore(button, container.children[index] || null);
+    });
+    if (selectedProcess && document.getElementById('processDialog').open) {
+        const latest = processes.find(proc => proc.pid === selectedProcess.pid && proc.started_at === selectedProcess.started_at);
+        if (latest) updateProcessDetails(latest);
+        else setText('process-detail-status', '本次内存占用前列未包含此进程，以上保留上次采样信息。');
+    }
 }
 
 function renderDashboard(data) {
@@ -258,19 +327,39 @@ function renderDashboard(data) {
 }
 
 async function loadDashboard(manual = false) {
+    if (dashboardLoading || page.signal.aborted) return;
+    dashboardLoading = true;
+    const button = document.getElementById('dashboardRefresh');
+    button.disabled = true;
     try {
         if (manual) setText('dashboard-generated', '正在刷新...');
-        const data = await window.XiuxianWeb.requestJson('/api/dashboard/summary');
+        const response = await page.fetch('/api/dashboard/summary');
+        const data = await response.json();
+        if (!response.ok || data.success === false) throw new Error(data.error || '无法获取运行信息');
         renderDashboard(data);
+        if (manual) window.XiuxianUI.toast('运行信息已刷新', {kind: 'success'});
     } catch (error) {
-        setText('dashboard-generated', `刷新失败: ${error.message}`);
+        if (!page.signal.aborted) {
+            setText('dashboard-generated', `刷新失败: ${error.message}`);
+            if (manual) window.XiuxianUI.toast(error.message, {kind: 'error'});
+        }
+    } finally {
+        dashboardLoading = false;
+        button.disabled = false;
     }
 }
 
 function initDashboardPage() {
     loadDashboard();
-    const dashboardTimer = setInterval(loadDashboard, 5000);
-    window.__xiuxianPageCleanup = () => clearInterval(dashboardTimer);
+    page.setInterval(() => { if (!document.hidden) loadDashboard(); }, 5000);
+    document.getElementById('processCopyCommand').addEventListener('click', async () => {
+        try {
+            await window.XiuxianUI.copyText(selectedProcess?.command);
+            if (!page.signal.aborted) window.XiuxianUI.toast('命令已复制', {kind: 'success'});
+        } catch (error) {
+            if (!page.signal.aborted) window.XiuxianUI.toast(error.message, {kind: 'error'});
+        }
+    });
 }
 
 if (document.readyState === 'loading') {
@@ -278,5 +367,8 @@ if (document.readyState === 'loading') {
 } else {
     initDashboardPage();
 }
+page.expose({loadDashboard});
+window.__xiuxianPageCleanup = () => page.cleanup();
+})();
 </script>
 {% endblock %}

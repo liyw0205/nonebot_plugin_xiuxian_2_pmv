@@ -11,7 +11,10 @@
         <span id="activityStatePill" class="status-pill">
             <i class="fas fa-circle"></i> {{ activity_state.text }}{% if activity_state.ok and activity_state.runtime and activity_state.runtime.stage_name %} · {{ activity_state.runtime.stage_name }}{% endif %}
         </span>
-        <span class="status-pill"><i class="fas fa-file-lines"></i> {{ activity_config_path }}</span>
+        <details class="activity-config-location">
+            <summary><i class="fas fa-file-lines" aria-hidden="true"></i> 配置文件</summary>
+            <code>{{ activity_config_path }}</code>
+        </details>
     </div>
 </section>
 
@@ -756,8 +759,9 @@
 
 @media (max-width: 1000px) {
     .activity-layout {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
+    .activity-layout > * { min-width: 0; }
 }
 
 @media (max-width: 1320px) {

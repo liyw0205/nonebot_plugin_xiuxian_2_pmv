@@ -96,8 +96,8 @@ async function submitForm(action) {
     }
 }
 
-function confirmDelete() {
-    if (confirm('确定要删除这条记录吗？此操作不可撤销。')) {
+async function confirmDelete() {
+    if (await window.XiuxianUI.confirm({title: '删除记录', message: '确定要删除这条记录吗？此操作不可撤销。', confirmText: '删除记录', danger: true}) && !page.signal.aborted) {
         submitForm('delete');
     }
 }
@@ -149,9 +149,9 @@ document.getElementById('importFile').addEventListener('change', function(event)
                     input.value = value;
                 }
             }
-            alert('数据已成功导入');
+            window.XiuxianUI.toast('数据已填入表单，保存后生效', {kind: 'success'});
         } catch (error) {
-            alert('导入失败：' + error.message);
+            window.XiuxianUI.toast('导入失败：' + error.message, {kind: 'error'});
         }
     };
     reader.readAsText(file);

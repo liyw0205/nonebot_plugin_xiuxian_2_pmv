@@ -664,7 +664,8 @@ tr:hover {
     width: 2.4rem;
     height: 1.35rem;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--text-muted) 35%, var(--bg-primary));
+    background: color-mix(in srgb, var(--text-secondary) 35%, var(--bg-primary));
+    flex-shrink: 0;
     position: relative;
     transition: background 0.2s ease;
 }
@@ -682,7 +683,7 @@ tr:hover {
 }
 
 .cmd-toggle-input:checked + .cmd-toggle-track {
-    background: color-mix(in srgb, var(--accent-color, #f0b429) 75%, #2a2418);
+    background: var(--accent-color);
 }
 
 .cmd-toggle-input:checked + .cmd-toggle-track::after {
@@ -691,9 +692,12 @@ tr:hover {
 
 .cmd-toggle-label {
     font-size: 0.78rem;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     min-width: 2.2em;
 }
+
+.cmd-toggle-input:focus-visible + .cmd-toggle-track { outline: 2px solid var(--accent-color); outline-offset: 3px; }
+.cmd-toggle:has(input:disabled) { opacity: .6; cursor: wait; }
 
 @media (max-width: 640px) {
     .cmd-mod-summary {

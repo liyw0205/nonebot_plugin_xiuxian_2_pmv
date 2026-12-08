@@ -15,7 +15,7 @@ import pytest
 nonebot.init()
 from nonebot_plugin_xiuxian_2.adapters.web import core
 
-for _name in ("pages", "system", "database", "backups", "command_registry_web", "messages"):
+for _name in ("pages", "system", "database", "backups", "command_registry_web", "messages", "commands", "activity", "reward_center", "scheduler", "logs", "economy_logs"):
     importlib.import_module("nonebot_plugin_xiuxian_2.adapters.web." + _name)
 
 ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/adapters/web"
@@ -53,6 +53,13 @@ def run_node(source, payload):
 
 
 @pytest.mark.parametrize("template,path,context", [
+    ("home.html", "/", {"admin_id": "test-admin"}),
+    ("database.html", "/database", {"tables": {
+        "修仙数据库": {"path": "/data/xiuxian/long-directory-name/test.db", "tables": {
+            "users": {"name": "用户", "fields": ["user_id"]},
+        }},
+    }}),
+    ("config.html", "/config", {"config_by_category": {}, "web_themes": {"jade": "青玉"}, "web_theme": "jade"}),
     ("backups.html", "/backups", {}),
     ("update.html", "/update", {}),
     ("terminal.html", "/terminal", {"admin_id": "test-admin"}),
@@ -85,7 +92,11 @@ def test_rendered_page_scripts_compile_and_scope_exists_before_content(template,
         "const vm=require('node:vm'); const scripts=JSON.parse(require('node:fs').readFileSync(0,'utf8')); "
         "for(const script of scripts) new vm.Script(script);", parser.scripts,
     )
-    assert page.index("window.XiuxianPageScope = function") < page.index("= window.XiuxianPageScope()")
+    if template == "config.html":
+        assert "pageEvents.abort()" in page
+        assert "window.__xiuxianPageCleanup" in page
+    else:
+        assert page.index("window.XiuxianPageScope = function") < page.index("= window.XiuxianPageScope()")
 
 
 def test_page_scope_cancels_timers_fetch_and_only_removes_its_own_handlers():
@@ -140,6 +151,28 @@ def test_navigation_and_mobile_controls_do_not_reintroduce_whole_page_reload():
         source = (ROOT / "panel_templates" / template).read_text(encoding="utf-8")
         assert "location.reload()" not in source
         assert "window.__xiuxianPageCleanup" in source
+
+
+def test_shared_feedback_and_selected_states_keep_their_accessibility_contract():
+    ui = (ROOT / "panel_static/components/ui.js").read_text(encoding="utf-8")
+    run_node("new (require('node:vm').Script)(JSON.parse(require('node:fs').readFileSync(0,'utf8')));", ui)
+    assert "dialog.showModal()" in ui
+    assert "dialog.addEventListener(\"close\"" in ui
+    assert "invoker.focus({preventScroll: true})" in ui
+    assert "toasts.size > 3" in ui
+    messages = (ROOT / "panel_templates/messages.html").read_text(encoding="utf-8")
+    for dialog in ("broadcastDialog", "messageConfigOverlay", "sessionRemarkDialog"):
+        assert f'<dialog id="{dialog}"' in messages
+    assert "background: var(--surface-glass-strong) !important" not in messages
+    assert "alert(" not in messages
+    assert "window.prompt(" not in messages
+    css = (ROOT / "panel_static/components/ui.css").read_text(encoding="utf-8")
+    assert ".mode-toggle-card[aria-pressed='true']:hover" in css
+    assert ".composer-actions .btn { flex: 0 0 auto; white-space: nowrap;" in css
+    database = (ROOT / "panel_templates/database.html").read_text(encoding="utf-8")
+    assert '<details class="database-entry"' in database
+    assert 'class="database-entry-title"' in database
+    assert '<section class="stats-grid">' not in database
 
 
 def test_continuous_message_scroll_does_not_starve_history_loading():

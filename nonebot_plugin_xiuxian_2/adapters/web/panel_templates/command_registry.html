@@ -38,8 +38,6 @@
         <a class="btn btn-secondary" href="{{ url_for('command_registry') }}">重置</a>
     </form>
 
-    <p id="commandRegistryToast" class="command-registry-toast" role="status" hidden></p>
-
     {% if not groups %}
     <p class="muted-text command-registry-empty">无匹配指令。可重载插件后刷新，或清空筛选条件。</p>
     {% else %}
@@ -79,8 +77,6 @@
 (function () {
     const page = window.XiuxianPageScope();
     const root = document.getElementById('pageContent');
-    const toast = document.getElementById('commandRegistryToast');
-    let toastTimer = null;
     let busy = false;
 
     function setBusy(value) {
@@ -124,13 +120,7 @@
     }
 
     function showToast(text, ok) {
-        if (!toast || page.signal.aborted) return;
-        toast.hidden = false;
-        toast.textContent = text;
-        toast.classList.toggle('is-error', !ok);
-        toast.classList.toggle('is-ok', !!ok);
-        clearTimeout(toastTimer);
-        toastTimer = page.setTimeout(function () { toast.hidden = true; }, 3200);
+        if (!page.signal.aborted) window.XiuxianUI.toast(text, {kind: ok ? 'success' : 'error'});
     }
 
     async function postJson(url, body) {
@@ -181,7 +171,9 @@
                 const names = Array.from(group.querySelectorAll('.cmd-toggle-input'), input => input.dataset.name);
                 const label = group.querySelector('strong').textContent;
                 const verb = disabled ? '禁用' : '启用';
-                if (!confirm('确定' + verb + '「' + label + '」当前筛选的 ' + names.length + ' 条指令？\n' + names.join('、'))) return;
+                if (!await window.XiuxianUI.confirm({title: verb + '指令', danger: disabled, confirmText: verb,
+                    message: '确定' + verb + '「' + label + '」当前筛选的 ' + names.length + ' 条指令？\n' + names.join('、')})) return;
+                if (busy || page.signal.aborted) return;
                 setBusy(true);
                 try {
                     const data = await postJson('{{ url_for("api_command_registry_bulk_toggle") }}', {

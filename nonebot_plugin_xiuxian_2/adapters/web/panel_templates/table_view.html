@@ -266,12 +266,12 @@ document.getElementById('searchFieldSelect')?.addEventListener('change', syncBat
 document.getElementById('apply_to_all')?.addEventListener('change', function() {
     const batchFieldSelect = document.getElementById('batch_field');
     if (this.checked && batchFieldSelect && !batchFieldSelect.value) {
-        alert('请先选择要批量修改的字段');
+        window.XiuxianUI.toast('请先选择要批量修改的字段', {kind: 'error'});
         this.checked = false;
     }
 });
 
-document.getElementById('batchForm')?.addEventListener('submit', function(event) {
+document.getElementById('batchForm')?.addEventListener('submit', async function(event) {
     event.preventDefault();
     if (batchBusy) return;
 
@@ -282,13 +282,14 @@ document.getElementById('batchForm')?.addEventListener('submit', function(event)
     const resultSpan = document.getElementById('batchResult');
 
     if (!batchField) {
-        alert('请选择要批量修改的字段');
+        window.XiuxianUI.toast('请选择要批量修改的字段', {kind: 'error'});
         return;
     }
 
     let message = `确定执行批量操作？\n字段: ${batchField}\n操作: ${operation}\n值: ${value}`;
     if (applyToAll) message += '\n\n此操作将应用到整张表所有记录。';
-    if (!confirm(message)) return;
+    if (!await window.XiuxianUI.confirm({title: '批量修改数据', message, confirmText: '执行修改', danger: true})) return;
+    if (batchBusy || page.signal.aborted) return;
 
     batchBusy = true;
     const submit = this.querySelector('[type="submit"]');
@@ -302,18 +303,18 @@ document.getElementById('batchForm')?.addEventListener('submit', function(event)
     .then(response => response.json())
     .then(async data => {
         if (data.success) {
-            resultSpan.innerHTML = `<span class="status-pill">${data.message}</span>`;
+            resultSpan.textContent = data.message;
             window.XiuxianWeb?.invalidatePageCache(url => url.pathname === '/' || url.pathname === '/database');
             await window.XiuxianWeb.loadFreshPage(window.location.href, false);
             const feedback = document.getElementById('batchResult');
             if (feedback) feedback.textContent = data.message;
         } else {
-            resultSpan.innerHTML = `<span class="error">错误: ${data.error}</span>`;
+            resultSpan.textContent = `错误: ${data.error}`;
         }
     })
     .catch(error => {
         if (page.signal.aborted) return;
-        resultSpan.innerHTML = `<span class="error">请求失败: ${error}</span>`;
+        resultSpan.textContent = `请求失败: ${error}`;
     }).finally(() => { batchBusy = false; submit.disabled = false; });
 });
 
