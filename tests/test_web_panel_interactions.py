@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 
 import tests
@@ -50,6 +51,87 @@ def run_node(source, payload):
         capture_output=True, timeout=20,
     )
     assert result.returncode == 0, result.stderr
+
+
+@pytest.fixture
+def panel_ledger_client(tmp_path, monkeypatch):
+    from nonebot_plugin_xiuxian_2.adapters.web import economy_logs
+    from nonebot_plugin_xiuxian_2.features.economy_ledger.repository import EconomyLedgerSqlRepository
+
+    database = tmp_path / "ledger.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute("""CREATE TABLE economy_log (
+            id INTEGER PRIMARY KEY, user_id TEXT, source TEXT, action TEXT,
+            stone_delta INTEGER, created_at TEXT
+        )""")
+        connection.executemany(
+            "INSERT INTO economy_log VALUES (?, ?, ?, ?, ?, ?)",
+            [(1, "u1", "quest", "claim", 50, "2026-01-01 10:00:00"),
+             (2, "u1", "quest", "claim", 30, "2026-01-02 10:00:00"),
+             (3, "u2", "shop", "buy", -20, "2026-01-03 10:00:00")],
+        )
+    monkeypatch.setattr(economy_logs.ledger, "repository", EconomyLedgerSqlRepository(database))
+    monkeypatch.setattr(core, "ADMIN_IDS", {"test-admin"})
+    client = core.app.test_client()
+    with client.session_transaction() as session:
+        session["admin_id"] = "test-admin"
+    return client
+
+
+@pytest.mark.parametrize("path", [
+    "/economy_logs", "/pages/economy_logs",
+    "/economy_logs?source=quest&page_size=1&page=2",
+    "/pages/economy_logs?source=missing",
+])
+def test_economy_ledger_panel_routes_render_the_spa_shell(panel_ledger_client, path):
+    response = panel_ledger_client.get(path, follow_redirects=True)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert '<main class="container" id="pageContent">' in html
+    assert 'href="/economy_logs" data-refresh-page="true" class="active"' in html
+    assert 'class="economy-log-filters"' in html
+    parser = InlineScripts()
+    parser.feed(html)
+    run_node(
+        "const vm=require('node:vm'); for(const script of "
+        "JSON.parse(require('node:fs').readFileSync(0,'utf8'))) new vm.Script(script);",
+        parser.scripts,
+    )
+    assert "window.__xiuxianPageCleanup" in html
+
+
+def test_economy_ledger_panel_pagination_and_export_preserve_filters(panel_ledger_client):
+    from urllib.parse import parse_qs, urlsplit
+
+    response = panel_ledger_client.get("/economy_logs?source=quest&page_size=1", follow_redirects=True)
+    html = response.get_data(as_text=True)
+    next_url = re.search(r'<a href="([^"]+)">下一页</a>', html).group(1).replace("&amp;", "&")
+    assert parse_qs(urlsplit(next_url).query) == {"source": ["quest"], "page_size": ["1"], "page": ["2"]}
+    next_page = panel_ledger_client.get(next_url, follow_redirects=True)
+    assert next_page.status_code == 200
+    assert "当前第 2 / 2 页" in next_page.get_data(as_text=True)
+    for path in ("/economy_logs/export?source=quest", "/api/v1/economy-logs/export?source=quest"):
+        export = panel_ledger_client.get(path)
+        assert export.status_code == 200
+        assert export.mimetype == "text/csv"
+        assert "u1" in export.get_data(as_text=True)
+        assert "u2" not in export.get_data(as_text=True)
+
+
+def test_economy_ledger_panel_empty_database_and_anonymous_access(panel_ledger_client, tmp_path, monkeypatch):
+    from nonebot_plugin_xiuxian_2.adapters.web import economy_logs
+    from nonebot_plugin_xiuxian_2.features.economy_ledger.repository import EconomyLedgerSqlRepository
+
+    monkeypatch.setattr(economy_logs.ledger, "repository", EconomyLedgerSqlRepository(tmp_path / "missing.db"))
+    response = panel_ledger_client.get("/economy_logs", follow_redirects=True)
+    assert response.status_code == 200
+    assert "修仙数据库不存在" in response.get_data(as_text=True)
+    assert b'id="pageContent"' in response.data
+    anonymous = core.app.test_client()
+    for path in ("/economy_logs", "/pages/economy_logs", "/api/v1/economy-logs", "/economy_logs/export"):
+        denied = anonymous.get(path)
+        assert denied.status_code in {302, 401, 403}
+        assert b'id="pageContent"' not in denied.data
 
 
 @pytest.mark.parametrize("template,path,context", [

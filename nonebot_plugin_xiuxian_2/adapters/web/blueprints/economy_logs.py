@@ -17,7 +17,7 @@ def _page_args(result: dict[str, Any], page: int) -> dict[str, Any]:
     return args
 
 
-def create_blueprint(*, application, permission=None) -> Blueprint:
+def create_blueprint(*, application, permission=None, page_template="pages/economy_logs.html") -> Blueprint:
     blueprint = Blueprint("economy_logs", __name__, template_folder="../templates")
     resolver = permission or (lambda _required: True)
 
@@ -39,7 +39,7 @@ def create_blueprint(*, application, permission=None) -> Blueprint:
             if value not in (None, "")
         }
         return render_template(
-            "pages/economy_logs.html",
+            page_template,
             result=result,
             page_links=page_links,
             export_url=url_for(".export_csv", **export_args),

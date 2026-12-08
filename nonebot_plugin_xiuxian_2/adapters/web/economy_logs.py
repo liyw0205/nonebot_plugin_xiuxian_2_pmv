@@ -14,6 +14,7 @@ app.register_blueprint(
     create_blueprint(
         application=ledger,
         permission=lambda _required: "admin_id" in session,
+        page_template="economy_logs.html",
     )
 )
 

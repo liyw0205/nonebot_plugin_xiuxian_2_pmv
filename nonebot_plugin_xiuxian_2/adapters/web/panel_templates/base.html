@@ -100,7 +100,7 @@
                     <li><a href="{{ url_for('reward_center') }}" data-cache-page="true" data-cache-ttl="60000" {% if is_active('reward_center') %}class="active"{% endif %}><i class="fas fa-hand-holding-heart"></i><span>发放中心</span></a></li>
                     <li><a href="{{ url_for('config_management') }}" data-refresh-page="true" {% if is_active('config_management') %}class="active"{% endif %}><i class="fas fa-sliders"></i><span>配置管理</span></a></li>
                     <li><a href="{{ url_for('messages_page') }}" data-refresh-page="true" {% if is_active('messages_page') %}class="active"{% endif %}><i class="fas fa-comments"></i><span>消息面板</span></a></li>
-                    <li><a href="{{ url_for('economy_logs') }}" data-refresh-page="true" {% if is_active('economy_logs') %}class="active"{% endif %}><i class="fas fa-coins"></i><span>经济流水</span></a></li>
+                    <li><a href="{{ url_for('economy_logs') }}" data-refresh-page="true" {% if is_active(['economy_logs', 'economy_logs.page']) %}class="active"{% endif %}><i class="fas fa-coins"></i><span>经济流水</span></a></li>
                 </ul>
 
                 <div class="nav-section-label">运维</div>
