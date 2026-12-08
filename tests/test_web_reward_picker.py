@@ -123,3 +123,17 @@ def test_all_reward_editors_share_the_picker_and_keep_the_original_input():
     assert 'id="rewardValue" type="text" data-reward-input' in (ROOT / "panel_templates/reward_center.html").read_text(encoding="utf-8")
     base = (ROOT / "panel_templates/base.html").read_text(encoding="utf-8")
     assert "components/reward-picker.css" in base and "components/reward-picker.js" in base
+
+
+def test_reward_picker_lists_and_sections_have_responsive_boundaries():
+    css = (ROOT / "panel_static/components/reward-picker.css").read_text(encoding="utf-8")
+    lists = css.split(".reward-picker-list, .reward-picker-selected {", 1)[1].split("}", 1)[0]
+    assert "border: 1px solid var(--section-border-color)" in lists
+    assert "overflow-y: auto" in lists
+    assert ".reward-choice:last-child, .reward-selected-row:last-child { border-bottom: 0; }" in css
+    desktop, mobile = css.split("@media (max-width: 640px)", 1)
+    assert ".reward-picker-selection { border-left: 1px solid var(--section-border-color)" in desktop
+    selection = mobile.split("\n    .reward-picker-selection {", 1)[1].split("}", 1)[0]
+    assert "border-left: 0" in selection
+    assert "border-top: 1px solid var(--section-border-color)" in selection
+    assert ".reward-picker-selected { flex: none;" in mobile
