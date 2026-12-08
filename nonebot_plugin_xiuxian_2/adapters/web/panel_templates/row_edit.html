@@ -14,7 +14,7 @@
         <button type="button" onclick="triggerFileInput()" class="btn btn-secondary">
             <i class="fas fa-upload"></i> 导入
         </button>
-        <a href="{{ url_for('table_view', table_name=table_name) }}" class="btn btn-secondary">
+        <a href="{{ return_to|default(url_for('table_view', table_name=table_name)) }}" class="btn btn-secondary">
             <i class="fas fa-arrow-left"></i> 返回
         </a>
     </div>
@@ -47,9 +47,10 @@
             <button type="button" onclick="confirmDelete()" class="btn btn-danger">
                 <i class="fas fa-trash"></i> 删除
             </button>
-            <a href="{{ url_for('table_view', table_name=table_name) }}" class="btn btn-secondary">
+            <a href="{{ return_to|default(url_for('table_view', table_name=table_name)) }}" class="btn btn-secondary">
                 取消
             </a>
+            <span id="saveStatus" role="status" aria-live="polite"></span>
         </div>
 
         <input type="hidden" name="action" id="action" value="">
@@ -61,37 +62,38 @@
 (function () {
 const page = window.XiuxianPageScope();
 const fetch = page.fetch;
-function submitForm(action) {
+let saving = false;
+async function submitForm(action) {
+    if (saving) return;
     document.getElementById('action').value = action;
-    const formData = new FormData(document.getElementById('editForm'));
-    let url = "{{ url_for('row_edit', table_name=table_name, row_id=request.view_args.row_id) }}";
-
-    {% if is_composite_key %}
-    const compositeKey = {{ primary_key_fields|tojson }}.map(field => {
-        return document.getElementById(field).value;
-    }).join('_');
-    url = url.replace('{{ request.view_args.row_id }}', compositeKey);
-    {% endif %}
-
-    fetch(url, {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            alert(data.message);
-            window.XiuxianWeb?.invalidatePageCache(url => url.pathname === '/' || url.pathname === '/database');
-            window.XiuxianWeb.loadFreshPage("{{ url_for('table_view', table_name=table_name) }}");
-        } else {
-            alert('错误：' + data.error);
+    const form = document.getElementById('editForm');
+    const formData = new FormData(form);
+    if (action === 'update') {
+        for (const input of form.querySelectorAll('input[type="text"]')) {
+            if (input.readOnly || input.value === input.defaultValue) formData.delete(input.name);
         }
-    })
-    .catch(error => {
+    }
+    const url = {{ url_for('row_edit', table_name=table_name, row_id=request.view_args.row_id)|tojson }};
+    const status = document.getElementById('saveStatus');
+    saving = true;
+    form.querySelectorAll('button').forEach(button => button.disabled = true);
+    status.textContent = '正在保存…';
+    try {
+        const response = await fetch(url, {method: 'POST', body: formData});
+        const data = await response.json();
+        if (data.success) {
+            window.XiuxianWeb?.invalidatePageCache(url => url.pathname === '/' || url.pathname === '/database' || url.pathname.startsWith({{ ('/table/' ~ table_name)|tojson }}));
+            await window.XiuxianWeb.loadFreshPage({{ return_to|default(url_for('table_view', table_name=table_name))|tojson }});
+        } else {
+            status.textContent = data.error || '保存失败，请重试';
+        }
+    } catch (error) {
         if (page.signal.aborted) return;
-        console.error('Error:', error);
-        alert('发生错误');
-    });
+        status.textContent = '保存失败：' + error.message;
+    } finally {
+        saving = false;
+        if (!page.signal.aborted) form.querySelectorAll('button').forEach(button => button.disabled = false);
+    }
 }
 
 function confirmDelete() {

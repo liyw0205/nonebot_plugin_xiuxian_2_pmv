@@ -52,7 +52,7 @@
         td.dataset.label = headCells[i] || "";
         const control = td.querySelector("a, button, input, select, textarea");
         td.classList.toggle("ui-cell-control", !!control);
-        td.classList.toggle("ui-cell-detail", !control && ++primary > 3);
+        td.classList.toggle("ui-cell-detail", !control && (td.hasAttribute("data-summary") ? td.dataset.summary !== "true" : ++primary > 3));
       });
       if (!tr.querySelector(".ui-cell-detail") || tr.querySelector(".ui-row-toggle")) return;
       const toggleCell = document.createElement("td");

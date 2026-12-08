@@ -1,5 +1,7 @@
 """Flask adapters for the database-console feature."""
 
+from urllib.parse import urlsplit
+
 from .core import (
     ACTIVITY_CONFIG_DB,
     ACTIVITY_DB,
@@ -25,6 +27,7 @@ from .core import (
 )
 from ...features.database_console import DatabaseConsoleApplication, DatabaseConsoleRepository
 from ...infrastructure.database.number_binding import format_plain_number
+from ...core.numeric import OVERFLOW_NUM_FIELDS
 
 
 def _database_console_application() -> DatabaseConsoleApplication:
@@ -81,6 +84,15 @@ def table_view(table_name):
         search_value=search_value,
         search_condition=search_condition,
     )
+    for row in table_data["data"]:
+        row["_edit_key"] = application.row_identifier(table_info, row)
+    fields = table_info["fields"]
+    if table_name == "user_xiuxian":
+        default_columns = [field for field in ("id", "user_name", "level", "stone", "exp", "power", "hp", "mp") if field in fields]
+        summary_fields = [field for field in ("id", "user_name", "level") if field in fields]
+    else:
+        default_columns = fields[:6]
+        summary_fields = fields[:3]
     return render_template(
         'table_view.html',
         table_name=table_name,
@@ -90,6 +102,9 @@ def table_view(table_name):
         search_value=search_value,
         search_condition=search_condition,
         primary_key=table_info.get('primary_key', 'id'),
+        default_columns=default_columns,
+        summary_fields=summary_fields,
+        return_to=request.full_path.rstrip("?"),
     )
 
 
@@ -101,6 +116,10 @@ def row_edit(table_name, row_id):
     db_path, table_info = application.resolve_table(table_name)
     if not db_path:
         return "表不存在", 404
+    return_to = request.args.get("return_to", "")
+    parsed_return = urlsplit(return_to)
+    if parsed_return.scheme or parsed_return.netloc or parsed_return.path != url_for("table_view", table_name=table_name):
+        return_to = url_for("table_view", table_name=table_name)
     try:
         primary_conditions, primary_key_fields, is_dynamic_table = application.row_key(
             table_name, table_info, row_id
@@ -127,10 +146,11 @@ def row_edit(table_name, row_id):
     row = application.read_row(db_path, table_name, primary_conditions)
     if row is None:
         return "记录不存在", 404
-    display_data = {
-        key: '' if value is None else format_plain_number(value)
-        for key, value in dict(row).items()
-    }
+    column_types = application.repository.column_types(db_path, table_name)
+    display_data = {}
+    for key, value in dict(row).items():
+        text_column = any(marker in column_types.get(key, "").upper() for marker in ("TEXT", "CHAR", "CLOB"))
+        display_data[key] = '' if value is None else str(value) if text_column and key not in OVERFLOW_NUM_FIELDS else format_plain_number(value)
     return render_template(
         'row_edit.html',
         table_name=table_name,
@@ -140,6 +160,7 @@ def row_edit(table_name, row_id):
         primary_key_fields=primary_key_fields,
         is_dynamic_table=is_dynamic_table,
         is_composite_key=is_composite_key,
+        return_to=return_to,
     )
 
 

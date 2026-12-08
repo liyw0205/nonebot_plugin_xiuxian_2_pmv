@@ -3,6 +3,7 @@ from __future__ import annotations
 from html.parser import HTMLParser
 import importlib
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -139,3 +140,23 @@ def test_navigation_and_mobile_controls_do_not_reintroduce_whole_page_reload():
         source = (ROOT / "panel_templates" / template).read_text(encoding="utf-8")
         assert "location.reload()" not in source
         assert "window.__xiuxianPageCleanup" in source
+
+
+def test_continuous_message_scroll_does_not_starve_history_loading():
+    source = (ROOT / "panel_templates/messages.html").read_text(encoding="utf-8")
+    function = re.search(r"function onMessageListScroll\(\) \{.*?\n\}", source, re.S).group()
+    run_node(r"""
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const source=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+let timer, scheduled=0, loads=0;
+const context={historyScrollTimer:null, hasUnreadWhileReadingHistory:true,
+  document:{getElementById:()=>({})}, shouldStickToBottom:()=>false, hideUnreadHint:()=>{},
+  setTimeout:cb=>{timer=cb;scheduled++;return scheduled;},
+  maybePrefetchHistoryOnScroll:()=>loads++};
+vm.createContext(context);vm.runInContext(source,context);
+for(let i=0;i<100;i++)context.onMessageListScroll();
+assert.equal(scheduled,1);
+timer();assert.equal(loads,1);assert.equal(context.historyScrollTimer,null);
+context.onMessageListScroll();timer();assert.equal(loads,2);
+""", function)

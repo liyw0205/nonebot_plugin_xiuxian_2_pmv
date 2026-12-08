@@ -882,6 +882,7 @@ def get_database_tables(db_path):
             tables[table_name] = {
                 "name": table_name,
                 "fields": fields,
+                "types": {row[1]: row[2] for row in fields_info},
                 "primary_key": primary_key
             }
 

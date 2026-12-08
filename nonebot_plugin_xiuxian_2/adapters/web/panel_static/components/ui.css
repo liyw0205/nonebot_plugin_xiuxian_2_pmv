@@ -180,6 +180,16 @@ body.sidebar-open .app-sidebar {
 
 .ui-row-toggle-cell { display: none; }
 
+.table-column-picker { position: relative; }
+.table-column-picker summary { cursor: pointer; font-size: 14px; }
+.table-column-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; max-height: 320px; overflow: auto; padding: 12px 0; }
+.table-column-options label { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; font-size: 14px; }
+.database-data-table td { max-width: 260px; overflow-wrap: anywhere; }
+.database-data-table td.ui-cell-control .btn { white-space: nowrap; min-width: 76px; }
+@media (min-width: 769px) {
+    .database-data-table .ui-column-hidden { display: none; }
+}
+
 @media (max-width: 768px) {
     .ui-responsive-table, .ui-responsive-table tbody { display: block; min-width: 0; width: 100%; }
     .ui-responsive-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -191,6 +201,19 @@ body.sidebar-open .app-sidebar {
     .ui-responsive-table .ui-row-expanded td.ui-cell-detail { display: flex; }
     .ui-responsive-table td.ui-row-toggle-cell { display: flex; justify-content: flex-end; }
     .ui-responsive-table td.ui-row-toggle-cell::before, .ui-responsive-table td[colspan]::before { display: none; }
+    .database-data-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+    .database-data-table tbody td[data-column] { flex-direction: column; gap: 4px; padding: 4px; max-width: none; }
+    .database-data-table tbody td[data-summary="true"] { order: -1; }
+    .database-data-table tbody td[data-label="user_name"] { order: -2; }
+    .database-data-table td[data-column]::before { flex: none; }
+    .database-data-table td[data-label="user_name"], .database-data-table td.ui-cell-detail { grid-column: 1 / -1; }
+    .database-data-table td.ui-cell-control, .database-data-table td.ui-row-toggle-cell { order: 1; padding: 4px; }
+    .database-data-table td.ui-cell-control::before { display: none; }
+    .database-data-table td.ui-row-toggle-cell { justify-content: flex-start; }
+    .database-data-table td.ui-cell-control .btn, .database-data-table td.ui-row-toggle-cell .btn { width: 100%; }
+    .table-column-picker { display: none; }
+    #editForm .form-actions { flex-direction: row; flex-wrap: wrap; }
+    #editForm .form-actions .btn { width: auto; flex: 1 1 auto; }
 
     .table-scroll {
         max-height: none;

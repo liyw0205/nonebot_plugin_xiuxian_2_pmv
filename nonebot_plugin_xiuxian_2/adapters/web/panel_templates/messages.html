@@ -3033,8 +3033,14 @@ body.messages-layout .qq-window-titlebar { flex-shrink: 0; }
 body.messages-layout .qq-shell { flex: 1; height: auto; min-height: 0; }
 body.messages-layout .qq-session-pane, body.messages-layout .qq-chat-pane { min-height: 0; overflow: hidden; }
 body.messages-layout .qq-session-list, body.messages-layout #messageList { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+body.messages-layout #messageList { scroll-behavior: auto; }
 body.messages-layout .qq-composer, body.messages-layout .qq-chat-header { flex-shrink: 0; }
 body.messages-layout .qq-composer { min-height: 0; max-height: 55%; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 500px) {
+    body.messages-layout .qq-composer { max-height: 40%; }
+    body.messages-layout .qq-chat-header { padding-top: 8px; padding-bottom: 8px; }
+    body.messages-layout #chatSubTitle { display: none; }
+}
 body.messages-layout .qq-chat-header { max-height: 35%; overflow-y: auto; }
 @media (max-width: 768px) {
     body.messages-layout .qq-window-titlebar { display: none; }
@@ -3114,6 +3120,7 @@ var currentLastRowId = 0;
 var currentOldestRowId = 0;
 var hasMoreHistory = false;
 var lastSessionRowId = 0;
+var sessionLoadToken = 0;
 var messageLoadToken = 0;
 var messageProgressDepth = 0;
 var historyScrollTimer = null;
@@ -3413,7 +3420,9 @@ function scrollMessagesToBottom() {
 function scrollMessagesToTop() {
     const box = document.getElementById('messageList');
     if (!box) return;
-    box.scrollTop = 0;
+    clearPendingBottomScrolls();
+    box.scrollTo({top: 0, behavior: 'instant'});
+    maybePrefetchHistoryOnScroll();
 }
 
 function getSessionKey(s) {
@@ -4932,6 +4941,7 @@ function renderSessionsFromCache(silent = false) {
 
 async function loadSessions(silent = false) {
     if (pageScope.signal.aborted) return;
+    const token = ++sessionLoadToken;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
     const list = document.getElementById('sessionList');
@@ -4947,6 +4957,8 @@ async function loadSessions(silent = false) {
         const res = await fetch('/api/messages/sessions?' + qs.toString());
         const data = await res.json();
 
+        if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return;
+
         if (!data.success) {
             if (!silent) {
                 list.innerHTML = `<div class="error">加载失败：${escapeHtml(data.error || '未知错误')}</div>`;
@@ -4958,6 +4970,7 @@ async function loadSessions(silent = false) {
         updateLastSessionRowId(sessionsCache, true, data.last_row_id || 0);
         renderSessionsFromCache(silent);
     } catch (e) {
+        if (pageScope.signal.aborted || token !== sessionLoadToken) return;
         if (!silent) {
             list.innerHTML = `<div class="error">请求异常：${escapeHtml(e)}</div>`;
         }
@@ -4968,6 +4981,7 @@ async function loadSessionUpdates() {
     if (pageScope.signal.aborted) return;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
+    const token = sessionLoadToken;
 
     if (!lastSessionRowId) {
         await loadSessions(true);
@@ -4983,6 +4997,8 @@ async function loadSessionUpdates() {
 
         const res = await fetch('/api/messages/sessions_since?' + qs.toString());
         const data = await res.json();
+
+        if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return;
 
         if (!data.success) return;
 
@@ -5051,10 +5067,10 @@ async function selectSession(index) {
 
     const shell = getQqShell();
     if (shell) shell.classList.add('mobile-chat-open');
+    renderSessionsFromCache(true);
 
     await withMessageProgress(async () => {
         await Promise.all([
-            loadSessions(true),
             loadMessages(true, false),
             loadMessageDates()
         ]);
@@ -5440,10 +5456,11 @@ function onMessageListScroll() {
         hideUnreadHint();
     }
 
-    if (historyScrollTimer) {
-        clearTimeout(historyScrollTimer);
-    }
-    historyScrollTimer = setTimeout(maybePrefetchHistoryOnScroll, 80);
+    if (historyScrollTimer) return;
+    historyScrollTimer = setTimeout(() => {
+        historyScrollTimer = null;
+        maybePrefetchHistoryOnScroll();
+    }, 80);
 }
 
 function insertTextAtCursor(input, text) {
