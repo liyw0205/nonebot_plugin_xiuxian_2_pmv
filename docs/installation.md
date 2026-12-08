@@ -11,7 +11,7 @@ Linux / Termux 的 source 模式同样使用 `git archive`，只将运行所需�
 
 安装器默认下载最新正式版，资产名为 `project.tar.gz`；如需固定版本，可设置
 `XIUXIAN_RELEASE_TAG=vX.Y.Z`。下载时会尝试测速通过的加速源，并校验归档；加速源不可用时
-回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 [`v1.3.30`](releases/v1.3.30.md)。
+回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 [`v1.3.31`](releases/v1.3.31.md)。
 
 安装器下载地址：
 `https://github.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/releases/latest/download/project.tar.gz`。
