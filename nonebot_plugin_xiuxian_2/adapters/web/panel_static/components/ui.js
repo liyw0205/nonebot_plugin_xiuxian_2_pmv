@@ -335,8 +335,82 @@
     }
   }
 
+  /* ---------- In-page navigation ---------- */
+  const tabGroups = new WeakMap();
+
+  function enhanceTabs(nav) {
+    if (tabGroups.has(nav)) return tabGroups.get(nav);
+    const tabs = Array.from(nav.querySelectorAll('[data-ui-tab]'));
+    const panels = tabs.map(tab => document.getElementById(tab.dataset.uiTab));
+    if (!tabs.length || panels.some(panel => !panel)) return null;
+    const storageKey = `xiuxian:tabs:${location.pathname}:${nav.id}`;
+    nav.setAttribute('role', 'tablist');
+    tabs.forEach((tab, index) => {
+      tab.id ||= `${nav.id}-tab-${index}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panels[index].id);
+      panels[index].setAttribute('role', 'tabpanel');
+      panels[index].setAttribute('aria-labelledby', tab.id);
+      panels[index].tabIndex = 0;
+    });
+    const select = (id, {focus = false, remember = true} = {}) => {
+      const selected = panels.findIndex(panel => panel.id === id);
+      if (selected < 0) return false;
+      const changed = nav.dataset.activePanel !== id;
+      tabs.forEach((tab, index) => {
+        const active = index === selected;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        tab.classList.toggle('active', active);
+        panels[index].hidden = !active;
+        panels[index].classList.toggle('active', active);
+      });
+      nav.dataset.activePanel = id;
+      if (remember) {
+        try { sessionStorage.setItem(storageKey, id); } catch (_) {}
+      }
+      if (focus) {
+        tabs[selected].focus({preventScroll: true});
+        // Reveal only the horizontal tab strip; do not jump the page vertically.
+        const strip = nav.getBoundingClientRect();
+        const button = tabs[selected].getBoundingClientRect();
+        if (button.left < strip.left) nav.scrollLeft += button.left - strip.left;
+        if (button.right > strip.right) nav.scrollLeft += button.right - strip.right;
+      }
+      if (changed) nav.dispatchEvent(new CustomEvent('xiuxian:tab-change', {detail: {id}}));
+      return true;
+    };
+    tabGroups.set(nav, select);
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => select(panels[index].id));
+      tab.addEventListener('keydown', event => {
+        let next;
+        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        select(panels[next].id, {focus: true});
+      });
+    });
+    let initial = panels.find(panel => !panel.hidden)?.id || panels[0].id;
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (panels.some(panel => panel.id === saved)) initial = saved;
+    } catch (_) {}
+    select(initial, {remember: false});
+    return select;
+  }
+
+  function selectTab(navId, panelId, options) {
+    const nav = document.getElementById(navId);
+    return nav ? enhanceTabs(nav)?.(panelId, options) : false;
+  }
+
   /* ---------- Page init ---------- */
   function initPage(root) {
+    (root || document).querySelectorAll('[data-ui-tabs]').forEach(enhanceTabs);
     enhanceAllTables(root || document);
     enhanceFilters(root || document);
     enhanceMessages();
@@ -363,6 +437,7 @@
       toast,
       clearToasts,
       copyText,
+      selectTab,
       initPage,
     };
     window.XiuxianUI = api;

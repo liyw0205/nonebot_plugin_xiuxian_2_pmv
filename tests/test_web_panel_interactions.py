@@ -175,6 +175,72 @@ def test_shared_feedback_and_selected_states_keep_their_accessibility_contract()
     assert '<section class="stats-grid">' not in database
 
 
+def test_section_navigation_preserves_panels_and_scopes_nested_groups():
+    ui = (ROOT / "panel_static/components/ui.js").read_text(encoding="utf-8")
+    source = ui[ui.index("const tabGroups = new WeakMap();"):ui.index("/* ---------- Page init ---------- */")]
+    run_node(r"""
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const source = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const elements = new Map(), stored = new Map();
+class Element extends EventTarget {
+    constructor(id, hidden = false) {
+        super(); this.id=id; this.hidden=hidden; this.dataset={}; this.attributes={};
+        this.scrollLeft=0; this.classes=new Set();
+        this.classList={toggle:(name, active) => active ? this.classes.add(name) : this.classes.delete(name)};
+        elements.set(id, this);
+    }
+    setAttribute(name, value) { this.attributes[name]=value; }
+    querySelectorAll() { return this.tabs; }
+    focus() { document.activeElement=this; }
+    getBoundingClientRect() { return {left:0, right:200}; }
+}
+const document={getElementById:id=>elements.get(id)};
+const context={window:{}, document, location:{pathname:'/update'}, WeakMap, CustomEvent,
+    sessionStorage:{getItem:key=>stored.get(key), setItem:(key,value)=>stored.set(key,value)}};
+vm.createContext(context); vm.runInContext(source, context);
+function group(id, panels) {
+    const nav=new Element(id);
+    nav.tabs=panels.map((panel, index)=>{
+        const tab=new Element(`${id}-${index}`); tab.dataset.uiTab=panel.id; return tab;
+    });
+    return nav;
+}
+const monitor=new Element('monitor'), service=new Element('service', true);
+monitor.inputValue='unsaved';
+const outer=group('outer', [monitor, service]);
+const local=new Element('local'), cloud=new Element('cloud', true);
+const nested=group('nested', [local, cloud]);
+let changes=0; outer.addEventListener('xiuxian:tab-change', ()=>changes++);
+context.selectTab('outer', 'monitor');
+context.selectTab('nested', 'local');
+outer.tabs[1].dispatchEvent(new Event('click'));
+assert.equal(monitor.hidden, true); assert.equal(service.hidden, false);
+assert.equal(outer.tabs[1].attributes['aria-selected'], 'true');
+assert.equal(outer.tabs[0].tabIndex, -1);
+assert.equal(service.attributes['aria-labelledby'], outer.tabs[1].id);
+context.selectTab('nested', 'cloud');
+assert.equal(service.hidden, false); assert.equal(outer.dataset.activePanel, 'service');
+assert.equal(cloud.hidden, false); assert.equal(local.hidden, true);
+const key=new Event('keydown', {cancelable:true}); Object.defineProperty(key, 'key', {value:'Home'});
+outer.tabs[1].dispatchEvent(key);
+assert.equal(key.defaultPrevented, true); assert.equal(document.activeElement, outer.tabs[0]);
+assert.equal(monitor.inputValue, 'unsaved'); assert.equal(monitor.hidden, false);
+const before=changes;
+context.selectTab('outer', 'monitor');
+assert.equal(changes, before);
+assert.equal(context.selectTab('outer', 'missing'), false);
+assert.equal(stored.get('xiuxian:tabs:/update:outer'), 'monitor');
+// Enhancing the same DOM twice must not attach duplicate click listeners.
+context.enhanceTabs(outer); outer.tabs[1].dispatchEvent(new Event('click'));
+assert.equal(changes, before+1);
+// Re-entering the page restores its last section without rebuilding panels.
+const replacement=group('outer', [new Element('monitor'), new Element('service', true)]);
+context.enhanceTabs(replacement);
+assert.equal(replacement.dataset.activePanel, 'service');
+""", source)
+
+
 def test_continuous_message_scroll_does_not_starve_history_loading():
     source = (ROOT / "panel_templates/messages.html").read_text(encoding="utf-8")
     function = re.search(r"function onMessageListScroll\(\) \{.*?\n\}", source, re.S).group()

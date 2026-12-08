@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 
 {% block content %}
+<nav id="updateSections" class="ui-section-nav" data-ui-tabs aria-label="更新管理分区">
+    <button type="button" class="active" data-ui-tab="updateStatus"><i class="fas fa-sync-alt" aria-hidden="true"></i> 版本更新</button>
+    <button type="button" data-ui-tab="updateHistory"><i class="fas fa-history" aria-hidden="true"></i> 历史版本</button>
+    <button type="button" data-ui-tab="updateBackups"><i class="fas fa-archive" aria-hidden="true"></i> 备份与回退</button>
+</nav>
+<section id="updateStatus" class="ui-section-panel">
 <!-- 1. 检测更新模块 -->
 <div class="card animate-in">
     <h2><i class="fas fa-sync-alt"></i> 检测系统更新</h2>
@@ -9,50 +15,55 @@
         <div class="loading">正在检查当前版本状态...</div>
     </div>
     
-    <!-- 历史发布版本列表 (折叠) -->
-    <div id="releases-list" class="collapsible-section" style="display: none;">
-        <div class="section-header">
-            <h3><i class="fab fa-github"></i> 远程版本记录</h3>
-        </div>
-        <div class="releases-container"></div>
-    </div>
-    
     <div class="form-actions">
         <button onclick="checkForUpdates()" class="btn btn-primary">
             <i class="fas fa-search"></i> 检查新版本
-        </button>
-        <button onclick="toggleReleasesList()" class="btn btn-info">
-            <i class="fas fa-history"></i> <span id="btn-text-list">查看历史版本</span>
         </button>
         <button onclick="manualBackup(this)" class="btn btn-success">
             <i class="fas fa-folder-plus"></i> 立即创建备份
         </button>
     </div>
 </div>
+</section>
 
-<!-- 2. 备份管理模块 (Tab 切换) -->
-<div class="card animate-in delay-1" style="margin-top: 20px;">
+<section id="updateHistory" class="ui-section-panel" hidden>
+<div class="card animate-in">
+    <h2><i class="fab fa-github"></i> 远程版本记录</h2>
+    <p>查看已发布版本，可选择版本执行回退更新。</p>
+    <div class="form-actions">
+        <button onclick="viewAllReleases()" class="btn btn-info">
+            <i class="fas fa-rotate"></i> 刷新版本记录
+        </button>
+    </div>
+    <div id="releases-list" class="collapsible-section">
+        <div class="releases-container"></div>
+    </div>
+</div>
+</section>
+
+<section id="updateBackups" class="ui-section-panel" hidden>
+<div class="card animate-in">
     <h2><i class="fas fa-archive"></i> 备份与回退管理</h2>
     <p>管理本地备份或通过 WebDAV 同步云端数据。恢复备份需要重启机器人。</p>
     
-    <div class="tab-nav">
-        <button id="tab-btn-local" class="tab-link active" onclick="switchBackupTab('local')">
+    <div id="updateBackupTabs" class="tab-nav" role="tablist" aria-label="备份来源" data-ui-tabs>
+        <button id="tab-btn-local" class="tab-link active" type="button" data-ui-tab="local-backups-section">
             <i class="fas fa-hdd"></i> 本地备份
         </button>
-        <button id="tab-btn-cloud" class="tab-link" onclick="switchBackupTab('cloud')">
+        <button id="tab-btn-cloud" class="tab-link" type="button" data-ui-tab="cloud-backups-section">
             <i class="fas fa-cloud"></i> 云端仓库 (WebDAV)
         </button>
     </div>
 
     <!-- 本地备份列表容器 -->
-    <div id="local-backups-section">
+    <div id="local-backups-section" role="tabpanel">
         <div id="backups-list">
             <div class="loading">正在读取本地备份目录...</div>
         </div>
     </div>
 
     <!-- 云端备份列表容器 -->
-    <div id="cloud-backups-section" class="hidden">
+    <div id="cloud-backups-section" role="tabpanel" hidden>
         <div id="cloud-backups-list">
             <div class="loading">正在尝试连接 WebDAV 服务器...</div>
         </div>
@@ -67,6 +78,8 @@
         </button>
     </div>
 </div>
+</section>
+<div id="maintenance-status" role="status"></div>
 
 <!-- 模态框：版本详情 -->
 <div id="versionDetailModal" class="modal">
@@ -103,7 +116,8 @@
 const page = window.XiuxianPageScope();
 const fetch = page.fetch;
 let currentBackupType = 'local';
-let releasesListExpanded = false;
+let historyRequested = false;
+const backupSourcesRequested = new Set();
 
 /**
  * 1. 更新检测逻辑
@@ -139,6 +153,8 @@ async function checkForUpdates() {
                 panel.append(message);
             }
             statusDiv.replaceChildren(panel);
+        } else {
+            statusDiv.textContent = data.error || '无法检查新版本，请稍后重试。';
         }
     } catch (e) { statusDiv.innerHTML = '<div class="error">检查更新失败，请检查网络连接或稍后重试。</div>'; }
 }
@@ -161,19 +177,9 @@ function showChangelog(ver, text) {
  */
 function switchBackupTab(type) {
     currentBackupType = type;
-    document.querySelectorAll('.tab-link').forEach(t => t.classList.remove('active'));
-    document.getElementById(`tab-btn-${type}`).classList.add('active');
-    
-    const localSec = document.getElementById('local-backups-section');
-    const cloudSec = document.getElementById('cloud-backups-section');
-    
-    if (type === 'local') {
-        localSec.classList.remove('hidden'); cloudSec.classList.add('hidden');
-        loadBackups();
-    } else {
-        localSec.classList.add('hidden'); cloudSec.classList.remove('hidden');
-        loadCloudBackups();
-    }
+    backupSourcesRequested.add(type);
+    window.XiuxianUI?.selectTab('updateBackupTabs', `${type}-backups-section`);
+    refreshCurrentBackupList();
 }
 
 async function loadBackups() {
@@ -236,7 +242,7 @@ async function loadCloudBackups() {
 // 同步逻辑
 async function syncCloudFile(filename, overwrite = false) {
     if (!overwrite && !confirm(`确定将云端备份 ${filename} 同步到本地吗？`)) return;
-    const statusDiv = document.getElementById('update-status');
+    const statusDiv = document.getElementById('maintenance-status');
     statusDiv.innerHTML = `<div class="loading"><i class="fas fa-cloud-download-alt"></i> 正在下载 ${filename}...</div>`;
     try {
         const res = await fetch('/sync_cloud_backup', {
@@ -258,7 +264,7 @@ async function syncCloudFile(filename, overwrite = false) {
 // 云恢复逻辑
 async function cloudRestore(filename) {
     if (!confirm(`【警告】你确定要直接从云端版本 ${filename} 恢复吗？\n系统将自动完成下载、解压并回退，完成后需要重启机器人。`)) return;
-    const statusDiv = document.getElementById('update-status');
+    const statusDiv = document.getElementById('maintenance-status');
     statusDiv.innerHTML = '<div class="loading">正在执行云端恢复流程，请勿关闭页面或断开电源...</div>';
     try {
         const res = await fetch('/cloud_restore_backup', {
@@ -280,15 +286,6 @@ async function cloudRestore(filename) {
  */
 function refreshCurrentBackupList() {
     if (currentBackupType === 'local') loadBackups(); else loadCloudBackups();
-}
-
-function toggleReleasesList() {
-    const list = document.getElementById('releases-list');
-    const btnText = document.getElementById('btn-text-list');
-    releasesListExpanded = !releasesListExpanded;
-    list.style.display = releasesListExpanded ? 'block' : 'none';
-    btnText.innerText = releasesListExpanded ? '收起版本记录' : '查看历史版本';
-    if (releasesListExpanded) viewAllReleases();
 }
 
 async function viewAllReleases() {
@@ -335,12 +332,17 @@ async function viewAllReleases() {
                 return card;
             });
             container.replaceChildren(...cards);
+            if (!cards.length) container.textContent = '暂无已发布版本。';
+        } else {
+            container.textContent = data.error || '获取版本列表失败，请重试。';
         }
     } catch (e) { container.innerHTML = '<div class="error">获取版本列表失败</div>'; }
 }
 
 async function performUpdate(tag) {
     if (!confirm(`确定要将插件更新到 ${tag} 吗？\n更新前系统会自动为您创建一份当前版本的本地备份。`)) return;
+    closeModal('versionDetailModal');
+    window.XiuxianUI.selectTab('updateSections', 'updateStatus', {focus: true});
     const statusDiv = document.getElementById('update-status');
     statusDiv.innerHTML = '<div class="loading">正在下载并解压更新包，这可能需要一分钟...</div>';
     try {
@@ -405,10 +407,25 @@ function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 
 function initializeUpdate() {
     checkForUpdates();
-    switchBackupTab('local');
 }
+function loadSelectedUpdateSection() {
+    const selected = document.getElementById('updateSections').dataset.activePanel;
+    if (selected === 'updateHistory' && !historyRequested) {
+        historyRequested = true;
+        viewAllReleases();
+    }
+    if (selected === 'updateBackups' && document.getElementById('updateBackupTabs').dataset.activePanel && !backupSourcesRequested.has(currentBackupType)) {
+        backupSourcesRequested.add(currentBackupType);
+        refreshCurrentBackupList();
+    }
+}
+document.getElementById('updateSections').addEventListener('xiuxian:tab-change', loadSelectedUpdateSection);
+document.getElementById('updateBackupTabs').addEventListener('xiuxian:tab-change', event => {
+    currentBackupType = event.detail.id === 'cloud-backups-section' ? 'cloud' : 'local';
+    loadSelectedUpdateSection();
+});
 page.expose({checkForUpdates, showChangelog, switchBackupTab, refreshCurrentBackupList,
-    toggleReleasesList, syncCloudFile, cloudRestore, performUpdate, manualBackup,
+    viewAllReleases, syncCloudFile, cloudRestore, performUpdate, manualBackup,
     confirmRestore, confirmDeleteBackup, downloadBackup, closeModal});
 window.__xiuxianPageCleanup = page.cleanup;
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeUpdate, {once: true, signal: page.signal});

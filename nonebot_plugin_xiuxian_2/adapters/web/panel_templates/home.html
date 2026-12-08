@@ -49,8 +49,13 @@
     </div>
 </section>
 
-<section class="dashboard-layout">
-    <div class="card">
+<nav id="dashboardSections" class="ui-section-nav" data-ui-tabs aria-label="概览分区">
+    <button type="button" class="active" data-ui-tab="dashboardMonitor"><i class="fas fa-microchip" aria-hidden="true"></i> 运行监控</button>
+    <button type="button" data-ui-tab="dashboardService"><i class="fas fa-server" aria-hidden="true"></i> 服务信息</button>
+    <button type="button" data-ui-tab="dashboardProcesses"><i class="fas fa-list" aria-hidden="true"></i> 进程占用</button>
+</nav>
+<section>
+    <div id="dashboardMonitor" class="card ui-section-panel">
         <div class="card-header">
             <div>
                 <h2 class="card-title"><i class="fas fa-microchip"></i> 实时监控</h2>
@@ -112,7 +117,7 @@
         </div>
     </div>
 
-    <aside class="card">
+    <div id="dashboardService" class="card ui-section-panel" hidden>
         <div class="card-header">
             <div>
                 <h2 class="card-title"><i class="fas fa-server"></i> 服务详情</h2>
@@ -120,12 +125,16 @@
             </div>
         </div>
 
+        <div class="ui-section-columns">
+        <div>
         <h3 class="section-title"><i class="fas fa-robot"></i> 在线实例</h3>
         <div id="bot-list-detail" class="bot-list">
             <div class="loading-sm">等待连接...</div>
         </div>
 
-        <h3 class="section-title" style="margin-top: 16px;"><i class="fas fa-circle-info"></i> 环境</h3>
+        </div>
+        <div>
+        <h3 class="section-title"><i class="fas fa-circle-info"></i> 环境</h3>
         <div class="detail-list">
             <div class="detail-item"><span>Python</span><span id="sys-python">--</span></div>
             <div class="detail-item"><span>NoneBot</span><span id="nb-ver-val">--</span></div>
@@ -136,14 +145,18 @@
             <div class="detail-item"><span>系统运行</span><span id="sys-uptime">--</span></div>
         </div>
 
-        <h3 class="section-title" style="margin-top: 16px;"><i class="fas fa-list"></i> 进程占用</h3>
+        </div>
+        </div>
+    </div>
+    <div id="dashboardProcesses" class="card ui-section-panel" hidden>
+        <h3 class="section-title"><i class="fas fa-list"></i> 进程占用</h3>
         <div class="process-box">
             <div class="process-header">按内存占用排序</div>
             <div id="process-list-container">
                 <div class="loading-sm">正在加载...</div>
             </div>
         </div>
-    </aside>
+    </div>
 </section>
 
 <dialog id="processDialog" class="ui-dialog" aria-labelledby="processDialogTitle">

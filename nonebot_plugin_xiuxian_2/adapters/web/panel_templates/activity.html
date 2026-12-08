@@ -18,8 +18,12 @@
     </div>
 </section>
 
+<nav id="activitySections" class="ui-section-nav" data-ui-tabs aria-label="活动管理分区">
+    <button type="button" class="active" data-ui-tab="activityEditor"><i class="fas fa-pen-to-square" aria-hidden="true"></i> 活动配置</button>
+    <button type="button" data-ui-tab="activityTemplates"><i class="fas fa-layer-group" aria-hidden="true"></i> 模板库</button>
+</nav>
 <section class="activity-layout">
-    <article class="command-card activity-template-panel">
+    <article id="activityTemplates" class="command-card activity-template-panel ui-section-panel" hidden>
         <div class="command-header">
             <div class="command-icon"><i class="fas fa-layer-group"></i></div>
             <div>
@@ -27,7 +31,18 @@
                 <p class="command-description">点击模板查看说明，右侧「添加」再写入配置。</p>
             </div>
         </div>
+        <div class="form-group">
+            <label for="activityTemplateCategory">模板分类</label>
+            <select id="activityTemplateCategory">
+                <option value="sign">签到模板</option>
+                {% for group in gameplay_template_groups %}
+                <option value="gameplay-{{ loop.index }}">{{ group.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="activity-template-browser">
         <div class="activity-template-list">
+            <div class="activity-template-group" data-template-group="sign">
             <div class="activity-template-title">签到模板</div>
             {% for key, template in activity_templates.items() %}
             <div class="activity-template-row" data-template-kind="sign" data-template-key="{{ key }}">
@@ -40,9 +55,9 @@
                 </button>
             </div>
             {% endfor %}
-            <div class="activity-template-title">玩法模板</div>
-            <p class="activity-template-hint">按类型分组；首领/积分/组合与集字分开，避免档期玩法雷同。</p>
+            </div>
             {% for group in gameplay_template_groups %}
+            <div class="activity-template-group" data-template-group="gameplay-{{ loop.index }}" hidden>
             <div class="activity-template-title activity-template-cat">{{ group.label }}</div>
             {% for template in group.templates %}
             <div class="activity-template-row" data-template-kind="gameplay" data-template-key="{{ template.key }}" data-type-tag="{{ template.type_tag }}">
@@ -55,14 +70,16 @@
                 </button>
             </div>
             {% endfor %}
+            </div>
             {% endfor %}
         </div>
         <div id="activityTemplateDetail" class="activity-template-detail" aria-live="polite">
             <p class="activity-template-detail-placeholder">点击模板查看预设内容与说明</p>
         </div>
+        </div>
     </article>
 
-    <article class="command-card activity-editor-panel">
+    <article id="activityEditor" class="command-card activity-editor-panel ui-section-panel">
         <div class="command-header">
             <div class="command-icon"><i class="fas fa-pen-to-square"></i></div>
             <div>
@@ -337,9 +354,24 @@
 <style>
 .activity-layout {
     display: grid;
-    grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
 }
+.activity-template-browser {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+}
+.activity-template-group { display: grid; gap: 8px; }
+.activity-template-list {
+    max-height: min(62vh, 620px);
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-width: thin;
+}
+.activity-template-panel > .form-group { max-width: 320px; }
+.activity-template-browser .activity-template-detail { margin: 0; }
 
 .activity-template-list,
 .activity-reward-list,
@@ -781,6 +813,7 @@
 }
 
 @media (max-width: 720px) {
+    .activity-template-browser { grid-template-columns: minmax(0, 1fr); }
     .activity-section-header,
     .activity-reward-row,
     .activity-task-row,
@@ -2238,7 +2271,8 @@ document.getElementById('adjustType')?.addEventListener('change', syncAdjustType
 
 const ACTIVITY_TAB_STORAGE_KEY = 'activity_admin_tab';
 
-function switchActivityTab(tabKey) {
+function switchActivityTab(tabKey, revealEditor = true) {
+    if (revealEditor) window.XiuxianUI?.selectTab('activitySections', 'activityEditor');
     const key = tabKey || 'overview';
     document.querySelectorAll('.activity-editor-tabs .tab-link').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.activityTab === key);
@@ -2263,7 +2297,13 @@ try {
 if (!document.querySelector(`.activity-tab-panes > .tab-pane[data-activity-tab-pane="${initialTab}"]`)) {
     initialTab = 'overview';
 }
-switchActivityTab(initialTab);
+switchActivityTab(initialTab, false);
+document.getElementById('activityTemplateCategory').addEventListener('change', event => {
+    document.querySelectorAll('[data-template-group]').forEach(group => {
+        group.hidden = group.dataset.templateGroup !== event.target.value;
+    });
+    document.getElementById('activityTemplateDetail').innerHTML = '<p class="activity-template-detail-placeholder">点击模板查看预设内容与说明</p>';
+});
 document.getElementById('adjustActivityKey')?.addEventListener('change', syncAdjustActivityType);
 fillActivityForm(activityConfig);
 syncAdjustTypeControls();

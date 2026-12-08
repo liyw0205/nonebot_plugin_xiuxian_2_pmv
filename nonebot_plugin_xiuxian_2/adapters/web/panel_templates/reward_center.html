@@ -5,33 +5,31 @@
     <div>
         <p class="page-kicker">Rewards</p>
         <h1 class="page-title">发放中心</h1>
-        <p class="page-subtitle">统一维护礼包、补偿和兑换码，保存后会写入机器人命令读取的同一份配置。</p>
-    </div>
-    <div class="hero-actions">
-        <span class="status-pill"><i class="fas fa-gift"></i> 礼包</span>
-        <span class="status-pill"><i class="fas fa-ticket"></i> 兑换码</span>
+        <p class="page-subtitle">管理礼包、补偿和兑换码。</p>
     </div>
 </section>
 
+<div class="reward-kind-tabs" role="group" aria-label="发放类型">
+    {% for key, kind in reward_kinds.items() %}
+    <button class="reward-kind-tab" type="button" data-kind="{{ key }}">{{ kind.title }}</button>
+    {% endfor %}
+</div>
+<nav id="rewardSections" class="ui-section-nav" data-ui-tabs aria-label="发放中心分区">
+    <button type="button" class="active" data-ui-tab="rewardEditor"><i class="fas fa-plus" aria-hidden="true"></i> 编辑发放</button>
+    <button type="button" data-ui-tab="rewardList"><i class="fas fa-list-check" aria-hidden="true"></i> 发放记录</button>
+</nav>
+<div id="rewardSaveResult" class="command-result" role="status" hidden></div>
 <section class="reward-center-layout">
-    <article class="command-card reward-form-panel">
+    <article id="rewardEditor" class="command-card reward-form-panel ui-section-panel">
         <div class="command-header">
             <div class="command-icon"><i class="fas fa-hand-holding-heart"></i></div>
             <div>
-                <h3>新增发放</h3>
+                <h3 id="rewardEditorTitle">新增发放</h3>
                 <p class="command-description">编号留空会自动生成。奖励格式示例：灵石x100000,渡厄丹x1</p>
             </div>
         </div>
 
         <form id="rewardForm" data-no-progress="true">
-            <div class="reward-kind-tabs" role="tablist" aria-label="发放类型">
-                {% for key, kind in reward_kinds.items() %}
-                <button class="reward-kind-tab" type="button" data-kind="{{ key }}">
-                    {{ kind.title }}
-                </button>
-                {% endfor %}
-            </div>
-
             <input id="rewardKind" type="hidden" value="gift">
 
             <div class="field-grid">
@@ -84,12 +82,11 @@
                 <button type="button" class="btn btn-secondary" onclick="resetRewardForm()">
                     <i class="fas fa-rotate-left"></i> 重置
                 </button>
-                <div id="rewardSaveResult" class="command-result" hidden></div>
             </div>
         </form>
     </article>
 
-    <article class="command-card reward-list-panel">
+    <article id="rewardList" class="command-card reward-list-panel ui-section-panel" hidden>
         <div class="command-header">
             <div class="command-icon"><i class="fas fa-list-check"></i></div>
             <div>
@@ -114,7 +111,7 @@
 <style>
 .reward-center-layout {
     display: grid;
-    grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
 }
 
@@ -123,6 +120,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 16px;
+    max-width: 480px;
 }
 
 .reward-kind-tab {
@@ -243,6 +241,7 @@
 const rewardKinds = {{ reward_kinds|tojson }};
 let currentKind = 'gift';
 let editingVersion = null;
+let recordRequest = 0;
 
 function escapeHtml(value) {
     return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -301,6 +300,7 @@ function setCurrentKind(kind) {
 
 function resetRewardForm(clearMessage = true) {
     editingVersion = null;
+    document.getElementById('rewardEditorTitle').textContent = `新增${currentKindTitle()}`;
     document.getElementById('recordId').value = '';
     document.getElementById('usageLimit').value = '0';
     document.getElementById('rewardReason').value = '';
@@ -315,6 +315,7 @@ function resetRewardForm(clearMessage = true) {
 
 function fillRewardForm(record) {
     if (!record) return;
+    document.getElementById('rewardEditorTitle').textContent = `编辑${currentKindTitle()}`;
     editingVersion = Number(record.version || 0) || null;
     document.getElementById('recordId').value = record.id || '';
     document.getElementById('usageLimit').value = record.usage_limit ?? 0;
@@ -386,12 +387,15 @@ function renderRecords(records) {
 }
 
 async function loadRewardRecords() {
+    const request = ++recordRequest;
+    document.getElementById('rewardRecords').textContent = '正在加载记录...';
     try {
         const data = await window.XiuxianWeb.requestJson(`/api/reward-center/records?kind=${encodeURIComponent(currentKind)}`);
+        if (request !== recordRequest) return;
         renderRecords(data.records || []);
     } catch (error) {
-        renderRecords([]);
-        setResult(false, error.message || String(error));
+        if (request !== recordRequest) return;
+        document.getElementById('rewardRecords').textContent = error.message || '记录加载失败，请重试。';
     }
 }
 
@@ -410,6 +414,7 @@ async function saveRewardRecord(event) {
         renderRecords(data.records || []);
         resetRewardForm(false);
         setResult(true, data.message || '已保存');
+        window.XiuxianUI.selectTab('rewardSections', 'rewardList', {focus: true});
         window.XiuxianWeb.invalidatePageCache(url => url.pathname === '/reward-center');
     } catch (error) {
         setResult(false, error.message || String(error));
@@ -439,7 +444,8 @@ async function deleteRewardRecord(button) {
 function editRewardRecord(button) {
     try {
         fillRewardForm(JSON.parse(button?.dataset?.record || '{}'));
-        window.scrollTo({top: 0, behavior: 'smooth'});
+        window.XiuxianUI.selectTab('rewardSections', 'rewardEditor');
+        document.getElementById('recordId').focus();
     } catch (error) {
         setResult(false, '记录数据读取失败');
     }
@@ -474,6 +480,7 @@ window.deleteRewardRecord = deleteRewardRecord;
 window.editRewardRecord = editRewardRecord;
 window.clearCurrentRecords = clearCurrentRecords;
 window.__xiuxianPageCleanup = () => {
+    recordRequest++;
     delete window.resetRewardForm;
     delete window.loadRewardRecords;
     delete window.deleteRewardRecord;
