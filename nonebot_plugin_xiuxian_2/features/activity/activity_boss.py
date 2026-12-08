@@ -128,7 +128,7 @@ def normalize_activity_boss(raw: dict, index: int, key: str) -> dict:
         if not isinstance(row, dict):
             continue
         hp_percent = _as_float(row.get("hp_percent"), 0)
-        if hp_percent <= 0:
+        if hp_percent < 0:
             continue
         server_milestones.append({
             "key": _clean_text(row.get("key"), f"p{int(hp_percent)}"),

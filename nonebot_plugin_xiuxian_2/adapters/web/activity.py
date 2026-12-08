@@ -1,5 +1,8 @@
 from copy import deepcopy
 from datetime import datetime
+from math import isfinite
+
+from .activity_templates import build_diverse_templates, materialize_template, template_metadata
 
 from .core import (
     api_error,
@@ -964,19 +967,6 @@ GAMEPLAY_BUNDLE_DEFINITIONS = {
 
 
 def _extend_activity_templates():
-    for key, name, festival, days in (
-        ("weekend_sign", "周末签到", "周末", 3),
-        ("summer_sign", "夏日签到", "夏日", 7),
-        ("winter_sign", "冬日签到", "冬日", 7),
-    ):
-        config = deepcopy(ACTIVITY_TEMPLATE_DEFINITIONS["festival_sign"]["config"])
-        config.update(template_key=key, festival_name=festival, name=name,
-                      description=f"{festival}期间签到领取补给，完成日常与周常目标获得额外奖励。")
-        config["daily_rewards"] = config["daily_rewards"][:days]
-        config["milestone_rewards"] = [row for row in config["milestone_rewards"] if row["days"] <= days]
-        ACTIVITY_TEMPLATE_DEFINITIONS[key] = {
-            "name": name, "description": f"{days}档签到奖励，附带日常与周常任务。", "config": config,
-        }
     for key, name, currency, events in (
         ("cultivation_points", "勤修积分商店", "勤修积分", ["sign_in", "out_closing", "work"]),
         ("exploration_points", "山河历练商店", "历练积分", ["map_mission_complete", "dungeon_clear", "boss"]),
@@ -990,21 +980,6 @@ def _extend_activity_templates():
                 "event_rules": [{"event": event, "points": 10, "daily_limit": 30} for event in events],
                 "shop": [{"item_key": "supply", "name": "灵石补给", "cost": 30,
                           "reward": "灵石x50000", "limit": 3, "stock_limit": 0}],
-            },
-        }
-    for key, name, phrase in (
-        ("summer_collect", "夏日集字", "清风入怀"),
-        ("winter_collect", "冬日集字", "踏雪寻仙"),
-    ):
-        GAMEPLAY_TEMPLATE_DEFINITIONS[key] = {
-            "name": name, "description": "参与日常玩法收集字牌，兑换活动补给。",
-            "config": {
-                "key": key, "template_key": key, "type": "collect_words", "enabled": True,
-                "name": name, "description": "收集完整字牌后兑换奖励。", "start_time": "0", "end_time": "无限",
-                "drop_events": ["sign_in", "work", "boss"], "drop_rate": 0.35,
-                "daily_drop_limit": 8, "rolls_per_record": 1, "pity_threshold": 5,
-                "letters": [{"char": char, "weight": 1} for char in phrase],
-                "phrases": [{"phrase": phrase, "name": "集字补给", "reward": "灵石x100000", "limit": 3}],
             },
         }
     for key, name, events in (
@@ -1026,24 +1001,41 @@ def _extend_activity_templates():
             "name": name, "description": "集字兑换与积分商店组合。",
             "category": "bundle", "type_tag": "bundle", "template_keys": sources,
         }
+    signs, gameplays, bundles = build_diverse_templates(TASK_TEMPLATES, DEFAULT_ACTIVITY_PASS)
+    ACTIVITY_TEMPLATE_DEFINITIONS.update(signs)
+    GAMEPLAY_TEMPLATE_DEFINITIONS.update(gameplays)
+    GAMEPLAY_BUNDLE_DEFINITIONS.update(bundles)
+    for key, sources, season, audience in (
+        ("summer_combo", ["summer_collect", "summer_dungeon_points"], 6, "multiplayer"),
+        ("winter_combo", ["winter_snow_raid", "winter_star_collect"], 12, "server"),
+    ):
+        GAMEPLAY_BUNDLE_DEFINITIONS[key].update(
+            period="seasonal", audience=audience, season_start_month=season, template_keys=sources,
+            description="副本积分与同游集字并行。" if season == 6 else "全服封印与个人静修集字并行。",
+        )
+    for key in ("mid_autumn_combo", "spring_festival_combo", "demon_week_combo"):
+        GAMEPLAY_BUNDLE_DEFINITIONS[key]["audience"] = "server"
+    GAMEPLAY_BUNDLE_DEFINITIONS["demon_week_combo"]["period"] = "weekly"
 
 
 _extend_activity_templates()
 
 
 def _serialize_templates():
+    now = datetime.now()
     return {
         key: {
             "key": key,
             "name": value["name"],
             "description": value["description"],
-            "config": deepcopy(value["config"]),
+            **materialize_template(value, at_time=now),
         }
         for key, value in ACTIVITY_TEMPLATE_DEFINITIONS.items()
     }
 
 
 def _serialize_gameplay_templates():
+    now = datetime.now()
     items = {}
     for key, value in GAMEPLAY_TEMPLATE_DEFINITIONS.items():
         category = _gameplay_template_category(key, value)
@@ -1056,7 +1048,7 @@ def _serialize_gameplay_templates():
             "type_tag": type_tag,
             "type_label": GAMEPLAY_TYPE_LABELS.get(type_tag, type_tag),
             "category_label": GAMEPLAY_TEMPLATE_CATEGORY_LABELS.get(category, category),
-            "config": deepcopy(value["config"]),
+            **materialize_template(value, at_time=now),
         }
     for key, value in GAMEPLAY_BUNDLE_DEFINITIONS.items():
         items[key] = {
@@ -1069,6 +1061,7 @@ def _serialize_gameplay_templates():
             "category_label": GAMEPLAY_TEMPLATE_CATEGORY_LABELS["bundle"],
             "template_keys": list(value.get("template_keys") or []),
             "config": None,
+            **template_metadata(value, at_time=now),
         }
     return items
 
@@ -1731,8 +1724,8 @@ def _validate_boss_editor_config(row: dict, label: str):
         parse_reward(_clean_text(reward.get("reward")))
     for milestone in row.get("server_milestones") or []:
         percent = float(milestone.get("hp_percent", 0))
-        if not 0 < percent <= 100:
-            raise ValueError(f"{label}进度奖励血量百分比必须大于 0 且不超过 100")
+        if not isfinite(percent) or not 0 <= percent <= 100:
+            raise ValueError(f"{label}进度奖励血量百分比必须在 0 至 100 之间")
         parse_reward(_clean_text(milestone.get("reward")))
 
 
