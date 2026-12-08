@@ -1,3 +1,4 @@
+{% if not panel_fragment %}
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="{{ web_theme }}">
 <head>
@@ -29,7 +30,12 @@
                     }
                     init = {...init, headers};
                 }
-                return nativeFetch(input, init);
+                return nativeFetch(input, init).then(response => {
+                    if (url.origin === window.location.origin && !['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method) && response.ok) {
+                        window.XiuxianWeb?.invalidatePageCache();
+                    }
+                    return response;
+                });
             };
             window.XiuxianPageScope = function() {
                 const controller = new AbortController();
@@ -136,8 +142,13 @@
                 </a>
             </header>
 
+            <div id="navigationLoading" class="navigation-loading" role="status" hidden>
+                <i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>正在加载…</span>
+            </div>
             <main class="container" id="pageContent">
+{% endif %}
                 {% block content %}{% endblock %}
+{% if not panel_fragment %}
             </main>
         </div>
     </div>
@@ -151,7 +162,17 @@
         const sidebarBackdrop = document.getElementById('sidebarBackdrop');
         const topProgress = document.getElementById('topProgress');
         const pageCache = new Map();
+        const readCache = new Map();
         const DEFAULT_PAGE_CACHE_TTL = 120000;
+        const PAGE_CACHE_TTLS = {
+            '/': 300000, '/database': 60000, '/commands': 300000,
+            '/command_registry': 10000, '/config': 10000, '/activity': 60000,
+            '/reward-center': 60000, '/messages': 300000, '/logs': 300000,
+            '/backups': 300000, '/update': 300000, '/scheduler': 300000,
+            '/economy_logs': 300000, '/pages/economy_logs': 300000
+        };
+        let cacheGeneration = 0;
+        let loadingTimer = null;
         let progressTimer = null;
         let progressDoneTimer = null;
         let pageLoadToken = 0;
@@ -322,6 +343,19 @@
             return Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_PAGE_CACHE_TTL;
         }
 
+        function getPageCacheTtl(url) {
+            return PAGE_CACHE_TTLS[new URL(url, window.location.href).pathname] || 0;
+        }
+
+        function setNavigationBusy(main, busy) {
+            clearTimeout(loadingTimer);
+            const notice = document.getElementById('navigationLoading');
+            if (notice) notice.hidden = true;
+            main.inert = busy;
+            main.setAttribute('aria-busy', String(busy));
+            if (busy) loadingTimer = setTimeout(() => { if (notice) notice.hidden = false; }, 180);
+        }
+
         function getCachedPage(url) {
             const cached = pageCache.get(url);
             if (!cached) return null;
@@ -329,6 +363,8 @@
                 pageCache.delete(url);
                 return null;
             }
+            pageCache.delete(url);
+            pageCache.set(url, cached);
             return cached;
         }
 
@@ -345,6 +381,8 @@
         }
 
         function invalidatePageCache(match = null) {
+            ++cacheGeneration;
+            readCache.clear();
             if (!match) {
                 pageCache.clear();
                 return;
@@ -407,10 +445,46 @@
                 throw new Error(`HTTP ${response.status}`);
             }
 
-            if (!response.ok || data.success === false) {
+            if (!response.ok || data.success === false || data.ok === false) {
                 throw new Error(data.error || data.message || `HTTP ${response.status}`);
             }
             return data;
+        }
+
+        async function readJson(url, options = {}) {
+            const {cacheTtl = 0, bypassCache = false, ...requestOptions} = options;
+            if (requestOptions.method && requestOptions.method.toUpperCase() !== 'GET') throw new Error('只读缓存仅支持 GET 请求');
+            const key = pageKey(url);
+            const cached = readCache.get(key);
+            if (requestOptions.signal?.aborted) throw new DOMException('Page closed', 'AbortError');
+            if (cacheTtl > 0 && !bypassCache && cached && cached.expiresAt > Date.now()) {
+                readCache.delete(key); readCache.set(key, cached);
+                return structuredClone(cached.data);
+            }
+            readCache.delete(key);
+            const generation = cacheGeneration;
+            const data = await requestJson(url, requestOptions);
+            if (requestOptions.signal?.aborted) throw new DOMException('Page closed', 'AbortError');
+            if (cacheTtl > 0 && generation === cacheGeneration) {
+                const size = JSON.stringify(data).length;
+                if (size <= 1000000) readCache.set(key, {data: structuredClone(data), expiresAt: Date.now() + cacheTtl, size});
+                while (readCache.size > 12 || Array.from(readCache.values()).reduce((sum, item) => sum + item.size, 0) > 1000000) {
+                    readCache.delete(readCache.keys().next().value);
+                }
+            }
+            return data;
+        }
+
+        async function loadContent(container, url, options = {}) {
+            const data = await readJson(url, options);
+            if (options.signal?.aborted || !container.isConnected) return;
+            if (typeof data.content !== 'string') throw new Error('页面结构不完整');
+            const token = pageLoadToken;
+            container.innerHTML = data.content;
+            await executePageScripts(container, url, token);
+            if (options.signal?.aborted || token !== pageLoadToken) return;
+            const state = pageStates.get(pageKey(activePageUrl));
+            if (state) restorePageState(activePageUrl, state);
         }
 
         async function loadCachedPage(url, pushState = true, options = {}) {
@@ -424,6 +498,7 @@
             if (pageKey(absoluteUrl) === pageKey(activePageUrl) && options.force !== true) {
                 ++pageLoadToken;
                 pageRequest?.abort();
+                setNavigationBusy(main, false);
                 finishProgress();
                 if (pushState && absoluteUrl !== window.location.href) window.history.pushState({spaPage: true}, '', absoluteUrl);
                 activePageUrl = absoluteUrl;
@@ -437,20 +512,25 @@
             pageRequest = new AbortController();
             const signal = pageRequest.signal;
             startProgress();
+            setNavigationBusy(main, true);
             closeSidebar();
             document.getElementById('navigationError')?.remove();
 
             const bypassCache = options.bypassCache === true;
+            const cacheTtl = options.cacheTtl ?? getPageCacheTtl(absoluteUrl);
+            const generation = cacheGeneration;
 
             try {
-                let cached = bypassCache ? null : getCachedPage(pageKey(absoluteUrl));
+                let cached = bypassCache || cacheTtl <= 0 ? null : getCachedPage(pageKey(absoluteUrl));
 
                 if (!cached) {
                     const response = await fetch(absoluteUrl, {
                         signal,
                         headers: {
-                            'Accept': 'text/html',
-                            'X-Requested-With': 'fetch'
+                            'Accept': 'application/json, text/html',
+                            'X-Requested-With': 'fetch',
+                            'X-Xiuxian-Fragment': '1',
+                            'X-Xiuxian-Fresh': bypassCache ? '1' : '0'
                         }
                     });
                     if (token !== pageLoadToken) return;
@@ -459,17 +539,18 @@
                         return;
                     }
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const htmlText = await response.text();
-                    const doc = new DOMParser().parseFromString(htmlText, 'text/html');
-                    const nextMain = doc.querySelector('main.container');
-                    if (!nextMain) throw new Error('页面结构不完整');
-                    cached = {
-                        title: doc.title || document.title,
-                        bodyClass: doc.body ? doc.body.className : '',
-                        content: nextMain.innerHTML
-                    };
-                    if (!bypassCache) {
-                        setCachedPage(absoluteUrl, cached, options.cacheTtl || DEFAULT_PAGE_CACHE_TTL);
+                    if (response.headers.get('Content-Type')?.includes('application/json')) {
+                        cached = await response.json();
+                        if (cached.success === false || typeof cached.content !== 'string') throw new Error('页面结构不完整');
+                    } else {
+                        const htmlText = await response.text();
+                        const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+                        const nextMain = doc.querySelector('main.container');
+                        if (!nextMain) throw new Error('页面结构不完整');
+                        cached = {title: doc.title || document.title, bodyClass: doc.body?.className || '', content: nextMain.innerHTML};
+                    }
+                    if (!bypassCache && cacheTtl > 0 && generation === cacheGeneration && token === pageLoadToken) {
+                        setCachedPage(absoluteUrl, cached, cacheTtl);
                     }
                 }
 
@@ -482,6 +563,7 @@
                 applyBodyClass(cached.bodyClass);
                 setBodyLayoutForUrl(absoluteUrl);
                 main.innerHTML = cached.content;
+                if (cached.csrfToken) document.querySelector('meta[name="xiuxian-csrf-token"]')?.setAttribute('content', cached.csrfToken);
                 if (pushState && absoluteUrl !== window.location.href) {
                     window.history.pushState({spaPage: true}, '', absoluteUrl);
                 }
@@ -508,6 +590,8 @@
                 retry.onclick = () => loadCachedPage(absoluteUrl, pushState, {...options, force: true});
                 notice.append(message, retry);
                 main.prepend(notice);
+            } finally {
+                if (token === pageLoadToken) setNavigationBusy(main, false);
             }
         }
 
@@ -536,10 +620,17 @@
             const activeLink = findExactNavLinkForUrl(window.location.href);
             window.history.replaceState({cachedPage: activeLink?.dataset.cachePage === 'true'}, '', window.location.href);
             document.querySelectorAll('script[src]').forEach(script => loadedScripts.add(script.src));
+            const main = document.getElementById('pageContent');
+            const ttl = getPageCacheTtl(window.location.href);
+            if (main && ttl > 0) setCachedPage(window.location.href, {
+                title: document.title, bodyClass: document.body.className, content: main.innerHTML
+            }, ttl);
         });
 
         window.XiuxianWeb = {
             requestJson,
+            readJson,
+            loadContent,
             startProgress,
             finishProgress,
             invalidatePageCache,
@@ -608,11 +699,9 @@
 
             if (shouldSpaNavigate(link, url)) {
                 event.preventDefault();
-                if (link.dataset.cachePage === 'true') {
-                    loadCachedPage(url.toString(), true, {cacheTtl: getLinkCacheTtl(link)});
-                } else {
-                    loadCachedPage(url.toString(), true, {bypassCache: true});
-                }
+                loadCachedPage(url.toString(), true, {
+                    cacheTtl: link.dataset.cachePage === 'true' ? getLinkCacheTtl(link) : getPageCacheTtl(url)
+                });
                 return;
             }
 
@@ -652,7 +741,7 @@
                 return;
             }
             if (activeLink && shouldSpaNavigate(activeLink, new URL(href))) {
-                loadCachedPage(href, false, {bypassCache: true});
+                loadCachedPage(href, false);
                 return;
             }
             const path = window.location.pathname;
@@ -673,3 +762,4 @@
     {% block page_scripts %}{% endblock %}
 </body>
 </html>
+{% endif %}

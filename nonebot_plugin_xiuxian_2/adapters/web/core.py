@@ -30,7 +30,8 @@ else:
 from pathlib import Path
 from datetime import datetime, timedelta
 
-from flask import Flask, render_template, request, redirect, url_for, session, jsonify, send_file, abort, Response
+from flask import Flask, request, redirect, url_for, session, jsonify, send_file, abort, Response
+from .panel_rendering import render_template
 
 from nonebot.log import logger
 from nonebot import get_driver, get_bots, __version__ as nb_version
@@ -387,6 +388,11 @@ def enforce_web_panel_security():
 
 @app.after_request
 def audit_sensitive_web_operation(response):
+    if request.endpoint == "static" and (request.view_args or {}).get("filename", "").startswith("assets/vendor/") and response.status_code < 400:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    if request.method == "GET" and response.mimetype == "text/html":
+        response.vary.add("X-Xiuxian-Fragment")
+        response.headers["Cache-Control"] = "private, no-store"
     if request.endpoint is None:
         return response
     permission = get_endpoint_permission()

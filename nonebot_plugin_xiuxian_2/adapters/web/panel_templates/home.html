@@ -185,6 +185,7 @@
 (() => {
 const page = window.XiuxianPageScope();
 let dashboardLoading = false;
+let dashboardQueued = false;
 let selectedProcess = null;
 
 function formatNumber(value) {
@@ -298,58 +299,67 @@ function renderProcesses(processes) {
 }
 
 function renderDashboard(data) {
-    const stats = data.stats || {};
-    const system = data.system || {};
-    const cpu = system.cpu_info || {};
-    const mem = system.mem_info || {};
-    const disk = system.disk_info || {};
-    const sys = system.system_info || {};
-    const uptime = system.system_uptime || {};
-
+    const stats = data.stats;
+    const system = data.system;
     setText('dashboard-generated', `最后刷新 ${data.generated_at || '--'}`);
-    setText('bot-count', formatNumber(stats.bot_count));
-    setText('total-users', formatNumber(stats.total_users));
-    setText('total-sects', formatNumber(stats.total_sects));
-    setText('active-users', formatNumber(stats.active_users));
-    setText('yesterday-users', formatNumber(stats.yesterday_users));
-    setText('seven-days-users', formatNumber(stats.seven_days_avg));
-    setText('msg-received', formatNumber(stats.msg_received));
-    setText('msg-sent', formatNumber(stats.msg_sent));
-    setText('bot-uptime-val', stats.bot_uptime || '--');
-    setText('nb-ver-val', stats.nb_version || '--');
+    if (stats) {
+        setText('bot-count', formatNumber(stats.bot_count));
+        setText('total-users', formatNumber(stats.total_users));
+        setText('total-sects', formatNumber(stats.total_sects));
+        setText('active-users', formatNumber(stats.active_users));
+        setText('yesterday-users', formatNumber(stats.yesterday_users));
+        setText('seven-days-users', formatNumber(stats.seven_days_avg));
+        setText('msg-received', formatNumber(stats.msg_received));
+        setText('msg-sent', formatNumber(stats.msg_sent));
+        setText('bot-uptime-val', stats.bot_uptime || '--');
+        setText('nb-ver-val', stats.nb_version || '--');
+        renderBots(stats.bots || []);
+    }
+    if (system) {
+        const cpu = system.cpu_info || {};
+        const mem = system.mem_info || {};
+        const disk = system.disk_info || {};
+        const sys = system.system_info || {};
+        const uptime = system.system_uptime || {};
 
-    const cpuPercent = parsePercent(cpu['CPU使用率']);
-    const memPercent = parsePercent(mem['内存使用率']);
-    const diskPercent = parsePercent(disk['磁盘使用率']);
-    updateResourceProgress('cpu-progress', cpuPercent);
-    updateResourceProgress('mem-progress', memPercent);
-    updateResourceProgress('disk-progress', diskPercent);
+        const cpuPercent = parsePercent(cpu['CPU使用率']);
+        const memPercent = parsePercent(mem['内存使用率']);
+        const diskPercent = parsePercent(disk['磁盘使用率']);
+        updateResourceProgress('cpu-progress', cpuPercent);
+        updateResourceProgress('mem-progress', memPercent);
+        updateResourceProgress('disk-progress', diskPercent);
 
-    setText('cpu-cores', `核心: ${cpu['物理核心数'] || '--'} / ${cpu['逻辑核心数'] || '--'}`);
-    setText('cpu-freq', `频率: ${cpu['CPU频率'] || '--'}`);
-    setText('mem-usage-text', `${mem['已用内存'] || '--'} / ${mem['总内存'] || '--'}`);
-    setText('disk-usage-text', `${disk['已用空间'] || '--'} / ${disk['总磁盘空间'] || '--'}`);
-    setText('sys-python', sys['Python版本'] || '--');
-    setText('sys-os', sys['系统'] || '--');
-    setText('sys-machine', sys['机器'] || '--');
-    setText('sys-boot-time', uptime['系统启动时间'] || '--');
-    setText('sys-uptime', uptime['系统运行时间'] || '--');
-
-    renderBots(stats.bots || []);
-    renderProcesses(data.processes || []);
+        setText('cpu-cores', `核心: ${cpu['物理核心数'] || '--'} / ${cpu['逻辑核心数'] || '--'}`);
+        setText('cpu-freq', `频率: ${cpu['CPU频率'] || '--'}`);
+        setText('mem-usage-text', `${mem['已用内存'] || '--'} / ${mem['总内存'] || '--'}`);
+        setText('disk-usage-text', `${disk['已用空间'] || '--'} / ${disk['总磁盘空间'] || '--'}`);
+        setText('sys-python', sys['Python版本'] || '--');
+        setText('sys-os', sys['系统'] || '--');
+        setText('sys-machine', sys['机器'] || '--');
+        setText('sys-boot-time', uptime['系统启动时间'] || '--');
+        setText('sys-uptime', uptime['系统运行时间'] || '--');
+    }
+    if (data.processes) renderProcesses(data.processes);
 }
 
 async function loadDashboard(manual = false) {
-    if (dashboardLoading || page.signal.aborted) return;
+    if (page.signal.aborted) return;
+    if (dashboardLoading) { dashboardQueued = true; return; }
     dashboardLoading = true;
     const button = document.getElementById('dashboardRefresh');
     button.disabled = true;
     try {
-        if (manual) setText('dashboard-generated', '正在刷新...');
-        const response = await page.fetch('/api/dashboard/summary');
-        const data = await response.json();
-        if (!response.ok || data.success === false) throw new Error(data.error || '无法获取运行信息');
-        renderDashboard(data);
+        if (manual) { window.XiuxianWeb.invalidatePageCache('/'); setText('dashboard-generated', '正在刷新...'); }
+        const active = document.getElementById('dashboardSections').dataset.activePanel || 'dashboardMonitor';
+        const sections = active === 'dashboardProcesses' ? ['stats', 'processes'] : ['stats', 'system'];
+        const results = await Promise.allSettled(sections.map(async section => {
+            const data = await window.XiuxianWeb.readJson(`/api/dashboard/summary?section=${section}${manual ? '&fresh=1' : ''}`, {
+                signal: page.signal, cacheTtl: section === 'stats' ? 30000 : 5000, bypassCache: manual
+            });
+            if (!page.signal.aborted) renderDashboard(data);
+        }));
+        const failed = results.find(result => result.status === 'rejected');
+        if (failed) throw failed.reason;
         if (manual) window.XiuxianUI.toast('运行信息已刷新', {kind: 'success'});
     } catch (error) {
         if (!page.signal.aborted) {
@@ -359,10 +369,12 @@ async function loadDashboard(manual = false) {
     } finally {
         dashboardLoading = false;
         button.disabled = false;
+        if (dashboardQueued && !page.signal.aborted) { dashboardQueued = false; loadDashboard(); }
     }
 }
 
 function initDashboardPage() {
+    document.getElementById('dashboardSections').addEventListener('xiuxian:tab-change', () => loadDashboard(), {signal: page.signal});
     loadDashboard();
     page.setInterval(() => { if (!document.hidden) loadDashboard(); }, 5000);
     document.getElementById('processCopyCommand').addEventListener('click', async () => {

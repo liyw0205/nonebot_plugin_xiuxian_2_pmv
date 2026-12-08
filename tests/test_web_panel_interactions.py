@@ -83,13 +83,16 @@ def panel_ledger_client(tmp_path, monkeypatch):
     "/economy_logs?source=quest&page_size=1&page=2",
     "/pages/economy_logs?source=missing",
 ])
-def test_economy_ledger_panel_routes_render_the_spa_shell(panel_ledger_client, path):
+def test_economy_ledger_panel_routes_render_the_spa_shell(panel_ledger_client, path, monkeypatch):
+    from nonebot_plugin_xiuxian_2.adapters.web import economy_logs
+    monkeypatch.setattr(economy_logs.ledger, "query_page", lambda args: pytest.fail("shell must not query ledger"))
     response = panel_ledger_client.get(path, follow_redirects=True)
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert '<main class="container" id="pageContent">' in html
     assert 'href="/economy_logs" data-refresh-page="true" class="active"' in html
-    assert 'class="economy-log-filters"' in html
+    assert 'id="economyContent" aria-busy="true"' in html
+    assert "正在加载经济流水" in html
     parser = InlineScripts()
     parser.feed(html)
     run_node(
@@ -103,13 +106,16 @@ def test_economy_ledger_panel_routes_render_the_spa_shell(panel_ledger_client, p
 def test_economy_ledger_panel_pagination_and_export_preserve_filters(panel_ledger_client):
     from urllib.parse import parse_qs, urlsplit
 
-    response = panel_ledger_client.get("/economy_logs?source=quest&page_size=1", follow_redirects=True)
-    html = response.get_data(as_text=True)
+    response = panel_ledger_client.get("/pages/economy_logs/content?source=quest&page_size=1")
+    html = response.json["content"]
+    assert 'class="economy-log-filters"' in html
     next_url = re.search(r'<a href="([^"]+)">下一页</a>', html).group(1).replace("&amp;", "&")
     assert parse_qs(urlsplit(next_url).query) == {"source": ["quest"], "page_size": ["1"], "page": ["2"]}
     next_page = panel_ledger_client.get(next_url, follow_redirects=True)
     assert next_page.status_code == 200
-    assert "当前第 2 / 2 页" in next_page.get_data(as_text=True)
+    assert "source=quest" in next_page.get_data(as_text=True)
+    next_content = panel_ledger_client.get("/pages/economy_logs/content?" + urlsplit(next_url).query)
+    assert "当前第 2 / 2 页" in next_content.json["content"]
     for path in ("/economy_logs/export?source=quest", "/api/v1/economy-logs/export?source=quest"):
         export = panel_ledger_client.get(path)
         assert export.status_code == 200
@@ -125,13 +131,69 @@ def test_economy_ledger_panel_empty_database_and_anonymous_access(panel_ledger_c
     monkeypatch.setattr(economy_logs.ledger, "repository", EconomyLedgerSqlRepository(tmp_path / "missing.db"))
     response = panel_ledger_client.get("/economy_logs", follow_redirects=True)
     assert response.status_code == 200
-    assert "修仙数据库不存在" in response.get_data(as_text=True)
     assert b'id="pageContent"' in response.data
+    content = panel_ledger_client.get("/pages/economy_logs/content")
+    assert "修仙数据库不存在" in content.json["content"]
     anonymous = core.app.test_client()
-    for path in ("/economy_logs", "/pages/economy_logs", "/api/v1/economy-logs", "/economy_logs/export"):
+    for path in ("/economy_logs", "/pages/economy_logs", "/pages/economy_logs/content", "/api/v1/economy-logs", "/economy_logs/export"):
         denied = anonymous.get(path)
         assert denied.status_code in {302, 401, 403}
         assert b'id="pageContent"' not in denied.data
+
+
+@pytest.mark.parametrize("path", ["/", "/config", "/messages", "/command_registry", "/pages/economy_logs"])
+def test_panel_navigation_returns_only_content_and_keeps_authentication(panel_ledger_client, path):
+    headers = {"X-Xiuxian-Fragment": "1"}
+    response = panel_ledger_client.get(path, headers=headers)
+    assert response.status_code == 200
+    assert response.json["success"]
+    assert response.json["csrfToken"]
+    parser = InlineScripts()
+    parser.feed(response.json["content"])
+    run_node("const vm=require('node:vm'); for(const s of JSON.parse(require('node:fs').readFileSync(0,'utf8'))) new vm.Script(s);",
+             parser.scripts)
+    assert "<html" not in response.json["content"]
+    assert 'class="app-sidebar"' not in response.json["content"]
+    assert "pageCache = new Map" not in response.json["content"]
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert "X-Xiuxian-Fragment" in response.vary
+    full = panel_ledger_client.get(path)
+    assert full.status_code == 200
+    assert b'<html' in full.data
+    assert len(response.data) < len(full.data)
+    anonymous = core.app.test_client().get(path, headers=headers)
+    assert anonymous.status_code in {302, 401, 403}
+    assert not anonymous.is_json or "content" not in (anonymous.json or {})
+
+
+def test_dashboard_sections_use_independent_expiry_and_fresh_reads(panel_ledger_client, monkeypatch):
+    from nonebot_plugin_xiuxian_2.adapters.web import system
+    from nonebot_plugin_xiuxian_2.infrastructure.cache.shared_read_cache import ProcessReadCache
+    now = [0]
+    calls = {"stats": 0, "system": 0, "processes": 0}
+    monkeypatch.setattr(system, "dashboard_cache", ProcessReadCache(clock=lambda: now[0]))
+    def collect(name):
+        calls[name] += 1
+        return {"sample": calls[name]}
+    monkeypatch.setattr(system, "_collect_dashboard_stats", lambda: collect("stats"))
+    monkeypatch.setattr(system, "_collect_system_snapshot", lambda: collect("system"))
+    monkeypatch.setattr(system, "_collect_process_snapshot", lambda limit: collect("processes"))
+    for _ in range(2):
+        stats = panel_ledger_client.get("/api/dashboard/summary?section=stats").json
+        assert stats["stats"] == {"sample": 1}
+        assert "system" not in stats and "processes" not in stats
+    assert calls == {"stats": 1, "system": 0, "processes": 0}
+    panel_ledger_client.get("/api/dashboard/summary?section=system")
+    now[0] = 6
+    panel_ledger_client.get("/api/dashboard/summary?section=system")
+    panel_ledger_client.get("/api/dashboard/summary?section=stats")
+    assert calls == {"stats": 1, "system": 2, "processes": 0}
+    now[0] = 31
+    assert panel_ledger_client.get("/api/dashboard/summary?section=stats").json["stats"] == {"sample": 2}
+    assert panel_ledger_client.get("/api/dashboard/summary?section=stats&fresh=1").json["stats"] == {"sample": 3}
+    assert panel_ledger_client.get("/api/dashboard/summary?section=stats").json["stats"] == {"sample": 3}
+    assert panel_ledger_client.get("/api/dashboard/summary?section=invalid").status_code == 400
+    assert core.app.test_client().get("/api/dashboard/summary?section=stats").status_code == 401
 
 
 @pytest.mark.parametrize("template,path,context", [
@@ -216,6 +278,70 @@ vm.runInNewContext(source, {window, document, AbortController, Request, Headers,
     assert.equal(window.unchanged, undefined);
 })().catch(error => { console.error(error); process.exit(1); });
 """, parser.scripts[0])
+
+
+def test_read_cache_expiry_abort_failure_and_mutation_invalidation():
+    base = (ROOT / "panel_templates/base.html").read_text(encoding="utf-8")
+    read = base[base.index("        async function requestJson"):base.index("        async function loadCachedPage")]
+    invalidate = base[base.index("        function invalidatePageCache"):base.index("        function findExactNavLinkForUrl")]
+    run_node(r"""
+const assert = require('node:assert/strict'), vm = require('node:vm');
+const source = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+let now=0, calls=0, reply={success:true, value:1}, pending;
+const sandbox = {Headers, URL, DOMException, structuredClone, Date:{now:()=>now},
+    window:{location:{origin:'http://localhost', href:'http://localhost/'}},
+    fetch:async ()=>{calls++; if(pending) await pending;
+        return {ok:true, status:200, json:async ()=>reply};}};
+vm.createContext(sandbox);
+vm.runInContext(`const readCache=new Map(), pageCache=new Map(); let cacheGeneration=0;
+    const pageKey=url=>new URL(url, 'http://localhost').href;` + source, sandbox);
+(async()=>{
+    const read = sandbox.readJson;
+    const first=await read('/api/one?filter=a', {cacheTtl:100}); first.value=99;
+    assert.equal((await read('/api/one?filter=a', {cacheTtl:100})).value, 1);
+    assert.equal(calls, 1);
+    await read('/api/one?filter=b', {cacheTtl:100}); assert.equal(calls, 2);
+    now=101; await read('/api/one?filter=a', {cacheTtl:100}); assert.equal(calls, 3);
+    reply={success:true, value:2};
+    assert.equal((await read('/api/one?filter=a', {cacheTtl:100, bypassCache:true})).value, 2);
+    assert.equal((await read('/api/one?filter=a', {cacheTtl:100})).value, 2);
+    assert.equal(calls, 4);
+    await assert.rejects(()=>read('/api/one', {method:'POST'})); assert.equal(calls, 4);
+    const controller=new AbortController(); controller.abort();
+    await assert.rejects(()=>read('/api/one?filter=a', {signal:controller.signal}), {name:'AbortError'});
+    reply={success:false, error:'read failed'};
+    for(let i=0;i<2;i++) await assert.rejects(()=>read('/api/fail', {cacheTtl:100}), /read failed/);
+    reply={success:true, value:3};
+    let release; pending=new Promise(resolve=>release=resolve);
+    const inFlight=read('/api/pending', {cacheTtl:100});
+    sandbox.invalidatePageCache(); release(); await inFlight; pending=null;
+    const before=calls; await read('/api/pending', {cacheTtl:100}); assert.equal(calls, before+1);
+    reply={success:true, content:'x'.repeat(1000001)};
+    const start=calls; await read('/api/large', {cacheTtl:100}); await read('/api/large', {cacheTtl:100});
+    assert.equal(calls, start+2);
+})().catch(error=>{console.error(error);process.exit(1);});
+""", read + invalidate)
+
+
+def test_page_libraries_are_local_and_keep_their_licenses():
+    for template in ("messages.html", "logs.html", "terminal.html"):
+        html = (ROOT / "panel_templates" / template).read_text(encoding="utf-8")
+        assert "cdn.jsdelivr.net" not in html
+    vendor = ROOT / "panel_static/assets/vendor"
+    for script, license_file in (
+        ("marked-15.0.12/marked.min.js", "marked-15.0.12/LICENSE.md"),
+        ("dompurify-3.5.1/purify.min.js", "dompurify-3.5.1/LICENSE"),
+        ("ansi-up-5.1.0/ansi_up.js", "ansi-up-5.1.0/LICENSE"),
+    ):
+        run_node("new (require('node:vm').Script)(JSON.parse(require('node:fs').readFileSync(0,'utf8')));",
+                 (vendor / script).read_text(encoding="utf-8"))
+        assert (vendor / license_file).is_file()
+        response = core.app.test_client().get("/static/assets/vendor/" + script)
+        try:
+            assert response.status_code == 200
+            assert response.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+        finally:
+            response.close()
 
 
 def test_navigation_and_mobile_controls_do_not_reintroduce_whole_page_reload():

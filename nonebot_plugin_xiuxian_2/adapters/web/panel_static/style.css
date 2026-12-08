@@ -102,6 +102,8 @@ code, pre { font-family: monospace; overflow-wrap: anywhere; }
 .skip-link { position: fixed; top: -100px; left: 16px; z-index: 300; padding: 12px; background: white; }
 .skip-link:focus { top: 16px; }
 .top-progress { position: fixed; top: 0; left: 0; width: 0; height: 3px; z-index: 250; background: var(--accent-color); opacity: 0; pointer-events: none; }
+.navigation-loading { position: sticky; top: 64px; z-index: 125; display: flex; align-items: center; gap: 8px; padding: 12px 24px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); color: var(--text-secondary); font-size: 14px; line-height: 20px; }
+.navigation-loading[hidden] { display: none; }
 .layout-shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); min-height: 100dvh; }
 .app-sidebar { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--sidebar-bg); border-right: 1px solid var(--border-color); overflow: hidden; padding-bottom: 0; }
 .brand { display: flex; align-items: center; gap: 12px; padding: 28px 20px; color: var(--text-primary); flex-shrink: 0; }
