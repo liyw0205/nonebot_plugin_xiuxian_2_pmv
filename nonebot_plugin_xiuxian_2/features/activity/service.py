@@ -357,6 +357,14 @@ def record_activity_event(
                 ok, _ = activity_state(activity)
                 if not ok:
                     continue
+                if activity.get("type") in {"festival_lottery", "community_goal"}:
+                    from .festival_gameplay import record_festival_progress
+                    feature = "lottery" if activity["type"] == "festival_lottery" else "community"
+                    if feature in features:
+                        notice = record_festival_progress(cur, activity, uid, event, times, event_today, event_stamp)
+                        if notice:
+                            messages.append(notice)
+                    continue
                 if activity.get("type") == "event_points":
                     if "points" not in features:
                         continue
@@ -2730,6 +2738,10 @@ def set_enabled(
         "活动首领": "activity_boss",
         "BOSS": "activity_boss",
         "boss": "activity_boss",
+        "抽奖": "festival_lottery",
+        "活动抽奖": "festival_lottery",
+        "共建": "community_goal",
+        "活动共建": "community_goal",
     }
     if target_text in type_targets:
         target_type = type_targets[target_text]

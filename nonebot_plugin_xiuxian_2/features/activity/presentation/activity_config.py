@@ -81,7 +81,7 @@ DEFAULT_ACTIVITY_STAGES = [
         "stage_type": "open",
         "start_time": "0",
         "end_time": "无限",
-        "features": ["sign", "task", "pass", "points", "collect", "boss", "shop", "claim", "exchange"],
+        "features": ["sign", "task", "pass", "points", "collect", "boss", "lottery", "community", "shop", "claim", "exchange"],
         "multiplier": 1.0,
     },
 ]
@@ -318,6 +318,8 @@ def _normalize_stage_features(value, default: list[str] | None = None) -> list[s
             "event_points": "points",
             "collect_words": "collect",
             "activity_boss": "boss",
+            "festival_lottery": "lottery",
+            "community_goal": "community",
             "reward": "claim",
             "rewards": "claim",
             "buy": "shop",
@@ -526,7 +528,7 @@ def activity_runtime_state(config: dict | None = None, at_time: datetime | None 
             "features": list(stage["features"]),
             "multiplier": stage["multiplier"],
             "next_stage": next_stage,
-            "can_produce": bool({"task", "pass", "points", "collect", "boss"} & set(stage["features"])),
+            "can_produce": bool({"task", "pass", "points", "collect", "boss", "lottery", "community"} & set(stage["features"])),
         }
 
     next_candidates = []
@@ -546,7 +548,7 @@ def activity_runtime_state(config: dict | None = None, at_time: datetime | None 
         "features": features,
         "multiplier": max(0.0, _as_float(active_stage.get("multiplier"), 1.0)),
         "next_stage": next_stage,
-        "can_produce": bool({"task", "pass", "points", "collect", "boss"} & set(features)),
+        "can_produce": bool({"task", "pass", "points", "collect", "boss", "lottery", "community"} & set(features)),
     }
 
 

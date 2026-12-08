@@ -237,6 +237,7 @@ from .features.activity.migrations import (
     apply_activity_state_legacy,
     apply_activity_event_receipts,
     apply_collect_synthesis,
+    apply_festival_gameplay,
 )
 from .features.combat_settlement.manifest import FEATURE as COMBAT_SETTLEMENT_FEATURE
 from .features.combat_settlement.migrations import apply_combat_settlement, apply_combat_settlement_operations, apply_dao_battle_operations, apply_dao_battle_record
@@ -403,6 +404,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("activity_state.004", "activity_collect_synthesis_operations", apply_collect_synthesis),
         Migration("activity_state.005", "activity_rank_indexes", apply_activity_rank_indexes),
         Migration("activity_state.006", "activity_pass_rank_index", apply_activity_pass_rank_index),
+        Migration("activity_state.007", "activity_festival_gameplay", apply_festival_gameplay),
         Migration("admin_asset.001", "admin_asset_feature_migrations", apply_admin_asset),
         Migration("admin_asset.002", "admin_stone_adjustment_operations", apply_admin_stone_adjustment),
         Migration("admin_asset.003", "admin_stone_batch_adjustment_operations", apply_admin_stone_batch),

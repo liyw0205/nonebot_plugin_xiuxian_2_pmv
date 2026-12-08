@@ -28,6 +28,11 @@ class ActivityReadModelApplication:
 
         return load_config()
 
+    def festival_progress_text(self, user_id=None, *, kind=None, query=""):
+        from .festival_gameplay import FestivalGameplayRepository
+        return FestivalGameplayRepository(self.repository.database, config_loader=self._config,
+            clock=lambda: self.clock.now().astimezone().replace(tzinfo=None)).progress_text(user_id, kind, query)
+
     @staticmethod
     def _overview_helpers():
         from .presentation.activity_config import (
@@ -328,6 +333,8 @@ class ActivityReadModelApplication:
                 if uid:
                     lines.append(f"  我的名次：{position_text(position, 0)}")
 
+        if any(row["type"] in {"festival_lottery", "community_goal"} for row in get_gameplay_activities(config)):
+            lines.extend(("", self.festival_progress_text(uid or None)))
         return "\n".join(lines).strip()
 
     def gameplay_text(self) -> str:
@@ -448,6 +455,8 @@ class ActivityReadModelApplication:
                 sections += 1
         if not sections:
             lines.extend(("", "暂无个人玩法进度"))
+        if any(row["type"] in {"festival_lottery", "community_goal"} for row in helpers["get_gameplay_activities"](config)):
+            lines.extend(("", self.festival_progress_text(user_id)))
         return self._tighten_blank_lines(lines)
 
     def activity_info_text(self, user_id: str | None = None) -> str:
@@ -800,6 +809,16 @@ class ActivityReadModelApplication:
             if activity.get("description"):
                 lines.append(f"  {activity.get('description')}")
             activity_type = activity.get("type")
+            if activity_type in {"festival_lottery", "community_goal"}:
+                rules = "、".join(f"{event_labels[rule['event']]} +{rule['amount']}" for rule in activity["event_rules"])
+                lines.append(f"  参与方式：{rules}")
+                if activity_type == "festival_lottery":
+                    lines.append(f"  抽奖：每次 {activity['draw_cost']} {activity['ticket_name']}，每日最多 {activity['daily_draw_limit']} 次")
+                    lines.append("  活动抽奖 [活动名称]")
+                else:
+                    lines.append(f"  全服目标奖励 {len(activity['milestones'])} 档，个人领奖需贡献 {activity['min_contribution']}")
+                    lines.append("  活动共建 / 共建领奖 [活动名称]")
+                continue
             if activity_type == "event_points":
                 point_name = activity.get("point_name") or "活动积分"
                 rules = activity.get("event_rules") or []

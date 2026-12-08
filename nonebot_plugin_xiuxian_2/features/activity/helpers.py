@@ -18,4 +18,4 @@ def default_stage_features(stage_type: str) -> list[str]:
         return ["shop", "claim", "exchange"]
     if stage_type == "closed":
         return []
-    return ["sign", "task", "pass", "points", "collect", "boss", "shop", "claim", "exchange"]
+    return ["sign", "task", "pass", "points", "collect", "boss", "lottery", "community", "shop", "claim", "exchange"]

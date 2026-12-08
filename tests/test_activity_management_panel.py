@@ -180,6 +180,68 @@ def test_activity_ui_uses_existing_dialog_api_and_cancels_page_requests():
     assert "location.reload(" not in source
 
 
+@pytest.mark.parametrize("key", ["dragon_boat", "mid_autumn", "national_day", "new_year"])
+def test_holiday_preview_then_one_save_preserves_rules_and_other_activities(activity_panel, key):
+    panel = activity_panel
+    response = panel.client.post("/api/activity/holiday/preview", json={
+        "key": key, "name": "节日庆典", "start_time": "2026-12-08 00:00:00", "end_time": "2026-12-10 23:59:59", "expected_revision": 0,
+    }, headers={"X-CSRF-Token": "test-csrf"})
+    preview = response.get_json()
+    assert preview["success"], preview
+    assert not panel.database.exists()
+    config = preview["config"]
+    assert len(config["gameplay_activities"]) == len(panel.initial["gameplay_activities"]) + 3
+    assert save(panel, config).get_json()["success"]
+    read = panel.client.get("/api/activity/config").get_json()["config"]
+    for row in read["gameplay_activities"][-3:-1]:
+        assert all(rule["amount"] > 0 for rule in row["event_rules"])
+    assert save(panel, read, operation="roundtrip", revision=1).get_json()["success"]
+    assert panel.client.get("/api/activity/config").get_json()["config"]["gameplay_activities"] == read["gameplay_activities"]
+
+
+@pytest.mark.parametrize("field,value,error", [
+    ("key", "unknown", "未找到节日方案"),
+    ("start_time", "", "开始时间"),
+    ("end_time", "2026-12-07 00:00:00", "结束时间须晚于开始时间"),
+    ("name", "", "活动名称"),
+    ("expected_revision", 8, "活动配置已被其他操作修改"),
+])
+def test_holiday_preview_rejects_invalid_inputs_without_writes(activity_panel, field, value, error):
+    payload = {"key": "dragon_boat", "name": "端午", "start_time": "2026-12-08 00:00:00", "end_time": "2026-12-10 23:59:59", "expected_revision": 0, field: value}
+    response = activity_panel.client.post("/api/activity/holiday/preview", json=payload, headers={"X-CSRF-Token": "test-csrf"}).get_json()
+    assert not response["success"] and error in response["error"]
+    assert not activity_panel.database.exists()
+
+
+def test_holiday_preview_accepts_native_datetime_inputs_without_seconds(activity_panel):
+    response = activity_panel.client.post("/api/activity/holiday/preview", json={
+        "key": "new_year", "name": "元旦", "start_time": "2026-12-08T00:00", "end_time": "2026-12-10T23:59", "expected_revision": 0,
+    }, headers={"X-CSRF-Token": "test-csrf"}).get_json()
+    assert response["success"], response
+    assert response["config"]["start_time"] == "2026-12-08 00:00:00"
+    assert response["config"]["end_time"] == "2026-12-10 23:59:00"
+    assert not activity_panel.database.exists()
+
+
+def test_holiday_preview_keeps_authentication_and_csrf(activity_panel):
+    anonymous = core.app.test_client().post("/api/activity/holiday/preview", json={})
+    assert anonymous.status_code == 401
+    no_csrf = activity_panel.client.post("/api/activity/holiday/preview", json={})
+    assert no_csrf.status_code == 403
+    assert not activity_panel.database.exists()
+
+
+@pytest.mark.parametrize("kind,field", [("festival_lottery", "prizes"), ("community_goal", "milestones")])
+def test_new_activity_rewards_are_validated_before_saving(activity_panel, kind, field):
+    config = activity_panel.client.get("/api/activity/config").get_json()["config"]
+    row = deepcopy(activity.GAMEPLAY_TEMPLATE_DEFINITIONS[kind]["config"])
+    row[field][0]["reward"] = "灵石x0"
+    config["gameplay_activities"].append(row)
+    response = save(activity_panel, config).get_json()
+    assert not response["success"] and row[field][0]["name"] in response["error"]
+    assert not activity_panel.database.exists()
+
+
 @pytest.mark.parametrize("field,value", [("sign_activity_removed", True), ("sign_activity_enabled", False)])
 def test_removing_or_disabling_sign_keeps_other_features(activity_panel, field, value):
     config = activity_panel.client.get("/api/activity/config").get_json()["config"]

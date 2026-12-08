@@ -311,12 +311,16 @@ def get_gameplay_activities(config: dict | None = None) -> list[dict]:
             continue
         activity = deepcopy(raw_activity)
         activity_type = _clean_text(activity.get("type"), "collect_words")
-        if activity_type not in {"collect_words", "event_points", "activity_boss"}:
+        if activity_type not in {"collect_words", "event_points", "activity_boss", "festival_lottery", "community_goal"}:
             continue
         key = _normalize_activity_key(activity.get("key") or activity.get("template_key"), f"{activity_type}_{index}")
         if key in seen_keys:
             key = f"{key}_{index}"
         seen_keys.add(key)
+        if activity_type in {"festival_lottery", "community_goal"}:
+            from .festival_rules import normalize_festival_activity
+            activities.append(normalize_festival_activity(activity, index, key))
+            continue
         if activity_type == "activity_boss":
             from .activity_boss import normalize_activity_boss
 

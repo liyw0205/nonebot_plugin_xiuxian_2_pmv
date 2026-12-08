@@ -56,6 +56,8 @@ _ACTIVITY_TASK_PASS_RESET_TABLES = (
     "activity_pass_event_log",
     "activity_pass_reward_claim",
 )
+_FESTIVAL_RESET_TABLES = ("activity_festival_progress", "activity_festival_daily", "activity_lottery_daily",
+                          "activity_community_progress", "activity_community_claim")
 
 
 class ActivityAdminDataSqlRepository:
@@ -160,7 +162,23 @@ class ActivityAdminDataSqlRepository:
                     "enabled": bool(activity.get("enabled")),
                     "state": activity.get("state", ""),
                 }
-                if activity_type == "event_points":
+                if activity_type in {"festival_lottery", "community_goal"}:
+                    missing = set(_FESTIVAL_RESET_TABLES) - tables
+                    if missing:
+                        raise RuntimeError("activity_state.007 schema_missing: " + ", ".join(sorted(missing)))
+                    stats = uow.query_one(
+                        "SELECT COUNT(*) AS user_count,COALESCE(xiuxian_int_sum(total),0) AS total_progress,"
+                        "COALESCE(xiuxian_int_sum(balance),0) AS ticket_balance FROM activity_festival_progress WHERE activity_key=?", (key,),
+                    ) or {}
+                    row["counts"] = {"user_count": int(stats.get("user_count", 0)),
+                                     "total_progress": str(stats.get("total_progress", 0)),
+                                     "ticket_balance": str(stats.get("ticket_balance", 0)),
+                                     "draw_count": self._count(uow, "SELECT COALESCE(SUM(draw_count),0) FROM activity_lottery_daily WHERE activity_key=?", (key,)),
+                                     "claim_count": self._count(uow, "SELECT COUNT(*) FROM activity_community_claim WHERE activity_key=?", (key,))}
+                    row["top_users"] = []
+                    if user_id:
+                        row["user"] = uow.query_one("SELECT total,balance FROM activity_festival_progress WHERE activity_key=? AND user_id=?", (key, user_id)) or {"total": "0", "balance": "0"}
+                elif activity_type == "event_points":
                     stats = uow.query_one(
                         "SELECT COUNT(*) AS user_count,COALESCE(xiuxian_int_sum(points,'activity_points','actor'),0) AS current_points,"
                         "COALESCE(xiuxian_int_sum(total_points,'activity_points','actor'),0) AS total_points FROM activity_point_balance "
@@ -446,13 +464,13 @@ class ActivityAdminDataSqlRepository:
 
         deleted = 0
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-            self._assert_schema(uow)
+            tables = self._assert_schema(uow)
             if target_scope in {"sign", "all"}:
                 for table in ("activity_user", "activity_sign_log"):
                     deleted += max(0, uow.execute(f"DELETE FROM {table}").rowcount)
 
             if target_scope in {"activity", "gameplay", "all"}:
-                for table in _ACTIVITY_GAMEPLAY_RESET_TABLES:
+                for table in (*_ACTIVITY_GAMEPLAY_RESET_TABLES, *(table for table in _FESTIVAL_RESET_TABLES if table in tables)):
                     if key:
                         cursor = uow.execute(
                             f"DELETE FROM {table} WHERE activity_key=?", (key,)

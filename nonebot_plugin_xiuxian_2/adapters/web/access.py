@@ -28,6 +28,7 @@ WEB_ENDPOINT_PERMISSIONS = {
     "api_activity_config": {"GET": WebPermission.READ, "POST": WebPermission.DATABASE_WRITE},
     "api_activity_template": WebPermission.READ,
     "api_activity_gameplay_template": WebPermission.READ,
+    "api_activity_holiday_preview": WebPermission.READ,
     "api_activity_data": WebPermission.READ,
     "api_activity_data_reset": WebPermission.DATABASE_WRITE,
     "api_activity_data_adjust": WebPermission.DATABASE_WRITE,

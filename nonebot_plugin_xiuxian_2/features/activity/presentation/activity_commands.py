@@ -47,6 +47,9 @@ activity_boss_atk_cmd = on_command("活动讨伐", aliases={"活动首领攻击"
 activity_boss_claim_cmd = on_command("活动首领领奖", aliases={"领取首领奖励", "首领领奖"}, priority=10, block=True)
 activity_stage_cmd = on_command("活动阶段", priority=10, block=True)
 activity_stage_claim_cmd = on_command("活动阶段领取", aliases={"领取阶段奖励"}, priority=10, block=True)
+activity_lottery_cmd = on_command("活动抽奖", priority=10, block=True)
+activity_community_cmd = on_command("活动共建", priority=10, block=True)
+activity_community_claim_cmd = on_command("共建领奖", priority=10, block=True)
 
 activity_open_cmd = on_command("开启活动", permission=SUPERUSER, priority=5, block=True)
 activity_close_cmd = on_command("关闭活动", permission=SUPERUSER, priority=5, block=True)
@@ -86,6 +89,41 @@ async def _ensure_user(event) -> tuple[bool, dict | None, str]:
 def _activity_operation_id(event, action: str, user_id: str) -> str:
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
     return f"activity:{action}:{user_id}:{event_id or runtime_ids.new_id()}"
+
+
+@activity_lottery_cmd.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("活动抽奖")
+async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
+    await assign_bot(bot=bot, event=event)
+    valid, user, message = await _ensure_user(event)
+    if not valid:
+        await handle_send(bot, event, message, md_type="我要修仙")
+        return
+    uid = str(user["user_id"])
+    ok, text, data = _run_activity_action("draw_activity_lottery", _activity_operation_id(event, "lottery", uid), uid, query=args.extract_plain_text())
+    await handle_send(bot, event, _activity_action_reply("活动抽奖失败", ok, text, data))
+
+
+@activity_community_cmd.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("活动共建")
+async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
+    await assign_bot(bot=bot, event=event)
+    valid, user, _ = await _ensure_user(event)
+    text = activity_application.read_model.festival_progress_text(str(user["user_id"]) if valid else None, kind="community_goal", query=args.extract_plain_text())
+    await handle_send(bot, event, text, native_markdown=True, fallback_msg=strip_md_command_links(text))
+
+
+@activity_community_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("共建领奖")
+async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
+    await assign_bot(bot=bot, event=event)
+    valid, user, message = await _ensure_user(event)
+    if not valid:
+        await handle_send(bot, event, message, md_type="我要修仙")
+        return
+    uid = str(user["user_id"])
+    ok, text, data = _run_activity_action("claim_community_rewards", _activity_operation_id(event, "community", uid), uid, query=args.extract_plain_text())
+    await handle_send(bot, event, _activity_action_reply("共建领奖失败", ok, text, data))
 
 
 @activity_help_cmd.handle(parameterless=[Cooldown(cd_time=0)])
@@ -624,6 +662,14 @@ ACTIVITY_HELP = """
 > 查看榜单与我的名次
 - 活动排行领取
 > 领取排行奖励
+
+**抽奖与共建**
+- 活动抽奖 [活动名称]
+> 消耗活动抽奖券，抽取一份奖励；多项抽奖活动时填写名称
+- 活动共建 [活动名称]
+> 查看全服贡献、个人参与和阶段奖励
+- 共建领奖 [活动名称]
+> 参与活动后，领取全服已达成目标的奖励
 """.strip()
 
 
@@ -639,6 +685,8 @@ ACTIVITY_MANAGE_HELP = """
 - 关闭活动 积分
 - 开启活动 首领 / 关闭活动 首领
 - 开启活动 战令 / 关闭活动 战令
+- 开启活动 抽奖 / 关闭活动 抽奖
+- 开启活动 共建 / 关闭活动 共建
 - 开启活动 全部 / 关闭活动 全部
 - 活动后台可维护模板、任务、玩法和奖励
 """.strip()

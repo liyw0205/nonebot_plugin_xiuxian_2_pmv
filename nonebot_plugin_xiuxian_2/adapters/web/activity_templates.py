@@ -326,7 +326,7 @@ def template_metadata(value, *, at_time=None):
 def materialize_template(value, *, at_time=None):
     metadata = template_metadata(value, at_time=at_time)
     config = deepcopy(value["config"])
-    if config.get("type") in {"event_points", "collect_words", "activity_boss"}:
+    if config.get("type") in {"event_points", "collect_words", "activity_boss", "festival_lottery", "community_goal"}:
         config.update(metadata["schedule"])
         if metadata["period"] != "permanent":
             stamp = metadata["schedule"]["start_time"][:10].replace("-", "")

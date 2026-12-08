@@ -197,7 +197,21 @@ def apply_activity_pass_rank_index(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_festival_gameplay(uow: DatabaseUnitOfWork) -> None:
+    statements = (
+        "CREATE TABLE IF NOT EXISTS activity_festival_progress(activity_key TEXT NOT NULL,user_id TEXT NOT NULL,total TEXT NOT NULL DEFAULT '0',balance TEXT NOT NULL DEFAULT '0',update_time TEXT NOT NULL,PRIMARY KEY(activity_key,user_id))",
+        "CREATE TABLE IF NOT EXISTS activity_festival_daily(activity_key TEXT NOT NULL,user_id TEXT NOT NULL,event_key TEXT NOT NULL,record_date TEXT NOT NULL,amount INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(activity_key,user_id,event_key,record_date))",
+        "CREATE TABLE IF NOT EXISTS activity_lottery_daily(activity_key TEXT NOT NULL,user_id TEXT NOT NULL,record_date TEXT NOT NULL,draw_count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(activity_key,user_id,record_date))",
+        "CREATE TABLE IF NOT EXISTS activity_community_progress(activity_key TEXT PRIMARY KEY,total TEXT NOT NULL DEFAULT '0',update_time TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS activity_community_claim(activity_key TEXT NOT NULL,user_id TEXT NOT NULL,milestone_key TEXT NOT NULL,create_time TEXT NOT NULL,PRIMARY KEY(activity_key,user_id,milestone_key))",
+        "CREATE TABLE IF NOT EXISTS activity_festival_operations(operation_id TEXT PRIMARY KEY,payload TEXT NOT NULL,result_json TEXT NOT NULL,created_at TEXT NOT NULL)",
+    )
+    for statement in statements:
+        uow.execute(statement)
+
+
 __all__ = [
+    "apply_festival_gameplay",
     "apply_activity_pass_rank_index",
     "apply_activity_rank_indexes",
     "apply_collect_synthesis",

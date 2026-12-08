@@ -3,6 +3,7 @@ from datetime import datetime
 from math import isfinite
 
 from .activity_templates import build_diverse_templates, materialize_template, template_metadata
+from .activity_holidays import build_holiday_config, festival_gameplay_templates, holiday_catalog
 
 from .core import (
     api_error,
@@ -16,6 +17,7 @@ from .core import (
 )
 from ...features.activity.helpers import as_bool as _as_bool
 from ...features.activity.helpers import default_stage_features as _default_stage_features
+from ...features.activity.presentation.activity_config import parse_time
 from ...features.activity.service import (
     ACTIVITY_EVENT_CHOICES,
     ACTIVITY_EVENT_LABELS,
@@ -912,6 +914,8 @@ GAMEPLAY_TEMPLATE_CATEGORY_LABELS = {
     "points": "积分商店",
     "collect": "集字兑换",
     "bundle": "组合方案",
+    "lottery": "节日抽奖",
+    "community": "全服共建",
 }
 
 GAMEPLAY_TYPE_LABELS = {
@@ -920,6 +924,8 @@ GAMEPLAY_TYPE_LABELS = {
     "event_points": "积分商店",
     "collect_words": "集字兑换",
     "bundle": "活动组合",
+    "festival_lottery": "节日抽奖",
+    "community_goal": "全服共建",
 }
 
 
@@ -1019,6 +1025,7 @@ def _extend_activity_templates():
 
 
 _extend_activity_templates()
+GAMEPLAY_TEMPLATE_DEFINITIONS.update(festival_gameplay_templates())
 
 
 def _serialize_templates():
@@ -1068,7 +1075,7 @@ def _serialize_gameplay_templates():
 
 def _serialize_gameplay_template_groups():
     templates = _serialize_gameplay_templates()
-    order = ("boss", "points", "collect", "pass", "bundle")
+    order = ("lottery", "community", "boss", "points", "collect", "pass", "bundle")
     groups = {cat: [] for cat in order}
     for key, meta in templates.items():
         cat = meta.get("category") or "collect"
@@ -1425,7 +1432,7 @@ def _as_gameplay_rows(value) -> list[dict]:
             "letters": item.get("letters") if isinstance(item.get("letters"), list) else [],
             "phrases": item.get("phrases") if isinstance(item.get("phrases"), list) else [],
             "point_name": item.get("point_name", "活动积分"),
-            "event_rules": _as_point_rule_rows(item.get("event_rules")),
+            "event_rules": deepcopy(item.get("event_rules", [])) if item.get("type") in {"festival_lottery", "community_goal"} else _as_point_rule_rows(item.get("event_rules")),
             "shop": _as_point_shop_rows(item.get("shop")),
             "boss_name": item.get("boss_name", ""),
             "mode": item.get("mode", "cooperative"),
@@ -1525,8 +1532,8 @@ def _normalize_gameplay_activities(value) -> list[dict]:
         )):
             continue
         activity_type = _clean_text(row.get("type"), "collect_words")
-        if activity_type not in {"collect_words", "event_points", "activity_boss"}:
-            raise ValueError("当前支持集字、积分与活动首领玩法")
+        if activity_type not in {"collect_words", "event_points", "activity_boss", "festival_lottery", "community_goal"}:
+            raise ValueError("不支持的活动玩法类型")
         key = _normalize_activity_key(row.get("key") or row.get("template_key"), f"{activity_type}_{index}")
         if key in seen_keys:
             raise ValueError(f"玩法活动编号 {key} 重复")
@@ -1544,6 +1551,19 @@ def _normalize_gameplay_activities(value) -> list[dict]:
             "无限",
             allow_special=_as_bool(row.get("end_special"), True),
         )
+        start_date, end_date = parse_time(start_time, is_start=True), parse_time(end_time, is_start=False)
+        if start_date and end_date and start_date > end_date:
+            raise ValueError(f"玩法活动{index}结束时间不能早于开始时间")
+        if activity_type in {"festival_lottery", "community_goal"}:
+            from ...features.activity.festival_rules import normalize_festival_activity
+            festival_row = normalize_festival_activity({**row, "start_time": start_time, "end_time": end_time}, index, key)
+            for reward in festival_row["prizes" if activity_type == "festival_lottery" else "milestones"]:
+                try:
+                    parse_reward(reward["reward"])
+                except ValueError as exc:
+                    raise ValueError(f"{festival_row['name']}奖励【{reward['name']}】无效：{exc}") from exc
+            normalized.append(festival_row)
+            continue
         if activity_type == "activity_boss":
             from ...features.activity.activity_boss import normalize_activity_boss
 
@@ -1890,6 +1910,7 @@ def activity_management():
         activity_config=config,
         activity_config_revision=config_state.revision,
         activity_templates=_serialize_templates(),
+        holiday_templates=holiday_catalog(),
         gameplay_templates=_serialize_gameplay_templates(),
         gameplay_template_groups=_serialize_gameplay_template_groups(),
         activity_event_choices=_serialize_event_choices(),
@@ -1912,6 +1933,7 @@ def api_activity_config():
             config=config,
             config_revision=config_state.revision,
             templates=_serialize_templates(),
+            holiday_templates=holiday_catalog(),
             gameplay_templates=_serialize_gameplay_templates(),
             gameplay_template_groups=_serialize_gameplay_template_groups(),
             event_choices=_serialize_event_choices(),
@@ -1955,6 +1977,29 @@ def api_activity_config():
         )
     except Exception as e:
         return api_error(str(e))
+
+
+@app.route("/api/activity/holiday/preview", methods=["POST"])
+def api_activity_holiday_preview():
+    if "admin_id" not in session:
+        return api_error("未登录")
+    try:
+        data = request.get_json() or {}
+        state = _activity_config_application().read()
+        if data.get("expected_revision") != state.revision:
+            return api_error("活动配置已被其他操作修改，请刷新列表后重新配置")
+        name = _clean_text(data.get("name"))
+        if not name or len(name) > 40:
+            raise ValueError("活动名称须填写 1 至 40 个字")
+        start = _normalize_time_text(data.get("start_time"), "开始时间", "", allow_special=False)
+        end = _normalize_time_text(data.get("end_time"), "结束时间", "", allow_special=False)
+        if parse_time(start, is_start=True) >= parse_time(end, is_start=False):
+            raise ValueError("结束时间须晚于开始时间")
+        config = build_holiday_config(state.config, _clean_text(data.get("key")), name, start, end,
+            ACTIVITY_TEMPLATE_DEFINITIONS["festival_sign"]["config"], DEFAULT_ACTIVITY_PASS, GAMEPLAY_TEMPLATE_DEFINITIONS)
+        return api_success(config=_normalize_activity_config(config), config_revision=state.revision)
+    except (ValueError, TypeError) as exc:
+        return api_error(str(exc))
 
 
 @app.route("/api/activity/template/<template_key>")
