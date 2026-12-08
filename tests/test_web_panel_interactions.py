@@ -84,7 +84,7 @@ def test_rendered_page_scripts_compile_and_scope_exists_before_content(template,
         "const vm=require('node:vm'); const scripts=JSON.parse(require('node:fs').readFileSync(0,'utf8')); "
         "for(const script of scripts) new vm.Script(script);", parser.scripts,
     )
-    assert page.index("window.XiuxianPageScope = function") < page.index("const page = window.XiuxianPageScope()")
+    assert page.index("window.XiuxianPageScope = function") < page.index("= window.XiuxianPageScope()")
 
 
 def test_page_scope_cancels_timers_fetch_and_only_removes_its_own_handlers():

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from html.parser import HTMLParser
+
 import tests  # Establish isolated data paths before importing plugin modules.
 import nonebot
 import pytest
@@ -55,6 +57,30 @@ def _assert_api_error(response, message, status=400):
     assert message in body["error"]
 
 
+def _page_counts(html):
+    class Counts(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.values = {}
+            self.key = None
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "span" and "data-cmd-count" in dict(attrs):
+                self.key = dict(attrs)["data-cmd-count"]
+
+        def handle_data(self, data):
+            if self.key is not None:
+                self.values[self.key] = int(data)
+
+        def handle_endtag(self, tag):
+            if tag == "span":
+                self.key = None
+
+    parser = Counts()
+    parser.feed(html)
+    return parser.values
+
+
 def test_registry_page_auth_gameplay_categories_and_filtered_scope(command_registry_client):
     client, repository, factory = command_registry_client
     assert client.get("/command_registry").status_code == 302
@@ -65,7 +91,7 @@ def test_registry_page_auth_gameplay_categories_and_filtered_scope(command_regis
     assert {cmd["name"] for cmd in groups["virtual_god"]["commands"]} == {"虚神界帮助", "虚神界修炼", "虚神界闭关"}
     assert {cmd["name"] for cmd in groups["inheritance"]["commands"]} == {"传承祈愿", "传承背包"}
     body = client.get("/command_registry").get_data(as_text=True)
-    assert "4 个玩法分类" in body and "13 条指令" in body
+    assert _page_counts(body) == {"categories": 4, "total": 13, "disabled": 0}
     assert "data-module" not in body
     assert "当前筛选" in body and "names: names" in body
     assert "querySelectorAll('.cmd-toggle-input')" in body
@@ -77,7 +103,7 @@ def test_registry_page_auth_gameplay_categories_and_filtered_scope(command_regis
     filtered = client.get("/command_registry?q=钱包&only_disabled=yes").get_data(as_text=True)
     assert 'name="q" type="search" value="钱包"' in filtered
     assert 'name="only_disabled" value="1" checked' in filtered
-    assert "1 条指令" in filtered and "已禁用 1" in filtered
+    assert _page_counts(filtered) == {"categories": 1, "total": 1, "disabled": 1}
     assert 'data-name="修仙签到"' not in filtered
     assert 'data-name="灵石"' in filtered
     assert 'data-name="指令禁用"' not in filtered
