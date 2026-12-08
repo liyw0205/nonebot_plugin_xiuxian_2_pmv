@@ -33,24 +33,24 @@
         </select>
 
         <select name="search_condition" id="searchConditionSelect" {% if not search_field %}disabled{% endif %} aria-label="搜索条件">
-            <option value="=" {% if search_condition == '=' %}selected{% endif %}>=</option>
-            <option value=">" {% if search_condition == '>' %}selected{% endif %}>&gt;</option>
-            <option value="<" {% if search_condition == '<' %}selected{% endif %}>&lt;</option>
+            <option value="=" {% if search_condition == '=' %}selected{% endif %}>包含</option>
+            <option value="exact" {% if search_condition == 'exact' %}selected{% endif %}>等于</option>
+            <option value=">" {% if search_condition == '>' %}selected{% endif %}>大于</option>
+            <option value="<" {% if search_condition == '<' %}selected{% endif %}>小于</option>
         </select>
 
         <input type="text" name="search_value" placeholder="搜索内容，多个值用空格分隔" value="{{ search_value or '' }}">
+        <select name="per_page" aria-label="每页记录数">
+            {% for size in [10, 20, 50, 100, 200] %}<option value="{{ size }}" {% if data.per_page == size %}selected{% endif %}>{{ size }} 条/页</option>{% endfor %}
+        </select>
         <button type="submit" class="btn btn-primary"><i class="fas fa-search"></i> 搜索</button>
         <a href="{{ url_for('table_view', table_name=table_name) }}" class="btn btn-secondary"><i class="fas fa-rotate-left"></i> 重置</a>
     </form>
 </section>
 
-<section class="card">
-    <div class="card-header">
-        <div>
-            <h2 class="card-title"><i class="fas fa-pen-to-square"></i> 批量修改</h2>
-            <p>默认作用于当前搜索结果；勾选整张表时会忽略搜索条件。</p>
-        </div>
-    </div>
+<details class="card batch-tools" id="batchTools">
+    <summary><i class="fas fa-pen-to-square" aria-hidden="true"></i> 批量修改 <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+    <p class="muted-text">默认作用于当前搜索结果；勾选整张表时会忽略搜索条件。</p>
 
     <form id="batchForm" method="post" action="{{ url_for('batch_edit', table_name=table_name) }}">
         <input type="hidden" name="search_field" value="{{ search_field or '' }}">
@@ -107,7 +107,7 @@
             <span id="batchResult"></span>
         </div>
     </form>
-</section>
+</details>
 
 <section class="card">
     <div class="card-header">
@@ -115,6 +115,14 @@
             <h2 class="card-title"><i class="fas fa-table"></i> 数据记录</h2>
             <p>第 {{ data.page }} / {{ data.total_pages }} 页，每页 {{ data.per_page }} 条。</p>
         </div>
+        <details class="table-column-picker">
+            <summary><i class="fas fa-table-columns" aria-hidden="true"></i> 显示字段</summary>
+            <div class="table-column-options">
+                {% for field in table_info.fields %}
+                <label><input type="checkbox" data-table-column="{{ loop.index }}" {% if field in default_columns|default(table_info.fields) %}checked{% endif %}> {{ field }}</label>
+                {% endfor %}
+            </div>
+        </details>
     </div>
 
     {% if data.get('error') %}
@@ -122,12 +130,12 @@
     {% endif %}
 
     <div class="table-scroll" data-ui-table="responsive">
-        <table class="js-responsive-table">
+        <table class="js-responsive-table database-data-table">
             <thead>
                 <tr>
                     <th>操作</th>
                     {% for field in table_info.fields %}
-                        <th>{{ field }}{% if field in primary_key_fields %} <i class="fas fa-key"></i>{% endif %}</th>
+                        <th data-column="{{ loop.index }}">{{ field }}{% if field in primary_key_fields %} <i class="fas fa-key"></i>{% endif %}</th>
                     {% endfor %}
                 </tr>
             </thead>
@@ -135,18 +143,14 @@
                 {% for row in data.data %}
                     <tr>
                         <td>
-                            {% if table_name == "impart_cards" %}
-                                {% set composite_key = row['user_id'] ~ '_' ~ row['card_name'] %}
-                                <a href="{{ url_for('row_edit', table_name=table_name, row_id=composite_key) }}" class="btn btn-primary btn-sm">编辑</a>
-                            {% elif table_name == "back" %}
-                                {% set composite_key = row['user_id'] ~ '_' ~ row['goods_id'] %}
-                                <a href="{{ url_for('row_edit', table_name=table_name, row_id=composite_key) }}" class="btn btn-primary btn-sm">编辑</a>
+                            {% if row.get('_edit_key') is not none %}
+                                <a href="{{ url_for('row_edit', table_name=table_name, row_id=row['_edit_key'], return_to=return_to) }}" class="btn btn-primary btn-sm"><i class="fas fa-pen" aria-hidden="true"></i> 编辑</a>
                             {% else %}
-                                <a href="{{ url_for('row_edit', table_name=table_name, row_id=row[primary_key]) }}" class="btn btn-primary btn-sm">编辑</a>
+                                <span class="muted-text">只读</span>
                             {% endif %}
                         </td>
                         {% for field in table_info.fields %}
-                            <td>{% if field in row %}{{ row[field] }}{% else %}NULL{% endif %}</td>
+                            <td data-column="{{ loop.index }}" data-summary="{{ 'true' if field in summary_fields|default(table_info.fields[:3]) else 'false' }}">{% if field in row %}{{ row[field] }}{% else %}NULL{% endif %}</td>
                         {% endfor %}
                     </tr>
                 {% else %}
@@ -197,6 +201,36 @@
 </section>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
+let batchBusy = false;
+document.querySelectorAll('.pagination a').forEach(link => {
+    const url = new URL(link.href);
+    url.searchParams.set('per_page', '{{ data.per_page }}');
+    link.href = url.toString();
+});
+function syncColumns() {
+    document.querySelectorAll('[data-table-column]').forEach(input => {
+        document.querySelectorAll(`[data-column="${input.dataset.tableColumn}"]`).forEach(cell => {
+            cell.classList.toggle('ui-column-hidden', !input.checked);
+        });
+    });
+}
+const columnStorageKey = {{ ('xiuxian-table-columns:' ~ table_name)|tojson }};
+try {
+    const saved = JSON.parse(localStorage.getItem(columnStorageKey));
+    if (Array.isArray(saved)) document.querySelectorAll('[data-table-column]').forEach(input => {
+        input.checked = saved.includes(input.dataset.tableColumn);
+    });
+} catch (_) {}
+document.querySelector('.table-column-picker')?.addEventListener('change', () => {
+    syncColumns();
+    try {
+        localStorage.setItem(columnStorageKey, JSON.stringify(Array.from(document.querySelectorAll('[data-table-column]:checked'), input => input.dataset.tableColumn)));
+    } catch (_) {}
+});
+syncColumns();
 function handleSearchFieldChange() {
     const searchFieldSelect = document.getElementById('searchFieldSelect');
     const searchConditionSelect = document.getElementById('searchConditionSelect');
@@ -232,13 +266,14 @@ document.getElementById('searchFieldSelect')?.addEventListener('change', syncBat
 document.getElementById('apply_to_all')?.addEventListener('change', function() {
     const batchFieldSelect = document.getElementById('batch_field');
     if (this.checked && batchFieldSelect && !batchFieldSelect.value) {
-        alert('请先选择要批量修改的字段');
+        window.XiuxianUI.toast('请先选择要批量修改的字段', {kind: 'error'});
         this.checked = false;
     }
 });
 
-document.getElementById('batchForm')?.addEventListener('submit', function(event) {
+document.getElementById('batchForm')?.addEventListener('submit', async function(event) {
     event.preventDefault();
+    if (batchBusy) return;
 
     const applyToAll = document.getElementById('apply_to_all').checked;
     const batchField = document.getElementById('batch_field').value;
@@ -247,14 +282,18 @@ document.getElementById('batchForm')?.addEventListener('submit', function(event)
     const resultSpan = document.getElementById('batchResult');
 
     if (!batchField) {
-        alert('请选择要批量修改的字段');
+        window.XiuxianUI.toast('请选择要批量修改的字段', {kind: 'error'});
         return;
     }
 
     let message = `确定执行批量操作？\n字段: ${batchField}\n操作: ${operation}\n值: ${value}`;
     if (applyToAll) message += '\n\n此操作将应用到整张表所有记录。';
-    if (!confirm(message)) return;
+    if (!await window.XiuxianUI.confirm({title: '批量修改数据', message, confirmText: '执行修改', danger: true})) return;
+    if (batchBusy || page.signal.aborted) return;
 
+    batchBusy = true;
+    const submit = this.querySelector('[type="submit"]');
+    submit.disabled = true;
     resultSpan.innerHTML = '<span class="status-pill">处理中...</span>';
 
     fetch(this.action, {
@@ -262,27 +301,30 @@ document.getElementById('batchForm')?.addEventListener('submit', function(event)
         body: new FormData(this)
     })
     .then(response => response.json())
-    .then(data => {
+    .then(async data => {
         if (data.success) {
-            resultSpan.innerHTML = `<span class="status-pill">${data.message}</span>`;
+            resultSpan.textContent = data.message;
             window.XiuxianWeb?.invalidatePageCache(url => url.pathname === '/' || url.pathname === '/database');
-            setTimeout(() => {
-                window.XiuxianWeb?.startProgress();
-                location.reload();
-            }, 900);
+            await window.XiuxianWeb.loadFreshPage(window.location.href, false);
+            const feedback = document.getElementById('batchResult');
+            if (feedback) feedback.textContent = data.message;
         } else {
-            resultSpan.innerHTML = `<span class="error">错误: ${data.error}</span>`;
+            resultSpan.textContent = `错误: ${data.error}`;
         }
     })
     .catch(error => {
-        resultSpan.innerHTML = `<span class="error">请求失败: ${error}</span>`;
-    });
+        if (page.signal.aborted) return;
+        resultSpan.textContent = `请求失败: ${error}`;
+    }).finally(() => { batchBusy = false; submit.disabled = false; });
 });
 
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', handleSearchFieldChange, {once: true});
+    document.addEventListener('DOMContentLoaded', handleSearchFieldChange, {once: true, signal: page.signal});
 } else {
     handleSearchFieldChange();
 }
+page.expose({handleSearchFieldChange});
+window.__xiuxianPageCleanup = page.cleanup;
+})();
 </script>
 {% endblock %}

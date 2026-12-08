@@ -1,23 +1,18 @@
+{% if not panel_fragment %}
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="{{ web_theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>{% block title %}修仙管理面板{% endblock %}</title>
     <meta name="xiuxian-csrf-token" content="{{ csrf_token() }}">
-    <meta name="theme-color" content="#1f2d3b">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="icon" href="{{ url_for('static', filename='assets/favicon.png') }}" type="image/png">
+    <link rel="stylesheet" href="{{ url_for('static', filename='assets/fontawesome/css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='components/panel-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='components/ui.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script>
-        (function() {
-            try {
-                const savedTheme = localStorage.getItem('theme') || 'dark';
-                document.documentElement.setAttribute('data-theme', savedTheme === 'light' ? 'light' : 'dark');
-            } catch (e) {
-                document.documentElement.setAttribute('data-theme', 'dark');
-            }
-        })();
         (function() {
             const nativeFetch = window.fetch.bind(window);
             window.xiuxianCsrfToken = function() {
@@ -35,18 +30,59 @@
                     }
                     init = {...init, headers};
                 }
-                return nativeFetch(input, init);
+                return nativeFetch(input, init).then(response => {
+                    if (url.origin === window.location.origin && !['GET', 'HEAD', 'OPTIONS', 'TRACE'].includes(method) && response.ok) {
+                        window.XiuxianWeb?.invalidatePageCache();
+                    }
+                    return response;
+                });
+            };
+            window.XiuxianPageScope = function() {
+                const controller = new AbortController();
+                const timeouts = new Set();
+                const intervals = new Set();
+                const handlers = {};
+                return {
+                    signal: controller.signal,
+                    async fetch(input, init = {}) {
+                        const response = await window.fetch(input, {...init, signal: controller.signal});
+                        const readJson = response.json.bind(response);
+                        response.json = async () => {
+                            const data = await readJson();
+                            if (controller.signal.aborted) throw new DOMException('Page closed', 'AbortError');
+                            return data;
+                        };
+                        return response;
+                    },
+                    setTimeout(callback, delay) {
+                        const timer = window.setTimeout(() => {
+                            timeouts.delete(timer);
+                            if (!controller.signal.aborted) callback();
+                        }, delay);
+                        timeouts.add(timer);
+                        return timer;
+                    },
+                    setInterval(callback, delay) {
+                        const timer = window.setInterval(callback, delay);
+                        intervals.add(timer);
+                        return timer;
+                    },
+                    expose(exports) { Object.assign(handlers, exports); Object.assign(window, exports); },
+                    cleanup() {
+                        controller.abort();
+                        timeouts.forEach(timer => window.clearTimeout(timer));
+                        intervals.forEach(timer => window.clearInterval(timer));
+                        for (const [name, handler] of Object.entries(handlers)) {
+                            if (window[name] === handler) delete window[name];
+                        }
+                    }
+                };
             };
         })();
     </script>
 </head>
 <body class="app-shell {% if is_active('messages_page') %}messages-layout{% endif %} {% if is_active('login') %}login-layout{% endif %}">
-    <div class="ambient-light-field" aria-hidden="true">
-        <span class="ambient-light ambient-light-a"></span>
-        <span class="ambient-light ambient-light-b"></span>
-        <span class="ambient-light ambient-light-c"></span>
-        <span class="ambient-light ambient-light-d"></span>
-    </div>
+    <a class="skip-link" href="#pageContent" data-no-progress="true">跳到内容</a>
     <div class="top-progress" id="topProgress" aria-hidden="true"></div>
     <div class="layout-shell">
         <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
@@ -55,14 +91,14 @@
                 <span class="brand-mark"><i class="fas fa-mountain-sun"></i></span>
                 <span class="brand-copy">
                     <strong>修仙管理面板</strong>
-                    <small>NoneBot Xiuxian Console</small>
+                    <small>XIUXIAN · 管理面板</small>
                 </span>
             </a>
 
             <nav class="app-nav">
                 <div class="nav-section-label">主功能</div>
                 <ul>
-                    <li><a href="{{ url_for('home') }}" data-cache-page="true" data-cache-ttl="300000" {% if is_active('home') %}class="active"{% endif %}><i class="fas fa-gauge-high"></i><span>首页</span></a></li>
+                    <li><a href="{{ url_for('home') }}" title="运行总览" data-cache-page="true" data-cache-ttl="300000" {% if is_active('home') %}class="active"{% endif %}><i class="fas fa-gauge-high"></i><span>运行总览</span></a></li>
                     <li><a href="{{ url_for('database') }}" data-cache-page="true" data-cache-ttl="60000" {% if is_active(['database', 'table_view', 'row_edit']) %}class="active"{% endif %}><i class="fas fa-database"></i><span>数据库</span></a></li>
                     <li><a href="{{ url_for('commands') }}" data-cache-page="true" data-cache-ttl="300000" {% if is_active('commands') %}class="active"{% endif %}><i class="fas fa-wand-magic-sparkles"></i><span>指令中心</span></a></li>
                     <li><a href="{{ url_for('command_registry') }}" data-refresh-page="true" {% if is_active('command_registry') %}class="active"{% endif %}><i class="fas fa-list-check"></i><span>指令管理</span></a></li>
@@ -70,7 +106,7 @@
                     <li><a href="{{ url_for('reward_center') }}" data-cache-page="true" data-cache-ttl="60000" {% if is_active('reward_center') %}class="active"{% endif %}><i class="fas fa-hand-holding-heart"></i><span>发放中心</span></a></li>
                     <li><a href="{{ url_for('config_management') }}" data-refresh-page="true" {% if is_active('config_management') %}class="active"{% endif %}><i class="fas fa-sliders"></i><span>配置管理</span></a></li>
                     <li><a href="{{ url_for('messages_page') }}" data-refresh-page="true" {% if is_active('messages_page') %}class="active"{% endif %}><i class="fas fa-comments"></i><span>消息面板</span></a></li>
-                    <li><a href="{{ url_for('economy_logs') }}" data-refresh-page="true" {% if is_active('economy_logs') %}class="active"{% endif %}><i class="fas fa-coins"></i><span>经济流水</span></a></li>
+                    <li><a href="{{ url_for('economy_logs') }}" data-refresh-page="true" {% if is_active(['economy_logs', 'economy_logs.page']) %}class="active"{% endif %}><i class="fas fa-coins"></i><span>经济流水</span></a></li>
                 </ul>
 
                 <div class="nav-section-label">运维</div>
@@ -100,19 +136,25 @@
                     <strong>修仙管理面板</strong>
                     <span>后台工作台</span>
                 </div>
-                <button class="theme-toggle" id="themeToggle" type="button" title="切换主题">
-                    <i class="fas fa-moon"></i>
-                    <span>夜间</span>
-                </button>
+                <a class="theme-toggle" id="themeToggle" href="{{ url_for('config_management') }}#Web面板" data-refresh-page="true" title="面板主题">
+                    <i class="fas fa-palette" aria-hidden="true"></i>
+                    <span>{{ web_themes[web_theme] }}</span>
+                </a>
             </header>
 
-            <main class="container">
+            <div id="navigationLoading" class="navigation-loading" role="status" hidden>
+                <i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>正在加载…</span>
+            </div>
+            <main class="container" id="pageContent">
+{% endif %}
                 {% block content %}{% endblock %}
+{% if not panel_fragment %}
             </main>
         </div>
     </div>
 
     <script>
+        (function () {
         const html = document.documentElement;
         const themeToggle = document.getElementById('themeToggle');
         const menuToggle = document.getElementById('menuToggle');
@@ -120,10 +162,76 @@
         const sidebarBackdrop = document.getElementById('sidebarBackdrop');
         const topProgress = document.getElementById('topProgress');
         const pageCache = new Map();
+        const readCache = new Map();
         const DEFAULT_PAGE_CACHE_TTL = 120000;
+        const PAGE_CACHE_TTLS = {
+            '/': 300000, '/database': 60000, '/commands': 300000,
+            '/command_registry': 10000, '/config': 10000, '/activity': 60000,
+            '/reward-center': 60000, '/messages': 300000, '/logs': 300000,
+            '/backups': 300000, '/update': 300000, '/scheduler': 300000,
+            '/economy_logs': 300000, '/pages/economy_logs': 300000
+        };
+        let cacheGeneration = 0;
+        let loadingTimer = null;
         let progressTimer = null;
         let progressDoneTimer = null;
         let pageLoadToken = 0;
+        let pageRequest = null;
+        let activePageUrl = window.location.href;
+        const pageStates = new Map();
+        const loadedScripts = new Set();
+        window.history.scrollRestoration = 'manual';
+
+        function pageKey(url) {
+            const target = new URL(url, window.location.href);
+            target.hash = '';
+            return target.toString();
+        }
+
+        function rememberPageState() {
+            const main = document.getElementById('pageContent');
+            if (!main) return;
+            const state = {
+                scrollY: window.scrollY,
+                details: Array.from(main.querySelectorAll('details'), el => el.open),
+                tab: main.querySelector('[role="tab"].active[data-tab]')?.dataset.tab,
+                scrolls: Array.from(main.querySelectorAll('[id], .table-scroll, .tabs'), el => ({
+                    id: el.id, top: el.scrollTop, left: el.scrollLeft
+                })).filter(el => el.id && (el.top || el.left)),
+                filters: Array.from(main.querySelectorAll('form[method="get"] input, form[method="get"] select'), el => ({
+                    name: el.name, value: el.value, checked: el.checked
+                }))
+            };
+            const key = pageKey(activePageUrl);
+            pageStates.delete(key);
+            pageStates.set(key, state);
+            if (pageStates.size > 20) pageStates.delete(pageStates.keys().next().value);
+        }
+
+        function restorePageState(url, state) {
+            const main = document.getElementById('pageContent');
+            if (state) {
+                main.querySelectorAll('details').forEach((el, i) => {
+                    if (i < state.details.length) el.open = state.details[i];
+                });
+                state.filters.forEach(saved => {
+                    const el = Array.from(main.querySelectorAll('form[method="get"] [name]')).find(el => el.name === saved.name);
+                    if (el) {
+                        el.value = saved.value;
+                        if (el.type === 'checkbox' || el.type === 'radio') el.checked = saved.checked;
+                    }
+                });
+                if (state.tab && !new URL(url).hash) Array.from(main.querySelectorAll('[role="tab"][data-tab]')).find(el => el.dataset.tab === state.tab)?.click();
+                state.scrolls.forEach(saved => {
+                    const el = document.getElementById(saved.id);
+                    if (el) { el.scrollTop = saved.top; el.scrollLeft = saved.left; }
+                });
+            }
+            const hash = new URL(url).hash;
+            const anchor = hash && document.getElementById(decodeURIComponent(hash.slice(1)));
+            if (anchor && !state) anchor.scrollIntoView();
+            else window.scrollTo({top: state?.scrollY || 0, behavior: 'instant'});
+        }
 
         function readLocalStorage(key, fallback = null) {
             try {
@@ -140,19 +248,16 @@
             } catch (e) {}
         }
 
+        const panelThemes = {{ web_themes|tojson }};
         function updateThemeToggle(themeName) {
             if (!themeToggle) return;
-            const isDark = themeName === 'dark';
-            themeToggle.innerHTML = isDark
-                ? '<i class="fas fa-sun"></i><span>日间</span>'
-                : '<i class="fas fa-moon"></i><span>夜间</span>';
-            themeToggle.setAttribute('aria-label', isDark ? '切换到日间主题' : '切换到夜间主题');
+            themeToggle.querySelector('span').textContent = panelThemes[themeName];
+            themeToggle.setAttribute('aria-label', `面板主题：${panelThemes[themeName]}`);
         }
 
         function applyTheme(themeName) {
-            const normalizedTheme = themeName === 'light' ? 'light' : 'dark';
+            const normalizedTheme = Object.hasOwn(panelThemes, themeName) ? themeName : 'jade';
             html.setAttribute('data-theme', normalizedTheme);
-            writeLocalStorage('theme', normalizedTheme);
             updateThemeToggle(normalizedTheme);
         }
 
@@ -194,6 +299,7 @@
         }
 
         function openSidebar() {
+            if (window.innerWidth > 900) return;
             if (mainNav) mainNav.classList.add('active');
             if (sidebarBackdrop) sidebarBackdrop.hidden = false;
             document.body.classList.add('sidebar-open');
@@ -201,6 +307,7 @@
         }
 
         function cleanupCurrentPage() {
+            document.dispatchEvent(new CustomEvent('xiuxian:page-unload'));
             if (typeof window.__xiuxianPageCleanup === 'function') {
                 try {
                     window.__xiuxianPageCleanup();
@@ -209,22 +316,44 @@
             window.__xiuxianPageCleanup = null;
         }
 
-        function executePageScripts(container, pageUrl) {
-            container.querySelectorAll('script').forEach(oldScript => {
+        async function executePageScripts(container, pageUrl, token) {
+            for (const oldScript of Array.from(container.querySelectorAll('script'))) {
+                if (token !== pageLoadToken) return;
+                if (oldScript.src && loadedScripts.has(oldScript.src)) { oldScript.remove(); continue; }
                 const script = document.createElement('script');
                 Array.from(oldScript.attributes).forEach(attr => {
                     script.setAttribute(attr.name, attr.value);
                 });
                 script.async = false;
                 script.textContent = oldScript.textContent;
-                oldScript.replaceWith(script);
-            });
+                if (oldScript.src) {
+                    await new Promise((resolve, reject) => {
+                        script.onload = () => { loadedScripts.add(script.src); resolve(); };
+                        script.onerror = () => script.dataset.optional === 'true' ? resolve() : reject(new Error('页面组件加载失败，请重试'));
+                        oldScript.replaceWith(script);
+                    });
+                } else oldScript.replaceWith(script);
+            }
+            if (token !== pageLoadToken) return;
             document.dispatchEvent(new CustomEvent('xiuxian:page-load', {detail: {url: pageUrl}}));
         }
 
         function getLinkCacheTtl(link) {
             const ttl = Number(link?.dataset?.cacheTtl);
             return Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_PAGE_CACHE_TTL;
+        }
+
+        function getPageCacheTtl(url) {
+            return PAGE_CACHE_TTLS[new URL(url, window.location.href).pathname] || 0;
+        }
+
+        function setNavigationBusy(main, busy) {
+            clearTimeout(loadingTimer);
+            const notice = document.getElementById('navigationLoading');
+            if (notice) notice.hidden = true;
+            main.inert = busy;
+            main.setAttribute('aria-busy', String(busy));
+            if (busy) loadingTimer = setTimeout(() => { if (notice) notice.hidden = false; }, 180);
         }
 
         function getCachedPage(url) {
@@ -234,17 +363,26 @@
                 pageCache.delete(url);
                 return null;
             }
+            pageCache.delete(url);
+            pageCache.set(url, cached);
             return cached;
         }
 
         function setCachedPage(url, pageData, ttl = DEFAULT_PAGE_CACHE_TTL) {
+            url = pageKey(url);
+            pageCache.delete(url);
             pageCache.set(url, {
                 ...pageData,
                 expiresAt: Date.now() + ttl
             });
+            while (pageCache.size > 6 || Array.from(pageCache.values()).reduce((size, page) => size + page.content.length, 0) > 4000000) {
+                pageCache.delete(pageCache.keys().next().value);
+            }
         }
 
         function invalidatePageCache(match = null) {
+            ++cacheGeneration;
+            readCache.clear();
             if (!match) {
                 pageCache.clear();
                 return;
@@ -307,91 +445,159 @@
                 throw new Error(`HTTP ${response.status}`);
             }
 
-            if (!response.ok || data.success === false) {
+            if (!response.ok || data.success === false || data.ok === false) {
                 throw new Error(data.error || data.message || `HTTP ${response.status}`);
             }
             return data;
         }
 
-        function cacheCurrentPage() {
-            const activeLink = findExactNavLinkForUrl(window.location.href);
-            const main = document.querySelector('main.container');
-            if (!activeLink || activeLink.dataset.cachePage !== 'true' || !main) return;
+        async function readJson(url, options = {}) {
+            const {cacheTtl = 0, bypassCache = false, ...requestOptions} = options;
+            if (requestOptions.method && requestOptions.method.toUpperCase() !== 'GET') throw new Error('只读缓存仅支持 GET 请求');
+            const key = pageKey(url);
+            const cached = readCache.get(key);
+            if (requestOptions.signal?.aborted) throw new DOMException('Page closed', 'AbortError');
+            if (cacheTtl > 0 && !bypassCache && cached && cached.expiresAt > Date.now()) {
+                readCache.delete(key); readCache.set(key, cached);
+                return structuredClone(cached.data);
+            }
+            readCache.delete(key);
+            const generation = cacheGeneration;
+            const data = await requestJson(url, requestOptions);
+            if (requestOptions.signal?.aborted) throw new DOMException('Page closed', 'AbortError');
+            if (cacheTtl > 0 && generation === cacheGeneration) {
+                const size = JSON.stringify(data).length;
+                if (size <= 1000000) readCache.set(key, {data: structuredClone(data), expiresAt: Date.now() + cacheTtl, size});
+                while (readCache.size > 12 || Array.from(readCache.values()).reduce((sum, item) => sum + item.size, 0) > 1000000) {
+                    readCache.delete(readCache.keys().next().value);
+                }
+            }
+            return data;
+        }
 
-            setCachedPage(window.location.href, {
-                title: document.title,
-                bodyClass: document.body.className,
-                content: main.innerHTML
-            }, getLinkCacheTtl(activeLink));
+        async function loadContent(container, url, options = {}) {
+            const data = await readJson(url, options);
+            if (options.signal?.aborted || !container.isConnected) return;
+            if (typeof data.content !== 'string') throw new Error('页面结构不完整');
+            const token = pageLoadToken;
+            container.innerHTML = data.content;
+            await executePageScripts(container, url, token);
+            if (options.signal?.aborted || token !== pageLoadToken) return;
+            const state = pageStates.get(pageKey(activePageUrl));
+            if (state) restorePageState(activePageUrl, state);
         }
 
         async function loadCachedPage(url, pushState = true, options = {}) {
-            const absoluteUrl = new URL(url, window.location.origin).toString();
+            const absoluteUrl = new URL(url, window.location.href).toString();
             const main = document.querySelector('main.container');
             if (!main) {
                 window.location.href = absoluteUrl;
                 return;
             }
 
-            if (absoluteUrl === window.location.href && pushState) {
+            if (pageKey(absoluteUrl) === pageKey(activePageUrl) && options.force !== true) {
+                ++pageLoadToken;
+                pageRequest?.abort();
+                setNavigationBusy(main, false);
+                finishProgress();
+                if (pushState && absoluteUrl !== window.location.href) window.history.pushState({spaPage: true}, '', absoluteUrl);
+                activePageUrl = absoluteUrl;
                 closeSidebar();
+                if (new URL(absoluteUrl).hash) document.getElementById(decodeURIComponent(new URL(absoluteUrl).hash.slice(1)))?.scrollIntoView();
                 return;
             }
 
             const token = ++pageLoadToken;
+            pageRequest?.abort();
+            pageRequest = new AbortController();
+            const signal = pageRequest.signal;
             startProgress();
+            setNavigationBusy(main, true);
             closeSidebar();
+            document.getElementById('navigationError')?.remove();
 
             const bypassCache = options.bypassCache === true;
+            const cacheTtl = options.cacheTtl ?? getPageCacheTtl(absoluteUrl);
+            const generation = cacheGeneration;
 
             try {
-                cleanupCurrentPage();
-                let cached = bypassCache ? null : getCachedPage(absoluteUrl);
+                let cached = bypassCache || cacheTtl <= 0 ? null : getCachedPage(pageKey(absoluteUrl));
 
                 if (!cached) {
                     const response = await fetch(absoluteUrl, {
+                        signal,
                         headers: {
-                            'Accept': 'text/html',
-                            'X-Requested-With': 'fetch'
+                            'Accept': 'application/json, text/html',
+                            'X-Requested-With': 'fetch',
+                            'X-Xiuxian-Fragment': '1',
+                            'X-Xiuxian-Fresh': bypassCache ? '1' : '0'
                         }
                     });
+                    if (token !== pageLoadToken) return;
+                    if (new URL(response.url || absoluteUrl).pathname === '/login') {
+                        window.location.assign(response.url);
+                        return;
+                    }
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    const htmlText = await response.text();
-                    const doc = new DOMParser().parseFromString(htmlText, 'text/html');
-                    const nextMain = doc.querySelector('main.container');
-                    if (!nextMain) throw new Error('页面结构不完整');
-                    cached = {
-                        title: doc.title || document.title,
-                        bodyClass: doc.body ? doc.body.className : '',
-                        content: nextMain.innerHTML
-                    };
-                    if (!bypassCache) {
-                        setCachedPage(absoluteUrl, cached, options.cacheTtl || DEFAULT_PAGE_CACHE_TTL);
+                    if (response.headers.get('Content-Type')?.includes('application/json')) {
+                        cached = await response.json();
+                        if (cached.success === false || typeof cached.content !== 'string') throw new Error('页面结构不完整');
+                    } else {
+                        const htmlText = await response.text();
+                        const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+                        const nextMain = doc.querySelector('main.container');
+                        if (!nextMain) throw new Error('页面结构不完整');
+                        cached = {title: doc.title || document.title, bodyClass: doc.body?.className || '', content: nextMain.innerHTML};
+                    }
+                    if (!bypassCache && cacheTtl > 0 && generation === cacheGeneration && token === pageLoadToken) {
+                        setCachedPage(absoluteUrl, cached, cacheTtl);
                     }
                 }
 
                 if (token !== pageLoadToken) return;
 
+                rememberPageState();
+                const state = options.preserveState === false ? null : pageStates.get(pageKey(absoluteUrl));
+                cleanupCurrentPage();
                 document.title = cached.title;
                 applyBodyClass(cached.bodyClass);
                 setBodyLayoutForUrl(absoluteUrl);
                 main.innerHTML = cached.content;
-                executePageScripts(main, absoluteUrl);
-                updateActiveNav(absoluteUrl);
+                if (cached.csrfToken) document.querySelector('meta[name="xiuxian-csrf-token"]')?.setAttribute('content', cached.csrfToken);
                 if (pushState && absoluteUrl !== window.location.href) {
-                    history.pushState({spaPage: true}, '', absoluteUrl);
+                    window.history.pushState({spaPage: true}, '', absoluteUrl);
                 }
-                window.scrollTo({top: 0, behavior: 'auto'});
+                activePageUrl = absoluteUrl;
+                await executePageScripts(main, absoluteUrl, token);
+                if (token !== pageLoadToken) return;
+                updateActiveNav(absoluteUrl);
+                restorePageState(absoluteUrl, state);
                 finishProgress();
             } catch (error) {
+                if (token !== pageLoadToken || error.name === 'AbortError') return;
                 finishProgress();
-                window.location.href = absoluteUrl;
+                if (!pushState) window.history.replaceState({spaPage: true}, '', activePageUrl);
+                const notice = document.createElement('div');
+                notice.id = 'navigationError';
+                notice.className = 'navigation-error';
+                notice.setAttribute('role', 'alert');
+                const message = document.createElement('span');
+                message.textContent = `页面加载失败：${error.message}。`;
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.className = 'btn btn-secondary btn-sm';
+                retry.textContent = '重试';
+                retry.onclick = () => loadCachedPage(absoluteUrl, pushState, {...options, force: true});
+                notice.append(message, retry);
+                main.prepend(notice);
+            } finally {
+                if (token === pageLoadToken) setNavigationBusy(main, false);
             }
         }
 
-        async function loadFreshPage(url, pushState = true) {
+        async function loadFreshPage(url, pushState = true, options = {}) {
             invalidatePageCache(url);
-            return loadCachedPage(url, pushState, {bypassCache: true});
+            return loadCachedPage(url, pushState, {...options, bypassCache: true, force: true});
         }
 
         function shouldSpaNavigate(link, url) {
@@ -407,30 +613,34 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            const savedTheme = readLocalStorage('theme', 'dark') === 'light' ? 'light' : 'dark';
-            applyTheme(savedTheme);
-            cacheCurrentPage();
+            applyTheme(html.getAttribute('data-theme'));
+            document.querySelectorAll('.app-nav a').forEach(link => {
+                link.title = link.textContent.trim();
+            });
             const activeLink = findExactNavLinkForUrl(window.location.href);
-            history.replaceState({cachedPage: activeLink?.dataset.cachePage === 'true'}, '', window.location.href);
+            window.history.replaceState({cachedPage: activeLink?.dataset.cachePage === 'true'}, '', window.location.href);
+            document.querySelectorAll('script[src]').forEach(script => loadedScripts.add(script.src));
+            const main = document.getElementById('pageContent');
+            const ttl = getPageCacheTtl(window.location.href);
+            if (main && ttl > 0) setCachedPage(window.location.href, {
+                title: document.title, bodyClass: document.body.className, content: main.innerHTML
+            }, ttl);
         });
 
         window.XiuxianWeb = {
             requestJson,
+            readJson,
+            loadContent,
             startProgress,
             finishProgress,
             invalidatePageCache,
             loadPage: loadCachedPage,
             loadFreshPage,
             closeSidebar,
-            openSidebar
+            openSidebar,
+            applyTheme,
+            createPageScope: window.XiuxianPageScope
         };
-
-        if (themeToggle) {
-            themeToggle.addEventListener('click', () => {
-                const nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-                applyTheme(nextTheme);
-            });
-        }
 
         if (menuToggle && mainNav) {
             menuToggle.addEventListener('click', () => {
@@ -460,6 +670,7 @@
                 closeSidebar();
             }
         });
+        window.addEventListener('resize', () => { if (window.innerWidth > 900) closeSidebar(); });
 
         function isSamePageHashNavigation(url) {
             return url.pathname === window.location.pathname
@@ -488,11 +699,9 @@
 
             if (shouldSpaNavigate(link, url)) {
                 event.preventDefault();
-                if (link.dataset.cachePage === 'true') {
-                    loadCachedPage(url.toString(), true, {cacheTtl: getLinkCacheTtl(link)});
-                } else {
-                    loadFreshPage(url.toString(), true);
-                }
+                loadCachedPage(url.toString(), true, {
+                    cacheTtl: link.dataset.cachePage === 'true' ? getLinkCacheTtl(link) : getPageCacheTtl(url)
+                });
                 return;
             }
 
@@ -508,17 +717,16 @@
 
             const method = (form.getAttribute('method') || 'get').toLowerCase();
             if (method === 'get' && form.closest('main.container')) {
-                event.preventDefault();
                 const action = form.getAttribute('action') || window.location.pathname;
-                const url = new URL(action, window.location.origin);
-                const formData = new FormData(form);
+                const url = new URL(action, window.location.href);
+                if (url.origin !== window.location.origin) return;
+                event.preventDefault();
+                url.search = '';
+                const formData = new FormData(form, event.submitter);
                 formData.forEach((value, key) => {
-                    url.searchParams.set(key, value);
+                    url.searchParams.append(key, value);
                 });
-                form.querySelectorAll('input[type="checkbox"][name]').forEach((el) => {
-                    if (!el.checked) url.searchParams.delete(el.name);
-                });
-                loadFreshPage(url.toString(), true);
+                loadFreshPage(url.toString(), true, {preserveState: false});
                 return;
             }
 
@@ -533,24 +741,25 @@
                 return;
             }
             if (activeLink && shouldSpaNavigate(activeLink, new URL(href))) {
-                loadFreshPage(href, false);
+                loadCachedPage(href, false);
                 return;
             }
             const path = window.location.pathname;
             if (path.startsWith('/table/')) {
-                loadFreshPage(href, false);
+                loadCachedPage(href, false, {bypassCache: true});
                 return;
             }
-            startProgress();
-            window.location.reload();
+            loadCachedPage(href, false, {bypassCache: true});
         });
 
         window.addEventListener('pageshow', (event) => {
             finishProgress();
             if (event.persisted) return;
         });
+        })();
     </script>
     <script src="{{ url_for('static', filename='components/ui.js') }}" defer></script>
     {% block page_scripts %}{% endblock %}
 </body>
 </html>
+{% endif %}

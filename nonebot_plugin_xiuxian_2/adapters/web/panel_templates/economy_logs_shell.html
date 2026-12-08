@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div id="economyContent" aria-busy="true">
+    <section class="page-hero"><h1 class="page-title">经济流水</h1></section>
+    <div class="loading" role="status"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> 正在加载经济流水…</div>
+</div>
+<script>
+(() => {
+    const page = window.XiuxianPageScope();
+    let contentCleanup = null;
+    window.__xiuxianPageCleanup = () => { page.cleanup(); contentCleanup?.(); };
+    const container = document.getElementById('economyContent');
+    async function load() {
+        container.setAttribute('aria-busy', 'true');
+        try {
+            await window.XiuxianWeb.loadContent(container, {{ content_url|tojson }}, {
+                signal: page.signal, cacheTtl: 30000, bypassCache: {{ panel_fresh|tojson }}
+            });
+            if (page.signal.aborted) return;
+            contentCleanup = window.__xiuxianPageCleanup;
+            window.__xiuxianPageCleanup = () => { page.cleanup(); contentCleanup?.(); };
+        } catch (error) {
+            if (page.signal.aborted) return;
+            container.replaceChildren();
+            const notice = document.createElement('div');
+            notice.className = 'navigation-error'; notice.setAttribute('role', 'alert');
+            const message = document.createElement('span');
+            message.textContent = `经济流水加载失败：${error.message}`;
+            const retry = document.createElement('button');
+            retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = '重试';
+            retry.addEventListener('click', () => { retry.disabled = true; load(); }, {signal: page.signal});
+            notice.append(message, retry); container.append(notice);
+        } finally {
+            if (!page.signal.aborted) container.setAttribute('aria-busy', 'false');
+        }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load, {once: true, signal: page.signal});
+    else load();
+})();
+</script>
+{% endblock %}

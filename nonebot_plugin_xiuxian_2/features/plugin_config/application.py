@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import ast
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Callable
 
 from ...paths import get_paths
 from .schema import CONFIG_EDITABLE_FIELDS
+from .themes import WEB_PANEL_THEMES, normalize_web_theme
 
 
 class PluginConfigApplication:
@@ -22,6 +24,8 @@ class PluginConfigApplication:
             get_paths().package_root / "infrastructure" / "config" / "main.py"
         )
         self._writer = writer
+        self._source_signature = None
+        self._saved_values: dict[str, Any] = {}
 
     @staticmethod
     def _default_config_factory():
@@ -39,11 +43,60 @@ class PluginConfigApplication:
 
     def get_values(self) -> dict[str, Any]:
         config = self._config_factory()
-        return {
+        values = {
             field_name: getattr(config, field_name)
             for field_name in CONFIG_EDITABLE_FIELDS
             if hasattr(config, field_name)
         }
+        values.update(deepcopy(self._get_saved_values()))
+        values["web_theme"] = normalize_web_theme(values.get("web_theme", "jade"))
+        return values
+
+    def _get_saved_values(self) -> dict[str, Any]:
+        # Display persisted literals without executing source or reloading game settings.
+        try:
+            stat = self._config_file.stat()
+            signature = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+            if signature != self._source_signature:
+                tree = ast.parse(self._config_file.read_text(encoding="utf-8"))
+                saved: dict[str, Any] = {}
+                for node in tree.body:
+                    if not isinstance(node, ast.ClassDef) or node.name != "XiuConfig":
+                        continue
+                    for method in node.body:
+                        if not isinstance(method, ast.FunctionDef) or method.name != "__init__":
+                            continue
+                        for assignment in method.body:
+                            if isinstance(assignment, ast.Assign):
+                                targets = assignment.targets
+                            elif isinstance(assignment, ast.AnnAssign):
+                                targets = [assignment.target]
+                            else:
+                                continue
+                            for target in targets:
+                                if not (
+                                    isinstance(target, ast.Attribute)
+                                    and isinstance(target.value, ast.Name)
+                                    and target.value.id == "self"
+                                    and target.attr in CONFIG_EDITABLE_FIELDS
+                                ):
+                                    continue
+                                try:
+                                    saved[target.attr] = ast.literal_eval(assignment.value)
+                                except (ValueError, TypeError, SyntaxError):
+                                    saved.pop(target.attr, None)
+                self._saved_values = saved
+                self._source_signature = signature
+            return self._saved_values
+        except (OSError, UnicodeError, SyntaxError):
+            return {}
+
+    def get_web_theme(self) -> str:
+        saved = self._get_saved_values()
+        value = saved.get("web_theme") if "web_theme" in saved else getattr(
+            self._config_factory(), "web_theme", "jade"
+        )
+        return normalize_web_theme(value)
 
     def config_by_category(self) -> dict[str, list[dict[str, Any]]]:
         current_config = self.get_values()
@@ -94,6 +147,11 @@ class PluginConfigApplication:
     def save_values(
         self, new_values: dict | None, *, include_restart_notice: bool = False
     ) -> tuple[bool, str]:
+        if "web_theme" in (new_values or {}) and (
+            not isinstance(new_values["web_theme"], str)
+            or new_values["web_theme"] not in WEB_PANEL_THEMES
+        ):
+            return False, "无效的面板主题，请选择列表中的主题。"
         writer = self._writer
         if writer is None:
             from ...infrastructure.config.literal import write_config_values
@@ -104,8 +162,13 @@ class PluginConfigApplication:
             for name, meta in CONFIG_EDITABLE_FIELDS.items()
         }
         ok, message = writer(self._config_file, new_values or {}, field_types)
-        if include_restart_notice and ok and "重启" not in message:
+        if ok:
+            self._source_signature = None
+        needs_restart = any(name != "web_theme" for name in (new_values or {}))
+        if include_restart_notice and ok and needs_restart and "重启" not in message:
             message = message.rstrip("。") + "，重启机器人后生效。"
+        if ok and "web_theme" in (new_values or {}):
+            message += " 面板主题已生效。"
         return ok, message
 
 

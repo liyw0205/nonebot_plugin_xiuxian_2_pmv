@@ -16,7 +16,7 @@ ARCHIVE_REF = os.environ.get("XIUXIAN_ARCHIVE_REF", "HEAD")
 
 class InstallerScriptTests(unittest.TestCase):
     def test_shell_scripts_are_valid_bash(self) -> None:
-        for name in ("install.sh", "install_termux.sh"):
+        for name in ("install.sh", "install_termux.sh", "install_docker.sh"):
             subprocess.run(
                 ["bash", "-n", str(SCRIPTS / name)],
                 check=True,
@@ -104,6 +104,25 @@ class InstallerScriptTests(unittest.TestCase):
         self.assertIn('VENV_PATH="\\${XIUXIAN_VENV_PATH:-$VENV_PATH}"', termux)
         self.assertIn('XIUXIAN_VENV_PATH="\\$VENV_DIR" screen', termux)
         self.assertNotIn('.venv/bin', termux)
+
+    def test_generated_linux_manager_is_directly_executable_with_bash(self) -> None:
+        source = (SCRIPTS / "install.sh").read_text(encoding="utf-8")
+        template = source.split('cat <<EOF > "/bin/$PROJECT_NAME"\n', 1)[1].split("\nEOF", 1)[0]
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "manager with spaces"
+            generated = subprocess.run(
+                ["bash", "-c", "cat <<EOF\n" + template + "\nEOF\n"],
+                env=os.environ | {"DIR": temporary, "VENV_PATH": temporary,
+                                  "PROJECT_NAME": "fixture", "REPO_OWNER": "fixture", "REPO_NAME": "fixture"},
+                capture_output=True, text=True, check=True, timeout=10,
+            ).stdout
+            self.assertTrue(generated.startswith("#!/bin/bash\n"))
+            path.write_text(generated, encoding="utf-8")
+            path.chmod(0o755)
+            # login only prints the panel address; it cannot start/stop a service.
+            result = subprocess.run([str(path), "login"], capture_output=True,
+                                    text=True, check=True, timeout=10)
+            self.assertIn("http://127.0.0.1:5888/config", result.stdout)
 
     def test_login_routes_to_qq_bind_panel_and_onebot_auth_is_optional(self) -> None:
         for name in ("install.sh", "install_termux.sh"):

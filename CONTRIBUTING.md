@@ -4,33 +4,31 @@
 使用 `requirements.lock` 对应的隔离开发环境，测试数据指向临时目录。
 本地测试使用 `flock -w 600 /tmp/nonebot-project-validation.lock` 串行执行。
 
-先运行直接相关的 unittest 或 pytest；提交前按影响运行架构、清单、编译与 whitespace 检查。
+先用 pytest 运行直接相关的测试；提交前按影响运行架构、inventory、编译与 whitespace 检查。
 服务器 CI 的入口为 [scripts/run_server_ci.py](scripts/run_server_ci.py)，使用已有
 `/home/nonebot-shared-venv/bin/python`，不安装或更新共享环境。必须在现有
-`xiuxian-migration.service` 资源限制内调用，不另启服务或容器绕过限额。
+项目受限测试入口内调用，不另启服务或容器绕过限额。
 
 ```bash
-# 当前仓库已提交的 HEAD；不会带入未提交文件或运行数据
-/home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --mode quick
-# 针对明确 SHA 和受影响测试的快速检查
-/home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode quick \
+# 轻量门：runner 契约、资源字体、编译、架构/inventory、whitespace
+/home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --mode light
+# 一个受影响测试组；--test 可重复指定文件或 pytest node id
+/home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode affected \
   --test tests/test_installer_scripts.py::InstallerScriptTests::test_release_contract_and_proxy_fallback_are_explicit
-# 只收集 pytest/unittest，输出身份清单与耗时，不执行测试体
+# 只收集 pytest，输出完整 node id 清单，不执行测试体
 /home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode collect
-# 完整检查：串行分批执行 pytest 全部用例一次，再核 unittest 收集兼容
+# 完整检查：串行分批执行 pytest 全部用例一次
 /home/nonebot-shared-venv/bin/python scripts/run_server_ci.py --ref <SHA> --mode full
 ```
 
-`quick` 默认验证 runner 契约，并执行资源字体加载、编译、架构/inventory及提交 whitespace 检查；
-`--test` 可重复指定 pytest 文件或节点。`full` 将根 `tests/` 按模块分成不重叠的串行批次，
-每批至多 12 个模块，参数探针单独成批，每个用例只执行一次，
-覆盖 TestCase、原 focused 回归及参数化函数；随后仅收集 unittest 兼容清单，不重跑
-TestCase 或 `load_tests` 对同一 pytest 函数的包装。需要单独诊断 unittest 时可在隔离
-checkout 使用 `python -m unittest discover -s tests -t .`，或原分片 CLI 串行执行。
-所有测试平铺根 `tests/test_<功能>_*.py`，公共 fixture/bootstrap 同处根测试包，生产包
-不放测试或导入测试；从 `tests` 开始发现，先初始化统一的数据隔离。`collect` 的两份
-JSON 保留参数化 node id、重复身份、数量和收集耗时，可用于核对搬迁和去重。
-`full` 还核对 unittest 身份和参数数量均被 pytest 覆盖；重复身份或漏收集会失败。
+`light` 默认执行 runner 契约测试，并运行资源字体、编译、架构/inventory 和提交 whitespace 检查；
+`affected` 必须显式给出至少一个 pytest selector，避免无意退化成空选测。`full` 从根 `tests/`
+按模块分成不重叠的串行批次，每批至多 12 个模块；参数 dispatch 和 runner 入口隔离成单独批次。
+pytest 统一发现 TestCase、参数化函数和普通测试函数，每个 node id 只执行一次。`collect` 仅收集
+pytest node id，并拒绝重复身份；不再另运行 unittest shard 或执行 `load_tests` 对 pytest 用例的副本。
+功能回归主要位于 `tests/test_<功能>_*.py`，架构测试等也可按职责放在 `tests/` 子包；所有
+`test_*.py` 都由 pytest 从整个 `tests/` 树递归发现。公共 fixture/bootstrap 位于 `tests` 包，
+生产包不放测试或导入测试；写测试使用独立临时数据库，可复用的静态资源 fixture 只读共享。
 `check-plan.json` 保留批次范围，各批 JSON 保留已执行状态和未执行节点；中断或失败不会续用脏 fixture。
 每个检查使用独立进程及临时数据，资源不足明确失败，不自动循环重试。
 源仓库须有完整 Git 历史和真实 tags，runner 将其克隆到固定 `/home/test/xiuxian`。

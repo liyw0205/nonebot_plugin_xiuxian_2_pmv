@@ -86,6 +86,7 @@ WEB_ENDPOINT_PERMISSIONS = {
     "economy_logs": WebPermission.READ,
     "economy_logs_export": WebPermission.READ,
     "economy_logs.page": WebPermission.READ,
+    "economy_logs.page_content": WebPermission.READ,
     "economy_logs.query": WebPermission.READ,
     "economy_logs.export_csv": WebPermission.READ,
     "logs": WebPermission.READ,

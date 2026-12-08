@@ -101,7 +101,7 @@ class DatabaseBatchEditGuardTests(unittest.TestCase):
         self.assertTrue(response.get_json()["success"])
         sql, params = execute.call_args.args[1:]
         self.assertIn(" WHERE ", sql)
-        self.assertEqual(params[1:], ["%alice%", "%alice%"])
+        self.assertEqual(params[1:], ["%alice%", "%alice%", "%alice%"])
 
     def test_explicit_apply_to_all_allows_unfiltered_update(self) -> None:
         get_tables, get_connection, execute_sql = self._route_patches()

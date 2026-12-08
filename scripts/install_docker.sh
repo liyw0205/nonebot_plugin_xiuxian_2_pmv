@@ -385,6 +385,49 @@ EOF
 container_running() { docker ps --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; }
 container_exists() { docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER_NAME"; }
 
+web_port_mapping() {
+  python3 - "$1/config/runtime.env" "${XIUXIAN_DOCKER_WEB_BIND:-127.0.0.1}" \
+    "${XIUXIAN_DOCKER_WEB_PORT:-}" "$HOST_PORT" <<'PY'
+import ipaddress
+import re
+import sys
+from pathlib import Path
+
+def port(value, name):
+    if not re.fullmatch(r"[1-9][0-9]{0,4}", value) or int(value) > 65535:
+        raise ValueError(f"{name} 必须为 1-65535 的十进制整数")
+    return value
+
+try:
+    values = {}
+    for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+        line = line.lstrip()
+        if not line or line.startswith("#"):
+            continue
+        key, separator, value = line.partition("=")
+        if key.strip() not in {"XIUXIAN_WEB_PORT", "XIUXIAN_WEB_STATUS"}:
+            continue
+        if not separator or key != key.strip() or key in values:
+            raise ValueError(f"runtime.env 的 {key.strip()} 必须以唯一的 KEY=value 设置")
+        values[key] = value
+    enabled = values.get("XIUXIAN_WEB_STATUS", "true").strip().lower()
+    if enabled not in {"true", "1", "yes", "on", "false", "0", "no", "off"}:
+        raise ValueError("XIUXIAN_WEB_STATUS 必须为 true/false、1/0、yes/no 或 on/off")
+    container_port = port(values.get("XIUXIAN_WEB_PORT", "5888"), "XIUXIAN_WEB_PORT")
+    host_port = port(sys.argv[3] or container_port, "XIUXIAN_DOCKER_WEB_PORT")
+    onebot_port = port(sys.argv[4], "XIUXIAN_DOCKER_PORT")
+    address = ipaddress.ip_address(sys.argv[2])
+    if enabled in {"true", "1", "yes", "on"}:
+        if container_port == "8080" or host_port == onebot_port:
+            raise ValueError("Web 端口不能与 OneBot 端口冲突")
+        bind = f"[{address}]" if address.version == 6 else str(address)
+        print(f"{bind}:{host_port}:{container_port}")
+except (OSError, ValueError) as exc:
+    print(f"Web 端口配置错误: {exc}", file=sys.stderr)
+    raise SystemExit(2)
+PY
+}
+
 start_container() {
   local dir="$1"
   write_default_config "$dir"
@@ -392,16 +435,23 @@ start_container() {
   [[ -d "$plugin_path" ]] || fail "插件目录不存在: $plugin_path（请先 install/update）"
 
   if container_running; then
+    warn "已有容器保持原有端口映射和环境变量；修改 runtime.env 或 Web 映射配置不会自动生效，不会自动重建。"
     ok "容器已在运行: $CONTAINER_NAME"
     return 0
   fi
   if container_exists; then
+    warn "已有容器保持原有端口映射和环境变量；start 不会应用新的 runtime.env 或 Web 映射配置，不会自动重建。"
     info "启动已有容器"
     docker start "$CONTAINER_NAME" >/dev/null
   else
+    local web_mapping
+    local -a web_args=()
+    web_mapping="$(web_port_mapping "$dir")" || fail "请修正 Web 端口配置后重试；未创建容器"
+    [[ -z "$web_mapping" ]] || web_args=(-p "$web_mapping")
     info "创建并启动容器（挂载插件目录，Web 更新可写）"
     docker run -d --name "$CONTAINER_NAME" --restart unless-stopped \
       -p "${HOST_PORT}:8080" \
+      "${web_args[@]}" \
       -v "$dir/data:/app/data" \
       -v "$dir/logs:/app/logs" \
       -v "$dir/config/.env:/app/.env:ro" \
@@ -410,6 +460,7 @@ start_container() {
       --env-file "$dir/config/runtime.env" \
       -e TZ=Asia/Shanghai \
       "$IMAGE_TAG" >/dev/null
+    [[ -z "$web_mapping" ]] || info "Web 端口映射: $web_mapping（默认仅宿主机本地访问）"
   fi
   ok "已启动 $CONTAINER_NAME"
   echo
@@ -422,8 +473,7 @@ start_container() {
 recreate_container() {
   local dir="$1"
   if container_exists; then
-    info "重建容器以应用镜像/挂载"
-    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+    fail "已有容器需要人工维护才能更改镜像/挂载/端口；请先备份并确认维护方案，脚本不会删除或重建容器"
   fi
   start_container "$dir"
 }
@@ -479,6 +529,7 @@ apply_from_manifest() {
   local mf base_tar
   export XIUXIAN_DOCKER_RELEASE_TAG="$RELEASE_TAG"
   if ! mf="$(fetch_manifest "$dir")"; then
+    container_exists && fail "旧整包更新需要人工维护已有容器；未替换镜像或重建容器"
     warn "回退旧整包流程"
     local tar
     tar="$(legacy_download_merge "$dir" | tail -n 1)"
@@ -524,6 +575,7 @@ apply_from_manifest() {
   fi
 
   if [[ $need_base -eq 1 ]]; then
+    container_exists && fail "base 镜像更新需要人工维护已有容器；未替换镜像或重建容器"
     info "更新 base 镜像"
     base_tar="$(download_base_from_manifest "$dir" "$mf" 0 | tail -n 1)"
     [[ -f "$base_tar" ]] || fail "base 包不存在"
@@ -612,6 +664,10 @@ usage() {
   XIUXIAN_DOCKER_BASE_IMAGE    底座镜像标签（默认 xiuxian2-base:latest）
   XIUXIAN_DOCKER_NAME          容器名（默认 xiuxian2）
   XIUXIAN_DOCKER_PORT          宿主机端口（默认 8080）
+  XIUXIAN_DOCKER_WEB_BIND      新容器 Web 宿主绑定 IP（默认 127.0.0.1；IPv6 不加方括号）
+  XIUXIAN_DOCKER_WEB_PORT      新容器 Web 宿主端口（默认同 runtime.env 的 XIUXIAN_WEB_PORT）
+
+已有容器的端口/环境不会由 start 改写；需要更换 base 时停止更新并提示人工维护，不自动删除重建。
 
 目录结构:
   DIR/parts/     base 分片缓存

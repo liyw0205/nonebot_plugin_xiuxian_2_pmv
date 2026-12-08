@@ -11,7 +11,7 @@ Linux / Termux 的 source 模式同样使用 `git archive`，只将运行所需�
 
 安装器默认下载最新正式版，资产名为 `project.tar.gz`；如需固定版本，可设置
 `XIUXIAN_RELEASE_TAG=vX.Y.Z`。下载时会尝试测速通过的加速源，并校验归档；加速源不可用时
-回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 [`v1.3.30`](releases/v1.3.30.md)。
+回退至 GitHub 直连，全部下载失败则停止，不覆盖数据目录。最新正式版为 [`v1.3.31`](releases/v1.3.31.md)。
 
 安装器下载地址：
 `https://github.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/releases/latest/download/project.tar.gz`。
@@ -83,6 +83,24 @@ chmod +x install_docker.sh
 ```
 
 安装后修改 `config/.env.dev` 中的 `SUPERUSERS`。插件进程环境变量写入 `config/runtime.env`。
+
+新建容器默认将 Web 映射到宿主 `127.0.0.1:5888`，只允许宿主机本地访问。
+远程使用可通过 SSH 隧道 `ssh -L 5888:127.0.0.1:5888 用户@服务器`，再打开本机 `http://127.0.0.1:5888`。
+需要直接远程访问时，创建前显式设置 `XIUXIAN_DOCKER_WEB_BIND=0.0.0.0`，并配置访问控制及防火墙；不默认公开面板。
+
+| 配置 | 作用 |
+| --- | --- |
+| `config/runtime.env` 的 `XIUXIAN_WEB_PORT` | 容器内 Web 监听端口，默认5888，不得与 OneBot 的8080冲突 |
+| 安装脚本环境变量 `XIUXIAN_DOCKER_WEB_PORT` | 宿主 Web 端口，默认与容器 Web 端口相同；多实例需独立端口/容器名/目录 |
+| 安装脚本环境变量 `XIUXIAN_DOCKER_WEB_BIND` | 宿主绑定 IP，默认127.0.0.1；IPv6填写裸地址如 `::1` |
+| `config/runtime.env` 的 `XIUXIAN_WEB_STATUS=false` | 新建容器时不发布 Web 端口 |
+
+端口必须为1至65535的十进制整数，Web宿主端口不得与 `XIUXIAN_DOCKER_PORT` 冲突。
+`runtime.env` 按 Docker env-file 格式使用唯一的 `KEY=value`，不要给端口加引号或内联注释，不会当作 shell 执行。
+新容器创建前检查配置；已有容器只保留原映射和环境，`stop/start`、`restart` 不会重新读取 `--env-file`。
+更改这些设置需要先备份数据并安排人工维护，脚本不会删除或重建已有容器。
+智能更新发现 base 变化、`update --full` 或旧整包更新需要替换已有容器时会拒绝继续，提示人工维护；
+仅插件更新仍保留原有重启加载行为，不改变端口/环境配置。
 
 完整资产、手动导入和发布说明见 [`docker/README.md`](../docker/README.md)。
 
@@ -159,7 +177,8 @@ Linux 与 Termux 的插件环境变量保存在项目根 `runtime.env`，Docker 
 XIUXIAN_WEB_STATUS=false
 ```
 
-保存后执行 `xiu2 restart`；Docker 执行安装脚本的 `stop` / `start` 或更新命令重建容器。Windows 请设置系统环境变量 `XIUXIAN_WEB_STATUS=false` 后重新运行“启动修仙.bat”。
+Linux/Termux 保存后执行 `xiu2 restart`。Docker 的 `stop/start` 不重新读取 `config/runtime.env`，
+请先备份并安排人工维护后重新创建容器；脚本不会自动删除重建。Windows 请设置系统环境变量 `XIUXIAN_WEB_STATUS=false` 后重新运行“启动修仙.bat”。
 
 ## Termux 原生安装
 

@@ -195,6 +195,7 @@
                 <h3>来源排行</h3>
                 <span>按灵石吞吐</span>
             </div>
+            <div class="economy-mini-table-wrap">
             <table class="economy-mini-table">
                 <thead>
                     <tr>
@@ -222,6 +223,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
         </section>
 
         <section class="economy-panel">
@@ -229,6 +231,7 @@
                 <h3>玩家排行</h3>
                 <span>按灵石吞吐</span>
             </div>
+            <div class="economy-mini-table-wrap">
             <table class="economy-mini-table">
                 <thead>
                     <tr>
@@ -256,6 +259,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
         </section>
 
         <section class="economy-panel">
@@ -263,6 +267,7 @@
                 <h3>宗门排行</h3>
                 <span>按灵石吞吐</span>
             </div>
+            <div class="economy-mini-table-wrap">
             <table class="economy-mini-table">
                 <thead>
                     <tr>
@@ -290,6 +295,7 @@
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
         </section>
     </div>
 
@@ -486,6 +492,7 @@
 }
 
 .economy-summary-item {
+    min-width: 0;
     border: 1px solid var(--border-color);
     border-radius: 8px;
     padding: 10px 12px;
@@ -500,13 +507,15 @@
 }
 
 .economy-summary-item strong {
+    display: block;
+    overflow-wrap: anywhere;
     font-family: Consolas, Monaco, monospace;
     font-size: 1rem;
 }
 
 .economy-dashboard-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 12px;
     margin-top: 16px;
 }
@@ -715,6 +724,9 @@
 </style>
 
 <script>
+(function() {
+const page = window.XiuxianPageScope();
+window.__xiuxianPageCleanup = page.cleanup;
 document.addEventListener('click', async function(event) {
     const button = event.target.closest('.copy-json-btn');
     if (!button) return;
@@ -733,12 +745,14 @@ document.addEventListener('click', async function(event) {
             document.execCommand('copy');
             textarea.remove();
         }
+        if (page.signal.aborted) return;
         const oldText = button.innerHTML;
         button.innerHTML = '<i class="fas fa-check"></i> 已复制';
-        window.setTimeout(function() { button.innerHTML = oldText; }, 1200);
+        page.setTimeout(function() { button.innerHTML = oldText; }, 1200);
     } catch (error) {
         button.innerHTML = '<i class="fas fa-times"></i> 失败';
     }
-});
+}, {signal: page.signal});
+})();
 </script>
 {% endblock %}

@@ -1287,6 +1287,7 @@ EOF
 
     # 创建管理脚本
     cat <<EOF > "/bin/$PROJECT_NAME"
+#!/bin/bash
 PROJECT_DIR="$DIR"
 VENV_DIR="\${XIUXIAN_VENV_PATH:-$VENV_PATH}"
 SOURCE_MODE="release"

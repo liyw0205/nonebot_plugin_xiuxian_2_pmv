@@ -41,12 +41,14 @@ from ...features.status.application import StatusApplication
 from ...features.terminal.application import TerminalApplication, TerminalUnavailable
 from ...bootstrap.legacy import register_legacy_shutdown
 from ..nonebot.player_checks import search_users as search_users_application
+from ...infrastructure.cache.shared_read_cache import ProcessReadCache
 
 
 status_application = StatusApplication(
     DATABASE,
     message_database=get_paths().message_db,
 )
+dashboard_cache = ProcessReadCache(max_entries=8, max_bytes=512 * 1024, max_inflight=3)
 cache_file_application = CacheFileApplication()
 qq_image_upload_application = QqImageUploadApplication(
     MessageSegment.upload_image_and_get_url
@@ -139,12 +141,28 @@ def api_dashboard_summary():
         return api_error("未登录")
 
     try:
-        return api_success(
-            generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            stats=_collect_dashboard_stats(),
-            system=_collect_system_snapshot(),
-            processes=_collect_process_snapshot(5),
-        )
+        sections = {
+            "stats": (30, _collect_dashboard_stats),
+            "system": (5, _collect_system_snapshot),
+            "processes": (5, lambda: _collect_process_snapshot(5)),
+        }
+        selected = request.args.get("section")
+        if selected and selected not in sections:
+            return api_error("无效的概览分区", status=400)
+        if request.args.get("fresh") == "1":
+            dashboard_cache.invalidate_snapshot_database(get_paths().game_db)
+        payload = {}
+        for name in ([selected] if selected else sections):
+            ttl, loader = sections[name]
+            payload[name] = dashboard_cache.get_or_load(
+                ("web_dashboard", id(status_application), name),
+                database_path=get_paths().game_db,
+                dependency_databases=(get_paths().message_db,),
+                ttl=ttl,
+                loader=loader,
+                snapshot=True,
+            )
+        return api_success(generated_at=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), **payload)
     except Exception as e:
         logger.exception("仪表盘聚合信息获取失败")
         return api_error(str(e) or e.__class__.__name__)

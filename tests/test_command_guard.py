@@ -17,6 +17,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 import nonebot
+from nonebot.adapters import Bot, Event, Message
 
 nonebot.init()
 
@@ -177,8 +178,24 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
             return args
 
         wrapped = guard_command("抑制黑暗动乱")(handler)
-        self.assertEqual(inspect.signature(wrapped), inspect.signature(handler))
+        self.assertEqual(inspect.signature(wrapped), inspect.signature(handler, eval_str=True))
         self.assertEqual(list(inspect.signature(wrapped).parameters), ["bot", "event", "args"])
+
+    async def test_postponed_transport_types_keep_di_and_success_arguments(self) -> None:
+        from nonebot.dependencies.utils import get_typed_signature
+
+        async def handler(bot: Bot, event: Event, args: Message = CommandArg()):
+            return bot, event, args
+
+        wrapped = guard_command("fixture")(handler)
+        with patch("nonebot.dependencies.utils.logger") as dependency_log:
+            signature = get_typed_signature(wrapped)
+        self.assertEqual(signature, inspect.signature(handler, eval_str=True))
+        self.assertEqual([parameter.annotation for parameter in signature.parameters.values()],
+                         [Bot, Event, Message])
+        dependency_log.opt.assert_not_called()
+        values = object(), object(), object()
+        self.assertEqual(await wrapped(*values), values)
 
     async def test_failure_reply_is_short_and_action_scoped(self) -> None:
         text = failure_reply("传承祈愿", sqlite3.OperationalError("no such table: x"))

@@ -126,7 +126,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
             return args
 
         wrapped = guard_pet_handler("宠物游历")(handler)
-        self.assertEqual(inspect.signature(wrapped), inspect.signature(handler))
+        self.assertEqual(inspect.signature(wrapped), inspect.signature(handler, eval_str=True))
         params = list(inspect.signature(wrapped).parameters)
         self.assertEqual(params, ["bot", "event", "args"])
 

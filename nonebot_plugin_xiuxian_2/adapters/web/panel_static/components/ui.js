@@ -1,6 +1,5 @@
 /**
  * Shared frontend UI components for Xiuxian Web console.
- * - No new/changed backend APIs; only progressive enhancement of existing DOM.
  * - Hooks: DOMContentLoaded + custom event `xiuxian:page-load` (SPA navigations).
  */
 (function () {
@@ -21,21 +20,9 @@
   }
 
   /* ---------- Sidebar helpers (works with base.html classes) ---------- */
-  function getShellEls() {
-    return {
-      nav: document.getElementById("mainNav"),
-      backdrop: document.getElementById("sidebarBackdrop"),
-      toggle: document.getElementById("menuToggle"),
-    };
-  }
-
   function setSidebarOpen(open) {
-    const { nav, backdrop, toggle } = getShellEls();
-    if (!nav) return;
-    nav.classList.toggle("active", !!open);
-    document.body.classList.toggle("sidebar-open", !!open);
-    if (backdrop) backdrop.hidden = !open;
-    if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) window.XiuxianWeb?.openSidebar();
+    else window.XiuxianWeb?.closeSidebar();
   }
 
   function closeSidebar() {
@@ -52,99 +39,41 @@
   }
 
   function enhanceTable(table) {
-    if (!table || table.dataset.uiEnhanced === "1") return;
-    const scroll = table.closest(".table-scroll") || table.parentElement;
-    if (!scroll) return;
-
+    if (!table) return;
     const headCells = Array.from(table.querySelectorAll("thead th")).map(textOf);
     if (!headCells.length) return;
-
-    // Remove previous cards if re-run
-    scroll.querySelectorAll(".ui-table-cards").forEach((n) => n.remove());
-
-    const cards = document.createElement("div");
-    cards.className = "ui-table-cards";
-    cards.setAttribute("aria-label", "移动端卡片视图");
-
-    const rows = Array.from(table.querySelectorAll("tbody tr"));
-    let built = 0;
-    rows.forEach((tr) => {
-      const cells = Array.from(tr.children);
-      if (!cells.length) return;
-      // empty-state row with colspan
-      if (cells.length === 1 && cells[0].hasAttribute("colspan")) {
-        const empty = document.createElement("div");
-        empty.className = "ui-table-card";
-        empty.innerHTML = `<div class="ui-table-card-title">${escapeHtml(textOf(cells[0]))}</div>`;
-        cards.appendChild(empty);
-        built += 1;
-        return;
-      }
-
-      const card = document.createElement("div");
-      card.className = "ui-table-card";
-
-      // Prefer first cell with a link/button as actions
-      let actionCell = cells.find((td) => td.querySelector("a,button,.btn"));
-      const titleIdx = actionCell === cells[0] ? 1 : 0;
-      const titleCell = cells[titleIdx] || cells[0];
-
-      const head = document.createElement("div");
-      head.className = "ui-table-card-head";
-      const title = document.createElement("div");
-      title.className = "ui-table-card-title";
-      title.textContent = textOf(titleCell) || headCells[titleIdx] || "记录";
-      head.appendChild(title);
-
-      if (actionCell) {
-        const actions = document.createElement("div");
-        actions.className = "ui-table-card-actions";
-        Array.from(actionCell.querySelectorAll("a,button,.btn")).forEach((node) => {
-          actions.appendChild(node.cloneNode(true));
-        });
-        if (actions.childNodes.length) head.appendChild(actions);
-      }
-      card.appendChild(head);
-
-      const body = document.createElement("div");
-      body.className = "ui-table-card-rows";
+    table.classList.add("ui-responsive-table");
+    // Keep the original controls and their listeners in both layouts.
+    table.querySelectorAll("tbody tr").forEach((tr) => {
+      const cells = Array.from(tr.querySelectorAll(":scope > td"));
+      let primary = 0;
       cells.forEach((td, i) => {
-        if (td === actionCell) return;
-        if (i === titleIdx) return;
-        const key = headCells[i] || `列${i + 1}`;
-        const val = textOf(td);
-        if (!val || val === "NULL") {
-          // still show short NULLs sparingly
-        }
-        const row = document.createElement("div");
-        row.className = "ui-table-card-row";
-        row.innerHTML =
-          `<span class="ui-table-card-key">${escapeHtml(key)}</span>` +
-          `<span class="ui-table-card-val">${escapeHtml(val || "—")}</span>`;
-        body.appendChild(row);
+        td.dataset.label = headCells[i] || "";
+        const control = td.querySelector("a, button, input, select, textarea");
+        td.classList.toggle("ui-cell-control", !!control);
+        td.classList.toggle("ui-cell-detail", !control && (td.hasAttribute("data-summary") ? td.dataset.summary !== "true" : ++primary > 3));
       });
-      card.appendChild(body);
-      cards.appendChild(card);
-      built += 1;
+      if (!tr.querySelector(".ui-cell-detail") || tr.querySelector(".ui-row-toggle")) return;
+      const toggleCell = document.createElement("td");
+      toggleCell.className = "ui-row-toggle-cell";
+      const toggle = document.createElement("button");
+      toggle.type = "button";
+      toggle.className = "btn btn-secondary btn-sm ui-row-toggle";
+      const sync = () => {
+        const expanded = tr.classList.contains("ui-row-expanded");
+        toggle.innerHTML = `<i class="fas fa-chevron-${expanded ? 'up' : 'down'}" aria-hidden="true"></i> ${expanded ? '收起详情' : '展开详情'}`;
+        toggle.setAttribute("aria-expanded", String(expanded));
+      };
+      toggle.addEventListener("click", () => { tr.classList.toggle("ui-row-expanded"); sync(); });
+      sync();
+      toggleCell.append(toggle);
+      tr.append(toggleCell);
     });
-
-    if (!built) return;
-    scroll.appendChild(cards);
-    scroll.classList.add("ui-has-cards");
-    table.dataset.uiEnhanced = "1";
   }
 
   function enhanceAllTables(root) {
     const scope = root || document;
     scope.querySelectorAll(".table-scroll table, table.js-responsive-table").forEach(enhanceTable);
-  }
-
-  function escapeHtml(s) {
-    return String(s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   /* ---------- Collapsible filters ---------- */
@@ -198,6 +127,16 @@
   }
 
   /* ---------- Messages: list/chat pane class for mobile ---------- */
+  let messageObserver = null;
+  function cleanupPage() {
+    messageObserver?.disconnect();
+    messageObserver = null;
+    hideActionSheet();
+    openDialogs.forEach((_, dialog) => dialog.close());
+    clearToasts();
+    document.body.classList.remove("ui-msg-chat-open");
+  }
+
   function enhanceMessages() {
     if (!document.body.classList.contains("messages-layout")) {
       document.body.classList.remove("ui-msg-chat-open");
@@ -222,49 +161,9 @@
       document.body.classList.toggle("ui-msg-chat-open", open);
     };
 
-    if (shell.dataset.uiMsgReady === "1") {
-      syncChatOpen();
-      return;
-    }
-    shell.dataset.uiMsgReady = "1";
-
-    // Observe session list clicks to mark chat open on mobile
-    const sessionList = document.getElementById("sessionList");
-    if (sessionList) {
-      sessionList.addEventListener(
-        "click",
-        (e) => {
-          if (!isMobile()) return;
-          const item = e.target.closest(
-            "[data-target-id], .qq-session-item, .session-item, .qq-session-card"
-          );
-          if (!item) return;
-          // messages.html may set mobile-chat-open itself; also set our flag
-          shell.dataset.chatOpen = "1";
-          shell.classList.add("chat-open");
-          document.body.classList.add("ui-msg-chat-open");
-        },
-        true
-      );
-    }
-
-    // Back affordance: look for existing back buttons
-    document.addEventListener(
-      "click",
-      (e) => {
-        const back = e.target.closest(
-          "[data-ui-msg-back], .qq-chat-back, #chatBackBtn, .mobile-back, button.mobile-back"
-        );
-        if (!back) return;
-        shell.dataset.chatOpen = "0";
-        shell.classList.remove("chat-open", "show-chat");
-        document.body.classList.remove("ui-msg-chat-open");
-      },
-      true
-    );
-
-    const mo = new MutationObserver(() => syncChatOpen());
-    mo.observe(shell, {
+    messageObserver?.disconnect();
+    messageObserver = new MutationObserver(syncChatOpen);
+    messageObserver.observe(shell, {
       attributes: true,
       attributeFilter: ["class", "data-chat-open"],
     });
@@ -321,8 +220,202 @@
     if (sheetEl) sheetEl.classList.remove("is-open");
   }
 
+  /* ---------- Dialogs and nonblocking feedback ---------- */
+  const openDialogs = new Map();
+  const dialogBindings = new WeakSet();
+  const toasts = new Map();
+
+  function openDialog(target) {
+    const dialog = typeof target === "string" ? document.getElementById(target) : target;
+    if (!dialog || dialog.open) return;
+    if (!dialogBindings.has(dialog)) {
+      let pressedBackdrop = false;
+      const outside = event => {
+        const rect = dialog.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom;
+      };
+      dialog.addEventListener("pointerdown", event => { pressedBackdrop = event.target === dialog && outside(event); });
+      dialog.addEventListener("click", event => {
+        if ((event.target === dialog && pressedBackdrop && outside(event)) || event.target.closest("[data-dialog-close]")) dialog.close();
+        pressedBackdrop = false;
+      });
+      dialog.addEventListener("close", () => {
+        const invoker = openDialogs.get(dialog);
+        openDialogs.delete(dialog);
+        document.body.classList.toggle("ui-dialog-open", openDialogs.size > 0);
+        if (invoker?.isConnected) invoker.focus({preventScroll: true});
+      });
+      dialogBindings.add(dialog);
+    }
+    dialog.returnValue = "cancel";
+    openDialogs.set(dialog, document.activeElement);
+    dialog.showModal();
+    document.body.classList.add("ui-dialog-open");
+  }
+
+  function closeDialog(target) {
+    const dialog = typeof target === "string" ? document.getElementById(target) : target;
+    if (dialog?.open) dialog.close();
+  }
+
+  async function confirmAction({title = "确认操作", message = "", confirmText = "确认", danger = false} = {}) {
+    if (document.querySelector(".ui-confirm-dialog[open]")) return false;
+    const dialog = document.createElement("dialog");
+    dialog.className = "ui-dialog ui-confirm-dialog";
+    dialog.setAttribute("aria-labelledby", "uiConfirmTitle");
+    dialog.setAttribute("aria-describedby", "uiConfirmMessage");
+    dialog.innerHTML = '<div class="ui-dialog-header"><h2 id="uiConfirmTitle"></h2>' +
+      '<button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button></div>' +
+      '<div class="ui-dialog-body"><p id="uiConfirmMessage" class="ui-confirm-message"></p></div>' +
+      '<div class="ui-dialog-footer"><button type="button" class="btn btn-secondary" data-dialog-close autofocus>取消</button>' +
+      '<button type="button" class="btn ui-confirm-submit"></button></div>';
+    dialog.querySelector("h2").textContent = title;
+    dialog.querySelector("p").textContent = message;
+    const submit = dialog.querySelector(".ui-confirm-submit");
+    submit.classList.add(danger ? "btn-danger" : "btn-primary");
+    submit.textContent = confirmText;
+    submit.addEventListener("click", () => dialog.close("confirm"));
+    document.body.append(dialog);
+    const result = new Promise(resolve => dialog.addEventListener("close", () => {
+      resolve(dialog.returnValue === "confirm");
+      dialog.remove();
+    }, {once: true}));
+    openDialog(dialog);
+    return result;
+  }
+
+  function clearToasts() {
+    toasts.forEach((timer, el) => { clearTimeout(timer); el.remove(); });
+    toasts.clear();
+    document.querySelectorAll(".ui-toast-stack").forEach(el => el.remove());
+  }
+
+  async function copyText(value) {
+    const text = String(value || "");
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const invoker = document.activeElement;
+    const input = document.createElement("textarea");
+    input.value = text;
+    input.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+    (Array.from(openDialogs.keys()).at(-1) || document.body).append(input);
+    try {
+      input.select();
+      if (!document.execCommand("copy")) throw new Error("复制失败，请手动选择文本");
+    } finally {
+      input.remove();
+      if (invoker?.isConnected) invoker.focus({preventScroll: true});
+    }
+  }
+
+  function toast(message, {kind = "info", duration = kind === "error" ? 8000 : 3500} = {}) {
+    const parent = Array.from(openDialogs.keys()).at(-1) || document.body;
+    let stack = parent.querySelector(":scope > .ui-toast-stack");
+    if (!stack) {
+      stack = document.createElement("div"); stack.className = "ui-toast-stack"; parent.append(stack);
+    }
+    const el = document.createElement("div");
+    el.className = "ui-toast";
+    el.dataset.kind = kind;
+    el.setAttribute("role", kind === "error" ? "alert" : "status");
+    el.innerHTML = '<i class="fas" aria-hidden="true"></i><span></span>' +
+      '<button type="button" aria-label="关闭提示"><i class="fas fa-times" aria-hidden="true"></i></button>';
+    el.querySelector(".fas").classList.add(kind === "error" ? "fa-circle-exclamation" : kind === "success" ? "fa-circle-check" : "fa-circle-info");
+    el.querySelector("span").textContent = String(message);
+    const remove = () => { clearTimeout(toasts.get(el)); toasts.delete(el); el.remove(); if (!stack.children.length) stack.remove(); };
+    el.querySelector("button").addEventListener("click", remove);
+    stack.append(el);
+    toasts.set(el, setTimeout(remove, duration));
+    if (toasts.size > 3) {
+      const oldest = toasts.keys().next().value;
+      oldest.querySelector("button").click();
+    }
+  }
+
+  /* ---------- In-page navigation ---------- */
+  const tabGroups = new WeakMap();
+
+  function enhanceTabs(nav) {
+    if (tabGroups.has(nav)) return tabGroups.get(nav);
+    const tabs = Array.from(nav.querySelectorAll('[data-ui-tab]'));
+    const panels = tabs.map(tab => document.getElementById(tab.dataset.uiTab));
+    if (!tabs.length || panels.some(panel => !panel)) return null;
+    const storageKey = `xiuxian:tabs:${location.pathname}:${nav.id}`;
+    nav.setAttribute('role', 'tablist');
+    tabs.forEach((tab, index) => {
+      tab.id ||= `${nav.id}-tab-${index}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panels[index].id);
+      panels[index].setAttribute('role', 'tabpanel');
+      panels[index].setAttribute('aria-labelledby', tab.id);
+      panels[index].tabIndex = 0;
+    });
+    const select = (id, {focus = false, remember = true} = {}) => {
+      const selected = panels.findIndex(panel => panel.id === id);
+      if (selected < 0) return false;
+      const changed = nav.dataset.activePanel !== id;
+      tabs.forEach((tab, index) => {
+        const active = index === selected;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+        tab.classList.toggle('active', active);
+        panels[index].hidden = !active;
+        panels[index].classList.toggle('active', active);
+      });
+      nav.dataset.activePanel = id;
+      if (remember) {
+        try { sessionStorage.setItem(storageKey, id); } catch (_) {}
+      }
+      if (focus) {
+        tabs[selected].focus({preventScroll: true});
+        // Reveal only the horizontal tab strip; do not jump the page vertically.
+        const strip = nav.getBoundingClientRect();
+        const button = tabs[selected].getBoundingClientRect();
+        if (button.left < strip.left) nav.scrollLeft += button.left - strip.left;
+        if (button.right > strip.right) nav.scrollLeft += button.right - strip.right;
+        if (nav.getAttribute('aria-orientation') === 'vertical') {
+          if (button.top < strip.top) nav.scrollTop += button.top - strip.top;
+          if (button.bottom > strip.bottom) nav.scrollTop += button.bottom - strip.bottom;
+        }
+      }
+      if (changed) nav.dispatchEvent(new CustomEvent('xiuxian:tab-change', {detail: {id}}));
+      return true;
+    };
+    tabGroups.set(nav, select);
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => select(panels[index].id));
+      tab.addEventListener('keydown', event => {
+        let next;
+        const vertical = nav.getAttribute('aria-orientation') === 'vertical';
+        if (event.key === 'ArrowRight' || (vertical && event.key === 'ArrowDown')) next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft' || (vertical && event.key === 'ArrowUp')) next = (index + tabs.length - 1) % tabs.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        else return;
+        event.preventDefault();
+        select(panels[next].id, {focus: true});
+      });
+    });
+    let initial = panels.find(panel => !panel.hidden)?.id || panels[0].id;
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (panels.some(panel => panel.id === saved)) initial = saved;
+    } catch (_) {}
+    select(initial, {remember: false});
+    return select;
+  }
+
+  function selectTab(navId, panelId, options) {
+    const nav = document.getElementById(navId);
+    return nav ? enhanceTabs(nav)?.(panelId, options) : false;
+  }
+
   /* ---------- Page init ---------- */
   function initPage(root) {
+    (root || document).querySelectorAll('[data-ui-tabs]').forEach(enhanceTabs);
     enhanceAllTables(root || document);
     enhanceFilters(root || document);
     enhanceMessages();
@@ -343,14 +436,19 @@
       enhanceFilters,
       showActionSheet,
       hideActionSheet,
+      openDialog,
+      closeDialog,
+      confirm: confirmAction,
+      toast,
+      clearToasts,
+      copyText,
+      selectTab,
       initPage,
     };
     window.XiuxianUI = api;
     if (window.XiuxianWeb) {
       Object.assign(window.XiuxianWeb, {
         ui: api,
-        // non-breaking aliases
-        closeSidebar: closeSidebar,
       });
     }
 
@@ -359,6 +457,8 @@
       const main = document.querySelector("main.container");
       initPage(main || document);
     });
+    document.addEventListener("xiuxian:page-unload", cleanupPage);
+    window.addEventListener("pagehide", cleanupPage);
 
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => initPage(document));

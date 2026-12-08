@@ -4,7 +4,7 @@ from .economy_ledger_csv import build_csv_response
 from .blueprints.economy_logs import create_blueprint
 from ...features.economy_ledger.application import EconomyLedgerApplication
 from ...infrastructure.clock import SystemClock
-from .core import DATABASE, app, redirect, request, session, url_for
+from .core import DATABASE, app, redirect, render_template, request, session, url_for
 
 
 runtime_clock = SystemClock()
@@ -14,6 +14,9 @@ app.register_blueprint(
     create_blueprint(
         application=ledger,
         permission=lambda _required: "admin_id" in session,
+        page_template="economy_logs.html",
+        page_shell_template="economy_logs_shell.html",
+        renderer=render_template,
     )
 )
 

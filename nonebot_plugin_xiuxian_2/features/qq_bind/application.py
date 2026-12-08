@@ -160,7 +160,11 @@ class QqBindApplication:
                 409,
             )
         if not self._schedule_restart(capability):
-            return QqBindResponse({"success": False, "error": "无法提交重启任务"}, 500)
+            return QqBindResponse({
+                "success": False,
+                "reason": capability.get("reason", "restart_schedule_failed"),
+                "error": capability.get("message") if capability.get("reason") else "无法提交重启任务",
+            }, 500)
         return QqBindResponse(
             {
                 "success": True,

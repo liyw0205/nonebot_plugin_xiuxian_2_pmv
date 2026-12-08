@@ -56,9 +56,14 @@ chmod +x install_docker.sh
 - `config/.env.dev`：NoneBot 自身配置，例如 `SUPERUSERS`、`QQ_BOTS`、`HOST`、`PORT`。
 - `config/runtime.env`：传给容器进程的插件环境变量，由 `docker run --env-file` 加载。
 
-`runtime.env` 默认只启用 `XIUXIAN_PROJECT_DIR=/app`，其余变量按需取消注释。支持的插件变量、默认值和重启要求见主仓库 README 的“环境变量”章节。
+`runtime.env` 默认启用 `XIUXIAN_PROJECT_DIR=/app`、`XIUXIAN_WEB_STATUS=true` 和 `XIUXIAN_WEB_PORT=5888`，其余变量按需取消注释。
+新建容器默认把 Web 映射到宿主 `127.0.0.1:5888`。可通过安装脚本环境变量 `XIUXIAN_DOCKER_WEB_BIND` 和
+`XIUXIAN_DOCKER_WEB_PORT` 设置宿主 IP/端口，容器端口读取 `runtime.env` 中的 `XIUXIAN_WEB_PORT`。
+关闭 Web 时不发布该端口。端口校验、多实例和 SSH 隧道说明见 [安装文档](../docs/installation.md#docker)。
 
-Web 监听、适配器来源和消息保留策略不放在 `runtime.env`，请在插件 Web 配置页管理。
+Web 的开关/端口在 `runtime.env`，绑定 host 复用 NoneBot `HOST`；适配器来源和消息保留策略在插件 Web 配置页管理。
+已有容器的环境和端口映射不会随 `stop/start` 或 `restart` 更新，需备份后安排人工维护。
+安装脚本不会删除重建已有容器，涉及 base 替换的更新会停止并提示；仅插件更新保留原重启加载行为。
 
 ## 本地构建发布物
 
@@ -84,6 +89,7 @@ tar -xzf xiuxian2-plugin-latest.tar.gz -C plugin
 
 docker run -d --name xiuxian2 --restart unless-stopped \
   -p 8080:8080 \
+  -p 127.0.0.1:5888:5888 \
   -v "$PWD/data:/app/data" \
   -v "$PWD/logs:/app/logs" \
   -v "$PWD/config/.env:/app/.env:ro" \
@@ -94,3 +100,6 @@ docker run -d --name xiuxian2 --restart unless-stopped \
 ```
 
 OneBot：`ws://宿主机IP:8080/onebot/v11/ws`
+
+上例采用默认 Web 端口5888；自定义监听端口时同步调整映射，禁用 Web 则省略对应 `-p`。
+Web：宿主机访问 `http://127.0.0.1:5888`，远程访问使用 SSH 隧道或另行配置绑定地址及访问控制。

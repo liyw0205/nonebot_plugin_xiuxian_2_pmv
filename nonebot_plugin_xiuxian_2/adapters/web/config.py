@@ -16,6 +16,7 @@ from .core import (
 )
 
 from ...features.plugin_config.runtime import plugin_config_application
+from ...features.plugin_config.themes import WEB_PANEL_THEMES
 from ...features.plugin_config.schema import (
     CONFIG_EDITABLE_FIELDS,
     EXCLUDED_CONFIG_FIELDS,
@@ -57,7 +58,10 @@ def save_config():
             return jsonify({"success": False, "error": "无效的配置数据"})
         
         success, message = save_config_values(config_data)
-        return jsonify({"success": success, "message": message})
+        result = {"success": success, "message": message}
+        if success and "web_theme" in config_data:
+            result["web_theme"] = plugin_config_application.get_web_theme()
+        return jsonify(result)
     
     except Exception as e:
         return jsonify({"success": False, "error": f"保存配置时出错: {str(e)}"})
@@ -75,7 +79,9 @@ def inject_navigation():
         get_command_icon=get_command_icon,
         get_config_category_icon=get_config_category_icon,
         is_active=is_active,
-        csrf_token=get_csrf_token
+        csrf_token=get_csrf_token,
+        web_theme=plugin_config_application.get_web_theme(),
+        web_themes=WEB_PANEL_THEMES,
     )
 
 def get_root_rate(root_type, user_id):
@@ -116,6 +122,7 @@ def get_config_category_icon(category):
         "调试设置": "fas fa-bug",
         "消息设置": "fas fa-comment",
         "Web设置": "fas fa-globe",
+        "Web面板": "fas fa-palette",
         "修炼设置": "fas fa-medal",
         "渡劫设置": "fas fa-bolt",
         "宗门设置": "fas fa-landmark",

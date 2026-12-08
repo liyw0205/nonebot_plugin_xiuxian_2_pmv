@@ -37,6 +37,9 @@
                     <p>Web QQ / NTQQ 风格消息面板</p>
                 </div>
                 <div class="qq-side-tools">
+                    <button class="icon-btn" onclick="toggleBroadcastPanel(true)" title="广播" aria-label="广播">
+                        <i class="fas fa-bullhorn"></i>
+                    </button>
                     <button class="icon-btn" onclick="refreshAll()" title="刷新">
                         <i class="fas fa-sync"></i>
                     </button>
@@ -67,35 +70,6 @@
                     placeholder="搜索消息、昵称、ID"
                     onkeydown="if(event.key==='Enter') reloadCurrentConversation()"
                 >
-            </div>
-
-            <div class="broadcast-toggle-row">
-                <button id="broadcastToggleBtn" class="btn btn-warning btn-sm" onclick="toggleBroadcastPanel()" type="button">
-                    <i class="fas fa-bullhorn"></i> 发送广播
-                </button>
-                <button id="broadcastStatusBtn" class="btn btn-info btn-sm" onclick="viewBroadcastStatus()" type="button">
-                    <i class="fas fa-list"></i> 查看广播
-                </button>
-            </div>
-
-            <div id="broadcastStatusBox" class="broadcast-result broadcast-status-box hidden"></div>
-
-            <div id="broadcastPanel" class="broadcast-box hidden">
-                <div class="broadcast-row">
-                    <select id="broadcastKind">
-                        <option value="group">群聊广播</option>
-                        <option value="private">私聊广播</option>
-                        <option value="global">全局广播</option>
-                    </select>
-                    <input id="broadcastDuration" type="number" min="1" value="1440" title="有效分钟">
-                </div>
-                <textarea id="broadcastContent" rows="3" placeholder="广播内容"></textarea>
-                <div class="broadcast-actions">
-                    <button id="broadcastBtn" class="btn btn-warning btn-sm" onclick="sendBroadcast()" type="button">
-                        <i class="fas fa-paper-plane"></i> 创建广播
-                    </button>
-                </div>
-                <div id="broadcastResult" class="broadcast-result hidden"></div>
             </div>
 
             <div id="sessionList" class="qq-session-list">
@@ -209,12 +183,12 @@
                 <div class="composer-expanded hidden" id="composerExpanded">
                     <div class="composer-toolbar">
                         <div class="composer-mode-row">
-                            <button id="sendModeToggleBtn" class="mode-toggle-card" onclick="toggleSendMode(event)" onpointerdown="handleSendModePointer(event)" type="button">
+                            <button id="sendModeToggleBtn" class="mode-toggle-card" onclick="toggleSendMode(event)" onpointerdown="handleSendModePointer(event)" aria-pressed="false" type="button">
                                 <i id="sendModeIcon" class="fas fa-comment-dots"></i>
                                 <span id="sendModeText">普通消息</span>
                             </button>
 
-                            <button id="activeSendToggleBtn" class="mode-toggle-card active-send-toggle" onclick="toggleActiveSend()" type="button">
+                            <button id="activeSendToggleBtn" class="mode-toggle-card active-send-toggle" onclick="toggleActiveSend()" aria-pressed="false" type="button">
                                 <i class="fas fa-bolt"></i>
                                 <span>主动</span>
                             </button>
@@ -336,16 +310,52 @@
     </div>
 </div>
 
-<div id="messageConfigOverlay" class="message-config-overlay hidden" onclick="closeMessageConfigPanel(event)">
-    <div class="message-config-dialog" role="dialog" aria-modal="true" aria-labelledby="messageConfigTitle" onclick="event.stopPropagation()">
-        <div class="message-config-header">
-            <h3 id="messageConfigTitle"><i class="fas fa-cog"></i> 消息配置</h3>
-            <button class="icon-btn" type="button" onclick="closeMessageConfigPanel()" title="关闭">
+<dialog id="broadcastDialog" class="ui-dialog" aria-labelledby="broadcastTitle">
+    <div class="ui-dialog-header">
+        <h2 id="broadcastTitle">消息广播</h2>
+        <button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <div class="ui-dialog-body">
+        <div class="broadcast-tabs" role="tablist" aria-label="广播">
+            <button id="broadcastCreateTab" type="button" role="tab" aria-controls="broadcastPanel" aria-selected="true" onclick="toggleBroadcastPanel(true)">创建广播</button>
+            <button id="broadcastStatusBtn" type="button" role="tab" aria-controls="broadcastStatusBox" aria-selected="false" tabindex="-1" onclick="viewBroadcastStatus()">广播记录</button>
+        </div>
+        <form id="broadcastPanel" role="tabpanel" aria-labelledby="broadcastCreateTab" onsubmit="event.preventDefault();sendBroadcast()">
+            <div class="broadcast-fields">
+                <label>适配器<select id="broadcastAdapter" required><option value="">请选择适配器</option></select></label>
+                <label>广播范围<select id="broadcastKind"><option value="group">群聊</option><option value="private">私聊</option><option value="global">全局</option></select></label>
+                <label>有效时间（分钟）<input id="broadcastDuration" type="number" min="1" step="1" value="1440" required inputmode="numeric"></label>
+            </div>
+            <label class="broadcast-content-label" for="broadcastContent">广播内容</label>
+            <textarea id="broadcastContent" rows="6" required placeholder="输入广播内容"></textarea>
+            <div id="broadcastResult" class="ui-status" role="status" hidden></div>
+            <div class="broadcast-form-actions"><button id="broadcastBtn" class="btn btn-primary" type="submit"><i class="fas fa-paper-plane"></i> 创建广播</button></div>
+        </form>
+        <div id="broadcastStatusBox" class="ui-status broadcast-records" role="tabpanel" aria-labelledby="broadcastStatusBtn" hidden></div>
+    </div>
+</dialog>
+
+<dialog id="sessionRemarkDialog" class="ui-dialog" aria-labelledby="sessionRemarkTitle">
+    <form method="dialog">
+        <div class="ui-dialog-header"><h2 id="sessionRemarkTitle">群备注</h2><button type="button" class="icon-button" data-dialog-close aria-label="关闭"><i class="fas fa-times" aria-hidden="true"></i></button></div>
+        <div class="ui-dialog-body">
+            <p id="sessionRemarkTarget" class="text-muted"></p>
+            <label for="sessionRemarkInput">备注名称（留空清除）</label>
+            <input id="sessionRemarkInput" type="text" autofocus>
+        </div>
+        <div class="ui-dialog-footer"><button type="button" class="btn btn-secondary" data-dialog-close>取消</button><button type="submit" value="confirm" class="btn btn-primary">保存</button></div>
+    </form>
+</dialog>
+
+<dialog id="messageConfigOverlay" class="ui-dialog" aria-labelledby="messageConfigTitle">
+        <div class="ui-dialog-header">
+            <h2 id="messageConfigTitle"><i class="fas fa-cog"></i> 消息配置</h2>
+            <button class="icon-button" type="button" data-dialog-close aria-label="关闭">
                 <i class="fas fa-times"></i>
             </button>
         </div>
 
-        <div class="message-config-form">
+        <div class="ui-dialog-body"><div class="message-config-form">
             <label>
                 <span>记录上限 MB</span>
                 <input id="messageConfigMaxSize" type="number" min="0" max="10000" step="1" inputmode="numeric" title="0 表示不记录消息">
@@ -360,16 +370,15 @@
             </label>
         </div>
 
-        <div id="messageConfigStatus" class="message-config-status"></div>
+        <div id="messageConfigStatus" class="message-config-status" role="status"></div></div>
 
-        <div class="message-config-actions">
+        <div class="ui-dialog-footer">
             <button class="btn btn-secondary btn-sm" type="button" onclick="closeMessageConfigPanel()">取消</button>
             <button id="messageConfigSaveBtn" class="btn btn-primary btn-sm" type="button" onclick="saveMessageConfig()">
                 <i class="fas fa-save"></i> 保存
             </button>
         </div>
-    </div>
-</div>
+</dialog>
 
 <style>
 .qq-page {
@@ -2290,73 +2299,7 @@
 body.messages-layout {
     height: 100vh;
     overflow: hidden;
-    background:
-        linear-gradient(135deg, #e8f3ff 0%, #f6fbff 46%, #edf7f2 100%);
-}
-
-body.messages-layout #particles-js {
-    display: none;
-}
-
-body.messages-layout header {
-    height: 54px;
-    padding: 0 18px;
-    background: rgba(255, 255, 255, 0.82);
-    border-bottom: 1px solid rgba(114, 143, 170, 0.22);
-    box-shadow: 0 8px 24px rgba(36, 74, 110, 0.08);
-}
-
-body.messages-layout .logo-icon {
-    width: 34px;
-    height: 34px;
-    border-radius: 8px;
-    background: #12b7f5;
-    font-size: 1rem;
-}
-
-body.messages-layout .logo-text {
-    font-size: 1.04rem;
-}
-
-body.messages-layout nav {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    overflow-x: auto;
-    scrollbar-width: none;
-}
-
-body.messages-layout nav::-webkit-scrollbar {
-    display: none;
-}
-
-body.messages-layout nav ul {
-    gap: 4px;
-    flex-wrap: nowrap;
-    flex-shrink: 0;
-}
-
-body.messages-layout nav a,
-body.messages-layout .theme-toggle {
-    height: 34px;
-    padding: 0 10px;
-    border-radius: 6px;
-    font-size: 0.84rem;
-}
-
-body.messages-layout .container {
-    width: 100%;
-    max-width: none;
-    height: calc(100vh - 54px);
-    padding: 14px 18px;
-    margin: 0;
-}
-
-body.messages-layout[data-theme='dark'],
-[data-theme='dark'] body.messages-layout {
-    background:
-        linear-gradient(135deg, #162435 0%, #1c2b3c 50%, #1a332f 100%);
+    background: var(--bg-primary);
 }
 
 .qq-page {
@@ -2721,18 +2664,6 @@ body.messages-layout[data-theme='dark'],
     background: #f1fbff;
 }
 
-@media (hover: none) and (pointer: coarse) {
-    .mode-toggle-card:hover {
-        color: var(--text-primary) !important;
-        background: var(--surface-glass-strong) !important;
-    }
-
-    .mode-toggle-card.markdown:hover {
-        color: #fff !important;
-        background: linear-gradient(135deg, var(--accent-color), color-mix(in srgb, var(--accent-color) 68%, var(--info-color))) !important;
-    }
-}
-
 #messageInput,
 #mediaUrl {
     border-radius: 6px;
@@ -2822,45 +2753,14 @@ body.messages-layout[data-theme='dark'] header {
     border-color: #1d678b;
 }
 
-@media (min-width: 769px) and (max-width: 1180px) {
-    body.messages-layout nav a span {
-        display: none;
-    }
-
-    body.messages-layout nav a,
-    body.messages-layout .theme-toggle {
-        width: 34px;
-        padding: 0;
-        justify-content: center;
-    }
-
-    body.messages-layout .theme-toggle {
-        overflow: hidden;
-    }
-}
-
 @media (max-width: 768px) {
     body.messages-layout {
         height: var(--xiuxian-vvh, 100dvh);
         overflow: hidden;
-        background: #f4f7fb;
-    }
-
-    body.messages-layout header {
-        height: 52px;
-        padding: 0 10px;
-    }
-
-    body.messages-layout nav {
-        top: 52px;
-        height: calc(var(--xiuxian-vvh, 100dvh) - 52px);
-        display: block;
-        overflow-y: auto;
-        overflow-x: hidden;
+        background: var(--bg-primary);
     }
 
     body.messages-layout .container {
-        height: calc(var(--xiuxian-vvh, 100dvh) - 52px);
         padding: 0;
         overflow: hidden;
     }
@@ -3123,13 +3023,47 @@ body.messages-layout[data-theme='dark'] header {
         color: #edf6ff;
     }
 }
+/* One bounded flex chain; only the conversation and session lists scroll. */
+body.messages-layout .qq-page { flex: 1; height: 100%; min-height: 0; margin: 0; }
+body.messages-layout .qq-window { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+body.messages-layout .qq-window-titlebar { flex-shrink: 0; }
+body.messages-layout .qq-shell { flex: 1; height: auto; min-height: 0; }
+body.messages-layout .qq-session-pane, body.messages-layout .qq-chat-pane { min-height: 0; overflow: hidden; }
+body.messages-layout .qq-session-list, body.messages-layout #messageList { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+body.messages-layout #messageList { scroll-behavior: auto; }
+body.messages-layout .qq-composer, body.messages-layout .qq-chat-header { flex-shrink: 0; }
+body.messages-layout .qq-composer { min-height: 0; max-height: 55%; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 500px) {
+    body.messages-layout .qq-composer { max-height: 40%; }
+    body.messages-layout .qq-chat-header { padding-top: 8px; padding-bottom: 8px; }
+    body.messages-layout #chatSubTitle { display: none; }
+}
+body.messages-layout .qq-chat-header { max-height: 35%; overflow-y: auto; }
+@media (max-width: 768px) {
+    body.messages-layout .qq-window-titlebar { display: none; }
+    body.messages-layout .container { padding: 0; }
+}
+@media (max-height: 500px) {
+    body.messages-layout .app-header { min-height: 48px; padding-top: 0; padding-bottom: 0; }
+    body.messages-layout .qq-window-titlebar { display: none; }
+    body.messages-layout .container { padding: 8px; }
+    body.messages-layout .qq-side-header { padding: 4px 8px; height: 48px; }
+    body.messages-layout .qq-side-header p { display: none; }
+    body.messages-layout .broadcast-toggle-row { padding: 4px 8px; }
+}
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<script src="{{ url_for('static', filename='assets/vendor/marked-15.0.12/marked.min.js') }}"></script>
+<script src="{{ url_for('static', filename='assets/vendor/dompurify-3.5.1/purify.min.js') }}"></script>
 
 <script>
 window.__xiuxianMessagesPageCleanup?.();
+(function () {
+const pageScope = window.XiuxianPageScope();
+const fetch = pageScope.fetch;
+const setTimeout = pageScope.setTimeout;
+const setInterval = pageScope.setInterval;
+let refreshPending = false;
 
 var messagePageAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
 var messagePageInitialized = false;
@@ -3183,6 +3117,7 @@ var currentLastRowId = 0;
 var currentOldestRowId = 0;
 var hasMoreHistory = false;
 var lastSessionRowId = 0;
+var sessionLoadToken = 0;
 var messageLoadToken = 0;
 var messageProgressDepth = 0;
 var historyScrollTimer = null;
@@ -3283,7 +3218,7 @@ function isComposerEditingTarget(el = document.activeElement) {
 function getCurrentMobileViewportHeight() {
     const viewport = window.visualViewport;
     const height = viewport ? viewport.height : window.innerHeight;
-    return Math.max(320, Math.round(height));
+    return Math.max(160, Math.round(height));
 }
 
 function isMobileKeyboardOpen() {
@@ -3482,7 +3417,9 @@ function scrollMessagesToBottom() {
 function scrollMessagesToTop() {
     const box = document.getElementById('messageList');
     if (!box) return;
-    box.scrollTop = 0;
+    clearPendingBottomScrolls();
+    box.scrollTo({top: 0, behavior: 'instant'});
+    maybePrefetchHistoryOnScroll();
 }
 
 function getSessionKey(s) {
@@ -3594,6 +3531,7 @@ function syncMediaTypeButtons() {
         const m = onclick.match(/chooseMediaType\('([^']+)'\)/);
         const t = m ? m[1] : '';
         btn.classList.toggle('media-type-active', !!mediaSendType && t === mediaSendType);
+        btn.setAttribute('aria-pressed', String(!!mediaSendType && t === mediaSendType));
     });
 }
 
@@ -3669,7 +3607,7 @@ function clearMediaQueue() {
 
 function addMediaUrlDraft() {
     if (!mediaSendType) {
-        alert('请先选择媒体类型');
+        showMessageToast('请先选择媒体类型', 'error');
         return;
     }
 
@@ -3727,7 +3665,7 @@ function onMediaFilePicked() {
     }
 
     if (!mediaSendType) {
-        alert('请先选择媒体类型');
+        showMessageToast('请先选择媒体类型', 'error');
         if (fileEl) fileEl.value = '';
         if (nameEl) nameEl.innerText = '选择文件';
         return;
@@ -4459,7 +4397,6 @@ function renderMessageRow(row, idx = 0) {
                     ${!isSend && row.adapter === 'QQ' && !canReplyMsgId && replyExpired ? ` ｜ msg_id 已过期` : ''}
                     ${!isSend && row.adapter === 'QQ' && !canReplyMsgId && !replyExpired && replyCountLimited ? ` ｜ msg_id 次数已满` : ''}
                     ${!isSend && row.adapter === 'QQ' && canQuoteReference ? ` ｜ 可引用` : ''}
-                    ${!isSend && row.adapter === 'QQ' && canQuote ? ` ｜ 长按可操作` : ''}
                     ${isSend && row.message_id ? `
                         <button
                             class="msg-revoke-btn"
@@ -4585,6 +4522,7 @@ function setActiveSend(enabled) {
     const btn = document.getElementById('activeSendToggleBtn');
     if (btn) {
         btn.classList.toggle('enabled', activeSend);
+        btn.setAttribute('aria-pressed', String(activeSend));
         btn.title = activeSend ? 'QQ 主动发送已开启' : 'QQ 主动发送未开启';
     }
 
@@ -4605,6 +4543,7 @@ function setSendMode(mode) {
 
     if (toggleBtn) {
         toggleBtn.classList.toggle('markdown', sendMode === 'markdown');
+        toggleBtn.setAttribute('aria-pressed', String(sendMode === 'markdown'));
     }
 
     if (modeIcon) {
@@ -4842,14 +4781,20 @@ async function promptGroupRemark(idx) {
     const s = sessionsCache[idx];
     if (!s) return;
     if (!(s.scene === 'group' || s.scene === 'channel_group')) {
-        alert('仅群会话支持备注');
+        showMessageToast('仅群会话支持备注', 'error');
         return;
     }
-    const current = s.group_remark || '';
-    const next = window.prompt(
-        `设置群备注（留空清除）\n群ID：${s.target_id}`,
-        current
-    );
+    const dialog = document.getElementById('sessionRemarkDialog');
+    if (dialog.open) return;
+    document.getElementById('sessionRemarkTarget').textContent = `群 ID：${s.target_id}`;
+    const input = document.getElementById('sessionRemarkInput');
+    input.value = s.group_remark || '';
+    const result = new Promise(resolve => dialog.addEventListener('close', () => {
+        resolve(dialog.returnValue === 'confirm' ? input.value : null);
+    }, {once: true}));
+    window.XiuxianUI.openDialog(dialog);
+    const next = await result;
+    if (pageScope.signal.aborted) return;
     if (next === null) return; // cancel
     try {
         const res = await fetch('/api/messages/group_remark', {
@@ -4859,10 +4804,11 @@ async function promptGroupRemark(idx) {
         });
         const data = await res.json();
         if (!data.success) {
-            alert(data.error || data.message || '备注失败');
+            showMessageToast(data.error || data.message || '备注失败', 'error');
             return;
         }
         await loadSessions(true);
+        showMessageToast('群备注已保存', 'success');
         if (currentSession && currentSession.target_id === s.target_id) {
             const updated = sessionsCache.find(x => x.target_id === s.target_id && x.scene === s.scene);
             if (updated) {
@@ -4873,7 +4819,7 @@ async function promptGroupRemark(idx) {
             }
         }
     } catch (e) {
-        alert('备注请求失败：' + e);
+        if (!pageScope.signal.aborted) showMessageToast('备注请求失败：' + e.message, 'error');
     }
 }
 
@@ -4892,12 +4838,12 @@ async function toggleSessionPin(idx) {
         });
         const data = await res.json();
         if (!data.success) {
-            alert(data.error || data.message || '置顶失败');
+            showMessageToast(data.error || data.message || '置顶失败', 'error');
             return;
         }
         await loadSessions(true);
     } catch (e) {
-        alert('置顶请求失败：' + e);
+        if (!pageScope.signal.aborted) showMessageToast('置顶请求失败：' + e.message, 'error');
     }
 }
 
@@ -5000,6 +4946,8 @@ function renderSessionsFromCache(silent = false) {
 }
 
 async function loadSessions(silent = false) {
+    if (pageScope.signal.aborted) return;
+    const token = ++sessionLoadToken;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
     const list = document.getElementById('sessionList');
@@ -5015,6 +4963,8 @@ async function loadSessions(silent = false) {
         const res = await fetch('/api/messages/sessions?' + qs.toString());
         const data = await res.json();
 
+        if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return;
+
         if (!data.success) {
             if (!silent) {
                 list.innerHTML = `<div class="error">加载失败：${escapeHtml(data.error || '未知错误')}</div>`;
@@ -5026,6 +4976,7 @@ async function loadSessions(silent = false) {
         updateLastSessionRowId(sessionsCache, true, data.last_row_id || 0);
         renderSessionsFromCache(silent);
     } catch (e) {
+        if (pageScope.signal.aborted || token !== sessionLoadToken) return;
         if (!silent) {
             list.innerHTML = `<div class="error">请求异常：${escapeHtml(e)}</div>`;
         }
@@ -5033,8 +4984,10 @@ async function loadSessions(silent = false) {
 }
 
 async function loadSessionUpdates() {
+    if (pageScope.signal.aborted) return;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
+    const token = sessionLoadToken;
 
     if (!lastSessionRowId) {
         await loadSessions(true);
@@ -5050,6 +5003,8 @@ async function loadSessionUpdates() {
 
         const res = await fetch('/api/messages/sessions_since?' + qs.toString());
         const data = await res.json();
+
+        if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return;
 
         if (!data.success) return;
 
@@ -5118,10 +5073,10 @@ async function selectSession(index) {
 
     const shell = getQqShell();
     if (shell) shell.classList.add('mobile-chat-open');
+    renderSessionsFromCache(true);
 
     await withMessageProgress(async () => {
         await Promise.all([
-            loadSessions(true),
             loadMessages(true, false),
             loadMessageDates()
         ]);
@@ -5291,7 +5246,7 @@ function isCurrentMessageRequest(loadToken, context) {
 }
 
 function isCurrentMessageContext(context) {
-    if (!currentSession || !context) return false;
+    if (pageScope.signal.aborted || !currentSession || !context) return false;
 
     const keyword = document.getElementById('keywordInput')?.value.trim() || '';
     return (currentSession.adapter || '') === context.adapter
@@ -5507,10 +5462,11 @@ function onMessageListScroll() {
         hideUnreadHint();
     }
 
-    if (historyScrollTimer) {
-        clearTimeout(historyScrollTimer);
-    }
-    historyScrollTimer = setTimeout(maybePrefetchHistoryOnScroll, 80);
+    if (historyScrollTimer) return;
+    historyScrollTimer = setTimeout(() => {
+        historyScrollTimer = null;
+        maybePrefetchHistoryOnScroll();
+    }, 80);
 }
 
 function insertTextAtCursor(input, text) {
@@ -5767,20 +5723,8 @@ function quoteActionMenuMessage() {
     closeMessageActionMenu();
 }
 
-function showMessageToast(text) {
-    let toast = document.getElementById('messageToast');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'messageToast';
-        toast.className = 'message-toast';
-        document.body.appendChild(toast);
-    }
-
-    toast.innerText = text;
-    clearTimeout(toast._timer);
-    toast._timer = setTimeout(() => {
-        toast.remove();
-    }, 1200);
+function showMessageToast(text, kind = 'info') {
+    window.XiuxianUI.toast(text, {kind});
 }
 
 function selectReplyTarget(el) {
@@ -6044,59 +5988,54 @@ function clearInput() {
 }
 
 function toggleBroadcastPanel(force = null) {
-    const panel = document.getElementById('broadcastPanel');
-    const btn = document.getElementById('broadcastToggleBtn');
-    if (!panel || !btn) return;
-
-    const show = force === null ? panel.classList.contains('hidden') : !!force;
-    if (show) {
-        closeBroadcastStatus();
+    const dialog = document.getElementById('broadcastDialog');
+    if (force === false || (force === null && dialog.open)) {
+        window.XiuxianUI.closeDialog(dialog);
+        return;
     }
-
-    panel.classList.toggle('hidden', !show);
-    btn.innerHTML = show
-        ? '<i class="fas fa-times"></i> 收起广播'
-        : '<i class="fas fa-bullhorn"></i> 发送广播';
-
-    if (show) {
-        setTimeout(() => document.getElementById('broadcastContent')?.focus(), 30);
+    const select = document.getElementById('broadcastAdapter');
+    const previous = select.value || document.getElementById('adapterSelect').value || currentSession?.adapter;
+    select.replaceChildren(new Option('请选择适配器', ''));
+    Array.from(document.getElementById('adapterSelect').options).filter(option => option.value).forEach(option => {
+        select.add(new Option(option.textContent, option.value));
+    });
+    if (currentSession?.adapter && !Array.from(select.options).some(option => option.value === currentSession.adapter)) {
+        select.add(new Option(currentSession.adapter, currentSession.adapter));
     }
+    if (previous) select.value = previous;
+    showBroadcastTab(false);
+    window.XiuxianUI.openDialog(dialog);
 }
 
-function closeBroadcastStatus() {
-    const box = document.getElementById('broadcastStatusBox');
-    const btn = document.getElementById('broadcastStatusBtn');
-    if (box) {
-        box.classList.add('hidden');
-    }
-    if (btn) {
-        btn.innerHTML = '<i class="fas fa-list"></i> 查看广播';
-    }
+function showBroadcastTab(records) {
+    document.getElementById('broadcastPanel').hidden = records;
+    document.getElementById('broadcastStatusBox').hidden = !records;
+    ['broadcastCreateTab', 'broadcastStatusBtn'].forEach((id, index) => {
+        const selected = index === (records ? 1 : 0);
+        const tab = document.getElementById(id);
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+    });
 }
 
 async function sendBroadcast() {
-    const adapter = document.getElementById('adapterSelect').value || (currentSession ? currentSession.adapter : '');
+    const adapter = document.getElementById('broadcastAdapter').value;
     const kind = document.getElementById('broadcastKind').value;
-    const duration = document.getElementById('broadcastDuration').value || '1440';
+    const duration = document.getElementById('broadcastDuration').value;
     const contentEl = document.getElementById('broadcastContent');
     const content = contentEl.value.trim();
     const btn = document.getElementById('broadcastBtn');
     const resultBox = document.getElementById('broadcastResult');
 
-    if (!adapter) {
-        alert('请选择适配器');
-        return;
-    }
-
-    if (!content) {
-        alert('广播内容不能为空');
-        return;
-    }
+    if (btn.disabled) return;
+    if (!document.getElementById('broadcastPanel').reportValidity()) return;
+    if (!content) { contentEl.focus(); showMessageToast('广播内容不能为空', 'error'); return; }
+    if (!Number.isSafeInteger(Number(duration))) { showMessageToast('有效时间请输入正整数', 'error'); return; }
 
     const oldText = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 发送中...';
-    resultBox.classList.add('hidden');
+    resultBox.hidden = true;
 
     try {
         const res = await fetch('/api/messages/broadcast', {
@@ -6112,18 +6051,18 @@ async function sendBroadcast() {
 
         const data = await res.json();
 
-        resultBox.classList.remove('hidden');
-        resultBox.innerText = data.success
-            ? (data.message || '广播已创建')
-            : ('创建失败：' + (data.error || '未知错误'));
-
-        if (data.success) {
-            contentEl.value = '';
-            await loadSessions(true);
-        }
+        if (!res.ok || !data.success) throw new Error(data.error || '创建广播失败');
+        resultBox.hidden = false;
+        resultBox.dataset.kind = 'success';
+        resultBox.textContent = data.message || '广播已创建';
+        contentEl.value = '';
+        showMessageToast(resultBox.textContent, 'success');
     } catch (e) {
-        resultBox.classList.remove('hidden');
-        resultBox.innerText = '请求异常：' + e;
+        if (!pageScope.signal.aborted) {
+            resultBox.hidden = false;
+            resultBox.dataset.kind = 'error';
+            resultBox.textContent = '创建失败：' + e.message;
+        }
     } finally {
         btn.disabled = false;
         btn.innerHTML = oldText;
@@ -6133,37 +6072,23 @@ async function sendBroadcast() {
 async function viewBroadcastStatus() {
     const btn = document.getElementById('broadcastStatusBtn');
     const box = document.getElementById('broadcastStatusBox');
-    const oldText = btn.innerHTML;
-
-    if (!box.classList.contains('hidden')) {
-        box.classList.add('hidden');
-        btn.innerHTML = '<i class="fas fa-list"></i> 查看广播';
-        return;
-    }
-
-    toggleBroadcastPanel(false);
-
+    showBroadcastTab(true);
+    window.XiuxianUI.openDialog('broadcastDialog');
+    if (btn.disabled) return;
     btn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 查看中...';
+    box.dataset.kind = 'info';
+    box.textContent = '正在加载广播记录…';
 
     try {
         const res = await fetch('/api/messages/broadcast/status');
         const data = await res.json();
 
-        box.classList.remove('hidden');
-        box.innerText = data.success
-            ? (data.message || '当前没有广播。')
-            : ('查看失败：' + (data.error || '未知错误'));
-        btn.innerHTML = '<i class="fas fa-times"></i> 收起列表';
+        if (!res.ok || !data.success) throw new Error(data.error || '无法获取广播记录');
+        box.textContent = data.message || '当前没有广播';
     } catch (e) {
-        box.classList.remove('hidden');
-        box.innerText = '请求异常：' + e;
-        btn.innerHTML = '<i class="fas fa-times"></i> 收起列表';
+        if (!pageScope.signal.aborted) { box.dataset.kind = 'error'; box.textContent = '加载失败：' + e.message; }
     } finally {
         btn.disabled = false;
-        if (btn.innerHTML.includes('查看中')) {
-            btn.innerHTML = oldText;
-        }
     }
 }
 
@@ -6407,12 +6332,12 @@ async function openStickerPanel() {
 
 async function sendSticker(token) {
     if (!currentSession) {
-        alert('请先选择会话');
+        showMessageToast('请先选择会话', 'error');
         return;
     }
     const adapter = currentSession.adapter || (document.getElementById('adapterSelect') || {}).value;
     if (!adapter) {
-        alert('无法确定适配器，请选择明确会话或顶部适配器');
+        showMessageToast('无法确定适配器，请选择明确会话或顶部适配器', 'error');
         return;
     }
     if (stickerSending) return;
@@ -6444,7 +6369,7 @@ async function sendSticker(token) {
 
 async function sendMessage() {
     if (!currentSession) {
-        alert('请先选择会话');
+        showMessageToast('请先选择会话', 'error');
         return;
     }
 
@@ -6453,18 +6378,18 @@ async function sendMessage() {
     const queue = mediaQueue.slice();
 
     if (!content.trim() && queue.length < 1) {
-        alert('消息不能为空');
+        showMessageToast('消息不能为空', 'error');
         return;
     }
 
     if (sendMode === 'markdown' && queue.length > 0) {
-        alert('Markdown 模式暂不支持与媒体队列同时发送，请先清空媒体列表或改用普通消息');
+        showMessageToast('Markdown 模式暂不支持与媒体队列同时发送，请先清空媒体列表或改用普通消息', 'error');
         return;
     }
 
     const adapter = currentSession.adapter || document.getElementById('adapterSelect').value;
     if (!adapter) {
-        alert('无法确定适配器，请选择明确会话或顶部适配器');
+        showMessageToast('无法确定适配器，请选择明确会话或顶部适配器', 'error');
         return;
     }
 
@@ -6528,10 +6453,10 @@ async function sendMessage() {
                 console.error('发送后刷新失败:', e);
             }
         } else {
-            alert('发送失败：' + lastError);
+            showMessageToast('发送失败：' + lastError, 'error');
         }
     } catch (e) {
-        alert('发送异常：' + e);
+        if (!pageScope.signal.aborted) showMessageToast('发送异常：' + e.message, 'error');
     } finally {
         btn.disabled = false;
         btn.innerHTML = old;
@@ -6573,11 +6498,11 @@ async function revokeMessage(btn) {
     const userId = btn.dataset.userId || '';
 
     if (!messageId) {
-        alert('该消息没有 message_id，无法撤回');
+        showMessageToast('该消息没有 message_id，无法撤回', 'error');
         return;
     }
 
-    if (!confirm('确定要撤回这条 Bot 消息吗？')) return;
+    if (!await window.XiuxianUI.confirm({title: '撤回消息', message: '确定要撤回这条 Bot 消息吗？', confirmText: '撤回', danger: true}) || pageScope.signal.aborted) return;
 
     const oldText = btn.innerText;
     btn.disabled = true;
@@ -6608,18 +6533,19 @@ async function revokeMessage(btn) {
             }
             await loadSessions(true);
         } else {
-            alert('撤回失败：' + (data.error || '未知错误'));
+            showMessageToast('撤回失败：' + (data.error || '服务器未提供错误原因'), 'error');
             btn.innerText = oldText;
             btn.disabled = false;
         }
     } catch (e) {
-        alert('撤回异常：' + e);
+        if (!pageScope.signal.aborted) showMessageToast('撤回异常：' + e.message, 'error');
         btn.innerText = oldText;
         btn.disabled = false;
     }
 }
 
 function ensureAutoRefresh() {
+    if (pageScope.signal.aborted) return;
     autoRefresh = true;
     const btn = document.getElementById('autoRefreshBtn');
     btn?.classList.add('auto-refresh-on');
@@ -6630,10 +6556,12 @@ function ensureAutoRefresh() {
     if (autoRefreshTimer) clearInterval(autoRefreshTimer);
 
     autoRefreshTimer = setInterval(async () => {
-        await loadSessionUpdates();
-        if (currentSession) {
-            await loadMessagesSince();
-        }
+        if (refreshPending || pageScope.signal.aborted) return;
+        refreshPending = true;
+        try {
+            await loadSessionUpdates();
+            if (currentSession && !pageScope.signal.aborted) await loadMessagesSince();
+        } finally { refreshPending = false; }
     }, 1500);
 }
 
@@ -6685,11 +6613,15 @@ async function loadMessageConfig() {
 async function openMessageConfigPanel() {
     const overlay = document.getElementById('messageConfigOverlay');
     if (!overlay) return;
-    overlay.classList.remove('hidden');
+    if (overlay.open) return;
+    window.XiuxianUI.openDialog(overlay);
+    const saveButton = document.getElementById('messageConfigSaveBtn');
+    saveButton.disabled = true;
 
     try {
         await loadMessageConfig();
-        document.getElementById('messageConfigMaxSize')?.focus();
+        saveButton.disabled = false;
+        if (overlay.open) document.getElementById('messageConfigMaxSize')?.focus();
     } catch (e) {
         setMessageConfigStatus(e.message || '加载失败', true);
     }
@@ -6699,7 +6631,7 @@ function closeMessageConfigPanel(event) {
     if (event && event.currentTarget !== event.target) {
         return;
     }
-    document.getElementById('messageConfigOverlay')?.classList.add('hidden');
+    window.XiuxianUI.closeDialog('messageConfigOverlay');
 }
 
 function readMessageConfigNumber(id, min, max) {
@@ -6712,6 +6644,7 @@ function readMessageConfigNumber(id, min, max) {
 }
 
 async function saveMessageConfig() {
+    if (document.getElementById('messageConfigSaveBtn').disabled) return;
     let payload;
     try {
         payload = {
@@ -6738,6 +6671,7 @@ async function saveMessageConfig() {
         }
         fillMessageConfigInputs(data.config || payload);
         setMessageConfigStatus(data.record_enabled ? '已保存' : '已保存，当前不记录新消息');
+        showMessageToast('消息配置已保存', 'success');
     } catch (e) {
         setMessageConfigStatus(e.message || '保存失败', true);
     } finally {
@@ -6747,6 +6681,7 @@ async function saveMessageConfig() {
 
 function cleanupMessagesPage() {
     messagePageInitialized = false;
+    clearSessionLongPress();
 
     if (autoRefreshTimer) {
         clearInterval(autoRefreshTimer);
@@ -6777,16 +6712,13 @@ function cleanupMessagesPage() {
     closeMessageActionMenu();
     hideUnreadHint();
 
-    const toast = document.getElementById('messageToast');
-    if (toast?._timer) {
-        clearTimeout(toast._timer);
-    }
-    toast?.remove();
-
     if (messagePageAbort) {
         messagePageAbort.abort();
         messagePageAbort = null;
     }
+    document.documentElement.style.removeProperty('--xiuxian-vvh');
+    document.body.classList.remove('keyboard-open');
+    pageScope.cleanup();
 }
 
 async function initMessagesPage() {
@@ -6845,6 +6777,7 @@ async function initMessagesPage() {
     });
     addMessagePageListener(document, 'keydown', (event) => {
         if (event.key === 'Escape') {
+            if (document.querySelector('dialog[open]')) return;
             if (mediaPanelOpen) {
                 minimizeMediaPanel();
                 return;
@@ -6852,20 +6785,45 @@ async function initMessagesPage() {
             closeMessageConfigPanel();
         }
     });
+    document.querySelector('.broadcast-tabs').addEventListener('keydown', event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const records = event.key === 'End' || (event.key !== 'Home' && event.target.id === 'broadcastCreateTab');
+        if (records) viewBroadcastStatus();
+        else toggleBroadcastPanel(true);
+        document.getElementById(records ? 'broadcastStatusBtn' : 'broadcastCreateTab').focus();
+    });
     addMessagePageListener(window, 'beforeunload', cleanupMessagesPage);
 
     await loadBots();
+    if (pageScope.signal.aborted) return;
     await loadSessions(false);
     ensureAutoRefresh();
 }
 
 window.__xiuxianMessagesPageCleanup = cleanupMessagesPage;
 window.__xiuxianPageCleanup = cleanupMessagesPage;
+pageScope.expose({toggleBroadcastPanel, refreshAll, openMessageConfigPanel, onSceneChange,
+    onAdapterChange, reloadCurrentConversation, viewBroadcastStatus, sendBroadcast,
+    hideSessionActionSheet, onSessionActionRemark, onSessionActionPin, onSessionContextMenu,
+    backToSessions, toggleChatHeaderCollapsed, onDateChange, scrollMessagesToTop,
+    scrollMessagesToBottom, jumpPrevMessage, jumpNextMessage, clearReplyTarget,
+    expandComposer, collapseComposer, openMediaPanel, openStickerPanel, toggleSendMode,
+    handleSendModePointer, toggleActiveSend, toggleMarkdownPreview, clearInput,
+    sendMessage, minimizeMediaPanel, dismissMediaPanel, chooseMediaType, addMediaUrlDraft,
+    onMediaFilePicked, clearMediaQueue, restoreMediaPanel, closeStickerPanel,
+    refreshStickerCatalog, closeMessageConfigPanel, saveMessageConfig, removeMediaQueueItem,
+    insertMentionFromAvatar, startAvatarMentionPress, moveAvatarMentionPress,
+    cancelAvatarMentionPress, openMessageActionMenu, startMessagePress, moveMessagePress,
+    cancelMessagePress, revokeMessage, selectSession, copyActionMenuMessage,
+    useMsgIdActionMenuMessage, quoteActionMenuMessage, selectStickerPack,
+    downloadStickerPack, sendSticker});
 
 if (document.readyState === 'loading') {
     addMessagePageListener(document, 'DOMContentLoaded', initMessagesPage, { once: true });
 } else {
     initMessagesPage();
 }
+})();
 </script>
 {% endblock %}

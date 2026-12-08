@@ -98,6 +98,7 @@ class XiuConfig:
         # gsk地址获取真实ID用于md模板艾特
         self.web_link = ""
         # 修仙管理面板地址用于获取修仙信息图片
+        self.web_theme = "jade"
         self.update_image_web = ""
         # 修仙管理面板地址用于频道图床上传接口
         self.channel_id = ""

@@ -8,92 +8,90 @@
 
 <section class="page-hero">
     <div>
-        <p class="page-kicker">Database</p>
         <h1 class="page-title">数据库管理</h1>
-        <p class="page-subtitle">集中查看修仙系统数据库、动态表和记录编辑入口。</p>
-    </div>
-    <div class="hero-actions">
-        <span class="status-pill"><i class="fas fa-database"></i> {{ tables|length }} 个库</span>
-        <span class="status-pill"><i class="fas fa-table"></i> {{ total_tables|sum }} 张表</span>
+        <p class="page-subtitle">数据库与数据表</p>
     </div>
 </section>
 
-<section class="stats-grid">
-    <div class="stat-card">
-        <div class="stat-icon" style="background: var(--info-color);"><i class="fas fa-database"></i></div>
-        <div class="stat-content">
-            <h3>{{ tables|length }}</h3>
-            <p>数据库数量</p>
-        </div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-icon" style="background: var(--accent-color);"><i class="fas fa-table"></i></div>
-        <div class="stat-content">
-            <h3>{{ total_tables|sum }}</h3>
-            <p>数据表总数</p>
-        </div>
-    </div>
-</section>
+<dl class="database-summary">
+    <div><dt>数据库</dt><dd>{{ tables|length }}</dd></div>
+    <div><dt>数据表</dt><dd>{{ total_tables|sum }}</dd></div>
+</dl>
+<div class="database-toolbar">
+    <label><i class="fas fa-search" aria-hidden="true"></i><input id="databaseSearch" type="search" aria-label="搜索数据库或表" placeholder="搜索库名、表名"></label>
+    <span id="databaseSearchStatus" class="text-muted" role="status"></span>
+</div>
 
 <section class="database-list">
     {% for db_name, db_info in tables.items() %}
-    {% set db_id = db_name|replace(' ', '_')|replace('(', '')|replace(')', '')|replace('.', '_') %}
     {% set table_total = db_info.tables|length %}
-    <article class="database-card">
-        <div class="database-header" onclick="toggleDatabase('{{ db_id }}')">
-            <div class="database-info">
-                <h4>
-                    <a href="javascript:void(0)" class="db-toggle">
-                        <i class="fas fa-chevron-right" id="icon_{{ db_id }}"></i>
-                        {{ db_name }}
-                    </a>
-                </h4>
-                <p class="database-path"><i class="fas fa-folder"></i> {{ db_info.path }}</p>
+    <details class="database-entry" data-name="{{ db_name }}">
+        <summary>
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            <div class="database-entry-heading">
+                <div class="database-entry-title"><strong>{{ db_name }}</strong><span class="table-count">{{ table_total }} 张表</span></div>
+                <small>{{ (db_info.path|string|replace('\\', '/')).split('/')[-1] }}</small>
             </div>
-            <span class="table-count">{{ table_total }} 张表</span>
+        </summary>
+        <div class="database-location">
+            <code>{{ db_info.path }}</code>
+            <button type="button" class="icon-button database-copy-path" title="复制路径" aria-label="复制数据库路径"><i class="fas fa-copy" aria-hidden="true"></i></button>
         </div>
-
-        <div id="{{ db_id }}_tables" class="database-tables" hidden>
+        <div class="database-table-list">
             {% if table_total > 0 %}
-            <div class="tables-grid {% if table_total <= 9 %}tables-grid--one{% elif table_total <= 18 %}tables-grid--two{% else %}tables-grid--three{% endif %}">
                 {% for table_name, table_info in db_info.tables.items() %}
-                <div class="table-card">
-                    <div class="table-icon"><i class="fas fa-table"></i></div>
-                    <div class="table-info">
-                        <h5>{{ table_info.name }}</h5>
-                        <p>{{ table_name }}</p>
+                <a class="database-table-link" href="{{ url_for('table_view', table_name=table_name) }}">
+                    <i class="fas fa-table" aria-hidden="true"></i>
+                    <span><strong>{{ table_info.name }}</strong><small>{{ table_name }}</small></span>
                         {% if table_info.get('is_dynamic') %}
                         <span class="dynamic-badge">动态表</span>
                         {% endif %}
-                    </div>
-                    <div class="table-actions">
-                        <a href="{{ url_for('table_view', table_name=table_name) }}" class="btn btn-primary btn-sm">
-                            <i class="fas fa-eye"></i> 查看
-                        </a>
-                    </div>
-                </div>
+                    <i class="fas fa-chevron-right" aria-hidden="true"></i>
+                </a>
                 {% endfor %}
-            </div>
             {% else %}
-            <div class="empty-state">
-                <i class="fas fa-inbox"></i>
-                <p>暂无数据表</p>
-            </div>
+            <p class="text-muted">暂无数据表</p>
             {% endif %}
         </div>
-    </article>
+    </details>
     {% endfor %}
 </section>
+<p id="databaseSearchEmpty" class="ui-status" hidden>没有匹配的数据库或数据表</p>
 
 <script>
-function toggleDatabase(dbId) {
-    const tableContainer = document.getElementById(dbId + '_tables');
-    const toggleIcon = document.getElementById('icon_' + dbId);
-    if (!tableContainer || !toggleIcon) return;
-
-    const willOpen = tableContainer.hidden;
-    tableContainer.hidden = !willOpen;
-    toggleIcon.className = willOpen ? 'fas fa-chevron-down' : 'fas fa-chevron-right';
-}
+(() => {
+    const page = window.XiuxianPageScope();
+    window.__xiuxianPageCleanup = () => page.cleanup();
+    const entries = Array.from(document.querySelectorAll('.database-entry'));
+    let savedOpen = null;
+    document.getElementById('databaseSearch').addEventListener('input', event => {
+        const query = event.target.value.trim().toLocaleLowerCase();
+        if (query && !savedOpen) savedOpen = entries.map(entry => entry.open);
+        let visible = 0;
+        entries.forEach((entry, index) => {
+            const matchesDatabase = entry.dataset.name.toLocaleLowerCase().includes(query);
+            let matches = 0;
+            entry.querySelectorAll('.database-table-link').forEach(link => {
+                link.hidden = !!query && !matchesDatabase && !link.textContent.toLocaleLowerCase().includes(query);
+                if (!link.hidden) matches++;
+            });
+            entry.hidden = !!query && !matchesDatabase && !matches;
+            if (!entry.hidden) visible++;
+            if (query && !entry.hidden) entry.open = true;
+            else if (!query && savedOpen) entry.open = savedOpen[index];
+        });
+        if (!query) savedOpen = null;
+        document.getElementById('databaseSearchEmpty').hidden = visible > 0;
+        document.getElementById('databaseSearchStatus').textContent = query ? `${visible} 个库匹配` : '';
+    });
+    document.querySelectorAll('.database-copy-path').forEach(button => button.addEventListener('click', async () => {
+        try {
+            await window.XiuxianUI.copyText(button.previousElementSibling.textContent);
+            if (!page.signal.aborted) window.XiuxianUI.toast('路径已复制', {kind: 'success'});
+        } catch (error) {
+            if (!page.signal.aborted) window.XiuxianUI.toast(error.message, {kind: 'error'});
+        }
+    }));
+})();
 </script>
 {% endblock %}

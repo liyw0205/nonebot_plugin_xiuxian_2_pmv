@@ -4,40 +4,34 @@
     <h2><i class="fas fa-archive"></i> 备份管理</h2>
     <p>统一管理数据库与插件备份，支持本地恢复、批量删除、云端同步、云端恢复与云端批量删除。</p>
 
-    <div class="tab-nav">
-        <button class="tab-link active" id="tab-btn-db" onclick="switchTab('db', this)">
+    <div id="backupTypeTabs" class="tab-nav" role="tablist" aria-label="备份类型" data-ui-tabs>
+        <button class="tab-link active" id="tab-btn-db" type="button" data-ui-tab="tab-db">
             <i class="fas fa-database"></i> 数据库备份
         </button>
-        <button class="tab-link" id="tab-btn-plugin" onclick="switchTab('plugin', this)">
+        <button class="tab-link" id="tab-btn-plugin" type="button" data-ui-tab="tab-plugin">
             <i class="fas fa-cubes"></i> 插件备份
         </button>
     </div>
 
     <!-- ================= 数据库备份 ================= -->
-    <div id="tab-db" class="tab-pane active">
+    <div id="tab-db" class="tab-pane active" role="tabpanel">
         <div class="card" style="margin-top: 10px;">
             <h3><i class="fas fa-server"></i> 数据库备份 / 恢复</h3>
             <div class="form-actions">
                 <button class="btn btn-success" onclick="manualDbBackup()">
                     <i class="fas fa-plus-circle"></i> 立即数据库备份
                 </button>
-                <button class="btn btn-info" onclick="loadDbBackups()">
-                    <i class="fas fa-sync"></i> 刷新本地
-                </button>
-                <button class="btn btn-info" onclick="loadCloudDbBackups()">
-                    <i class="fas fa-cloud"></i> 刷新云端
-                </button>
             </div>
 
-            <div class="info-item" style="margin-top: 15px;">
-                <h4><i class="fas fa-check-square"></i> 恢复数据库选择（至少1个）</h4>
+            <details class="backup-restore-options">
+                <summary><i class="fas fa-check-square" aria-hidden="true"></i> 恢复范围 <span id="restoreDbCount">已选 4 个数据库</span></summary>
                 <div class="db-select-grid">
                     <label><input type="checkbox" class="db-check" value="xiuxian" checked> xiuxian</label>
                     <label><input type="checkbox" class="db-check" value="xiuxian_impart" checked> xiuxian_impart</label>
                     <label><input type="checkbox" class="db-check" value="player" checked> player</label>
                     <label><input type="checkbox" class="db-check" value="trade" checked> trade</label>
                 </div>
-            </div>
+            </details>
         </div>
 
         <div class="backup-source-switch" data-source-switch="db">
@@ -73,18 +67,12 @@
     </div>
 
     <!-- ================= 插件备份 ================= -->
-    <div id="tab-plugin" class="tab-pane">
+    <div id="tab-plugin" class="tab-pane" role="tabpanel" hidden>
         <div class="card" style="margin-top: 10px;">
             <h3><i class="fas fa-box-open"></i> 插件备份 / 恢复</h3>
             <div class="form-actions">
                 <button class="btn btn-success" onclick="manualPluginBackup()">
                     <i class="fas fa-plus-circle"></i> 立即插件备份
-                </button>
-                <button class="btn btn-info" onclick="loadPluginBackups()">
-                    <i class="fas fa-sync"></i> 刷新本地
-                </button>
-                <button class="btn btn-info" onclick="loadCloudPluginBackups()">
-                    <i class="fas fa-cloud"></i> 刷新云端
                 </button>
             </div>
         </div>
@@ -125,6 +113,9 @@
 
 <style>
 .hidden { display: none; }
+.backup-restore-options { margin: 16px 0; }
+.backup-restore-options summary { cursor: pointer; font-size: 14px; }
+.backup-restore-options summary span { margin-left: 8px; color: var(--text-secondary); }
 
 .db-select-grid {
     display: grid;
@@ -149,7 +140,15 @@
     gap: 12px;
 }
 .backup-source-switch {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-width: 420px;
+    margin: 12px 0;
+    padding: 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent-color) 5%, var(--bg-primary));
 }
 .source-switch-btn {
     min-height: 40px;
@@ -171,12 +170,13 @@
 }
 .backup-source-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     margin-top: 12px;
     align-items: start;
 }
 .backup-source-card {
+    display: none;
     min-width: 0;
     border: 1px solid var(--border-color);
     border-radius: 8px;
@@ -187,6 +187,7 @@
     scrollbar-width: thin;
     scrollbar-color: var(--border-color) transparent;
 }
+.backup-source-card.mobile-active { display: block; }
 .backup-source-card::-webkit-scrollbar {
     width: 6px;
 }
@@ -344,19 +345,6 @@
 }
 
 @media (max-width: 768px) {
-    .backup-source-switch {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin: 12px 0;
-        padding: 8px;
-        border: 1px solid var(--border-color);
-        border-radius: 8px;
-        background: color-mix(in srgb, var(--accent-color) 5%, var(--bg-primary));
-    }
-    .backup-source-grid { grid-template-columns: 1fr; }
-    .backup-source-card { display: none; }
-    .backup-source-card.mobile-active { display: block; }
     .backup-source-card { max-height: none; }
     .backup-bulk-actions { position: static; }
     .backups-container { grid-template-columns: 1fr; }
@@ -369,11 +357,17 @@
 </style>
 
 <script>
+(function () {
+const page = window.XiuxianPageScope();
+const fetch = page.fetch;
+const setTimeout = page.setTimeout;
 /* ====================== 勾选缓存 ====================== */
 const selectedLocalPluginBackups = new Set();
 const selectedCloudPluginBackups = new Set();
 const selectedLocalDbBackups = new Set();
 const selectedCloudDbBackups = new Set();
+const selectedBackupSources = {db: 'local', plugin: 'local'};
+const loadedBackupLists = new Set();
 
 /* ====================== UI 工具 ====================== */
 let toastSeq = 0;
@@ -403,6 +397,7 @@ function dismissToast(id, immediate=false) {
 }
 
 function showToast(message, type='info', options={}) {
+    if (page.signal.aborted) return null;
     if (!message) return null;
     const container = document.getElementById('backup-toast-container');
     if (!container) {
@@ -465,27 +460,53 @@ function setStatus(msg, type='info') {
 }
 
 function switchTab(type, el){
-    document.querySelectorAll('.tab-link').forEach(x=>x.classList.remove('active'));
-    if (el) el.classList.add('active');
-    document.getElementById('tab-db').classList.remove('active');
-    document.getElementById('tab-plugin').classList.remove('active');
-    document.getElementById('tab-'+type).classList.add('active');
+    if (!['db', 'plugin'].includes(type)) return;
+    window.XiuxianUI?.selectTab('backupTypeTabs', `tab-${type}`);
+    loadBackupList(type, selectedBackupSources[type]);
 }
 
 function switchBackupSource(scope, source, el) {
+    if (!['db', 'plugin'].includes(scope) || !['local', 'cloud'].includes(source)) return;
+    selectedBackupSources[scope] = source;
     document.querySelectorAll(`[data-source-switch="${scope}"] .source-switch-btn`).forEach(btn => {
-        btn.classList.remove('active');
+        const active = btn === el;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', String(active));
     });
-    if (el) el.classList.add('active');
 
     document.querySelectorAll(`[data-source-scope="${scope}"]`).forEach(card => {
         card.classList.toggle('mobile-active', card.dataset.sourceKind === source);
     });
+    loadBackupList(scope, source);
+}
+
+async function loadBackupList(scope, source, force = false) {
+    const key = `${scope}-${source}`;
+    if (!force && loadedBackupLists.has(key)) return;
+    loadedBackupLists.add(key);
+    const loaders = {
+        'db-local': loadDbBackups,
+        'db-cloud': loadCloudDbBackups,
+        'plugin-local': loadPluginBackups,
+        'plugin-cloud': loadCloudPluginBackups
+    };
+    try {
+        await loaders[key]?.();
+    } catch (error) {
+        if (page.signal.aborted) return;
+        const lists = {'db-local': 'db-backups-list', 'db-cloud': 'cloud-db-backups-list',
+            'plugin-local': 'plugin-backups-list', 'plugin-cloud': 'cloud-plugin-backups-list'};
+        const list = document.getElementById(lists[key]);
+        if (list) list.textContent = '备份列表加载失败，请点击刷新重试。';
+    }
 }
 
 function getSelectedDbs(){
     return Array.from(document.querySelectorAll('.db-check:checked')).map(x=>x.value);
 }
+document.querySelectorAll('.db-check').forEach(box => box.addEventListener('change', () => {
+    document.getElementById('restoreDbCount').textContent = `已选 ${getSelectedDbs().length} 个数据库`;
+}));
 
 /* ====================== 吐司进度 ====================== */
 function showBatchProgress(title='处理中...') {
@@ -1020,13 +1041,30 @@ async function batchDeleteCloudPluginBackups() {
 }
 
 /* ====================== 初始化 ====================== */
-document.addEventListener('DOMContentLoaded', ()=>{
-    switchBackupSource('db', 'local', document.querySelector('[data-source-switch="db"] .source-switch-btn'));
-    switchBackupSource('plugin', 'local', document.querySelector('[data-source-switch="plugin"] .source-switch-btn'));
-    loadDbBackups();
-    loadCloudDbBackups();
-    loadPluginBackups();
-    loadCloudPluginBackups();
+function initializeBackups() {
+    for (const scope of ['db', 'plugin']) {
+        document.querySelectorAll(`[data-source-switch="${scope}"] .source-switch-btn`).forEach((button, index) => {
+            button.classList.toggle('active', index === 0);
+            button.setAttribute('aria-pressed', String(index === 0));
+        });
+    }
+}
+document.getElementById('backupTypeTabs').addEventListener('xiuxian:tab-change', event => {
+    const type = event.detail.id === 'tab-plugin' ? 'plugin' : 'db';
+    loadBackupList(type, selectedBackupSources[type]);
 });
+page.expose({switchTab, switchBackupSource, manualDbBackup, manualPluginBackup,
+    loadDbBackups: () => loadBackupList('db', 'local', true),
+    loadCloudDbBackups: () => loadBackupList('db', 'cloud', true),
+    loadPluginBackups: () => loadBackupList('plugin', 'local', true),
+    loadCloudPluginBackups: () => loadBackupList('plugin', 'cloud', true),
+    toggleSelectAll, invertSelection, updateSelectionCache, restoreDbBackup,
+    syncCloudDb, cloudRestoreDb, restorePlugin, cloudRestorePlugin,
+    batchDeleteLocalDbBackups, batchSyncCloudDbBackups, batchDeleteCloudDbBackups,
+    batchDeleteLocalPluginBackups, batchSyncCloudPluginBackups, batchDeleteCloudPluginBackups, dismissToast});
+window.__xiuxianPageCleanup = () => { page.cleanup(); toastTimers.forEach(clearTimeout); toastTimers.clear(); };
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeBackups, {once: true, signal: page.signal});
+else initializeBackups();
+})();
 </script>
 {% endblock %}

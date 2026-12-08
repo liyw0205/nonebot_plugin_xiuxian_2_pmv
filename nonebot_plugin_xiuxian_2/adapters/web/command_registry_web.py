@@ -12,7 +12,7 @@ from .core import (
 )
 
 from ...features.admin.command_control_application import AdminCommandControlApplication
-from ...core.command_categories import command_category, group_command_rows as _command_list_groups
+from ...core.command_categories import CATEGORY_LABELS, group_command_rows as _command_list_groups
 
 
 @app.route("/command_registry")
@@ -24,20 +24,31 @@ def command_registry():
     only_disabled = request.args.get("only_disabled") in ("1", "true", "yes")
     application = AdminCommandControlApplication()
     categories = _command_list_groups(application.collect_command_list_rows())
+    category_order = {key: index for index, key in enumerate(CATEGORY_LABELS)}
+    categories.sort(key=lambda group: category_order.get(group["category"], len(category_order)))
     category = (request.args.get("category") or "").strip()
     rows = application.collect_command_list_rows(q, only_disabled=only_disabled)
-    if category:
-        rows = [row for row in rows if command_category(row[1], row[0])[0] == category]
-    groups = _command_list_groups(rows)
+    matched_groups = _command_list_groups(rows)
+    matched_by_category = {group["category"]: group for group in matched_groups}
+    groups = [matched_by_category.get(group["category"], {
+        "category": group["category"], "label": group["label"],
+        "commands": [], "total": 0, "disabled_count": 0,
+    }) for group in categories]
+    if category not in {group["category"] for group in groups}:
+        category = ""
+    active_category = category or next(
+        (group["category"] for group in groups if group["total"]),
+        groups[0]["category"] if groups else "",
+    )
     total = len(rows)
     disabled_n = sum(1 for _, _, s in rows if s == "禁用")
 
     return render_template(
         "command_registry.html",
         groups=groups,
-        categories=categories,
+        active_category=active_category,
         filters={"q": q, "category": category, "only_disabled": only_disabled},
-        stats={"total": total, "disabled": disabled_n, "categories": len(groups)},
+        stats={"total": total, "disabled": disabled_n, "categories": len(matched_groups)},
     )
 
 

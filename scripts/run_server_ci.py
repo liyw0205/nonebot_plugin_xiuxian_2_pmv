@@ -28,7 +28,7 @@ CGROUP = None
 OWNER = "xiuxian-server-ci-v1"
 RESOURCE_MODULE = "nonebot_plugin_xiuxian_2/infrastructure/filesystem/game_resources.py"
 FONT = "font/SarasaMonoSC-Bold.ttf"
-QUICK_TESTS = ("tests/test_server_ci.py",)
+LIGHT_TESTS = ("tests/test_server_ci.py",)
 PYTEST_BATCH_MODULES = 12
 RESOURCE_SMOKE = """
 import os
@@ -227,7 +227,6 @@ class ServerCI:
         self.logs = root / "results" / self.run_id
         self.report = {"run_id": self.run_id, "status": "preparing", "steps": []}
         self.ownership = None
-        self.collect_frameworks = ("pytest", "unittest")
 
     def initialize(self):
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -383,19 +382,15 @@ class ServerCI:
 
     def checks(self, mode, selectors):
         if mode == "collect":
-            source = Path(__file__).with_name("collect_test_inventory.py").read_text()
-            return [("collect-" + framework, [PYTHON, "-c", source, framework,
-                     str(self.logs / (framework + "-collection.json")),
-                     *(["--against-pytest", str(self.logs / "pytest-collection.json")]
-                       if framework == "unittest" and "pytest" in self.collect_frameworks else [])])
-                    for framework in self.collect_frameworks]
+            return [("collect-pytest", [PYTHON, "scripts/collect_test_inventory.py",
+                                         str(self.logs / "pytest-collection.json")])]
         result = [("resource-smoke", [PYTHON, "-c", RESOURCE_SMOKE]),
                   ("compile", [PYTHON, "-m", "compileall", "-q", "nonebot_plugin_xiuxian_2", "tests", "scripts"])]
         if mode == "full":
-            result.append(("collect-pytest", [PYTHON, "scripts/collect_test_inventory.py", "pytest",
+            result.append(("collect-pytest", [PYTHON, "scripts/collect_test_inventory.py",
                                              str(self.logs / "pytest-collection.json"), "tests"]))
         modules = (sorted(str(path.relative_to(self.work)) for path in (self.work / "tests").rglob("test_*.py"))
-                   if mode == "full" else list(selectors or QUICK_TESTS))
+                   if mode == "full" else list(LIGHT_TESTS if mode == "light" else selectors))
         if not modules or len(set(modules)) != len(modules):
             raise RuntimeError("test plan must contain unique, nonempty selectors")
         isolated = lambda module: ("parameter_dispatch" in module or module.split("::", 1)[0].endswith(
@@ -421,19 +416,15 @@ class ServerCI:
                 groups.append(pending)
             for index, group in enumerate(groups, 1):
                 name = f"pytest-{index:03d}"
-                result.append((name, [PYTHON, "scripts/collect_test_inventory.py", "pytest",
+                result.append((name, [PYTHON, "scripts/collect_test_inventory.py",
                                      str(self.logs / (name + ".json")), "--execute", *group]))
         else:
-            result.append(("pytest", [PYTHON, "scripts/collect_test_inventory.py", "pytest",
+            result.append(("pytest", [PYTHON, "scripts/collect_test_inventory.py",
                                      str(self.logs / "pytest-execution.json"), "--execute", *modules]))
         # Architecture already checks inventory; avoid a second plugin import for the same assertion.
         result.append(("architecture-inventory", [PYTHON, "-c",
             "import tests; from scripts.check_architecture import main; raise SystemExit(main())"]))
         result.append(("whitespace", ["git", "show", "--check", "--oneline", "HEAD"]))
-        if mode == "full":
-            result.append(("collect-unittest", [PYTHON, "scripts/collect_test_inventory.py", "unittest",
-                                                str(self.logs / "unittest-collection.json"), "--against-pytest",
-                                                str(self.logs / "pytest-collection.json")]))
         return result
 
     def execute(self, source, ref, mode, selectors):
@@ -537,15 +528,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--ref", default="HEAD", help="committed Git ref, never the dirty working tree")
-    parser.add_argument("--mode", choices=("full", "quick", "collect"), default="quick")
-    parser.add_argument("--test", action="append", default=[], help="quick-mode pytest path or node id")
-    parser.add_argument("--framework", action="append", choices=("pytest", "unittest"),
-                        help="collect-mode frameworks (default: both)")
+    parser.add_argument("--mode", choices=("light", "affected", "full", "collect"), default="light")
+    parser.add_argument("--test", action="append", default=[],
+                        help="affected-mode pytest path or node id; repeat to select a group")
     args = parser.parse_args()
-    if args.mode != "quick" and args.test:
-        parser.error("--test is only available in quick mode")
-    if args.framework and args.mode != "collect":
-        parser.error("--framework is only available in collect mode")
+    if args.mode == "affected" and not args.test:
+        parser.error("affected mode requires at least one --test selector")
+    if args.mode != "affected" and args.test:
+        parser.error("--test is only available in affected mode")
     if Path(sys.executable).absolute() != Path(PYTHON):
         parser.error(f"run with {PYTHON}")
     try:
@@ -561,8 +551,6 @@ def main():
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupt)
     runner = ServerCI()
-    if args.framework:
-        runner.collect_frameworks = tuple(name for name in ("pytest", "unittest") if name in args.framework)
     return runner.lifecycle(args.source.resolve(), args.ref, args.mode, args.test)
 
 
