@@ -125,6 +125,7 @@ WEB_ENDPOINT_PERMISSIONS = {
     "get_backups": WebPermission.READ,
     "reward_center": WebPermission.READ,
     "api_reward_records": WebPermission.READ,
+    "api_reward_items": WebPermission.READ,
     "api_save_reward_record": WebPermission.DATABASE_WRITE,
     "api_delete_reward_record": WebPermission.DATABASE_WRITE,
     "api_clear_reward_records": WebPermission.DATABASE_WRITE,

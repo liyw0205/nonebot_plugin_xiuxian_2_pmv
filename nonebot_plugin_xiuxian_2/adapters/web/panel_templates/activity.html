@@ -1287,7 +1287,7 @@ function appendRewardRow(container, numberKey, numberLabel, row = {}) {
         </div>
         <div class="form-group">
             <label>奖励</label>
-            <input class="reward-value" type="text" value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x50000,渡厄丹x1">
+            <input class="reward-value" type="text" data-reward-input value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x50000,渡厄丹x1">
         </div>
         <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.activity-reward-row').remove()">
             <i class="fas fa-trash"></i>
@@ -1371,7 +1371,7 @@ function appendTaskRow(container, row = {}) {
         </div>
         <div class="form-group">
             <label>奖励</label>
-            <input class="task-reward" type="text" value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x50000">
+            <input class="task-reward" type="text" data-reward-input value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x50000">
         </div>
         <button type="button" class="btn btn-danger btn-sm" onclick="this.closest('.activity-task-row').remove()">
             <i class="fas fa-trash"></i>
@@ -1461,7 +1461,7 @@ function appendGameplayPhrase(container, row = {}) {
         </div>
         <div class="form-group">
             <label>奖励</label>
-            <input class="phrase-reward" type="text" value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x200000,渡厄丹x1">
+            <input class="phrase-reward" type="text" data-reward-input value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x200000,渡厄丹x1">
         </div>
         <div class="form-group">
             <label>次数</label>
@@ -1534,7 +1534,7 @@ function appendGameplayShopItem(container, row = {}) {
         </div>
         <div class="form-group">
             <label>奖励</label>
-            <input class="shop-item-reward" type="text" value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x300000,渡厄丹x1">
+            <input class="shop-item-reward" type="text" data-reward-input value="${escapeAttr(row.reward ?? '')}" placeholder="灵石x300000,渡厄丹x1">
         </div>
         <div class="form-group">
             <label>次数</label>
@@ -1652,6 +1652,7 @@ function renderFields(container, fields, row) {
         input.id = `activityField-${++structuredFieldSeq}`;
         label.htmlFor = input.id;
         input.dataset.field = field.key;
+        if (field.key === 'reward') input.dataset.rewardInput = '';
         if (field.options) {
             for (const [value, text] of field.options) input.add(new Option(text, value));
             const value = String(row?.[field.key] ?? '');

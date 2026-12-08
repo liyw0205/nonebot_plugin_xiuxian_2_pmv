@@ -62,6 +62,8 @@ class AdminItemCatalogRepository:
         self._reload_lock = RLock()
         self._state: tuple[dict[str, dict[str, Any]], dict[str, Path]] = ({}, {})
         self._loaded = False
+        self._choice_source = None
+        self._choices: tuple[tuple[str, str, str], ...] = ()
         self.items = _CatalogMapping(self, 0)
         self.package_source_map = _CatalogMapping(self, 1)
 
@@ -189,6 +191,19 @@ class AdminItemCatalogRepository:
         with self.lock:
             value = self._state[0].get(str(item_id))
         return copy.deepcopy(value)
+
+    def item_choices(self) -> tuple[tuple[str, str, str], ...]:
+        """Share a compact immutable projection until the catalog is replaced."""
+        with self.lock:
+            items = self._state[0]
+            if self._choice_source is not items:
+                self._choices = tuple(
+                    (key, str(item.get("name") or ""), str(item.get("item_type") or ""))
+                    for key, item in items.items()
+                    if key.isdigit() and item.get("name")
+                )
+                self._choice_source = items
+            return self._choices
 
     def get_data_by_item_name(self, item_name):
         if item_name is None:
