@@ -97,6 +97,29 @@ def apply_world_events_claim_statistics(uow: DatabaseUnitOfWork) -> None:
         uow.execute('ALTER TABLE statistics ADD COLUMN "魔修入侵领奖" INTEGER')
 
 
+def apply_demon_reward_plans(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS demon_reward_plans("
+        "event_key TEXT NOT NULL,event_id TEXT NOT NULL,user_id TEXT NOT NULL,"
+        "plan_json TEXT NOT NULL CHECK(json_valid(plan_json)),created_at REAL NOT NULL,"
+        "PRIMARY KEY(event_key,event_id,user_id))"
+    )
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS demon_reward_claim_instances("
+        "event_key TEXT NOT NULL,event_id TEXT NOT NULL,user_id TEXT NOT NULL,"
+        "operation_id TEXT NOT NULL UNIQUE,PRIMARY KEY(event_key,event_id,user_id))"
+    )
+    # Older successful receipts already prove entitlement consumption, even if the event rotates.
+    uow.execute(
+        "INSERT OR IGNORE INTO demon_reward_claim_instances(event_key,event_id,user_id,operation_id) "
+        "SELECT json_extract(payload,'$[0]'),json_extract(payload,'$[1]'),json_extract(payload,'$[2]'),MIN(operation_id) "
+        "FROM demon_claim_operations WHERE json_valid(payload) "
+        "AND json_type(payload,'$[0]')='text' AND json_type(payload,'$[1]')='text' AND json_type(payload,'$[2]')='text' "
+        "AND json_extract(payload,'$[0]')<>'' AND json_extract(payload,'$[1]')<>'' AND json_extract(payload,'$[2]')<>'' "
+        "GROUP BY json_extract(payload,'$[0]'),json_extract(payload,'$[1]'),json_extract(payload,'$[2]')"
+    )
+
+
 __all__ = [
     "apply_world_events",
     "apply_world_events_player",
@@ -105,4 +128,5 @@ __all__ = [
     "apply_world_events_wave_refresh",
     "apply_world_events_spirit_vein_lifecycle",
     "apply_world_events_claim_statistics",
+    "apply_demon_reward_plans",
 ]

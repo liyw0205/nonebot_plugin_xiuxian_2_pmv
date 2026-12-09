@@ -67,7 +67,10 @@ from .features.tasks.migrations import (
     apply_task_claim_player,
     apply_task_claim_recovery,
     apply_task_progress,
+    apply_task_history,
+    apply_daily_task_evidence,
 )
+from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_failures
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
@@ -81,6 +84,7 @@ from .features.pet.migrations import (
     apply_pet_player_operations,
     apply_pet_skill_replace,
     apply_pet_travel_claim,
+    apply_pet_travel_reward_plans,
 )
 from .features.game_events.migrations import (
     apply_dongfu_harvest_statistics_player,
@@ -217,6 +221,7 @@ from .features.bank.migrations import (
 )
 from .features.activity_reward.manifest import FEATURE as ACTIVITY_REWARD_FEATURE
 from .features.activity_reward.migrations import (
+    apply_activity_fixed_claims,
     apply_activity_claim_all,
     apply_activity_claim_history_index,
     apply_activity_claim_all_legacy_receipts,
@@ -261,6 +266,7 @@ from .features.world_events.migrations import (
     apply_world_events,
     apply_world_events_claim,
     apply_world_events_claim_statistics,
+    apply_demon_reward_plans,
     apply_world_events_lifecycle,
     apply_world_events_player,
     apply_world_events_spirit_vein_lifecycle,
@@ -398,6 +404,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("activity_reward.010", "activity_boss_rank_reward_claims", apply_activity_boss_rank_claim),
         Migration("activity_reward.011", "activity_boss_rank_legacy_receipts", apply_activity_boss_rank_legacy_receipts),
         Migration("activity_reward.012", "activity_claim_history_index", apply_activity_claim_history_index),
+        Migration("activity_reward.013", "activity_fixed_stage_rank_claims", apply_activity_fixed_claims),
         Migration("activity_state.001", "activity_state_schema", apply_activity_state_schema),
         Migration("activity_state.002", "activity_state_legacy_backfill", apply_activity_state_legacy),
         Migration("activity_state.003", "activity_event_receipts", apply_activity_event_receipts),
@@ -511,6 +518,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("combat_settlement.002", "map_combat_settlement_operations", apply_combat_settlement_operations),
         Migration("combat_settlement.003", "map_dao_battle_operations", apply_dao_battle_operations),
         Migration("combat_settlement.004", "dao_battle_record", apply_dao_battle_record),
+        Migration("daily.001", "daily_claim_batches", apply_daily_claims),
+        Migration("daily.002", "daily_claim_prepare_failures", apply_daily_prepare_failures),
         Migration("daily_fortune.001", "daily_fortune_claims", apply_daily_fortune),
         Migration("dongfu.002", "dongfu_infiltrate_success_operations", apply_dongfu_infiltrate_success),
         Migration("dongfu.003", "dongfu_infiltrate_failure_operations", apply_dongfu_infiltrate_failure),
@@ -603,6 +612,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("pet.004", "pet_travel_claim_operations", apply_pet_travel_claim),
         Migration("pet.005", "pet_player_operation_receipts", apply_pet_player_operations),
         Migration("pet.006", "pet_game_operation_receipts", apply_pet_game_operations),
+        Migration("pet.007", "pet_travel_reward_plans", apply_pet_travel_reward_plans),
         Migration("platform.001", "operation_ledger_outbox", apply_platform_schema),
         Migration("platform.002", "operation_audit_lookup_index", apply_operation_audit_indexes),
         Migration("puppet.001", "puppet_feature_migrations", apply_puppet),
@@ -657,6 +667,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("tasks.002", "task_reward_claim_schema", apply_task_claim),
         Migration("tasks.003", "task_reward_claim_recovery_schema", apply_task_claim_recovery),
         Migration("tasks.004", "task_reward_claim_player_schema", apply_task_claim_player),
+        Migration("tasks.005", "task_period_history_and_entitlements", apply_task_history),
+        Migration("tasks.006", "daily_task_original_evidence", apply_daily_task_evidence),
         Migration("tianti_settlement.001", "tianti_settlement_feature_migrations", apply_tianti_settlement),
         Migration("tianti_settlement.002", "tianti_settlement_operations", apply_tianti_settlement_operations),
         Migration("tianti_training.001", "tianti_training_feature_migrations", apply_tianti_training),
@@ -720,6 +732,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("world_events.005", "demon_wave_refresh_operations", apply_world_events_wave_refresh),
         Migration("world_events.006", "spirit_vein_lifecycle_operations", apply_world_events_spirit_vein_lifecycle),
         Migration("world_events.007", "demon_claim_statistics", apply_world_events_claim_statistics),
+        Migration("world_events.008", "demon_reward_plans", apply_demon_reward_plans),
     )
 
 
@@ -796,6 +809,8 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "sect_fairyland.002",
         "tasks.001",
         "tasks.004",
+        "tasks.005",
+        "tasks.006",
         "training.002",
         "training.006",
         "training.007",
@@ -890,6 +905,8 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "sect_fairyland.002",
         "tasks.001",
         "tasks.004",
+        "tasks.005",
+        "tasks.006",
         "training.002",
         "training.006",
         "training.007",
@@ -1246,10 +1263,24 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         makeup_cost = int(settings.get("sign_in_makeup_cost", 100000)) if settings is not None else 100000
         fee_rate = float(settings.get("stone_gift_fee_rate", 0.1)) if settings is not None else 0.1
         sign_in_effects = None
+        from .features.daily.availability import DailyAvailabilityReader
+        from .features.daily.history_evidence import DailyHistoryCapture
+        from .features.admin.command_control_application import AdminCommandControlApplication
+        from .features.admin.command_control_repository import AdminCommandControlRepository
+
+        daily_history_capture = DailyHistoryCapture(
+            context.database.path("player_db"),
+            availability_reader=DailyAvailabilityReader(
+                context, AdminCommandControlApplication(
+                    AdminCommandControlRepository(context.paths.data / "command_disable.json")
+                ),
+            ),
+        )
         game_event_effects = LegacyGameEventEffects(
             context.database.path("game_db"),
             context.database.path("player_db"),
             clock=context.clock,
+            namespace=daily_history_capture.namespace,
         )
         lottery_service = None
         lottery_application_type = None
@@ -1330,6 +1361,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 upper_limit=upper,
                 makeup_cost=makeup_cost,
                 effects=sign_in_effects,
+                history_capture=daily_history_capture,
             ),
             "stone_gift": StoneGiftApplication(
                 str(context.database.path("game_db")),
@@ -1515,6 +1547,9 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             str(context.database.path("player_db")),
             clock=context.clock,
         )
+        from .features.daily.bootstrap import build_daily_claim_application
+
+        context.services["daily_claim"] = build_daily_claim_application(context)
         try:
             from nonebot import get_driver
 

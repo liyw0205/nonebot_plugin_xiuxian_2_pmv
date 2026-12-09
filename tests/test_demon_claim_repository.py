@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from nonebot_plugin_xiuxian_2.core.errors import OperationConflictError
+from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.world_events.application import DemonClaimApplication
 from nonebot_plugin_xiuxian_2.features.world_events.migrations import (
     apply_world_events_claim,
@@ -169,8 +170,9 @@ def test_claim_statistics_failure_rolls_back_the_entire_claim(tmp_path):
 
 def test_large_claim_reward_uses_overflow_safe_sqlite_binding(tmp_path):
     game, player = prepare_databases(tmp_path)
+    original_exp = 56540415006551890001
     with DatabaseUnitOfWork(game, immediate=True) as uow:
-        uow.execute("UPDATE user_xiuxian SET exp=? WHERE user_id='u'", (5.654041500655189e19,))
+        uow.execute("UPDATE user_xiuxian SET exp=? WHERE user_id='u'", (bind_sqlite_param(original_exp, exact=True),))
     app = DemonClaimApplication(game, player)
 
     result = app.claim(**claim_kwargs("large", items=(), exp=565404150065519040))
@@ -178,8 +180,7 @@ def test_large_claim_reward_uses_overflow_safe_sqlite_binding(tmp_path):
     assert result.ok
     with sqlite3.connect(game) as conn:
         exp = conn.execute("SELECT exp FROM user_xiuxian WHERE user_id='u'").fetchone()[0]
-    assert float(exp) > 5.6e19
-    assert abs(float(exp) - (5.654041500655189e19 + 565404150065519040)) / float(exp) < 1e-12
+    assert int(exp) == original_exp + 565404150065519040
 
 
 def test_claim_migration_is_game_only_and_upgrades_legacy_table(tmp_path):
@@ -222,3 +223,23 @@ def test_claim_statistics_migration_preserves_rows_and_routes_to_player_only(tmp
     player_versions = {item.version for item in migrations_for_database(migrations, "player_db")}
     assert "world_events.007" not in game_versions
     assert "world_events.007" in player_versions
+
+
+def test_another_player_claim_does_not_invalidate_frozen_request(tmp_path):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(player) as uow:
+        uow.execute('UPDATE world_event_state SET claimed=\'{"other":true}\'')
+    assert DemonClaimApplication(game, player).claim(**claim_kwargs("frozen")).ok
+    assert read_state(game, player)[3] == {"other": True, "u": True}
+
+
+def test_started_outer_operation_recovers_domain_commit_directly(tmp_path):
+    game, player = prepare_databases(tmp_path)
+    request = claim_kwargs("started")
+    with DatabaseUnitOfWork(game) as uow:
+        OperationLedger().begin(uow, "started", DemonClaimApplication.action,
+                                {key: value for key, value in request.items() if key != "operation_id"})
+    WorldEventClaimSqlRepository(game, player).claim(**request)
+    outcome = DemonClaimApplication(game, player).claim(**request)
+    assert outcome.ok
+    assert read_state(game, player) == ((110, 220), (2, 2), 1, {"u": True}, 1)

@@ -11,6 +11,7 @@ import pytest
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.features.tasks.migrations import apply_task_progress
 from nonebot_plugin_xiuxian_2.features.tasks.progress import TasksProgressRepository
 from nonebot_plugin_xiuxian_2.features.tasks.application import TaskProgressApplication
@@ -61,6 +62,27 @@ def new_service(database: Path):
     with DatabaseUnitOfWork(database, immediate=True) as uow:
         apply_task_progress(uow)
     return TasksProgressRepository(database)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("daily_progress", "broken"), ("daily_progress", "[]"),
+    ("daily_claimed", "broken"), ("daily_claimed", "{}"),
+])
+def test_event_does_not_overwrite_corrupt_current_task_state(tmp_path, field, value):
+    database = tmp_path / "player.db"
+    service = new_service(database)
+    with DatabaseUnitOfWork(database, immediate=True) as uow:
+        uow.execute("INSERT INTO xiuxian_tasks(user_id,daily_period,daily_progress,daily_claimed,"
+                    "weekly_period,weekly_progress,weekly_claimed) VALUES('u',?,'{}','[]',?,'{}','[]')",
+                    (PERIODS["daily"], PERIODS["weekly"]))
+        uow.execute(f"UPDATE xiuxian_tasks SET {field}=? WHERE user_id='u'", (value,))
+        before = uow.query_one("SELECT * FROM xiuxian_tasks WHERE user_id='u'")
+    with pytest.raises(DomainError) as failure:
+        service.record("invalid-state", "u", (("sign_in", 1),), PERIODS, TASKS)
+    assert failure.value.code == "task_history_invalid"
+    with DatabaseUnitOfWork(database, read_only=True) as uow:
+        assert uow.query_one("SELECT * FROM xiuxian_tasks WHERE user_id='u'") == before
+        assert uow.query_one("SELECT COUNT(*) AS n FROM task_progress_event_operations")["n"] == 0
 
 
 def test_event_updates_all_mappings_and_cycles_in_one_operation(tmp_path: Path) -> None:

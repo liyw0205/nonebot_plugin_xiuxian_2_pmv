@@ -26,7 +26,6 @@ from ..storage import (
     calc_pet_release_refund,
     can_add_pets,
     create_pet_instance,
-    prepare_pet_travel_completion,
     exp_to_next_star,
     feed_active_pet,
     format_pet_travel_time,
@@ -929,8 +928,12 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         return
 
     user_id = str(user_info["user_id"])
-    ok, result_msg, result = prepare_pet_travel_completion(user_id)
-    if not ok:
+    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    operation_id = f"pet-travel-claim:{event_id}:{user_id}" if event_id else ""
+    result = pet_application.prepare_travel_reward(user_id, operation_id=operation_id)
+    if result is None:
+        travel = get_pet_travel_status(user_id)
+        result_msg = _format_travel_status(travel)
         await handle_send(
             bot,
             event,
@@ -943,17 +946,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         )
         return
 
-    reward_items = []
-    for reward in result.get("items", []) or []:
-        item_info = items.get_data_by_item_id(int(reward.get("id", 0) or 0))
-        if item_info and int(reward.get("amount", 0) or 0) > 0:
-            reward_items.append({
-                "id": int(reward["id"]),
-                "name": item_info.get("name", f"未知物品{reward['id']}"),
-                "type": item_info.get("type", "道具"),
-                "amount": int(reward["amount"]),
-            })
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    reward_items = result["items"]
     travel = result.get("travel", {}) or {}
     travel_id = f"{travel.get('pet_uid', '')}:{travel.get('start_at', '')}:{travel.get('end_at', '')}"
     operation_id = f"pet-travel-claim:{event_id or travel_id}:{user_id}"
@@ -964,7 +957,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         stone=int(result.get("stone", 0) or 0),
         exp=int(result.get("exp", 0) or 0),
         items=reward_items,
-        max_goods_num=XiuConfig().max_goods_num,
+        max_goods_num=result["max_goods_num"] if "max_goods_num" in result else XiuConfig().max_goods_num,
     )
     claim_data = claim_outcome.data or {}
     claim_result = type("PetTravelClaimView", (), claim_data)()
@@ -972,6 +965,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     claim_result.stone = int(claim_data.get("stone", 0) or 0)
     claim_result.exp = int(claim_data.get("exp", 0) or 0)
     claim_result.succeeded = claim_outcome.ok
+    if claim_result.status == "already_claimed":
+        await handle_send(bot, event, "本次游历奖励已领取，请查看宠物游历状态。")
+        return
     if claim_result.status == "inventory_full":
         await handle_send(bot, event, "背包物品已达上限，宠物游历奖励尚未领取。")
         return

@@ -8,6 +8,8 @@ from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...core.errors import DomainError
+from .history import DailyTaskHistoryRepository, TaskHistoryRepository
+from ..daily.history_evidence import validate_evidence
 
 
 def _require_progress_write(cursor, reason: str) -> None:
@@ -130,11 +132,22 @@ class TasksProgressRepository:
         return row
 
     @classmethod
-    def _cycle_state(cls, values: Mapping[str, object], cycle: str, period: str):
+    def _cycle_state(cls, values: Mapping[str, object], cycle: str, period: str, *, strict: bool = False):
         if str(values.get(f"{cycle}_period") or "") != period:
             return {}, []
-        progress = cls._decode(values.get(f"{cycle}_progress"), {})
-        claimed = cls._decode(values.get(f"{cycle}_claimed"), [])
+        if strict:
+            try:
+                progress = json.loads(str(values.get(f"{cycle}_progress") or "{}"))
+                claimed = json.loads(str(values.get(f"{cycle}_claimed") or "[]"))
+            except (TypeError, ValueError) as exc:
+                raise DomainError("task_history_invalid", "current task projection is invalid",
+                                  {"reason": "task_history_invalid", "subject": cycle}) from exc
+            if not isinstance(progress, dict) or not isinstance(claimed, list):
+                raise DomainError("task_history_invalid", "current task projection has invalid types",
+                                  {"reason": "task_history_invalid", "subject": cycle})
+        else:
+            progress = cls._decode(values.get(f"{cycle}_progress"), {})
+            claimed = cls._decode(values.get(f"{cycle}_claimed"), [])
         return progress, [str(key) for key in claimed]
 
     @classmethod
@@ -182,6 +195,13 @@ class TasksProgressRepository:
             result = {}
             for cycle in selected:
                 period = normalized_periods[cycle]
+                if str(values.get(f"{cycle}_period") or "") > period:
+                    if not TaskHistoryRepository.available(uow):
+                        raise DomainError("task_history_unavailable", "historical task schema is missing",
+                                          {"reason": "task_history_unavailable", "subject": cycle})
+                    progress, claimed = TaskHistoryRepository.load(uow, user_id, cycle, period)
+                    result[cycle] = (progress, claimed, period)
+                    continue
                 progress, claimed = self._cycle_state(values, cycle, period)
                 states[cycle] = (period, progress, claimed)
                 result[cycle] = (progress, claimed, period)
@@ -189,7 +209,7 @@ class TasksProgressRepository:
             return result
 
     def read_states(
-        self, user_id: str, periods: Mapping[str, str]
+        self, user_id: str, periods: Mapping[str, str], *, strict: bool = False
     ) -> dict[str, tuple[dict[str, int], list[str], str]]:
         """Read the current projection without request-time writes or DDL."""
         user_id = str(user_id).strip()
@@ -213,7 +233,15 @@ class TasksProgressRepository:
                     "SELECT " + ",".join(fields) + " FROM xiuxian_tasks WHERE user_id=?",
                     (user_id,),
                 )
+                if row is not None:
+                    for cycle in selected:
+                        period = normalized_periods[cycle]
+                        if str(row.get(f"{cycle}_period") or "") > period and TaskHistoryRepository.available(uow):
+                            progress, claimed = TaskHistoryRepository.load(uow, user_id, cycle, period)
+                            result[cycle] = (progress, claimed, period)
         except (FileNotFoundError, sqlite3.OperationalError) as exc:
+            if strict:
+                raise
             message = str(exc).lower()
             if all(
                 marker not in message
@@ -226,7 +254,9 @@ class TasksProgressRepository:
             return result
         for cycle in selected:
             period = normalized_periods[cycle]
-            progress, claimed = self._cycle_state(row, cycle, period)
+            if str(row.get(f"{cycle}_period") or "") > period:
+                continue
+            progress, claimed = self._cycle_state(row, cycle, period, strict=strict)
             result[cycle] = (progress, claimed, period)
         return result
 
@@ -237,6 +267,8 @@ class TasksProgressRepository:
         events: Iterable[tuple[str, int]],
         periods: Mapping[str, str],
         tasks: Iterable[Mapping],
+        *,
+        daily_evidence: Mapping | None = None,
     ) -> TaskProgressEventResult:
         operation_id = str(operation_id).strip()
         user_id = str(user_id).strip()
@@ -251,10 +283,16 @@ class TasksProgressRepository:
         if not operation_id or not user_id:
             raise ValueError("operation and user are required")
 
+        evidence = validate_evidence(daily_evidence) if daily_evidence is not None else None
+        if evidence is not None and evidence["user_id"] != user_id:
+            raise DomainError("source_evidence_actor_mismatch", "daily evidence actor does not match task event",
+                              {"reason": "source_evidence_actor_mismatch", "subject": "actor"})
+
         request = {"user_id": user_id, "events": list(normalized_events)}
-        payload = self._json(
-            {"request": request, "periods": normalized_periods, "tasks": normalized_tasks}
-        )
+        saved_payload = {"request": request, "periods": normalized_periods, "tasks": normalized_tasks}
+        if evidence is not None:
+            saved_payload["daily_evidence"] = evidence
+        payload = self._json(saved_payload)
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             previous = uow.query_one(
                 "SELECT payload,result_json FROM task_progress_event_operations "
@@ -267,12 +305,18 @@ class TasksProgressRepository:
                     previous_result = json.loads(str(previous["result_json"]))
                 except (TypeError, ValueError, json.JSONDecodeError) as exc:
                     raise RuntimeError("invalid stored task progress operation") from exc
-                if previous_payload.get("request") != request:
+                if (previous_payload.get("request") != request or
+                        previous_payload.get("daily_evidence") != evidence):
                     return TaskProgressEventResult("operation_conflict")
                 return TaskProgressEventResult(
                     "duplicate",
                     tuple(str(name) for name in previous_result.get("completed", [])),
                 )
+
+            if (evidence is not None and "daily" in normalized_periods and
+                    normalized_periods["daily"] != evidence["period"]):
+                raise DomainError("source_evidence_period_mismatch", "daily evidence period does not match task event",
+                                  {"reason": "source_evidence_period_mismatch", "subject": "daily"})
 
             completed = []
             if normalized_tasks:
@@ -280,7 +324,14 @@ class TasksProgressRepository:
                 states = {}
                 for cycle in cycles:
                     period = normalized_periods[cycle]
-                    progress, claimed = self._cycle_state(values, cycle, period)
+                    historical = str(values.get(f"{cycle}_period") or "") > period
+                    if historical:
+                        if not TaskHistoryRepository.available(uow):
+                            raise DomainError("task_history_unavailable", "late task event requires history schema",
+                                              {"reason": "task_history_unavailable", "subject": cycle})
+                        progress, claimed = TaskHistoryRepository.load(uow, user_id, cycle, period)
+                    else:
+                        progress, claimed = self._cycle_state(values, cycle, period, strict=True)
                     claimed_set = set(claimed)
                     for task in normalized_tasks:
                         if task["cycle"] != cycle:
@@ -294,8 +345,14 @@ class TasksProgressRepository:
                             and task["key"] not in claimed_set
                         ):
                             completed.append(task["name"])
-                    states[cycle] = (period, progress, claimed)
+                    if historical:
+                        TaskHistoryRepository.save(uow, user_id, cycle, period, progress, claimed)
+                    else:
+                        states[cycle] = (period, progress, claimed)
                 self._write_states(uow, user_id, states)
+
+            if evidence is not None:
+                DailyTaskHistoryRepository().project(uow, evidence, user_id=user_id)
 
             result_json = self._json({"completed": completed})
             receipt = uow.execute(

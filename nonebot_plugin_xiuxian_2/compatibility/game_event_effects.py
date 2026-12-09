@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Any
 
 from ..features.game_events.statistics import GameEventStatisticsRepository
+from ..features.tasks.application import TaskProgressApplication
+from ..features.daily.source_events import validate_source_event
 from ..infrastructure.clock import SystemClock
 from ..infrastructure.database import DatabaseUnitOfWork, OutboxStore
 
@@ -21,11 +23,15 @@ class LegacyGameEventEffects:
         *,
         clock: Any | None = None,
         statistics: GameEventStatisticsRepository | None = None,
+        tasks: TaskProgressApplication | None = None,
+        namespace: str | None = None,
     ) -> None:
         self.game_database = str(game_database)
         self.clock = clock or SystemClock()
         self.outbox = OutboxStore(clock=self.clock)
         self.statistics = statistics or GameEventStatisticsRepository(player_database)
+        self.tasks = tasks or TaskProgressApplication(player_database)
+        self.namespace = namespace
 
     def on_outbox_event(self, record: dict[str, Any]) -> None:
         if str(record.get("event_type", "")) != self.event_type:
@@ -39,11 +45,15 @@ class LegacyGameEventEffects:
         from ..features.world_events.game_events import record_game_event
 
         meta = dict(payload.get("meta") or {})
+        if meta.get("daily_evidence") is not None:
+            evidence = validate_source_event(record, namespace=self.namespace)
+            meta["daily_evidence"] = evidence
         meta.update(
             event_id=event_id,
             occurred_at=str(payload["occurred_at"]),
             require_effects=True,
             _statistics_repository=self.statistics,
+            _task_progress_application=self.tasks,
         )
         if payload.get("stat_increments"):
             meta["stat_increments"] = dict(payload["stat_increments"])
@@ -67,6 +77,8 @@ class LegacyGameEventEffects:
             self.on_outbox_event(record)
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                 self.outbox.mark_sent(uow, event_id)
+                if self.outbox.get(uow, event_id)["status"] != "sent":
+                    raise RuntimeError("game event outbox completion was not saved")
             return True
         except Exception:
             try:

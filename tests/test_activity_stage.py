@@ -11,6 +11,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from .activity_claim_fixture import seed_claim_assets, claim_balance
 
 import nonebot
 
@@ -235,18 +236,18 @@ class ActivityStageTests(unittest.TestCase):
                 "VALUES('u1','2026-09-15','2026-09-15 10:00:00')"
             )
         config = _config([ENDED_STAGE, CLAIM_STAGE])
-        sent: list[tuple[str, str]] = []
+        seed_claim_assets(database)
         app = ActivityStageClaimApplication(
             database,
             clock=SimpleNamespace(now=lambda: NOW),
             config_loader=lambda: config,
-            reward_sender=lambda uid, text: sent.append((uid, text)) or ["发放成功"],
+            max_goods_num=999,
         )
         ok, text = app.claim("u1")
         self.assertTrue(ok, text)
         self.assertIn("活动阶段奖励领取成功", text)
         self.assertIn("攻坚期", text)
-        self.assertEqual(sent, [("u1", "灵石x100")])
+        self.assertEqual(claim_balance(database), 100)
         self.assertEqual(
             ActivityStageClaimRepository(database).claimed_stages("u1", "spring"),
             {"open"},
@@ -255,18 +256,17 @@ class ActivityStageTests(unittest.TestCase):
         ok, text = app.claim("u1")
         self.assertFalse(ok)
         self.assertEqual(text, "阶段奖励已领取")
-        self.assertEqual(len(sent), 1)
+        self.assertEqual(claim_balance(database), 100)
 
     def test_claim_failure_boundaries(self) -> None:
         database = self._database()
         config = _config([ENDED_STAGE, CLAIM_STAGE])
 
-        def app_for(cfg, *, sender=None):
+        def app_for(cfg):
             return ActivityStageClaimApplication(
                 database,
                 clock=SimpleNamespace(now=lambda: NOW),
                 config_loader=lambda: cfg,
-                reward_sender=sender or (lambda uid, text: ["ok"]),
             )
 
         # 活动未开启。

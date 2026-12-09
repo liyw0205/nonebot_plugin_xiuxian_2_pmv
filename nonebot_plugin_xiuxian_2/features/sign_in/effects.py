@@ -13,6 +13,7 @@ class SignInEffects(Protocol):
         operation_id: str,
         stone: int,
         replayed: bool,
+        occurred_at: Any | None = None,
     ) -> str | None:
         """Apply idempotent effects and return optional user-facing text."""
 
@@ -31,7 +32,7 @@ class SignInEffects(Protocol):
 class NullSignInEffects:
     """Default no-op until deployment wiring supplies the real adapters."""
 
-    def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool) -> str | None:
+    def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool, occurred_at: Any | None = None) -> str | None:
         return None
 
     def on_makeup(

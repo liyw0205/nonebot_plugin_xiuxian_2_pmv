@@ -15,6 +15,7 @@ from nonebot_plugin_xiuxian_2.features.activity.transaction_service import BossR
 from nonebot_plugin_xiuxian_2.features.activity_reward.migrations import (
     apply_activity_boss_milestone_claim,
     apply_activity_boss_rank_claim,
+    apply_activity_fixed_claims,
 )
 from nonebot_plugin_xiuxian_2.features.activity_reward.boss_milestone_claim_application import ActivityBossMilestoneClaimApplication
 from nonebot_plugin_xiuxian_2.features.activity_reward.boss_rank_claim_application import ActivityBossRankClaimApplication
@@ -49,6 +50,31 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
         self.service = BossRewardClaimService(self.activity, self.game, max_goods_num=100)
 
     def tearDown(self): self.tmp.cleanup()
+
+    def _prepare_default_handler_database(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            apply_activity_fixed_claims(uow)
+            uow.execute("CREATE TABLE activity_boss_milestone(activity_key TEXT,milestone_key TEXT,unlocked_time TEXT,PRIMARY KEY(activity_key,milestone_key))")
+            uow.execute("CREATE TABLE activity_boss_milestone_claim(activity_key TEXT,user_id TEXT,milestone_key TEXT,create_time TEXT,PRIMARY KEY(activity_key,user_id,milestone_key))")
+            uow.execute("CREATE TABLE activity_boss_damage(activity_key TEXT,user_id TEXT,total_damage INTEGER,update_time TEXT,PRIMARY KEY(activity_key,user_id))")
+            uow.execute("CREATE TABLE activity_boss_rank_claim(activity_key TEXT,user_id TEXT,tier_key TEXT,create_time TEXT,PRIMARY KEY(activity_key,user_id,tier_key))")
+            uow.execute("INSERT INTO activity_boss_milestone VALUES('a','m1','')")
+            uow.execute("INSERT INTO activity_boss_damage VALUES('a','u',100,'')")
+            uow.execute("INSERT INTO activity_boss_damage VALUES('a','v',50,'')")
+        self.application = ActivityBossMilestoneClaimApplication(self.game, self.game)
+        self.rank_application = ActivityBossRankClaimApplication(self.game, self.game)
+        return {
+            "template_key": "festival", "enabled": True, "start_time": "0", "end_time": "无限",
+            "gameplay_activities": [{
+                "type": "activity_boss", "key": "a", "name": "活动首领", "enabled": True,
+                "max_hp": 1000, "start_time": "0", "end_time": "无限",
+                "server_milestones": [
+                    {"key": "m1", "name": "进度奖", "reward": "灵石x50"},
+                    {"key": "m2", "name": "后续奖励", "reward": "灵石x80"},
+                ],
+                "rank_rewards": [{"rank_min": 1, "rank_max": 1, "name": "第一名", "reward": "灵石x80"}],
+            }],
+        }
 
     def test_composite_claim_uses_stable_child_operation_ids(self):
         from nonebot_plugin_xiuxian_2.features.activity import activity_boss
@@ -279,6 +305,7 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
     def test_default_claim_command_resumes_the_stable_child_operation_id(self):
         from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
+        config = self._prepare_default_handler_database()
         finalize = self.application.repository._finalize_legacy_state
 
         def finalize_then_lose_acknowledgement(request):
@@ -288,14 +315,9 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
         self.application.repository._finalize_legacy_state = finalize_then_lose_acknowledgement
         with (
             patch.object(activity_boss, "_boss_milestone_claim_application", return_value=self.application),
-            patch.object(activity_boss, "_runtime_gate", return_value=(True, "", None)),
-            patch.object(activity_boss, "_find_boss_activity", return_value={
-                "key": "a",
-                "server_milestones": [
-                    {"key": "m1", "name": "进度奖", "reward": "灵石x50"},
-                    {"key": "m2", "name": "后续奖励", "reward": "灵石x80"},
-                ],
-            }),
+            patch.object(activity_boss, "load_config", return_value=config),
+            patch.object(activity_boss, "activity_runtime_state", return_value={"ok": True, "features": ["claim"]}),
+            patch.object(activity_boss, "DB_PATH", str(self.game)),
             patch.object(activity_boss, "ensure_activity_files"),
             patch.object(activity_boss, "parse_reward", side_effect=lambda reward: [
                 {"type": "stone", "quantity": int(reward.removeprefix("灵石x"))},
@@ -432,6 +454,7 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
     def test_default_rank_command_resumes_stable_child_id(self):
         from nonebot_plugin_xiuxian_2.features.activity import activity_boss
 
+        config = self._prepare_default_handler_database()
         finalize = self.rank_application.repository._finalize_legacy_state
 
         def finalize_then_lose_acknowledgement(request, uow=None):
@@ -441,10 +464,9 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
         self.rank_application.repository._finalize_legacy_state = finalize_then_lose_acknowledgement
         with (
             patch.object(activity_boss, "_boss_rank_claim_application", return_value=self.rank_application),
-            patch.object(activity_boss, "_runtime_gate", return_value=(True, "", None)),
-            patch.object(activity_boss, "_find_boss_activity", return_value={
-                "key": "a", "rank_rewards": [{"rank_min": 1, "rank_max": 1, "name": "第一名", "reward": "灵石x80"}],
-            }),
+            patch.object(activity_boss, "load_config", return_value=config),
+            patch.object(activity_boss, "activity_runtime_state", return_value={"ok": True, "features": ["claim"]}),
+            patch.object(activity_boss, "DB_PATH", str(self.game)),
             patch.object(activity_boss, "ensure_activity_files"),
             patch.object(activity_boss, "parse_reward", return_value=[{"type": "stone", "quantity": 80}]),
             patch.object(activity_boss, "XiuConfig", return_value=SimpleNamespace(max_goods_num=100)),

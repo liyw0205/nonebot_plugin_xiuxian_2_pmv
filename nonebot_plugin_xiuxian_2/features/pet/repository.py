@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
+from ...core.numeric import as_int_like, bind_sqlite_param, require_exact_integer
 from ...core.errors import DomainError
 
 import json
@@ -287,31 +287,90 @@ class PetTravelClaimSqlRepository:
                     else None
                 )
                 return PetTravelClaimResult(status, stone if status == "duplicate" else 0, exp if status == "duplicate" else 0, tuple((row[0], row[3]) for row in rewards) if status == "duplicate" else (), event_id, reason="" if status == "duplicate" else "operation_conflict")
-            if uow.query_one("SELECT 1 AS present FROM user_xiuxian WHERE user_id=?", (user_id,)) is None:
+            instance_table = uow.query_one(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pet_travel_claim_instances'"
+            )
+            if instance_table is not None:
+                from .travel_rewards import travel_identity
+
+                instance_id = travel_identity(expected_travel)
+                claimed = uow.query_one(
+                    "SELECT operation_id FROM pet_travel_claim_instances WHERE user_id=? AND travel_id=?",
+                    (user_id, instance_id),
+                )
+                if claimed is not None:
+                    return PetTravelClaimResult("already_claimed", reason="pet_travel_already_claimed")
+            users = uow.query_all("SELECT stone,exp FROM user_xiuxian WHERE user_id=? LIMIT 2", (user_id,))
+            if not users:
                 return PetTravelClaimResult("user_missing")
-            meta = uow.query_one("SELECT travel FROM player_data.player_pet WHERE user_id=?", (user_id,))
-            if meta is None:
+            if len(users) != 1:
+                raise DomainError("pet_travel_owner_ambiguous", "duplicate player asset rows", {"subject": "actor"})
+            metas = uow.query_all("SELECT travel FROM player_data.player_pet WHERE user_id=? LIMIT 2", (user_id,))
+            if not metas:
                 return PetTravelClaimResult("state_changed", reason="meta_missing")
+            if len(metas) != 1:
+                raise DomainError("pet_travel_owner_ambiguous", "duplicate pet metadata rows", {"subject": "actor"})
+            meta = metas[0]
             current = None if meta["travel"] is None else json.dumps(json.loads(str(meta["travel"])), ensure_ascii=False, sort_keys=True, separators=(",", ":"))
             if current != travel_json:
                 return PetTravelClaimResult("state_changed", reason="travel_changed")
             pet_uid = str(expected_travel.get("pet_uid", ""))
             if uow.query_one("SELECT 1 AS present FROM player_data.player_pet_item WHERE user_id=? AND uid=?", (user_id, pet_uid)) is None:
                 return PetTravelClaimResult("pet_missing")
+            expected_items = {}
             for item_id, _, _, amount in rewards:
-                inventory = uow.query_one("SELECT COALESCE(goods_num,0) AS goods_num FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id))
-                if (int(inventory["goods_num"]) if inventory else 0) + amount > max_goods_num:
+                if item_id in expected_items:
+                    raise ValueError("travel rewards must have unique item ids")
+                inventory = uow.query_one("SELECT COALESCE(goods_num,0) AS goods_num,COALESCE(bind_num,0) AS bind_num FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id))
+                expected_items[item_id] = (
+                    (require_exact_integer(inventory["goods_num"], field="goods_num", subject=str(item_id)) if inventory else 0) + amount,
+                    (require_exact_integer(inventory["bind_num"], field="bind_num", subject=str(item_id)) if inventory else 0) + amount,
+                )
+                if expected_items[item_id][0] > max_goods_num:
                     return PetTravelClaimResult("inventory_full")
-            if uow.execute("UPDATE player_data.player_pet SET travel=NULL WHERE user_id=? AND travel=?", (user_id, meta["travel"])).rowcount != 1:
-                return PetTravelClaimResult("state_changed", reason="travel_changed")
-            uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=COALESCE(exp,0)+? WHERE user_id=?", (stone, exp, user_id))
+            changed = uow.execute("UPDATE player_data.player_pet SET travel=NULL WHERE user_id=? AND travel=?", (user_id, meta["travel"]))
+            cleared = uow.query_one("SELECT travel FROM player_data.player_pet WHERE user_id=?", (user_id,))
+            if changed.rowcount != 1 or cleared is None or cleared["travel"] is not None:
+                raise DomainError("pet_travel_clear_write_rejected", "travel state was not cleared", {"subject": pet_uid})
+            # Zero rewards must leave existing large-number storage untouched.
+            for field, delta in (("stone", stone), ("exp", exp)):
+                if not delta:
+                    continue
+                expected = require_exact_integer(users[0][field] or 0, field=field, subject="actor") + delta
+                changed = uow.execute(
+                    f"UPDATE user_xiuxian SET {field}=? WHERE user_id=?",
+                    (bind_sqlite_param(expected, exact=True), user_id),
+                )
+                saved = uow.query_one(f"SELECT {field} FROM user_xiuxian WHERE user_id=?", (user_id,))
+                if (changed.rowcount != 1 or saved is None
+                        or require_exact_integer(saved[field], field=field, subject="actor") != expected):
+                    raise DomainError(f"{field}_write_rejected", "travel asset reward was not saved", {"subject": "actor"})
             for item_id, name, item_type, amount in rewards:
-                uow.execute(
+                changed = uow.execute(
                     "INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,bind_num) VALUES(?,?,?,?,?,?) "
                     "ON CONFLICT(user_id,goods_id) DO UPDATE SET goods_name=excluded.goods_name,goods_type=excluded.goods_type,goods_num=back.goods_num+excluded.goods_num,bind_num=COALESCE(back.bind_num,0)+excluded.goods_num",
                     (user_id, item_id, name, item_type, amount, amount),
                 )
-            uow.execute("INSERT INTO pet_travel_claim_operations(operation_id,payload) VALUES(?,?)", (operation_id, payload))
+                saved = uow.query_one("SELECT goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id))
+                if (changed.rowcount != 1 or saved is None
+                        or tuple(require_exact_integer(saved[field], field=field, subject=str(item_id))
+                                 for field in ("goods_num", "bind_num")) != expected_items[item_id]):
+                    raise DomainError("pet_travel_inventory_write_rejected", "travel item reward was not saved", {"subject": str(item_id)})
+            changed = uow.execute("INSERT INTO pet_travel_claim_operations(operation_id,payload) VALUES(?,?)", (operation_id, payload))
+            saved = uow.query_one("SELECT payload FROM pet_travel_claim_operations WHERE operation_id=?", (operation_id,))
+            if changed.rowcount != 1 or saved is None or saved["payload"] != payload:
+                raise DomainError("pet_travel_claim_receipt_write_rejected", "travel receipt was not saved", {"subject": pet_uid})
+            if instance_table is not None:
+                changed = uow.execute(
+                    "INSERT INTO pet_travel_claim_instances(user_id,travel_id,operation_id) VALUES(?,?,?)",
+                    (user_id, instance_id, operation_id),
+                )
+                saved = uow.query_one(
+                    "SELECT operation_id FROM pet_travel_claim_instances WHERE user_id=? AND travel_id=?",
+                    (user_id, instance_id),
+                )
+                if changed.rowcount != 1 or saved is None or saved["operation_id"] != operation_id:
+                    raise DomainError("pet_travel_claim_receipt_write_rejected", "travel instance receipt was not saved", {"subject": pet_uid})
             occurred_at = self.clock.now().isoformat()
             travel = dict(expected_travel)
             self.outbox.append(

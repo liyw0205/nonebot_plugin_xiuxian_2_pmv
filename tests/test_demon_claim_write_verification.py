@@ -5,9 +5,11 @@ import sqlite3
 
 import pytest
 
-from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
+from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param, require_exact_integer
 from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 from nonebot_plugin_xiuxian_2.features.world_events.application import DemonClaimApplication
+from nonebot_plugin_xiuxian_2.features.world_events.repository import WorldEventClaimSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_demon_claim_repository import claim_kwargs, prepare_databases, read_state
 
@@ -104,7 +106,7 @@ def test_legacy_null_inventory_uses_same_zero_as_capacity_check(tmp_path):
     ("UPDATE world_event_state SET event_id='new-event'", "demon_claim_event_changed"),
     ("UPDATE world_event_state SET claimed='[]'", "demon_claim_claimed_invalid"),
     ("UPDATE world_event_state SET claimed='bad-json'", "demon_claim_claimed_invalid"),
-    ("UPDATE world_event_state SET claimed='{\"other\":true}'", "demon_claim_claimed_changed"),
+    ("UPDATE world_event_state SET claimed='{}'", "demon_claim_claimed_changed"),
 ])
 def test_precondition_reason_is_specific_and_preserved_in_new_and_replayed_outcomes(tmp_path, change, reason):
     game, player = prepare_databases(tmp_path)
@@ -112,11 +114,12 @@ def test_precondition_reason_is_specific_and_preserved_in_new_and_replayed_outco
         uow.execute(change)
     original = business_snapshot(game, player)
     app = DemonClaimApplication(game, player)
-    outcome = app.claim(**claim_kwargs("precondition"))
+    request = claim_kwargs("precondition", expected_claimed={"u": True} if reason == "demon_claim_claimed_changed" else {})
+    outcome = app.claim(**request)
     assert outcome.code == "state_changed"
     assert (outcome.data["reason"], outcome.data["subject"]) == (reason, "event")
     assert outcome.message == reason_text(reason)
-    replay = app.claim(**claim_kwargs("precondition"))
+    replay = app.claim(**request)
     assert replay.replayed and replay.data["reason"] == reason
     assert business_snapshot(game, player) == original
 
@@ -137,10 +140,11 @@ def test_only_historical_rejection_without_reason_is_marked_legacy(tmp_path):
     assert app.claim(**claim_kwargs("legacy", max_goods_num=1)).data["reason"] == "legacy_rejection"
 
 
-def test_projection_verification_preserves_exact_large_stone_and_legacy_real_exp(tmp_path):
+def test_projection_verification_preserves_exact_large_stone_and_exp(tmp_path):
     game, player = prepare_databases(tmp_path)
+    original_exp = 56540415006551890001
     with DatabaseUnitOfWork(game) as uow:
-        uow.execute("UPDATE user_xiuxian SET stone=?,exp=?", (bind_sqlite_param(10**30, exact=True), 5.654041500655189e19))
+        uow.execute("UPDATE user_xiuxian SET stone=?,exp=?", (bind_sqlite_param(10**30, exact=True), bind_sqlite_param(original_exp, exact=True)))
     app = DemonClaimApplication(game, player)
     reward = 10**25
     outcome = app.claim(**claim_kwargs("large-verified", stone=reward, exp=565404150065519040, items=()))
@@ -148,5 +152,177 @@ def test_projection_verification_preserves_exact_large_stone_and_legacy_real_exp
     with sqlite3.connect(game) as conn:
         row = conn.execute("SELECT stone,exp FROM user_xiuxian").fetchone()
         assert int(row[0]) == 10**30 + reward
-        assert row[1] == float(5.654041500655189e19) + float(565404150065519040)
+        assert int(row[1]) == original_exp + 565404150065519040
     assert app.claim(**claim_kwargs("large-verified", stone=reward, exp=565404150065519040, items=())).replayed
+
+
+@pytest.mark.parametrize("stored,amount", [
+    (2**53 - 1, 2), (2**53, 1), (2**63 - 1, 1),
+    (bind_sqlite_param(2**63, exact=True), 3),
+    (str(10**30 + 1), 7), (str(10**30 + 1).encode(), 11),
+    ("1.000000000000000000000000000001e30", 13),
+    (float(2**53 - 1), 2), (None, 9), (20, 10**30 + 17),
+])
+def test_exact_exp_storage_and_domain_receipt_replay(tmp_path, stored, amount):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("UPDATE user_xiuxian SET exp=?", (stored,))
+    request = claim_kwargs("exact", exp=amount)
+    repository = WorldEventClaimSqlRepository(game, player)
+    first = repository.claim(**request)
+    assert first.status == "applied" and first.exp == amount
+    with sqlite3.connect(game) as conn:
+        saved, kind = conn.execute("SELECT exp,typeof(exp) FROM user_xiuxian").fetchone()
+        receipt, receipt_kind = conn.execute("SELECT exp,typeof(exp) FROM demon_claim_operations").fetchone()
+    expected = require_exact_integer(stored, field="exp", subject="actor") + amount
+    assert int(saved) == expected and kind in {"integer", "blob"}
+    assert int(receipt) == amount and receipt_kind in {"integer", "blob"}
+    committed = business_snapshot(game, player)
+    assert repository.get_result("exact").exp == amount
+    assert repository.claim(**request).exp == amount
+    assert DemonClaimApplication(game, player).get_result("exact").data["exp"] == amount
+    assert business_snapshot(game, player) == committed
+
+
+@pytest.mark.parametrize("stored,reason", [
+    (float(2**53), "exp_precision_lost_real"),
+    (5.654041500655189e19, "exp_precision_lost_real"),
+    (1.25, "exp_invalid_numeric_value"),
+    (float("inf"), "exp_invalid_numeric_value"),
+    ("not-a-number", "exp_invalid_numeric_value"),
+    (b"invalid", "exp_invalid_numeric_value"),
+])
+def test_invalid_exp_never_mutates_or_consumes_reward(tmp_path, stored, reason):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("UPDATE user_xiuxian SET exp=?", (stored,))
+    original = business_snapshot(game, player)
+    app = DemonClaimApplication(game, player)
+    for _ in range(2):
+        with pytest.raises(DomainError) as error:
+            app.claim(**claim_kwargs("invalid-exp"))
+        assert error.value.details["reason"] == reason
+        assert error.value.details["subject"] == "actor"
+        assert business_snapshot(game, player) == original
+
+
+@pytest.mark.parametrize("field", ["stone", "exp"])
+@pytest.mark.parametrize("stored", [None, "000123", str(10**30 + 1), b"1000000000000000000000000000001", 5.654041500655189e19])
+def test_zero_reward_does_not_rewrite_unrelated_asset(tmp_path, field, stored):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute(f"UPDATE user_xiuxian SET {field}=?", (stored,))
+        uow.execute(f"CREATE TRIGGER forbid_zero_write BEFORE UPDATE OF {field} ON user_xiuxian BEGIN SELECT RAISE(ABORT,'zero reward rewrote asset'); END")
+    result = DemonClaimApplication(game, player).claim(**claim_kwargs("zero", **{field: 0}))
+    assert result.ok and result.data[field] == 0
+    with sqlite3.connect(game) as conn:
+        assert conn.execute(f"SELECT {field} FROM user_xiuxian").fetchone()[0] == stored
+
+
+@pytest.mark.parametrize("headroom,expected", [(0, 0), (-3, 0), (7, 7), (1000, 200)])
+def test_large_exp_cap_is_exact_and_zero_gain_leaves_column_unchanged(tmp_path, headroom, expected):
+    game, player = prepare_databases(tmp_path)
+    before = 10**30 + 1
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("UPDATE user_xiuxian SET exp=?", (str(before),))
+        if expected == 0:
+            uow.execute("CREATE TRIGGER forbid_exp_write BEFORE UPDATE OF exp ON user_xiuxian BEGIN SELECT RAISE(ABORT,'capped reward rewrote exp'); END")
+    result = DemonClaimApplication(game, player).claim(**claim_kwargs("cap", max_exp=before + headroom))
+    assert result.ok and result.data["exp"] == expected
+    with sqlite3.connect(game) as conn:
+        assert int(conn.execute("SELECT exp FROM user_xiuxian").fetchone()[0]) == before + expected
+
+
+@pytest.mark.parametrize("before,amount", [(2**63 - 1, 1), (10**30 + 1, 10**25 + 3)])
+def test_integer_affinity_cannot_round_asset_or_receipt(tmp_path, before, amount):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("DROP TABLE user_xiuxian")
+        uow.execute("CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY,stone INTEGER,exp INTEGER)")
+        uow.execute("INSERT INTO user_xiuxian VALUES('u',10,?)", (bind_sqlite_param(before, exact=True),))
+    result = DemonClaimApplication(game, player).claim(**claim_kwargs("affinity", exp=amount))
+    assert result.ok and result.data["exp"] == amount
+    with sqlite3.connect(game) as conn:
+        saved, kind = conn.execute("SELECT exp,typeof(exp) FROM user_xiuxian").fetchone()
+        receipt, receipt_kind = conn.execute("SELECT exp,typeof(exp) FROM demon_claim_operations").fetchone()
+    assert int(saved) == before + amount and kind == "blob"
+    assert int(receipt) == amount and receipt_kind != "real"
+
+
+@pytest.mark.parametrize("field", ["stone", "exp"])
+@pytest.mark.parametrize("value,suffix", [
+    (1e30, "precision_lost_real"), (1.5, "invalid_numeric_value"),
+    ("broken", "invalid_numeric_value"), (-1, "invalid_numeric_value"),
+])
+def test_invalid_old_receipt_is_not_zero_or_a_new_grant(tmp_path, field, value, suffix):
+    game, player = prepare_databases(tmp_path)
+    repository = WorldEventClaimSqlRepository(game, player)
+    request = claim_kwargs("old-receipt")
+    assert repository.claim(**request).succeeded
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute(f"UPDATE demon_claim_operations SET {field}=?", (value,))
+    original = business_snapshot(game, player)
+    for operation in (lambda: repository.get_result("old-receipt"),
+                      lambda: repository.claim(**request),
+                      lambda: DemonClaimApplication(game, player).get_result("old-receipt")):
+        with pytest.raises(DomainError) as error:
+            operation()
+        reason = f"demon_claim_receipt_{field}_{suffix}"
+        assert error.value.details["reason"] == reason
+        assert error.value.details["subject"] == "receipt"
+        assert "不要重复发奖" in reason_text(reason)
+        assert business_snapshot(game, player) == original
+
+
+def test_successful_ledger_replay_reads_exact_domain_receipt(tmp_path):
+    game, player = prepare_databases(tmp_path)
+    app = DemonClaimApplication(game, player)
+    reward = 10**30 + 19
+    request = claim_kwargs("ledger-exact", exp=reward)
+    first = app.claim(**request)
+    assert first.ok and first.data["exp"] == reward
+    with DatabaseUnitOfWork(game) as uow:
+        row = uow.query_one("SELECT result_json FROM operation_ledger WHERE operation_id='ledger-exact'")
+        result = json.loads(row["result_json"])
+        result["data"]["exp"] = float(reward)
+        result["granted"]["exp"] = float(reward)
+        uow.execute("UPDATE operation_ledger SET result_json=? WHERE operation_id='ledger-exact'", (json.dumps(result),))
+    replay = app.get_result("ledger-exact")
+    assert replay is not None and replay.replayed
+    assert replay.data["exp"] == reward and replay.granted["exp"] == reward
+
+
+def test_successful_ledger_replay_refuses_ambiguous_domain_receipt(tmp_path):
+    game, player = prepare_databases(tmp_path)
+    app = DemonClaimApplication(game, player)
+    assert app.claim(**claim_kwargs("ledger-ambiguous")).ok
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("UPDATE demon_claim_operations SET exp=? WHERE operation_id='ledger-ambiguous'", (1e30,))
+    with pytest.raises(DomainError) as error:
+        app.get_result("ledger-ambiguous")
+    assert error.value.details["reason"] == "demon_claim_receipt_exp_precision_lost_real"
+
+
+@pytest.mark.parametrize("table,stage", [("user_xiuxian", "assets"), ("demon_claim_operations", "receipt")])
+@pytest.mark.parametrize("replacement", ["CAST(exp AS REAL)", "'broken'"])
+def test_late_numeric_coercion_rolls_back_exact_large_reward(tmp_path, table, stage, replacement):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute(f"CREATE TRIGGER round_reward AFTER INSERT ON demon_claim_operations BEGIN UPDATE {table} SET exp={replacement}; END")
+    original = business_snapshot(game, player)
+    app = DemonClaimApplication(game, player)
+    request = claim_kwargs("coerced", exp=10**30 + 1)
+    result = app.claim(**request)
+    assert not result.ok and result.code == f"demon_claim_{stage}_write_rejected"
+    assert business_snapshot(game, player) == original
+    assert app.claim(**request).replayed
+    assert business_snapshot(game, player) == original
+
+
+def test_zero_assets_still_grant_items_and_receipt_without_updating_player(tmp_path):
+    game, player = prepare_databases(tmp_path)
+    with DatabaseUnitOfWork(game) as uow:
+        uow.execute("CREATE TRIGGER forbid_asset_write BEFORE UPDATE ON user_xiuxian BEGIN SELECT RAISE(ABORT,'no asset rewards'); END")
+    result = DemonClaimApplication(game, player).claim(**claim_kwargs("items-only", stone=0, exp=0))
+    assert result.ok
+    assert read_state(game, player) == ((10, 20), (2, 2), 1, {"u": True}, 1)

@@ -196,16 +196,29 @@ def _load_legacy_config() -> dict:
     return config
 
 
-def _load_config_projection_readonly() -> dict:
-    if not CONFIG_PATH.is_file():
+def _load_config_projection_readonly(*, strict: bool = False, config_path: Path | None = None) -> dict:
+    path = CONFIG_PATH if config_path is None else config_path
+    if not path.is_file():
         return _load_default_config()
     try:
-        config = safe_json_loads(
-            CONFIG_PATH.read_text(encoding="utf-8"), _load_default_config(), dict
-        )
+        config = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(config, dict):
+            if strict:
+                from ....core.errors import DomainError
+
+                raise DomainError(
+                    "activity_config_invalid", "活动配置格式异常，请联系管理员核对。",
+                    {"reason": "activity_config_invalid", "subject": "activity_config"},
+                )
             return _load_default_config()
     except (FileNotFoundError, json.JSONDecodeError, UnicodeDecodeError):
+        if strict:
+            from ....core.errors import DomainError
+
+            raise DomainError(
+                "activity_config_invalid", "活动配置文件无法解析，请联系管理员核对。",
+                {"reason": "activity_config_invalid", "subject": "activity_config"},
+            )
         return _load_default_config()
     return _migrate_config(config)[0]
 
@@ -214,9 +227,16 @@ def load_config_state() -> ActivityConfigState:
     return _activity_config_event_service().load_or_import(_load_legacy_config())
 
 
-def read_config_state() -> ActivityConfigState:
-    state = _activity_config_event_service().read_state()
-    return state or ActivityConfigState(0, _load_config_projection_readonly())
+def read_config_state(*, strict: bool = False, data_root: Path | None = None) -> ActivityConfigState:
+    if data_root is None:
+        service = _activity_config_event_service()
+        config_path = CONFIG_PATH
+    else:
+        base = Path(data_root) / "activity"
+        service = ActivityConfigEventService(base / "activity.db")
+        config_path = base / "activity_config.json"
+    state = service.read_state()
+    return state or ActivityConfigState(0, _load_config_projection_readonly(strict=strict, config_path=config_path))
 
 
 def load_config() -> dict:
@@ -270,7 +290,7 @@ def parse_time(value, *, is_start: bool):
 
 
 def activity_state(config: dict | None = None, *, at_time: datetime | None = None) -> tuple[bool, str]:
-    cfg = config or load_config()
+    cfg = config if config is not None else load_config()
     if not cfg.get("enabled", False):
         return False, "活动未开启"
 
@@ -469,7 +489,7 @@ def _configured_stage_features(config: dict, features) -> list[str]:
 
 
 def activity_runtime_state(config: dict | None = None, at_time: datetime | None = None) -> dict:
-    cfg = config or load_config()
+    cfg = config if config is not None else load_config()
     ok, reason = activity_state(cfg, at_time=at_time)
     if not ok:
         return {
@@ -557,13 +577,13 @@ def _runtime_allows(config: dict, feature: str) -> bool:
     return runtime.get("ok", False) and feature in set(runtime.get("features") or [])
 
 
-def _runtime_feature_refusal(config: dict, feature: str, label: str) -> str:
+def _runtime_feature_refusal(config: dict, feature: str, label: str, *, at_time: datetime | None = None) -> str:
     """Refusal text when the running stage does not open ``feature``.
 
     Mirrors the wording the legacy claim paths already return so that every
     claim path refuses identically inside the same stage.
     """
-    runtime = activity_runtime_state(config)
+    runtime = activity_runtime_state(config, at_time=at_time)
     if not runtime.get("ok"):
         return str(runtime.get("reason") or "活动未开放")
     if feature not in set(runtime.get("features") or []):

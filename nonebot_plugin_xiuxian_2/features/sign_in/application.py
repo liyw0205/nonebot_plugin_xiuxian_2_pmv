@@ -43,6 +43,7 @@ class SignInApplication:
         makeup_cost: int = 100000,
         effects: SignInEffects | None = None,
         outbox: OutboxStore | None = None,
+        history_capture: Any | None = None,
     ) -> None:
         self.database = str(database)
         self.repository = repository or SignInRepository()
@@ -53,6 +54,7 @@ class SignInApplication:
         self.makeup_cost = max(0, int(makeup_cost))
         self.effects = effects or NullSignInEffects()
         self.outbox = outbox or OutboxStore(clock=self.clock)
+        self.history_capture = history_capture
 
     def _now(self) -> datetime:
         value = self.clock.now() if hasattr(self.clock, "now") else self.clock()
@@ -67,36 +69,52 @@ class SignInApplication:
         *,
         user_id: str,
         stone: int,
+        daily_evidence=None,
     ) -> None:
         # CLI and isolated application callers intentionally use no-op effects;
         # do not leave an unhandled outbox event in those contexts.
-        if isinstance(self.effects, NullSignInEffects) or not outcome.ok:
+        if (isinstance(self.effects, NullSignInEffects) and daily_evidence is None) or not outcome.ok:
             return
-        self.outbox.append(
-            uow,
+        from ..daily.source_events import append_source_event
+
+        payload = {"operation_id": outcome.operation_id, "user_id": str(user_id), "stone": int(stone),
+                   "occurred_at": outcome.occurred_at or self._now().isoformat()}
+        if daily_evidence is not None:
+            payload["daily_evidence"] = daily_evidence
+        append_source_event(
+            uow, self.outbox,
             event_id=f"{outcome.operation_id}:{self.action}",
             aggregate_type="sign_in",
             aggregate_id=str(user_id),
             event_type=self.effects_event,
-            payload={
-                "operation_id": outcome.operation_id,
-                "user_id": str(user_id),
-                "stone": int(stone),
-                "occurred_at": outcome.occurred_at or self._now().isoformat(),
-            },
+            payload=payload,
         )
 
     def reconcile_outbox_event(self, record: dict[str, Any]) -> str | None:
         payload = record.get("payload") or {}
+        from ..daily.source_events import validate_source_event
+
+        evidence = validate_source_event(record, namespace=self.history_capture.namespace if self.history_capture else None)
+        kwargs = {}
+        if evidence is not None:
+            if self.history_capture is None:
+                raise RuntimeError("sign-in daily history projection is not configured")
+            from ..daily.history_evidence import business_moment
+            from ..tasks.history import DailyTaskHistoryRepository
+
+            with DatabaseUnitOfWork(self.history_capture.player_database, immediate=True) as player:
+                DailyTaskHistoryRepository().project(player, evidence, user_id=payload["user_id"])
+            kwargs["occurred_at"] = business_moment(payload["occurred_at"])
         return self.effects.on_signed(
             user_id=str(payload["user_id"]),
             operation_id=str(payload["operation_id"]),
             stone=int(payload["stone"]),
             replayed=bool(record.get("replayed", True)),
+            **kwargs,
         )
 
     def _apply_effects(self, outcome: OperationOutcome[dict[str, Any]], *, user_id: str, operation_id: str, stone: int, replayed: bool) -> OperationOutcome[dict[str, Any]]:
-        if isinstance(self.effects, NullSignInEffects) or not outcome.ok:
+        if (isinstance(self.effects, NullSignInEffects) and self.history_capture is None) or not outcome.ok:
             return outcome
         event_id = f"{operation_id}:{self.action}"
         try:
@@ -109,9 +127,11 @@ class SignInApplication:
             import json
 
             payload = json.loads(str(row["payload_json"]))
-            message = self.reconcile_outbox_event({"payload": payload, "replayed": replayed})
+            message = self.reconcile_outbox_event({**dict(row), "payload": payload, "replayed": replayed})
             with DatabaseUnitOfWork(self.database, immediate=True) as uow:
                 self.outbox.mark_sent(uow, event_id)
+                if self.outbox.get(uow, event_id)["status"] != "sent":
+                    raise RuntimeError("sign-in outbox completion was not saved")
         except Exception as exc:
             # Asset mutation is already committed; side-effect failures must not
             # turn a successful operation into a retry that can duplicate assets.
@@ -158,6 +178,10 @@ class SignInApplication:
     ) -> OperationOutcome[dict[str, Any]]:
         with trace_context(operation_id=operation_id, user_scope=user_id):
             moment = self._now()
+            if self.history_capture is not None:
+                from ..daily.history_evidence import business_moment
+
+                moment = business_moment(moment)
             business_date = moment.date().isoformat()
             request = SignInRequest(
                 str(user_id),
@@ -264,7 +288,13 @@ class SignInApplication:
                         occurred_at=now,
                     )
                     self.ledger.finish(uow, outcome)
-                    self._append_effect_event(uow, outcome, user_id=request.user_id, stone=stone)
+                    evidence = None
+                    if self.history_capture is not None:
+                        evidence = self.history_capture.capture(
+                            uow, source_key="sign_in", operation_id=request.operation_id,
+                            user_id=request.user_id, occurred_at=moment,
+                        )
+                    self._append_effect_event(uow, outcome, user_id=request.user_id, stone=stone, daily_evidence=evidence)
                     uow.commit()
                     return self._apply_effects(outcome, user_id=request.user_id, operation_id=request.operation_id, stone=stone, replayed=False)
             except DomainError:

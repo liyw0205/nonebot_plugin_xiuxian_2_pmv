@@ -39,9 +39,9 @@ class ActivityRepository(ServicePort):
         self.collect_synthesis = ActivityCollectSynthesisSqlRepository(database)
         self.point_shop_purchase = ActivityPointShopPurchaseSqlRepository(database)
         self.boss_settlement = ActivityBossSettlementSqlRepository(database)
-        self.retry_started_actions = frozenset({"claim_collect_phrase", "claim_sign", "claim_point_shop_item", "synthesize_collect_token", "draw_activity_lottery", "claim_community_rewards"})
+        self.retry_started_actions = frozenset({"claim_collect_phrase", "claim_sign", "claim_point_shop_item", "synthesize_collect_token", "draw_activity_lottery", "claim_community_rewards", "claim_stage_rewards", "claim_rank_rewards"})
         # These consumers refuse before writes or roll back their whole UoW.
-        self.precision_atomic_actions = frozenset({"claim_point_shop_item", "draw_activity_lottery", "claim_community_rewards"})
+        self.precision_atomic_actions = frozenset({"claim_point_shop_item", "draw_activity_lottery", "claim_community_rewards", "claim_stage_rewards", "claim_rank_rewards"})
 
     def _draw_lottery(self, **kwargs: Any):
         return self._settle_festival("draw", kwargs)
@@ -129,6 +129,7 @@ class ActivityRepository(ServicePort):
             str(kwargs.get("user_id", "")),
             query=str(kwargs.get("query", "")),
             detailed_result=True,
+            operation_id=str(kwargs.get("operation_id", "")),
         )
 
     def _claim_rank(self, **kwargs: Any):
@@ -137,6 +138,7 @@ class ActivityRepository(ServicePort):
             str(kwargs.get("user_id", "")),
             query=str(kwargs.get("query", "")),
             detailed_result=True,
+            operation_id=str(kwargs.get("operation_id", "")),
         )
 
     def _claim_pass(self, **kwargs: Any):

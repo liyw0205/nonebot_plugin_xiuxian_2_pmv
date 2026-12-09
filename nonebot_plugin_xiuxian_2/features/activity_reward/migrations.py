@@ -4,6 +4,22 @@ import json
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
+def apply_activity_fixed_claims(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS activity_fixed_claim_plans("
+        "user_id TEXT NOT NULL,activity_key TEXT NOT NULL,kind TEXT NOT NULL,instance_key TEXT NOT NULL,"
+        "plan_json TEXT NOT NULL,result_json TEXT NOT NULL DEFAULT '',"
+        "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+        "PRIMARY KEY(user_id,activity_key,kind,instance_key))"
+    )
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS activity_fixed_claim_requests("
+        "operation_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,query TEXT NOT NULL,"
+        "instances_json TEXT NOT NULL,result_json TEXT NOT NULL DEFAULT '',"
+        "created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+    )
+
+
 def apply_activity_reward(uow: DatabaseUnitOfWork) -> None:
     uow.execute("CREATE TABLE IF NOT EXISTS activity_reward_feature_migrations (version TEXT PRIMARY KEY)")
     uow.execute("INSERT OR IGNORE INTO activity_reward_feature_migrations(version) VALUES ('activity_reward.001')")

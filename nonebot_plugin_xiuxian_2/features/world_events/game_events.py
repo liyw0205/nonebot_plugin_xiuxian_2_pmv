@@ -189,11 +189,17 @@ def _record_task_progress(user_id: str, event_key: str, amount: int, meta: dict[
             from ..tasks.task_data import record_task_progress_event_strict
             from ..activity.service import record_activity_event
 
+            options = {}
+            if meta.get("daily_evidence") is not None:
+                options["daily_evidence"] = meta["daily_evidence"]
+            if meta.get("_task_progress_application") is not None:
+                options["application"] = meta["_task_progress_application"]
             completed = record_task_progress_event_strict(
                 user_id,
                 updates,
                 operation_id=operation_id or f"game-event:{meta['event_id']}:{user_id}:{event_key}",
                 occurred_at=str(meta.get("occurred_at") or datetime.now().astimezone().isoformat()),
+                **options,
             )
             record_activity_event(
                 user_id,

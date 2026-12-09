@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from ...core.errors import DomainError
-
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +7,10 @@ from typing import Any, Mapping
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork
+from .claim_support import (
+    boss_receipt_values, claim_write_failed, confirm_boss_receipt, grant_assets, require_claim_write,
+    write_boss_receipt, write_boss_rejection,
+)
 
 
 @dataclass(frozen=True)
@@ -135,10 +137,7 @@ class ActivityBossMilestoneClaimRepository:
 
     @staticmethod
     def _decode(row: Mapping[str, Any], *, replay: bool = False) -> ActivityBossMilestoneClaimResult:
-        data = json.loads(str(row["result_json"] or "{}"))
-        status = str(row["result_status"])
-        if replay and status == "applied":
-            status = "duplicate"
+        status, data = boss_receipt_values(row, "boss_milestone", replay=replay)
         return ActivityBossMilestoneClaimResult(status, tuple(str(name) for name in data.get("names", ())), str(data.get("reason") or ("legacy_rejection" if status == "state_changed" else "")), str(data.get("subject") or ""))
 
     def get_result(
@@ -304,21 +303,11 @@ class ActivityBossMilestoneClaimRepository:
         return selected_request, None
 
     @staticmethod
-    def _reject(uow, operation_id: str, status: str) -> ActivityBossMilestoneClaimResult:
+    def _reject(uow, operation_id: str, status: str, *, subject: str = "") -> ActivityBossMilestoneClaimResult:
         reason = status
         status = "state_changed" if reason.startswith("boss_milestone_") else status
-        changed = uow.execute(
-            "UPDATE activity_boss_milestone_claim_operations SET status='rejected',result_status=?,"
-            "result_json=?,updated_at=CURRENT_TIMESTAMP WHERE operation_id=? AND status='started'",
-            (status, _json({"reason": reason}), operation_id),
-        )
-        if changed.rowcount != 1:
-            raise RuntimeError("cannot reject a non-started activity boss milestone operation")
-        uow.execute(
-            "DELETE FROM activity_boss_milestone_claim_reservations WHERE operation_id=?",
-            (operation_id,),
-        )
-        return ActivityBossMilestoneClaimResult(status, reason=reason)
+        write_boss_rejection(uow, "boss_milestone", operation_id, status, _json({"reason": reason, "subject": subject}))
+        return ActivityBossMilestoneClaimResult(status, reason=reason, subject=subject)
 
     def claim(
         self,
@@ -376,74 +365,30 @@ class ActivityBossMilestoneClaimRepository:
                     claimable, reason = self._legacy_claimable(request)
                     if not claimable:
                         return self._reject(uow, operation_id, reason)
-                    if uow.query_one("SELECT 1 AS present FROM user_xiuxian WHERE user_id=?", (request["user_id"],)) is None:
-                        return self._reject(uow, operation_id, "user_missing")
-                    for item in request["items"]:
-                        row = uow.query_one(
-                            "SELECT COALESCE(goods_num,0) AS quantity FROM back WHERE user_id=? AND goods_id=?",
-                            (request["user_id"], item["id"]),
-                        )
-                        if (int(row["quantity"]) if row else 0) + int(item["quantity"]) > int(request["max_goods_num"]):
-                            return self._reject(uow, operation_id, "inventory_full")
                     now = self.clock.now().isoformat()
-                    if int(request["stone"]):
-                        changed = uow.execute(
-                            "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?",
-                            (int(request["stone"]), request["user_id"]),
-                        )
-                        if changed.rowcount != 1:
-                            raise DomainError("stone_write_rejected", "boss milestone reward was not saved")
-                    columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
-                    for item in request["items"]:
-                        existing = uow.query_one(
-                            "SELECT COALESCE(goods_num,0) AS quantity FROM back WHERE user_id=? AND goods_id=?",
-                            (request["user_id"], item["id"]),
-                        )
-                        if existing is None:
-                            names = ["user_id", "goods_id", "goods_name", "goods_type", "goods_num"]
-                            values: list[Any] = [request["user_id"], item["id"], item["name"], item["type"], item["quantity"]]
-                            for field in ("create_time", "update_time"):
-                                if field in columns:
-                                    names.append(field)
-                                    values.append(now)
-                            if "bind_num" in columns:
-                                names.append("bind_num")
-                                values.append(item["quantity"])
-                            uow.execute(
-                                f"INSERT INTO back({','.join(names)}) VALUES({','.join('?' for _ in values)})",
-                                tuple(values),
-                            )
-                        else:
-                            assignments = "goods_name=?,goods_type=?,goods_num=COALESCE(goods_num,0)+?"
-                            values = [item["name"], item["type"], item["quantity"]]
-                            if "update_time" in columns:
-                                assignments += ",update_time=?"
-                                values.append(now)
-                            if "bind_num" in columns:
-                                assignments += ",bind_num=COALESCE(bind_num,0)+?"
-                                values.append(item["quantity"])
-                            values.extend((request["user_id"], item["id"]))
-                            uow.execute(
-                                f"UPDATE back SET {assignments} WHERE user_id=? AND goods_id=?",
-                                tuple(values),
-                            )
-                    uow.execute(
-                        "UPDATE activity_boss_milestone_claim_operations SET status='granted',result_status='applied',"
-                        "result_json=?,updated_at=? WHERE operation_id=? AND status='started'",
-                        (_json({"names": request["names"]}), now, operation_id),
+                    assets = grant_assets(uow, request, now)
+                    if isinstance(assets, tuple):
+                        reason, subject, _ = assets
+                        return self._reject(uow, operation_id, reason, subject=subject)
+                    write_boss_receipt(
+                        uow, "boss_milestone", operation_id, "started", "granted", "applied",
+                        _json({"names": request["names"]}),
                     )
+                    assets.verify(uow)
                     status = "granted"
                 else:
                     status = str(operation["status"])
 
         if status == "granted":
-            self._finalize_legacy_state(request)
-            with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-                uow.execute(
-                    "UPDATE activity_boss_milestone_claim_operations SET status='applied',updated_at=CURRENT_TIMESTAMP "
-                    "WHERE operation_id=? AND status='granted'",
+            with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+                granted = uow.query_one(
+                    "SELECT status,result_status,result_json FROM activity_boss_milestone_claim_operations WHERE operation_id=?",
                     (operation_id,),
                 )
+                self._decode(granted)
+            self._finalize_legacy_state(request)
+            with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+                confirm_boss_receipt(uow, "boss_milestone", operation_id)
         with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
             final = uow.query_one(
                 "SELECT result_json,result_status,status FROM activity_boss_milestone_claim_operations "
@@ -452,6 +397,8 @@ class ActivityBossMilestoneClaimRepository:
             )
         if final is None:
             raise RuntimeError("activity boss milestone operation disappeared")
+        if final["status"] not in {"applied", "rejected"}:
+            claim_write_failed("operation")
         return self._decode(final, replay=not created and final["status"] == "applied")
 
     def reconcile(self, operation_id: str) -> ActivityBossMilestoneClaimResult:
@@ -486,16 +433,23 @@ class ActivityBossMilestoneClaimRepository:
                 (request["activity_key"], request["user_id"], *keys),
             )
             existing_keys = {str(row["milestone_key"]) for row in existing}
-            if existing_keys and existing_keys != set(keys):
-                raise RuntimeError("activity boss milestone projection is partially committed")
+            if len(existing) != len(existing_keys) or (existing_keys and existing_keys != set(keys)):
+                claim_write_failed("projection")
             for key in keys:
                 if key in existing_keys:
                     continue
-                uow.execute(
+                require_claim_write(uow.execute(
                     "INSERT INTO activity_boss_milestone_claim"
                     "(activity_key,user_id,milestone_key,create_time) VALUES(?,?,?,?)",
                     (request["activity_key"], request["user_id"], key, now),
-                )
+                ), "projection")
+            saved = uow.query_all(
+                "SELECT milestone_key FROM activity_boss_milestone_claim WHERE activity_key=? AND user_id=? "
+                f"AND milestone_key IN ({','.join('?' for _ in keys)})",
+                (request["activity_key"], request["user_id"], *keys),
+            )
+            if len(saved) != len(keys) or {str(row["milestone_key"]) for row in saved} != set(keys):
+                claim_write_failed("projection")
 
 
 __all__ = ["ActivityBossMilestoneClaimRepository", "ActivityBossMilestoneClaimResult"]

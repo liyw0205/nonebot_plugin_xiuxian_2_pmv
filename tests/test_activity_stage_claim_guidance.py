@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from .activity_claim_fixture import seed_claim_assets, claim_balance
 
 import nonebot
 
@@ -123,6 +124,7 @@ class StageClaimGuidanceTests(unittest.TestCase):
             ActivityStageClaimApplication,
         )
 
+        seed_claim_assets(self.database)
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             uow.execute(
                 "INSERT INTO activity_sign_log(user_id,sign_date,create_time) "
@@ -135,6 +137,7 @@ class StageClaimGuidanceTests(unittest.TestCase):
         )
         ok, message = application.claim("u1", query="")
         self.assertTrue(ok, message)
+        self.assertEqual(claim_balance(self.database), 100)
         # After the no-query claim the timeline flips to 已领取.
         text = self._application([ENDED]).activity_stage_text("u1")
         self.assertIn("奖励：已领取", text)

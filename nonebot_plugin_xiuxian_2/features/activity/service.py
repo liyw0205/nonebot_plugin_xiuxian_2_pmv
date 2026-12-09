@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from loguru import logger
 
-from ...core.errors import OperationConflictError
+from ...core.errors import DomainError, OperationConflictError
 from ...core.numeric import require_exact_integer
 from ...infrastructure.database import request_hash
 from ...paths import get_paths
@@ -33,6 +33,11 @@ from .presentation.activity_config import (
     save_config,
 )
 from .activity_rules import get_gameplay_activities
+from .claim_candidates import (
+    read_claim_candidates, freeze_manual_claim_candidates, read_manual_claim_request,
+    bind_manual_claim_request, resume_manual_claim,
+)
+from .activity_rules import activity_business_now
 from .activity_storage import (
     DB_PATH,
     DEFAULT_COLLECT_DROP_EVENTS,
@@ -949,19 +954,31 @@ def claim_activity_tasks(
     detailed_result: bool = False,
 ):
     uid = str(user_id)
+    query = _clean_text(query)
+    claim_application = _activity_task_claim_application()
+    plans = None
     if operation_id:
-        previous = _activity_task_claim_application().get_result(operation_id, uid)
+        try:
+            plans = read_manual_claim_request(claim_application, "task", operation_id, uid, query)
+            previous = resume_manual_claim(claim_application, "task", operation_id, uid)
+        except DomainError as exc:
+            return _activity_result(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                                    "operation_conflict" if isinstance(exc, OperationConflictError) else exc.code,
+                                    detailed=detailed_result, subject=exc.details.get("subject", "request"))
         if previous is not None:
             if not previous.succeeded:
                 return _activity_result(
-                    False, "领取请求冲突，请重新发送", "operation_conflict", detailed=detailed_result
+                    False, previous.message or ("领取请求冲突，请重新发送" if previous.status == "operation_conflict"
+                                               else "原活动任务领取未完成，请查询任务状态"),
+                    previous.reason or previous.status, detailed=detailed_result, subject=previous.subject,
                 )
             lines = ["活动任务奖励领取成功："]
             for name, reward_text in previous.rewards:
                 lines.append(f"- {name}：{reward_text or '暂无奖励'}")
             return _activity_result(True, "\n".join(lines), detailed=detailed_result)
     cfg = load_config()
-    runtime = activity_runtime_state(cfg)
+    now = activity_business_now(claim_application.clock)
+    runtime = activity_runtime_state(cfg, at_time=now)
     if not runtime.get("ok"):
         return _activity_result(
             False, runtime.get("reason") or "活动未开放", "activity_unavailable", detailed=detailed_result
@@ -974,34 +991,33 @@ def claim_activity_tasks(
             detailed=detailed_result,
         )
     activity_key = _activity_config_key(cfg)
-    conn = db_backend.connect_readonly(DB_PATH)
-    conn.row_factory = db_backend.Row
+    limit = XiuConfig().max_goods_num
     try:
-        ensure_activity_files(conn)
-        cur = conn.cursor()
-        claimable = _select_claimable_tasks(cur, cfg, uid, query)
-        if not claimable:
-            return _activity_result(
-                False, "当前没有可领取的活动任务奖励", "no_claimable_task_rewards", detailed=detailed_result
-            )
-        tasks = []
-        for task, scope_type, scope_key, target in claimable:
-            reward_text = _clean_text(task.get("reward"))
-            try:
-                reward_items = parse_reward(reward_text)
-            except Exception as e:
+        if plans is None:
+            candidates = read_claim_candidates(DB_PATH, uid, cfg, now, parse_reward, limit, kinds={"task"})
+            candidates = [row for row in candidates if not query or query in {
+                row["keys"][2], row["request"]["tasks"][0][6], row["keys"][0], _scope_label(row["keys"][0]),
+            } or query in row["request"]["tasks"][0][6]]
+            if not candidates:
                 return _activity_result(
-                    False,
-                    f"任务【{task['name']}】奖励配置错误：{e}",
-                    "task_reward_invalid",
-                    detailed=detailed_result,
+                    False, "当前没有可领取的活动任务奖励", "no_claimable_task_rewards", detailed=detailed_result
                 )
-            tasks.append((task["key"], scope_type, scope_key, target, reward_text, reward_items, task["name"]))
-    finally:
-        conn.close()
+            plans = freeze_manual_claim_candidates(
+                DB_PATH, uid, "task", cfg, now, parse_reward, limit,
+                [(row["activity_key"], row["keys"]) for row in candidates], candidates=candidates,
+            )
+        if any(row["activity_key"] != activity_key for row in plans):
+            raise DomainError("activity_instance_expired", "原活动已换期，请查询原领取记录。", {"subject": "activity"})
+        bind_manual_claim_request(claim_application, "task", operation_id, uid, query, plans)
+        tasks = [row["request"]["tasks"][0] for row in plans]
+        limit = min(row["max_goods_num"] for row in plans)
+    except DomainError as exc:
+        return _activity_result(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                                "operation_conflict" if isinstance(exc, OperationConflictError) else exc.details.get("reason", exc.code),
+                                detailed=detailed_result, subject=exc.details.get("subject", "task"))
 
-    result = _activity_task_claim_application().claim(
-        operation_id or f"activity-task:{uid}:{runtime_ids.new_id()}", uid, activity_key, tasks, XiuConfig().max_goods_num
+    result = claim_application.claim(
+        operation_id or f"activity-task:{uid}:{runtime_ids.new_id()}", uid, activity_key, tasks, limit
     )
     if not result.succeeded:
         messages = {
@@ -1013,9 +1029,10 @@ def claim_activity_tasks(
         }
         return _activity_result(
             False,
-            messages.get(result.status, "当前没有可领取的活动任务奖励"),
-            result.status or "task_claim_failed",
+            result.message or messages.get(result.status, "当前没有可领取的活动任务奖励"),
+            result.reason or result.status or "task_claim_failed",
             detailed=detailed_result,
+            subject=result.subject,
         )
     lines = ["活动任务奖励领取成功："]
     for name, reward_text in result.rewards:
@@ -1103,11 +1120,17 @@ def claim_activity_pass_rewards(
     detailed_result: bool = False,
 ):
     uid = str(user_id)
+    query = _clean_text(query)
     claim_application = _activity_pass_claim_application()
+    plans = None
     if operation_id:
-        previous = claim_application.resume_pending(operation_id, uid)
-        if previous is None:
-            previous = claim_application.get_result(operation_id, uid)
+        try:
+            plans = read_manual_claim_request(claim_application, "pass", operation_id, uid, query)
+            previous = resume_manual_claim(claim_application, "pass", operation_id, uid)
+        except DomainError as exc:
+            return _activity_result(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                                    "operation_conflict" if isinstance(exc, OperationConflictError) else exc.code,
+                                    detailed=detailed_result, subject=exc.details.get("subject", "request"))
         if previous is not None:
             if not previous.succeeded:
                 messages = {
@@ -1119,16 +1142,18 @@ def claim_activity_pass_rewards(
                 }
                 return _activity_result(
                     False,
-                    messages.get(previous.status, "当前没有可领取的活动战令奖励"),
-                    previous.status or "pass_claim_failed",
+                    previous.message or messages.get(previous.status, "当前没有可领取的活动战令奖励"),
+                    previous.reason or previous.status or "pass_claim_failed",
                     detailed=detailed_result,
+                    subject=previous.subject,
                 )
             lines = ["活动战令奖励领取成功："]
             for level, name, reward_text in previous.rewards:
                 lines.append(f"- Lv.{level} {name}：{reward_text or '暂无奖励'}")
             return _activity_result(True, "\n".join(lines), detailed=detailed_result)
     cfg = load_config()
-    runtime = activity_runtime_state(cfg)
+    now = activity_business_now(claim_application.clock)
+    runtime = activity_runtime_state(cfg, at_time=now)
     if not runtime.get("ok"):
         return _activity_result(
             False, runtime.get("reason") or "活动未开放", "activity_unavailable", detailed=detailed_result
@@ -1146,68 +1171,55 @@ def claim_activity_pass_rewards(
     activity_key = _activity_config_key(cfg)
     target_text = _clean_text(query)
     target_level = _as_int(target_text, 0) if target_text.isdigit() else 0
-    conn = db_backend.connect_readonly(DB_PATH)
-    conn.row_factory = db_backend.Row
-    reward_jobs: list[tuple[dict, list[dict]]] = []
+    limit = XiuConfig().max_goods_num
     try:
-        ensure_activity_files(conn)
-        cur = conn.cursor()
-        balance = _get_pass_balance(cur, activity_key, uid, pass_cfg)
-        cur.execute(
-            """
-            SELECT level FROM activity_pass_reward_claim
-            WHERE activity_key=%s AND user_id=%s
-            """,
-            (activity_key, uid),
-        )
-        claimed = {max(0, _as_int(row["level"])) for row in cur.fetchall()}
-        for reward in pass_cfg.get("level_rewards") or []:
-            level = _as_int(reward.get("level"), 0)
-            if level <= 0 or level in claimed or balance["level"] < level:
-                continue
-            if target_level and target_level != level:
-                continue
-            if target_text and not target_level and target_text not in {
-                _clean_text(reward.get("name")),
-                f"Lv.{level}",
-                f"lv.{level}",
-                str(level),
-            } and target_text not in _clean_text(reward.get("name")):
-                continue
-            reward_text = _clean_text(reward.get("reward"))
-            try:
-                reward_items = parse_reward(reward_text)
-            except Exception as e:
-                conn.rollback()
+        if plans is None:
+            candidates = read_claim_candidates(DB_PATH, uid, cfg, now, parse_reward, limit, kinds={"pass"})
+            selected = []
+            for row in candidates:
+                reward = row["request"]["rewards"][0]
+                level = row["keys"][0]
+                if target_level and target_level != level:
+                    continue
+                name = _clean_text(reward.get("name"))
+                if target_text and not target_level and target_text not in {name, f"Lv.{level}", f"lv.{level}", str(level)} and target_text not in name:
+                    continue
+                selected.append(row)
+            if not selected:
                 return _activity_result(
-                    False,
-                    f"战令Lv.{level}奖励配置错误：{e}",
-                    "pass_reward_invalid",
-                    detailed=detailed_result,
+                    False, "当前没有可领取的活动战令奖励", "no_claimable_pass_rewards", detailed=detailed_result
                 )
-            reward_jobs.append({"level": level, "name": reward.get("name"), "reward": reward_text, "reward_items": reward_items})
-        if not reward_jobs:
-            return _activity_result(
-                False, "当前没有可领取的活动战令奖励", "no_claimable_pass_rewards", detailed=detailed_result
+            plans = freeze_manual_claim_candidates(
+                DB_PATH, uid, "pass", cfg, now, parse_reward, limit,
+                [(row["activity_key"], row["keys"]) for row in selected], candidates=selected,
             )
-    finally:
-        conn.close()
+        if any(row["activity_key"] != activity_key for row in plans):
+            raise DomainError("activity_instance_expired", "原活动已换期，请查询原领取记录。", {"subject": "activity"})
+        bind_manual_claim_request(claim_application, "pass", operation_id, uid, query, plans)
+        reward_jobs = [row["request"]["rewards"][0] for row in plans]
+        current_level = max(row["request"]["current_level"] for row in plans)
+        limit = min(row["max_goods_num"] for row in plans)
+    except DomainError as exc:
+        return _activity_result(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                                "operation_conflict" if isinstance(exc, OperationConflictError) else exc.details.get("reason", exc.code),
+                                detailed=detailed_result, subject=exc.details.get("subject", "pass"))
 
     result = claim_application.claim(
         operation_id or f"activity-pass:{uid}:{runtime_ids.new_id()}", uid, activity_key,
-        balance["level"], reward_jobs, XiuConfig().max_goods_num,
+        current_level, reward_jobs, limit,
     )
     if not result.succeeded:
         return _activity_result(
             False,
-            {
+            result.message or {
                 "inventory_full": "背包空间不足，奖励未领取",
                 "user_missing": "角色不存在",
                 "state_changed": "战令领奖未完成：战令进度已更新，请重新查询战令",
                 "operation_conflict": "领取请求冲突，请重新发送",
             }.get(result.status, "活动战令奖励已领取"),
-            result.status or "pass_claim_failed",
+            result.reason or result.status or "pass_claim_failed",
             detailed=detailed_result,
+            subject=result.subject,
         )
     lines = ["活动战令奖励领取成功："]
     for level, name, reward_text in result.rewards:

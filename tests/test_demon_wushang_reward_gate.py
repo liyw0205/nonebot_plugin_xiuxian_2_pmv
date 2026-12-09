@@ -59,10 +59,9 @@ class DemonWushangPickTests(unittest.TestCase):
         self.assertIn("randint(1, 100) != 100", rules)
 
         text = SRC.read_text(encoding="utf-8")
-        claim = text[text.index("plan = build_demon_reward_plan(") :]
-        # claim path delegates the whole computation to the feature domain
-        self.assertIn("raw_contribution=raw_contribution", claim)
-        self.assertIn("rng=runtime_random", claim)
+        claim = text[text.index("plan = demon_claim_application.prepare_reward(user_id)") :]
+        self.assertIn('**plan["request"]', claim)
+        self.assertNotIn("build_demon_reward_plan(", claim)
         self.assertNotIn("reward_pool = _get_demon_random_reward_pool(contribution)", claim[:600])
         self.assertNotIn("random_reward = runtime_random.choice", claim[:600])
         settlement = SETTLEMENT.read_text(encoding="utf-8")

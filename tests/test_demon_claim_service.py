@@ -3,6 +3,8 @@ import json, tempfile, unittest
 from pathlib import Path
 import nonebot
 nonebot.init()
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
+from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.world_events.transaction_service import DemonClaimService
 from nonebot_plugin_xiuxian_2.compatibility.legacy_demon_claim import (
     DemonClaimResult as CompatibilityDemonClaimResult,
@@ -51,19 +53,62 @@ class DemonClaimServiceTests(unittest.TestCase):
         with self.assertRaises(db_backend.IntegrityError): self.claim('x')
         self.assertEqual(self.state(),((10,20),0,{}))
 
-    def test_high_realm_exp_not_clamped_by_integer_cast(self):
-        # Regression: CAST(exp AS INTEGER) on REAL >2**63-1 clamped to max int then +reward
-        # wiped 无敌 from ~5654京 to ~978京 after 领取魔修奖励 (2026-07-17).
-        base = 5.654041500655189e+19
+    def test_high_realm_exp_and_receipt_remain_exact(self):
+        base = 56540415006551890001
         reward = 565404150065519040
         with db_backend.transaction(self.g) as c:
-            c.execute("UPDATE user_xiuxian SET exp=%s, stone=%s WHERE user_id=%s", (base, 10, "u"))
+            c.execute("UPDATE user_xiuxian SET exp=%s, stone=%s WHERE user_id=%s", (bind_sqlite_param(base, exact=True), 10, "u"))
         r = self.claim("high", stone=1_000_000, exp=reward, items=[])
         self.assertEqual(r.status, "applied")
         with db_backend.connection(self.g) as c:
             exp, stone = c.execute("SELECT exp, stone FROM user_xiuxian WHERE user_id=%s", ("u",)).fetchone()
-        self.assertGreater(float(exp), 5.6e19)
-        self.assertLess(abs(float(exp) - (base + reward)) / (base + reward), 1e-12)
+            receipt_exp = c.execute("SELECT exp FROM demon_claim_operations WHERE operation_id=%s", ("high",)).fetchone()[0]
+        self.assertEqual(int(exp), base + reward)
+        self.assertEqual(int(receipt_exp), reward)
+        self.assertEqual(self.s.get_result("high").exp, reward)
         self.assertEqual(int(stone), 10 + 1_000_000)
-        # INTEGER cast path would have produced ~ max_int + reward ≈ 9.79e18
-        self.assertGreater(float(exp), float(2**63 - 1) + reward)
+
+    def test_unsafe_historical_real_exp_is_rejected_without_claim(self):
+        with db_backend.transaction(self.g) as c:
+            c.execute("UPDATE user_xiuxian SET exp=%s WHERE user_id=%s", (5.654041500655189e19, "u"))
+        with self.assertRaises(DomainError) as error:
+            self.claim("unsafe-real", stone=100, exp=200, items=[])
+        self.assertEqual(error.exception.details["reason"], "exp_precision_lost_real")
+        with db_backend.connection(self.g) as c:
+            self.assertEqual(tuple(c.execute("SELECT stone,exp FROM user_xiuxian WHERE user_id=%s", ("u",)).fetchone()), (10, 5.654041500655189e19))
+            if c.table_exists("demon_claim_operations"):
+                self.assertIsNone(c.execute("SELECT 1 FROM demon_claim_operations WHERE operation_id=%s", ("unsafe-real",)).fetchone())
+        with db_backend.connection(self.p) as c:
+            self.assertEqual(c.execute("SELECT claimed FROM world_event_state WHERE user_id=%s", ("global",)).fetchone()[0], "{}")
+
+    def test_zero_reward_does_not_update_assets(self):
+        with db_backend.transaction(self.g) as c:
+            c.execute("CREATE TRIGGER forbid_zero_asset_write BEFORE UPDATE ON user_xiuxian BEGIN SELECT RAISE(ABORT,'zero reward rewrote asset'); END")
+        self.assertEqual(self.claim("zero", stone=0, exp=0, items=[]).status, "applied")
+
+    def test_legacy_receipt_columns_upgrade_and_large_reward_replay(self):
+        with db_backend.transaction(self.g) as c:
+            c.execute("CREATE TABLE demon_claim_operations(operation_id TEXT PRIMARY KEY,payload TEXT,created_at TIMESTAMP)")
+        reward = 10**30 + 1
+        self.assertEqual(self.claim("large-receipt", exp=reward, items=[]).exp, reward)
+        self.assertEqual(self.s.get_result("large-receipt").exp, reward)
+        self.assertEqual(self.claim("large-receipt", exp=reward, items=[]).exp, reward)
+
+    def test_high_realm_exp_cap_is_exact(self):
+        base = 10**30 + 1
+        with db_backend.transaction(self.g) as c:
+            c.execute("UPDATE user_xiuxian SET exp=%s WHERE user_id=%s", (bind_sqlite_param(base, exact=True), "u"))
+        result = self.s.claim("cap", "global", "e1", "u", {}, 0, 100, [], 99, max_exp=base + 7)
+        self.assertEqual(result.exp, 7)
+        with db_backend.connection(self.g) as c:
+            exp = c.execute("SELECT exp FROM user_xiuxian WHERE user_id=%s", ("u",)).fetchone()[0]
+        self.assertEqual(int(exp), base + 7)
+
+    def test_cap_zero_preserves_exp_column(self):
+        base = 10**30 + 1
+        with db_backend.transaction(self.g) as c:
+            c.execute("UPDATE user_xiuxian SET exp=%s WHERE user_id=%s", (bind_sqlite_param(base, exact=True), "u"))
+            c.execute("CREATE TRIGGER forbid_capped_exp_write BEFORE UPDATE OF exp ON user_xiuxian BEGIN SELECT RAISE(ABORT,'zero reward rewrote exp'); END")
+        result = self.s.claim("cap-zero", "global", "e1", "u", {}, 0, 100, [], 99, max_exp=base)
+        self.assertEqual(result.status, "applied")
+        self.assertEqual(result.exp, 0)

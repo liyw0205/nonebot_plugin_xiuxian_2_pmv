@@ -11,6 +11,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from .activity_claim_fixture import seed_claim_assets, claim_balance
 from unittest.mock import patch
 
 import nonebot
@@ -590,18 +591,18 @@ class ActivityRankTests(unittest.TestCase):
         database = self._database()
         self._seed_points(database, [("u1", 5, 100), ("u2", 40, 40)])
         config = _config({"boards": BOARDS, "rewards": REWARDS})
-        sent: list[tuple[str, str]] = []
+        seed_claim_assets(database)
         app = ActivityRankClaimApplication(
             database,
             clock=SimpleNamespace(now=lambda: NOW),
             config_loader=lambda: config,
-            reward_sender=lambda uid, text: sent.append((uid, text)) or ["发放成功"],
+            max_goods_num=999,
         )
         ok, text = app.claim("u1")
         self.assertTrue(ok, text)
         self.assertIn("活动排行奖励领取成功", text)
         self.assertIn("积分榜｜榜首", text)
-        self.assertEqual(sent, [("u1", "灵石x1000")])
+        self.assertEqual(claim_balance(database), 1000)
         self.assertEqual(
             ActivityRankClaimRepository(database).claimed_tiers("u1", "spring"),
             {("points", "champion")},
@@ -610,18 +611,17 @@ class ActivityRankTests(unittest.TestCase):
         ok, text = app.claim("u1")
         self.assertFalse(ok)
         self.assertIn("排行奖励已领取", text)
-        self.assertEqual(len(sent), 1)
+        self.assertEqual(claim_balance(database), 1000)
 
     def test_claim_failure_boundaries(self) -> None:
         database = self._database()
         config = _config({"boards": BOARDS, "rewards": REWARDS})
 
-        def app_for(cfg, *, sender=None):
+        def app_for(cfg):
             return ActivityRankClaimApplication(
                 database,
                 clock=SimpleNamespace(now=lambda: NOW),
                 config_loader=lambda: cfg,
-                reward_sender=sender or (lambda uid, text: ["ok"]),
             )
 
         # 活动未开启。

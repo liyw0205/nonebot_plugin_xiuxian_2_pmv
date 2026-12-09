@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -10,6 +9,7 @@ from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.observability import trace_context
 from .pass_claim_repository import ActivityPassClaimRepository, ActivityPassClaimResult
+from .claim_support import verify_claim_ledger
 
 
 class ActivityPassClaimApplication:
@@ -33,7 +33,8 @@ class ActivityPassClaimApplication:
 
     @staticmethod
     def _outcome(operation_id: str, result: ActivityPassClaimResult) -> OperationOutcome[Any]:
-        data = {"status": "applied" if result.succeeded else result.status, "rewards": list(result.rewards)}
+        data = {"status": "applied" if result.succeeded else result.status, "rewards": list(result.rewards),
+                "reason": result.reason, "subject": result.subject, "message": result.message}
         if result.succeeded:
             return OperationOutcome.applied(
                 operation_id,
@@ -52,8 +53,8 @@ class ActivityPassClaimApplication:
         return OperationOutcome.rejected(
             operation_id,
             ActivityPassClaimApplication.action,
-            messages.get(result.status, "当前没有可领取的活动战令奖励"),
-            code=result.status,
+            result.message or messages.get(result.status, "当前没有可领取的活动战令奖励"),
+            code=result.reason or result.status,
             data=data,
             audit_category="activity_reward",
         )
@@ -64,7 +65,9 @@ class ActivityPassClaimApplication:
         status = str(data.get("status") or outcome.code or outcome.status)
         if status == "applied" and outcome.replayed:
             status = "duplicate"
-        return ActivityPassClaimResult(status, tuple(tuple(row) for row in data.get("rewards", ())))
+        return ActivityPassClaimResult(status, tuple(tuple(row) for row in data.get("rewards", ())),
+                                       str(data.get("reason") or ""), str(data.get("subject") or ""),
+                                       str(data.get("message") or outcome.message or ""))
 
     def get_result(self, operation_id: str, user_id: str | None = None) -> ActivityPassClaimResult | None:
         return self.repository.get_result(operation_id, user_id)
@@ -80,12 +83,12 @@ class ActivityPassClaimApplication:
             return ActivityPassClaimResult(status)
         with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
             row = uow.query_one(
-                "SELECT request_json FROM activity_pass_reward_claim_operations WHERE operation_id=?",
+                "SELECT payload,request_json FROM activity_pass_reward_claim_operations WHERE operation_id=?",
                 (operation_id,),
             )
         if row is None:
             return None
-        request = json.loads(str(row["request_json"]))
+        request = self.repository._read_request(row)
         identity = self._identity(user_id, str(request["activity_key"]))
         with trace_context(operation_id=operation_id, user_scope=user_id):
             try:
@@ -112,10 +115,10 @@ class ActivityPassClaimApplication:
         if not operation_id or not user_id:
             raise ValueError("operation_id and user_id are required")
         self.repository.assert_schema_ready()
-        payload = self.repository.validate_claim(
+        payload, normalized = self.repository._normalize(
             operation_id, user_id, activity_key, current_level, rewards, max_goods_num
         )
-        previous = self.repository.get_result(operation_id, user_id, payload=payload)
+        previous = self.repository.get_result(operation_id, user_id, payload=payload, request=normalized)
         if previous is not None:
             return previous
         identity = self._identity(user_id, activity_key)
@@ -123,8 +126,7 @@ class ActivityPassClaimApplication:
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     existing = self.ledger.begin(uow, operation_id, self.action, identity)
-                    if existing is not None and existing.outcome() is not None:
-                        return self._from_outcome(existing.outcome())
+                    verify_claim_ledger(uow, "pass", operation_id, existing)
                     prepared, newly_prepared = self.repository.prepare_operation(
                         uow, operation_id, user_id, activity_key, current_level, rewards, max_goods_num
                     )

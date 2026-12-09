@@ -7,8 +7,9 @@ from datetime import datetime
 from pathlib import Path
 from threading import RLock
 
+from ..core.errors import DomainError
+from ..core.numeric import bind_sqlite_param, require_exact_integer
 from ..infrastructure.database import backend as db_backend
-from ..infrastructure.database.number_binding import as_int_like, number_count
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,17 @@ class DemonClaimService:
             except Exception:
                 pass
 
+    @staticmethod
+    def _receipt_result(stone: object, exp: object) -> DemonClaimResult:
+        values = {}
+        for field, value in (("stone", stone), ("exp", exp)):
+            reason = f"demon_claim_receipt_{field}_invalid_numeric_value"
+            number = require_exact_integer(value, field=f"demon_claim_receipt_{field}", subject="receipt")
+            if value is None or number < 0:
+                raise DomainError("currency_precision_unavailable", "invalid demon claim receipt", {"reason": reason, "subject": "receipt"})
+            values[field] = number
+        return DemonClaimResult("duplicate", **values)
+
     def get_result(self, operation_id: str) -> DemonClaimResult | None:
         operation_id = str(operation_id).strip()
         if not operation_id:
@@ -54,12 +66,12 @@ class DemonClaimService:
         with self._lock, closing(db_backend.connect(self._game_database)) as conn:
             self._ensure_ops(conn)
             old = conn.execute(
-                "SELECT COALESCE(stone,0),COALESCE(exp,0) FROM demon_claim_operations WHERE operation_id=%s",
+                "SELECT stone,exp FROM demon_claim_operations WHERE operation_id=%s",
                 (operation_id,),
             ).fetchone()
             if old is None:
                 return None
-            return DemonClaimResult("duplicate", as_int_like(old[0]), as_int_like(old[1]))
+            return self._receipt_result(old[0], old[1])
 
     def claim(
         self,
@@ -72,10 +84,16 @@ class DemonClaimService:
         exp,
         items,
         max_goods_num,
+        *,
+        max_exp=None,
     ):
         operation_id, event_key, event_id, user_id = map(str, (operation_id, event_key, event_id, user_id))
-        stone = max(0, as_int_like(stone))
-        exp = max(0, as_int_like(exp))
+        stone = max(0, require_exact_integer(stone, field="stone", subject="actor"))
+        exp = max(0, require_exact_integer(exp, field="exp", subject="actor"))
+        if max_exp is not None:
+            max_exp = require_exact_integer(max_exp, field="exp", subject="actor")
+            if max_exp < 0:
+                raise ValueError("max_exp must not be negative")
         max_goods_num = int(max_goods_num)
         claimed = dict(expected_claimed)
         rewards = tuple(
@@ -90,8 +108,7 @@ class DemonClaimService:
             ensure_ascii=True,
             separators=(",", ":"),
         )
-        stone_bind = number_count(stone)
-        exp_bind = number_count(exp)
+        stone_bind = bind_sqlite_param(stone, exact=True)
 
         with self._lock, closing(db_backend.connect(self._game_database)) as conn:
             attached = False
@@ -101,7 +118,7 @@ class DemonClaimService:
                 conn.execute("BEGIN IMMEDIATE")
                 self._ensure_ops(conn)
                 old = conn.execute(
-                    "SELECT payload,COALESCE(stone,0),COALESCE(exp,0) FROM demon_claim_operations "
+                    "SELECT payload,stone,exp FROM demon_claim_operations "
                     "WHERE operation_id=%s",
                     (operation_id,),
                 ).fetchone()
@@ -109,10 +126,14 @@ class DemonClaimService:
                     conn.rollback()
                     if str(old[0]) != payload:
                         return DemonClaimResult("state_changed")
-                    return DemonClaimResult("duplicate", as_int_like(old[1]), as_int_like(old[2]))
-                if conn.execute("SELECT 1 FROM user_xiuxian WHERE user_id=%s", (user_id,)).fetchone() is None:
+                    return self._receipt_result(old[1], old[2])
+                user = conn.execute("SELECT stone,exp FROM user_xiuxian WHERE user_id=%s", (user_id,)).fetchone()
+                if user is None:
                     conn.rollback()
                     return DemonClaimResult("user_missing")
+                current_exp = require_exact_integer(user[1], field="exp", subject="actor") if exp else 0
+                applied_exp = min(exp, max(0, max_exp - current_exp)) if max_exp is not None else exp
+                exp_bind = bind_sqlite_param(applied_exp, exact=True)
                 row = conn.execute(
                     "SELECT event_id, claimed FROM player_data.world_event_state WHERE user_id=%s",
                     (event_key,),
@@ -144,13 +165,19 @@ class DemonClaimService:
                     "UPDATE player_data.world_event_state SET claimed=%s WHERE user_id=%s",
                     (json.dumps(current, ensure_ascii=False), event_key),
                 )
-                conn.execute(
-                    "UPDATE user_xiuxian SET "
-                    "stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), "
-                    "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL) "
-                    "WHERE user_id=%s",
-                    (stone_bind, exp_bind, user_id),
-                )
+                asset_updates = []
+                asset_params = []
+                if stone:
+                    asset_updates.append("stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor'))")
+                    asset_params.append(stone_bind)
+                if applied_exp:
+                    asset_updates.append("exp=%s")
+                    asset_params.append(bind_sqlite_param(current_exp + applied_exp, exact=True))
+                if asset_updates:
+                    conn.execute(
+                        f"UPDATE user_xiuxian SET {', '.join(asset_updates)} WHERE user_id=%s",
+                        (*asset_params, user_id),
+                    )
                 now = datetime.now()
                 for item_id, name, item_type, amount in rewards:
                     conn.execute(
@@ -164,11 +191,11 @@ class DemonClaimService:
                     )
                 conn.execute(
                     "INSERT INTO demon_claim_operations(operation_id,payload,stone,exp) "
-                    "VALUES(%s,%s,xiuxian_int_store(%s,'stone','actor'),%s)",
+                    "VALUES(%s,%s,%s,%s)",
                     (operation_id, payload, stone_bind, exp_bind),
                 )
                 conn.commit()
-                return DemonClaimResult("applied", stone, exp)
+                return DemonClaimResult("applied", stone, applied_exp)
             except Exception:
                 conn.rollback()
                 raise

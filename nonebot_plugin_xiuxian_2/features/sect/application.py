@@ -281,6 +281,9 @@ class SectApplication:
     ) -> list[dict[str, Any]]:
         return self._weekly_progress_repository().list_goals(sect_id, week_key, goals, updated_at)
 
+    def read_weekly_goal_rows(self, sect_id: int | str, week_key: str) -> list[dict[str, Any]]:
+        return self._weekly_progress_repository().read_goals(sect_id, week_key)
+
     def record_weekly_progress(
         self,
         sect_id: int | str,

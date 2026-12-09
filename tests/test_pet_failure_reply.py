@@ -214,7 +214,7 @@ class GuardCoverageContractTests(unittest.TestCase):
             )
             guarded_handlers += 1
         self.assertEqual(guarded_handlers, 10)
-        self.assertEqual(call_sites, 12)
+        self.assertEqual(call_sites, 13)
 
 
 if __name__ == "__main__":
