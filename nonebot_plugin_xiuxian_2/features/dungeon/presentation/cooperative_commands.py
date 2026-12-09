@@ -20,9 +20,9 @@ from ..cooperative_messages import failure, help_message, reply, report_message,
 
 
 logger = logging.getLogger(__name__)
-trial_command = on_command("协作试炼", priority=6, block=True)
-withdraw_command = on_command("退出协作", priority=6, block=True)
-help_command = on_command("协作试炼帮助", priority=6, block=True)
+trial_command = on_command("仙途共闯", aliases={"协作试炼"}, priority=6, block=True)
+withdraw_command = on_command("退出共闯", aliases={"退出协作"}, priority=6, block=True)
+help_command = on_command("仙途共闯帮助", aliases={"协作试炼帮助"}, priority=6, block=True)
 
 
 def parse(text, withdraw=False):
@@ -110,26 +110,26 @@ async def execute(bot, event, args, withdraw=False):
     except Exception:
         reference = uuid4().hex[:12]
         logger.exception("Cooperative command failed: reference=%s", reference)
-        value = reply((f"试炼结果需要核对，请查看当前状态（定位号：{reference}）。",), buttons=(("试炼", "协作试炼"),))
+        value = reply((f"闯关处理发生异常，请查看仙途共闯并联系管理员（定位号：{reference}）。",), buttons=(("闯关近况", "仙途共闯"),))
     await send(bot, event, value)
 
 
 @trial_command.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("协作试炼")
+@guard_command("仙途共闯")
 async def trial_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     await execute(bot, event, args)
     await trial_command.finish()
 
 
 @withdraw_command.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("退出协作")
+@guard_command("退出共闯")
 async def withdraw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     await execute(bot, event, args, True)
     await withdraw_command.finish()
 
 
 @help_command.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("协作试炼帮助")
+@guard_command("仙途共闯帮助")
 async def help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     await send(bot, event, failure("arguments_invalid") if args.extract_plain_text().strip() else help_message())
     await help_command.finish()

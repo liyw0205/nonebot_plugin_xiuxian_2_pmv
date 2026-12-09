@@ -119,8 +119,8 @@ def test_complete_three_stage_journey_exact_money_replay_and_main_state_isolatio
     assert view(trial)["status"] == "cleared"
     assert not trial.app.advance(trial_id)
     assets = rows(trial, "user_xiuxian")
-    assert int(assets[0]["stone"]) == 10**30 + 50000
-    assert all(row["stone"] == 150000 for row in assets[1:count])
+    assert int(assets[0]["stone"]) == 10**30 + 2990000
+    assert all(row["stone"] == 3090000 for row in assets[1:count])
     assert [{key: row[key] for key in ("hp", "mp", "exp")} for row in assets] == [{key: row[key] for key in ("hp", "mp", "exp")} for row in original]
     assert len(rows(trial, "cooperative_stage_results")) == 3
     assert len(rows(trial, "cooperative_settlements")) == 1
@@ -277,9 +277,9 @@ def test_partial_death_host_withdrawal_and_frozen_reward_members(trial):
     assert error.value.code == "settling_fixed"
     trial.app.advance(trial_id)
     settlement = json.loads(rows(trial, "cooperative_settlements")[0]["reward_plan_json"])
-    assert settlement == {"b": 60000, "c": 60000}
+    assert settlement == {"b": 3000000, "c": 3000000}
     assert rows(trial, "user_xiuxian")[0]["stone"] == 90000
-    assert rows(trial, "user_xiuxian")[2]["stone"] == 150000
+    assert rows(trial, "user_xiuxian")[2]["stone"] == 3090000
 
 
 def test_second_reward_write_failure_keeps_settling_and_retries_only_money(trial):
@@ -302,6 +302,68 @@ def test_second_reward_write_failure_keeps_settling_and_retries_only_money(trial
     assert trial.app.recover()["processed"] == 1
     assert view(trial)["status"] == "cleared"
     assert not trial.app.battle.called
+
+
+@pytest.mark.parametrize("reward", (0, 60000, 9000000))
+def test_custom_and_legacy_rewards_remain_frozen_for_the_whole_run(trial, reward):
+    trial.settings["cooperative_clear_stone"] = reward
+    trial_id = prepared(trial)
+    trial.settings["cooperative_clear_stone"] = 3000000
+    trial.act("enter")
+    assert view(trial)["snapshot"]["rules"]["reward"] == reward
+    for _ in range(3):
+        next_stage(trial)
+    trial.app.advance(trial_id)
+    assert view(trial)["status"] == "cleared"
+    assert all(row["stone"] == 90000 + reward for row in rows(trial, "user_xiuxian")[:3])
+    settlement = rows(trial, "cooperative_settlements")[0]
+    assert json.loads(settlement["reward_plan_json"]) == {uid: reward for uid in "abc"}
+
+
+@pytest.mark.parametrize("state", ("preparing", "ready", "voting", "battling", "settling", "cleared", "failed", "aborted"))
+def test_cultivation_copy_and_new_commands_cover_every_state(trial, commands, state):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link
+    from nonebot_plugin_xiuxian_2.features.dungeon.cooperative_messages import help_message, report_message, withdrawal_message
+
+    entered(trial)
+    current = view(trial)
+    current["status"] = state
+    if state in ("preparing", "ready"):
+        current["stage"] = 0
+        current["members"][0]["ready"] = 0
+    if state == "cleared":
+        current["settlement"] = {"result_json": encode({"rewards": {"a": 3000000}})}
+    value = status_message(current, "a")
+    assert "【仙途共闯" in value.plain and "协作试炼" not in value.plain
+    assert "凭证" not in value.plain and len(value.buttons) <= 3
+    assert all(command.startswith(("仙途共闯", "退出共闯")) for _, command in value.buttons)
+    if state == "voting":
+        assert "叩山门" in value.plain and "【破关之法】" in value.plain
+        command = f"仙途共闯 选择 猛攻 凭证 {current['trial_id']} {current['version']} 1"
+        assert build_md_command_link("猛攻", command) in value.markdown
+        action, options = commands[0].parse(command.removeprefix("仙途共闯 "))
+        assert action == "vote" and options["trial_id"] == current["trial_id"]
+    elif state == "cleared":
+        assert "300万灵石，已到账" in value.plain
+    help_value = help_message()
+    assert "【三职同心】" in help_value.plain
+    assert build_md_command_link("破阵·自身攻击增加15%", "仙途共闯 职责 破阵") in help_value.markdown
+    assert "退出共闯 确认" in withdrawal_message(current).buttons[0][1]
+    report = report_message({"stage": 2, "decision": "绕行", "result": {"report": ["道友合力破阵"], "winner": 0}})
+    assert "穿灵阵" in report.plain and "此关已破" in report.plain
+
+
+def test_renaming_preserves_historical_disabled_flags(tmp_path):
+    from nonebot_plugin_xiuxian_2.features.admin.command_control_repository import AdminCommandControlRepository
+
+    path = tmp_path / "command_control.json"
+    path.write_text(json.dumps({"协作试炼": {"disabled": True, "module": "dungeon"}}))
+    repository = AdminCommandControlRepository(path)
+    repository.sync_command_registry({"仙途共闯": "dungeon"}, aliases={"协作试炼": "仙途共闯"})
+    assert repository.is_command_disabled("仙途共闯")
+    assert repository.is_command_disabled("协作试炼")
+    assert repository.set_command_disabled("仙途共闯", disabled=False)[0]
+    assert not repository.is_command_disabled("协作试炼")
 
 
 @pytest.mark.parametrize("outcome", ("dead", "lost", "withdrawn"))
@@ -336,8 +398,9 @@ def test_concurrent_worker_and_corrupted_saved_plan_do_not_commit(trial):
         plan["seed"] = "corrupted"
         uow.execute("UPDATE cooperative_stage_results SET plan_json=?", (encode(plan),))
     trial.app.battle = Mock(side_effect=AssertionError("corrupt plan must not execute"))
-    with pytest.raises(DomainError, match="状态校验"):
+    with pytest.raises(DomainError) as error:
         trial.app.advance(trial_id)
+    assert error.value.code == "battle_state_invalid"
     assert not trial.app.battle.called
     assert rows(trial, "cooperative_stage_results")[0]["result_json"] is None
     assert view(trial)["status"] == "battling"
@@ -497,6 +560,7 @@ def test_runtime_database_routing_binding_job_config_and_real_team_freeze(runtim
     assert cooperative_application() is runtime.services["cooperative"]
     assert not cooperative_application().enabled()
     app = runtime.services["cooperative"]
+    assert app.rules()["entry"] == 10000 and app.rules()["reward"] == 3000000
     panel = PluginConfigApplication(config_factory=lambda: SimpleNamespace(bot_uin=10), config_file=tmp_path / "main.py",
                                     writer=Mock(), runtime_context=runtime)
     for value in (True, -1, "1e2", 601, 0):
@@ -536,9 +600,17 @@ def test_runtime_database_routing_binding_job_config_and_real_team_freeze(runtim
 
 
 def test_cooperative_public_document_agrees_with_registered_manifest():
+    import ast
+    from pathlib import Path
     from scripts.check_architecture import check_manifest_documentation
 
     assert not [error for error in check_manifest_documentation() if error.startswith("docs/features/dungeon.md ")]
+    source = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    expression = next(node.value for node in tree.body if isinstance(node, ast.Assign)
+                      and any(isinstance(target, ast.Name) and target.id == "__base_help__" for target in node.targets))
+    help_text = ast.literal_eval(expression.func.value).strip()
+    assert "仙途共闯帮助" in help_text and "协作试炼帮助" not in help_text
 
 
 @pytest.fixture(scope="module")
@@ -597,35 +669,43 @@ def test_real_dispatch_full_journey_arguments_buttons_markdown_and_disable(trial
         with patch.object(module, "handle_send", sent), patch.object(routing, "prime_user_blackhouse_status", return_value=False), \
              patch.object(events, "put_bot", []), patch.object(events, "_check_command_ingress_rate_limit", AsyncMock()), \
              patch.object(events._qq_event_deduplicator, "is_duplicate", AsyncMock(return_value=False)):
+            assert "2至4人" in await dispatch("仙途共闯帮助")
             assert "2至4人" in await dispatch("协作试炼帮助")
-            assert "准备中" in await dispatch("协作试炼 发起")
+            assert "道友集结" in await dispatch("协作试炼 发起")
             for uid, role in zip("abc", ("破阵", "护持", "辅灵")):
-                await dispatch(f"协作试炼 职责 {role}", uid)
-                await dispatch("协作试炼 准备", uid)
-            assert "全员已准备" in sent.call_args.kwargs["fallback_msg"]
-            assert "选择战术" in await dispatch("协作试炼 入场", sequence=100)
-            assert "选择战术" in await dispatch("协作试炼 入场", sequence=100)
+                await dispatch(f"仙途共闯 职责 {role}", uid)
+                await dispatch("仙途共闯 准备", uid)
+            assert "整装待发" in sent.call_args.kwargs["fallback_msg"]
+            assert "共议破关" in await dispatch("仙途共闯 入场", sequence=100)
+            assert "共议破关" in await dispatch("协作试炼 入场", sequence=100)
             assert "已用于另一项" in await dispatch("协作试炼 选择 猛攻", sequence=100)
             for choice in ("稳守", "绕行", "持久"):
                 for uid in "abc":
-                    await dispatch(f"协作试炼 选择 {choice}", uid)
-            assert "已通关" in sent.call_args.kwargs["fallback_msg"]
+                    await dispatch(f"仙途共闯 选择 {choice}", uid)
+            assert "三关尽破" in sent.call_args.kwargs["fallback_msg"]
             assert "已到账" in sent.call_args.kwargs["fallback_msg"]
-            assert "本关胜利" in await dispatch("协作试炼 战报 3 1")
-            assert "参数不正确" in await dispatch("协作试炼 战报 -1")
+            assert "300万灵石" in sent.call_args.kwargs["fallback_msg"]
+            assert "此关已破" in await dispatch("协作试炼 战报 3 1")
+            assert "参数不正确" in await dispatch("仙途共闯 战报 -1")
             routing.rebuild_on_compat_index()
-            assert "协作试炼" in known_commands()
-            apply_disable_targets("协作试炼", disabled=True)
-            try:
-                before = sent.await_count
-                await dispatch("协作试炼")
-                assert sent.await_count == before
-            finally:
-                apply_disable_targets("协作试炼", disabled=False)
+            assert "仙途共闯" in known_commands()
+            for name in ("协作试炼", "仙途共闯"):
+                apply_disable_targets(name, disabled=True)
+                try:
+                    before = sent.await_count
+                    await dispatch("协作试炼")
+                    await dispatch("仙途共闯")
+                    assert sent.await_count == before
+                finally:
+                    apply_disable_targets(name, disabled=False)
+            await dispatch("仙途共闯 发起")
+            assert "辞别同行" in await dispatch("退出共闯")
+            assert "此行已散" in await dispatch("退出协作 确认")
     asyncio.run(journey())
     assert len(rows(trial, "cooperative_daily_entries")) == 3
     assert len(rows(trial, "cooperative_settlements")) == 1
     assert all(call.kwargs["native_markdown"] for call in sent.call_args_list)
+    assert all("协作试炼" not in call.kwargs["fallback_msg"] for call in sent.call_args_list)
 
 
 def test_parser_unknown_exception_and_send_failure_preserves_commit(trial, commands):

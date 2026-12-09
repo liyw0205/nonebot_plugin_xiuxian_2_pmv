@@ -8,31 +8,33 @@ from ..daily.configuration import exact_integer
 
 
 RULE_VERSION = 1
+DEFAULT_ENTRY_STONE = 10000
+DEFAULT_CLEAR_STONE = 3000000
 STAGE_MULTIPLIERS = ((4000, 1800), (5000, 2000), (6000, 2200))
 PARTY_ATTACK_BP = {2: 7000, 3: 11000, 4: 13000}
 ROLES = ("破阵", "护持", "辅灵")
 STAGES = {1: ("破门", ("猛攻", "稳守")), 2: ("灵阵", ("击破", "绕行")), 3: ("守关", ("速决", "持久"))}
 TERMINAL = frozenset(("cleared", "failed", "aborted"))
 REASONS = {
-    "disabled": "协作试炼暂未开放。", "team_missing": "请先组建队伍。",
-    "not_leader": "只有当前队长可以发起和确认入场。", "member_count": "试炼需要2至4人，且不能超过队伍人数上限。",
+    "disabled": "仙途共闯尚未开放，请待来日再与道友同行。", "team_missing": "独行难闯三关，请先组建队伍。",
+    "not_leader": "请由队长召集道友、确认入境。", "member_count": "共闯仙途需2至4人，且不能超过队伍人数上限。",
     "realm_gap": "队员的大境界最多相差一档。", "profile_missing": "该队员的角色资料不完整。",
-    "template_missing": "当前境界的试炼资料不完整，请联系管理员。",
-    "active_trial": "队伍或队员已有未结束的协作试炼。", "trial_missing": "没有找到这场协作试炼。",
-    "not_member": "你不是这场试炼的参与者。", "scene_mismatch": "请在发起试炼的群中操作，或私聊查看本人的试炼。",
-    "version_changed": "这份试炼页面已过期，请重新查看协作试炼。", "phase_invalid": "当前阶段不接受这项操作。",
-    "prepare_expired": "准备时间已结束，请重新发起。", "team_changed": "队伍名单或队长已变化，请先退出旧准备，再由当前队长重新发起。",
+    "template_missing": "当前境界的守关资料缺失，请联系管理员补齐。",
+    "active_trial": "队伍或队员仍在另一场仙途共闯中，请先结束旧局。", "trial_missing": "尚无这场闯关记录，可查看仙途共闯或由队长发起。",
+    "not_member": "你并未与这支队伍同行。", "scene_mismatch": "请回到召集道友的群中操作，或私聊查看本人的闯关记录。",
+    "version_changed": "这份闯关消息已过期，请重新查看仙途共闯。", "phase_invalid": "当前闯关阶段不能进行这项操作，请先查看仙途共闯。",
+    "prepare_expired": "道友集结的时限已过，请由队长重新发起。", "team_changed": "同行名单或队长已变，请先退出本次集结，再由当前队长重新发起。",
     "role_invalid": "职责请选择破阵、护持或辅灵。", "role_required": "请先选择职责再准备。",
-    "already_ready": "请先取消准备再修改职责。", "not_ready": "还有队员尚未准备。",
-    "breaker_required": "至少需要一名破阵。", "daily_used": "该队员今天已经参加过协作试炼。",
-    "stone_insufficient": "该队员的灵石不足以支付入场费用。", "stone_write_rejected": "该队员的灵石写入未成功，整队本次结算已回滚。",
-    "vote_invalid": "请选择本阶段列出的战术。", "vote_expired": "本阶段投票已截止，请查看战报。",
-    "inactive_member": "你已退出或临时倒下，本阶段不能投票。", "settling_fixed": "通关奖励名单已确定，不能再退出本局。",
-    "report_missing": "该阶段尚未生成战报。", "arguments_invalid": "参数不正确，请查看协作试炼帮助。",
+    "already_ready": "你已整装待发，请先取消准备再改选职责。", "not_ready": "尚有道友未准备，暂不能入境。",
+    "breaker_required": "队中至少需要一名破阵修士领阵。", "daily_used": "该道友今日已入境闯关，请明日再来。",
+    "stone_insufficient": "该道友的灵石不足以支付入境费用。", "stone_write_rejected": "该道友的灵石入账失败，本次全队扣费或发奖已撤销，请联系管理员。",
+    "vote_invalid": "请选择本关列出的破关之法。", "vote_expired": "本关议策已结束，请查看战报。",
+    "inactive_member": "你已离队或在本局倒下，不能参与本关议策。", "settling_fixed": "通关获赏名单已定，不能再退出本局。",
+    "report_missing": "本关尚无战报，交战结束后再来查看。", "arguments_invalid": "指令参数不正确，请查看仙途共闯帮助。",
     "operation_conflict": "这条消息已用于另一项操作，请重新发送。", "request_missing": "缺少消息标识，请重新发送指令。",
-    "battle_state_invalid": "战斗状态校验未通过，保留原阶段等待恢复。", "rule_unsupported": "这场试炼的规则版本暂不支持，请联系管理员。",
-    "cooperative_write_rejected": "试炼记录写入未成功，本次操作已回滚，请联系管理员。",
-    "cooperative_projection_mismatch": "试炼记录与本次操作不一致，本次操作已回滚，请联系管理员。",
+    "battle_state_invalid": "本关气血或战果记录异常，闯关暂缓；请联系管理员核对。", "rule_unsupported": "这场闯关记录的规则版本暂不兼容，请联系管理员。",
+    "cooperative_write_rejected": "闯关记录保存失败，本次操作已撤销，请联系管理员。",
+    "cooperative_projection_mismatch": "闯关记录与本次操作不一致，本次操作已撤销，请联系管理员。",
     "cooperative_receipt_mismatch": "操作回执校验失败，本次操作已回滚，请联系管理员。",
 }
 

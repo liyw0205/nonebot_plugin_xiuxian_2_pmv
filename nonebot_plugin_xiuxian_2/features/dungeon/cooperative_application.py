@@ -11,7 +11,7 @@ from pathlib import Path
 from ...core.errors import DomainError
 from ..daily.configuration import exact_integer
 from ..daily.domain import encode
-from .cooperative_domain import RULE_VERSION, ROLES, STAGES, TERMINAL, decision, eligible, reject, stage_plan, validate_plan, validate_result, window
+from .cooperative_domain import DEFAULT_CLEAR_STONE, DEFAULT_ENTRY_STONE, RULE_VERSION, ROLES, STAGES, TERMINAL, decision, eligible, reject, stage_plan, validate_plan, validate_result, window
 from .cooperative_repository import CooperativeRepository
 
 
@@ -30,8 +30,8 @@ class CooperativeTrialApplication:
 
     def rules(self):
         values = self.settings()
-        return {"entry": exact_integer(values.get("cooperative_entry_stone", 10000)),
-                "reward": exact_integer(values.get("cooperative_clear_stone", 60000)),
+        return {"entry": exact_integer(values.get("cooperative_entry_stone", DEFAULT_ENTRY_STONE)),
+                "reward": exact_integer(values.get("cooperative_clear_stone", DEFAULT_CLEAR_STONE)),
                 "prepare_seconds": window(values.get("cooperative_prepare_seconds", 600)),
                 "vote_seconds": window(values.get("cooperative_vote_seconds", 300))}
 
