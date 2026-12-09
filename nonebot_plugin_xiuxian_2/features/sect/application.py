@@ -81,6 +81,8 @@ class SectApplication:
         clock=None,
         random_source=None,
         task_timezone=None,
+        history_capture=None,
+        game_event_effects=None,
     ) -> None:
         self.database = str(database)
         self.player_database = str(player_database) if player_database is not None else None
@@ -91,6 +93,8 @@ class SectApplication:
         self.clock = clock or SystemClock()
         self.random = random_source or SystemRandom()
         self.task_timezone = task_timezone or ZoneInfo('Asia/Shanghai')
+        self.history_capture = history_capture
+        self.game_event_effects = game_event_effects
         self.activity_repository = SectActivitySqlRepository(self.database)
         self.directory_repository = SectDirectorySqlRepository(self.database)
         self.inactive_owner_repository = SectInactiveOwnerSqlRepository(self.database)
@@ -148,7 +152,20 @@ class SectApplication:
         return self.task_state_repository.claim_receipt(operation_id, user_id)
 
     def task_settlement_receipt(self, operation_id, user_id):
-        return SectTaskSettlementSqlRepository(self.database, clock=self.clock, task_timezone=self.task_timezone).settlement_receipt(operation_id, user_id)
+        return self._task_settlement_repository().settlement_receipt(operation_id, user_id)
+
+    def _task_settlement_repository(self):
+        return SectTaskSettlementSqlRepository(self.database, clock=self.clock, task_timezone=self.task_timezone,
+                                                history_capture=self.history_capture)
+
+    def dispatch_task_effects(self, result):
+        event_id = result.get("effects_event_id")
+        if event_id:
+            try:
+                return self.game_event_effects is not None and self.game_event_effects.dispatch(event_id)
+            except Exception:
+                return False
+        return True
 
     def current_task_period(self) -> str:
         return self._task_now().strftime("%Y-%m-%d")
@@ -392,8 +409,8 @@ class SectApplication:
         return SectMutationResult(SectPracticeSqlRepository(self.database).upgrade(operation_id, user_id, sect_id, practice_type, expected_level, next_level, stone_cost, materials_cost))
 
     def settle_task(self, operation_id: str, user_id: str, sect_id: int, period: str, cost_type: str, cost: int, exp_reward: int, sect_reward: int, expected_task_key=None, expected_task_data=None, *, enforce_current_period: bool = False):
-        repository = SectTaskSettlementSqlRepository(self.database, clock=self.clock, task_timezone=self.task_timezone)
-        return SectMutationResult(
+        repository = self._task_settlement_repository()
+        result = SectMutationResult(
             repository.settle(
                 operation_id,
                 user_id,
@@ -408,6 +425,9 @@ class SectApplication:
                 current_period=self.current_task_period() if enforce_current_period else None,
             )
         )
+        if not self.dispatch_task_effects(result):
+            result["effects_pending"] = True
+        return result
 
     def create_sect(self, operation_id: str, user_id: str, sect_name: str, stone_cost: int, owner_position: int):
         return SectMutationResult(SectCreationSqlRepository(self.database).create(operation_id, user_id, sect_name, stone_cost, owner_position))

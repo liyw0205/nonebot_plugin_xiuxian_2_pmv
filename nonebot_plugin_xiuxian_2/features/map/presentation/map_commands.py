@@ -16,6 +16,7 @@ from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, P
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.markdown import build_md_command_link
 from ....adapters.nonebot.player_checks import check_user
+from ..eligibility import map_mission_eligibility
 from ....adapters.nonebot.message_helpers import handle_send
 from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_msg_handler
@@ -480,6 +481,9 @@ map_mission_accept_cmd = on_command("接取委托", priority=8, block=True)
 map_mission_claim_cmd = on_command("委托完成", priority=8, block=True)
 
 _MAP_MISSION_COMMAND_REJECTIONS = (
+    "source_outbox_write_rejected",
+    "source_evidence_conflict",
+    "daily_evidence_invalid",
     "map_mission_schema_missing",
     "map_mission_state_write_rejected",
     "map_mission_state_projection_mismatch",
@@ -2679,7 +2683,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
-    if not ok:
+    if map_mission_eligibility(user_info if ok else None, True)[0] != "true":
         await handle_send(bot, event, m, md_type="我要修仙")
         return
 
@@ -2714,7 +2718,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
-    if not ok:
+    if map_mission_eligibility(user_info if ok else None, True)[0] != "true":
         await handle_send(bot, event, m, md_type="我要修仙")
         return
 
@@ -2740,7 +2744,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
-    if not ok:
+    if map_mission_eligibility(user_info if ok else None, True)[0] != "true":
         await handle_send(bot, event, m, md_type="我要修仙")
         return
 

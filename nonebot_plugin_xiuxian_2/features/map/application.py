@@ -61,6 +61,7 @@ class MapApplication(LegacyApplication):
         repository: MapRepository | None = None,
         combat_runner: MapCombatRunner | None = None,
         game_event_effects: Any | None = None,
+        history_capture=None,
     ) -> None:
         super().__init__(game_database, repository=repository, feature="map")
         self._explicit_repository = repository
@@ -68,6 +69,7 @@ class MapApplication(LegacyApplication):
         self.player_database = str(player_database)
         self._combat_runner = combat_runner
         self.game_event_effects = game_event_effects
+        self.history_capture = history_capture
         self._combat_settlement_application = CombatSettlementApplication(
             self.game_database,
             self.player_database,
@@ -494,7 +496,7 @@ class MapApplication(LegacyApplication):
                 action="map.mission_claim",
                 payload=request_payload,
                 call=lambda: MapMissionClaimSqlRepository(
-                    self.game_database, self.player_database, clock=clock
+                    self.game_database, self.player_database, clock=clock, history_capture=self.history_capture,
                 ).claim(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_mission_claim_mission_write_rejected",
@@ -507,6 +509,9 @@ class MapApplication(LegacyApplication):
                     "map_mission_claim_receipt_projection_mismatch",
                     "map_mission_claim_outbox_write_rejected",
                     "map_mission_claim_outbox_projection_mismatch",
+                    "source_outbox_write_rejected",
+                    "source_evidence_conflict",
+                    "daily_evidence_invalid",
                 ),
             )
             if outcome.ok and isinstance(outcome.data, dict) and outcome.data.get("effects_event_id") and self.game_event_effects is not None:

@@ -69,3 +69,19 @@ def append_source_event(uow, outbox, *, event_id, aggregate_type, aggregate_id, 
     if actual != expected:
         reason = "source_outbox_write_rejected" if saved is None else "source_evidence_conflict"
         raise DomainError(reason, "source event was not durably saved", {"reason": reason, "subject": "domain_outbox"})
+
+
+def build_game_source_event(uow, capture, *, source_key, operation_id, user_id, occurred_at, meta):
+    moment = business_moment(occurred_at)
+    template, event_type, aggregate_type, event_key, source = SOURCE_EVENTS[source_key]
+    metadata = dict(meta)
+    metadata.update(source=source, trace_id=str(operation_id))
+    metadata["daily_evidence"] = capture.capture(
+        uow, source_key=source_key, operation_id=str(operation_id), user_id=str(user_id),
+        occurred_at=moment, scene=str(metadata.get("scene") or ""),
+    )
+    return dict(
+        event_id=template.format(op=operation_id), aggregate_type=aggregate_type, aggregate_id=str(user_id),
+        event_type=event_type, payload=dict(operation_id=str(operation_id), user_id=str(user_id),
+                                          event_key=event_key, amount=1, occurred_at=moment.isoformat(), meta=metadata),
+    )

@@ -10,10 +10,12 @@ from nonebot_plugin_xiuxian_2.compatibility.game_event_effects import LegacyGame
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, Migration, MigrationRunner, OutboxStore
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 from nonebot_plugin_xiuxian_2.features.game_events.migrations import (
+    DAILY_SOURCE_STATISTICS_MIGRATION_VERSION,
     DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION,
     MIGRATION_VERSION,
     apply_dongfu_harvest_statistics_player,
     apply_game_event_statistics_player,
+    apply_daily_source_statistics_player,
 )
 from nonebot_plugin_xiuxian_2.features.game_events.statistics import GameEventStatisticsRepository
 
@@ -62,8 +64,19 @@ class GameEventProjectionTests(unittest.TestCase):
         self.assertNotIn("game_events.001", game)
         self.assertIn(DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION, player)
         self.assertNotIn(DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION, game)
+        self.assertIn(DAILY_SOURCE_STATISTICS_MIGRATION_VERSION, player)
+        self.assertNotIn(DAILY_SOURCE_STATISTICS_MIGRATION_VERSION, game)
         self.assertIn("pet.004", game)
         self.assertNotIn("pet.004", player)
+
+    def test_daily_source_migration_preserves_existing_counts(self) -> None:
+        with DatabaseUnitOfWork(self.player, immediate=True) as uow:
+            uow.execute('ALTER TABLE statistics ADD COLUMN "宗门任务" INTEGER DEFAULT 0')
+            uow.execute('INSERT INTO statistics(user_id,"宗门任务") VALUES(?,?)', ("u", 7))
+            apply_daily_source_statistics_player(uow)
+            apply_daily_source_statistics_player(uow)
+            row = uow.query_one('SELECT "宗门任务","宗门任务完成","悬赏令结算次数" FROM statistics WHERE user_id=?', ("u",))
+            self.assertEqual((7, 0, 0), tuple(row.values()))
 
     def test_harvest_statistic_migration_upgrades_existing_projection(self) -> None:
         initial = Migration(

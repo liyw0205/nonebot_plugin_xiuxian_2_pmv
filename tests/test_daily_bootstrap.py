@@ -143,6 +143,20 @@ def test_lifecycle_sign_in_uses_injected_original_history_capture(runtime):
         assert all((row["period"], row["progress"], row["claimed"]) == ("2026-12-09", 0, 0) for row in rows)
 
 
+def test_lifecycle_shares_source_history_and_effects_dependencies(runtime):
+    work = runtime.services["work"].settlement_application
+    sect, map_app = runtime.services["sect"], runtime.services["map"]
+    capture = runtime.services["sign_in"].history_capture
+    assert work.history_capture is sect.history_capture is map_app.history_capture is capture
+    assert work.clock is sect.clock is runtime.clock
+    assert work.game_event_effects is sect.game_event_effects is map_app.game_event_effects
+    assert work.game_event_effects.sect_application is sect
+    assert work.game_event_effects.namespace == capture.namespace
+    with DatabaseUnitOfWork(runtime.database.path("player_db"), read_only=True) as uow:
+        columns = {row["name"] for row in uow.query_all("PRAGMA table_info(statistics)")}
+        assert {"悬赏令结算次数", "宗门任务", "宗门任务完成"} <= columns
+
+
 def test_real_five_source_claim_and_six_activity_kinds_replay_without_double_reward(runtime):
     actor = seed_runtime(runtime)
     app = runtime.services["daily_claim"]

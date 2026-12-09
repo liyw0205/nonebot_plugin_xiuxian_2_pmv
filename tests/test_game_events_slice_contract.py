@@ -5,6 +5,7 @@ import unittest
 from nonebot_plugin_xiuxian_2.features.game_events.application import GameEventApplication
 from nonebot_plugin_xiuxian_2.features.game_events.manifest import FEATURE
 from nonebot_plugin_xiuxian_2.features.game_events.migrations import (
+    DAILY_SOURCE_STATISTICS_MIGRATION_VERSION,
     DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION,
     MIGRATION_VERSION,
     MIGRATIONS,
@@ -29,7 +30,7 @@ class GameEventsSliceContractTests(unittest.TestCase):
         self.assertEqual(MIGRATION_VERSION, "game_events.001")
         self.assertEqual(
             MIGRATIONS,
-            (MIGRATION_VERSION, DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION),
+            (MIGRATION_VERSION, DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION, DAILY_SOURCE_STATISTICS_MIGRATION_VERSION),
         )
 
     def test_application_normalizes_and_reports_replay(self) -> None:

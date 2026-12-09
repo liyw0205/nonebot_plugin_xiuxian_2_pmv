@@ -98,9 +98,11 @@ class SectWeeklyGoalManager:
             return []
 
         meta = meta or {}
+        application = meta.get("_sect_application")
         sect_id = meta.get("sect_id")
         if not sect_id:
-            user_info = _sect_application().get_user_profile(str(user_id)) or {}
+            application = application or _sect_application()
+            user_info = application.get_user_profile(str(user_id)) or {}
             sect_id = user_info.get("sect_id")
         if not sect_id:
             return []
@@ -109,14 +111,23 @@ class SectWeeklyGoalManager:
         if amount <= 0:
             return []
 
-        week_key = self.current_week_key()
-        rows = _sect_application().record_weekly_progress(
+        occurred_at = meta.get("occurred_at")
+        if occurred_at and meta.get("daily_evidence") is not None:
+            from ..daily.history_evidence import business_moment
+
+            moment = business_moment(occurred_at)
+            week_key = get_weekly_key(moment)
+            now_text = moment.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            week_key, now_text = self.current_week_key(), _now_text()
+        application = application or _sect_application()
+        rows = application.record_weekly_progress(
             sect_id,
             week_key,
             user_id,
             amount,
             ({"key": goal.key, "target": goal.target} for goal in goals),
-            _now_text(),
+            now_text,
             settlement_operation_id=(
                 str(meta["settlement_operation_id"])
                 if meta.get("settlement_operation_id")

@@ -87,6 +87,7 @@ from .features.pet.migrations import (
     apply_pet_travel_reward_plans,
 )
 from .features.game_events.migrations import (
+    apply_daily_source_statistics_player,
     apply_dongfu_harvest_statistics_player,
     apply_game_event_statistics_player,
 )
@@ -547,6 +548,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("fusion.002", "fusion_operation_tables", apply_fusion_operations),
         Migration("game_events.001", "game_event_statistics_projection", apply_game_event_statistics_player),
         Migration("game_events.002", "dongfu_harvest_statistics_projection", apply_dongfu_harvest_statistics_player),
+        Migration("game_events.003", "daily_source_statistics_projection", apply_daily_source_statistics_player),
         Migration("illusion.001", "illusion_feature_migrations", apply_illusion),
         Migration("illusion.002", "illusion_feature_state_projection", apply_illusion_state),
         Migration("impart.002", "impart_prayer_operations", apply_impart_prayer_operations),
@@ -834,6 +836,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "buff.013",
         "game_events.001",
         "game_events.002",
+        "game_events.003",
     }
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
@@ -860,6 +863,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "buff.017",
         "game_events.001",
         "game_events.002",
+        "game_events.003",
         "platform.001",
         "platform.002",
         "past_life.002",
@@ -1328,6 +1332,9 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 user_id, delete_snapshot=False
             ),
             effects=WorkSettlementEffects(),
+            clock=context.clock,
+            history_capture=daily_history_capture,
+            game_event_effects=game_event_effects,
         )
 
         context.services = {
@@ -1482,8 +1489,11 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 player_database=str(context.database.path("player_db")),
                 clock=context.clock,
                 random_source=context.random,
+                history_capture=daily_history_capture,
+                game_event_effects=game_event_effects,
             ),
         }
+        game_event_effects.sect_application = context.services["sect"]
         from .compatibility.scheduler import scheduler_bridge
 
         context.services.update({
@@ -1515,6 +1525,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 str(context.database.path("game_db")),
                 str(context.database.path("player_db")),
                 game_event_effects=game_event_effects,
+                history_capture=daily_history_capture,
             ),
             "rift": RiftApplication(str(context.database.path("game_db")), str(context.database.path("player_db"))),
         })
@@ -1568,6 +1579,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             from .features.combat_settlement.engine import configure_player_state_application
             from .features.buff.presentation.buff_commands import configure_buff_application
             from .features.map.presentation.map_commands import configure_map_application
+            from .features.work.presentation.work_commands import configure_work_settlement_application
+            from .features.sect.presentation.sect_commands import configure_sect_task_effects
             from .features.pet.presentation.pet_commands import configure_pet_application
             from .features.dongfu.presentation.dongfu_commands import configure_dongfu_application
             from .features.back.presentation.back_commands import configure_back_application
@@ -1594,6 +1607,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             configure_boss_player_state_application(context.services["player_state"])
             configure_buff_application(context.services["buff"])
             configure_map_application(context.services["map"])
+            configure_work_settlement_application(work_settlement_application)
+            configure_sect_task_effects(context.services["sect"])
             configure_pet_application(context.services["pet"])
             configure_dongfu_application(context.services["dongfu"])
             configure_player_stamina_application(context.services["player_stamina"])

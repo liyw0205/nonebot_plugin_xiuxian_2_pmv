@@ -25,6 +25,7 @@ class LegacyGameEventEffects:
         statistics: GameEventStatisticsRepository | None = None,
         tasks: TaskProgressApplication | None = None,
         namespace: str | None = None,
+        sect_application=None,
     ) -> None:
         self.game_database = str(game_database)
         self.clock = clock or SystemClock()
@@ -32,6 +33,7 @@ class LegacyGameEventEffects:
         self.statistics = statistics or GameEventStatisticsRepository(player_database)
         self.tasks = tasks or TaskProgressApplication(player_database)
         self.namespace = namespace
+        self.sect_application = sect_application
 
     def on_outbox_event(self, record: dict[str, Any]) -> None:
         if str(record.get("event_type", "")) != self.event_type:
@@ -57,6 +59,8 @@ class LegacyGameEventEffects:
         )
         if payload.get("stat_increments"):
             meta["stat_increments"] = dict(payload["stat_increments"])
+        if self.sect_application is not None:
+            meta["_sect_application"] = self.sect_application
         record_game_event(
             str(payload["user_id"]),
             str(payload["event_key"]),
