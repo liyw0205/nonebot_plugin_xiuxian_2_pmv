@@ -29,6 +29,7 @@ class GrowthGuideApplication:
         claim_rows = self.repository.claims(actor.user_id)
         claims = {row["goal_key"] for row in claim_rows}
         history = json.loads(profile["history_state_json"]) if profile else {}
+        enabled = bool(self.enabled())
         statuses = []
         for goal in GOALS:
             reason, subject = self.repository.blocked(goal.key, claims, progress)
@@ -38,14 +39,15 @@ class GrowthGuideApplication:
                 state = "blocked" if reason else "available"
                 if not profile:
                     reason, subject, state = "growth_not_initialized", "growth", "blocked"
-                elif not self.enabled():
+                elif not enabled:
                     reason, subject, state = "growth_disabled", "growth", "blocked"
             count = len(claims) if goal.kind == "graduation" else progress.get(goal.key, 0)
             statuses.append(GoalStatus(goal.key, min(goal.target, count), history.get(goal.key, "history_unknown"), state, reason, subject))
         selected = tuple(row for row in statuses if category in (None, "records") or category == row.goal_key or CATALOG[row.goal_key].kind == category)
         graduation = next(row.claim_state for row in statuses if row.goal_key == "graduation")
         rewards = tuple((row["goal_key"], json.loads(row["reward_json"])["stone"]) for row in claim_rows)
-        return GrowthStatus(profile is not None, selected, sum(key in claims for key in OPTIONAL), graduation, claimed_rewards=rewards)
+        return GrowthStatus(profile is not None, selected, sum(key in claims for key in OPTIONAL), graduation,
+                            claimed_rewards=rewards, category=category, enabled=enabled)
 
     def initialize(self, actor, operation_id):
         if not isinstance(operation_id, str) or not operation_id.strip():

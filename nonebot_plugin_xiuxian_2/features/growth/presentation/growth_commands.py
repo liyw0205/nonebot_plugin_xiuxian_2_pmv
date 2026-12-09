@@ -19,7 +19,7 @@ from .binding import growth_application
 
 
 logger = logging.getLogger(__name__)
-status = on_command("修行目标", priority=6, block=True)
+status = on_command("修行目标", aliases={"新手引导"}, priority=6, block=True)
 claim = on_command("领取成长奖励", priority=6, block=True)
 help_command = on_command("修行目标帮助", priority=6, block=True)
 

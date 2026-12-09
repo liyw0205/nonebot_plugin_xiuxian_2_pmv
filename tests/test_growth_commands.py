@@ -1,7 +1,11 @@
 import asyncio
+import ast
 import json
+import re
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import unquote
 
 import pytest
 
@@ -11,6 +15,62 @@ from nonebot_plugin_xiuxian_2.features.growth.presentation.binding import config
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from tests.test_daily_bootstrap import runtime
 from tests.test_growth_guide import growth, publish, balance, counts
+
+
+def test_every_growth_practice_entry_is_an_existing_command():
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import _get_known_help_commands
+    from nonebot_plugin_xiuxian_2.features.growth.domain import GOALS
+    registered = _get_known_help_commands()
+    source = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py"
+    patterns = [re.compile(ast.literal_eval(node.args[0])) for node in ast.walk(ast.parse(source.read_text(encoding="utf-8")))
+                if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "on_regex"]
+    for goal in GOALS:
+        assert goal.entry_command.split()[0] in registered or any(pattern.fullmatch(goal.entry_command) for pattern in patterns), goal
+        for _, command in goal.related_commands:
+            assert command.split()[0] in registered, goal
+        if goal.kind != "graduation":
+            assert goal.steps, goal
+
+
+def test_onboarding_focuses_next_step_and_keeps_full_categories(growth):
+    from nonebot_plugin_xiuxian_2.features.growth.messages import status_message
+    growth.app.initialize(growth.actor, "open")
+    initial = counts(growth)
+    reply = status_message(growth.app.status(growth.actor), step_reward=5000, graduation_reward=10000)
+    assert "当前目标：初次签到" in reply.plain
+    assert "修仙签到" in reply.plain and "悬赏历练" not in reply.plain
+    basics = status_message(growth.app.status(growth.actor, "basic"), step_reward=5000, graduation_reward=10000)
+    assert all(title in basics.plain for title in ("初次签到", "静心修行", "初次出关", "悬赏历练"))
+    assert counts(growth) == initial
+    assert growth.app.dispatch(publish(growth, "sign_in", "sign").event_id)
+    assert growth.app.claim(growth.actor, "sign-claim", "sign_once").state == "applied"
+    reply = status_message(growth.app.status(growth.actor), step_reward=5000, graduation_reward=10000)
+    assert "当前目标：静心修行" in reply.plain and "实际结算" in reply.plain
+
+
+def test_onboarding_closing_detail_explains_both_actions_and_clickable_commands(growth):
+    from nonebot_plugin_xiuxian_2.features.growth.messages import status_message
+    growth.app.initialize(growth.actor, "open")
+    reply = status_message(growth.app.status(growth.actor, "closing_once"), step_reward=5000, graduation_reward=10000)
+    assert "先进入闭关" in reply.plain and "出关结算成功" in reply.plain
+    commands = [unquote(value) for value in re.findall(r"command=([^&)]*)", reply.markdown)]
+    assert {"闭关", "出关", "修行目标 初次签到"} <= set(commands)
+    assert "闭关帮助" not in reply.plain
+    assert len(commands) == len(set(commands))
+    assert not set(commands) & {command for _, command in reply.buttons}
+
+
+def test_unopened_claim_has_open_button_and_disabled_guide_has_no_open_button(growth):
+    from nonebot_plugin_xiuxian_2.features.growth.messages import claim_message, status_message
+    result = growth.app.claim(growth.actor, "unopened", "sign_once")
+    reply = claim_message(result)
+    assert ("开启", "修行目标 开启") in reply.buttons
+    growth.app.enabled = lambda: False
+    initial = counts(growth)
+    reply = status_message(growth.app.status(growth.actor), step_reward=5000, graduation_reward=10000)
+    assert "暂未开放" in reply.plain
+    assert not any(command == "修行目标 开启" for _, command in reply.buttons)
+    assert counts(growth) == initial
 
 
 @pytest.fixture(scope="module")
@@ -71,7 +131,7 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
              patch.object(routing, "prime_user_blackhouse_status", return_value=False), \
              patch.object(events, "put_bot", []), patch.object(events, "_check_command_ingress_rate_limit", AsyncMock()):
             initial = counts(growth)
-            await dispatch("修行目标")
+            await dispatch("新手引导")
             assert "开启" in delivered.call_args.kwargs["fallback_msg"] and counts(growth) == initial
             before = checked.call_count
             await dispatch("领取成长奖励 不存在")
@@ -93,6 +153,35 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
             assert "初次签到" in delivered.call_args.args[2]
             await dispatch("修行目标帮助")
             assert "修行目标 基础" in delivered.call_args.kwargs["fallback_msg"]
+            for source, amount, closing, title in (("cultivation_minute", 30, False, "静心修行"),
+                                                   ("out_closing_minute", 0, True, "初次出关"),
+                                                   ("work_complete", 1, False, "悬赏历练")):
+                assert growth.app.dispatch(publish(growth, source, source, amount, closing).event_id)
+                await dispatch("修行目标")
+                assert f"当前目标：{title}" in delivered.call_args.kwargs["fallback_msg"]
+                await dispatch(f"领取成长奖励 {title}")
+                assert "奖励已到账" in delivered.call_args.kwargs["fallback_msg"]
+            for source in ("boss_attack", "map_mission_complete", "sect_task_complete", "dungeon_clear"):
+                assert growth.app.dispatch(publish(growth, source, source).event_id)
+            await dispatch("修行目标")
+            assert "还可选择2项" in delivered.call_args.kwargs["fallback_msg"]
+            assert not any(command.startswith("领取成长奖励") for _, command in delivered.call_args.kwargs["keyboard_rows"][0])
+            for title in ("讨伐妖兽", "山河委托"):
+                await dispatch(f"修行目标 {title}")
+                assert "可领取" in delivered.call_args.kwargs["fallback_msg"]
+                await dispatch(f"领取成长奖励 {title}")
+                assert "奖励已到账" in delivered.call_args.kwargs["fallback_msg"]
+            await dispatch("领取成长奖励 宗门修行")
+            assert "自选奖励额度已用完" in delivered.call_args.kwargs["fallback_msg"]
+            await dispatch("修行目标")
+            assert "当前目标：结业" in delivered.call_args.kwargs["fallback_msg"]
+            await dispatch("领取成长奖励 结业")
+            assert "10000" in delivered.call_args.kwargs["fallback_msg"] and balance(growth) == 40010
+            await dispatch("领取成长奖励 结业")
+            assert balance(growth) == 40010
+            await dispatch("修行目标")
+            assert "已结业" in delivered.call_args.kwargs["fallback_msg"]
+            assert len(growth.app.repository.claims("u")) == 7
             routing.rebuild_on_compat_index()
             assert {spec.name for spec in FEATURE.commands} <= set(known_commands())
             assert command_category("xiuxian_growth", "修行目标")[0] == "activity"
@@ -110,6 +199,8 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
                 assert delivered.await_count == previous
             growth.app.enabled = lambda: False
             await dispatch("修行目标 基础")
+            assert "已领取" in delivered.call_args.kwargs["fallback_msg"]
+            await dispatch("修行目标 自选")
             assert "暂未开放" in delivered.call_args.kwargs["fallback_msg"]
     asyncio.run(journey())
 
