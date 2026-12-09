@@ -55,6 +55,7 @@ def build_runtime_context(
         from ..features.daily.configuration import boolean, exact_integer, preview_seconds, rate
         from ..features.void_realm.challenge_domain import finish_grace_minutes
         from ..features.base.season_reward_domain import active_days, claim_days, grace_minutes, monthly_only
+        from ..features.dungeon.cooperative_domain import window as cooperative_window
 
         config_service = ConfigService(
             (
@@ -76,6 +77,11 @@ def build_runtime_context(
                 SettingDefinition("daily_recovery_cost", int, default=2000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_COST", description="昨日追回的单项灵石费用", converter=exact_integer),
                 SettingDefinition("daily_recovery_preview_seconds", int, default=300, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_PREVIEW_SECONDS", description="昨日追回预览有效秒数，最多300秒", converter=preview_seconds),
                 SettingDefinition("growth_guide_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_GROWTH_GUIDE_ENABLED", description="是否开放修行目标", converter=boolean),
+                SettingDefinition("cooperative_trial_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_COOPERATIVE_TRIAL_ENABLED", description="是否开放协作试炼", converter=boolean),
+                SettingDefinition("cooperative_entry_stone", int, default=10000, reloadable=True, description="协作试炼入场灵石", converter=exact_integer),
+                SettingDefinition("cooperative_clear_stone", int, default=60000, reloadable=True, description="协作试炼通关灵石", converter=exact_integer),
+                SettingDefinition("cooperative_prepare_seconds", int, default=600, reloadable=True, description="准备秒数，30至600", converter=cooperative_window),
+                SettingDefinition("cooperative_vote_seconds", int, default=300, reloadable=True, description="投票秒数，30至600", converter=cooperative_window),
                 SettingDefinition("growth_step_stone", int, default=5000, reloadable=True, env_name="XIUXIAN_GROWTH_STEP_STONE", description="单项目成长奖励灵石", converter=exact_integer),
                 SettingDefinition("growth_graduation_stone", int, default=10000, reloadable=True, env_name="XIUXIAN_GROWTH_GRADUATION_STONE", description="成长结业奖励灵石", converter=exact_integer),
                 SettingDefinition("season_rewards_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_SEASON_REWARDS_ENABLED", description="是否开放公共月榜称号奖励", converter=boolean),

@@ -2625,8 +2625,8 @@ def build_pet_battle_skill(pet: dict):
     }
 
 
-def get_user_pet_for_battle(user_id: str | int):
-    pet = get_active_pet(user_id)
+def get_user_pet_for_battle(user_id: str | int, *, pet_provider=None):
+    pet = (pet_provider or get_active_pet)(user_id)
     if not pet:
         return None
     return {

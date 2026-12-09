@@ -8,6 +8,8 @@
 
 - `副本兑换`：兑换副本商店物品。
 - `探索副本`：发起副本探索。
+- `协作试炼`：队员选职责、投票闯三关，使用独立临时状态。完整规则见[协作试炼](cooperative_trial.md)。
+- `退出协作`：预览并确认退出本局。`协作试炼帮助`：查看职责、入场及战术规则。
 
 - `创建队伍 [队伍名]`（别名 `新建队伍`）：仅群聊可创建，空名称使用道号加“的队伍”。
 
@@ -19,10 +21,14 @@
 ## 定时任务
 
 每日副本重置由兼容生命周期统一调度。
+`dungeon.cooperative` 每分钟恢复协作投票、战斗与整队结算，单次最多20局。
 
 ## 配置项
 
 `dungeon_enabled`（`XIUXIAN_DUNGEON_ENABLED`）控制新边界，默认启用。
+协作开关为 `cooperative_trial_enabled`，默认关闭；费用和奖励分别为 `cooperative_entry_stone`、
+`cooperative_clear_stone`，准备与投票时限分别为 `cooperative_prepare_seconds`、`cooperative_vote_seconds`。
+默认值、范围和本局冻结规则见[协作试炼管理配置](cooperative_trial.md#管理配置)。
 
 ## 待处理组队邀请面板
 

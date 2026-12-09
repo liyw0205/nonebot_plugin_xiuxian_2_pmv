@@ -318,6 +318,7 @@ from .features.boss.migrations import (
 from .features.dungeon.manifest import FEATURE as DUNGEON_FEATURE
 from .features.dungeon.migrations import apply_dungeon, apply_dungeon_explore, apply_dungeon_explore_player_schema, apply_dungeon_explore_resolution_intent, apply_dungeon_purchase, apply_dungeon_session, apply_dungeon_team, apply_dungeon_team_invite_expiry, apply_dungeon_team_members_index, apply_dungeon_team_schema
 from .features.dungeon.migrations import apply_dungeon_history_index
+from .features.dungeon.cooperative_migrations import apply_cooperative_trials
 from .features.fusion.migrations import apply_fusion_operations
 from .features.dongfu.migrations import (
     apply_dongfu_event_replay,
@@ -544,6 +545,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("dungeon.009", "dungeon_team_members_index", apply_dungeon_team_members_index),
         Migration("dungeon.010", "dungeon_team_invite_expiry", apply_dungeon_team_invite_expiry),
         Migration("dungeon.011", "dungeon_history_index", apply_dungeon_history_index),
+        Migration("dungeon.012", "cooperative_trials", apply_cooperative_trials),
         Migration("economy_ledger.001", "economy_ledger_read_indexes", apply_economy_ledger_read_indexes),
         Migration("economy_ledger.002", "economy_log_canonical_schema", apply_economy_log_schema),
         Migration("economy_ledger.003", "economy_operations", apply_economy_operations),
@@ -1612,6 +1614,17 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                                                context.settings.get("season_reward_close_grace_minutes", 15),
                                                context.settings.get("season_reward_claim_days", 30)))
         configure_season_reward_application(context.services["season_rewards"])
+        from .features.dungeon.cooperative_application import CooperativeTrialApplication
+        from .features.dungeon.cooperative_source import CooperativeSource
+        from .features.dungeon.cooperative_battle import CooperativeBattle
+        from .features.dungeon.cooperative_binding import configure_cooperative_application
+
+        context.services["cooperative"] = CooperativeTrialApplication(
+            context.database.path("game_db"), CooperativeSource(context.database.path("game_db"), context.database.path("player_db"), context.paths.data),
+            CooperativeBattle(), clock=context.clock,
+            enabled=lambda: DUNGEON_FEATURE.key not in disabled and context.settings.get("cooperative_trial_enabled", False),
+            settings=lambda: context.settings.as_dict() if context.settings else {})
+        configure_cooperative_application(context.services["cooperative"])
         if context.legacy_startup:
             from .features.plugin_config.runtime import plugin_config_application
 
@@ -1731,6 +1744,10 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
 
         season_handler = register_season_reward_job(bridge if context.legacy_startup else None, context.services["season_rewards"])
         context.services["season_reward_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
+        from .features.dungeon.cooperative_jobs import register_cooperative_job
+
+        cooperative_handler = register_cooperative_job(bridge if context.legacy_startup and DUNGEON_FEATURE.key not in disabled else None, context.services["cooperative"])
+        context.services["cooperative_scheduled_job"] = bool(bridge is not None and context.legacy_startup and DUNGEON_FEATURE.key not in disabled)
         if GROWTH_FEATURE.key not in disabled:
             from .features.growth.jobs import register_growth_job
 
@@ -1757,6 +1774,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                     handler = growth_handler
                 elif feature.key == BASE_FEATURE.key and job.id == "base.season_rewards":
                     handler = season_handler
+                elif feature.key == DUNGEON_FEATURE.key and job.id == "dungeon.cooperative":
+                    handler = cooperative_handler
                 elif feature.key == AUCTION_FEATURE.key and job.id == "auction.settle":
                     handler = lambda scheduled_at=None, _app=context.services["auction_settlement"]: auction_settle_job(
                         _app,
@@ -1794,6 +1813,15 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             plugin_config_application.runtime_context = None
 
         bridge = scheduler_bridge()
+        from .features.dungeon.cooperative_binding import configure_cooperative_application, cooperative_application
+
+        try:
+            if cooperative_application() is context.services.get("cooperative"):
+                configure_cooperative_application(None)
+        except RuntimeError:
+            pass
+        if context.services.pop("cooperative_scheduled_job", False) and bridge is not None and bridge.get_job("dungeon.cooperative") is not None:
+            bridge.remove_job("dungeon.cooperative")
         from .features.base.season_reward_binding import configure_season_reward_application, season_reward_application
 
         try:
