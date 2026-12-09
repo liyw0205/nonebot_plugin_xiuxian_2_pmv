@@ -35,3 +35,16 @@ async def automatic_worker(application):
         except Exception:
             logger.exception("void_realm.pvp pending query failed")
         await asyncio.sleep(3)
+
+
+async def daily_worker(application):
+    while True:
+        batch = asyncio.create_task(asyncio.to_thread(application.expire_due))
+        try:
+            await asyncio.shield(batch)
+        except asyncio.CancelledError:
+            await batch
+            raise
+        except Exception:
+            logger.exception("void_realm.daily expiration query failed")
+        await asyncio.sleep(60)

@@ -21,6 +21,7 @@ from .features.void_realm.manifest import FEATURE as VOID_REALM_FEATURE
 from .features.void_realm.migrations import MIGRATION as VOID_REALM_MIGRATION
 from .features.void_realm.interaction_migration import MIGRATION as VOID_REALM_INTERACTION_MIGRATION
 from .features.void_realm.read_migration import MIGRATION as VOID_REALM_READ_MIGRATION
+from .features.void_realm.challenge_migration import MIGRATION as VOID_REALM_CHALLENGE_MIGRATION
 from .features.illusion.manifest import FEATURE as ILLUSION_FEATURE
 from .features.illusion.migrations import apply_illusion, apply_illusion_state
 from .features.impart.migrations import (
@@ -549,6 +550,7 @@ def build_migrations() -> tuple[Migration, ...]:
         VOID_REALM_MIGRATION,
         VOID_REALM_INTERACTION_MIGRATION,
         VOID_REALM_READ_MIGRATION,
+        VOID_REALM_CHALLENGE_MIGRATION,
         Migration("fusion.002", "fusion_operation_tables", apply_fusion_operations),
         Migration("game_events.001", "game_event_statistics_projection", apply_game_event_statistics_player),
         Migration("game_events.002", "dongfu_harvest_statistics_projection", apply_dongfu_harvest_statistics_player),
@@ -1680,6 +1682,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             "auction.settlement.effects": context.services["auction_settlement"].reconcile_outbox_event,
         }
         from .features.void_realm.application import VoidRealmApplication
+        from .features.void_realm.challenge_application import DailyChallengeApplication
         from .features.void_realm.commands import VoidRealmCommands
         from .features.void_realm.names import DisplayNames
         from .features.void_realm.pvp import VoidRealmPvpApplication
@@ -1689,9 +1692,13 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         void_clock = lambda: context.clock.now().timestamp()
         void_pve = VoidRealmApplication(void_repository, clock=void_clock)
         void_pvp = VoidRealmPvpApplication(void_repository, clock=void_clock)
+        void_daily = DailyChallengeApplication(void_pve,
+            enabled=lambda: VOID_REALM_FEATURE.key not in disabled and context.settings.get("void_daily_enabled", False),
+            grace_minutes=lambda: context.settings.get("void_daily_finish_grace_minutes", 120))
         context.services.update(
-            void_realm=VoidRealmCommands(void_pve, void_pvp, DisplayNames(context.database.path("game_db"))),
+            void_realm=VoidRealmCommands(void_pve, void_pvp, DisplayNames(context.database.path("game_db")), daily=void_daily),
             void_realm_pvp=void_pvp,
+            void_realm_daily=void_daily,
         )
         phase_state["repositories"] = True
 
@@ -1737,13 +1744,13 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                     )
                 elif feature.key == VOID_REALM_FEATURE.key:
                     from .features.void_realm.jobs import advance_pending
-                    handler = lambda scheduled_at=None: advance_pending(context.services["void_realm_pvp"], scheduled_at)
+                    handler = (lambda scheduled_at=None: context.services["void_realm_daily"].expire_due()) if job.id == "void_realm.daily" else lambda scheduled_at=None: advance_pending(context.services["void_realm_pvp"], scheduled_at)
                 else:
                     handler = None
                 context.jobs.register_manifest(job, handler=handler)
         context.job_executor = JobExecutor(context.jobs)
         import asyncio
-        from .features.void_realm.jobs import automatic_worker
+        from .features.void_realm.jobs import automatic_worker, daily_worker
 
         # Compatibility modules register callbacks explicitly with the
         # bootstrap bridge.  They are executed once after all new runtime
@@ -1751,6 +1758,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         if context.legacy_startup:
             await run_legacy_startup()
         context.services["void_realm_worker"] = asyncio.create_task(automatic_worker(context.services["void_realm_pvp"]))
+        context.services["void_realm_daily_worker"] = asyncio.create_task(daily_worker(context.services["void_realm_daily"]))
         phase_state["jobs"] = True
 
     async def shutdown_jobs() -> None:
@@ -1777,11 +1785,12 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             if bridge is not None and bridge.get_job(job_id) is not None:
                 bridge.remove_job(job_id)
 
-        worker = (context.services or {}).pop("void_realm_worker", None)
-        if worker is not None:
-            worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await worker
+        for key in ("void_realm_worker", "void_realm_daily_worker"):
+            worker = (context.services or {}).pop(key, None)
+            if worker is not None:
+                worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker
         if context.legacy_startup:
             await run_legacy_shutdown()
         token = (context.services or {}).pop("sign_in_clock_token", None)

@@ -37,7 +37,7 @@ def grade_limit(stage: int, depth: int) -> int:
 
 
 def equipment_instance(rng: RandomStreams, key: str, definition: str, grade: str,
-                       standard: bool = False) -> dict:
+                       standard: bool = False, *, random_key: str | None = None) -> dict:
     if definition not in EQUIPMENT or grade not in GRADES:
         raise Rejection("equipment_definition_invalid", definition)
     if standard:
@@ -47,13 +47,14 @@ def equipment_instance(rng: RandomStreams, key: str, definition: str, grade: str
         values = {"attack": 1, "defense": 1, "max_hp": 4, "speed": 1, "crit_bp": 300}
         affixes = [[stat, values[stat]] for stat in priorities]
     else:
+        sampling = key if random_key is None else random_key
         pool = list(AFFIX_RANGES)
         affixes = []
         for index in range(2):
-            stat = rng.choose(key + "/affix_kind", pool)
+            stat = rng.choose(sampling + "/affix_kind", pool)
             pool.remove(stat)
             low, high = AFFIX_RANGES[stat]
-            affixes.append([stat, low + rng.below(key + f"/affix_value/{index}", high - low + 1)])
+            affixes.append([stat, low + rng.below(sampling + f"/affix_value/{index}", high - low + 1)])
     return {"id": key, "definition": definition, "grade": grade, "affixes": affixes}
 
 
@@ -62,7 +63,7 @@ def _theme_pick(rng, key, all_values, theme_values):
 
 
 def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str,
-                 theme: str, empty_accessory: bool = False, content_version=CONTENT_VERSION) -> list[dict]:
+                 theme: str, empty_accessory: bool = False, content_version=CONTENT_VERSION, *, instance_scope="") -> list[dict]:
     equipment_pool = equipment_ids(content_version)
     if content_version in ("vr_3", "vr_4"):
         skill = themed_pick(rng, key + "/book", skill_ids(content_version), theme, "skill")
@@ -81,7 +82,9 @@ def reward_offer(rng: RandomStreams, key: str, stage: int, depth: int, tier: str
         weights[1] += weights[2]
         weights[2] = 0
     grade = rng.weighted(key + "/grade", GRADES, weights)
-    equipment = equipment_instance(rng, key + "/equipment_instance", definition, grade)
+    sampling = key + "/equipment_instance"
+    instance = f"{instance_scope}/{sampling}" if instance_scope else sampling
+    equipment = equipment_instance(rng, instance, definition, grade, random_key=sampling)
     from .content import REWARD_COINS
     coins = REWARD_COINS.get(tier, 16)
     if rng.below(key + "/supply_or_coin", 2) == 0:
