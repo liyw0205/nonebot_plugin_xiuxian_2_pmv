@@ -123,7 +123,7 @@ class VoidRealmRepository:
         with self._uow() as uow:
             self.require_schema(uow)
             rows = uow.query_all(
-                "SELECT owner,MAX(CAST(json_extract(state_json,'$.summary.score') AS INTEGER)) AS score FROM void_realm_runs WHERE json_extract(state_json,'$.phase')='terminal' AND json_extract(state_json,'$.summary.score') IS NOT NULL AND " + owner_filter + " AND " + where + " GROUP BY owner ORDER BY score DESC,owner LIMIT ?",
+                "SELECT owner,MAX(CAST(json_extract(state_json,'$.summary.score') AS INTEGER)) AS score FROM void_realm_runs WHERE json_extract(state_json,'$.phase')='terminal' AND COALESCE(json_extract(state_json,'$.mode'),'roam')='roam' AND json_extract(state_json,'$.summary.score') IS NOT NULL AND " + owner_filter + " AND " + where + " GROUP BY owner ORDER BY score DESC,owner LIMIT ?",
                 (*owner_params, *[dimensions[k] for k in allowed], min(50, max(1, limit))))
             result, previous, rank = [], None, 0
             for position, row in enumerate(rows, 1):

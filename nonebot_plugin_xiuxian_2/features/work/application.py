@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ...core.numeric import as_int_like
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -10,6 +10,7 @@ from ...core.player_reasons import reason_text
 from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.database.ledger import request_hash
+from ...infrastructure.clock import SystemClock
 from ...infrastructure.observability import trace_context
 from .domain import WorkClaimRequest, WorkSettlementRequest
 from .repository import (
@@ -247,8 +248,36 @@ class WorkClaimApplication:
 class WorkSettlementApplication:
     action = "work.settle"
 
+    def _settlement_repository(self):
+        return self.repository or WorkSettlementSqlRepository(
+            self.database, clock=self.clock, history_capture=self.history_capture,
+        )
+
+    def _dispatch_effects(self, outcome):
+        event_id = (outcome.data or {}).get("effects_event_id")
+        if outcome.ok and event_id:
+            try:
+                completed = self.game_event_effects is not None and self.game_event_effects.dispatch(event_id)
+            except Exception:
+                completed = False
+            if not completed:
+                return replace(outcome, data={**outcome.data, "effects_pending": True},
+                               message="\n".join(filter(None, (outcome.message, "悬赏奖励已结算，统计和任务进度正在恢复。"))))
+        return outcome
+
+    def _finish_committed(self, outcome, user_id):
+        if outcome.ok and self.legacy_projection_deleter is not None:
+            try:
+                self.legacy_projection_deleter(str(user_id))
+            except Exception:
+                from loguru import logger
+
+                logger.exception("悬赏结算已提交，旧悬赏列表清理未完成")
+                outcome = replace(outcome, message="悬赏奖励已结算，旧悬赏列表正在清理。")
+        return self._dispatch_effects(outcome)
+
     def replay(self, operation_id: str, user_id: str) -> OperationOutcome | None:
-        repository = self.repository or WorkSettlementSqlRepository(self.database)
+        repository = self._settlement_repository()
         reader = getattr(repository, "get_result", None)
         if reader is None:
             return None
@@ -258,20 +287,24 @@ class WorkSettlementApplication:
         if not result.succeeded:
             return OperationOutcome.rejected(operation_id, self.action, "结算请求参数发生冲突。", code="operation_conflict",
                 data=dict(status="operation_conflict", reason="operation_conflict", subject="receipt"))
-        return _restore_receipt(self, operation_id, dict(status="duplicate", operation_id=operation_id,
+        return self._finish_committed(_restore_receipt(self, operation_id, dict(status="duplicate", operation_id=operation_id,
             exp=result.exp, item_awarded=result.item_awarded, success_kind=result.success_kind,
             item_msg=result.item_msg, scheduled_time=result.scheduled_time,
-            exp_requested=result.result.get("exp_requested", result.exp)))
+            exp_requested=result.result.get("exp_requested", result.exp),
+            **{key: result.result[key] for key in ("effects_event_id", "occurred_at") if key in result.result})), user_id)
 
     def __init__(self, database: str | Path, *, repository: WorkSettlementRepository | None = None,
                  ledger: OperationLedger | None = None,
                  legacy_projection_deleter: Callable[[str], None] | None = None,
-                 effects: Any | None = None) -> None:
+                 effects: Any | None = None, history_capture=None, game_event_effects=None, clock=None) -> None:
         self.database = str(database)
         self.repository = repository
-        self.ledger = ledger or OperationLedger()
+        self.clock = clock or SystemClock()
+        self.ledger = ledger or OperationLedger(clock=self.clock)
         self.legacy_projection_deleter = legacy_projection_deleter
         self.effects = effects
+        self.history_capture = history_capture
+        self.game_event_effects = game_event_effects
 
     def apply_effects(
         self,
@@ -281,6 +314,8 @@ class WorkSettlementApplication:
         message: str,
     ) -> None:
         """Apply compatibility effects only for a newly committed result."""
+        if (outcome.data or {}).get("effects_event_id"):
+            return
         if outcome.status != "applied" or outcome.replayed or self.effects is None:
             return
         self.effects.apply(
@@ -325,6 +360,12 @@ class WorkSettlementApplication:
         except (TypeError, ValueError) as exc:
             raise ValidationError(str(exc)) from exc
         payload = request.payload()
+        repository = self._settlement_repository()
+        atomic_sql = isinstance(repository, WorkSettlementSqlRepository)
+        if atomic_sql:
+            previous = self.replay(request.operation_id, request.user_id)
+            if previous is not None:
+                return previous
         with trace_context(operation_id=request.operation_id, user_scope=request.user_id):
             try:
                 with DatabaseUnitOfWork(self.database, immediate=True) as uow:
@@ -334,106 +375,116 @@ class WorkSettlementApplication:
                         if previous is not None:
                             return previous.replay()
                         raise ConflictError("操作正在处理中")
-                repository = self.repository or WorkSettlementSqlRepository(self.database)
-                raw = repository.settle(
-                    request.operation_id,
-                    request.user_id,
-                    request.expected_work,
-                    request.exp_gain,
-                    request.item,
-                    request.max_exp,
-                    request.max_goods_num,
-                    success_kind=request.success_kind,
-                    item_msg=request.item_msg,
-                )
-                data = _data(raw)
-                status = str(data.get("status", "failed"))
-                replay_success_kind = (
-                    str(data.get("success_kind") or "")
-                    if status == "duplicate"
-                    else str(data.get("success_kind") or request.success_kind)
-                )
-                replay_item_msg = (
-                    str(data.get("item_msg") or "")
-                    if status == "duplicate"
-                    else str(data.get("item_msg") or request.item_msg)
-                )
-                replay_scheduled_time = (
-                    str(data.get("scheduled_time") or "")
-                    if status == "duplicate"
-                    else str(data.get("scheduled_time") or request.expected_work.get("scheduled_time") or "")
-                )
-                normalized = {
-                    "status": status,
-                    "operation_id": request.operation_id,
-                    "exp": as_int_like(data.get("exp", 0) or 0),
-                    "item_awarded": bool(data.get("item_awarded", False)),
-                    "success_kind": replay_success_kind,
-                    "item_msg": replay_item_msg,
-                    "scheduled_time": replay_scheduled_time,
-                    "reason": str(data.get("reason") or ""),
-                    "subject": str(data.get("subject") or ""),
-                }
-                if status == "applied":
-                    outcome = OperationOutcome.applied(
+                    if not atomic_sql:
+                        uow.commit()
+                    raw = repository.settle(
                         request.operation_id,
-                        self.action,
-                        data=normalized,
-                        granted={
-                            "exp": normalized["exp"],
-                            "item": normalized["item_msg"] if normalized["item_awarded"] else None,
-                        },
-                        audit_category="work",
+                        request.user_id,
+                        request.expected_work,
+                        request.exp_gain,
+                        request.item,
+                        request.max_exp,
+                        request.max_goods_num,
+                        success_kind=request.success_kind,
+                        item_msg=request.item_msg,
+                        **({"uow": uow} if atomic_sql else {}),
                     )
-                elif status == "duplicate":
-                    # A repository receipt can predate this application
-                    # ledger (for example after an explicit recovery).  Surface
-                    # its frozen result as a replay and never expose grants
-                    # that a caller could apply a second time.
-                    outcome = OperationOutcome.applied(
-                        request.operation_id,
-                        self.action,
-                        data=normalized,
-                        granted={},
-                        audit_category="work",
-                    ).replay()
-                elif normalized["reason"] in WORK_SETTLEMENT_RETRYABLE_REJECTIONS:
-                    diagnostic = reason_text(normalized["reason"]) or "悬赏结算写入未完成，可在故障解除后重试。"
-                    if normalized["subject"]:
-                        diagnostic += f"（原因：{normalized['reason']}；主体：{normalized['subject']}）"
-                    outcome = OperationOutcome.failed(
-                        request.operation_id,
-                        self.action,
-                        diagnostic,
-                        code=normalized["reason"],
-                        data=normalized,
-                        audit_category="work",
+                    data = _data(raw)
+                    status = str(data.get("status", "failed"))
+                    replay_success_kind = (
+                        str(data.get("success_kind") or "")
+                        if status == "duplicate"
+                        else str(data.get("success_kind") or request.success_kind)
                     )
-                else:
-                    messages = {
-                        "inventory_full": "背包物品已达上限，悬赏奖励尚未结算。",
-                        "user_missing": "悬赏结算失败：未找到角色数据。",
-                        "state_changed": "悬赏结算未完成：悬赏进度已更新，请重新查看悬赏。",
-                        "schema_missing": "悬赏数据结构尚未完成升级，请联系管理员。",
+                    replay_item_msg = (
+                        str(data.get("item_msg") or "")
+                        if status == "duplicate"
+                        else str(data.get("item_msg") or request.item_msg)
+                    )
+                    replay_scheduled_time = (
+                        str(data.get("scheduled_time") or "")
+                        if status == "duplicate"
+                        else str(data.get("scheduled_time") or request.expected_work.get("scheduled_time") or "")
+                    )
+                    normalized = {
+                        "status": status,
+                        "operation_id": request.operation_id,
+                        "exp": as_int_like(data.get("exp", 0) or 0),
+                        "item_awarded": bool(data.get("item_awarded", False)),
+                        "success_kind": replay_success_kind,
+                        "item_msg": replay_item_msg,
+                        "scheduled_time": replay_scheduled_time,
+                        "reason": str(data.get("reason") or ""),
+                        "subject": str(data.get("subject") or ""),
+                        "exp_requested": (data.get("result") or {}).get("exp_requested", request.exp_gain),
+                        **{key: data.get(key, (data.get("result") or {}).get(key))
+                           for key in ("effects_event_id", "occurred_at")
+                           if data.get(key, (data.get("result") or {}).get(key)) is not None},
                     }
-                    outcome = OperationOutcome.rejected(
-                        request.operation_id,
-                        self.action,
-                        messages.get(status, "悬赏结算未完成。"),
-                        code=status,
-                        data=normalized,
-                        audit_category="work",
-                    )
-                with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-                    self.ledger.finish(uow, outcome)
-                if status == "applied" and self.legacy_projection_deleter is not None:
-                    self.legacy_projection_deleter(request.user_id)
-                return outcome
-            except DomainError:
+                    if status == "applied":
+                        outcome = OperationOutcome.applied(
+                            request.operation_id,
+                            self.action,
+                            data=normalized,
+                            granted={
+                                "exp": normalized["exp"],
+                                "item": normalized["item_msg"] if normalized["item_awarded"] else None,
+                            },
+                            audit_category="work",
+                        )
+                    elif status == "duplicate":
+                        # A repository receipt can predate this application
+                        # ledger (for example after an explicit recovery).  Surface
+                        # its frozen result as a replay and never expose grants
+                        # that a caller could apply a second time.
+                        outcome = OperationOutcome.applied(
+                            request.operation_id,
+                            self.action,
+                            data=normalized,
+                            granted={},
+                            audit_category="work",
+                        ).replay()
+                    elif normalized["reason"] in WORK_SETTLEMENT_RETRYABLE_REJECTIONS:
+                        diagnostic = reason_text(normalized["reason"]) or "悬赏结算写入未完成，可在故障解除后重试。"
+                        if normalized["subject"]:
+                            diagnostic += f"（原因：{normalized['reason']}；主体：{normalized['subject']}）"
+                        outcome = OperationOutcome.failed(
+                            request.operation_id,
+                            self.action,
+                            diagnostic,
+                            code=normalized["reason"],
+                            data=normalized,
+                            audit_category="work",
+                        )
+                    else:
+                        messages = {
+                            "inventory_full": "背包物品已达上限，悬赏奖励尚未结算。",
+                            "user_missing": "悬赏结算失败：未找到角色数据。",
+                            "state_changed": "悬赏结算未完成：悬赏进度已更新，请重新查看悬赏。",
+                            "schema_missing": "悬赏数据结构尚未完成升级，请联系管理员。",
+                        }
+                        outcome = OperationOutcome.rejected(
+                            request.operation_id,
+                            self.action,
+                            messages.get(status, "悬赏结算未完成。"),
+                            code=status,
+                            data=normalized,
+                            audit_category="work",
+                        )
+                    if atomic_sql:
+                        self.ledger.finish(uow, outcome)
+                    else:
+                        with DatabaseUnitOfWork(self.database, immediate=True) as receipt_uow:
+                            self.ledger.finish(receipt_uow, outcome)
+            except DomainError as exc:
+                if exc.code in {"source_outbox_write_rejected", "source_evidence_conflict", "daily_evidence_invalid"}:
+                    self.ledger.record_failure(self.database, request.operation_id, self.action, payload,
+                                               str(exc), code=exc.code, data=exc.details)
                 raise
             except Exception as exc:
                 self.ledger.record_failure(self.database, request.operation_id, self.action, payload, str(exc))
                 raise
+        return self._finish_committed(outcome, request.user_id)
 
     def reply(self, **kwargs: Any) -> ReplyPlan:
         return ReplyPlan(self.settle(**kwargs).data, reference=True)

@@ -1,10 +1,4 @@
-"""Stage reward settlement: claim ended stages the player took part in.
-
-The flow covers the whole player path for stage rewards: eligibility comes from
-the player's own participation evidence, rewards come from the versioned
-config, delivery reuses the existing reward path, and the claim row makes a
-repeat call a no-op with an explicit message.
-"""
+"""Claim a fixed stage reward with its assets and receipt in one transaction."""
 
 from __future__ import annotations
 
@@ -12,11 +6,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ...infrastructure.clock import SystemClock
+from ...core.errors import DomainError
+from .fixed_claims import ActivityFixedClaims
+from .fixed_claim_repository import refuse
 from .stage import claimable_stage_rows, stage_timeline, stage_window_bounds
 from .stage_claim_repository import ActivityStageClaimRepository
 from .stage_participation import ActivityStageParticipationRepository
-
-TIMESTAMP_FMT = "%Y-%m-%d %H:%M:%S"
+from .activity_rules import activity_business_now
 
 
 class ActivityStageClaimApplication:
@@ -32,7 +28,8 @@ class ActivityStageClaimApplication:
         config_loader: Callable[[], dict[str, Any]] | None = None,
         claim_repository: ActivityStageClaimRepository | None = None,
         participation_repository: ActivityStageParticipationRepository | None = None,
-        reward_sender: Callable[[str, str], list[str]] | None = None,
+        reward_parser: Callable | None = None,
+        max_goods_num: int | None = None,
     ) -> None:
         self.database = Path(database)
         self.clock = clock or SystemClock()
@@ -42,7 +39,7 @@ class ActivityStageClaimApplication:
             participation_repository
             or ActivityStageParticipationRepository(database)
         )
-        self._reward_sender = reward_sender
+        self.fixed = ActivityFixedClaims(database, kind="stage", reward_parser=reward_parser, max_goods_num=max_goods_num)
 
     def _config(self) -> dict[str, Any]:
         if self.config_loader is not None:
@@ -51,52 +48,69 @@ class ActivityStageClaimApplication:
 
         return load_config()
 
-    def _send_reward(self, user_id: str, reward_text: str) -> list[str]:
-        """Deliver one reward row through the existing reward path."""
-        if self._reward_sender is not None:
-            return list(self._reward_sender(user_id, reward_text) or [])
-        from .service import parse_reward
-        from ..compensation.presentation.common import send_reward_to_user
+    _result = staticmethod(ActivityFixedClaims.result)
 
-        return list(send_reward_to_user(user_id, parse_reward(reward_text)) or [])
+    def claim(self, user_id: str, *, query: str = "", detailed_result: bool = False, operation_id: str = ""):
+        try:
+            return self._claim(user_id, query=query, detailed_result=detailed_result, operation_id=operation_id)
+        except DomainError as exc:
+            if exc.code.startswith("activity_fixed_") or exc.code == "currency_precision_unavailable":
+                raise
+            return self._result(False, exc.message, exc.details.get("reason", exc.code), detailed_result, exc.details.get("subject", "actor"))
 
-    @staticmethod
-    def _result(ok: bool, text: str, reason: str | None, detailed: bool):
-        if not detailed:
-            return bool(ok), str(text)
-        result = {"status": "applied" if ok else "rejected", "message": str(text)}
-        if reason:
-            result.update(reason=str(reason), subject="actor")
-        return result
-
-    def claim(
+    def _claim(
         self,
         user_id: str,
         *,
         query: str = "",
         detailed_result: bool = False,
+        operation_id: str = "",
     ):
-        from .presentation.activity_config import (
-            _activity_config_key,
-            _runtime_feature_refusal,
-            activity_state,
-        )
         from .activity_utils import _clean_text
 
         uid = str(user_id)
-        config = self._config()
-        ok, reason = activity_state(config)
-        if not ok:
-            return self._result(False, reason or "活动未开放", "activity_unavailable", detailed_result)
-        refusal = _runtime_feature_refusal(config, "claim", "活动领奖")
-        if refusal:
-            return self._result(False, refusal, "claim_stage_closed", detailed_result)
+        target = _clean_text(query)
+        now = activity_business_now(self.clock)
+        if operation_id and self.fixed.repository.request(operation_id, uid, "stage", target) is not None:
+            return self.fixed.settle(operation_id, uid, target, self._validate, now, detailed_result)
+        plans = self._prepare_plans(uid, target, now)
+        operation_id = self.fixed.operation_id(operation_id)
+        self.fixed.repository.prepare(operation_id, uid, "stage", target, plans)
+        return self.fixed.settle(operation_id, uid, target, self._validate, now, detailed_result)
 
-        now = self.clock.now().astimezone().replace(tzinfo=None)
+    def prepare_instances(self, user_id: str, *, config=None, now=None) -> tuple[dict, ...]:
+        uid = str(user_id)
+        now = now if now is not None else activity_business_now(self.clock)
+        try:
+            plans = self._prepare_plans(uid, "", now, config=config)
+        except DomainError as exc:
+            if exc.code in {"activity_unavailable", "claim_stage_closed", "no_ended_stage_rewards",
+                            "stage_rewards_unconfigured", "stage_not_participant", "stage_rewards_claimed"}:
+                return ()
+            raise
+        return self.fixed.repository.freeze_plans(uid, "stage", plans)
+
+    def claim_instance(self, user_id: str, *, operation_id: str, frozen_plan: dict) -> dict:
+        return self.fixed.claim_instance(
+            str(user_id), operation_id, frozen_plan, self._validate,
+            activity_business_now(self.clock),
+        )
+
+    def _prepare_plans(self, uid, target, now, *, config=None):
+        from .presentation.activity_config import _activity_config_key, _runtime_feature_refusal, activity_state
+
+        config = self._config() if config is None else config
+        ok, reason = activity_state(config, at_time=now)
+        if not ok:
+            refuse("activity_unavailable", reason or "活动未开放")
+        refusal = _runtime_feature_refusal(config, "claim", "活动领奖", at_time=now)
+        if refusal:
+            refuse("claim_stage_closed", refusal)
+
         timeline = stage_timeline(config, now)
         ended = timeline["ended"]
         if not ended:
-            return self._result(False, "当前没有已结束的活动阶段", "no_ended_stage_rewards", detailed_result)
+            refuse("no_ended_stage_rewards", "当前没有已结束的活动阶段")
 
         activity_key = _activity_config_key(config)
         windows = [(stage["key"], *stage_window_bounds(stage)) for stage in ended]
@@ -104,7 +118,6 @@ class ActivityStageClaimApplication:
         claimed = self.claims.claimed_stages(uid, activity_key)
         rows = claimable_stage_rows(config, now, participated, claimed)
 
-        target = _clean_text(query)
         if target:
             rows = [
                 row
@@ -112,38 +125,46 @@ class ActivityStageClaimApplication:
                 if target in row["key"] or target in row["name"]
             ]
             if not rows:
-                return self._result(
-                    False, f"没有可领取的阶段奖励：{target}", "stage_target_missing", detailed_result
-                )
+                refuse("stage_target_missing", f"没有可领取的阶段奖励：{target}")
 
         if not rows:
             if not any(stage["reward_rows"] for stage in ended):
-                return self._result(
-                    False, "已结束阶段没有配置奖励", "stage_rewards_unconfigured", detailed_result
-                )
+                refuse("stage_rewards_unconfigured", "已结束阶段没有配置奖励")
             if not participated:
-                return self._result(
-                    False, "你在已结束阶段没有参与记录", "stage_not_participant", detailed_result
-                )
-            return self._result(False, "阶段奖励已领取", "stage_rewards_claimed", detailed_result)
+                refuse("stage_not_participant", "你在已结束阶段没有参与记录")
+            refuse("stage_rewards_claimed", "阶段奖励已领取")
 
-        lines = ["活动阶段奖励领取成功："]
-        recorded: list[tuple[str, str]] = []
+        plans = []
+        windows_by_key = {key: (start, end) for key, start, end in windows}
         for row in rows:
-            rewards = row["rewards"]
-            recorded.append(
-                (row["key"], "、".join(item["reward"] for item in rewards))
-            )
-            for item in rewards:
-                texts = self._send_reward(uid, item["reward"])
-                name = item["name"] or row["name"]
-                detail = "；".join(texts) if texts else item["reward"]
-                lines.append(f"- {row['name']}｜{name}：{detail}")
+            plans.append(self.fixed.plan(
+                activity_key=activity_key, keys=[row["key"]], label=row["name"],
+                reward_rows=[item["reward"] for item in row["rewards"]],
+                evidence={"user_id": uid, "window": windows_by_key[row["key"]]},
+            ))
+        return plans
 
-        self.claims.record_claims(
-            uid, activity_key, recorded, timestamp=now.strftime(TIMESTAMP_FMT)
-        )
-        return self._result(True, "\n".join(lines), None, detailed_result)
+    def _validate(self, uow, plan):
+        from .presentation.activity_config import _activity_config_key, _runtime_feature_refusal, activity_state
+
+        config = self._config()
+        now = activity_business_now(self.clock)
+        ok, reason = activity_state(config, at_time=now)
+        if not ok:
+            refuse("activity_unavailable", reason or "活动未开放")
+        if _activity_config_key(config) != plan["activity_key"]:
+            refuse("activity_instance_expired", "原活动已换期，不能领取旧活动尚未结算的奖励。")
+        refusal = _runtime_feature_refusal(config, "claim", "活动领奖", at_time=now)
+        if refusal:
+            refuse("claim_stage_closed", refusal)
+        stage_key = plan["keys"][0]
+        if stage_key not in {s["key"] for s in stage_timeline(config, now)["ended"]}:
+            refuse("stage_no_longer_ended", "原活动阶段尚未结束或已移除，不能领取该阶段奖励。")
+        if not self.participation.participated_stages_in_uow(
+            uow, plan["evidence"]["user_id"], plan["activity_key"],
+            [(stage_key, *plan["evidence"]["window"])],
+        ):
+            refuse("stage_not_participant", "你在该活动阶段没有可核对的参与记录。")
 
 
 __all__ = ["ActivityStageClaimApplication"]

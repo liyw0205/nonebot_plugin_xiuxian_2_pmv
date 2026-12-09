@@ -1,0 +1,48 @@
+.reward-input-group { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; min-width: 0; align-items: center; }
+.reward-input-group > input { width: 100%; min-width: 0; }
+.reward-input-add { width: 44px; height: 44px; padding: 0; flex-shrink: 0; }
+.reward-picker { width: min(880px, calc(100% - 32px)); height: min(640px, calc(var(--xiuxian-vvh, 100dvh) - 32px)); }
+.reward-picker-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.reward-picker-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: 1; overflow: hidden; }
+.reward-picker-catalog, .reward-picker-selection { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.reward-picker-catalog { padding-right: 12px; }
+.reward-picker-selection { border-left: 1px solid var(--section-border-color); padding-left: 12px; }
+.reward-picker h3 { margin: 0 0 12px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.reward-picker-controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
+.reward-picker-controls label { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 8px; }
+.reward-picker-controls input, .reward-picker-controls select { width: 100%; height: 40px; }
+.reward-picker-list, .reward-picker-selected { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; border: 1px solid var(--section-border-color); border-radius: 6px; background: var(--bg-secondary); }
+.reward-choice { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 56px; padding: 12px 8px; border-bottom: 1px solid var(--border-color); cursor: pointer; }
+.reward-choice:hover, .reward-choice:has(input:checked) { background: var(--surface-muted); }
+.reward-choice:last-child, .reward-selected-row:last-child { border-bottom: 0; }
+.reward-choice > input { width: 16px; height: 16px; margin: 0; }
+.reward-choice-copy { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.reward-choice-copy strong { font-size: 14px; line-height: 20px; font-weight: 500; }
+.reward-choice-copy small, .reward-picker-status { color: var(--text-secondary); font-size: 12px; line-height: 16px; }
+.reward-picker-status { padding: 16px 12px; }
+.reward-picker-more { width: 100%; margin-top: 12px; }
+.reward-selected-row { padding: 12px; border-bottom: 1px solid var(--border-color); }
+.reward-selected-head { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.reward-selected-head > span { font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.reward-selected-head > button { width: 44px; height: 44px; padding: 0; }
+.reward-selected-controls { display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 8px; max-width: 280px; }
+.reward-selected-controls label { display: grid; gap: 4px; }
+.reward-selected-controls input, .reward-selected-controls select { width: 100%; height: 40px; }
+.reward-selected-controls[data-kind="item"] { grid-template-columns: minmax(0, 1fr); max-width: 160px; }
+.reward-picker-error { margin: 0 20px 12px; font-size: 14px; line-height: 20px; color: var(--danger-color, #b42318); }
+@media (min-width: 641px) and (max-height: 480px) {
+    .reward-picker-body { padding: 12px 16px; }
+    .reward-picker-catalog { padding-right: 8px; }
+    .reward-picker-selection { padding-left: 8px; }
+    .reward-picker-controls { grid-template-columns: 140px minmax(0, 1fr); }
+    .reward-picker-controls label { grid-template-columns: minmax(0, 1fr); font-size: 0; }
+    .reward-picker-controls select { font-size: 14px; }
+}
+@media (max-width: 640px) {
+    .reward-picker-body { display: flex; flex-direction: column; overflow-y: auto; }
+    .reward-picker-catalog, .reward-picker-selection { flex: none; }
+    .reward-picker-catalog { padding-right: 0; padding-bottom: 12px; }
+    .reward-picker-selection { border-left: 0; padding-left: 0; border-top: 1px solid var(--section-border-color); padding-top: 12px; }
+    .reward-picker-list { flex: none; min-height: 64px; max-height: 200px; }
+    .reward-picker-selected { flex: none; min-height: 64px; max-height: none; overflow: visible; }
+}

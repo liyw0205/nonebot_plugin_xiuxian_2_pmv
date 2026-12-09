@@ -12,7 +12,7 @@ PHASES = {"route": "选线", "branch": "分叉", "node": "待进入", "battle": 
           "event": "奇遇", "accident": "事故", "shop": "商店", "boss_regroup": "首领整理", "terminal": "已结束"}
 SLOTS = ("武器", "防具", "饰品一", "饰品二", "饰品三")
 RESULTS = {"clear": "三轮通关", "finished_with_skips": "抵达终点（有跳过）", "abandoned": "主动结束",
-           "loss": "战败", "draw": "平局", "mutual_death": "相灭", "won": "胜利", "erosion_loss": "侵蚀终结"}
+           "loss": "战败", "draw": "平局", "mutual_death": "相灭", "won": "胜利", "erosion_loss": "侵蚀终结", "expired": "挑战到期"}
 
 
 @dataclass
@@ -90,15 +90,29 @@ def fighter_lines(actor):
 def run_screen(run, version, now):
     if run.phase == "terminal":
         summary = run.summary
-        return Screen([RESULTS.get(summary["result"], summary["result"]),
+        screen = Screen([RESULTS.get(summary["result"], summary["result"]),
                        f"有效节点 {summary['counts']['resolved']}/30 · 战斗 {summary['counts']['turns']}回合",
                        f"成绩 {summary['score'] if summary['score'] is not None else '不计榜'}"],
                       [("再入幻境", command("开始")), ("战绩", command("战绩"))])
+        if run.mode == "daily":
+            from .content import TITLES
+            screen.prepend("每日挑战 · " + run.challenge_day + (" · 普通" if run.difficulty == "normal" else " · 困难"))
+            if not summary.get("eligible_score"):
+                screen.lines[3] = "本局不计入每日榜。"
+            unlocked = summary.get("challenge_titles_unlocked", [])
+            if unlocked:
+                screen.lines.append("获得称号：" + "、".join(TITLES[title][0] for title in unlocked))
+            screen.lines.append("每日机会已使用，明日可再次挑战。")
+            screen.buttons = [("每日挑战", command("每日")), ("开始漫游", command("开始"))]
+            screen.links = [("每日榜", command("每日榜 " + ("普通" if run.difficulty == "normal" else "困难"))), ("周挑战", command("周挑战"))]
+        return screen
     from .descriptions import PASSIVES, event_summary, reward_summary, skill_summary
     from .schemas import Rejection
     from .replies import REASONS
     screen = Screen(["虚空幻境 · " + PHASES[run.phase],
                      f"{IDENTITIES[run.actor.identity].name} · 第{run.stage}/3轮 · 第{run.depth}/10处 · 幻境币 {run.coin}"])
+    if run.mode == "daily":
+        screen.lines[0] = "每日挑战 · " + run.challenge_day + " · " + PHASES[run.phase]
     screen.lines.extend(fighter_lines(run.actor))
     screen.links = [("状态详情", command("状态")), ("已学技能", command("技能")), ("本轮路线", command("路线"))]
     lines, buttons = screen.lines, screen.buttons

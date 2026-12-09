@@ -10,6 +10,7 @@ from nonebot.permission import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command
+from ....adapters.nonebot.command_guard import guard_command
 from ....infrastructure.config.game_catalog import jsondata
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
 from ...combat_settlement.engine import Boss_fight
@@ -32,8 +33,6 @@ from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.config.main import XiuConfig
-from ...base.cultivation_rules import OtherSet
-from ....infrastructure.database.number_binding import percent_exp_reward
 from ..application import DemonClaimApplication
 from ..application import DemonWaveRefreshApplication
 from ..application import SpiritVeinLifecycleApplication
@@ -50,6 +49,9 @@ from ..reward_rules import (
     DEMON_TALISMAN_ITEM_ID,
     boss_reward_multiplier as _boss_reward_multiplier_rule,
     format_contribution_percent as _format_contribution_percent_rule,
+    find_user_records as _find_user_records_rule,
+    has_user_claimed as _has_user_claimed_rule,
+    record_reward_ready as _record_reward_ready_rule,
     is_random_reward_item as _is_random_reward_item_rule,
     is_wushang_reward_item as _is_wushang_reward_item_rule,
     pick_random_reward as _pick_random_reward_rule,
@@ -62,7 +64,6 @@ from ..reward_rules import (
     sum_reward_contribution as _sum_reward_contribution_rule,
     talisman_reward_count as _demon_talisman_reward_count_rule,
 )
-from ..reward_settlement import build_demon_reward_plan
 from ...player_state.application import PlayerStateApplication
 
 
@@ -859,15 +860,7 @@ def _find_participant_record(
 
 
 def _has_user_claimed(claimed: dict, user_id: str, record_key: str | None = None) -> bool:
-    if claimed.get(str(user_id)):
-        return True
-    if record_key and claimed.get(record_key):
-        return True
-    suffix = f":{user_id}"
-    for key, value in claimed.items():
-        if value and str(key).endswith(suffix):
-            return True
-    return False
+    return _has_user_claimed_rule(claimed, user_id, record_key)
 
 
 def _claim_key(user_id: str) -> str:
@@ -875,18 +868,7 @@ def _claim_key(user_id: str) -> str:
 
 
 def _record_reward_ready(state: dict, record: dict | None) -> bool:
-    if not record:
-        return False
-    if state.get("status") == "finished":
-        return True
-    if _to_int(record.get("reward_ready"), 0) == 1:
-        return True
-
-    realm = record.get("realm")
-    boss_info = state.get("bosses", {}).get(realm)
-    if not boss_info:
-        return False
-    return _record_wave(record) == max(_to_int(boss_info.get("wave"), 1), 1) and _to_int(boss_info.get("boss_hp"), 0) <= 0
+    return _record_reward_ready_rule(state, record)
 
 
 def _record_participant(
@@ -975,22 +957,7 @@ def _record_reward_contribution(state: dict, record: dict | None, realm: str, wa
 
 
 def _find_user_records(state: dict, user_id: str, preferred_realm: str | None = None) -> list[tuple[str, dict]]:
-    participants = state.get("participants", {})
-    records: list[tuple[str, dict]] = []
-
-    for record_key, record in participants.items():
-        if str(record.get("user_id")) != str(user_id):
-            continue
-        if _to_int(record.get("damage"), 0) <= 0:
-            continue
-        records.append((record_key, record))
-
-    def sort_key(item: tuple[str, dict]) -> tuple[int, str]:
-        record_key, record = item
-        preferred_sort = 0 if preferred_realm and record.get("realm") == preferred_realm else 1
-        return preferred_sort, _record_wave(record), record_key
-
-    return sorted(records, key=sort_key)
+    return _find_user_records_rule(state, user_id, preferred_realm)
 
 
 def _count_user_attacks(state: dict, user_id: str) -> int:
@@ -1472,6 +1439,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
 
 
 @claim_demon_reward.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("领取魔修奖励")
 async def claim_demon_reward_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, msg = check_user(event)
@@ -1481,60 +1449,14 @@ async def claim_demon_reward_(bot: Bot, event: GroupMessageEvent | PrivateMessag
 
     user_id = str(user_info["user_id"])
     event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    # claim op_id needs event_id; replay lookup happens before reward generation.
-    with _state_lock:
-        state = _ensure_daily_state()
-        preferred_realm = _normalize_realm(user_info.get("level", ""))
-        records = _find_user_records(state, user_id, preferred_realm)
-        realms = sorted({record.get("realm") or preferred_realm for _, record in records})
-        realm = "、".join(realms) if realms else preferred_realm
-        damage, raw_contribution, first_wave, last_wave = _sum_reward_contribution(state, records)
-        reward_ready = bool(records) and all(_record_reward_ready(state, record) for _, record in records)
-        no_reward_event = state.get("status") not in ("active", "finished")
-        no_contribution = not records or damage <= 0
-        reward_pending = state.get("status") == "active" and not no_contribution and not reward_ready
-
-        claimed = state.setdefault("claimed", {})
-        claim_key = _claim_key(user_id)
-        claim_event_id_preview = str(state.get("event_id", ""))
-        claim_op_preview = (
-            f"demon-claim:{claim_event_id_preview}:{user_id}:{event_message_id}"
-            if event_message_id
-            else ""
-        )
-        prior_claim = demon_claim_application.get_result(claim_op_preview) if claim_op_preview else None
-        already_claimed = _has_user_claimed(claimed, user_id, claim_key) if not no_reward_event else False
-        plan = None
-        random_reward_text = "未获得"
-        max_exp_reward: int | None = None
-        exp_reward = 0
-
-        if prior_claim is None and not (reward_pending or no_reward_event or no_contribution or already_claimed):
-            plan = build_demon_reward_plan(
-                raw_contribution=raw_contribution,
-                talisman_item=_items().get_data_by_item_id(DEMON_TALISMAN_ITEM_ID),
-                item_catalog=_items().items,
-                rng=runtime_random,
-            )
-            contribution = plan.contribution
-            stone_reward = plan.stone
-            # 最高约 5%×贡献，再按境界 rank 压制（与双修/塔一致）
-            exp_reward = percent_exp_reward(
-                max(_to_int(user_info.get("exp"), 0), 1),
-                plan.exp_rate,
-                user_info.get("level"),
-                anchor="gap",
-            )
-            # 与其他修为发放路径一致：单次奖励不得越过本境修为上限。
-            max_exp_reward = int(
-                int(OtherSet().set_closing_type(user_info["level"]))
-                * XiuConfig().closing_exp_upper_limit
-            )
-            talisman_reward = plan.talisman_count
-            random_reward_text = plan.random_reward_text
-
-            expected_claimed = dict(claimed)
-            claim_event_id = str(state.get("event_id", ""))
+    operation_id = f"demon-claim:message:{user_id}:{event_message_id}" if event_message_id else ""
+    prior_claim = demon_claim_application.get_result(operation_id) if operation_id else None
+    if prior_claim is None:
+        with _state_lock:
+            state = _ensure_daily_state()
+        if event_message_id:
+            legacy_operation = f"demon-claim:{state.get('event_id', '')}:{user_id}:{event_message_id}"
+            prior_claim = demon_claim_application.get_result(legacy_operation)
 
     if prior_claim is not None:
         if prior_claim.ok:
@@ -1552,41 +1474,18 @@ async def claim_demon_reward_(bot: Bot, event: GroupMessageEvent | PrivateMessag
         await handle_send(bot, event, msg, md_type="世界事件", k1="状态", v1="魔修入侵状态")
         await claim_demon_reward.finish()
 
-    if reward_pending:
-        msg = f"你参与的{realm}魔修尚未被击退，暂不能领取奖励。"
-        await handle_send(bot, event, msg, md_type="世界事件", k1="讨伐", v1="讨伐魔修")
-        await claim_demon_reward.finish()
-    if no_reward_event:
-        msg = "当前没有可领取奖励的魔修入侵。"
-        await handle_send(bot, event, msg, md_type="世界事件", k1="状态", v1="魔修入侵状态")
-        await claim_demon_reward.finish()
-    if no_contribution:
-        msg = f"你没有本期{realm}魔修入侵的有效贡献，无法领取奖励。"
-        await handle_send(bot, event, msg, md_type="世界事件", k1="状态", v1="魔修入侵状态")
-        await claim_demon_reward.finish()
-    if already_claimed:
-        msg = "你已经领取过本期魔修入侵奖励了。"
-        await handle_send(bot, event, msg, md_type="世界事件", k1="状态", v1="魔修入侵状态")
-        await claim_demon_reward.finish()
-
-    reward_items = [dict(item) for item in (plan.items if plan is not None else ())]
-
-    operation_id = (
-        f"demon-claim:{claim_event_id}:{user_id}:{event_message_id}"
-        if event_message_id
-        else f"demon-claim:{claim_event_id}:{user_id}:{runtime_ids.new_id()}"
-    )
+    plan = demon_claim_application.prepare_reward(user_id)
+    operation_id = operation_id or f"demon-claim:{plan['event_id']}:{user_id}:{runtime_ids.new_id()}"
+    realm = "、".join(plan["realms"])
+    damage, raw_contribution, contribution = plan["damage"], plan["raw_contribution"], plan["contribution"]
+    first_wave, last_wave = plan["first_wave"], plan["last_wave"]
+    stone_reward, exp_reward = plan["request"]["stone"], plan["request"]["exp"]
+    talisman_reward, random_reward_text = plan["talisman_count"], plan["random_reward_text"]
     claim_outcome = demon_claim_application.claim(
         operation_id=operation_id,
-        event_key=EVENT_KEY,
-        event_id=claim_event_id,
         user_id=user_id,
-        expected_claimed=expected_claimed,
-        stone=stone_reward,
-        exp=exp_reward,
-        items=reward_items,
+        **plan["request"],
         max_goods_num=XiuConfig().max_goods_num,
-        max_exp=max_exp_reward,
     )
     claim_data = claim_outcome.data or {}
     claim_result_status = str(claim_data.get("status", "failed"))

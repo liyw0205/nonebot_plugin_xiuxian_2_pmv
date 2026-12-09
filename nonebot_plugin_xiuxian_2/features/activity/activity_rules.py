@@ -1,4 +1,6 @@
 from copy import deepcopy
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from .helpers import as_bool as _as_bool
 from .presentation.activity_config import (
@@ -21,6 +23,16 @@ from .activity_utils import (
     _normalize_activity_key,
 )
 from .activity_views import ACTIVITY_EVENT_LABELS
+
+
+ACTIVITY_TIMEZONE = ZoneInfo("Asia/Shanghai")
+
+
+def activity_business_now(clock) -> datetime:
+    value = clock.now()
+    if value.tzinfo is None:
+        return value
+    return value.astimezone(ACTIVITY_TIMEZONE).replace(tzinfo=None)
 
 def _normalize_event_list(value, default: list[str] | None = None) -> list[str]:
     if isinstance(value, str):
@@ -164,7 +176,7 @@ def _normalize_activity_task_rows(rows, scope_type: str) -> list[dict]:
 
 
 def get_activity_tasks(config: dict | None = None, scope_type: str | None = None) -> list[dict]:
-    cfg = config or load_config()
+    cfg = config if config is not None else load_config()
     tasks = []
     if scope_type in (None, "daily"):
         tasks.extend(_normalize_activity_task_rows(cfg.get("daily_tasks"), "daily"))
@@ -298,25 +310,33 @@ def _point_shop_items(activity: dict) -> list[dict]:
     return items
 
 
-def get_gameplay_activities(config: dict | None = None) -> list[dict]:
-    cfg = config or load_config()
-    raw_activities = cfg.get("gameplay_activities")
+def iter_gameplay_activity_rows(config: dict):
+    raw_activities = config.get("gameplay_activities")
     if not isinstance(raw_activities, list):
-        return []
-
-    activities: list[dict] = []
+        return
     seen_keys: set[str] = set()
     for index, raw_activity in enumerate(raw_activities, 1):
         if not isinstance(raw_activity, dict):
             continue
         activity = deepcopy(raw_activity)
         activity_type = _clean_text(activity.get("type"), "collect_words")
-        if activity_type not in {"collect_words", "event_points", "activity_boss"}:
+        if activity_type not in {"collect_words", "event_points", "activity_boss", "festival_lottery", "community_goal"}:
             continue
         key = _normalize_activity_key(activity.get("key") or activity.get("template_key"), f"{activity_type}_{index}")
         if key in seen_keys:
             key = f"{key}_{index}"
         seen_keys.add(key)
+        yield index, key, activity_type, activity
+
+
+def get_gameplay_activities(config: dict | None = None) -> list[dict]:
+    cfg = config if config is not None else load_config()
+    activities: list[dict] = []
+    for index, key, activity_type, activity in iter_gameplay_activity_rows(cfg):
+        if activity_type in {"festival_lottery", "community_goal"}:
+            from .festival_rules import normalize_festival_activity
+            activities.append(normalize_festival_activity(activity, index, key))
+            continue
         if activity_type == "activity_boss":
             from .activity_boss import normalize_activity_boss
 

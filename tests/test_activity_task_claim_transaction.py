@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,8 @@ from nonebot_plugin_xiuxian_2.features.activity_reward.migrations import apply_a
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.infrastructure.database import ReconcileService
 from nonebot_plugin_xiuxian_2.features.activity_reward.task_claim_application import ActivityTaskClaimApplication
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
+from nonebot_plugin_xiuxian_2.core.numeric import require_exact_integer
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema
 from tests.test_db_backend import db_backend
 
@@ -68,6 +71,43 @@ class ActivityTaskClaimTransactionTests(unittest.TestCase):
         with db_backend.connection(self.game) as conn:
             self.assertEqual(60, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
             self.assertEqual(2, conn.execute("SELECT goods_num FROM back").fetchone()[0])
+
+    def test_grant_trigger_cannot_change_previously_verified_stone(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("CREATE TRIGGER corrupt_stone AFTER UPDATE OF status ON activity_task_reward_claim_operations "
+                         "WHEN NEW.status='granted' BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END")
+        with self.assertRaises(DomainError) as error:
+            self.service.claim("late-corruption", "u", "a", self.tasks, 100)
+        self.assertEqual("activity_reward_write_rejected", error.exception.code)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(10, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+            self.assertEqual(0, conn.execute("SELECT COUNT(*) FROM back").fetchone()[0])
+            self.assertEqual("started", conn.execute("SELECT status FROM activity_task_reward_claim_operations").fetchone()[0])
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("DROP TRIGGER corrupt_stone")
+        self.assertTrue(self.service.claim("late-corruption", "u", "a", self.tasks, 100).succeeded)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(60, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+            self.assertEqual(2, conn.execute("SELECT goods_num FROM back WHERE goods_id=101").fetchone()[0])
+
+    def test_later_item_trigger_cannot_change_previously_verified_item(self):
+        row = list(self.tasks[0])
+        row[5] = (*row[5], {"id": 102, "name": "补给", "type": "道具", "quantity": 1})
+        tasks = (tuple(row),)
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("CREATE TRIGGER corrupt_item AFTER INSERT ON back WHEN NEW.goods_id=102 "
+                         "BEGIN UPDATE back SET goods_num=999 WHERE user_id='u' AND goods_id=101; END")
+        with self.assertRaises(DomainError):
+            self.service.claim("late-item", "u", "a", tasks, 100)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(10, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+            self.assertEqual(0, conn.execute("SELECT COUNT(*) FROM back").fetchone()[0])
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("DROP TRIGGER corrupt_item")
+        self.assertTrue(self.service.claim("late-item", "u", "a", tasks, 100).succeeded)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual([(101, 2), (102, 1)], [tuple(row) for row in conn.execute(
+                "SELECT goods_id,goods_num FROM back ORDER BY goods_id")])
 
     def test_separate_operation_cannot_grant_the_same_period_task_twice(self):
         self.assertEqual("applied", self.service.claim("first", "u", "a", self.tasks, 100).status)
@@ -171,6 +211,109 @@ class ActivityTaskClaimTransactionTests(unittest.TestCase):
             ).fetchone()[0])
             self.assertEqual(60, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
             self.assertEqual(2, conn.execute("SELECT goods_num FROM back").fetchone()[0])
+
+    def test_refusal_keeps_the_specific_task_cause_and_replays_it(self):
+        with db_backend.transaction(self.activity) as conn:
+            conn.execute("UPDATE activity_task_progress SET progress=1")
+        result = self.service.claim("not-ready", "u", "a", self.tasks, 100)
+        self.assertEqual("activity_task_target_not_reached", result.reason)
+        self.assertEqual("task:t", result.subject)
+        self.assertEqual(result, self.service.get_result("not-ready", "u"))
+        with db_backend.transaction(self.activity) as conn:
+            conn.execute("DELETE FROM activity_task_progress")
+        missing = self.service.claim("missing", "u", "a", self.tasks, 100)
+        self.assertEqual("activity_task_progress_missing", missing.reason)
+        self.assertEqual("task:t", missing.subject)
+
+    def test_same_operation_cannot_change_rewards_after_success(self):
+        self.service.claim("identity", "u", "a", self.tasks, 100)
+        row = list(self.tasks[0])
+        row[5] = ({"type": "stone", "quantity": 999},)
+        self.assertEqual("operation_conflict", self.service.claim(
+            "identity", "u", "a", (tuple(row),), 100,
+        ).status)
+
+    def test_started_request_cannot_be_replaced_by_another_task(self):
+        application = self.service._get_application()
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            application.repository.prepare_operation(uow, "identity", "u", "a", self.tasks, 100)
+        row = list(self.tasks[0])
+        row[0] = "other"
+        result = application.claim("identity", "u", "a", (tuple(row),), 100)
+        self.assertEqual("operation_conflict", result.status)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(10, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+
+    def test_large_reward_increment_remains_exact(self):
+        row = list(self.tasks[0])
+        delta = 10**30 + 123456789
+        row[5] = ({"type": "stone", "quantity": delta},)
+        self.assertTrue(self.service.claim("large", "u", "a", (tuple(row),), 100).succeeded)
+        with db_backend.connection(self.game) as conn:
+            value = conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0]
+        self.assertEqual(delta + 10, require_exact_integer(value, field="stone", subject="actor"))
+
+    def test_ignored_grant_receipt_rolls_back_all_assets_then_retries(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("CREATE TRIGGER ignore_grant BEFORE UPDATE OF status ON activity_task_reward_claim_operations "
+                         "WHEN NEW.status='granted' BEGIN SELECT RAISE(IGNORE); END")
+        with self.assertRaises(DomainError):
+            self.service.claim("ignored", "u", "a", self.tasks, 100)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(10, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+            self.assertEqual(0, conn.execute("SELECT COUNT(*) FROM back").fetchone()[0])
+            self.assertEqual("started", conn.execute("SELECT status FROM activity_task_reward_claim_operations").fetchone()[0])
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("DROP TRIGGER ignore_grant")
+        self.assertTrue(self.service.claim("ignored", "u", "a", self.tasks, 100).succeeded)
+
+    def test_ignored_claim_log_keeps_granted_and_recovers_without_regrant(self):
+        with db_backend.transaction(self.activity) as conn:
+            conn.execute("CREATE TRIGGER ignore_log BEFORE INSERT ON activity_task_claim_log "
+                         "BEGIN SELECT RAISE(IGNORE); END")
+        with self.assertRaises(DomainError):
+            self.service.claim("projection", "u", "a", self.tasks, 100)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(60, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+            self.assertEqual("granted", conn.execute("SELECT status FROM activity_task_reward_claim_operations").fetchone()[0])
+        with db_backend.transaction(self.activity) as conn:
+            self.assertEqual(0, conn.execute("SELECT claimed FROM activity_task_progress").fetchone()[0])
+            conn.execute("DROP TRIGGER ignore_log")
+        self.assertTrue(self.service.claim("projection", "u", "a", self.tasks, 100).succeeded)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(60, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+
+    def test_boolean_or_fractional_reward_is_not_truncated(self):
+        for quantity in (True, 1.5):
+            with self.subTest(quantity=quantity):
+                row = list(self.tasks[0])
+                row[5] = ({"type": "stone", "quantity": quantity},)
+                with self.assertRaises(DomainError):
+                    self.service.claim("invalid", "u", "a", (tuple(row),), 100)
+
+    def test_ignored_inventory_write_rolls_back_stone_and_keeps_request_retryable(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("CREATE TRIGGER ignore_item BEFORE INSERT ON back BEGIN SELECT RAISE(IGNORE); END")
+        with self.assertRaises(DomainError):
+            self.service.claim("item-failure", "u", "a", self.tasks, 100)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(10, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
+            self.assertEqual("started", conn.execute("SELECT status FROM activity_task_reward_claim_operations").fetchone()[0])
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("DROP TRIGGER ignore_item")
+        self.assertTrue(self.service.claim("item-failure", "u", "a", self.tasks, 100).succeeded)
+
+    def test_legacy_receipt_replays_but_corrupt_receipt_never_regrants(self):
+        result = self.service.claim("receipt", "u", "a", self.tasks, 100)
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE activity_task_reward_claim_operations SET result_json=?", (json.dumps(result.rewards),))
+        self.assertEqual("duplicate", self.service.get_result("receipt", "u").status)
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE activity_task_reward_claim_operations SET result_json='{}'")
+        with self.assertRaises(DomainError):
+            self.service.claim("receipt", "u", "a", self.tasks, 100)
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(60, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
 
 
 if __name__ == "__main__":

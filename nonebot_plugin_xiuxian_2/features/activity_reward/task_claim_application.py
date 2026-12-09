@@ -9,6 +9,7 @@ from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.observability import trace_context
 from .task_claim_repository import ActivityTaskClaimRepository, ActivityTaskClaimResult
+from .claim_support import verify_claim_ledger
 
 
 class ActivityTaskClaimApplication:
@@ -50,11 +51,14 @@ class ActivityTaskClaimApplication:
         status = str(data.get("status") or outcome.code or outcome.status)
         if status == "applied" and outcome.replayed:
             status = "duplicate"
-        return ActivityTaskClaimResult(status, tuple(tuple(row) for row in data.get("rewards", ())))
+        return ActivityTaskClaimResult(status, tuple(tuple(row) for row in data.get("rewards", ())),
+                                       str(data.get("reason") or ""), str(data.get("subject") or ""),
+                                       str(data.get("message") or outcome.message or ""))
 
     @staticmethod
     def _outcome(operation_id: str, result: ActivityTaskClaimResult) -> OperationOutcome[Any]:
-        data = {"status": "applied" if result.succeeded else result.status, "rewards": list(result.rewards)}
+        data = {"status": "applied" if result.succeeded else result.status, "rewards": list(result.rewards),
+                "reason": result.reason, "subject": result.subject, "message": result.message}
         if result.succeeded:
             return OperationOutcome.applied(
                 operation_id,
@@ -73,14 +77,44 @@ class ActivityTaskClaimApplication:
         return OperationOutcome.rejected(
             operation_id,
             ActivityTaskClaimApplication.action,
-            messages.get(result.status, "当前没有可领取的活动任务奖励"),
-            code=result.status,
+            result.message or messages.get(result.status, "当前没有可领取的活动任务奖励"),
+            code=result.reason or result.status,
             data=data,
             audit_category="activity_reward",
         )
 
     def get_result(self, operation_id: str, user_id: str | None = None) -> ActivityTaskClaimResult | None:
         return self.repository.get_result(operation_id, user_id)
+
+    def resume_pending(self, operation_id: str, user_id: str) -> ActivityTaskClaimResult | None:
+        operation_id, user_id = str(operation_id).strip(), str(user_id).strip()
+        if not operation_id or not user_id:
+            raise ValueError("operation_id and user_id are required")
+        with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+            self.repository._assert_schema(uow)
+            row = uow.query_one(
+                "SELECT payload,request_json,status FROM activity_task_reward_claim_operations WHERE operation_id=?",
+                (operation_id,),
+            )
+        if row is None:
+            return None
+        request = self.repository._read_request(row)
+        if request["user_id"] != user_id:
+            return ActivityTaskClaimResult("operation_conflict")
+        if row["status"] not in {"started", "granted"}:
+            return None
+        identity = {"user_id": user_id, "activity_key": request["activity_key"]}
+        with trace_context(operation_id=operation_id, user_scope=user_id):
+            try:
+                result = self.repository.reconcile(operation_id)
+                with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+                    self.ledger.finish(uow, self._outcome(operation_id, result))
+                return result
+            except OperationConflictError:
+                return ActivityTaskClaimResult("operation_conflict")
+            except Exception as exc:
+                self.ledger.record_failure(self.game_database, operation_id, self.action, identity, str(exc))
+                raise
 
     def claim(
         self,
@@ -94,7 +128,8 @@ class ActivityTaskClaimApplication:
         if not operation_id or not user_id:
             raise ValueError("operation_id and user_id are required")
         self.repository.assert_schema_ready()
-        previous = self.repository.get_result(operation_id, user_id)
+        payload, normalized = self.repository._normalize(operation_id, user_id, activity_key, tasks, max_goods_num)
+        previous = self.repository.get_result(operation_id, user_id, payload=payload, request=normalized)
         if previous is not None:
             return previous
         request = self._request(user_id, activity_key, tasks, max_goods_num)
@@ -106,8 +141,7 @@ class ActivityTaskClaimApplication:
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     existing = self.ledger.begin(uow, operation_id, self.action, identity)
-                    if existing is not None and existing.outcome() is not None:
-                        return self._from_outcome(existing.outcome())
+                    verify_claim_ledger(uow, "task", operation_id, existing)
                     prepared, newly_prepared = self.repository.prepare_operation(
                         uow, operation_id, user_id, activity_key, request["tasks"], max_goods_num
                     )

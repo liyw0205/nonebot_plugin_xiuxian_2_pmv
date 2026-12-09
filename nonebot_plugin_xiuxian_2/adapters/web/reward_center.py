@@ -5,6 +5,7 @@ from .core import (
     api_error,
     api_success,
     app,
+    items,
     redirect,
     render_template,
     request,
@@ -217,6 +218,21 @@ def reward_center():
             for key, value in REWARD_KIND_CONFIG.items()
         },
     )
+
+
+@app.route("/api/rewards/items")
+def api_reward_items():
+    if "admin_id" not in session:
+        return api_error("未登录")
+    choices = items.repository.item_choices()
+    rows = [
+        {"id": item_id, "name": name, "type": item_type, "selectable": item_type != "饰品"}
+        for item_id, name, item_type in choices
+    ]
+    types = list(dict.fromkeys(row["type"] for row in rows if row["selectable"]))
+    response = api_success(items=rows, types=types)
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return response
 
 
 @app.route("/api/reward-center/records")

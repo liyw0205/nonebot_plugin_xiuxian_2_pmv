@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -8,65 +7,9 @@ from ...infrastructure.filesystem.json_store import safe_json_loads
 from ...core.periods import get_weekly_key
 
 
-@dataclass(frozen=True)
-class SectWeeklyGoalDefinition:
-    key: str
-    name: str
-    desc: str
-    target: int
-    event_keys: tuple[str, ...]
-    rewards: dict[str, Any]
-
-
-SECT_WEEKLY_GOALS: tuple[SectWeeklyGoalDefinition, ...] = (
-    SectWeeklyGoalDefinition(
-        key="sect_diligence",
-        name="同门勤务",
-        desc="本周全宗完成宗门任务 15 次",
-        target=15,
-        event_keys=("sect_task_complete",),
-        rewards={"sect_materials": 20_000_000, "sect_contribution": 500_000},
-    ),
-    SectWeeklyGoalDefinition(
-        key="sect_supply",
-        name="广纳资粮",
-        desc="本周累计宗门捐献 500 万灵石",
-        target=5_000_000,
-        event_keys=("sect_donate",),
-        rewards={"sect_materials": 30_000_000, "sect_contribution": 800_000},
-    ),
-    SectWeeklyGoalDefinition(
-        key="sect_battle",
-        name="合力伏魔",
-        desc="本周参与世界 BOSS 或世界事件 20 次",
-        target=20,
-        event_keys=("boss_attack", "world_event_attack"),
-        rewards={"sect_scale": 1_000_000, "sect_contribution": 300_000},
-    ),
-    SectWeeklyGoalDefinition(
-        key="sect_elixir",
-        name="丹火不熄",
-        desc="本周炼丹或洞府收获累计 20 次",
-        target=20,
-        event_keys=("mix_elixir_complete", "dongfu_harvest"),
-        rewards={"items": [{"id": 20015, "amount": 2}], "sect_contribution": 300_000},
-    ),
-    SectWeeklyGoalDefinition(
-        key="sect_dungeon",
-        name="组队试炼",
-        desc="本周副本通关 10 次",
-        target=10,
-        event_keys=("dungeon_clear",),
-        rewards={"items": [{"id": 18172, "amount": 1}], "sect_contribution": 500_000},
-    ),
+from .definitions import (
+    SectWeeklyGoalDefinition, SECT_WEEKLY_GOALS, SECT_WEEKLY_GOALS_BY_KEY, SECT_WEEKLY_EVENT_MAP,
 )
-
-SECT_WEEKLY_GOALS_BY_KEY = {goal.key: goal for goal in SECT_WEEKLY_GOALS}
-SECT_WEEKLY_EVENT_MAP: dict[str, tuple[SectWeeklyGoalDefinition, ...]] = {}
-for _goal in SECT_WEEKLY_GOALS:
-    for _event_key in _goal.event_keys:
-        SECT_WEEKLY_EVENT_MAP.setdefault(_event_key, tuple())
-        SECT_WEEKLY_EVENT_MAP[_event_key] = (*SECT_WEEKLY_EVENT_MAP[_event_key], _goal)
 
 
 def _now_text() -> str:
@@ -155,9 +98,11 @@ class SectWeeklyGoalManager:
             return []
 
         meta = meta or {}
+        application = meta.get("_sect_application")
         sect_id = meta.get("sect_id")
         if not sect_id:
-            user_info = _sect_application().get_user_profile(str(user_id)) or {}
+            application = application or _sect_application()
+            user_info = application.get_user_profile(str(user_id)) or {}
             sect_id = user_info.get("sect_id")
         if not sect_id:
             return []
@@ -166,14 +111,23 @@ class SectWeeklyGoalManager:
         if amount <= 0:
             return []
 
-        week_key = self.current_week_key()
-        rows = _sect_application().record_weekly_progress(
+        occurred_at = meta.get("occurred_at")
+        if occurred_at and meta.get("daily_evidence") is not None:
+            from ..daily.history_evidence import business_moment
+
+            moment = business_moment(occurred_at)
+            week_key = get_weekly_key(moment)
+            now_text = moment.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
+        else:
+            week_key, now_text = self.current_week_key(), _now_text()
+        application = application or _sect_application()
+        rows = application.record_weekly_progress(
             sect_id,
             week_key,
             user_id,
             amount,
             ({"key": goal.key, "target": goal.target} for goal in goals),
-            _now_text(),
+            now_text,
             settlement_operation_id=(
                 str(meta["settlement_operation_id"])
                 if meta.get("settlement_operation_id")

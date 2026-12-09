@@ -691,6 +691,10 @@ class WorldBossBattleSettlementSqlRepository:
                 uow, checks, stage="receipt", subject=user_id, changed=changed,
                 sql=receipt_sql, params=(operation_id,), expected=receipt_expected,
             )
+            from ..growth.sources import append_source
+
+            append_source(uow, operation_id=operation_id, user_id=user_id, event_key="boss_attack",
+                          amount=1, occurred_at=self.clock.now())
             self._verify_final_writes(uow, checks)
             return self._result("applied", expected_stamina=expected_stamina, expected_battle_count=expected_battle_count, expected_stone=expected_stone, expected_exp=expected_exp, expected_integral=expected_total_integral, boss_hp=boss_hp, stamina=stamina, battle_count=count, stone=stone, exp=exp, integral=integral, activity_lines=tuple(lines))
 

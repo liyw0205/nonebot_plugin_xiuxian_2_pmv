@@ -5,7 +5,7 @@ from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
 
-from ...core.errors import ConflictError, DomainError, ValidationError
+from ...core.errors import DomainError, ValidationError
 from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.observability import trace_context
@@ -53,10 +53,26 @@ class DemonClaimApplication:
         self.repository = repository
         self.ledger = ledger or OperationLedger()
 
-    @staticmethod
-    def _stored_outcome(outcome):
+    def _stored_outcome(self, outcome):
         if outcome.ok or (outcome.data or {}).get("reason"):
-            return outcome
+            if not outcome.ok:
+                return outcome
+            repository = self.repository or WorldEventClaimSqlRepository(
+                self.game_database, self.player_database
+            )
+            get_result = getattr(repository, "get_result", None)
+            if not callable(get_result):
+                return outcome
+            receipt = get_result(outcome.operation_id)
+            if receipt is None:
+                raise DomainError(
+                    "currency_precision_unavailable",
+                    "demon claim success has no domain receipt",
+                    {"reason": "demon_claim_receipt_missing", "subject": "receipt"},
+                )
+            data = {**(outcome.data or {}), "stone": receipt.stone, "exp": receipt.exp}
+            granted = {**outcome.granted, "stone": receipt.stone, "exp": receipt.exp}
+            return replace(outcome, data=data, granted=granted)
         return replace(outcome, data={**(outcome.data or {}), "reason": "legacy_rejection", "subject": "receipt"})
 
     def claim(
@@ -100,7 +116,7 @@ class DemonClaimApplication:
                         previous = existing.outcome()
                         if previous is not None:
                             return self._stored_outcome(previous).replay()
-                        raise ConflictError("操作正在处理中")
+                        # The domain receipt handles a crash after reward commit and before ledger finish.
 
                 repository = self.repository or WorldEventClaimSqlRepository(self.game_database, self.player_database)
                 raw = repository.claim(
@@ -196,6 +212,11 @@ class DemonClaimApplication:
             after={"claimed": True},
             audit_category="world_events",
         ).replay()
+
+    def prepare_reward(self, user_id: str) -> dict[str, Any]:
+        from .reward_plans import DemonRewardPlans
+
+        return DemonRewardPlans(self.game_database, self.player_database).prepare(str(user_id))
 
     def reply(self, **kwargs: Any) -> ReplyPlan:
         outcome = self.claim(**kwargs)

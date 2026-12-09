@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...core.player_reasons import reason_text
+from ...core.errors import DomainError, OperationConflictError
 
 import hashlib
 import time
@@ -11,6 +12,7 @@ from loguru import logger
 
 from ...paths import get_paths
 from ...infrastructure.database import backend as db_backend
+from ...infrastructure.database import DatabaseUnitOfWork
 from ...core.number_format import number_to
 from .service import (
     DB_PATH,
@@ -34,6 +36,12 @@ from .service import (
 from ...infrastructure.config.main import XiuConfig
 from .transaction_service import ActivityBossCoopSettlementService
 from .transaction_service import ActivityBossItemRaidSettlementService
+from .boss_reward_rules import boss_reward_rows
+from .claim_candidates import (
+    read_claim_candidates, freeze_manual_claim_candidates, read_manual_claim_request,
+    bind_manual_claim_request, resume_manual_claim,
+)
+from .activity_rules import activity_business_now
 
 BOSS_MODES = {"item_raid", "cooperative", "both"}
 
@@ -113,30 +121,7 @@ def normalize_activity_boss(raw: dict, index: int, key: str) -> dict:
             "damage_max": dmax,
             "cost": max(1, _as_int(row.get("cost"), 1)),
         })
-    rank_rewards = []
-    for row in raw.get("rank_rewards") or []:
-        if not isinstance(row, dict):
-            continue
-        rank_rewards.append({
-            "rank_min": max(1, _as_int(row.get("rank_min"), 1)),
-            "rank_max": max(1, _as_int(row.get("rank_max"), 1)),
-            "reward": _clean_text(row.get("reward")),
-            "name": _clean_text(row.get("name"), "排行奖励"),
-        })
-    server_milestones = []
-    for row in raw.get("server_milestones") or []:
-        if not isinstance(row, dict):
-            continue
-        hp_percent = _as_float(row.get("hp_percent"), 0)
-        if hp_percent <= 0:
-            continue
-        server_milestones.append({
-            "key": _clean_text(row.get("key"), f"p{int(hp_percent)}"),
-            "hp_percent": min(100.0, max(0.0, hp_percent)),
-            "name": _clean_text(row.get("name"), "全服进度奖励"),
-            "reward": _clean_text(row.get("reward")),
-        })
-    server_milestones.sort(key=lambda x: x["hp_percent"], reverse=True)
+    rank_rewards, server_milestones = boss_reward_rows(raw)
 
     return {
         "key": key,
@@ -649,10 +634,14 @@ def claim_boss_milestone_reward(
     operation_id: str | None = None,
 ) -> tuple[bool, str]:
     application = _boss_milestone_claim_application()
+    query = _clean_text(query)
+    plans = None
     if operation_id:
-        previous = application.resume_pending(operation_id, user_id)
-        if previous is None:
-            previous = application.get_result(operation_id, user_id)
+        try:
+            plans = read_manual_claim_request(application, "boss_milestone", operation_id, user_id, query)
+            previous = resume_manual_claim(application, "boss_milestone", operation_id, user_id)
+        except DomainError as exc:
+            return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
         if previous is not None:
             if previous.succeeded:
                 return True, "已领取：" + "、".join(previous.names)
@@ -666,24 +655,38 @@ def claim_boss_milestone_reward(
                 "operation_conflict": "领取请求冲突，请重新发送",
             }
             return False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）")
-    allowed, reason, _ = _runtime_gate("claim")
-    if not allowed:
-        return False, reason
-    activity = _find_boss_activity(query)
+    config = load_config()
+    now = activity_business_now(application.clock)
+    runtime = activity_runtime_state(config, at_time=now)
+    if not runtime.get("ok") or "claim" not in set(runtime.get("features") or []):
+        return False, runtime.get("reason") or "当前活动阶段未开放领奖"
+    activity = _find_boss_activity(query, config=config)
     if not activity:
         return False, "未找到活动首领"
-    ensure_activity_files()
-    milestones = []
-    for milestone in activity.get("server_milestones") or []:
-        reward_text = str(milestone.get("reward") or "")
-        milestones.append({
-            "key": milestone.get("key") or f"p{milestone.get('hp_percent')}",
-            "name": milestone.get("name"),
-            "reward": reward_text,
-            "reward_items": parse_reward(reward_text),
-        })
+    limit = XiuConfig().max_goods_num
+    try:
+        if plans is None:
+            candidates = read_claim_candidates(DB_PATH, str(user_id), config, now, parse_reward, limit,
+                                               kinds={"boss_milestone"})
+            candidates = [row for row in candidates if row["activity_key"] == activity["key"]]
+            if not candidates:
+                with DatabaseUnitOfWork(DB_PATH, read_only=True) as uow:
+                    unlocked = uow.query_one("SELECT 1 FROM activity_boss_milestone WHERE activity_key=?",
+                                             (activity["key"],))
+                return False, "全服进度奖励尚未解锁" if unlocked is None else "已解锁的全服进度奖励已领取"
+            plans = freeze_manual_claim_candidates(
+                DB_PATH, str(user_id), "boss_milestone", config, now, parse_reward, limit,
+                [(row["activity_key"], row["keys"]) for row in candidates], candidates=candidates,
+            )
+        if any(row["activity_key"] != activity["key"] for row in plans):
+            raise DomainError("activity_instance_expired", "原首领活动已变化，请查询原领取记录。")
+        bind_manual_claim_request(application, "boss_milestone", operation_id, user_id, query, plans)
+        milestones = [row["request"]["milestones"][0] for row in plans]
+        limit = min(row["max_goods_num"] for row in plans)
+    except DomainError as exc:
+        return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
     result = application.claim(
-        str(user_id), activity["key"], milestones, XiuConfig().max_goods_num, operation_id=operation_id
+        str(user_id), activity["key"], milestones, limit, operation_id=operation_id
     )
     if result.succeeded:
         return True, "已领取：" + "、".join(result.names)
@@ -705,10 +708,14 @@ def claim_boss_rank_reward(
     operation_id: str | None = None,
 ) -> tuple[bool, str]:
     application = _boss_rank_claim_application()
+    query = _clean_text(query)
+    plans = None
     if operation_id:
-        previous = application.resume_pending(operation_id, user_id)
-        if previous is None:
-            previous = application.get_result(operation_id, user_id)
+        try:
+            plans = read_manual_claim_request(application, "boss_rank", operation_id, user_id, query)
+            previous = resume_manual_claim(application, "boss_rank", operation_id, user_id)
+        except DomainError as exc:
+            return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
         if previous is not None:
             if previous.succeeded:
                 return True, f"{resolve_daohao(user_id)} 第{previous.rank}名，已领取【{previous.name}】"
@@ -723,25 +730,50 @@ def claim_boss_rank_reward(
                 "operation_conflict": "领取请求冲突，请重新发送",
             }
             return False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）")
-    allowed, reason, _ = _runtime_gate("claim")
-    if not allowed:
-        return False, reason
-    activity = _find_boss_activity(query)
+    config = load_config()
+    now = activity_business_now(application.clock)
+    runtime = activity_runtime_state(config, at_time=now)
+    if not runtime.get("ok") or "claim" not in set(runtime.get("features") or []):
+        return False, runtime.get("reason") or "当前活动阶段未开放领奖"
+    activity = _find_boss_activity(query, config=config)
     if not activity:
         return False, "未找到活动首领"
-    ensure_activity_files()
-    tiers = []
-    for tier in activity.get("rank_rewards") or []:
-        reward_text = str(tier.get("reward") or "")
-        tiers.append({
-            "rank_min": tier["rank_min"],
-            "rank_max": tier["rank_max"],
-            "name": tier.get("name"),
-            "reward": reward_text,
-            "reward_items": parse_reward(reward_text),
-        })
+    limit = XiuConfig().max_goods_num
+    try:
+        if plans is None:
+            candidates = read_claim_candidates(DB_PATH, str(user_id), config, now, parse_reward, limit,
+                                               kinds={"boss_rank"})
+            candidates = [row for row in candidates if row["activity_key"] == activity["key"]]
+            if not candidates:
+                from ..activity_reward.boss_rank_claim_repository import ActivityBossRankClaimRepository
+
+                tiers, _ = boss_reward_rows(activity)
+                with DatabaseUnitOfWork(DB_PATH, read_only=True) as uow:
+                    rank, reason, snapshot = ActivityBossRankClaimRepository._rank_snapshot(
+                        uow, {"user_id": str(user_id), "activity_key": activity["key"], "tiers": tiers},
+                    )
+                    claimed = snapshot and uow.query_one(
+                        "SELECT 1 FROM activity_boss_rank_claim WHERE activity_key=? AND user_id=? AND tier_key=?",
+                        (activity["key"], str(user_id), snapshot["tier_key"]),
+                    )
+                if claimed:
+                    return False, "该档排行奖励已领取"
+                if reason == "not_participant":
+                    return False, "你尚未参与该首领讨伐，无法领取排行奖励"
+                return False, f"你的排名为第{rank}名，不在奖励档位内"
+            plans = freeze_manual_claim_candidates(
+                DB_PATH, str(user_id), "boss_rank", config, now, parse_reward, limit,
+                [(row["activity_key"], row["keys"]) for row in candidates], candidates=candidates,
+            )
+        if any(row["activity_key"] != activity["key"] for row in plans):
+            raise DomainError("activity_instance_expired", "原首领活动已变化，请查询原领取记录。")
+        bind_manual_claim_request(application, "boss_rank", operation_id, user_id, query, plans)
+        tiers = plans[0]["request"]["tiers"]
+        limit = plans[0]["max_goods_num"]
+    except DomainError as exc:
+        return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
     result = application.claim(
-        str(user_id), activity["key"], tiers, XiuConfig().max_goods_num, operation_id=operation_id
+        str(user_id), activity["key"], tiers, limit, operation_id=operation_id
     )
     if result.succeeded:
         return True, f"{resolve_daohao(user_id)} 第{result.rank}名，已领取【{result.name}】"

@@ -29,9 +29,11 @@ def render(screen, command_start=None, keyboard=True):
     prefixes = sorted(str(value) for value in command_start)
     prefix = "" if "" in prefixes else min(prefixes, key=lambda value: (len(value), value), default="")
 
+    def natural(value):
+        return re.sub(r"\s+@[a-zA-Z0-9_-]+\.[0-9]+\.[0-9]+\.[a-zA-Z0-9_]+$", "", value)
+
     def target(value):
-        value = re.sub(r"\s+@[a-zA-Z0-9_-]+\.[0-9]+\.[0-9]+\.[a-zA-Z0-9_]+$", "", value)
-        return prefix + value
+        return prefix + (value if value.startswith("虚空幻境 每日开始 ") else natural(value))
 
     def link(label, value):
         return build_md_command_link(escape_markdown_text(label), target(value))
@@ -53,7 +55,7 @@ def render(screen, command_start=None, keyboard=True):
     markdown = "\r".join(lines)
     actions = [(label, target(value)) for label, value in inline_actions + screen.buttons + screen.links]
     unique = list(dict.fromkeys(actions))
-    fallback = "\n".join(screen.lines + (["", "可用操作"] + [f"{label}：{value}" for label, value in unique] if unique else []))
+    fallback = "\n".join(screen.lines + (["", "可用操作"] + [f"{label}：{natural(value)}" for label, value in unique] if unique else []))
     buttons = [(label, target(value)) for label, value in screen.buttons] if keyboard else []
     rows = [buttons[i:i + 2] for i in range(0, len(buttons), 2)]
     return markdown, fallback, rows

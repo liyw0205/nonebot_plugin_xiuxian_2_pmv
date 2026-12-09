@@ -43,7 +43,11 @@ class TaskProgressApplication:
         events: Iterable[tuple[str, int]],
         periods: Mapping[str, str],
         tasks: Iterable[Mapping[str, Any]],
+        *,
+        daily_evidence: Mapping | None = None,
     ) -> TaskProgressEventResult:
+        if daily_evidence is not None:
+            return self.repository.record(operation_id, user_id, events, periods, tasks, daily_evidence=daily_evidence)
         return self.repository.record(operation_id, user_id, events, periods, tasks)
 
     def get_states(
@@ -52,9 +56,11 @@ class TaskProgressApplication:
         return self.repository.get_states(user_id, periods)
 
     def read_states(
-        self, user_id: str, periods: Mapping[str, str]
+        self, user_id: str, periods: Mapping[str, str], *, strict: bool = False
     ) -> dict[str, tuple[dict[str, int], list[str], str]]:
         """Read task progress without creating rows or normalizing periods."""
+        if strict:
+            return self.repository.read_states(user_id, periods, strict=True)
         return self.repository.read_states(user_id, periods)
 
 

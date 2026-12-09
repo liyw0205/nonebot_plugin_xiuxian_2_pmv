@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
+from ...core.numeric import as_int_like, bind_sqlite_param
+from contextlib import nullcontext
 import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
-from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.clock import SystemClock
+from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
 
 
 def _cd_time_matches(actual: Any, expected: Any) -> bool:
@@ -77,8 +79,11 @@ class _WorkSettlementWriteRejected(Exception):
 
 
 class WorkSettlementSqlRepository:
-    def __init__(self, database: str | Path) -> None:
+    def __init__(self, database: str | Path, *, clock=None, history_capture=None) -> None:
         self.database = str(database)
+        self.clock = clock or SystemClock()
+        self.history_capture = history_capture
+        self.outbox = OutboxStore(clock=self.clock)
 
     def get_result(self, operation_id: str, user_id: str) -> WorkSettlementResult | None:
         if not Path(self.database).is_file():
@@ -148,6 +153,8 @@ class WorkSettlementSqlRepository:
         item: Mapping[str, object] | None,
         max_exp: int,
         max_goods_num: int = 0,
+        *,
+        uow=None,
         **kwargs,
     ) -> WorkSettlementResult:
         operation_id, user_id = str(operation_id).strip(), str(user_id)
@@ -170,7 +177,7 @@ class WorkSettlementSqlRepository:
         payload = json.dumps([user_id], ensure_ascii=False, separators=(",", ":"))
         if not Path(self.database).is_file():
             return WorkSettlementResult("schema_missing")
-        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+        with (nullcontext(uow) if uow is not None else DatabaseUnitOfWork(self.database, immediate=True)) as uow:
             if not self._schema_ready(uow):
                 return WorkSettlementResult("schema_missing")
             previous = uow.query_one("SELECT payload,exp,item_awarded,result_json FROM work_settlement_operations WHERE operation_id=?", (operation_id,))
@@ -228,6 +235,17 @@ class WorkSettlementSqlRepository:
 
             try:
                 with uow.savepoint("work_settlement"):
+                    source_event = None
+                    if self.history_capture is not None:
+                        from ..daily.source_events import append_source_event, build_game_source_event
+
+                        source_event = build_game_source_event(
+                            uow, self.history_capture, source_key="work", operation_id=operation_id,
+                            user_id=user_id, occurred_at=self.clock.now(),
+                            meta={"action": "work_complete", "detail": {"scheduled_time": result["scheduled_time"]}},
+                        )
+                        result.update(effects_event_id=source_event["event_id"],
+                                      occurred_at=source_event["payload"]["occurred_at"])
                     if reward is not None:
                         item_id, item_name, item_type, quantity = reward
                         if reward_before is None:
@@ -262,9 +280,9 @@ class WorkSettlementSqlRepository:
                             raise _WorkSettlementWriteRejected(self._write_rejected("reward", str(item_id)))
 
                     changed_exp = uow.execute(
-                        "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL) "
+                        "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')) "
                         "WHERE user_id=?",
-                        (applied_exp, user_id),
+                        (bind_sqlite_param(applied_exp, exact=True), user_id),
                     )
                     saved_user = uow.query_one("SELECT COALESCE(exp,0) AS exp FROM user_xiuxian WHERE user_id=?", (user_id,))
                     if changed_exp.rowcount != 1 or saved_user is None or as_int_like(saved_user["exp"]) != expected_exp:
@@ -301,8 +319,8 @@ class WorkSettlementSqlRepository:
                     result_json = json.dumps(result, ensure_ascii=False)
                     receipt = uow.execute(
                         "INSERT INTO work_settlement_operations "
-                        "(operation_id,payload,exp,item_awarded,result_json) VALUES(?,?,?,?,?)",
-                        (operation_id, payload, applied_exp, int(item_awarded), result_json),
+                        "(operation_id,payload,exp,item_awarded,result_json) VALUES(?,?,xiuxian_int_store(?),?,?)",
+                        (operation_id, payload, bind_sqlite_param(applied_exp, exact=True), int(item_awarded), result_json),
                     )
                     saved_receipt = uow.query_one(
                         "SELECT payload,exp,item_awarded,result_json FROM work_settlement_operations WHERE operation_id=?",
@@ -317,6 +335,9 @@ class WorkSettlementSqlRepository:
                         or _result_from_receipt(saved_receipt["result_json"]) != result
                     ):
                         raise _WorkSettlementWriteRejected(self._write_rejected("receipt", operation_id))
+
+                    if source_event is not None:
+                        append_source_event(uow, self.outbox, **source_event)
 
                     # Receipt triggers may rewrite any earlier projection; verify the whole settlement after the final write.
                     saved_user = uow.query_one("SELECT COALESCE(exp,0) AS exp FROM user_xiuxian WHERE user_id=?", (user_id,))

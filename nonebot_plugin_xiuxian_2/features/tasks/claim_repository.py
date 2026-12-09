@@ -7,6 +7,7 @@ from ...core.errors import DomainError
 from ...core.numeric import bind_sqlite_param, require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork
 from .claim_domain import TaskClaimResult
+from .history import TaskEntitlements, TaskHistoryRepository
 
 
 def _json(value: Any) -> str:
@@ -337,6 +338,7 @@ class TaskClaimPlayerRepository:
         else:
             values = dict(row)
         eligible = []
+        entitlements = TaskEntitlements.available(uow)
         for cycle in cycles:
             if str(values.get(f"{cycle}_period") or "") != periods[cycle]:
                 progress, claimed = {}, []
@@ -350,6 +352,14 @@ class TaskClaimPlayerRepository:
                     and int(progress.get(task["key"], 0) or 0) >= int(task["target"])
                     and task["key"] not in claimed_set
                 ):
+                    if cycle == "daily" and entitlements:
+                        entitlement = TaskEntitlements.get(uow, user_id, periods[cycle], task["key"])
+                        if entitlement is not None:
+                            if entitlement["status"] == "applied":
+                                continue
+                            if entitlement["operation_id"] != operation_id or entitlement["mode"] != "normal":
+                                reason = "daily_recovery_in_progress" if entitlement["mode"] == "recovery" else "claim_in_progress"
+                                return TaskClaimResult("claim_in_progress", reason=reason, subject=task["key"])
                     eligible.append(task)
                     claimed_set.add(task["key"])
 
@@ -395,6 +405,9 @@ class TaskClaimPlayerRepository:
         )
         _changed(changed, "receipt")
         for task in eligible:
+            if task["cycle"] == "daily" and entitlements:
+                if TaskEntitlements.get(uow, user_id, periods["daily"], task["key"]) is None:
+                    TaskEntitlements.reserve(uow, user_id, periods["daily"], task["key"], operation_id)
             changed = uow.execute(
                 "INSERT INTO task_reward_claim_reservations(user_id,cycle,period,task_key,operation_id) "
                 "VALUES(?,?,?,?,?)",
@@ -430,9 +443,21 @@ class TaskClaimPlayerRepository:
             (user_id,),
         )
         expected = {}
+        has_history = TaskHistoryRepository.available(uow)
+        has_entitlements = TaskEntitlements.available(uow)
+        for task in prepared["tasks"]:
+            if task["cycle"] == "daily" and has_entitlements:
+                TaskEntitlements.finalize(uow, user_id, prepared["periods"]["daily"], task["key"], operation_id, task)
         if row is not None:
             for cycle in prepared["cycles"]:
                 if str(row.get(f"{cycle}_period") or "") != str(prepared["periods"][cycle]):
+                    if has_history:
+                        period = str(prepared["periods"][cycle])
+                        progress, claimed = TaskHistoryRepository.load(uow, user_id, cycle, period)
+                        for task in prepared["tasks"]:
+                            if task["cycle"] == cycle and task["key"] not in claimed:
+                                claimed.append(task["key"])
+                        TaskHistoryRepository.save(uow, user_id, cycle, period, progress, claimed)
                     continue
                 claimed = [str(key) for key in _decode(row.get(f"{cycle}_claimed"), [])]
                 for task in prepared["tasks"]:
@@ -468,6 +493,8 @@ class TaskClaimPlayerRepository:
         if operation is not None and operation["status"] == "rejected" and operation["result_status"] == status:
             return
         uow.execute("DELETE FROM task_reward_claim_reservations WHERE operation_id=?", (operation_id,))
+        if TaskEntitlements.available(uow):
+            TaskEntitlements.release(uow, operation_id)
         result_json = _json(dict(reason=reason or status, subject=subject))
         changed = uow.execute(
             "UPDATE task_reward_claim_player_operations SET status='rejected',result_status=?,result_json=? "

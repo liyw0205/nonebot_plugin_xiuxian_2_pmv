@@ -78,6 +78,12 @@ class DeferredScheduler:
             self._pending.pop(0)
         self._active = True
 
+    def remove_job(self, job_id):
+        self._pending = [pending for pending in self._pending if pending.job_id != job_id]
+        result = self._scheduler.remove_job(job_id) if job_id in self._registered else None
+        self._registered.discard(job_id)
+        return result
+
     def _register(self, pending: _PendingJob):
         job_id = pending.job_id
         if job_id and job_id in self._registered:

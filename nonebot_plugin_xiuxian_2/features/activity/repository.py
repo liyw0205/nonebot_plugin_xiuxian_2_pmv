@@ -29,6 +29,8 @@ class ActivityRepository(ServicePort):
             "activity_boss.use_item_on_boss": self._use_boss_item,
             "claim_stage_rewards": self._claim_stage,
             "claim_rank_rewards": self._claim_rank,
+            "draw_activity_lottery": self._draw_lottery,
+            "claim_community_rewards": self._claim_community,
             "set_enabled": self._set_enabled,
         })
         self.database = str(database)
@@ -37,9 +39,21 @@ class ActivityRepository(ServicePort):
         self.collect_synthesis = ActivityCollectSynthesisSqlRepository(database)
         self.point_shop_purchase = ActivityPointShopPurchaseSqlRepository(database)
         self.boss_settlement = ActivityBossSettlementSqlRepository(database)
-        self.retry_started_actions = frozenset({"claim_collect_phrase", "claim_sign", "claim_point_shop_item", "synthesize_collect_token"})
+        self.retry_started_actions = frozenset({"claim_collect_phrase", "claim_sign", "claim_point_shop_item", "synthesize_collect_token", "draw_activity_lottery", "claim_community_rewards", "claim_stage_rewards", "claim_rank_rewards"})
         # These consumers refuse before writes or roll back their whole UoW.
-        self.precision_atomic_actions = frozenset({"claim_point_shop_item"})
+        self.precision_atomic_actions = frozenset({"claim_point_shop_item", "draw_activity_lottery", "claim_community_rewards", "claim_stage_rewards", "claim_rank_rewards"})
+
+    def _draw_lottery(self, **kwargs: Any):
+        return self._settle_festival("draw", kwargs)
+
+    def _claim_community(self, **kwargs: Any):
+        return self._settle_festival("claim", kwargs)
+
+    def _settle_festival(self, action, kwargs):
+        from .festival_gameplay import FestivalGameplayRepository
+        return self._redeem(FestivalGameplayRepository(self.database).settle,
+            str(kwargs.get("operation_id", "")), str(kwargs.get("user_id", "")), action,
+            str(kwargs.get("query", "")))
 
     @staticmethod
     def _call_detailed(call, *args: Any, **kwargs: Any):
@@ -115,6 +129,7 @@ class ActivityRepository(ServicePort):
             str(kwargs.get("user_id", "")),
             query=str(kwargs.get("query", "")),
             detailed_result=True,
+            operation_id=str(kwargs.get("operation_id", "")),
         )
 
     def _claim_rank(self, **kwargs: Any):
@@ -123,6 +138,7 @@ class ActivityRepository(ServicePort):
             str(kwargs.get("user_id", "")),
             query=str(kwargs.get("query", "")),
             detailed_result=True,
+            operation_id=str(kwargs.get("operation_id", "")),
         )
 
     def _claim_pass(self, **kwargs: Any):

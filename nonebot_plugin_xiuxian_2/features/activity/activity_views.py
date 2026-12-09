@@ -25,6 +25,8 @@ STAGE_FEATURES = {
     "points": "积分",
     "collect": "集字",
     "boss": "首领",
+    "lottery": "抽奖",
+    "community": "共建",
     "shop": "商店",
     "claim": "领奖",
     "exchange": "兑换",

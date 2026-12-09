@@ -12,6 +12,7 @@ from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
 from ....core.number_format import number_to
 from ..sect_weekly import sect_weekly_goal_manager
+from ..weekly_rewards import prepare_weekly_claim_goals
 
 
 items = Items()
@@ -68,26 +69,7 @@ def _sect_weekly_operation_id(event, user_id: str, goal_key: str) -> str:
 
 
 def _prepare_claim_goals(goals: list[dict]) -> list[dict]:
-    prepared = []
-    for goal in goals:
-        reward = dict(goal["rewards"])
-        reward_items = []
-        for item in reward.get("items", []) or []:
-            item_id = int(item.get("id") or item.get("goods_id"))
-            item_info = items.get_data_by_item_id(item_id)
-            if not item_info:
-                raise ValueError(f"宗门周常奖励物品不存在：{item_id}")
-            reward_items.append(
-                {
-                    **item,
-                    "id": item_id,
-                    "name": item_info["name"],
-                    "type": item_info["type"],
-                }
-            )
-        reward["items"] = reward_items
-        prepared.append({**goal, "rewards": reward})
-    return prepared
+    return prepare_weekly_claim_goals(goals, items.get_data_by_item_id)
 
 
 @sect_weekly.handle(parameterless=[Cooldown(cd_time=0)])

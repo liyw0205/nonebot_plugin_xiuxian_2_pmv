@@ -831,6 +831,12 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 "phase": "completed", "result_status": "applied", "result_json": json.dumps(response, ensure_ascii=True, sort_keys=True),
                 "current_layer": final_layer, "dungeon_status": final_status,
             }, "receipt", original=original_record)
+            if final_status == "completed":
+                from ..growth.sources import append_source
+
+                for member in plan["members"]:
+                    append_source(uow, operation_id=operation_id, user_id=str(member["user_id"]), event_key="dungeon_clear",
+                                  amount=1, occurred_at=now)
             # Later writes and receipt triggers must not invalidate earlier member/item/progress writes.
             for projection in projections:
                 check(*projection)

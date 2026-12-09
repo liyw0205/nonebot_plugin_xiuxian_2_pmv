@@ -714,11 +714,13 @@ TITLES = {
     "vr_title_venom": ("蚀星药师", "poison_clear"),
     "vr_title_charge": ("断界蓄锋", "charge_clear"),
     "vr_title_daily": ("每日破界者", "daily_hard_clear"),
+    "vr_title_week_three": ("七日行者", "daily_week_three"),
+    "vr_title_week_five": ("恒心破界", "daily_week_five"),
 }
 
 
 def validate_content() -> None:
-    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 51, 52, 20, 36, 22, 12, 5):
+    if tuple(map(len, (IDENTITIES, SKILLS, EQUIPMENT, ITEMS, ENEMIES, EVENTS, BUILDS, TITLES))) != (6, 51, 52, 20, 36, 22, 12, 7):
         raise ValueError("content_count_invalid")
     if len(SKILL_NAMES) != 255 or len(SKILL_CODES) != len(SKILLS):
         raise ValueError("skill_name_collision")

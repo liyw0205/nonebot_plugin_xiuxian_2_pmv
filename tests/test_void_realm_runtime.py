@@ -44,6 +44,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                     pvp.execute(owners[1], "accept", "accept", {"invite": invite["invite_id"]}, version=1)
                     match = pvp.execute(owners[0], "confirm", "confirm", {"invite": invite["invite_id"]}, version=2)
                     worker = context.services["void_realm_worker"]
+                    daily_worker = context.services["void_realm_daily_worker"]
+                    self.assertFalse(daily_worker.done())
                     for _ in range(100):
                         if pvp.match(owners[0], match["match_id"])[1] > 1:
                             break
@@ -57,6 +59,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
                 finally:
                     await lifecycle.shutdown()
                 self.assertTrue(worker.done())
+                self.assertTrue(daily_worker.done())
                 restarted = build_runtime_context(data_dir=data, settings={}, legacy_startup=False)
                 next_lifecycle, _, restarted = build_lifecycle(restarted)
                 next_state = await next_lifecycle.start()

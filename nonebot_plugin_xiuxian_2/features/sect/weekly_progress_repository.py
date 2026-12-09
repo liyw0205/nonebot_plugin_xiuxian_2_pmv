@@ -118,6 +118,17 @@ class SectWeeklyProgressSqlRepository:
                 (sect_id, week_key),
             )
 
+    def read_goals(self, sect_id: int | str, week_key: str) -> list[dict[str, Any]]:
+        sect_id, week_key = int(sect_id), str(week_key)
+        if sect_id <= 0 or not week_key:
+            raise ValueError("sect_id and week_key are required")
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            self._assert_schema_ready(uow)
+            return uow.query_all(
+                "SELECT * FROM sect_weekly_goal WHERE sect_id=? AND week_key=? ORDER BY goal_key",
+                (sect_id, week_key),
+            )
+
     def record_progress(
         self,
         sect_id: int | str,

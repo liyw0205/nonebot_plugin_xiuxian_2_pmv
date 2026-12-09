@@ -1,10 +1,4 @@
-"""Rank reward settlement: claim the configured tiers the player reached.
-
-The flow covers the whole player path for rank rewards: the board list and the
-reward tiers come from the versioned config, the player's position comes from
-the existing activity tables, delivery reuses the existing reward path, and the
-claim row makes a repeat call a no-op with an explicit message.
-"""
+"""Claim a fixed rank tier with its assets and receipt in one transaction."""
 
 from __future__ import annotations
 
@@ -12,11 +6,13 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ...infrastructure.clock import SystemClock
+from ...core.errors import DomainError
+from .fixed_claims import ActivityFixedClaims
+from .fixed_claim_repository import refuse
 from .rank import board_by_query, board_labels, rewards_for_board, tier_for_position
 from .rank_claim_repository import ActivityRankClaimRepository
 from .read_model_repository import ActivityReadModelSqlRepository
-
-TIMESTAMP_FMT = "%Y-%m-%d %H:%M:%S"
+from .activity_rules import activity_business_now
 
 
 class ActivityRankClaimApplication:
@@ -32,7 +28,8 @@ class ActivityRankClaimApplication:
         config_loader: Callable[[], dict[str, Any]] | None = None,
         claim_repository: ActivityRankClaimRepository | None = None,
         read_model_repository: ActivityReadModelSqlRepository | None = None,
-        reward_sender: Callable[[str, str], list[str]] | None = None,
+        reward_parser: Callable | None = None,
+        max_goods_num: int | None = None,
     ) -> None:
         self.database = Path(database)
         self.clock = clock or SystemClock()
@@ -41,7 +38,7 @@ class ActivityRankClaimApplication:
         self.read_model = (
             read_model_repository or ActivityReadModelSqlRepository(database)
         )
-        self._reward_sender = reward_sender
+        self.fixed = ActivityFixedClaims(database, kind="rank", reward_parser=reward_parser, max_goods_num=max_goods_num)
 
     def _config(self) -> dict[str, Any]:
         if self.config_loader is not None:
@@ -50,74 +47,83 @@ class ActivityRankClaimApplication:
 
         return load_config()
 
-    def _send_reward(self, user_id: str, reward_text: str) -> list[str]:
-        """Deliver one reward row through the existing reward path."""
-        if self._reward_sender is not None:
-            return list(self._reward_sender(user_id, reward_text) or [])
-        from .service import parse_reward
-        from ..compensation.presentation.common import send_reward_to_user
+    _result = staticmethod(ActivityFixedClaims.result)
 
-        return list(send_reward_to_user(user_id, parse_reward(reward_text)) or [])
+    def claim(self, user_id: str, *, query: str = "", detailed_result: bool = False, operation_id: str = ""):
+        try:
+            return self._claim(user_id, query=query, detailed_result=detailed_result, operation_id=operation_id)
+        except DomainError as exc:
+            if exc.code.startswith("activity_fixed_") or exc.code == "currency_precision_unavailable":
+                raise
+            return self._result(False, exc.message, exc.details.get("reason", exc.code), detailed_result, exc.details.get("subject", "actor"))
 
-    @staticmethod
-    def _result(ok: bool, text: str, reason: str | None, detailed: bool):
-        if not detailed:
-            return bool(ok), str(text)
-        result = {"status": "applied" if ok else "rejected", "message": str(text)}
-        if reason:
-            result.update(reason=str(reason), subject="actor")
-        return result
-
-    def claim(
+    def _claim(
         self,
         user_id: str,
         *,
         query: str = "",
         detailed_result: bool = False,
+        operation_id: str = "",
     ):
-        from .presentation.activity_config import (
-            _activity_config_key,
-            _runtime_feature_refusal,
-            activity_rank_config,
-            activity_state,
-        )
         from .activity_utils import _clean_text
 
         uid = str(user_id)
-        config = self._config()
-        ok, reason = activity_state(config)
+        target = _clean_text(query)
+        now = activity_business_now(self.clock)
+        if operation_id and self.fixed.repository.request(operation_id, uid, "rank", target) is not None:
+            return self.fixed.settle(operation_id, uid, target, self._validate, now, detailed_result)
+        plans = self._prepare_plans(uid, target, now)
+        operation_id = self.fixed.operation_id(operation_id)
+        self.fixed.repository.prepare(operation_id, uid, "rank", target, plans)
+        return self.fixed.settle(operation_id, uid, target, self._validate, now, detailed_result)
+
+    def prepare_instances(self, user_id: str, *, config=None, now=None) -> tuple[dict, ...]:
+        uid = str(user_id)
+        now = now if now is not None else activity_business_now(self.clock)
+        try:
+            plans = self._prepare_plans(uid, "", now, config=config)
+        except DomainError as exc:
+            if exc.code in {"activity_unavailable", "claim_stage_closed", "rank_rewards_unconfigured",
+                            "rank_rewards_claimed", "rank_not_reached", "rank_unranked",
+                            "rank_tier_missing", "no_rank_rewards"}:
+                return ()
+            raise
+        return self.fixed.repository.freeze_plans(uid, "rank", plans)
+
+    def claim_instance(self, user_id: str, *, operation_id: str, frozen_plan: dict) -> dict:
+        return self.fixed.claim_instance(
+            str(user_id), operation_id, frozen_plan, self._validate,
+            activity_business_now(self.clock),
+        )
+
+    def _prepare_plans(self, uid, target, now, *, config=None):
+        from .presentation.activity_config import (
+            _activity_config_key, _runtime_feature_refusal, activity_rank_config, activity_state,
+        )
+
+        config = self._config() if config is None else config
+        ok, reason = activity_state(config, at_time=now)
         if not ok:
-            return self._result(False, reason or "活动未开放", "activity_unavailable", detailed_result)
-        refusal = _runtime_feature_refusal(config, "claim", "活动领奖")
+            refuse("activity_unavailable", reason or "活动未开放")
+        refusal = _runtime_feature_refusal(config, "claim", "活动领奖", at_time=now)
         if refusal:
-            return self._result(False, refusal, "claim_stage_closed", detailed_result)
+            refuse("claim_stage_closed", refusal)
 
         rank_config = activity_rank_config(config)
         boards = rank_config["boards"]
         rewards = rank_config["rewards"]
         if not rewards:
-            return self._result(
-                False, "当前活动未配置排行奖励", "rank_rewards_unconfigured", detailed_result
-            )
+            refuse("rank_rewards_unconfigured", "当前活动未配置排行奖励")
 
-        target = _clean_text(query)
         if target:
             board = board_by_query(boards, target)
             if board is None:
-                return self._result(
-                    False,
-                    f"未找到榜单【{target}】\n可用榜单：{board_labels(boards)}",
-                    "rank_board_missing",
-                    detailed_result,
-                )
+                refuse("rank_board_missing", f"未找到榜单【{target}】\n可用榜单：{board_labels(boards)}")
             boards = [board]
 
         activity_key = _activity_config_key(config)
         claimed = self.claims.claimed_tiers(uid, activity_key)
-        now = self.clock.now().astimezone().replace(tzinfo=None)
-
-        lines: list[str] = []
-        recorded: list[tuple[str, str, str]] = []
+        plans = []
         already: list[str] = []
         not_reached: list[str] = []
         unranked: list[str] = []
@@ -146,46 +152,48 @@ class ActivityRankClaimApplication:
                 already.append(f"{label}｜{tier.get('name')}")
                 continue
             reward_text = str(tier.get("reward") or "")
-            texts = self._send_reward(uid, reward_text)
-            detail = "；".join(texts) if texts else reward_text
-            lines.append(f"- {label}｜{tier.get('name')}：{detail}")
-            recorded.append((board_key, tier_key, reward_text))
+            plans.append(self.fixed.plan(
+                activity_key=activity_key, keys=[board_key, tier_key], label=f"{label}｜{tier.get('name')}",
+                reward_rows=[reward_text],
+                evidence={"user_id": uid, "source": board["source"], "position": position,
+                          "tiers": tiers},
+            ))
 
-        if not lines:
+        if not plans:
             if already:
-                return self._result(
-                    False, "排行奖励已领取：" + "、".join(already), "rank_rewards_claimed", detailed_result
-                )
+                refuse("rank_rewards_claimed", "排行奖励已领取：" + "、".join(already))
             if not_reached:
-                return self._result(
-                    False,
-                    "未达到排行奖励名次：" + "、".join(not_reached),
-                    "rank_not_reached",
-                    detailed_result,
-                )
+                refuse("rank_not_reached", "未达到排行奖励名次：" + "、".join(not_reached))
             if unranked:
-                return self._result(
-                    False,
-                    "你尚未上榜，无法领取排行奖励：" + "、".join(unranked),
-                    "rank_unranked",
-                    detailed_result,
-                )
+                refuse("rank_unranked", "你尚未上榜，无法领取排行奖励：" + "、".join(unranked))
             if without_tier:
-                return self._result(
-                    False,
-                    "该榜单未配置排行奖励：" + "、".join(without_tier),
-                    "rank_tier_missing",
-                    detailed_result,
-                )
-            return self._result(False, "没有可领取的排行奖励", "no_rank_rewards", detailed_result)
+                refuse("rank_tier_missing", "该榜单未配置排行奖励：" + "、".join(without_tier))
+            refuse("no_rank_rewards", "没有可领取的排行奖励")
 
-        self.claims.record_claims(
-            uid, activity_key, recorded, timestamp=now.strftime(TIMESTAMP_FMT)
+        return plans
+
+    def _validate(self, uow, plan):
+        from .presentation.activity_config import _activity_config_key, _runtime_feature_refusal, activity_state, activity_rank_config
+
+        config = self._config()
+        now = activity_business_now(self.clock)
+        ok, reason = activity_state(config, at_time=now)
+        if not ok:
+            refuse("activity_unavailable", reason or "活动未开放")
+        if _activity_config_key(config) != plan["activity_key"]:
+            refuse("activity_instance_expired", "原活动已换期，不能领取旧活动尚未结算的奖励。")
+        refusal = _runtime_feature_refusal(config, "claim", "活动领奖", at_time=now)
+        if refusal:
+            refuse("claim_stage_closed", refusal)
+        board = board_by_query(activity_rank_config(config)["boards"], plan["keys"][0])
+        if board is None or board["source"] != plan["evidence"]["source"]:
+            refuse("rank_board_missing", "原排行奖励对应的榜单已关闭或已更换统计来源。")
+        position, _ = self.read_model.board_position_in_uow(
+            uow, plan["evidence"]["source"], plan["activity_key"], plan["evidence"]["user_id"],
         )
-        out = ["活动排行奖励领取成功：", *lines]
-        if already:
-            out.append("已领取：" + "、".join(already))
-        return self._result(True, "\n".join(out), None, detailed_result)
+        tier = tier_for_position(plan["evidence"]["tiers"], position)
+        if tier is None or tier["key"] != plan["keys"][1]:
+            refuse("rank_tier_no_longer_eligible", f"当前名次为{position if position else '未上榜'}，不再符合原排行奖励档位，请重新查看排行榜。")
 
 
 __all__ = ["ActivityRankClaimApplication"]

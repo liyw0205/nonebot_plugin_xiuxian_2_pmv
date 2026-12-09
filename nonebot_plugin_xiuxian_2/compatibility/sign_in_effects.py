@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..features.sign_in.effects import SignInEffects
+from ..core.errors import DomainError
 from ..infrastructure.database import DatabaseUnitOfWork
 
 
@@ -59,8 +60,8 @@ class LegacySignInEffects(SignInEffects):
             )
             return cursor.rowcount == 1
 
-    def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool) -> str | None:
-        now = self.clock.now() if hasattr(self.clock, "now") else self.clock()
+    def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool, occurred_at: datetime | None = None) -> str | None:
+        now = occurred_at if occurred_at is not None else (self.clock.now() if hasattr(self.clock, "now") else self.clock())
         business_date = now.date().isoformat() if isinstance(now, datetime) else str(now)[:10]
         settled = self.lottery_service.settle(
             operation_id=f"lottery:{operation_id}",
@@ -70,8 +71,12 @@ class LegacySignInEffects(SignInEffects):
             occurred_at=now,
         )
         if settled.status == "operation_conflict":
+            if occurred_at is not None:
+                raise DomainError("sign_lottery_operation_conflict", "lottery receipt conflicts with the sign-in")
             return "鸿运结算记录冲突，请联系管理员处理。"
         if settled.status == "user_missing":
+            if occurred_at is not None:
+                raise DomainError("sign_lottery_user_missing", "lottery actor is missing")
             return "未找到修仙存档，本次鸿运未结算。"
         if settled.status == "already_participated" and not settled.lottery_number:
             message = "本期鸿运已经参与，奖池继续累积~"
@@ -83,6 +88,14 @@ class LegacySignInEffects(SignInEffects):
                 message = f"🎉恭喜道友获得{prize_names[settled.prize_tier]}！\n中奖号码：{settled.lottery_number}\n获得奖池的{settled.prize}灵石！🎉"
             else:
                 message = "本次签到未中奖，奖池继续累积~"
+        if occurred_at is not None:
+            if self.statistics_repository is None or self.task_effects is None:
+                raise DomainError("sign_effects_not_configured", "replay-safe sign-in projections are not configured")
+            self.statistics_repository.record(
+                user_id=str(user_id), operation_id=f"statistics:{operation_id}", event_key="修仙签到", occurred_at=now,
+            )
+            self.task_effects.record(user_id=str(user_id), operation_id=operation_id, occurred_at=now)
+            return message
         if replayed or not self._claim_non_lottery_effects(operation_id):
             return message + "\n该签到请求已经处理，无需重复提交。"
         if self.statistics_repository is not None:

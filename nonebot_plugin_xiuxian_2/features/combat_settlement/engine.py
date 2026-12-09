@@ -118,13 +118,13 @@ def _player_state():
 
 async def pve_fight(
     user, monster, type_in=2, bot_id=0, level_ratios=None, attack_buffs=None,
-    *, random_source=None, player_data_by_id=None,
+    *, random_source=None, player_data_by_id=None, monster_data_by_index=None,
 ):
     token = _battle_random_source.set(random_source)
     try:
         return await _run_pve_fight(
             user, monster, type_in, bot_id, level_ratios, attack_buffs, random_source,
-            player_data_by_id,
+            player_data_by_id, monster_data_by_index,
         )
     finally:
         _battle_random_source.reset(token)
@@ -132,7 +132,7 @@ async def pve_fight(
 
 async def _run_pve_fight(
     user, monster, type_in, bot_id, level_ratios, attack_buffs, random_source,
-    player_data_by_id=None,
+    player_data_by_id=None, monster_data_by_index=None,
 ):
     user_data = []
     monster_data = []
@@ -154,15 +154,23 @@ async def _run_pve_fight(
         apply_player_buffs(player, player_data)
         user_data.append(player)
 
-    for m in monster:
-        enemy_data = get_boss_attributes(m, bot_id)
+    for index, m in enumerate(monster):
+        frozen = monster_data_by_index.get(index) if monster_data_by_index is not None else None
+        if monster_data_by_index is not None and (not isinstance(frozen, dict) or not frozen.get("属性")):
+            raise ValueError("frozen monster battle input is missing")
+        enemy_data = frozen if frozen is not None else get_boss_attributes(m, bot_id)
         enemy = Entity(enemy_data["属性"], team_id=1, is_boss=True)
-        if random_source is None:
+        if frozen is not None:
+            boss_buffs = frozen["增益"]
+        elif random_source is None:
             boss_buffs = generate_boss_buff(m)
         else:
             boss_buffs = generate_boss_buff(m, random_source=random_source)
         enemy.start_skills.extend(boss_buffs)
-        generate_boss_skill(enemy, m.get("skills", []))
+        if frozen is not None:
+            generate_boss_skill(enemy, m.get("skills", []), skill_data_provider=lambda: frozen["技能"])
+        else:
+            generate_boss_skill(enemy, m.get("skills", []))
         monster_data.append(enemy)
 
     battle = BattleSystem(user_data, monster_data, bot_id)

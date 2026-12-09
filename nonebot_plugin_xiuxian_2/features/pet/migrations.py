@@ -73,6 +73,20 @@ def apply_pet_game_operations(uow: DatabaseUnitOfWork) -> None:
         uow.execute(statement)
 
 
+def apply_pet_travel_reward_plans(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS pet_travel_reward_plans("
+        "user_id TEXT NOT NULL,travel_id TEXT NOT NULL,travel_json TEXT NOT NULL CHECK(json_valid(travel_json)),"
+        "plan_json TEXT NOT NULL CHECK(json_valid(plan_json)),created_at REAL NOT NULL,"
+        "PRIMARY KEY(user_id,travel_id))"
+    )
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS pet_travel_claim_instances("
+        "user_id TEXT NOT NULL,travel_id TEXT NOT NULL,operation_id TEXT NOT NULL UNIQUE,"
+        "PRIMARY KEY(user_id,travel_id))"
+    )
+
+
 __all__ = [
     "GAME_OPERATION_TABLES",
     "PLAYER_OPERATION_TABLES",
@@ -82,4 +96,5 @@ __all__ = [
     "apply_pet_player_operations",
     "apply_pet_skill_replace",
     "apply_pet_travel_claim",
+    "apply_pet_travel_reward_plans",
 ]

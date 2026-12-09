@@ -16,6 +16,7 @@ from .boss_milestone_claim_repository import (
     ActivityBossMilestoneClaimRepository,
     ActivityBossMilestoneClaimResult,
 )
+from .claim_support import verify_claim_ledger
 
 
 class ActivityBossMilestoneClaimApplication:
@@ -147,8 +148,7 @@ class ActivityBossMilestoneClaimApplication:
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     existing = self.ledger.begin(uow, operation_id, self.action, identity)
-                    if existing is not None and existing.outcome() is not None:
-                        return self._from_outcome(existing.outcome())
+                    verify_claim_ledger(uow, "boss_milestone", operation_id, existing)
                     prepared, newly_prepared = self.repository.prepare_operation(
                         uow, operation_id, user_id, activity_key, milestones, max_goods_num
                     )

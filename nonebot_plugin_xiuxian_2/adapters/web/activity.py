@@ -1,5 +1,9 @@
 from copy import deepcopy
 from datetime import datetime
+from math import isfinite
+
+from .activity_templates import build_diverse_templates, materialize_template, template_metadata
+from .activity_holidays import build_holiday_config, festival_gameplay_templates, holiday_catalog
 
 from .core import (
     api_error,
@@ -13,6 +17,7 @@ from .core import (
 )
 from ...features.activity.helpers import as_bool as _as_bool
 from ...features.activity.helpers import default_stage_features as _default_stage_features
+from ...features.activity.presentation.activity_config import parse_time
 from ...features.activity.service import (
     ACTIVITY_EVENT_CHOICES,
     ACTIVITY_EVENT_LABELS,
@@ -904,17 +909,23 @@ GAMEPLAY_TEMPLATE_DEFINITIONS = {
 
 
 GAMEPLAY_TEMPLATE_CATEGORY_LABELS = {
+    "pass": "活动战令",
     "boss": "首领讨伐",
     "points": "积分商店",
     "collect": "集字兑换",
     "bundle": "组合方案",
+    "lottery": "节日抽奖",
+    "community": "全服共建",
 }
 
 GAMEPLAY_TYPE_LABELS = {
+    "activity_pass": "活动战令",
     "activity_boss": "全服首领",
     "event_points": "积分商店",
     "collect_words": "集字兑换",
-    "bundle": "一键组合",
+    "bundle": "活动组合",
+    "festival_lottery": "节日抽奖",
+    "community_goal": "全服共建",
 }
 
 
@@ -961,19 +972,77 @@ GAMEPLAY_BUNDLE_DEFINITIONS = {
 }
 
 
+def _extend_activity_templates():
+    for key, name, currency, events in (
+        ("cultivation_points", "勤修积分商店", "勤修积分", ["sign_in", "out_closing", "work"]),
+        ("exploration_points", "山河历练商店", "历练积分", ["map_mission_complete", "dungeon_clear", "boss"]),
+    ):
+        GAMEPLAY_TEMPLATE_DEFINITIONS[key] = {
+            "name": name, "description": "完成对应玩法积累积分，兑换有限补给。",
+            "config": {
+                "key": key, "template_key": key, "type": "event_points", "enabled": True,
+                "name": name, "description": "参与活动积累积分，按需兑换补给。",
+                "start_time": "0", "end_time": "无限", "point_name": currency,
+                "event_rules": [{"event": event, "points": 10, "daily_limit": 30} for event in events],
+                "shop": [{"item_key": "supply", "name": "灵石补给", "cost": 30,
+                          "reward": "灵石x50000", "limit": 3, "stock_limit": 0}],
+            },
+        }
+    for key, name, events in (
+        ("cultivation_pass", "勤修战令", ["sign_in", "work", "out_closing"]),
+        ("exploration_pass", "历练战令", ["boss", "map_mission_complete", "dungeon_clear"]),
+    ):
+        config = deepcopy(DEFAULT_ACTIVITY_PASS)
+        config.update(enabled=True, name=name)
+        config["event_rules"] = [{"event": event, "exp": 10, "daily_limit": 30} for event in events]
+        GAMEPLAY_TEMPLATE_DEFINITIONS[key] = {
+            "name": name, "description": "积累活动经验，逐级领取战令补给。",
+            "category": "pass", "type_tag": "activity_pass", "config": config,
+        }
+    for key, name, sources in (
+        ("summer_combo", "夏日活动组合", ["summer_collect", "cultivation_points"]),
+        ("winter_combo", "冬日活动组合", ["winter_collect", "exploration_points"]),
+    ):
+        GAMEPLAY_BUNDLE_DEFINITIONS[key] = {
+            "name": name, "description": "集字兑换与积分商店组合。",
+            "category": "bundle", "type_tag": "bundle", "template_keys": sources,
+        }
+    signs, gameplays, bundles = build_diverse_templates(TASK_TEMPLATES, DEFAULT_ACTIVITY_PASS)
+    ACTIVITY_TEMPLATE_DEFINITIONS.update(signs)
+    GAMEPLAY_TEMPLATE_DEFINITIONS.update(gameplays)
+    GAMEPLAY_BUNDLE_DEFINITIONS.update(bundles)
+    for key, sources, season, audience in (
+        ("summer_combo", ["summer_collect", "summer_dungeon_points"], 6, "multiplayer"),
+        ("winter_combo", ["winter_snow_raid", "winter_star_collect"], 12, "server"),
+    ):
+        GAMEPLAY_BUNDLE_DEFINITIONS[key].update(
+            period="seasonal", audience=audience, season_start_month=season, template_keys=sources,
+            description="副本积分与同游集字并行。" if season == 6 else "全服封印与个人静修集字并行。",
+        )
+    for key in ("mid_autumn_combo", "spring_festival_combo", "demon_week_combo"):
+        GAMEPLAY_BUNDLE_DEFINITIONS[key]["audience"] = "server"
+    GAMEPLAY_BUNDLE_DEFINITIONS["demon_week_combo"]["period"] = "weekly"
+
+
+_extend_activity_templates()
+GAMEPLAY_TEMPLATE_DEFINITIONS.update(festival_gameplay_templates())
+
+
 def _serialize_templates():
+    now = datetime.now()
     return {
         key: {
             "key": key,
             "name": value["name"],
             "description": value["description"],
-            "config": deepcopy(value["config"]),
+            **materialize_template(value, at_time=now),
         }
         for key, value in ACTIVITY_TEMPLATE_DEFINITIONS.items()
     }
 
 
 def _serialize_gameplay_templates():
+    now = datetime.now()
     items = {}
     for key, value in GAMEPLAY_TEMPLATE_DEFINITIONS.items():
         category = _gameplay_template_category(key, value)
@@ -986,7 +1055,7 @@ def _serialize_gameplay_templates():
             "type_tag": type_tag,
             "type_label": GAMEPLAY_TYPE_LABELS.get(type_tag, type_tag),
             "category_label": GAMEPLAY_TEMPLATE_CATEGORY_LABELS.get(category, category),
-            "config": deepcopy(value["config"]),
+            **materialize_template(value, at_time=now),
         }
     for key, value in GAMEPLAY_BUNDLE_DEFINITIONS.items():
         items[key] = {
@@ -999,13 +1068,14 @@ def _serialize_gameplay_templates():
             "category_label": GAMEPLAY_TEMPLATE_CATEGORY_LABELS["bundle"],
             "template_keys": list(value.get("template_keys") or []),
             "config": None,
+            **template_metadata(value, at_time=now),
         }
     return items
 
 
 def _serialize_gameplay_template_groups():
     templates = _serialize_gameplay_templates()
-    order = ("boss", "points", "collect", "bundle")
+    order = ("lottery", "community", "boss", "points", "collect", "pass", "bundle")
     groups = {cat: [] for cat in order}
     for key, meta in templates.items():
         cat = meta.get("category") or "collect"
@@ -1345,6 +1415,7 @@ def _as_gameplay_rows(value) -> list[dict]:
                 "label": ACTIVITY_EVENT_LABELS.get(event, event),
             })
         rows.append({
+            **deepcopy(item),
             "key": item.get("key", ""),
             "template_key": item.get("template_key", item.get("key", "")),
             "type": item.get("type", "collect_words"),
@@ -1361,15 +1432,19 @@ def _as_gameplay_rows(value) -> list[dict]:
             "letters": item.get("letters") if isinstance(item.get("letters"), list) else [],
             "phrases": item.get("phrases") if isinstance(item.get("phrases"), list) else [],
             "point_name": item.get("point_name", "活动积分"),
-            "event_rules": _as_point_rule_rows(item.get("event_rules")),
+            "event_rules": deepcopy(item.get("event_rules", [])) if item.get("type") in {"festival_lottery", "community_goal"} else _as_point_rule_rows(item.get("event_rules")),
             "shop": _as_point_shop_rows(item.get("shop")),
             "boss_name": item.get("boss_name", ""),
             "mode": item.get("mode", "cooperative"),
-            "max_hp": item.get("max_hp", 0),
+            "max_hp": str(item.get("max_hp", 0)),
             "atk_ratio": item.get("atk_ratio", 0.1),
             "hit_hp_cap_ratio": item.get("hit_hp_cap_ratio", 0.01),
             "daily_fight_limit": item.get("daily_fight_limit", 3),
-            "items": item.get("items") if isinstance(item.get("items"), list) else [],
+            "items": [
+                {**entry, "damage_min": str(entry.get("damage_min", 100)),
+                 "damage_max": str(entry.get("damage_max", 500))}
+                for entry in item.get("items", []) if isinstance(entry, dict)
+            ] if isinstance(item.get("items"), list) else [],
             "rank_rewards": item.get("rank_rewards") if isinstance(item.get("rank_rewards"), list) else [],
             "server_milestones": (
                 item.get("server_milestones") if isinstance(item.get("server_milestones"), list) else []
@@ -1457,8 +1532,8 @@ def _normalize_gameplay_activities(value) -> list[dict]:
         )):
             continue
         activity_type = _clean_text(row.get("type"), "collect_words")
-        if activity_type not in {"collect_words", "event_points", "activity_boss"}:
-            raise ValueError("当前支持集字、积分与活动首领玩法")
+        if activity_type not in {"collect_words", "event_points", "activity_boss", "festival_lottery", "community_goal"}:
+            raise ValueError("不支持的活动玩法类型")
         key = _normalize_activity_key(row.get("key") or row.get("template_key"), f"{activity_type}_{index}")
         if key in seen_keys:
             raise ValueError(f"玩法活动编号 {key} 重复")
@@ -1476,9 +1551,23 @@ def _normalize_gameplay_activities(value) -> list[dict]:
             "无限",
             allow_special=_as_bool(row.get("end_special"), True),
         )
+        start_date, end_date = parse_time(start_time, is_start=True), parse_time(end_time, is_start=False)
+        if start_date and end_date and start_date > end_date:
+            raise ValueError(f"玩法活动{index}结束时间不能早于开始时间")
+        if activity_type in {"festival_lottery", "community_goal"}:
+            from ...features.activity.festival_rules import normalize_festival_activity
+            festival_row = normalize_festival_activity({**row, "start_time": start_time, "end_time": end_time}, index, key)
+            for reward in festival_row["prizes" if activity_type == "festival_lottery" else "milestones"]:
+                try:
+                    parse_reward(reward["reward"])
+                except ValueError as exc:
+                    raise ValueError(f"{festival_row['name']}奖励【{reward['name']}】无效：{exc}") from exc
+            normalized.append(festival_row)
+            continue
         if activity_type == "activity_boss":
             from ...features.activity.activity_boss import normalize_activity_boss
 
+            _validate_boss_editor_config(row, f"玩法活动{index}")
             boss_row = dict(row)
             boss_row["start_time"] = start_time
             boss_row["end_time"] = end_time
@@ -1519,6 +1608,7 @@ def _normalize_gameplay_activities(value) -> list[dict]:
             raise ValueError(f"玩法活动{index}至少配置一个字牌")
 
         normalized.append({
+            **deepcopy(row),
             "key": key,
             "template_key": _clean_text(row.get("template_key"), key),
             "type": activity_type,
@@ -1609,6 +1699,7 @@ def _normalize_activity_stages(value) -> list[dict]:
         if multiplier < 0:
             raise ValueError(f"{stage_label}倍率必须大于等于 0")
         normalized.append({
+            **deepcopy(row),
             "key": key,
             "name": _clean_text(row.get("name"), STAGE_TYPE_LABELS.get(stage_type, "活动阶段")),
             "stage_type": stage_type,
@@ -1628,6 +1719,34 @@ def _pass_config_int(value, default: int, field_name: str, *, strict: bool) -> i
         if strict:
             raise
         return default
+
+
+def _validate_boss_editor_config(row: dict, label: str):
+    if _clean_text(row.get("mode"), "cooperative") not in {"cooperative", "item_raid", "both"}:
+        raise ValueError(f"{label}讨伐方式无效")
+    _to_non_negative_int(row.get("max_hp", 0), f"{label}首领血量")
+    seen = set()
+    for item in row.get("items") or []:
+        key = _clean_text(item.get("id") or item.get("item_id"))
+        if not key or key in seen:
+            raise ValueError(f"{label}讨伐道具编号为空或重复")
+        seen.add(key)
+        low = _to_positive_int(item.get("damage_min", 100), f"{label}道具最低伤害")
+        high = _to_positive_int(item.get("damage_max", 500), f"{label}道具最高伤害")
+        if high < low:
+            raise ValueError(f"{label}道具最高伤害不能小于最低伤害")
+        _to_positive_int(item.get("cost", 1), f"{label}道具消耗")
+    for reward in row.get("rank_rewards") or []:
+        low = _to_positive_int(reward.get("rank_min", 1), f"{label}奖励起始名次")
+        high = _to_positive_int(reward.get("rank_max", 1), f"{label}奖励结束名次")
+        if high < low:
+            raise ValueError(f"{label}奖励结束名次不能小于起始名次")
+        parse_reward(_clean_text(reward.get("reward")))
+    for milestone in row.get("server_milestones") or []:
+        percent = float(milestone.get("hp_percent", 0))
+        if not isfinite(percent) or not 0 <= percent <= 100:
+            raise ValueError(f"{label}进度奖励血量百分比必须在 0 至 100 之间")
+        parse_reward(_clean_text(milestone.get("reward")))
 
 
 def _prepare_activity_pass_config(value, *, strict: bool = False) -> dict:
@@ -1653,6 +1772,31 @@ def _prepare_activity_pass_config(value, *, strict: bool = False) -> dict:
             raise ValueError("战令追赶倍率必须大于等于 1")
         catchup_multiplier = 1.5
     merged["catchup_multiplier"] = round(catchup_multiplier, 4)
+    if strict:
+        events = set()
+        rules = []
+        for row in merged.get("event_rules") or []:
+            event = _clean_text(row.get("event"))
+            if event not in ACTIVITY_EVENT_LABELS or event in events:
+                raise ValueError("战令经验事件为空、不支持或重复")
+            events.add(event)
+            rules.append({
+                "event": event,
+                "exp": _to_non_negative_int(row.get("exp", 0), "战令单次经验"),
+                "daily_limit": _to_non_negative_int(row.get("daily_limit", 0), "战令每日经验上限"),
+            })
+        merged["event_rules"] = rules
+        levels = set()
+        rewards = []
+        for row in merged.get("level_rewards") or []:
+            level = _to_positive_int(row.get("level"), "战令奖励等级")
+            if level > merged["max_level"] or level in levels:
+                raise ValueError("战令奖励等级重复或超过最高等级")
+            levels.add(level)
+            reward = _clean_text(row.get("reward"))
+            parse_reward(reward)
+            rewards.append({**row, "level": level, "reward": reward})
+        merged["level_rewards"] = rewards
     return merged
 
 
@@ -1661,6 +1805,8 @@ def _prepare_activity_config(config: dict) -> dict:
         config = {}
 
     extensions = dict(config.get("extensions")) if isinstance(config.get("extensions"), dict) else {}
+    extensions["sign_activity_removed"] = _as_bool(extensions.get("sign_activity_removed"), False)
+    extensions["sign_activity_enabled"] = _as_bool(extensions.get("sign_activity_enabled"), True)
     extensions["repeat_last_daily_reward"] = _as_bool(extensions.get("repeat_last_daily_reward"), True)
     extensions["activity_info_mode"] = _clean_text(extensions.get("activity_info_mode"), "brief")
     extensions["sign_reply_mode"] = _clean_text(extensions.get("sign_reply_mode"), "minimal")
@@ -1694,6 +1840,8 @@ def _normalize_activity_config(data: dict) -> dict:
 
     extensions = data.get("extensions") if isinstance(data.get("extensions"), dict) else {}
     extensions = dict(extensions)
+    extensions["sign_activity_removed"] = _as_bool(extensions.get("sign_activity_removed"), False)
+    extensions["sign_activity_enabled"] = _as_bool(extensions.get("sign_activity_enabled"), True)
     extensions["repeat_last_daily_reward"] = _as_bool(extensions.get("repeat_last_daily_reward"), True)
     extensions["activity_info_mode"] = _clean_text(extensions.get("activity_info_mode"), "brief")
     extensions["sign_reply_mode"] = _clean_text(extensions.get("sign_reply_mode"), "minimal")
@@ -1762,6 +1910,7 @@ def activity_management():
         activity_config=config,
         activity_config_revision=config_state.revision,
         activity_templates=_serialize_templates(),
+        holiday_templates=holiday_catalog(),
         gameplay_templates=_serialize_gameplay_templates(),
         gameplay_template_groups=_serialize_gameplay_template_groups(),
         activity_event_choices=_serialize_event_choices(),
@@ -1784,6 +1933,7 @@ def api_activity_config():
             config=config,
             config_revision=config_state.revision,
             templates=_serialize_templates(),
+            holiday_templates=holiday_catalog(),
             gameplay_templates=_serialize_gameplay_templates(),
             gameplay_template_groups=_serialize_gameplay_template_groups(),
             event_choices=_serialize_event_choices(),
@@ -1816,7 +1966,7 @@ def api_activity_config():
             )
         if not result.succeeded or result.config is None:
             return api_error("活动配置保存失败，请稍后重试", status=409)
-        config = result.config
+        config = _prepare_activity_config(result.config)
         ok, reason = activity_state(config)
         runtime = activity_runtime_state(config)
         return api_success(
@@ -1827,6 +1977,29 @@ def api_activity_config():
         )
     except Exception as e:
         return api_error(str(e))
+
+
+@app.route("/api/activity/holiday/preview", methods=["POST"])
+def api_activity_holiday_preview():
+    if "admin_id" not in session:
+        return api_error("未登录")
+    try:
+        data = request.get_json() or {}
+        state = _activity_config_application().read()
+        if data.get("expected_revision") != state.revision:
+            return api_error("活动配置已被其他操作修改，请刷新列表后重新配置")
+        name = _clean_text(data.get("name"))
+        if not name or len(name) > 40:
+            raise ValueError("活动名称须填写 1 至 40 个字")
+        start = _normalize_time_text(data.get("start_time"), "开始时间", "", allow_special=False)
+        end = _normalize_time_text(data.get("end_time"), "结束时间", "", allow_special=False)
+        if parse_time(start, is_start=True) >= parse_time(end, is_start=False):
+            raise ValueError("结束时间须晚于开始时间")
+        config = build_holiday_config(state.config, _clean_text(data.get("key")), name, start, end,
+            ACTIVITY_TEMPLATE_DEFINITIONS["festival_sign"]["config"], DEFAULT_ACTIVITY_PASS, GAMEPLAY_TEMPLATE_DEFINITIONS)
+        return api_success(config=_normalize_activity_config(config), config_revision=state.revision)
+    except (ValueError, TypeError) as exc:
+        return api_error(str(exc))
 
 
 @app.route("/api/activity/template/<template_key>")

@@ -1861,7 +1861,8 @@ def is_pet_travel_done(travel: dict | None):
     return _travel_remaining_seconds(travel) <= 0
 
 
-def _resolve_travel_reward_item_id(selected: dict):
+def _resolve_travel_reward_item_id(selected: dict, *, random_source=None):
+    rng = random_source if random_source is not None else random
     if "id" in selected:
         try:
             return int(selected["id"])
@@ -1871,7 +1872,7 @@ def _resolve_travel_reward_item_id(selected: dict):
     ids = selected.get("ids")
     if isinstance(ids, list) and ids:
         try:
-            return int(random.choice(ids))
+            return int(rng.choice(ids))
         except Exception:
             return None
 
@@ -1884,12 +1885,13 @@ def _resolve_travel_reward_item_id(selected: dict):
         for level in herb_levels:
             candidates.extend(herb_pool.get(str(level), []))
         if candidates:
-            return int(random.choice(candidates))
+            return int(rng.choice(candidates))
 
     return None
 
 
-def _roll_travel_drop_group(drop_config: dict | None, duration_hours: int, multiplier: float = 1.0):
+def _roll_travel_drop_group(drop_config: dict | None, duration_hours: int, multiplier: float = 1.0, *, random_source=None):
+    rng = random_source if random_source is not None else random
     if not isinstance(drop_config, dict):
         return []
 
@@ -1907,23 +1909,24 @@ def _roll_travel_drop_group(drop_config: dict | None, duration_hours: int, multi
         chance_cap = chance_per_4_hours
 
     chance = min(chance_cap, chance_per_4_hours * max(1, int(duration_hours)) / 4)
-    if chance <= 0 or random.random() > chance:
+    if chance <= 0 or rng.random() > chance:
         return []
 
-    selected = random.choices(pool, weights=[max(1, int(item.get("weight", 1) or 1)) for item in pool], k=1)[0]
-    item_id = _resolve_travel_reward_item_id(selected)
+    selected = rng.choices(pool, weights=[max(1, int(item.get("weight", 1) or 1)) for item in pool], k=1)[0]
+    item_id = _resolve_travel_reward_item_id(selected, random_source=rng)
     if item_id is None:
         return []
 
     amount_min = int(selected.get("min", 1) or 1)
     amount_max = int(selected.get("max", amount_min) or amount_min)
-    amount = random.randint(amount_min, max(amount_min, amount_max))
+    amount = rng.randint(amount_min, max(amount_min, amount_max))
     amount_multiplier = min(multiplier, float(selected.get("amount_multiplier_cap", multiplier)))
     amount = max(1, int(amount * amount_multiplier))
     return [{"id": item_id, "amount": amount}]
 
 
-def _roll_travel_item_reward(scene_key: str, multiplier: float, duration_hours: int):
+def _roll_travel_item_reward(scene_key: str, multiplier: float, duration_hours: int, *, random_source=None):
+    rng = random_source if random_source is not None else random
     scene_pool = PET_TRAVEL_ITEM_POOLS.get(scene_key, PET_TRAVEL_ITEM_POOLS["forage"])
     pool = scene_pool["items"]
     reward_count = 1
@@ -1934,24 +1937,24 @@ def _roll_travel_item_reward(scene_key: str, multiplier: float, duration_hours: 
 
     rewards_by_id = {}
     for _ in range(reward_count):
-        selected = random.choices(pool, weights=[max(1, item.get("weight", 1)) for item in pool], k=1)[0]
+        selected = rng.choices(pool, weights=[max(1, item.get("weight", 1)) for item in pool], k=1)[0]
         amount_min = int(selected.get("min", 1))
         amount_max = int(selected.get("max", amount_min))
-        amount = random.randint(amount_min, max(amount_min, amount_max))
+        amount = rng.randint(amount_min, max(amount_min, amount_max))
         is_herb_reward = bool(selected.get("herb_levels"))
         default_cap = PET_TRAVEL_HERB_AMOUNT_MULTIPLIER_CAP if is_herb_reward else multiplier
         amount_multiplier = min(multiplier, float(selected.get("amount_multiplier_cap", default_cap)))
         amount = max(1, int(amount * amount_multiplier))
         if is_herb_reward:
             amount = min(PET_TRAVEL_HERB_AMOUNT_PER_ROLL_CAP, amount)
-        item_id = _resolve_travel_reward_item_id(selected)
+        item_id = _resolve_travel_reward_item_id(selected, random_source=rng)
         if item_id is None:
             continue
         rewards_by_id[item_id] = rewards_by_id.get(item_id, 0) + amount
 
     extra_rewards = []
-    extra_rewards.extend(_roll_travel_drop_group(scene_pool.get("pet_egg_drop"), duration_hours))
-    extra_rewards.extend(_roll_travel_drop_group(scene_pool.get("marrow_drop"), duration_hours))
+    extra_rewards.extend(_roll_travel_drop_group(scene_pool.get("pet_egg_drop"), duration_hours, random_source=rng))
+    extra_rewards.extend(_roll_travel_drop_group(scene_pool.get("marrow_drop"), duration_hours, random_source=rng))
     for reward in extra_rewards:
         item_id = int(reward["id"])
         rewards_by_id[item_id] = rewards_by_id.get(item_id, 0) + int(reward["amount"])
@@ -1977,6 +1980,11 @@ def prepare_pet_travel_completion(user_id: str | int):
     if not pet:
         return False, "游历宠物已不存在，本次游历状态已清理。", None
 
+    return True, "游历完成。", build_pet_travel_reward(travel, pet)
+
+
+def build_pet_travel_reward(travel: dict, pet: dict, *, random_source=None):
+    rng = random_source if random_source is not None else random
     multiplier = _travel_pet_power(pet)
     duration_hours = int(travel.get("duration_hours", 1))
     scene_key = travel.get("scene", "forage")
@@ -1989,18 +1997,18 @@ def prepare_pet_travel_completion(user_id: str | int):
 
     stone = 0
     exp = 0
-    item_rewards = _roll_travel_item_reward(scene_key, reward_rate, duration_hours)
+    item_rewards = _roll_travel_item_reward(scene_key, reward_rate, duration_hours, random_source=rng)
     result = {
         "travel": travel,
         "pet": pet,
         "stone": stone,
         "exp": exp,
         "items": item_rewards,
-        "story": random.choice(PET_TRAVEL_STORY_TEXTS),
+        "story": rng.choice(PET_TRAVEL_STORY_TEXTS),
         "reward_rate": reward_rate,
     }
 
-    return True, "游历完成。", result
+    return result
 
 
 def complete_pet_travel(user_id: str | int):
@@ -2617,8 +2625,8 @@ def build_pet_battle_skill(pet: dict):
     }
 
 
-def get_user_pet_for_battle(user_id: str | int):
-    pet = get_active_pet(user_id)
+def get_user_pet_for_battle(user_id: str | int, *, pet_provider=None):
+    pet = (pet_provider or get_active_pet)(user_id)
     if not pet:
         return None
     return {

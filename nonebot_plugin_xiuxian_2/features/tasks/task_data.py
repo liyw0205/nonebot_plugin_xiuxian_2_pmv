@@ -1,7 +1,7 @@
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from loguru import logger
 
@@ -15,169 +15,8 @@ from .application import TaskClaimApplication, TaskProgressApplication
 from .progress import TaskProgressEventResult
 
 
-@dataclass(frozen=True)
-class TaskDefinition:
-    key: str
-    cycle: str
-    name: str
-    desc: str
-    target: int
-    events: tuple[str, ...]
-    rewards: dict[str, Any]
-
-
-TASKS: tuple[TaskDefinition, ...] = (
-    TaskDefinition(
-        key="daily_sign",
-        cycle="daily",
-        name="今日问道",
-        desc="完成修仙签到 1 次",
-        target=1,
-        events=("sign_in",),
-        rewards={"items": [{"id": 20005, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="daily_out_closing",
-        cycle="daily",
-        name="闭关归元",
-        desc="完成出关或虚神界出关 1 次",
-        target=1,
-        events=("out_closing", "xu_out_closing"),
-        rewards={"items": [{"id": 18076, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="daily_work",
-        cycle="daily",
-        name="悬赏历练",
-        desc="结算悬赏令 1 次",
-        target=1,
-        events=("work",),
-        rewards={"items": [{"id": 20015, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="daily_boss",
-        cycle="daily",
-        name="斩妖除魔",
-        desc="讨伐世界BOSS 1 次",
-        target=1,
-        events=("boss",),
-        rewards={"items": [{"id": 20023, "amount": 2}]},
-    ),
-    TaskDefinition(
-        key="daily_sect_task_complete",
-        cycle="daily",
-        name="同门小务",
-        desc="完成宗门任务 1 次",
-        target=1,
-        events=("sect_task_complete",),
-        rewards={"items": [{"id": 20015, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="daily_pet_travel_claim",
-        cycle="daily",
-        name="灵宠归来",
-        desc="领取宠物游历 1 次",
-        target=1,
-        events=("pet_travel_claim",),
-        rewards={"items": [{"id": 20005, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="daily_dongfu_harvest",
-        cycle="daily",
-        name="洞府经营",
-        desc="完成洞府收获 1 次",
-        target=1,
-        events=("dongfu_harvest",),
-        rewards={"items": [{"id": 18076, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="daily_map_mission_complete",
-        cycle="daily",
-        name="寻踪问路",
-        desc="完成地图委托 1 次",
-        target=1,
-        events=("map_mission_complete",),
-        rewards={"items": [{"id": 20023, "amount": 2}]},
-    ),
-    TaskDefinition(
-        key="weekly_sign",
-        cycle="weekly",
-        name="七日勤修",
-        desc="本周完成修仙签到 6 次",
-        target=6,
-        events=("sign_in",),
-        rewards={"items": [{"id": 18057, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_out_closing",
-        cycle="weekly",
-        name="道心不辍",
-        desc="本周累计修炼、出关或虚神界出关 5040 分钟",
-        target=5040,
-        events=("cultivation_time", "out_closing", "xu_out_closing"),
-        rewards={"items": [{"id": 18173, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_work",
-        cycle="weekly",
-        name="悬赏达人",
-        desc="本周结算悬赏令 15 次",
-        target=15,
-        events=("work",),
-        rewards={"items": [{"id": 18172, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_boss",
-        cycle="weekly",
-        name="伏魔周行",
-        desc="本周讨伐世界BOSS 40 次",
-        target=40,
-        events=("boss",),
-        rewards={"items": [{"id": 18173, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_sect_task_complete",
-        cycle="weekly",
-        name="宗门勤务",
-        desc="本周完成宗门任务 10 次",
-        target=10,
-        events=("sect_task_complete",),
-        rewards={"items": [{"id": 18057, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_map_mission_complete",
-        cycle="weekly",
-        name="山河踏遍",
-        desc="本周完成地图委托 10 次",
-        target=10,
-        events=("map_mission_complete",),
-        rewards={"items": [{"id": 18172, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_elixir_or_dongfu",
-        cycle="weekly",
-        name="炼丹不辍",
-        desc="本周炼丹或洞府收获累计 10 次",
-        target=10,
-        events=("dongfu_harvest", "mix_elixir_complete"),
-        rewards={"items": [{"id": 18173, "amount": 1}]},
-    ),
-    TaskDefinition(
-        key="weekly_dungeon_clear",
-        cycle="weekly",
-        name="组队试炼",
-        desc="本周完成副本 5 次",
-        target=5,
-        events=("dungeon_clear",),
-        rewards={"items": [{"id": 18173, "amount": 1}]},
-    ),
-)
-
-
-TASKS_BY_CYCLE: dict[str, tuple[TaskDefinition, ...]] = {
-    "daily": tuple(task for task in TASKS if task.cycle == "daily"),
-    "weekly": tuple(task for task in TASKS if task.cycle == "weekly"),
-}
+from .definitions import TaskDefinition, TASKS, TASKS_BY_CYCLE
+from .claim_plan import build_task_claim_snapshots
 
 
 def _normalize_progress_events(events) -> tuple[tuple[str, int], ...]:
@@ -267,6 +106,9 @@ class XiuxianTaskManager:
         events,
         operation_id: str | None = None,
         occurred_at: str | None = None,
+        *,
+        daily_evidence=None,
+        application=None,
     ) -> TaskProgressEventResult:
         normalized_events = _normalize_progress_events(events)
         if not normalized_events:
@@ -276,14 +118,16 @@ class XiuxianTaskManager:
             operation_id = f"task-progress:untracked:{uuid4().hex}"
         task_updates = self._task_updates(normalized_events)
         cycles = {task["cycle"] for task in task_updates}
-        period_time = datetime.fromisoformat(str(occurred_at)).astimezone() if occurred_at else None
+        period_time = datetime.fromisoformat(str(occurred_at)).astimezone(ZoneInfo("Asia/Shanghai")) if occurred_at else None
         periods = {cycle: self._period_key(cycle, period_time) for cycle in cycles}
-        return self.progress_application.record(
+        options = {"daily_evidence": daily_evidence} if daily_evidence is not None else {}
+        return (application or self.progress_application).record(
             operation_id,
             str(user_id),
             normalized_events,
             periods,
             task_updates,
+            **options,
         )
 
     def record_progress(
@@ -330,36 +174,7 @@ class XiuxianTaskManager:
         return "\n".join(msg_lines)
 
     def _claim_task_snapshots(self, cycles: list[str]) -> list[dict[str, Any]]:
-        snapshots = []
-        for cycle in cycles:
-            for task in TASKS_BY_CYCLE[cycle]:
-                rewards = dict(task.rewards)
-                items = []
-                for reward in rewards.get("items", []) or []:
-                    item_id = int(reward.get("id", 0))
-                    item_info = self.items.get_data_by_item_id(item_id)
-                    if not item_info:
-                        raise ValueError(f"任务奖励物品不存在：{item_id}")
-                    items.append(
-                        {
-                            "id": item_id,
-                            "name": item_info["name"],
-                            "type": item_info["type"],
-                            "amount": int(reward.get("amount", 1) or 1),
-                            "bind_flag": int(reward.get("bind_flag", 1)),
-                        }
-                    )
-                rewards["items"] = items
-                snapshots.append(
-                    {
-                        "key": task.key,
-                        "cycle": task.cycle,
-                        "name": task.name,
-                        "target": task.target,
-                        "rewards": rewards,
-                    }
-                )
-        return snapshots
+        return build_task_claim_snapshots(TASKS, cycles, self.items.get_data_by_item_id)
 
     def claim_rewards(
         self, operation_id: str, user_id: str, cycle: str | None = None
@@ -464,12 +279,16 @@ def record_task_progress_event_strict(
     *,
     operation_id: str,
     occurred_at: str,
+    daily_evidence=None,
+    application=None,
 ) -> list[str]:
     result = task_manager.record_progress_event(
         user_id,
         events,
         operation_id,
         occurred_at=occurred_at,
+        daily_evidence=daily_evidence,
+        application=application,
     )
     if result.status not in {"applied", "duplicate", "ignored"}:
         raise RuntimeError(f"task progress projection failed: {result.status}")

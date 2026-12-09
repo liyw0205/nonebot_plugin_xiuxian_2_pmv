@@ -13,6 +13,7 @@ from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.ids import UUIDGenerator
 from ...infrastructure.observability import trace_context
 from .boss_rank_claim_repository import ActivityBossRankClaimRepository, ActivityBossRankClaimResult
+from .claim_support import verify_claim_ledger
 
 
 class ActivityBossRankClaimApplication:
@@ -136,8 +137,7 @@ class ActivityBossRankClaimApplication:
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     existing = self.ledger.begin(uow, operation_id, self.action, identity)
-                    if existing is not None and existing.outcome() is not None:
-                        return self._from_outcome(existing.outcome())
+                    verify_claim_ledger(uow, "boss_rank", operation_id, existing)
                     prepared, newly_prepared = self.repository.prepare_operation(
                         uow, operation_id, user_id, activity_key, tiers, max_goods_num
                     )

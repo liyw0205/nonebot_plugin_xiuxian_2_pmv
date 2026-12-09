@@ -78,7 +78,7 @@ def _reward_hint(config: Mapping[str, Any], activities: list[dict[str, Any]]) ->
                 if isinstance(row, Mapping) and row.get("reward"):
                     rewards.append(str(row["reward"]))
     for activity in activities:
-        for field in ("phrases", "shop", "rank_rewards", "server_milestones"):
+        for field in ("phrases", "shop", "rank_rewards", "server_milestones", "prizes", "milestones"):
             for row in activity.get(field) or []:
                 if isinstance(row, Mapping) and row.get("reward"):
                     rewards.append(str(row["reward"]))
@@ -108,6 +108,8 @@ def _commands_for_activity(activity: Mapping[str, Any]) -> tuple[tuple[str, str]
         "collect_words": (("集字背包", "活动背包"), ("集字兑换", "活动兑换")),
         "event_points": (("活动积分", "活动积分"), ("活动商店", "活动商店")),
         "activity_boss": (("活动首领", "活动首领"), ("首领排行", "活动首领排行")),
+        "festival_lottery": (("抽奖详情", "活动玩法"), ("抽奖", f"活动抽奖 {activity.get('name', '')}")),
+        "community_goal": (("共建进度", f"活动共建 {activity.get('name', '')}"), ("共建领奖", f"共建领奖 {activity.get('name', '')}")),
     }
     return defaults.get(activity_type, (("活动玩法", "活动玩法"),))
 

@@ -2883,7 +2883,7 @@ class SourceQualityTests(unittest.TestCase):
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
         start = source.index("@pet_travel_claim.handle")
         handler = source[start:source.index("@pet_bag.handle", start)]
-        self.assertIn("prepare_pet_travel_completion(", handler)
+        self.assertIn("pet_application.prepare_travel_reward(", handler)
         self.assertIn("pet_application.claim_travel(", handler)
         self.assertNotIn("pet_travel_claim_service.claim(\n", handler)
         self.assertNotIn("complete_pet_travel(", handler)

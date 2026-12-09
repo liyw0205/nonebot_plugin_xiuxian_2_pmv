@@ -22,6 +22,19 @@ for _name in ("pages", "system", "database", "backups", "command_registry_web", 
 ROOT = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/adapters/web"
 
 
+def test_functional_sections_switch_separators_on_small_screens():
+    style = (ROOT / "panel_static/style.css").read_text(encoding="utf-8")
+    ui = (ROOT / "panel_static/components/ui.css").read_text(encoding="utf-8")
+    assert ".command-grid > .tab-content, .config-workspace > .tab-content { border-left: 1px solid var(--section-border-color)" in style
+    mobile = style.split("@media (max-width: 900px)", 1)[1]
+    assert "border-bottom: 1px solid var(--section-border-color)" in mobile
+    assert ".command-grid > .tab-content, .config-workspace > .tab-content { border-left: 0; padding-left: 0; }" in mobile
+    assert ".ui-section-columns > * + * { border-left: 1px solid var(--section-border-color)" in ui
+    stacked = ui.split("@media (max-width: 768px)", 1)[1].split("body.app-shell", 1)[0]
+    assert "border-left: 0" in stacked and "border-top: 1px solid var(--section-border-color)" in stacked
+    assert ".database-entry[open] > summary { border-bottom: 1px solid var(--section-border-color)" in ui
+
+
 class InlineScripts(HTMLParser):
     def __init__(self):
         super().__init__()

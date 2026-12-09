@@ -21,6 +21,7 @@ from .features.void_realm.manifest import FEATURE as VOID_REALM_FEATURE
 from .features.void_realm.migrations import MIGRATION as VOID_REALM_MIGRATION
 from .features.void_realm.interaction_migration import MIGRATION as VOID_REALM_INTERACTION_MIGRATION
 from .features.void_realm.read_migration import MIGRATION as VOID_REALM_READ_MIGRATION
+from .features.void_realm.challenge_migration import MIGRATION as VOID_REALM_CHALLENGE_MIGRATION
 from .features.illusion.manifest import FEATURE as ILLUSION_FEATURE
 from .features.illusion.migrations import apply_illusion, apply_illusion_state
 from .features.impart.migrations import (
@@ -67,7 +68,14 @@ from .features.tasks.migrations import (
     apply_task_claim_player,
     apply_task_claim_recovery,
     apply_task_progress,
+    apply_task_history,
+    apply_daily_task_evidence,
 )
+from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_failures, apply_daily_recovery
+from .features.daily.manifest import FEATURE as DAILY_FEATURE
+from .features.growth.manifest import FEATURE as GROWTH_FEATURE
+from .features.growth.migrations import apply_growth_game, apply_growth_player
+from .features.base.season_reward_migrations import apply_season_rewards_game, apply_season_rewards_player
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
@@ -81,8 +89,10 @@ from .features.pet.migrations import (
     apply_pet_player_operations,
     apply_pet_skill_replace,
     apply_pet_travel_claim,
+    apply_pet_travel_reward_plans,
 )
 from .features.game_events.migrations import (
+    apply_daily_source_statistics_player,
     apply_dongfu_harvest_statistics_player,
     apply_game_event_statistics_player,
 )
@@ -217,6 +227,7 @@ from .features.bank.migrations import (
 )
 from .features.activity_reward.manifest import FEATURE as ACTIVITY_REWARD_FEATURE
 from .features.activity_reward.migrations import (
+    apply_activity_fixed_claims,
     apply_activity_claim_all,
     apply_activity_claim_history_index,
     apply_activity_claim_all_legacy_receipts,
@@ -237,6 +248,7 @@ from .features.activity.migrations import (
     apply_activity_state_legacy,
     apply_activity_event_receipts,
     apply_collect_synthesis,
+    apply_festival_gameplay,
 )
 from .features.combat_settlement.manifest import FEATURE as COMBAT_SETTLEMENT_FEATURE
 from .features.combat_settlement.migrations import apply_combat_settlement, apply_combat_settlement_operations, apply_dao_battle_operations, apply_dao_battle_record
@@ -260,6 +272,7 @@ from .features.world_events.migrations import (
     apply_world_events,
     apply_world_events_claim,
     apply_world_events_claim_statistics,
+    apply_demon_reward_plans,
     apply_world_events_lifecycle,
     apply_world_events_player,
     apply_world_events_spirit_vein_lifecycle,
@@ -305,6 +318,7 @@ from .features.boss.migrations import (
 from .features.dungeon.manifest import FEATURE as DUNGEON_FEATURE
 from .features.dungeon.migrations import apply_dungeon, apply_dungeon_explore, apply_dungeon_explore_player_schema, apply_dungeon_explore_resolution_intent, apply_dungeon_purchase, apply_dungeon_session, apply_dungeon_team, apply_dungeon_team_invite_expiry, apply_dungeon_team_members_index, apply_dungeon_team_schema
 from .features.dungeon.migrations import apply_dungeon_history_index
+from .features.dungeon.cooperative_migrations import apply_cooperative_trials
 from .features.fusion.migrations import apply_fusion_operations
 from .features.dongfu.migrations import (
     apply_dongfu_event_replay,
@@ -397,12 +411,14 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("activity_reward.010", "activity_boss_rank_reward_claims", apply_activity_boss_rank_claim),
         Migration("activity_reward.011", "activity_boss_rank_legacy_receipts", apply_activity_boss_rank_legacy_receipts),
         Migration("activity_reward.012", "activity_claim_history_index", apply_activity_claim_history_index),
+        Migration("activity_reward.013", "activity_fixed_stage_rank_claims", apply_activity_fixed_claims),
         Migration("activity_state.001", "activity_state_schema", apply_activity_state_schema),
         Migration("activity_state.002", "activity_state_legacy_backfill", apply_activity_state_legacy),
         Migration("activity_state.003", "activity_event_receipts", apply_activity_event_receipts),
         Migration("activity_state.004", "activity_collect_synthesis_operations", apply_collect_synthesis),
         Migration("activity_state.005", "activity_rank_indexes", apply_activity_rank_indexes),
         Migration("activity_state.006", "activity_pass_rank_index", apply_activity_pass_rank_index),
+        Migration("activity_state.007", "activity_festival_gameplay", apply_festival_gameplay),
         Migration("admin_asset.001", "admin_asset_feature_migrations", apply_admin_asset),
         Migration("admin_asset.002", "admin_stone_adjustment_operations", apply_admin_stone_adjustment),
         Migration("admin_asset.003", "admin_stone_batch_adjustment_operations", apply_admin_stone_batch),
@@ -509,6 +525,9 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("combat_settlement.002", "map_combat_settlement_operations", apply_combat_settlement_operations),
         Migration("combat_settlement.003", "map_dao_battle_operations", apply_dao_battle_operations),
         Migration("combat_settlement.004", "dao_battle_record", apply_dao_battle_record),
+        Migration("daily.001", "daily_claim_batches", apply_daily_claims),
+        Migration("daily.002", "daily_claim_prepare_failures", apply_daily_prepare_failures),
+        Migration("daily.003", "daily_recovery_coordinator", apply_daily_recovery),
         Migration("daily_fortune.001", "daily_fortune_claims", apply_daily_fortune),
         Migration("dongfu.002", "dongfu_infiltrate_success_operations", apply_dongfu_infiltrate_success),
         Migration("dongfu.003", "dongfu_infiltrate_failure_operations", apply_dongfu_infiltrate_failure),
@@ -526,6 +545,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("dungeon.009", "dungeon_team_members_index", apply_dungeon_team_members_index),
         Migration("dungeon.010", "dungeon_team_invite_expiry", apply_dungeon_team_invite_expiry),
         Migration("dungeon.011", "dungeon_history_index", apply_dungeon_history_index),
+        Migration("dungeon.012", "cooperative_trials", apply_cooperative_trials),
         Migration("economy_ledger.001", "economy_ledger_read_indexes", apply_economy_ledger_read_indexes),
         Migration("economy_ledger.002", "economy_log_canonical_schema", apply_economy_log_schema),
         Migration("economy_ledger.003", "economy_operations", apply_economy_operations),
@@ -533,9 +553,13 @@ def build_migrations() -> tuple[Migration, ...]:
         VOID_REALM_MIGRATION,
         VOID_REALM_INTERACTION_MIGRATION,
         VOID_REALM_READ_MIGRATION,
+        VOID_REALM_CHALLENGE_MIGRATION,
         Migration("fusion.002", "fusion_operation_tables", apply_fusion_operations),
         Migration("game_events.001", "game_event_statistics_projection", apply_game_event_statistics_player),
         Migration("game_events.002", "dongfu_harvest_statistics_projection", apply_dongfu_harvest_statistics_player),
+        Migration("game_events.003", "daily_source_statistics_projection", apply_daily_source_statistics_player),
+        Migration("growth.001", "growth_player_progress", apply_growth_player),
+        Migration("growth.002", "growth_rewards_and_source_queue", apply_growth_game),
         Migration("illusion.001", "illusion_feature_migrations", apply_illusion),
         Migration("illusion.002", "illusion_feature_state_projection", apply_illusion_state),
         Migration("impart.002", "impart_prayer_operations", apply_impart_prayer_operations),
@@ -601,6 +625,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("pet.004", "pet_travel_claim_operations", apply_pet_travel_claim),
         Migration("pet.005", "pet_player_operation_receipts", apply_pet_player_operations),
         Migration("pet.006", "pet_game_operation_receipts", apply_pet_game_operations),
+        Migration("pet.007", "pet_travel_reward_plans", apply_pet_travel_reward_plans),
         Migration("platform.001", "operation_ledger_outbox", apply_platform_schema),
         Migration("platform.002", "operation_audit_lookup_index", apply_operation_audit_indexes),
         Migration("puppet.001", "puppet_feature_migrations", apply_puppet),
@@ -618,6 +643,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("rift.009", "rift_entry_schema", apply_rift_entry_schema),
         Migration("season_rank.001", "season_rank_player_leaderboard", apply_season_rank_schema),
         Migration("season_rank.002", "season_rank_exact_indexes", apply_season_rank_exact_indexes),
+        Migration("season_rewards.001", "season_reward_game_cycles", apply_season_rewards_game),
+        Migration("season_rewards.002", "season_reward_player_title_sources", apply_season_rewards_player),
         Migration("sect.001", "sect_feature_migrations", apply_sect),
         Migration("sect.002", "sect_rename_operations", apply_sect_rename),
         Migration("sect.003", "sect_member_join_operations", apply_sect_join),
@@ -655,6 +682,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("tasks.002", "task_reward_claim_schema", apply_task_claim),
         Migration("tasks.003", "task_reward_claim_recovery_schema", apply_task_claim_recovery),
         Migration("tasks.004", "task_reward_claim_player_schema", apply_task_claim_player),
+        Migration("tasks.005", "task_period_history_and_entitlements", apply_task_history),
+        Migration("tasks.006", "daily_task_original_evidence", apply_daily_task_evidence),
         Migration("tianti_settlement.001", "tianti_settlement_feature_migrations", apply_tianti_settlement),
         Migration("tianti_settlement.002", "tianti_settlement_operations", apply_tianti_settlement_operations),
         Migration("tianti_training.001", "tianti_training_feature_migrations", apply_tianti_training),
@@ -718,11 +747,14 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("world_events.005", "demon_wave_refresh_operations", apply_world_events_wave_refresh),
         Migration("world_events.006", "spirit_vein_lifecycle_operations", apply_world_events_spirit_vein_lifecycle),
         Migration("world_events.007", "demon_claim_statistics", apply_world_events_claim_statistics),
+        Migration("world_events.008", "demon_reward_plans", apply_demon_reward_plans),
     )
 
 
 _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
     {
+        "season_rewards.002",
+        "growth.001",
         "buff.018",
         "arena.006",
         "arena.008",
@@ -794,6 +826,8 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "sect_fairyland.002",
         "tasks.001",
         "tasks.004",
+        "tasks.005",
+        "tasks.006",
         "training.002",
         "training.006",
         "training.007",
@@ -817,10 +851,13 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "buff.013",
         "game_events.001",
         "game_events.002",
+        "game_events.003",
     }
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
     {
+        "season_rewards.002",
+        "growth.001",
         "buff.018",
         "past_life.004",
         "tianti_training.009",
@@ -843,6 +880,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "buff.017",
         "game_events.001",
         "game_events.002",
+        "game_events.003",
         "platform.001",
         "platform.002",
         "past_life.002",
@@ -888,6 +926,8 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "sect_fairyland.002",
         "tasks.001",
         "tasks.004",
+        "tasks.005",
+        "tasks.006",
         "training.002",
         "training.006",
         "training.007",
@@ -983,6 +1023,10 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(COMBAT_SETTLEMENT_FEATURE)
     if DAILY_FORTUNE_FEATURE.key not in disabled:
         registry.register(DAILY_FORTUNE_FEATURE)
+    if DAILY_FEATURE.key not in disabled:
+        registry.register(DAILY_FEATURE)
+    if GROWTH_FEATURE.key not in disabled:
+        registry.register(GROWTH_FEATURE)
     if DUNGEON_FEATURE.key not in disabled:
         registry.register(DUNGEON_FEATURE)
     registry.register(ECONOMY_LEDGER_FEATURE)
@@ -1244,10 +1288,24 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         makeup_cost = int(settings.get("sign_in_makeup_cost", 100000)) if settings is not None else 100000
         fee_rate = float(settings.get("stone_gift_fee_rate", 0.1)) if settings is not None else 0.1
         sign_in_effects = None
+        from .features.daily.availability import DailyAvailabilityReader
+        from .features.daily.history_evidence import DailyHistoryCapture
+        from .features.admin.command_control_application import AdminCommandControlApplication
+        from .features.admin.command_control_repository import AdminCommandControlRepository
+
+        daily_history_capture = DailyHistoryCapture(
+            context.database.path("player_db"),
+            availability_reader=DailyAvailabilityReader(
+                context, AdminCommandControlApplication(
+                    AdminCommandControlRepository(context.paths.data / "command_disable.json")
+                ),
+            ),
+        )
         game_event_effects = LegacyGameEventEffects(
             context.database.path("game_db"),
             context.database.path("player_db"),
             clock=context.clock,
+            namespace=daily_history_capture.namespace,
         )
         lottery_service = None
         lottery_application_type = None
@@ -1295,6 +1353,9 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 user_id, delete_snapshot=False
             ),
             effects=WorkSettlementEffects(),
+            clock=context.clock,
+            history_capture=daily_history_capture,
+            game_event_effects=game_event_effects,
         )
 
         context.services = {
@@ -1328,6 +1389,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 upper_limit=upper,
                 makeup_cost=makeup_cost,
                 effects=sign_in_effects,
+                history_capture=daily_history_capture,
             ),
             "stone_gift": StoneGiftApplication(
                 str(context.database.path("game_db")),
@@ -1448,8 +1510,11 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 player_database=str(context.database.path("player_db")),
                 clock=context.clock,
                 random_source=context.random,
+                history_capture=daily_history_capture,
+                game_event_effects=game_event_effects,
             ),
         }
+        game_event_effects.sect_application = context.services["sect"]
         from .compatibility.scheduler import scheduler_bridge
 
         context.services.update({
@@ -1481,6 +1546,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 str(context.database.path("game_db")),
                 str(context.database.path("player_db")),
                 game_event_effects=game_event_effects,
+                history_capture=daily_history_capture,
             ),
             "rift": RiftApplication(str(context.database.path("game_db")), str(context.database.path("player_db"))),
         })
@@ -1513,6 +1579,56 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             str(context.database.path("player_db")),
             clock=context.clock,
         )
+        from .features.daily.bootstrap import build_daily_claim_application, build_daily_recovery_application, build_daily_overview_application
+        from .features.daily.player_application import DailyPlayerApplication
+        from .features.daily.presentation.binding import configure_daily_application
+
+        context.services["daily_claim"] = build_daily_claim_application(context)
+        context.services["daily_recovery"] = build_daily_recovery_application(context)
+        context.services["daily_overview"] = build_daily_overview_application(context)
+        context.services["daily_player"] = DailyPlayerApplication(
+            context.services["daily_claim"], context.services["daily_recovery"], context.services["daily_overview"],
+            enabled=lambda: context.settings is None or context.settings.get("daily_relief_enabled", True) is True,
+        )
+        configure_daily_application(context.services["daily_player"])
+        from .features.growth.application import GrowthGuideApplication
+        from .features.growth.presentation.binding import configure_growth_application
+
+        context.services["growth"] = GrowthGuideApplication(context.database.path("player_db"), context.database.path("game_db"),
+            clock=context.clock, enabled=lambda: GROWTH_FEATURE.key not in disabled and
+            (context.settings is None or context.settings.get("growth_guide_enabled", True) is True),
+            step_reward=lambda: context.settings.get("growth_step_stone", 5000) if context.settings else 5000,
+            graduation_reward=lambda: context.settings.get("growth_graduation_stone", 10000) if context.settings else 10000)
+        configure_growth_application(context.services["growth"])
+        context.services["sign_in"].growth_projector = context.services["growth"].dispatch
+        context.services["buff"].growth_projector = context.services["growth"].dispatch
+        game_event_effects.growth_projector = context.services["growth"].dispatch
+        from .features.base.season_reward_application import SeasonRewardApplication
+        from .features.base.season_reward_binding import configure_season_reward_application
+        from .features.base.season_reward_domain import rules as season_rules
+
+        context.services["season_rewards"] = SeasonRewardApplication(
+            context.database.path("game_db"), context.database.path("player_db"), clock=context.clock,
+            enabled=lambda: context.settings.get("season_rewards_enabled", False),
+            rule_settings=lambda: season_rules(context.settings.get("season_reward_min_active_days", 5),
+                                               context.settings.get("season_reward_close_grace_minutes", 15),
+                                               context.settings.get("season_reward_claim_days", 30)))
+        configure_season_reward_application(context.services["season_rewards"])
+        from .features.dungeon.cooperative_application import CooperativeTrialApplication
+        from .features.dungeon.cooperative_source import CooperativeSource
+        from .features.dungeon.cooperative_battle import CooperativeBattle
+        from .features.dungeon.cooperative_binding import configure_cooperative_application
+
+        context.services["cooperative"] = CooperativeTrialApplication(
+            context.database.path("game_db"), CooperativeSource(context.database.path("game_db"), context.database.path("player_db"), context.paths.data),
+            CooperativeBattle(), clock=context.clock,
+            enabled=lambda: DUNGEON_FEATURE.key not in disabled and context.settings.get("cooperative_trial_enabled", False),
+            settings=lambda: context.settings.as_dict() if context.settings else {})
+        configure_cooperative_application(context.services["cooperative"])
+        if context.legacy_startup:
+            from .features.plugin_config.runtime import plugin_config_application
+
+            plugin_config_application.runtime_context = context
         try:
             from nonebot import get_driver
 
@@ -1531,6 +1647,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             from .features.combat_settlement.engine import configure_player_state_application
             from .features.buff.presentation.buff_commands import configure_buff_application
             from .features.map.presentation.map_commands import configure_map_application
+            from .features.work.presentation.work_commands import configure_work_settlement_application
+            from .features.sect.presentation.sect_commands import configure_sect_task_effects
             from .features.pet.presentation.pet_commands import configure_pet_application
             from .features.dongfu.presentation.dongfu_commands import configure_dongfu_application
             from .features.back.presentation.back_commands import configure_back_application
@@ -1557,6 +1675,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             configure_boss_player_state_application(context.services["player_state"])
             configure_buff_application(context.services["buff"])
             configure_map_application(context.services["map"])
+            configure_work_settlement_application(work_settlement_application)
+            configure_sect_task_effects(context.services["sect"])
             configure_pet_application(context.services["pet"])
             configure_dongfu_application(context.services["dongfu"])
             configure_player_stamina_application(context.services["player_stamina"])
@@ -1585,11 +1705,13 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             "buff.closing.effects": context.services["buff"].reconcile_outbox_event,
             "base.direct_breakthrough.effects": context.services["base"].reconcile_direct_breakthrough_event,
             "game_event.projection": game_event_effects.on_outbox_event,
+            "growth.projection": context.services["growth"].on_outbox_event,
             "sign_in.effects": context.services["sign_in"].reconcile_outbox_event,
             "auction.bid.effects": context.services["auction"].reconcile_outbox_event,
             "auction.settlement.effects": context.services["auction_settlement"].reconcile_outbox_event,
         }
         from .features.void_realm.application import VoidRealmApplication
+        from .features.void_realm.challenge_application import DailyChallengeApplication
         from .features.void_realm.commands import VoidRealmCommands
         from .features.void_realm.names import DisplayNames
         from .features.void_realm.pvp import VoidRealmPvpApplication
@@ -1599,18 +1721,45 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         void_clock = lambda: context.clock.now().timestamp()
         void_pve = VoidRealmApplication(void_repository, clock=void_clock)
         void_pvp = VoidRealmPvpApplication(void_repository, clock=void_clock)
+        void_daily = DailyChallengeApplication(void_pve,
+            enabled=lambda: VOID_REALM_FEATURE.key not in disabled and context.settings.get("void_daily_enabled", False),
+            grace_minutes=lambda: context.settings.get("void_daily_finish_grace_minutes", 120))
         context.services.update(
-            void_realm=VoidRealmCommands(void_pve, void_pvp, DisplayNames(context.database.path("game_db"))),
+            void_realm=VoidRealmCommands(void_pve, void_pvp, DisplayNames(context.database.path("game_db")), daily=void_daily),
             void_realm_pvp=void_pvp,
+            void_realm_daily=void_daily,
         )
         phase_state["repositories"] = True
 
     async def ensure_jobs() -> None:
         from .compatibility.scheduler import activate_scheduler_bridge
+        from .features.daily.maintenance import DailyMaintenance, register_daily_jobs
         from .features.sign_in.clock import set_sign_in_clock
 
         context.services["sign_in_clock_token"] = set_sign_in_clock(context.clock)
-        activate_scheduler_bridge()
+        bridge = activate_scheduler_bridge()
+        daily_handlers = {}
+        growth_handler = None
+        from .features.base.season_reward_jobs import register_season_reward_job
+
+        season_handler = register_season_reward_job(bridge if context.legacy_startup else None, context.services["season_rewards"])
+        context.services["season_reward_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
+        from .features.dungeon.cooperative_jobs import register_cooperative_job
+
+        cooperative_handler = register_cooperative_job(bridge if context.legacy_startup and DUNGEON_FEATURE.key not in disabled else None, context.services["cooperative"])
+        context.services["cooperative_scheduled_job"] = bool(bridge is not None and context.legacy_startup and DUNGEON_FEATURE.key not in disabled)
+        if GROWTH_FEATURE.key not in disabled:
+            from .features.growth.jobs import register_growth_job
+
+            growth_handler = register_growth_job(bridge if context.legacy_startup else None, context.services["growth"])
+            context.services["growth_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
+        if DAILY_FEATURE.key not in disabled:
+            if context.legacy_startup and bridge is None:
+                raise RuntimeError("daily maintenance requires the APScheduler bridge")
+            maintenance = DailyMaintenance(context.services["daily_claim"], context.services["daily_recovery"], clock=lambda: context.clock.now())
+            context.services["daily_maintenance"] = maintenance
+            daily_handlers = register_daily_jobs(bridge if context.legacy_startup else None, maintenance)
+            context.services["daily_scheduled_job_ids"] = tuple(daily_handlers) if bridge is not None and context.legacy_startup else ()
         # Legacy APScheduler keeps its decorators for the compatibility
         # release, but registration is activated here rather than during
         # module import. The registry points at the same stable job IDs so
@@ -1619,6 +1768,14 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             for job in feature.jobs:
                 if feature.key == LEGACY_SCHEDULER_FEATURE.key:
                     handler = legacy_job_handler(job.id)
+                elif feature.key == DAILY_FEATURE.key:
+                    handler = daily_handlers[job.id]
+                elif feature.key == GROWTH_FEATURE.key:
+                    handler = growth_handler
+                elif feature.key == BASE_FEATURE.key and job.id == "base.season_rewards":
+                    handler = season_handler
+                elif feature.key == DUNGEON_FEATURE.key and job.id == "dungeon.cooperative":
+                    handler = cooperative_handler
                 elif feature.key == AUCTION_FEATURE.key and job.id == "auction.settle":
                     handler = lambda scheduled_at=None, _app=context.services["auction_settlement"]: auction_settle_job(
                         _app,
@@ -1628,13 +1785,13 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                     )
                 elif feature.key == VOID_REALM_FEATURE.key:
                     from .features.void_realm.jobs import advance_pending
-                    handler = lambda scheduled_at=None: advance_pending(context.services["void_realm_pvp"], scheduled_at)
+                    handler = (lambda scheduled_at=None: context.services["void_realm_daily"].expire_due()) if job.id == "void_realm.daily" else lambda scheduled_at=None: advance_pending(context.services["void_realm_pvp"], scheduled_at)
                 else:
                     handler = None
                 context.jobs.register_manifest(job, handler=handler)
         context.job_executor = JobExecutor(context.jobs)
         import asyncio
-        from .features.void_realm.jobs import automatic_worker
+        from .features.void_realm.jobs import automatic_worker, daily_worker
 
         # Compatibility modules register callbacks explicitly with the
         # bootstrap bridge.  They are executed once after all new runtime
@@ -1642,18 +1799,57 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         if context.legacy_startup:
             await run_legacy_startup()
         context.services["void_realm_worker"] = asyncio.create_task(automatic_worker(context.services["void_realm_pvp"]))
+        context.services["void_realm_daily_worker"] = asyncio.create_task(daily_worker(context.services["void_realm_daily"]))
         phase_state["jobs"] = True
 
     async def shutdown_jobs() -> None:
         import asyncio
         from contextlib import suppress
         from .features.sign_in.clock import reset_sign_in_clock
+        from .compatibility.scheduler import scheduler_bridge
 
-        worker = (context.services or {}).pop("void_realm_worker", None)
-        if worker is not None:
-            worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await worker
+        from .features.plugin_config.runtime import plugin_config_application
+        if plugin_config_application.runtime_context is context:
+            plugin_config_application.runtime_context = None
+
+        bridge = scheduler_bridge()
+        from .features.dungeon.cooperative_binding import configure_cooperative_application, cooperative_application
+
+        try:
+            if cooperative_application() is context.services.get("cooperative"):
+                configure_cooperative_application(None)
+        except RuntimeError:
+            pass
+        if context.services.pop("cooperative_scheduled_job", False) and bridge is not None and bridge.get_job("dungeon.cooperative") is not None:
+            bridge.remove_job("dungeon.cooperative")
+        from .features.base.season_reward_binding import configure_season_reward_application, season_reward_application
+
+        try:
+            if season_reward_application() is context.services.get("season_rewards"):
+                configure_season_reward_application(None)
+        except RuntimeError:
+            pass
+        if context.services.pop("season_reward_scheduled_job", False) and bridge is not None and bridge.get_job("base.season_rewards") is not None:
+            bridge.remove_job("base.season_rewards")
+        from .features.growth.presentation.binding import configure_growth_application, growth_application
+
+        try:
+            if growth_application() is context.services.get("growth"):
+                configure_growth_application(None)
+        except RuntimeError:
+            pass
+        if context.services.pop("growth_scheduled_job", False) and bridge is not None and bridge.get_job("growth.project") is not None:
+            bridge.remove_job("growth.project")
+        for job_id in context.services.pop("daily_scheduled_job_ids", ()):
+            if bridge is not None and bridge.get_job(job_id) is not None:
+                bridge.remove_job(job_id)
+
+        for key in ("void_realm_worker", "void_realm_daily_worker"):
+            worker = (context.services or {}).pop(key, None)
+            if worker is not None:
+                worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker
         if context.legacy_startup:
             await run_legacy_shutdown()
         token = (context.services or {}).pop("sign_in_clock_token", None)

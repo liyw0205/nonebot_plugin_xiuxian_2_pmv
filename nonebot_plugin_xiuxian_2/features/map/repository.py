@@ -1867,9 +1867,10 @@ class _MapExploreSettlementWriteConflict(Exception):
 
 class MapMissionClaimSqlRepository:
     ALLOWED_PROGRESS = frozenset({"gather_count", "explore_count", "combat_count", "fish_count", "mine_count"})
-    def __init__(self, game_database: str | Path, player_database: str | Path, *, clock: Any) -> None:
+    def __init__(self, game_database: str | Path, player_database: str | Path, *, clock: Any, history_capture=None) -> None:
         self.game_database, self.player_database, self.clock = str(game_database), str(player_database), clock
         self.outbox = OutboxStore(clock=clock)
+        self.history_capture = history_capture
 
     @staticmethod
     def _reject(suffix: str, subject: str) -> None:
@@ -2023,9 +2024,9 @@ class MapMissionClaimSqlRepository:
             self._verify_receipt(uow, operation_id, payload, stone, rewards_json)
             occurred_at = self.clock.now().isoformat()
             frozen_meta = {
+                **event_meta,
                 "source": "map",
                 "action": "mission_complete",
-                **event_meta,
                 "trace_id": operation_id,
                 "detail": {
                     "mission_type": mission.get("mission_type", ""),
@@ -2042,14 +2043,21 @@ class MapMissionClaimSqlRepository:
                 "occurred_at": occurred_at,
                 "meta": frozen_meta,
             }
-            self.outbox.append(
-                uow,
-                event_id=effects_event_id,
-                aggregate_type="player",
-                aggregate_id=user_id,
-                event_type="game_event.projection",
-                payload=event_payload,
-            )
+            if self.history_capture is not None:
+                from ..daily.source_events import append_source_event, build_game_source_event
+
+                source_event = build_game_source_event(
+                    uow, self.history_capture, source_key="map_mission", operation_id=operation_id,
+                    user_id=user_id, occurred_at=occurred_at, meta=frozen_meta,
+                )
+                event_payload = source_event["payload"]
+                occurred_at = event_payload["occurred_at"]
+                append_source_event(uow, self.outbox, **source_event)
+            else:
+                self.outbox.append(
+                    uow, event_id=effects_event_id, aggregate_type="player", aggregate_id=user_id,
+                    event_type="game_event.projection", payload=event_payload,
+                )
             self._verify_mission(uow, user_id, expected_mission_after)
             self._verify_wallet(uow, user_id, expected_stone)
             for item_id, amount in totals.items():

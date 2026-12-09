@@ -629,6 +629,10 @@ class WorldBossBattleSettlementService:
                     "integral,activity_lines) VALUES(%s,%s,%s,%s,%s,xiuxian_int_store(%s,'stone','actor'),%s,xiuxian_int_store(%s,'boss_integral','actor'),%s)",
                     (operation_id, payload, boss_hp, stamina, count, stone, exp, integral, self._json(lines)),
                 )
+                from ..growth.sources import append_backend_source
+
+                append_backend_source(conn, operation_id=operation_id, user_id=user_id, event_key="boss_attack",
+                                      amount=1, occurred_at=checked_at)
                 conn.commit()
                 return result("applied", boss_hp, stamina, count, stone, exp, integral, tuple(lines))
             except Exception:

@@ -31,6 +31,7 @@ from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.ids import UUIDGenerator
 from ..application import WorkClaimApplication, WorkSettlementApplication
+from ..eligibility import work_eligibility
 from ..effects import WorkSettlementEffects
 from ..reward_application import WorkRewardApplication
 from ..abort_cleanup_application import WorkAbortCleanupApplication
@@ -66,6 +67,15 @@ work_settlement_application = WorkSettlementApplication(
     ),
     effects=WorkSettlementEffects(),
 )
+work_claim_application.settlement_application = work_settlement_application
+
+
+def configure_work_settlement_application(application):
+    global work_settlement_application
+    work_settlement_application = application
+    work_claim_application.settlement_application = application
+
+
 work_refresh_application = WorkRefreshApplication(
     get_paths().game_db,
     legacy_projection_writer=legacy_work_offer_json.project,
@@ -276,6 +286,8 @@ async def _send_settlement_replay(bot, event, user_id, outcome):
     if data.get("item_awarded"):
         msg += f"\n额外奖励\n> {data.get('item_msg') or '历史奖励'}！"
     msg += "\n✅ 该结算请求已经处理，无需重复提交。"
+    if outcome.message:
+        msg += f"\n{outcome.message}"
     work_reminder_application.cancel(user_id)
     await handle_send(bot, event, msg, md_type="悬赏令", k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
     return msg
@@ -348,6 +360,10 @@ async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
     result_item_awarded = bool(result_data.get("item_awarded", False))
     if result_status == "duplicate" or outcome.replayed:
         return await _send_settlement_replay(bot, event, user_id, outcome)
+    if not outcome.ok and result_status not in {"inventory_full", "user_missing", "state_changed"}:
+        msg = outcome.message or reason_text(str(result_data.get("reason") or "")) or "悬赏结算未完成，请重新查看悬赏。"
+        await handle_send(bot, event, msg, **nav_kwargs("work", md_type="悬赏令"))
+        return msg
     if result_status == "inventory_full":
         msg = "**悬赏结算**\n---\n❌ 背包物品已达上限，悬赏奖励尚未结算。"
         await handle_send(bot, event, msg, md_type="悬赏令", k1="查看", v1="悬赏令查看", k2="背包", v2="我的背包", k3="帮助", v3="悬赏令帮助")
@@ -385,6 +401,8 @@ async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
             message=msg,
         )
         work_reminder_application.cancel(user_id)
+    if outcome.message:
+        msg += f"\n{outcome.message}"
     await handle_send(bot, event, msg, md_type="悬赏令", k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
     return msg
 
@@ -594,11 +612,12 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
     
     user_level = user_info['level']
     user_id = user_info['user_id']
-    user_rank = convert_rank(user_info['level'])[0]
+    eligible, reason, subject = work_eligibility(user_info, True, convert_rank)
     update_last_check_info_time(user_id)
     
-    if user_rank == 0:
-        msg = "道友实力通天彻地，悬赏令已经不能满足道友的需求了！"
+    if eligible != "true":
+        msg = ("道友实力通天彻地，悬赏令已经不能满足道友的需求了！"
+               if reason == "work_level_unsupported" else "悬赏令处理提示：境界资料异常，请联系管理员核对。")
         await handle_send(bot, event, msg)
         await do_work.finish()
         

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from ...core.errors import DomainError
 from ...core.snapshot_reason import first_difference
 
 import json
@@ -10,6 +9,10 @@ from typing import Any, Mapping
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork
+from .claim_support import (
+    ClaimAssetEvidence, boss_receipt_values, claim_write_failed, confirm_boss_receipt,
+    grant_assets, write_boss_receipt, write_boss_rejection,
+)
 
 
 @dataclass(frozen=True)
@@ -115,10 +118,7 @@ class ActivityBossRankClaimRepository:
 
     @staticmethod
     def _decode(row: Mapping[str, Any], *, replay: bool = False) -> ActivityBossRankClaimResult:
-        data = json.loads(str(row["result_json"] or "{}"))
-        status = str(row["result_status"])
-        if replay and status == "applied":
-            status = "duplicate"
+        status, data = boss_receipt_values(row, "boss_rank", replay=replay)
         return ActivityBossRankClaimResult(status, str(data.get("name") or ""), int(data.get("rank", 0)), str(data.get("reason") or ("legacy_rejection" if status == "state_changed" else "")), str(data.get("subject") or ""))
 
     def get_result(
@@ -279,18 +279,11 @@ class ActivityBossRankClaimRepository:
         return None, operation is None
 
     @staticmethod
-    def _reject(uow, operation_id: str, status: str, rank: int = 0) -> ActivityBossRankClaimResult:
+    def _reject(uow, operation_id: str, status: str, rank: int = 0, *, subject: str = "") -> ActivityBossRankClaimResult:
         reason = status
         status = "state_changed" if reason.startswith("boss_reward_") else status
-        changed = uow.execute(
-            "UPDATE activity_boss_rank_claim_operations SET status='rejected',result_status=?,"
-            "result_json=?,updated_at=CURRENT_TIMESTAMP WHERE operation_id=? AND status='started'",
-            (status, _json({"rank": int(rank), "reason": reason}), operation_id),
-        )
-        if changed.rowcount != 1:
-            raise RuntimeError("cannot reject a non-started activity boss rank operation")
-        uow.execute("DELETE FROM activity_boss_rank_claim_reservations WHERE operation_id=?", (operation_id,))
-        return ActivityBossRankClaimResult(status, rank=int(rank), reason=reason)
+        write_boss_rejection(uow, "boss_rank", operation_id, status, _json({"rank": int(rank), "reason": reason, "subject": subject}))
+        return ActivityBossRankClaimResult(status, rank=int(rank), reason=reason, subject=subject)
 
     @staticmethod
     def _aggregate_rewards(request: Mapping[str, Any]) -> tuple[int, list[dict[str, Any]]]:
@@ -322,7 +315,7 @@ class ActivityBossRankClaimRepository:
         game: DatabaseUnitOfWork,
         operation_id: str,
         request: Mapping[str, Any],
-    ) -> bool:
+    ) -> ClaimAssetEvidence | None:
         """Apply assets and mark an operation granted on an already-open UoW."""
         stone, items = self._aggregate_rewards(request)
         operation = game.query_one(
@@ -338,62 +331,18 @@ class ActivityBossRankClaimRepository:
         )
         if owner is None or str(owner["operation_id"]) != operation_id:
             raise RuntimeError("activity boss rank reservation is missing or changed")
-        if game.query_one("SELECT 1 AS present FROM user_xiuxian WHERE user_id=?", (request["user_id"],)) is None:
-            self._reject(game, operation_id, "user_missing", int(request["rank"]))
-            return False
-        for item in items:
-            row = game.query_one(
-                "SELECT COALESCE(goods_num,0) AS quantity FROM back WHERE user_id=? AND goods_id=?",
-                (request["user_id"], item["id"]),
-            )
-            if (int(row["quantity"]) if row else 0) + int(item["quantity"]) > int(request["max_goods_num"]):
-                self._reject(game, operation_id, "inventory_full", int(request["rank"]))
-                return False
         now = self.clock.now().isoformat()
-        if stone:
-            changed = game.execute(
-                "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?",
-                (stone, request["user_id"]),
-            )
-            if changed.rowcount != 1:
-                raise DomainError("stone_write_rejected", "boss rank reward was not saved")
-        columns = {str(row["name"]) for row in game.query_all("PRAGMA table_info(back)")}
-        for item in items:
-            existing = game.query_one(
-                "SELECT COALESCE(goods_num,0) AS quantity FROM back WHERE user_id=? AND goods_id=?",
-                (request["user_id"], item["id"]),
-            )
-            if existing is None:
-                names = ["user_id", "goods_id", "goods_name", "goods_type", "goods_num"]
-                values: list[Any] = [request["user_id"], item["id"], item["name"], item["type"], item["quantity"]]
-                for field in ("create_time", "update_time"):
-                    if field in columns:
-                        names.append(field)
-                        values.append(now)
-                if "bind_num" in columns:
-                    names.append("bind_num")
-                    values.append(item["quantity"])
-                game.execute(
-                    f"INSERT INTO back({','.join(names)}) VALUES({','.join('?' for _ in values)})",
-                    tuple(values),
-                )
-            else:
-                assignments = "goods_name=?,goods_type=?,goods_num=COALESCE(goods_num,0)+?"
-                values = [item["name"], item["type"], item["quantity"]]
-                if "update_time" in columns:
-                    assignments += ",update_time=?"
-                    values.append(now)
-                if "bind_num" in columns:
-                    assignments += ",bind_num=COALESCE(bind_num,0)+?"
-                    values.append(item["quantity"])
-                values.extend((request["user_id"], item["id"]))
-                game.execute(f"UPDATE back SET {assignments} WHERE user_id=? AND goods_id=?", tuple(values))
-        game.execute(
-            "UPDATE activity_boss_rank_claim_operations SET status='granted',result_status='applied',"
-            "result_json=?,updated_at=? WHERE operation_id=? AND status='started'",
-            (_json({"name": request["name"], "rank": request["rank"]}), now, operation_id),
+        assets = grant_assets(game, {**request, "stone": stone, "items": items}, now)
+        if isinstance(assets, tuple):
+            reason, subject, _ = assets
+            self._reject(game, operation_id, reason, int(request["rank"]), subject=subject)
+            return None
+        write_boss_receipt(
+            game, "boss_rank", operation_id, "started", "granted", "applied",
+            _json({"name": request["name"], "rank": request["rank"]}),
         )
-        return True
+        assets.verify(game)
+        return assets
 
     def claim(self, operation_id: str, user_id: str, activity_key: str, tiers: Any, max_goods_num: int, *, newly_prepared: bool = False) -> ActivityBossRankClaimResult:
         operation_id = str(operation_id).strip()
@@ -419,32 +368,51 @@ class ActivityBossRankClaimRepository:
             status = str(operation["status"])
 
         if status == "granted":
+            self._decode(operation)
             self._finalize_legacy_state(request)
             with DatabaseUnitOfWork(self.game_database, immediate=True) as game:
-                game.execute(
-                    "UPDATE activity_boss_rank_claim_operations SET status='applied',updated_at=CURRENT_TIMESTAMP "
-                    "WHERE operation_id=? AND status='granted'",
-                    (operation_id,),
-                )
+                confirm_boss_receipt(game, "boss_rank", operation_id)
         elif status == "started":
             if self._same_database:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as game:
-                    changed = self._legacy_rank_still_claimable(game, request)
-                    if changed:
-                        return self._reject(game, operation_id, changed, int(request["rank"]))
-                    if self._apply_started_operation(game, operation_id, request):
+                    current = game.query_one(
+                        "SELECT status,result_status,result_json FROM activity_boss_rank_claim_operations WHERE operation_id=?",
+                        (operation_id,),
+                    )
+                    assets = None
+                    if current["status"] == "started":
+                        changed = self._legacy_rank_still_claimable(game, request)
+                        if changed:
+                            return self._reject(game, operation_id, changed, int(request["rank"]))
+                        assets = self._apply_started_operation(game, operation_id, request)
+                    else:
+                        self._decode(current)
+                    if assets is not None or current["status"] == "granted":
                         self._finalize_legacy_state(request, game)
+                        confirm_boss_receipt(game, "boss_rank", operation_id)
+                        if assets is not None:
+                            assets.verify(game)
             else:
                 with DatabaseUnitOfWork(self.activity_database, immediate=True) as legacy:
-                    changed = self._legacy_rank_still_claimable(legacy, request)
-                    if changed:
-                        with DatabaseUnitOfWork(self.game_database, immediate=True) as game:
-                            result = self._reject(game, operation_id, changed, int(request["rank"]))
-                        return result
                     with DatabaseUnitOfWork(self.game_database, immediate=True) as game:
-                        applied = self._apply_started_operation(game, operation_id, request)
-                    if applied:
+                        current = game.query_one(
+                            "SELECT status,result_status,result_json FROM activity_boss_rank_claim_operations WHERE operation_id=?",
+                            (operation_id,),
+                        )
+                        if current["status"] == "started":
+                            changed = self._legacy_rank_still_claimable(legacy, request)
+                            if changed:
+                                return self._reject(game, operation_id, changed, int(request["rank"]))
+                            assets = self._apply_started_operation(game, operation_id, request)
+                            status = "granted" if assets is not None else "rejected"
+                        else:
+                            self._decode(current)
+                            status = str(current["status"])
+                    if status == "granted":
                         self._finalize_legacy_state(request, legacy)
+                if status == "granted":
+                    with DatabaseUnitOfWork(self.game_database, immediate=True) as game:
+                        confirm_boss_receipt(game, "boss_rank", operation_id)
         with DatabaseUnitOfWork(self.game_database, read_only=True) as game:
             row = game.query_one(
                 "SELECT result_json,result_status,status FROM activity_boss_rank_claim_operations WHERE operation_id=?",
@@ -452,6 +420,8 @@ class ActivityBossRankClaimRepository:
             )
         if row is None:
             raise RuntimeError("activity boss rank operation disappeared")
+        if row["status"] not in {"applied", "rejected"}:
+            claim_write_failed("operation")
         return self._decode(row, replay=not newly_prepared and row["status"] == "applied")
 
     def _finalize_legacy_state(self, request: Mapping[str, Any], uow: DatabaseUnitOfWork | None = None) -> None:
@@ -464,6 +434,12 @@ class ActivityBossRankClaimRepository:
             "(activity_key,user_id,tier_key,create_time) VALUES(?,?,?,?)",
             (request["activity_key"], request["user_id"], request["tier_key"], self.clock.now().isoformat()),
         )
+        rows = uow.query_all(
+            "SELECT tier_key FROM activity_boss_rank_claim WHERE activity_key=? AND user_id=? AND tier_key=?",
+            (request["activity_key"], request["user_id"], request["tier_key"]),
+        )
+        if len(rows) != 1:
+            claim_write_failed("projection")
 
     def reconcile(self, operation_id: str) -> ActivityBossRankClaimResult:
         previous = self.get_result(operation_id)

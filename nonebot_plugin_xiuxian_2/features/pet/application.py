@@ -37,7 +37,7 @@ class PetApplication:
         self.game_event_effects = game_event_effects
 
 
-    def _execute(self, *, operation_id: str, user_id: str, action: str, payload: Mapping[str, Any], call) -> OperationOutcome[dict[str, Any]]:
+    def _execute(self, *, operation_id: str, user_id: str, action: str, payload: Mapping[str, Any], call, retry_started: bool = False) -> OperationOutcome[dict[str, Any]]:
         with trace_context(operation_id=operation_id, user_scope=user_id):
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
@@ -46,13 +46,16 @@ class PetApplication:
                         previous = existing.outcome()
                         if previous is not None:
                             return previous.replay()
-                        raise ConflictError("操作正在处理中", reason="operation_pending")
+                        if not retry_started:
+                            raise ConflictError("操作正在处理中", reason="operation_pending")
                 raw = _data(call())
                 status = str(raw.get("status", "failed"))
                 data = {"status": status, **raw}
                 if status in {"applied", "duplicate"}:
                     granted = {key: raw[key] for key in ("stone", "exp", "items", "pets") if key in raw}
                     outcome = OperationOutcome.applied(operation_id, action, data=data, granted=granted, audit_category="pet")
+                elif retry_started and status in {"schema_missing", "write_rejected"}:
+                    outcome = OperationOutcome.failed(operation_id, action, "游历奖励写入尚未完成。", code=status, data=data, audit_category="pet")
                 else:
                     outcome = OperationOutcome.rejected(operation_id, action, "宠物操作未完成。", code=status, data=data, audit_category="pet")
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
@@ -75,11 +78,33 @@ class PetApplication:
             call = lambda: repository.claim(request.operation_id, request.user_id, request.expected_travel, request.stone, request.exp, request.items, request.max_goods_num)
         else:
             call = lambda: self.repository.travel_claim(request.operation_id, request.user_id, request.expected_travel, request.stone, request.exp, request.items, request.max_goods_num)
-        outcome = self._execute(operation_id=request.operation_id, user_id=request.user_id, action="pet.travel_claim", payload=request.payload(), call=call)
+        outcome = self._execute(operation_id=request.operation_id, user_id=request.user_id, action="pet.travel_claim", payload=request.payload(), call=call, retry_started=True)
         if outcome.ok and isinstance(outcome.data, dict) and outcome.data.get("effects_event_id") and self.game_event_effects is not None:
             if not self.game_event_effects.dispatch(str(outcome.data["effects_event_id"])):
                 return replace(outcome, message="游历奖励已发放，统计和进度正在补偿。")
         return outcome
+
+    def prepare_travel_reward(self, user_id: str, *, operation_id: str = "") -> dict[str, Any] | None:
+        from .travel_rewards import PetTravelRewardPlans, decode_reward_plan, travel_identity
+
+        plans = PetTravelRewardPlans(self.game_database, self.player_database)
+        if operation_id:
+            with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+                receipt = uow.query_one("SELECT payload FROM pet_travel_claim_operations WHERE operation_id=?", (operation_id,))
+                if receipt is not None:
+                    owner, travel, stone, exp, items, max_goods_num = json.loads(receipt["payload"])
+                    if str(owner) != str(user_id):
+                        raise ConflictError("领奖请求不属于当前角色。", reason="operation_conflict", subject="actor")
+                    saved = uow.query_one(
+                        "SELECT plan_json FROM pet_travel_reward_plans WHERE user_id=? AND travel_id=?",
+                        (str(user_id), travel_identity(travel)),
+                    )
+                    if saved is not None:
+                        return {**decode_reward_plan(saved["plan_json"], travel), "max_goods_num": max_goods_num}
+                    return {"travel": travel, "stone": stone, "exp": exp, "pet": {}, "story": "",
+                            "max_goods_num": max_goods_num,
+                            "items": [dict(id=i, name=n, type=t, amount=a) for i, n, t, a in items]}
+        return plans.prepare(str(user_id))
 
     def reconcile_travel_claim_operation(self, record: dict[str, Any]) -> OperationOutcome[dict[str, Any]]:
         operation_id = str(record["operation_id"])

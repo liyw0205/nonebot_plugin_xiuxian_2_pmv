@@ -91,6 +91,7 @@ from ....infrastructure.database.number_binding import percent_exp_reward
 from ...sect_fairyland.application import SectFairylandApplication
 
 from ..application import SectApplication
+from ..eligibility import sect_task_eligibility
 from ...base.shop_limit import shop_limit_line
 from ...base.keyword_page import (
     empty_notice,
@@ -121,6 +122,14 @@ sect_application = SectApplication(
     random_source=runtime_random,
 )
 sect_task_state_manager.bind_application(sect_application)
+
+
+def configure_sect_task_effects(application):
+    sect_application.history_capture = application.history_capture
+    sect_application.game_event_effects = application.game_event_effects
+    sect_application.clock = application.clock
+
+
 contribution_flow_application = ContributionFlowApplication(
     get_paths().game_db, clock=runtime_clock
 )
@@ -1927,7 +1936,10 @@ def _daily_sect_task(user_id):
 
 
 async def _task_settlement_replay(bot, event, result, operation_id):
-    if result.get("weekly_event_status") == "pending":
+    pending = False
+    if result.get("effects_event_id"):
+        pending = not sect_application.dispatch_task_effects(result)
+    elif result.get("weekly_event_status") == "pending":
         from ...world_events.game_events import record_required_sect_weekly_event
 
         record_required_sect_weekly_event(
@@ -1942,7 +1954,10 @@ async def _task_settlement_replay(bot, event, result, operation_id):
                 "sect_id": int(result["sect_id"]),
             },
         )
-    await handle_send(bot, event, f"该次宗门任务已完成：获得修为 {number_to(result['exp_reward'])}，贡献度 {result['sect_reward']}。", md_type='宗门')
+    msg = f"该次宗门任务已完成：获得修为 {number_to(result['exp_reward'])}，贡献度 {result['sect_reward']}。"
+    if pending:
+        msg += "\n奖励已结算，统计、任务和宗门周常进度正在恢复。"
+    await handle_send(bot, event, msg, md_type='宗门')
     await sect_task_complete.finish()
 
 
@@ -2289,6 +2304,10 @@ async def _complete_sect_task(bot, event):
             await sect_task_complete.finish()
             
         sect_info = sect_application.get_sect_info(sect_id)
+        eligible, reason, subject = sect_task_eligibility(user_info, True, sect_exists=sect_info is not None)
+        if eligible != "true":
+            await handle_send(bot, event, "宗门任务处理提示：未找到所属宗门，请联系管理员核对宗门资料。", md_type="宗门")
+            await sect_task_complete.finish()
         if active_task['任务内容']['type'] == 1:  # type=1：需要扣气血，type=2：需要扣灵石
             costhp = int((user_info['exp'] / 2) * active_task['任务内容']['cost'])
             if user_info['hp'] < user_info['exp'] / 10 or costhp >= user_info['hp']:
@@ -2354,7 +2373,7 @@ async def _complete_sect_task(bot, event):
                 f"资材\n> +{number_to(sect_stone * 10)}\n"
                 f"贡献度\n> +{int(sect_stone)}"
             )
-            if settlement.status == "settled":
+            if settlement.status == "settled" and not settlement.get("effects_event_id"):
                 update_statistics_value(user_id, "宗门任务")
                 safe_record_game_event(
                     user_id,
@@ -2371,6 +2390,8 @@ async def _complete_sect_task(bot, event):
                         "detail": {"task_type": task_type_value, "hp_cost": costhp},
                     },
                 )
+            if settlement.get("effects_pending"):
+                msg += "\n奖励已结算，统计、任务和宗门周常进度正在恢复。"
             await handle_send(bot, event, msg, md_type="宗门", k1="接取", v1="宗门任务接取", k2="完成", v2="宗门任务完成", k3="信息", v3="我的宗门", k4="日常", v4="日常")
             await sect_task_complete.finish()
 
@@ -2438,7 +2459,7 @@ async def _complete_sect_task(bot, event):
                 f"资材\n> +{number_to(sect_stone * 10)}\n"
                 f"贡献度\n> +{int(sect_stone)}"
             )
-            if settlement.status == "settled":
+            if settlement.status == "settled" and not settlement.get("effects_event_id"):
                 update_statistics_value(user_id, "宗门任务")
                 safe_record_game_event(
                     user_id,
@@ -2455,6 +2476,8 @@ async def _complete_sect_task(bot, event):
                         "detail": {"task_type": task_type_value, "stone_cost": int(costls)},
                     },
                 )
+            if settlement.get("effects_pending"):
+                msg += "\n奖励已结算，统计、任务和宗门周常进度正在恢复。"
             await handle_send(bot, event, msg, md_type="宗门", k1="接取", v1="宗门任务接取", k2="完成", v2="宗门任务完成", k3="信息", v3="我的宗门", k4="日常", v4="日常")
             await sect_task_complete.finish()
     else:

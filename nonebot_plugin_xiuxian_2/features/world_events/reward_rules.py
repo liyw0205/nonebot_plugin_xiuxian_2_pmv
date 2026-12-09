@@ -160,6 +160,31 @@ def record_wave(record: Mapping[str, Any] | None) -> int:
     return max(to_int((record or {}).get("wave"), 1), 1)
 
 
+def has_user_claimed(claimed: Mapping[str, Any], user_id: str, record_key: str | None = None) -> bool:
+    return bool(claimed.get(str(user_id)) or (record_key and claimed.get(record_key))
+                or any(value and str(key).endswith(f":{user_id}") for key, value in claimed.items()))
+
+
+def record_reward_ready(state: Mapping[str, Any], record: Mapping[str, Any] | None) -> bool:
+    if not record:
+        return False
+    if state.get("status") == "finished" or to_int(record.get("reward_ready"), 0) == 1:
+        return True
+    boss = state.get("bosses", {}).get(record.get("realm"))
+    return bool(boss and record_wave(record) == max(to_int(boss.get("wave"), 1), 1)
+                and to_int(boss.get("boss_hp"), 0) <= 0)
+
+
+def find_user_records(state: Mapping[str, Any], user_id: str, preferred_realm: str | None = None):
+    records = [(key, record) for key, record in state.get("participants", {}).items()
+               if isinstance(record, Mapping) and str(record.get("user_id")) == str(user_id)
+               and to_int(record.get("damage"), 0) > 0]
+    return sorted(records, key=lambda item: (
+        0 if preferred_realm and item[1].get("realm") == preferred_realm else 1,
+        record_wave(item[1]), item[0],
+    ))
+
+
 def record_reward_base_hp(
     state: Mapping[str, Any] | None,
     record: Mapping[str, Any] | None,

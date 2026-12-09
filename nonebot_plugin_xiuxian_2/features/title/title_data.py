@@ -14,6 +14,7 @@ from typing import Optional, List, Dict, Tuple, Set
 from loguru import logger
 from ...paths import get_paths
 from ...core.errors import DomainError
+from ..base.season_reward_domain import TITLE_DEFINITIONS
 
 from ...infrastructure.config.main import XiuConfig, convert_rank
 
@@ -31,6 +32,7 @@ def load_title_data() -> Dict[str, dict]:
     """加载称号数据"""
     global _TITLE_CACHE
     if _TITLE_CACHE:
+        _TITLE_CACHE.update(TITLE_DEFINITIONS)
         return _TITLE_CACHE
     try:
         with open(TITLE_JSONPATH, "r", encoding="UTF-8") as f:
@@ -42,6 +44,7 @@ def load_title_data() -> Dict[str, dict]:
     except json.JSONDecodeError as e:
         logger.error(f"称号数据JSON解析错误: {e}")
         _TITLE_CACHE = {}
+    _TITLE_CACHE.update(TITLE_DEFINITIONS)
     return _TITLE_CACHE
 
 

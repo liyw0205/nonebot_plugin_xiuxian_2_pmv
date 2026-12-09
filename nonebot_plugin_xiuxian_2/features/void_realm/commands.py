@@ -23,6 +23,7 @@ from .strategy import STRATEGIES
 _RECEIPT_UNSET = object()
 
 HELP = {
+    "每日": ["每日挑战与漫游共用战斗，今日全服身份和三轮路线相同，选择不同会走向不同结果。", "普通与困难每天共用一次机会，成功进入后不能重开刷成绩；困难需先完整通关一次普通局。", "当天可开始，次日02:00前可结束；主动结束或到期不入榜，称号只在幻境展示。", "虚空幻境 每日；虚空幻境 每日开始 普通；虚空幻境 每日榜 普通/困难。", "虚空幻境 每日记录；虚空幻境 周挑战：一周通关三个或五个不同日期可获得称号。"],
     "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "新局每轮从十个主题中抽三条路线，同轮不重复；上轮主题仍可再出现。", "每路十层、两处分叉；左右二选一后回本线，第十层为主题首领，击败后才可跨轮。", "主题影响节点与候选概率，不保证指定技能或装备；旧局继续已保存的原路线。", "虚空幻境 路线图：查看当前轮完整地图；虚空幻境 路线：文字路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
     "战斗": ["每回合一个行动：普攻、防守、技能、药品或凝神。战后不自动回血。", "防守减伤35%；盾先承伤，盾上限为最大生命的一半。", "毒火与控制按回合结算；技能冷却、能量和目标条件决定能否施放。", "撤退率随本场回合为10/30/50/70/90/100%，与尝试次数无关。", "普通遭遇撤退会跳过，轮末首领保存原遭遇供续战；结束本局不掷概率。", "虚空幻境 攻击/防守/凝神/撤退；虚空幻境 施放 S01；虚空幻境 续战"],
     "技能": ["攻击常驻，身份专属固定，额外技能最多三个；学会后不能遗忘或换技。", "技能有五阶段，强化会改名；任一阶段名称或稳定编号均可识别，以当前已学阶段施放。", "奇遇中强化费用8/14/24/36币，三轮最高阶段3/4/5。选择后先预览再确认。", "虚空幻境 技能：已学列表；虚空幻境 技能 棘毒刺：只读详情；虚空幻境 施放 棘毒刺：行动。", "虚空幻境 学习 1；虚空幻境 卖书 1：选择当前技能书列表第一本，预览后确认。", "虚空幻境 强化 棘毒刺：预览下一阶段；历史编号与书的原有名称格式仍可使用。"],
@@ -68,9 +69,10 @@ def grade(value):
 
 
 class VoidRealmCommands:
-    def __init__(self, pve, pvp, names=None):
+    def __init__(self, pve, pvp, names=None, daily=None):
         self.pve, self.pvp, self.repository = pve, pvp, pve.repository
         self.names = names or (lambda owner, fallback="": fallback or "旅人")
+        self.daily = daily
 
     def _names(self, owners):
         owners = tuple(dict.fromkeys(owners))
@@ -112,7 +114,10 @@ class VoidRealmCommands:
             buttons = [("开始漫游", command("开始", token("new", 0, self.pve.clock()))), ("PVP构筑", command("PVP")), ("战绩", command("战绩")), ("分组帮助", command("帮助"))]
         lines.append("已获得 " + " · ".join(f"{label}{sum(r['kind'] == kind for r in catalog)}/{count}" for kind, label, count in
                       (("identity", "身份", len(IDENTITIES)), ("skill", "技能", len(SKILLS)), ("equipment", "装备", len(EQUIPMENT)), ("item", "道具", len(ITEMS)))))
-        return Screen(lines, buttons, [("解锁目录", command("目录")), ("构筑建议", command("构筑建议"))])
+        links = [("解锁目录", command("目录")), ("构筑建议", command("构筑建议"))]
+        if self.daily is not None:
+            links.append(("每日挑战", command("每日")))
+        return Screen(lines, buttons, links)
 
     def handle(self, owner, operation, text="", nickname="", scene=""):
         scene = scene or owner
@@ -137,6 +142,8 @@ class VoidRealmCommands:
         if previous:
             self._require_operation(owner, operation, raw, previous)
             return self._result_screen(owner, previous[1], True)
+        if action in ("每日", "每日开始", "每日榜", "每日记录", "周挑战"):
+            return self.daily_command(owner, operation, action, args, mark, raw, nickname)
         if action == "取消确认":
             arity(args, 0)
             self._require_operation(owner, operation, raw, previous)
@@ -152,7 +159,7 @@ class VoidRealmCommands:
                 return Screen(["虚空幻境帮助 · " + args[0]] + HELP[args[0]], [("返回当前局面", command("局面"))], [("分组帮助", command("帮助"))])
             screen = Screen(["虚空幻境帮助", "三轮连续漫游，生命与物品跨轮保留。"], [("返回当前局面", command("局面"))])
             for name in HELP:
-                screen.action({"路线": "路线与风险", "战斗": "战斗与撤退", "技能": "技能与强化", "装备": "装备与道具", "PVP": "PVP友谊战", "战绩": "战绩与称号"}[name], command("帮助 " + name))
+                screen.action({"每日": "每日与周挑战", "路线": "路线与风险", "战斗": "战斗与撤退", "技能": "技能与强化", "装备": "装备与道具", "PVP": "PVP友谊战", "战绩": "战绩与称号"}[name], command("帮助 " + name))
             return screen
         if action in ("局面", "战斗", "继续"):
             arity(args, 0)
@@ -323,16 +330,106 @@ class VoidRealmCommands:
             run, version = self.repository.get_run(owner, result["run_id"])
             screen = run_screen(run, version, self.pve.clock())
             screen.evict_map_run = run.id if run.phase == "terminal" or result.get("map_stage_changed") else result.get("ended_run_id", "")
-            if result.get("command") in ("start", "restart") and not replayed and run.phase != "terminal":
+            if result.get("command") in ("start", "restart", "daily_start") and not replayed and run.phase != "terminal":
                 screen.route_map = run.to_dict()
                 screen.auto_map = True
-            if result.get("command") in ("act", "resume_boss", "take", "event", "accident", "leave"):
+            if run.phase != "terminal" and result.get("command") in ("act", "resume_boss", "take", "event", "accident", "leave"):
                 screen.buttons.append(("查看路线图", command("路线图")))
         else:
             screen = self.menu(owner)
         if replayed:
             screen.prepend("此操作已完成，未重复执行。")
         return screen
+
+    def daily_command(self, owner, operation, action, args, mark, raw, nickname):
+        from datetime import datetime
+        from .challenge_domain import BUSINESS_ZONE, definition_id, namespace_for
+        if self.daily is None:
+            raise Rejection("challenge_disabled")
+        difficulty = lambda value: {"普通": "normal", "困难": "hard"}.get(value, value)
+        links = [("每日榜", command("每日榜")), ("周挑战", command("周挑战")), ("每日记录", command("每日记录"))]
+        if action == "每日开始":
+            arity(args, 1)
+            self._require_operation(owner, operation, raw)
+            if mark is not None and mark[1] != 0:
+                raise Rejection("challenge_menu_expired")
+            result = self.daily.start(owner, operation, difficulty(args[0]), input_text=raw,
+                                      challenge_id=mark[0] if mark else "", issued_at=mark[2] if mark else None,
+                                      content_version=mark[3] if mark else None, display_name=self.names(owner, nickname))
+            return self._result_screen(owner, result)
+        if mark is not None:
+            raise Rejection("parameters_invalid")
+        if action == "每日":
+            arity(args, 0)
+            state = self.daily.status(owner)
+            lines = ["每日挑战 · " + state["day_key"]]
+            if state["identity"]:
+                lines.append("今日身份：" + IDENTITIES[state["identity"]].name)
+            else:
+                lines.append("今日身份与路线在首次开启时确定，同服玩家相同。")
+            finish = datetime.fromtimestamp(state["finish_deadline"], BUSINESS_ZONE).strftime("%m月%d日 %H:%M")
+            lines.append("当天可开始，结算截止 " + finish)
+            buttons = []
+            if state["result"]:
+                result = state["result"]
+                lines.append("今日结果：" + RESULTS.get(result["result"], result["result"]))
+                lines.append("成绩：" + (str(result["score"]) if result["eligible_score"] else "不入榜"))
+                buttons.append(("继续本局", command("局面")) if state["active"] else ("开始漫游", command("开始")))
+            elif state["active"]:
+                run = state["active"][0]
+                lines.append("正在挑战 " + run.challenge_day if run.mode == "daily" else "漫游尚未结束，请继续或确认结束后再参加每日。")
+                if state["active_deadline"] is not None:
+                    lines.append("本局截止 " + datetime.fromtimestamp(state["active_deadline"], BUSINESS_ZONE).strftime("%m月%d日 %H:%M"))
+                buttons.append(("继续本局", command("局面")))
+            elif state["entry"]:
+                lines.append("今日机会已使用。")
+            elif state["enabled"]:
+                lines.append("今日机会：1次，普通与困难共用。")
+                key = state["challenge_id"] or definition_id(namespace_for(owner), state["day_key"])
+                mark_text = token(key, 0, self.pve.clock(), state["content_version"] or CONTENT_VERSION)
+                buttons.append(("普通挑战", command("每日开始 普通") + " " + mark_text))
+                if state["hard_unlocked"]:
+                    buttons.append(("困难挑战", command("每日开始 困难") + " " + mark_text))
+                else:
+                    lines.append("困难未解锁：需完整通关一次普通局。")
+            if not state["enabled"]:
+                lines.append("今日暂不开放新挑战，已开局仍可在截止前继续。")
+            return Screen(lines, buttons, links)
+        if action == "每日榜":
+            arity(args, 0, 1)
+            board = self.daily.ranking(owner, difficulty(args[0]) if args else "normal")
+            names = self._names(row["owner"] for row in board["top"])
+            label = "普通" if board["difficulty"] == "normal" else "困难"
+            lines = ["每日榜 · " + board["day_key"] + " · " + label]
+            lines.extend(f"{row['rank']}. {names[row['owner']]} · {row['score']}" for row in board["top"])
+            if not board["top"]:
+                lines.append("暂无成绩。")
+            lines.append(f"本人：第{board['mine']['rank']}名 · {board['mine']['score']}" if board["mine"] else "本人：暂无入榜成绩。")
+            lines.append("更新 " + datetime.fromtimestamp(board["updated_at"], BUSINESS_ZONE).strftime("%H:%M:%S"))
+            return Screen(lines, [("返回每日", command("每日"))], [("困难榜" if label == "普通" else "普通榜", command("每日榜 " + ("困难" if label == "普通" else "普通")))])
+        if action == "每日记录":
+            arity(args, 0, 1)
+            if args and not re.fullmatch(r"[0-9]{1,5}", args[0]):
+                raise Rejection("challenge_page_invalid", args[0])
+            history = self.daily.history(owner, int(args[0]) if args else 1)
+            lines = [f"每日记录 · 第{history['page']}页 · 最近七天"]
+            lines.extend(row["day_key"] + (" · 普通 · " if row["difficulty"] == "normal" else " · 困难 · ") + RESULTS.get(row["result"], row["result"]) + f" · 有效{row['resolved_nodes']}/30 · " + (str(row["score"]) if row["eligible_score"] else "不入榜") for row in history["rows"])
+            if not history["rows"]:
+                lines.append("暂无记录。")
+            buttons = [("返回每日", command("每日"))]
+            if history["page"] > 1:
+                buttons.append(("上一页", command(f"每日记录 {history['page'] - 1}")))
+            if history["has_next"]:
+                buttons.append(("下一页", command(f"每日记录 {history['page'] + 1}")))
+            return Screen(lines, buttons)
+        arity(args, 0)
+        week = self.daily.weekly(owner)
+        count = len(week["clear_days"])
+        lines = ["周挑战 · " + week["week"] + "起", f"本周完整通关 {count}/7 个不同日期"]
+        for title, target in (("vr_title_week_three", 3), ("vr_title_week_five", 5)):
+            lines.append(TITLES[title][0] + (" · 已拥有" if title in week["titles"] else f" · {min(count, target)}/{target}"))
+        lines.append("每日破界者 · " + ("已拥有" if "vr_title_daily" in week["titles"] else "首次完整通关困难每日挑战获得"))
+        return Screen(lines, [("返回每日", command("每日"))], [("挑战记录", command("每日记录"))])
 
     def _pve_action(self, owner, action, args):
         if action == "开始":

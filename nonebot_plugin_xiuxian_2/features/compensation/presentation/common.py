@@ -289,7 +289,7 @@ def parse_duration(duration_str: str, is_start_time: bool = False) -> Union[date
         raise ValueError(f"时间格式错误：{e}")
 
 
-def get_item_list(items_str: str) -> List[Dict[str, Any]]:
+def get_item_list(items_str: str, *, item_catalog=None) -> List[Dict[str, Any]]:
     """
     解析物品字符串。
 
@@ -300,7 +300,6 @@ def get_item_list(items_str: str) -> List[Dict[str, Any]]:
     这里禁止直接发放饰品。
     """
     result = []
-    item_catalog = None
 
     for item_part in items_str.split(","):
         item_part = item_part.strip()

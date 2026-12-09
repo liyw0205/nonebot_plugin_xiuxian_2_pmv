@@ -496,6 +496,9 @@ class ActivitySignSettlementService:
 class ActivityTaskClaimResult:
     status: str
     rewards: tuple[tuple[str, str], ...] = ()
+    reason: str = ""
+    subject: str = ""
+    message: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -518,7 +521,7 @@ class ActivityTaskClaimService:
 
     @staticmethod
     def _compat_result(result) -> ActivityTaskClaimResult:
-        return ActivityTaskClaimResult(result.status, result.rewards)
+        return ActivityTaskClaimResult(result.status, result.rewards, result.reason, result.subject, result.message)
 
     def get_result(self, operation_id, user_id=None) -> ActivityTaskClaimResult | None:
         if not str(operation_id).strip():
@@ -536,6 +539,9 @@ class ActivityTaskClaimService:
 class ActivityPassClaimResult:
     status: str
     rewards: tuple[tuple[int, str, str], ...] = ()
+    reason: str = ""
+    subject: str = ""
+    message: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -563,7 +569,7 @@ class ActivityPassClaimService:
 
     @staticmethod
     def _compat_result(result) -> ActivityPassClaimResult:
-        return ActivityPassClaimResult(result.status, result.rewards)
+        return ActivityPassClaimResult(result.status, result.rewards, result.reason, result.subject, result.message)
 
     def get_result(self, operation_id, user_id=None) -> ActivityPassClaimResult | None:
         operation_id = str(operation_id).strip()

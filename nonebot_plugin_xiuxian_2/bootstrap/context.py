@@ -52,6 +52,10 @@ def build_runtime_context(
     config_service = None
     if settings is None:
         from ..infrastructure.config import ConfigService, SettingDefinition
+        from ..features.daily.configuration import boolean, exact_integer, preview_seconds, rate
+        from ..features.void_realm.challenge_domain import finish_grace_minutes
+        from ..features.base.season_reward_domain import active_days, claim_days, grace_minutes, monthly_only
+        from ..features.dungeon.cooperative_domain import DEFAULT_CLEAR_STONE, DEFAULT_ENTRY_STONE, window as cooperative_window
 
         config_service = ConfigService(
             (
@@ -66,6 +70,27 @@ def build_runtime_context(
                 SettingDefinition("sign_in_lower_limit", int, default=100000, reloadable=True, env_name="XIUXIAN_SIGN_IN_LOWER_LIMIT", description="签到灵石下限"),
                 SettingDefinition("sign_in_upper_limit", int, default=500000, reloadable=True, env_name="XIUXIAN_SIGN_IN_UPPER_LIMIT", description="签到灵石上限"),
                 SettingDefinition("sign_in_makeup_cost", int, default=100000, reloadable=True, env_name="XIUXIAN_SIGN_IN_MAKEUP_COST", description="签到补签消耗灵石"),
+                SettingDefinition("daily_relief_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_DAILY_RELIEF_ENABLED", description="是否开放今日修行", converter=boolean),
+                SettingDefinition("daily_recovery_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_ENABLED", description="是否开放昨日修行追回", converter=boolean),
+                SettingDefinition("daily_recovery_base_stone", int, default=10000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_BASE_STONE", description="昨日追回的单项基础灵石", converter=exact_integer),
+                SettingDefinition("daily_recovery_rate_bp", int, default=6000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_RATE_BP", description="昨日追回奖励比例，万分之一", converter=rate),
+                SettingDefinition("daily_recovery_cost", int, default=2000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_COST", description="昨日追回的单项灵石费用", converter=exact_integer),
+                SettingDefinition("daily_recovery_preview_seconds", int, default=300, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_PREVIEW_SECONDS", description="昨日追回预览有效秒数，最多300秒", converter=preview_seconds),
+                SettingDefinition("growth_guide_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_GROWTH_GUIDE_ENABLED", description="是否开放修行目标", converter=boolean),
+                SettingDefinition("cooperative_trial_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_COOPERATIVE_TRIAL_ENABLED", description="是否开放仙途共闯", converter=boolean),
+                SettingDefinition("cooperative_entry_stone", int, default=DEFAULT_ENTRY_STONE, reloadable=True, description="仙途共闯入境灵石", converter=exact_integer),
+                SettingDefinition("cooperative_clear_stone", int, default=DEFAULT_CLEAR_STONE, reloadable=True, description="仙途共闯通关灵石", converter=exact_integer),
+                SettingDefinition("cooperative_prepare_seconds", int, default=600, reloadable=True, description="仙途共闯集结秒数，30至600", converter=cooperative_window),
+                SettingDefinition("cooperative_vote_seconds", int, default=300, reloadable=True, description="仙途共闯议策秒数，30至600", converter=cooperative_window),
+                SettingDefinition("growth_step_stone", int, default=5000, reloadable=True, env_name="XIUXIAN_GROWTH_STEP_STONE", description="单项目成长奖励灵石", converter=exact_integer),
+                SettingDefinition("growth_graduation_stone", int, default=10000, reloadable=True, env_name="XIUXIAN_GROWTH_GRADUATION_STONE", description="成长结业奖励灵石", converter=exact_integer),
+                SettingDefinition("season_rewards_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_SEASON_REWARDS_ENABLED", description="是否开放公共月榜称号奖励", converter=boolean),
+                SettingDefinition("season_reward_mode", str, default="monthly", reloadable=True, description="奖励周期，仅支持monthly", converter=monthly_only),
+                SettingDefinition("season_reward_min_active_days", int, default=5, reloadable=True, description="每榜有效参与天数，1至5", converter=active_days),
+                SettingDefinition("season_reward_close_grace_minutes", int, default=15, reloadable=True, description="封榜宽限分钟，0至1440", converter=grace_minutes),
+                SettingDefinition("season_reward_claim_days", int, default=30, reloadable=True, description="封榜后领奖天数，1至90", converter=claim_days),
+                SettingDefinition("void_daily_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_VOID_DAILY_ENABLED", description="是否开放每日虚空挑战", converter=boolean),
+                SettingDefinition("void_daily_finish_grace_minutes", int, default=120, reloadable=True, env_name="XIUXIAN_VOID_DAILY_FINISH_GRACE_MINUTES", description="每日挑战次日结算宽限分钟，0至1440", converter=finish_grace_minutes),
                 SettingDefinition("stone_gift_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_STONE_GIFT_ENABLED", description="灵石赠送新实现灰度开关"),
                 SettingDefinition("stone_gift_fee_rate", float, default=0.1, reloadable=True, env_name="XIUXIAN_STONE_GIFT_FEE_RATE", description="灵石赠送手续费率"),
                 SettingDefinition("accessory_package_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_ACCESSORY_PACKAGE_ENABLED", description="饰品礼包新实现灰度开关"),

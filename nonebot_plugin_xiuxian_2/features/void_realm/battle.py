@@ -106,7 +106,7 @@ class Battle:
 
     def to_dict(self):
         return {"id": self.id, "actors": [a.to_dict() for a in self.actors],
-                "rng": {"seed": self.rng.seed, "cursors": dict(self.rng.cursors)},
+                "rng": self.rng.to_dict(),
                 **{k: deepcopy(getattr(self, k)) for k in (
                     "mode", "tier", "stage", "enemy_definition", "turn", "phase", "intent_index",
                     "enemy_action", "enemy_advanced_turn", "order", "result", "turns_committed", "trace")}}

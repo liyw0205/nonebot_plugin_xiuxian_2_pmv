@@ -53,8 +53,8 @@ class ActivityClaimAllRunnerTests(unittest.TestCase):
             def __init__(self, name):
                 self.name = name
 
-            def claim(self, user_id, *, query=""):
-                calls.append((self.name, user_id))
+            def claim(self, user_id, *, query="", operation_id=""):
+                calls.append((self.name, user_id, operation_id))
                 return True, f"{self.name} reward"
 
         def _miss(uid, operation_id=None):
@@ -85,7 +85,9 @@ class ActivityClaimAllRunnerTests(unittest.TestCase):
             )
 
         self.assertEqual("applied", result.status)
-        self.assertEqual([("stage", "u"), ("rank", "u")], calls)
+        self.assertEqual([("stage", "u"), ("rank", "u")], [row[:2] for row in calls])
+        self.assertTrue(all(row[2] for row in calls))
+        self.assertNotEqual(calls[0][2], calls[1][2])
         self.assertIn("stage reward", result.text)
         self.assertIn("rank reward", result.text)
 

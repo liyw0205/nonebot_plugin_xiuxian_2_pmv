@@ -76,6 +76,35 @@ def test_empty_categories_and_empty_package_directory_are_valid(catalog):
     assert catalog.repository.snapshot() == ({}, {})
 
 
+def test_reward_choices_reuse_an_immutable_projection_without_copying_details(catalog):
+    write_category(catalog.repository, "法器", {"500": {"name": "weapon", "nested": [1]}})
+    write_category(catalog.repository, "防具", {"600": {"name": "armor"}, "unknown": {"name": "not selectable"}})
+    catalog.repository.reload()
+    with patch.object(catalog.modules.repository.copy, "deepcopy", side_effect=AssertionError("copied item details")):
+        choices = catalog.repository.item_choices()
+        assert choices == (("500", "weapon", "法器"), ("600", "armor", "防具"))
+        assert catalog.repository.item_choices() is choices
+    with pytest.raises(TypeError):
+        choices[0] = ("500", "changed", "法器")
+
+
+def test_reward_choices_follow_reload_merge_and_keep_last_valid_generation(catalog):
+    write_category(catalog.repository, "法器", {"500": {"name": "old"}})
+    catalog.repository.reload()
+    old = catalog.repository.item_choices()
+    write_category(catalog.repository, "法器", {"500": {"name": "new"}})
+    catalog.repository.reload()
+    updated = catalog.repository.item_choices()
+    assert updated == (("500", "new", "法器"),) and updated is not old
+    catalog.repository.merge_items({"600": {"name": "armor"}}, "防具")
+    merged = catalog.repository.item_choices()
+    assert merged == (("500", "new", "法器"), ("600", "armor", "防具"))
+    catalog.repository.type_to_path["法器"].write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError):
+        catalog.repository.reload()
+    assert catalog.repository.item_choices() is merged
+
+
 def test_skill_conversion_and_split_package_precedence_preserve_sources_and_files(catalog):
     for index, item_type in enumerate(("功法", "辅修功法", "神通", "身法", "瞳术")):
         write_category(catalog.repository, item_type, {

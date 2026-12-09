@@ -4,6 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ...core.errors import DomainError
 from ...infrastructure.database import DatabaseUnitOfWork
 from .effects import SignInEffects
 
@@ -23,8 +24,8 @@ class SignInApplicationEffects(SignInEffects):
             row = uow.query_one("SELECT user_name FROM user_xiuxian WHERE user_id=? LIMIT 1", (str(user_id),))
         return str(row["user_name"] if row else user_id)
 
-    def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool) -> str | None:
-        now = self.clock.now() if hasattr(self.clock, "now") else self.clock()
+    def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool, occurred_at: datetime | None = None) -> str | None:
+        now = occurred_at if occurred_at is not None else (self.clock.now() if hasattr(self.clock, "now") else self.clock())
         if not isinstance(now, datetime):
             raise TypeError("clock must return datetime")
         settled = self.lottery.settle(
@@ -35,8 +36,12 @@ class SignInApplicationEffects(SignInEffects):
             occurred_at=now,
         )
         if settled.status == "operation_conflict":
+            if occurred_at is not None:
+                raise DomainError("sign_lottery_operation_conflict", "lottery receipt conflicts with the sign-in")
             return "鸿运结算记录冲突，请联系管理员处理。"
         if settled.status == "user_missing":
+            if occurred_at is not None:
+                raise DomainError("sign_lottery_user_missing", "lottery actor is missing")
             return "未找到修仙存档，本次鸿运未结算。"
         if settled.status == "already_participated" and not settled.lottery_number:
             message = "本期鸿运已经参与，奖池继续累积~"
@@ -52,7 +57,8 @@ class SignInApplicationEffects(SignInEffects):
         # still attempt every projection so a partial failure can be repaired by
         # the outbox reconciler; repositories deduplicate by operation_id.
         self.statistics.record(user_id=str(user_id), operation_id=f"statistics:{operation_id}", event_key="修仙签到", occurred_at=now)
-        self.tasks.record(user_id=str(user_id), operation_id=operation_id)
+        task_kwargs = {"occurred_at": now} if occurred_at is not None else {}
+        self.tasks.record(user_id=str(user_id), operation_id=operation_id, **task_kwargs)
         return message + ("\n该签到请求已经处理，无需重复提交。" if replayed else "")
 
     def on_makeup(

@@ -2,6 +2,7 @@ from ...infrastructure.database import DatabaseUnitOfWork
 
 MIGRATION_VERSION = "game_events.001"
 DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION = "game_events.002"
+DAILY_SOURCE_STATISTICS_MIGRATION_VERSION = "game_events.003"
 
 
 def apply_game_event_statistics_player(uow: DatabaseUnitOfWork) -> None:
@@ -26,13 +27,23 @@ def apply_dongfu_harvest_statistics_player(uow: DatabaseUnitOfWork) -> None:
         uow.execute('ALTER TABLE statistics ADD COLUMN "洞府收获" INTEGER DEFAULT 0')
 
 
-MIGRATIONS = (MIGRATION_VERSION, DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION)
+def apply_daily_source_statistics_player(uow: DatabaseUnitOfWork) -> None:
+    uow.execute("CREATE TABLE IF NOT EXISTS statistics(user_id TEXT PRIMARY KEY)")
+    columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(statistics)")}
+    for name in ("悬赏令结算次数", "宗门任务", "宗门任务完成"):
+        if name not in columns:
+            uow.execute(f'ALTER TABLE statistics ADD COLUMN "{name}" INTEGER DEFAULT 0')
+
+
+MIGRATIONS = (MIGRATION_VERSION, DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION, DAILY_SOURCE_STATISTICS_MIGRATION_VERSION)
 
 
 __all__ = [
+    "DAILY_SOURCE_STATISTICS_MIGRATION_VERSION",
     "DONGFU_HARVEST_STATISTICS_MIGRATION_VERSION",
     "MIGRATION_VERSION",
     "MIGRATIONS",
     "apply_dongfu_harvest_statistics_player",
     "apply_game_event_statistics_player",
+    "apply_daily_source_statistics_player",
 ]

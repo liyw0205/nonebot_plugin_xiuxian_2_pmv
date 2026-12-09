@@ -53,6 +53,7 @@ from ...info.statistics_service import get_statistics_data
 from ...info.statistics_service import update_statistics_value
 from ....adapters.nonebot.message_helpers import send_help_message
 from ..season_service import get_current_season
+from . import season_reward_commands
 from ..season_rank_service import (
     DEFAULT_SEASON_RANK_TYPES,
     get_top_season_rank,
@@ -692,6 +693,7 @@ def _build_season_rank_message(mode: str = "monthly", rank_type: str | None = No
         [
             "\n可发送：赛季榜、赛季榜 周榜、赛季榜 月榜、赛季榜 季度榜、赛季榜 周榜 战力、我的赛季",
             "可看榜单：交易活跃、讨伐、宗门贡献、试炼、战力。",
+            "月榜纪念称号与领取记录：赛季奖励、赛季记录；往期封榜：赛季历史 月份 榜名。",
         ]
     )
     return "\n".join(lines)
@@ -701,6 +703,7 @@ def _build_my_season_rank_message(user_id: str, mode: str | None = None) -> str:
     modes = [mode] if mode else ["weekly", "monthly", "quarterly"]
     entries = get_user_current_season_entries(user_id, modes=modes)
     lines = ["【我的赛季】"]
+    lines.append("月榜纪念称号：赛季奖励；领取记录：赛季记录。")
 
     if not entries:
         lines.append("当前周期暂无赛季积分记录。")
@@ -927,6 +930,7 @@ async def run_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         f"你获得了随机道号：{user_name}\n"
         f"耳边响起一个神秘人的声音：不要忘记仙途奇缘！\n"
         f"基础指令：修仙帮助"
+        f"\n初入仙途可查看修行目标，开启后按自己的节奏完成引导、领取成长奖励。"
     )
     await handle_send(
         bot,
@@ -937,8 +941,8 @@ async def run_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         v1="修仙帮助",
         k2="存档",
         v2="我的修仙信息",
-        k3="仙途奇缘",
-        v3="仙途奇缘帮助"
+        k3="修行目标",
+        v3="修行目标"
     )
     await run_xiuxian.finish()
 
@@ -1088,9 +1092,14 @@ __base_help__ = """**修仙帮助**
 - 战力拆解
 > 修为、灵根、境界三因子如何合成战力，以及突破预估
 - 修仙排行榜 / 赛季榜 / 我的赛季
+- 赛季奖励 / 赛季记录：月榜纪念称号与领取记录
 - 境界帮助 / 品阶帮助 / 灵根帮助
 
 **流水与总览**
+- 修行帮助
+> 今日修行、集中领取与昨日追回
+- 修行目标帮助
+> 新手引导、当前目标与一次性成长奖励
 - 修行记录帮助
 > 查看修为、资产、往来流水与近期战绩
 
@@ -1102,6 +1111,8 @@ __base_help__ = """**修仙帮助**
 - 世界BOSS帮助 / 世界事件帮助
 - 交易帮助 / 拍卖活动 / 灵庄帮助
 - 宠物帮助 / 本命法宝帮助
+- 仙途共闯帮助
+> 结伴叩山门、穿灵阵、战守将，三关共进退
 - 传承帮助 / 虚神界帮助 / 前尘帮助
 """.strip()
 

@@ -15,6 +15,9 @@ from ...infrastructure.filesystem.json_store import safe_json_dumps as _json_dum
 from ...infrastructure.filesystem.json_store import safe_json_loads as _json_loads
 from ...core.periods import get_season_key
 from .season_service import build_season_rank_key, normalize_season_mode
+from .season_reward_binding import score_reward_rules
+from .season_reward_domain import local_time
+from .season_reward_repository import SeasonRewardRepository
 from ...infrastructure.database.game_storage import XiuxianDateManage
 from ...infrastructure.database import DatabaseUnitOfWork, message_store
 from ...core.numeric import as_int_like
@@ -154,6 +157,7 @@ def add_season_rank_score(
     extra: dict[str, Any] | None = None,
     event_id: str | None = None,
     now: SeasonNow = None,
+    qualifying: bool = False,
 ) -> dict[str, Any] | None:
     score_value = _to_int(score)
     if score_value <= 0:
@@ -169,108 +173,12 @@ def add_season_rank_score(
 
     if not ensure_season_rank_table():
         return None
-    rank_key, normalized_mode, period_key = _build_rank_identity(rank_type_text, mode, now)
+    event_time = local_time(now)
+    rank_key, normalized_mode, period_key = _build_rank_identity(rank_type_text, mode, event_time)
     extra_text = _json_dumps(extra, {})
     updated_at = _now_text()
 
-    if event_id:
-        from ...paths import get_paths
-
-        event_payload = json.dumps(
-            {
-                "rank_key": rank_key,
-                "rank_type": rank_type_text,
-                "score": score_value,
-                "user_id": user_id_text,
-                "sect_id": sect_id_int,
-            },
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        payload_hash = hashlib.sha256(event_payload.encode("utf-8")).hexdigest()
-        with DatabaseUnitOfWork(get_paths().game_db, immediate=True) as uow:
-            receipt = uow.query_one(
-                "SELECT payload_hash FROM season_rank_event_receipts WHERE event_id=?",
-                (str(event_id),),
-            )
-            if receipt is not None:
-                if str(receipt["payload_hash"]) != payload_hash:
-                    raise ValueError(f"season score event payload conflict: {event_id}")
-                return {
-                    "rank_key": rank_key,
-                    "mode": normalized_mode,
-                    "period_key": period_key,
-                    "rank_type": rank_type_text,
-                    "user_id": user_id_text,
-                    "sect_id": sect_id_int,
-                    "score": score_value,
-                    "replayed": True,
-                }
-            cursor = uow.execute(
-                "UPDATE season_rank SET score=CAST(COALESCE(score,0) AS REAL)+CAST(? AS REAL),"
-                "extra=?,updated_at=? WHERE rank_key=? AND user_id=? AND sect_id=?",
-                (score_value, extra_text, updated_at, rank_key, user_id_text, sect_id_int),
-            )
-            if cursor.rowcount <= 0:
-                uow.execute(
-                    "INSERT INTO season_rank(rank_key,mode,period_key,rank_type,user_id,sect_id,"
-                    "score,extra,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                    (
-                        rank_key, normalized_mode, period_key, rank_type_text,
-                        user_id_text, sect_id_int, score_value, extra_text, updated_at,
-                    ),
-                )
-            uow.execute(
-                "INSERT INTO season_rank_event_receipts(event_id,payload_hash,created_at) VALUES(?,?,?)",
-                (str(event_id), payload_hash, updated_at),
-            )
-        return {
-            "rank_key": rank_key,
-            "mode": normalized_mode,
-            "period_key": period_key,
-            "rank_type": rank_type_text,
-            "user_id": user_id_text,
-            "sect_id": sect_id_int,
-            "score": score_value,
-        }
-
-    with _sql_message().lock:
-        cur = _sql_message().conn.cursor()
-        cur.execute(
-            """
-            UPDATE season_rank
-            SET score=CAST(COALESCE(score,0) AS REAL)+CAST(%s AS REAL),
-                extra = %s,
-                updated_at = %s
-            WHERE rank_key = %s AND user_id = %s AND sect_id = %s
-            """,
-            (score_value, extra_text, updated_at, rank_key, user_id_text, sect_id_int),
-        )
-        if cur.rowcount <= 0:
-            cur.execute(
-                """
-                INSERT INTO season_rank (
-                    rank_key, mode, period_key, rank_type,
-                    user_id, sect_id, score, extra, updated_at
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
-                """,
-                (
-                    rank_key,
-                    normalized_mode,
-                    period_key,
-                    rank_type_text,
-                    user_id_text,
-                    sect_id_int,
-                    score_value,
-                    extra_text,
-                    updated_at,
-                ),
-            )
-        _sql_message()._commit_write()
-
-    return {
+    entry = {
         "rank_key": rank_key,
         "mode": normalized_mode,
         "period_key": period_key,
@@ -279,6 +187,34 @@ def add_season_rank_score(
         "sect_id": sect_id_int,
         "score": score_value,
     }
+    payload = {key: entry[key] for key in ("rank_key", "rank_type", "score", "user_id", "sect_id")}
+
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    legacy_hash = digest(payload)
+    payload.update(day=event_time.strftime("%Y-%m-%d"), qualifying=qualifying)
+    payload_hash = digest(payload)
+    database = _sql_message().database_path
+    with DatabaseUnitOfWork(database, immediate=True) as uow:
+        if event_id:
+            receipt = uow.query_one("SELECT payload_hash FROM season_rank_event_receipts WHERE event_id=?", (str(event_id),))
+            if receipt is not None:
+                if str(receipt["payload_hash"]) not in {payload_hash, legacy_hash}:
+                    raise ValueError(f"season score event payload conflict: {event_id}")
+                ready = uow.query_one("SELECT name FROM sqlite_master WHERE type='table' AND name='season_late_events'")
+                late = uow.query_one("SELECT event_id FROM season_late_events WHERE event_id=?", (str(event_id),)) if ready else None
+                return {**entry, "replayed": True, "status": "recorded_late" if late else "recorded"}
+        state = SeasonRewardRepository().record(uow, {**entry, "extra": extra_text, "updated_at": updated_at},
+                                               event_id=event_id, occurred_at=event_time, qualifying=qualifying,
+                                               rules=score_reward_rules())
+        if event_id:
+            changed = uow.execute("INSERT INTO season_rank_event_receipts(event_id,payload_hash,created_at) VALUES(?,?,?)",
+                                  (str(event_id), payload_hash, updated_at))
+            saved = uow.query_one("SELECT payload_hash FROM season_rank_event_receipts WHERE event_id=?", (str(event_id),))
+            if changed.rowcount != 1 or saved is None or saved["payload_hash"] != payload_hash:
+                raise RuntimeError("season score event receipt was not saved")
+    return {**entry, "status": state}
 
 
 def _hydrate_rank_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -561,6 +497,7 @@ def record_event_season_scores(
     now: SeasonNow = None,
 ) -> list[dict[str, Any]]:
     meta = meta or {}
+    now = local_time(now)
     if meta.get("skip_season_rank") is True:
         return []
 
@@ -605,6 +542,9 @@ def record_event_season_scores(
                     extra=extra,
                     event_id=(f"{idempotency_key}:{_build_rank_identity(rank_type, mode, now)[0]}" if idempotency_key else None),
                     now=now,
+                    qualifying=bool(idempotency_key and event_key_text in EVENT_SEASON_RANK_TYPES
+                                    and meta.get("source") not in {"admin", "compensation", "recovery"}
+                                    and not meta.get("skip_season_qualification")),
                 )
                 if entry:
                     entries.append(entry)

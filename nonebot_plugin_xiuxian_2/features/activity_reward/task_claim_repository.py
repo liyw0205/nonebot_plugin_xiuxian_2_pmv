@@ -7,12 +7,18 @@ from typing import Any, Mapping
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...core.errors import DomainError
+from ...core.numeric import require_exact_integer
+from .claim_support import claim_integer, claim_write_failed, decode_claim_request, grant_assets, receipt_values, require_claim_write, write_receipt
 
 
 @dataclass(frozen=True)
 class ActivityTaskClaimResult:
     status: str
     rewards: tuple[tuple[str, str], ...] = ()
+    reason: str = ""
+    subject: str = ""
+    message: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -60,13 +66,18 @@ class ActivityTaskClaimRepository:
         max_goods_num: int,
     ) -> tuple[str, dict[str, Any]]:
         operation_id, user_id, activity_key = map(str, (operation_id, user_id, activity_key))
-        max_goods_num = int(max_goods_num)
+        max_goods_num = claim_integer(max_goods_num, "max_goods_num")
+        if not isinstance(tasks, (list, tuple)):
+            raise DomainError("activity_reward_request_invalid", "活动任务列表无效。", {"subject": "tasks"})
         normalized = []
         seen = set()
         stone = 0
         items: dict[int, dict[str, Any]] = {}
         for raw in tasks:
+            if not isinstance(raw, (list, tuple)) or len(raw) != 7:
+                raise DomainError("activity_reward_request_invalid", "活动任务字段无效。", {"subject": "tasks"})
             task_key, scope_type, scope_key, target, reward_text, rewards, name = raw
+            target = claim_integer(target, "task.target", 1)
             identity = (str(scope_type), str(scope_key), str(task_key))
             if (
                 not str(task_key).strip()
@@ -79,16 +90,20 @@ class ActivityTaskClaimRepository:
                 raise ValueError("valid unique activity task claims are required")
             seen.add(identity)
             normalized_rewards = []
+            if not isinstance(rewards, (list, tuple)):
+                raise DomainError("activity_reward_request_invalid", "任务奖励列表无效。", {"subject": "task.rewards"})
             for raw_reward in rewards:
+                if not isinstance(raw_reward, Mapping):
+                    raise DomainError("activity_reward_request_invalid", "任务奖励字段无效。", {"subject": "task.rewards"})
                 reward = dict(raw_reward)
-                quantity = int(reward.get("quantity", 0))
+                quantity = claim_integer(reward.get("quantity", 0), "reward.quantity", 1)
                 if quantity <= 0:
                     raise ValueError("activity task reward quantities must be positive")
                 if str(reward.get("type")) == "stone":
                     stone += quantity
                     normalized_rewards.append({"type": "stone", "quantity": quantity})
                     continue
-                item_id = int(reward.get("id", 0))
+                item_id = claim_integer(reward.get("id", 0), "reward.id", 1)
                 item_name = str(reward.get("name", ""))
                 item_type = str(reward.get("type", ""))
                 if item_type in {"辅修功法", "神通", "功法", "身法", "瞳术"}:
@@ -132,25 +147,26 @@ class ActivityTaskClaimRepository:
 
     @staticmethod
     def _decode_result(row: Mapping[str, Any], *, replay: bool = False) -> ActivityTaskClaimResult:
-        rewards = tuple(tuple(item) for item in json.loads(str(row["result_json"] or "[]")))
-        status = str(row["result_status"])
-        if replay and status == "applied":
-            status = "duplicate"
-        return ActivityTaskClaimResult(status, rewards)
+        return ActivityTaskClaimResult(*receipt_values(row, 2, replay=replay))
 
-    def get_result(self, operation_id: str, user_id: str | None = None) -> ActivityTaskClaimResult | None:
+    def _read_request(self, row: Mapping[str, Any]) -> dict[str, Any]:
+        return decode_claim_request(row, "task", self._normalize)
+
+    def get_result(self, operation_id: str, user_id: str | None = None, *, payload=None, request=None) -> ActivityTaskClaimResult | None:
         if not str(operation_id).strip():
             raise ValueError("operation_id is required")
         with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
             self._assert_schema(uow)
             row = uow.query_one(
-                "SELECT payload,result_json,result_status,status FROM activity_task_reward_claim_operations "
+                "SELECT payload,request_json,result_json,result_status,status FROM activity_task_reward_claim_operations "
                 "WHERE operation_id=?", (str(operation_id).strip(),),
             )
             if row is None:
                 return None
-            payload = json.loads(str(row["payload"]))
-            if user_id is not None and str(payload[0]) != str(user_id):
+            saved = self._read_request(row)
+            if (user_id is not None and str(saved["user_id"]) != str(user_id)
+                    or payload is not None and str(row["payload"]) != payload
+                    or request is not None and saved != request):
                 return ActivityTaskClaimResult("operation_conflict")
             if row["status"] not in {"applied", "rejected"}:
                 return None
@@ -163,8 +179,8 @@ class ActivityTaskClaimRepository:
         activity_key: str,
         tasks: Any,
         max_goods_num: int,
-    ) -> None:
-        self._normalize(operation_id, user_id, activity_key, tasks, max_goods_num)
+    ) -> str:
+        return self._normalize(operation_id, user_id, activity_key, tasks, max_goods_num)[0]
 
     def prepare_operation(
         self,
@@ -185,8 +201,11 @@ class ActivityTaskClaimRepository:
         status = "started"
         if operation is not None:
             status = str(operation["status"])
+            saved = self._read_request(operation)
+            if str(operation["payload"]) != payload or saved != request:
+                return ActivityTaskClaimResult("operation_conflict"), False
             if status in {"started", "granted"}:
-                saved = json.loads(str(operation["request_json"]))
+                saved = self._read_request(operation)
                 if (str(saved["user_id"]), str(saved["activity_key"])) != (str(user_id), str(activity_key)):
                     return ActivityTaskClaimResult("operation_conflict"), False
                 request = saved
@@ -196,15 +215,18 @@ class ActivityTaskClaimRepository:
             elif status not in {"started", "granted"}:
                 return self._decode_result(operation, replay=True), False
         else:
-            uow.execute(
+            require_claim_write(uow.execute(
                 "INSERT INTO activity_task_reward_claim_operations"
                 "(operation_id,payload,request_json,result_json,result_status,status) "
                 "VALUES(?,?,?,'[]','started','started')",
                 (str(operation_id), payload, _json(request)),
-            )
+            ), "operation")
+            saved = uow.query_one("SELECT payload,request_json,status FROM activity_task_reward_claim_operations WHERE operation_id=?", (str(operation_id),))
+            if saved is None or saved["payload"] != payload or self._read_request(saved) != request or saved["status"] != "started":
+                claim_write_failed("operation")
         created = operation is None
         if status != "granted":
-            for task in request["tasks"]:
+            for task in request["tasks"] if operation is None or operation["status"] == "started" else ():
                 identity = (
                     request["activity_key"], request["user_id"],
                     task["scope_type"], task["scope_key"], task["key"],
@@ -223,30 +245,45 @@ class ActivityTaskClaimRepository:
                     return self._reject(uow, str(operation_id), "claim_in_progress"), False
         return None, created
 
-    def _legacy_claimable(self, request: Mapping[str, Any]) -> bool:
+    def _legacy_claimable(self, request: Mapping[str, Any]) -> ActivityTaskClaimResult | None:
         with DatabaseUnitOfWork(self.activity_database, read_only=True) as uow:
             for task in request["tasks"]:
-                row = uow.query_one(
+                rows = uow.query_all(
                     "SELECT progress,target,claimed FROM activity_task_progress "
                     "WHERE activity_key=? AND user_id=? AND scope_type=? AND scope_key=? AND task_key=?",
                     (request["activity_key"], request["user_id"], task["scope_type"], task["scope_key"], task["key"]),
                 )
-                if row is None or int(row["claimed"] or 0) or int(row["progress"] or 0) < int(task["target"]):
-                    return False
-        return True
+                subject = f"task:{task['key']}"
+                if not rows:
+                    return ActivityTaskClaimResult("state_changed", reason="activity_task_progress_missing", subject=subject,
+                                                   message=f"任务{task['name']}没有可核对进度。")
+                if len(rows) != 1:
+                    raise DomainError("activity_task_progress_duplicate", "任务进度记录重复。", {"subject": subject})
+                row = rows[0]
+                if int(row["claimed"] or 0):
+                    log = uow.query_one("SELECT 1 AS present FROM activity_task_claim_log WHERE activity_key=? AND user_id=? "
+                                        "AND scope_type=? AND scope_key=? AND task_key=?",
+                                        (request["activity_key"], request["user_id"], task["scope_type"], task["scope_key"], task["key"]))
+                    if log is None:
+                        raise DomainError("activity_task_claim_log_missing", "任务已领标记缺少领取记录。", {"subject": subject})
+                    return ActivityTaskClaimResult("state_changed", reason="already_claimed", subject=subject, message=f"任务{task['name']}奖励已领取。")
+                progress = require_exact_integer(row["progress"] or 0, field="progress", subject=subject)
+                if progress < task["target"]:
+                    return ActivityTaskClaimResult("state_changed", reason="activity_task_target_not_reached", subject=subject,
+                                                   message=f"任务{task['name']}进度{progress}/{task['target']}，尚未完成。")
+        return None
 
     @staticmethod
-    def _reject(uow: DatabaseUnitOfWork, operation_id: str, status: str) -> ActivityTaskClaimResult:
-        uow.execute(
-            "UPDATE activity_task_reward_claim_operations SET status='rejected',result_status=?,"
-            "result_json='[]',updated_at=CURRENT_TIMESTAMP WHERE operation_id=? AND status='started'",
-            (status, operation_id),
-        )
+    def _reject(uow: DatabaseUnitOfWork, operation_id: str, status: str, *, reason="", subject="", message="") -> ActivityTaskClaimResult:
+        result = ActivityTaskClaimResult(status, reason=reason or status, subject=subject, message=message)
+        write_receipt(uow, "task", operation_id, "started", "rejected", result)
         uow.execute(
             "DELETE FROM activity_task_reward_claim_reservations WHERE operation_id=?",
             (operation_id,),
         )
-        return ActivityTaskClaimResult(status)
+        if uow.query_one("SELECT 1 AS present FROM activity_task_reward_claim_reservations WHERE operation_id=?", (operation_id,)):
+            claim_write_failed("reservation")
+        return result
 
     def claim(
         self,
@@ -267,8 +304,10 @@ class ActivityTaskClaimRepository:
                 "FROM activity_task_reward_claim_operations WHERE operation_id=?", (operation_id,),
             )
             if operation is not None:
+                if str(operation["payload"]) != payload or self._read_request(operation) != request:
+                    return ActivityTaskClaimResult("operation_conflict")
                 if operation["status"] in {"started", "granted"}:
-                    saved = json.loads(str(operation["request_json"]))
+                    saved = self._read_request(operation)
                     if (str(saved["user_id"]), str(saved["activity_key"])) != (str(user_id), str(activity_key)):
                         return ActivityTaskClaimResult("operation_conflict")
                     payload = str(operation["payload"])
@@ -278,13 +317,13 @@ class ActivityTaskClaimRepository:
                 if operation["status"] in {"applied", "rejected"}:
                     return self._decode_result(operation, replay=True)
             else:
-                uow.execute(
+                require_claim_write(uow.execute(
                     "INSERT INTO activity_task_reward_claim_operations"
                     "(operation_id,payload,request_json,result_json,result_status,status) "
                     "VALUES(?,?,?,'[]','started','started')",
                     (operation_id, payload, _json(request)),
-                )
-            for task in request["tasks"]:
+                ), "operation")
+            for task in request["tasks"] if operation is None or operation["status"] == "started" else ():
                 uow.execute(
                     "INSERT OR IGNORE INTO activity_task_reward_claim_reservations"
                     "(activity_key,user_id,scope_type,scope_key,task_key,operation_id) VALUES(?,?,?,?,?,?)",
@@ -301,9 +340,13 @@ class ActivityTaskClaimRepository:
         created = operation is None or newly_prepared
 
         if status == "started":
-            if not self._legacy_claimable(request):
+            refusal = self._legacy_claimable(request)
+            if refusal is not None:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-                    return self._reject(uow, operation_id, "state_changed")
+                    current = uow.query_one("SELECT result_json,result_status,status FROM activity_task_reward_claim_operations WHERE operation_id=?", (operation_id,))
+                    if current is not None and current["status"] != "started":
+                        return self._decode_result(current, replay=True)
+                    return self._reject(uow, operation_id, refusal.status, reason=refusal.reason, subject=refusal.subject, message=refusal.message)
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                 operation = uow.query_one(
                     "SELECT status FROM activity_task_reward_claim_operations WHERE operation_id=?",
@@ -312,74 +355,28 @@ class ActivityTaskClaimRepository:
                 if operation is None:
                     raise RuntimeError("activity task claim operation is missing")
                 if operation["status"] == "started":
-                    if uow.query_one("SELECT 1 AS present FROM user_xiuxian WHERE user_id=?", (request["user_id"],)) is None:
-                        return self._reject(uow, operation_id, "user_missing")
-                    for item in request["items"]:
-                        row = uow.query_one(
-                            "SELECT COALESCE(goods_num,0) AS quantity FROM back WHERE user_id=? AND goods_id=?",
-                            (request["user_id"], item["id"]),
-                        )
-                        if (int(row["quantity"]) if row else 0) + int(item["quantity"]) > int(request["max_goods_num"]):
-                            return self._reject(uow, operation_id, "inventory_full")
                     now = self.clock.now().isoformat()
-                    if int(request["stone"]):
-                        changed = uow.execute(
-                            "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?",
-                            (int(request["stone"]), request["user_id"]),
-                        )
-                        if changed.rowcount != 1:
-                            return self._reject(uow, operation_id, "user_missing")
-                    columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
-                    for item in request["items"]:
-                        existing = uow.query_one(
-                            "SELECT COALESCE(goods_num,0) AS quantity FROM back WHERE user_id=? AND goods_id=?",
-                            (request["user_id"], item["id"]),
-                        )
-                        if existing is None:
-                            names = ["user_id", "goods_id", "goods_name", "goods_type", "goods_num"]
-                            values: list[Any] = [request["user_id"], item["id"], item["name"], item["type"], item["quantity"]]
-                            for field in ("create_time", "update_time"):
-                                if field in columns:
-                                    names.append(field)
-                                    values.append(now)
-                            if "bind_num" in columns:
-                                names.append("bind_num")
-                                values.append(item["quantity"])
-                            uow.execute(
-                                f"INSERT INTO back({','.join(names)}) VALUES({','.join('?' for _ in values)})",
-                                tuple(values),
-                            )
-                        else:
-                            assignments = "goods_name=?,goods_type=?,goods_num=COALESCE(goods_num,0)+?"
-                            values = [item["name"], item["type"], item["quantity"]]
-                            if "update_time" in columns:
-                                assignments += ",update_time=?"
-                                values.append(now)
-                            if "bind_num" in columns:
-                                assignments += ",bind_num=COALESCE(bind_num,0)+?"
-                                values.append(item["quantity"])
-                            values.extend((request["user_id"], item["id"]))
-                            uow.execute(
-                                f"UPDATE back SET {assignments} WHERE user_id=? AND goods_id=?",
-                                tuple(values),
-                            )
-                    uow.execute(
-                        "UPDATE activity_task_reward_claim_operations SET status='granted',result_status='applied',"
-                        "result_json=?,updated_at=? WHERE operation_id=? AND status='started'",
-                        (_json(request["rewards"]), now, operation_id),
-                    )
+                    assets = grant_assets(uow, request, now)
+                    if isinstance(assets, tuple):
+                        code, subject, message = assets
+                        return self._reject(uow, operation_id, code, subject=subject, message=message)
+                    result = ActivityTaskClaimResult("applied", tuple(tuple(row) for row in request["rewards"]))
+                    write_receipt(uow, "task", operation_id, "started", "granted", result)
+                    assets.verify(uow)
                     status = "granted"
                 else:
                     status = str(operation["status"])
 
         if status == "granted":
+            with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
+                granted = uow.query_one("SELECT result_json,result_status,status FROM activity_task_reward_claim_operations WHERE operation_id=?", (operation_id,))
+                self._decode_result(granted)
             self._finalize_legacy_state(request)
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-                uow.execute(
-                    "UPDATE activity_task_reward_claim_operations SET status='applied',updated_at=CURRENT_TIMESTAMP "
-                    "WHERE operation_id=? AND status='granted'",
-                    (operation_id,),
-                )
+                current = uow.query_one("SELECT result_json,result_status,status FROM activity_task_reward_claim_operations WHERE operation_id=?", (operation_id,))
+                result = self._decode_result(current)
+                if current["status"] == "granted":
+                    write_receipt(uow, "task", operation_id, "granted", "applied", result)
         with DatabaseUnitOfWork(self.game_database) as uow:
             final = uow.query_one(
                 "SELECT result_json,result_status,status FROM activity_task_reward_claim_operations WHERE operation_id=?",
@@ -393,12 +390,12 @@ class ActivityTaskClaimRepository:
         with DatabaseUnitOfWork(self.game_database) as uow:
             self._assert_schema(uow)
             row = uow.query_one(
-                "SELECT request_json,status FROM activity_task_reward_claim_operations WHERE operation_id=?",
+                "SELECT payload,request_json,status FROM activity_task_reward_claim_operations WHERE operation_id=?",
                 (str(operation_id),),
             )
         if row is None:
             raise RuntimeError("activity task claim operation is missing")
-        request = json.loads(str(row["request_json"]))
+        request = self._read_request(row)
         tasks = tuple(
             (
                 task["key"], task["scope_type"], task["scope_key"], task["target"],
@@ -441,13 +438,18 @@ class ActivityTaskClaimRepository:
                     "AND scope_type=? AND scope_key=? AND task_key=? AND claimed=0 AND progress>=?",
                     (now, now, task["target"], *parameters, task["target"]),
                 )
-                if changed.rowcount != 1:
-                    raise RuntimeError(f"activity task state changed after reward grant: {task['key']}")
-                uow.execute(
+                require_claim_write(changed, f"task:{task['key']}:projection")
+                require_claim_write(uow.execute(
                     "INSERT INTO activity_task_claim_log(activity_key,user_id,scope_type,scope_key,task_key,reward,create_time) "
                     "VALUES(?,?,?,?,?,?,?)",
                     (*parameters, task["reward_text"], now),
-                )
+                ), f"task:{task['key']}:claim_log")
+                saved = uow.query_one("SELECT claimed,target FROM activity_task_progress WHERE activity_key=? AND user_id=? "
+                                      "AND scope_type=? AND scope_key=? AND task_key=?", parameters)
+                log = uow.query_all("SELECT reward FROM activity_task_claim_log WHERE activity_key=? AND user_id=? "
+                                    "AND scope_type=? AND scope_key=? AND task_key=?", parameters)
+                if saved is None or saved["claimed"] != 1 or saved["target"] != task["target"] or len(log) != 1 or log[0]["reward"] != task["reward_text"]:
+                    claim_write_failed(f"task:{task['key']}:projection")
 
 
 __all__ = ["ActivityTaskClaimRepository", "ActivityTaskClaimResult"]

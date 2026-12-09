@@ -49,6 +49,10 @@ class Run:
     equipment_bag: list[dict] = field(default_factory=list)
     books: list[dict] = field(default_factory=list)
     summary: dict = field(default_factory=dict)
+    mode: str = "roam"
+    challenge_id: str = ""
+    challenge_day: str = ""
+    challenge_version: str = ""
 
     @property
     def actor(self) -> Fighter:
@@ -76,13 +80,13 @@ class Run:
 
     def to_dict(self):
         return {"id": self.id, "owner": self.owner,
-                "rng": {"seed": self.rng.seed, "cursors": dict(self.rng.cursors)},
+                "rng": self.rng.to_dict(),
                 "player": None if self.player is None else self.player.to_dict(),
                 "battle": None if self.battle is None else self.battle.to_dict(),
                 **{k: deepcopy(getattr(self, k)) for k in (
                     "map", "difficulty", "content_version", "rules_version", "map_profile", "stage",
                     "depth", "phase", "routes", "branches", "nodes", "history", "coin",
-                    "equipment_bag", "books", "summary")}}
+                    "equipment_bag", "books", "summary", "mode", "challenge_id", "challenge_day", "challenge_version")}}
 
     @classmethod
     def from_dict(cls, value):
@@ -101,26 +105,53 @@ class Run:
         if data["map_profile"] not in SUPPORTED_MAP_PROFILES:
             raise Rejection("saved_map_profile_unavailable", str(data["map_profile"]))
         data["rng"] = RandomStreams(**data["rng"])
+        mode = data.get("mode", "roam")
+        if mode not in ("roam", "daily"):
+            raise Rejection("saved_mode_unavailable", str(mode))
+        summary = data.get("summary", {}) if data.get("phase") == "terminal" else {}
+        for key, expected in (("mode", mode), ("challenge_id", data.get("challenge_id", "")),
+                              ("challenge_day", data.get("challenge_day", "")), ("challenge_version", data.get("challenge_version", ""))):
+            if key in summary and summary[key] != expected:
+                raise Rejection("saved_version_conflict", key)
+        if mode == "daily" and (not data.get("challenge_id") or not data.get("challenge_day")
+                                or data.get("challenge_version") != "daily_v1" or data["rng"].scope != data["challenge_id"]):
+            raise Rejection("saved_challenge_invalid")
         data["player"] = None if data["player"] is None else Fighter.from_dict(data["player"])
         data["battle"] = None if data["battle"] is None else Battle.from_dict(data["battle"])
         return cls(**data)
 
 
 def new_run(run_id: str, owner: str, seed: str, name: str = "旅人", difficulty="normal",
-            content_version=CONTENT_VERSION):
+            content_version=CONTENT_VERSION, *, challenge_id="", challenge_day="", frozen_initial=None):
     if difficulty not in ("normal", "hard"):
         raise Rejection("difficulty_invalid", difficulty)
     if content_version not in SUPPORTED_CONTENT_VERSIONS:
         raise Rejection("saved_content_version_unavailable", content_version)
-    rng = RandomStreams(seed)
-    identity = rng.choose("identity", tuple(IDENTITIES))
-    actor = identity_fighter(identity, "player", name)
-    actor.equipment[:3] = [equipment_instance(rng, f"{run_id}/initial/{i}", definition, "fan")
-                           for i, definition in enumerate(INITIAL_EQUIPMENT)]
-    actor.hp = actor.stats()["max_hp"]
-    actor.items = dict(INITIAL_ITEMS)
-    run = Run(run_id, owner, rng, make_map(rng, content_version), actor, difficulty=difficulty,
-              content_version=content_version, map_profile=map_profile_for(content_version))
+    if frozen_initial is not None:
+        run = Run.from_dict(frozen_initial)
+        if (not challenge_id or run.mode != "daily" or run.challenge_id != challenge_id or run.challenge_day != challenge_day
+                or run.content_version != content_version or run.rng.seed != seed
+                or run.phase != "route" or run.stage != 1 or run.depth != 1 or run.history or run.battle is not None):
+            raise Rejection("saved_challenge_invalid")
+        run.id, run.owner, run.difficulty = run_id, owner, difficulty
+        actor, identity = run.actor, run.actor.identity
+        actor.name = name
+        for index, instance in enumerate(actor.equipment):
+            if instance is not None:
+                instance["id"] = f"{run_id}/initial/{index}"
+    else:
+        rng = RandomStreams(seed, scope=challenge_id)
+        identity = rng.choose("identity", tuple(IDENTITIES))
+        actor = identity_fighter(identity, "player", name)
+        actor.equipment[:3] = [equipment_instance(rng, f"{run_id}/initial/{i}", definition, "fan",
+                              random_key=f"initial/{i}" if challenge_id else None)
+                               for i, definition in enumerate(INITIAL_EQUIPMENT)]
+        actor.hp = actor.stats()["max_hp"]
+        actor.items = dict(INITIAL_ITEMS)
+        run = Run(run_id, owner, rng, make_map(rng, content_version), actor, difficulty=difficulty,
+                  content_version=content_version, map_profile=map_profile_for(content_version),
+                  mode="daily" if challenge_id else "roam", challenge_id=challenge_id,
+                  challenge_day=challenge_day, challenge_version="daily_v1" if challenge_id else "")
     gains = [Gain("identity", identity), Gain("skill", IDENTITIES[identity].special)]
     gains += [Gain("equipment", d) for d in INITIAL_EQUIPMENT]
     gains += [Gain("item", d) for d in INITIAL_ITEMS]
@@ -183,8 +214,9 @@ def _summary(run, result):
             "difficulty": run.difficulty, "content_version": run.content_version,
             "rules_version": run.rules_version, "map_profile": run.map_profile,
             "risk_stages": sum(r == "C" for r in run.routes.values()) if run.map_profile == LEGACY_MAP_PROFILE else 0, "counts": counts,
-            "metrics": metrics, "score": score if result != "abandoned" and counts["resolved"] else None,
-            "titles": titles, "history": deepcopy(run.history)}
+            "metrics": metrics, "score": score if result not in ("abandoned", "expired") and counts["resolved"] else None,
+            "titles": titles, "history": deepcopy(run.history), "mode": run.mode,
+            "challenge_id": run.challenge_id, "challenge_day": run.challenge_day, "challenge_version": run.challenge_version}
 
 
 def _terminal(run, result, gains):
@@ -195,6 +227,14 @@ def _terminal(run, result, gains):
     run.coin = 0
     run.equipment_bag.clear()
     run.books.clear()
+
+
+def expire_run(run):
+    if run.mode != "daily" or run.phase == "terminal":
+        raise Rejection("saved_challenge_invalid", run.id)
+    updated = deepcopy(run)
+    _terminal(updated, "expired", [])
+    return updated
 
 
 def _complete(run, outcome, gains, battle=None):
@@ -219,10 +259,11 @@ def _battle_start(run, enemy, tier):
     state["victory_coin"] = low + run.rng.below(run.node["id"] + "/coin", high - low + 1)
     if tier not in ("stage_boss", "accident"):
         state["offer"] = reward_offer(run.rng, run.node["id"] + "/reward", run.stage, run.depth,
-                                       tier, run.node.get("reward_theme", run.node["theme"]), any(i is None for i in run.actor.equipment[2:]), run.content_version)
+                                       tier, run.node.get("reward_theme", run.node["theme"]), any(i is None for i in run.actor.equipment[2:]), run.content_version,
+                                       instance_scope=run.id if run.mode == "daily" else "")
     opponent = enemy_fighter(enemy, run.stage, run.depth, tier, "enemy", run.difficulty)
     run.battle = new_battle(run.node["id"] + "/encounter", run.actor, opponent,
-                            RandomStreams(run.rng.seed + "/battle/" + run.node["id"]),
+                            RandomStreams(run.rng.seed + "/battle/" + run.node["id"], scope=run.rng.scope),
                             tier=tier, stage=run.stage, enemy_definition=enemy)
     run.player = None
     run.phase = "battle"
@@ -308,7 +349,7 @@ def _shop(run, refresh=False):
         allowed = allowed if run.stage == 1 else allowed[run.stage - 1:]
         grade = run.rng.choose(key + f"/grade/{slot}", allowed)
         stock.append({"id": str(index + 1), "stock": 1, "price": EQUIPMENT_BUY[GRADES.index(grade)],
-                      "reward": {"kind": "equipment", "instance": equipment_instance(run.rng, key + f"/instance/{index}", definition, grade)}})
+                      "reward": {"kind": "equipment", "instance": _equipment(run, key + f"/instance/{index}", definition, grade)}})
     definition = _content_pick(run, key + "/book", tuple(s for s in skill_ids(run.content_version) if s not in run.actor.skills), "skill")
     stock.append({"id": "4", "stock": 1, "price": 20, "reward": {"kind": "book", "definition": definition}})
     for index, item in enumerate(tuple(ITEMS.values())[:6], 5):
@@ -321,6 +362,11 @@ def _shop(run, refresh=False):
         stock.append({"id": str(index), "stock": 1, "price": ITEMS[item].price,
                       "reward": {"kind": "item", "definition": item, "amount": 1}})
     return stock
+
+
+def _equipment(run, key, definition, grade):
+    instance = f"{run.id}/{key}" if run.mode == "daily" else key
+    return equipment_instance(run.rng, instance, definition, grade, random_key=key)
 
 
 def _content_pick(run, key, pool, kind):
@@ -337,7 +383,8 @@ def _open_node(run):
         _battle_start(run, node["enemy"], kind)
     elif kind == "fortune":
         state["offer"] = reward_offer(run.rng, node["id"] + "/fortune", run.stage, run.depth,
-                                       "normal", node.get("reward_theme", node["theme"]), any(i is None for i in run.actor.equipment[2:]), run.content_version)
+                                       "normal", node.get("reward_theme", node["theme"]), any(i is None for i in run.actor.equipment[2:]), run.content_version,
+                                       instance_scope=run.id if run.mode == "daily" else "")
         state["offer_after"] = "complete"
         run.phase = "reward"
     elif kind == "shop":
@@ -442,7 +489,7 @@ def _event_choice(run, option_index, args, gains):
                 pool.remove(definition)
                 minimum = p["minimum_grade"]
                 grade = run.rng.choose(key + f"/grade/{index}", GRADES[minimum:grade_limit(run.stage, run.depth) + 1])
-                offers.append({"kind": "equipment", "instance": equipment_instance(run.rng, key + f"/instance/{index}", definition, grade)})
+                offers.append({"kind": "equipment", "instance": _equipment(run, key + f"/instance/{index}", definition, grade)})
         state["offer"] = offers
         state["offer_after"] = "event" if event.kind == "encounter" else "complete"
         state["free_used"] = True
