@@ -34,6 +34,7 @@ class LegacyGameEventEffects:
         self.tasks = tasks or TaskProgressApplication(player_database)
         self.namespace = namespace
         self.sect_application = sect_application
+        self.growth_projector = None
 
     def on_outbox_event(self, record: dict[str, Any]) -> None:
         if str(record.get("event_type", "")) != self.event_type:
@@ -77,6 +78,8 @@ class LegacyGameEventEffects:
         if str(row["status"]) == "sent":
             return True
         record = {**dict(row), "payload": json.loads(str(row["payload_json"]))}
+        if self.growth_projector is not None:
+            self.growth_projector(event_id)
         try:
             self.on_outbox_event(record)
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:

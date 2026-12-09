@@ -927,6 +927,7 @@ async def run_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         f"你获得了随机道号：{user_name}\n"
         f"耳边响起一个神秘人的声音：不要忘记仙途奇缘！\n"
         f"基础指令：修仙帮助"
+        f"\n修行目标：按自己的节奏完成修行，可领取成长奖励。"
     )
     await handle_send(
         bot,
@@ -937,8 +938,8 @@ async def run_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         v1="修仙帮助",
         k2="存档",
         v2="我的修仙信息",
-        k3="仙途奇缘",
-        v3="仙途奇缘帮助"
+        k3="修行目标",
+        v3="修行目标"
     )
     await run_xiuxian.finish()
 
@@ -1092,6 +1093,7 @@ __base_help__ = """**修仙帮助**
 
 **流水与总览**
 - 修行帮助
+- 修行目标帮助
 > 今日修行、集中领取与昨日追回
 - 修行记录帮助
 > 查看修为、资产、往来流水与近期战绩

@@ -72,6 +72,8 @@ from .features.tasks.migrations import (
 )
 from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_failures, apply_daily_recovery
 from .features.daily.manifest import FEATURE as DAILY_FEATURE
+from .features.growth.manifest import FEATURE as GROWTH_FEATURE
+from .features.growth.migrations import apply_growth_game, apply_growth_player
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
@@ -551,6 +553,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("game_events.001", "game_event_statistics_projection", apply_game_event_statistics_player),
         Migration("game_events.002", "dongfu_harvest_statistics_projection", apply_dongfu_harvest_statistics_player),
         Migration("game_events.003", "daily_source_statistics_projection", apply_daily_source_statistics_player),
+        Migration("growth.001", "growth_player_progress", apply_growth_player),
+        Migration("growth.002", "growth_rewards_and_source_queue", apply_growth_game),
         Migration("illusion.001", "illusion_feature_migrations", apply_illusion),
         Migration("illusion.002", "illusion_feature_state_projection", apply_illusion_state),
         Migration("impart.002", "impart_prayer_operations", apply_impart_prayer_operations),
@@ -742,6 +746,7 @@ def build_migrations() -> tuple[Migration, ...]:
 
 _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
     {
+        "growth.001",
         "buff.018",
         "arena.006",
         "arena.008",
@@ -843,6 +848,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
     {
+        "growth.001",
         "buff.018",
         "past_life.004",
         "tianti_training.009",
@@ -1010,6 +1016,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(DAILY_FORTUNE_FEATURE)
     if DAILY_FEATURE.key not in disabled:
         registry.register(DAILY_FEATURE)
+    if GROWTH_FEATURE.key not in disabled:
+        registry.register(GROWTH_FEATURE)
     if DUNGEON_FEATURE.key not in disabled:
         registry.register(DUNGEON_FEATURE)
     registry.register(ECONOMY_LEDGER_FEATURE)
@@ -1574,6 +1582,18 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             enabled=lambda: context.settings is None or context.settings.get("daily_relief_enabled", True) is True,
         )
         configure_daily_application(context.services["daily_player"])
+        from .features.growth.application import GrowthGuideApplication
+        from .features.growth.presentation.binding import configure_growth_application
+
+        context.services["growth"] = GrowthGuideApplication(context.database.path("player_db"), context.database.path("game_db"),
+            clock=context.clock, enabled=lambda: GROWTH_FEATURE.key not in disabled and
+            (context.settings is None or context.settings.get("growth_guide_enabled", True) is True),
+            step_reward=lambda: context.settings.get("growth_step_stone", 5000) if context.settings else 5000,
+            graduation_reward=lambda: context.settings.get("growth_graduation_stone", 10000) if context.settings else 10000)
+        configure_growth_application(context.services["growth"])
+        context.services["sign_in"].growth_projector = context.services["growth"].dispatch
+        context.services["buff"].growth_projector = context.services["growth"].dispatch
+        game_event_effects.growth_projector = context.services["growth"].dispatch
         if context.legacy_startup:
             from .features.plugin_config.runtime import plugin_config_application
 
@@ -1654,6 +1674,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             "buff.closing.effects": context.services["buff"].reconcile_outbox_event,
             "base.direct_breakthrough.effects": context.services["base"].reconcile_direct_breakthrough_event,
             "game_event.projection": game_event_effects.on_outbox_event,
+            "growth.projection": context.services["growth"].on_outbox_event,
             "sign_in.effects": context.services["sign_in"].reconcile_outbox_event,
             "auction.bid.effects": context.services["auction"].reconcile_outbox_event,
             "auction.settlement.effects": context.services["auction_settlement"].reconcile_outbox_event,
@@ -1682,6 +1703,12 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         context.services["sign_in_clock_token"] = set_sign_in_clock(context.clock)
         bridge = activate_scheduler_bridge()
         daily_handlers = {}
+        growth_handler = None
+        if GROWTH_FEATURE.key not in disabled:
+            from .features.growth.jobs import register_growth_job
+
+            growth_handler = register_growth_job(bridge if context.legacy_startup else None, context.services["growth"])
+            context.services["growth_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
         if DAILY_FEATURE.key not in disabled:
             if context.legacy_startup and bridge is None:
                 raise RuntimeError("daily maintenance requires the APScheduler bridge")
@@ -1699,6 +1726,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                     handler = legacy_job_handler(job.id)
                 elif feature.key == DAILY_FEATURE.key:
                     handler = daily_handlers[job.id]
+                elif feature.key == GROWTH_FEATURE.key:
+                    handler = growth_handler
                 elif feature.key == AUCTION_FEATURE.key and job.id == "auction.settle":
                     handler = lambda scheduled_at=None, _app=context.services["auction_settlement"]: auction_settle_job(
                         _app,
@@ -1735,6 +1764,15 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             plugin_config_application.runtime_context = None
 
         bridge = scheduler_bridge()
+        from .features.growth.presentation.binding import configure_growth_application, growth_application
+
+        try:
+            if growth_application() is context.services.get("growth"):
+                configure_growth_application(None)
+        except RuntimeError:
+            pass
+        if context.services.pop("growth_scheduled_job", False) and bridge is not None and bridge.get_job("growth.project") is not None:
+            bridge.remove_job("growth.project")
         for job_id in context.services.pop("daily_scheduled_job_ids", ()):
             if bridge is not None and bridge.get_job(job_id) is not None:
                 bridge.remove_job(job_id)

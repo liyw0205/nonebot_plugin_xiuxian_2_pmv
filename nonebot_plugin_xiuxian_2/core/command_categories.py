@@ -7,7 +7,7 @@ _GAMEPLAY_CATEGORIES = {
     "virtual_god": ("虚神界", ("impart_pk",)),
     "sect": ("宗门", ("sect",)),
     "void_realm": ("虚空幻境", ("void_realm",)),
-    "activity": ("活动与任务", ("activity", "tasks", "daily", "compensation", "scheduler", "world_events")),
+    "activity": ("活动与任务", ("activity", "tasks", "daily", "growth", "compensation", "scheduler", "world_events")),
     "social": ("互动与仙缘", ("interactive", "beg")),
     "trade": ("交易", ("trade",)),
     "bank": ("灵庄", ("bank",)),

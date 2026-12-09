@@ -153,6 +153,13 @@ class NormalTrainingCompleteSqlRepository:
             (json.dumps(saved, separators=(",", ":")), operation_id),
         )
         require_cultivation_write(changed, "normal_training_receipt_write_rejected")
+        if kind == "cultivation" and len(values) > 7:
+            from ..growth.sources import append_source
+            from datetime import datetime, timedelta
+
+            seconds = int(values[7])
+            append_source(uow, operation_id=operation_id, user_id=saved_user_id, event_key="cultivation_minute",
+                          amount=max(0, seconds // 60), occurred_at=datetime.fromisoformat(create_time) + timedelta(seconds=seconds))
         return NormalTrainingCompleteResult("applied", kind, create_time, **saved)
 
     @staticmethod

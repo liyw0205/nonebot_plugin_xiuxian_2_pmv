@@ -36,14 +36,19 @@ class PluginConfigApplication:
         return XiuConfig()
 
     @property
+    def runtime_fields(self) -> dict:
+        from ..daily.manifest import FEATURE as DAILY
+        from ..growth.manifest import FEATURE as GROWTH
+
+        return {spec.name: {"name": spec.description, "description": spec.description,
+                            "type": spec.type, "category": feature.title, "default": spec.default}
+                for feature in (DAILY, GROWTH) for spec in feature.config}
+
+    @property
     def editable_fields(self) -> dict:
         if self.runtime_context is None:
             return CONFIG_EDITABLE_FIELDS
-        from ..daily.manifest import FEATURE
-
-        daily = {spec.name: {"name": spec.description, "description": spec.description,
-                            "type": spec.type, "category": "今日修行"} for spec in FEATURE.config}
-        return {**CONFIG_EDITABLE_FIELDS, **daily}
+        return {**CONFIG_EDITABLE_FIELDS, **self.runtime_fields}
 
     @property
     def config_file(self) -> Path:
@@ -58,9 +63,8 @@ class PluginConfigApplication:
         }
         values.update(deepcopy(self._get_saved_values()))
         if self.runtime_context is not None:
-            from ..daily.manifest import FEATURE
-
-            values.update({spec.name: self.runtime_context.settings.get(spec.name, spec.default) for spec in FEATURE.config})
+            values.update({key: self.runtime_context.settings.get(key, meta["default"])
+                           for key, meta in self.runtime_fields.items()})
         values["web_theme"] = normalize_web_theme(values.get("web_theme", "jade"))
         return values
 
@@ -160,19 +164,19 @@ class PluginConfigApplication:
         self, new_values: dict | None, *, include_restart_notice: bool = False
     ) -> tuple[bool, str]:
         new_values = dict(new_values or {})
-        daily_values = {key: new_values.pop(key) for key in tuple(new_values) if key.startswith("daily_")}
-        if daily_values:
+        runtime_values = {key: new_values.pop(key) for key in tuple(new_values) if key.startswith(("daily_", "growth_"))}
+        if runtime_values:
             context = self.runtime_context
             if context is None or context.config_service is None:
-                return False, "今日修行配置尚未就绪，请在插件启动后重试。"
+                return False, "修行配置尚未就绪，请在插件启动后重试。"
             try:
-                for key, value in daily_values.items():
-                    if key not in self.editable_fields or not key.startswith("daily_"):
+                for key, value in runtime_values.items():
+                    if key not in self.runtime_fields:
                         raise KeyError(key)
                     definition = context.settings.definition(key)
-                    daily_values[key] = definition.converter(value)
+                    runtime_values[key] = definition.converter(value)
             except (KeyError, TypeError, ValueError) as exc:
-                return False, f"今日修行配置无效：{exc}"
+                return False, f"修行配置无效：{exc}"
         if "web_theme" in new_values and (
             not isinstance(new_values["web_theme"], str)
             or new_values["web_theme"] not in WEB_PANEL_THEMES
@@ -190,12 +194,12 @@ class PluginConfigApplication:
         ok, message = writer(self._config_file, new_values, field_types) if new_values else (True, "配置保存成功")
         if ok:
             self._source_signature = None
-        if ok and daily_values:
+        if ok and runtime_values:
             try:
-                context.settings = context.config_service.update(daily_values)
+                context.settings = context.config_service.update(runtime_values)
             except (OSError, KeyError, ValueError) as exc:
-                return False, f"其他配置已保存，但今日修行配置保存失败：{exc}" if new_values else f"今日修行配置保存失败：{exc}"
-            message += " 今日修行配置已生效。"
+                return False, f"其他配置已保存，但修行配置保存失败：{exc}" if new_values else f"修行配置保存失败：{exc}"
+            message += " 修行配置已生效。"
         needs_restart = any(name != "web_theme" for name in new_values)
         if include_restart_notice and ok and needs_restart and "重启" not in message:
             message = message.rstrip("。") + "，重启机器人后生效。"

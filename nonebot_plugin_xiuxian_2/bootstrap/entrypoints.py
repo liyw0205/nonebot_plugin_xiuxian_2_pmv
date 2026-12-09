@@ -9,7 +9,7 @@ FEATURE_COMMAND_IDENTITIES = {
     **{name: "xiuxian_" + name for name in (
         "activity", "admin", "arena", "back", "bank", "base", "beg", "boss",
         "buff", "compensation", "daily", "dongfu", "dufang", "dungeon", "entertainment",
-        "fusion", "impart", "impart_pk", "info", "lunhui", "map", "mixelixir",
+        "fusion", "growth", "impart", "impart_pk", "info", "lunhui", "map", "mixelixir",
         "natal_treasure", "past_life", "pet", "puppet", "rift", "scheduler",
         "sect", "status", "tasks", "tianti", "title", "tower", "trade",
         "training", "work", "world_events",

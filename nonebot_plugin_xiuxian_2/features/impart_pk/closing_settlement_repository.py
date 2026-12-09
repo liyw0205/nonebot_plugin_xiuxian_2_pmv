@@ -39,4 +39,10 @@ class ImpartClosingSettlementSqlRepository:
             if changed_impart.rowcount != 1: raise DomainError("impart_write_rejected", "effective impart row changed inside closing transaction")
             for field,amount in zip(CLOSING_SETTLEMENT_FIELDS,(closing_minutes,exp_gain,blessing_cost)):
                 if uow.execute(f'UPDATE player_data.statistics SET "{field}"=COALESCE("{field}",0)+? WHERE user_id=?',(amount,user_id)).rowcount==0: uow.execute(f'INSERT INTO player_data.statistics(user_id,"{field}") VALUES(?,?)',(user_id,amount))
-            saved=[exp_gain,blessing_cost,expected_exp_day-blessing_cost]; uow.execute('INSERT INTO impart_closing_operations(operation_id,payload,result_json) VALUES(?,?,?)',(operation_id,payload,json.dumps(saved,separators=(',',':')))); return ImpartClosingSettlementResult('applied',*saved)
+            saved=[exp_gain,blessing_cost,expected_exp_day-blessing_cost]; uow.execute('INSERT INTO impart_closing_operations(operation_id,payload,result_json) VALUES(?,?,?)',(operation_id,payload,json.dumps(saved,separators=(',',':'))))
+            from ..growth.sources import append_source
+            from ...infrastructure.clock import SystemClock
+
+            append_source(uow, operation_id=operation_id, user_id=user_id, event_key="xu_out_closing_minute",
+                          amount=closing_minutes, closing_success=True, occurred_at=SystemClock().now())
+            return ImpartClosingSettlementResult('applied',*saved)

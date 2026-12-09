@@ -55,6 +55,7 @@ class SignInApplication:
         self.effects = effects or NullSignInEffects()
         self.outbox = outbox or OutboxStore(clock=self.clock)
         self.history_capture = history_capture
+        self.growth_projector = None
 
     def _now(self) -> datetime:
         value = self.clock.now() if hasattr(self.clock, "now") else self.clock()
@@ -127,6 +128,8 @@ class SignInApplication:
             import json
 
             payload = json.loads(str(row["payload_json"]))
+            if self.growth_projector is not None:
+                self.growth_projector(event_id)
             message = self.reconcile_outbox_event({**dict(row), "payload": payload, "replayed": replayed})
             with DatabaseUnitOfWork(self.database, immediate=True) as uow:
                 self.outbox.mark_sent(uow, event_id)

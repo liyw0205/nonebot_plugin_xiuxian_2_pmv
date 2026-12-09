@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -527,6 +528,10 @@ class ImpartClosingSettlementService:
                     "INSERT INTO impart_closing_operations(operation_id,payload,result_json) VALUES(%s,%s,%s)",
                     (operation_id, payload, json.dumps(saved, separators=(",", ":"))),
                 )
+                from ..growth.sources import append_backend_source
+
+                append_backend_source(conn, operation_id=operation_id, user_id=user_id, event_key="xu_out_closing_minute",
+                                      amount=closing_minutes, closing_success=True, occurred_at=datetime.now().astimezone())
                 conn.commit()
                 return ImpartClosingSettlementResult("applied", *saved)
             except Exception:

@@ -53,6 +53,7 @@ class BuffApplication(LegacyApplication):
         self.player_database = str(player_database)
         self.clock = clock or SystemClock()
         self.closing_effects = closing_effects
+        self.growth_projector = None
         self.outbox = OutboxStore(clock=self.clock)
         self.ledger = OperationLedger(clock=self.clock)
         self._explicit_repository = repository
@@ -502,6 +503,8 @@ class BuffApplication(LegacyApplication):
             if str(row["status"]) == "sent":
                 return outcome
             payload = json.loads(str(row["payload_json"]))
+            if self.growth_projector is not None:
+                self.growth_projector(str(event_id))
             if self.closing_effects is None:
                 return outcome
             self.closing_effects.on_closing_settled(
