@@ -71,6 +71,7 @@ from .features.tasks.migrations import (
     apply_daily_task_evidence,
 )
 from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_failures, apply_daily_recovery
+from .features.daily.manifest import FEATURE as DAILY_FEATURE
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
@@ -1007,6 +1008,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(COMBAT_SETTLEMENT_FEATURE)
     if DAILY_FORTUNE_FEATURE.key not in disabled:
         registry.register(DAILY_FORTUNE_FEATURE)
+    if DAILY_FEATURE.key not in disabled:
+        registry.register(DAILY_FEATURE)
     if DUNGEON_FEATURE.key not in disabled:
         registry.register(DUNGEON_FEATURE)
     registry.register(ECONOMY_LEDGER_FEATURE)
@@ -1559,10 +1562,22 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             str(context.database.path("player_db")),
             clock=context.clock,
         )
-        from .features.daily.bootstrap import build_daily_claim_application, build_daily_recovery_application
+        from .features.daily.bootstrap import build_daily_claim_application, build_daily_recovery_application, build_daily_overview_application
+        from .features.daily.player_application import DailyPlayerApplication
+        from .features.daily.presentation.binding import configure_daily_application
 
         context.services["daily_claim"] = build_daily_claim_application(context)
         context.services["daily_recovery"] = build_daily_recovery_application(context)
+        context.services["daily_overview"] = build_daily_overview_application(context)
+        context.services["daily_player"] = DailyPlayerApplication(
+            context.services["daily_claim"], context.services["daily_recovery"], context.services["daily_overview"],
+            enabled=lambda: context.settings is None or context.settings.get("daily_relief_enabled", True) is True,
+        )
+        configure_daily_application(context.services["daily_player"])
+        if context.legacy_startup:
+            from .features.plugin_config.runtime import plugin_config_application
+
+            plugin_config_application.runtime_context = context
         try:
             from nonebot import get_driver
 
@@ -1661,10 +1676,19 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
 
     async def ensure_jobs() -> None:
         from .compatibility.scheduler import activate_scheduler_bridge
+        from .features.daily.maintenance import DailyMaintenance, register_daily_jobs
         from .features.sign_in.clock import set_sign_in_clock
 
         context.services["sign_in_clock_token"] = set_sign_in_clock(context.clock)
-        activate_scheduler_bridge()
+        bridge = activate_scheduler_bridge()
+        daily_handlers = {}
+        if DAILY_FEATURE.key not in disabled:
+            if context.legacy_startup and bridge is None:
+                raise RuntimeError("daily maintenance requires the APScheduler bridge")
+            maintenance = DailyMaintenance(context.services["daily_claim"], context.services["daily_recovery"], clock=lambda: context.clock.now())
+            context.services["daily_maintenance"] = maintenance
+            daily_handlers = register_daily_jobs(bridge if context.legacy_startup else None, maintenance)
+            context.services["daily_scheduled_job_ids"] = tuple(daily_handlers) if bridge is not None and context.legacy_startup else ()
         # Legacy APScheduler keeps its decorators for the compatibility
         # release, but registration is activated here rather than during
         # module import. The registry points at the same stable job IDs so
@@ -1673,6 +1697,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             for job in feature.jobs:
                 if feature.key == LEGACY_SCHEDULER_FEATURE.key:
                     handler = legacy_job_handler(job.id)
+                elif feature.key == DAILY_FEATURE.key:
+                    handler = daily_handlers[job.id]
                 elif feature.key == AUCTION_FEATURE.key and job.id == "auction.settle":
                     handler = lambda scheduled_at=None, _app=context.services["auction_settlement"]: auction_settle_job(
                         _app,
@@ -1702,6 +1728,16 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         import asyncio
         from contextlib import suppress
         from .features.sign_in.clock import reset_sign_in_clock
+        from .compatibility.scheduler import scheduler_bridge
+
+        from .features.plugin_config.runtime import plugin_config_application
+        if plugin_config_application.runtime_context is context:
+            plugin_config_application.runtime_context = None
+
+        bridge = scheduler_bridge()
+        for job_id in context.services.pop("daily_scheduled_job_ids", ()):
+            if bridge is not None and bridge.get_job(job_id) is not None:
+                bridge.remove_job(job_id)
 
         worker = (context.services or {}).pop("void_realm_worker", None)
         if worker is not None:

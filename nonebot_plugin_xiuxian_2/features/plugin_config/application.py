@@ -18,6 +18,7 @@ class PluginConfigApplication:
         config_factory: Callable[[], Any] | None = None,
         config_file: str | Path | None = None,
         writer: Callable[[Path, dict, dict[str, str]], tuple[bool, str]] | None = None,
+        runtime_context: Any = None,
     ) -> None:
         self._config_factory = config_factory or self._default_config_factory
         self._config_file = Path(config_file) if config_file else (
@@ -26,6 +27,7 @@ class PluginConfigApplication:
         self._writer = writer
         self._source_signature = None
         self._saved_values: dict[str, Any] = {}
+        self.runtime_context = runtime_context
 
     @staticmethod
     def _default_config_factory():
@@ -35,7 +37,13 @@ class PluginConfigApplication:
 
     @property
     def editable_fields(self) -> dict:
-        return CONFIG_EDITABLE_FIELDS
+        if self.runtime_context is None:
+            return CONFIG_EDITABLE_FIELDS
+        from ..daily.manifest import FEATURE
+
+        daily = {spec.name: {"name": spec.description, "description": spec.description,
+                            "type": spec.type, "category": "今日修行"} for spec in FEATURE.config}
+        return {**CONFIG_EDITABLE_FIELDS, **daily}
 
     @property
     def config_file(self) -> Path:
@@ -49,6 +57,10 @@ class PluginConfigApplication:
             if hasattr(config, field_name)
         }
         values.update(deepcopy(self._get_saved_values()))
+        if self.runtime_context is not None:
+            from ..daily.manifest import FEATURE
+
+            values.update({spec.name: self.runtime_context.settings.get(spec.name, spec.default) for spec in FEATURE.config})
         values["web_theme"] = normalize_web_theme(values.get("web_theme", "jade"))
         return values
 
@@ -101,14 +113,14 @@ class PluginConfigApplication:
     def config_by_category(self) -> dict[str, list[dict[str, Any]]]:
         current_config = self.get_values()
         for field_name, value in current_config.items():
-            field_type = CONFIG_EDITABLE_FIELDS[field_name]["type"]
+            field_type = self.editable_fields[field_name]["type"]
             if field_type in ("list[int]", "list[str]"):
                 current_config[field_name] = self.format_list_value_for_display(
                     value, field_type
                 )
 
         grouped: dict[str, list[dict[str, Any]]] = {}
-        for field_name, field_info in CONFIG_EDITABLE_FIELDS.items():
+        for field_name, field_info in self.editable_fields.items():
             category = field_info["category"]
             config_item = {
                 "field_name": field_name,
@@ -147,7 +159,21 @@ class PluginConfigApplication:
     def save_values(
         self, new_values: dict | None, *, include_restart_notice: bool = False
     ) -> tuple[bool, str]:
-        if "web_theme" in (new_values or {}) and (
+        new_values = dict(new_values or {})
+        daily_values = {key: new_values.pop(key) for key in tuple(new_values) if key.startswith("daily_")}
+        if daily_values:
+            context = self.runtime_context
+            if context is None or context.config_service is None:
+                return False, "今日修行配置尚未就绪，请在插件启动后重试。"
+            try:
+                for key, value in daily_values.items():
+                    if key not in self.editable_fields or not key.startswith("daily_"):
+                        raise KeyError(key)
+                    definition = context.settings.definition(key)
+                    daily_values[key] = definition.converter(value)
+            except (KeyError, TypeError, ValueError) as exc:
+                return False, f"今日修行配置无效：{exc}"
+        if "web_theme" in new_values and (
             not isinstance(new_values["web_theme"], str)
             or new_values["web_theme"] not in WEB_PANEL_THEMES
         ):
@@ -161,10 +187,16 @@ class PluginConfigApplication:
             name: meta.get("type", "str")
             for name, meta in CONFIG_EDITABLE_FIELDS.items()
         }
-        ok, message = writer(self._config_file, new_values or {}, field_types)
+        ok, message = writer(self._config_file, new_values, field_types) if new_values else (True, "配置保存成功")
         if ok:
             self._source_signature = None
-        needs_restart = any(name != "web_theme" for name in (new_values or {}))
+        if ok and daily_values:
+            try:
+                context.settings = context.config_service.update(daily_values)
+            except (OSError, KeyError, ValueError) as exc:
+                return False, f"其他配置已保存，但今日修行配置保存失败：{exc}" if new_values else f"今日修行配置保存失败：{exc}"
+            message += " 今日修行配置已生效。"
+        needs_restart = any(name != "web_theme" for name in new_values)
         if include_restart_notice and ok and needs_restart and "重启" not in message:
             message = message.rstrip("。") + "，重启机器人后生效。"
         if ok and "web_theme" in (new_values or {}):

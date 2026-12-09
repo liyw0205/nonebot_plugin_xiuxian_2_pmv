@@ -20,6 +20,30 @@ from .sect_source import SectWeeklyClaimSource
 from .task_source import TaskClaimSource
 
 
+def build_daily_overview_application(context: RuntimeContext, *, item_reader=None, activity_config_loader=None):
+    from .overview import DailyOverviewApplication
+    from .overview_activity import read_activity
+    from .overview_sources import read_demon, read_dongfu, read_map, read_pet, read_sect, read_tasks, read_work
+
+    claims = context.services["daily_claim"]
+    providers = dict(zip(("tasks", "sect_weekly", "pet_travel", "activity", "demon_reward", "work", "map", "dongfu"),
+                         (read_tasks, read_sect, read_pet, read_activity, read_demon, read_work, read_map, read_dongfu)))
+    settings_keys = {"tasks": "tasks_enabled", "sect_weekly": "sect_enabled", "pet_travel": "pet_enabled",
+                     "activity": "activity_enabled", "demon_reward": "world_events_enabled", "work": "work_enabled",
+                     "map": "map_enabled", "dongfu": "dongfu_enabled"}
+
+    def enabled(source):
+        settings = context.settings
+        return settings is None or (settings.get("daily_relief_enabled", True) is True
+                                    and settings.get(settings_keys[source], True) is True)
+
+    application = DailyOverviewApplication({key: context.database.path(key) for key in ("game_db", "player_db")},
+                                           providers, clock=lambda: context.clock.now(), enabled=enabled)
+    application.item_reader = item_reader or claims.sources["sect_weekly"].item_reader
+    application.activity_config_loader = activity_config_loader or claims.sources["activity"]._config
+    return application
+
+
 def build_daily_recovery_application(context: RuntimeContext):
     from .history_evidence import recovery_rule
     from .recovery_application import DailyRecoveryApplication

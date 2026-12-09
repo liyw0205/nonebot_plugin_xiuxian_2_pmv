@@ -19,6 +19,7 @@ class SettingDefinition:
     reloadable: bool = False
     description: str = ""
     env_name: str | None = None
+    converter: Callable[[Any], Any] | None = None
 
     @property
     def environment_name(self) -> str:
@@ -139,7 +140,7 @@ class ConfigService:
             else:
                 raw, source = definition.default, "default"
             try:
-                values[name] = _coerce(raw, definition.type)
+                values[name] = definition.converter(raw) if definition.converter else _coerce(raw, definition.type)
             except (TypeError, ValueError, json.JSONDecodeError) as exc:
                 raise ValueError(f"invalid setting {name}: {exc}") from exc
             sources[name] = source
@@ -153,7 +154,7 @@ class ConfigService:
                 raise KeyError(name)
             if definition.secret and value in (None, ""):
                 continue
-            current[name] = _coerce(value, definition.type)
+            current[name] = definition.converter(value) if definition.converter else _coerce(value, definition.type)
         if self.config_path is None:
             raise RuntimeError("config_path is required to persist settings")
         atomic_write(self.config_path, json.dumps(current, ensure_ascii=False, indent=2).encode("utf-8"))

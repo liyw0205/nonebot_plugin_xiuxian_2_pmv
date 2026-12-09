@@ -42,8 +42,9 @@ class PluginEntrypointTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.bootstrap.entrypoints import feature_plugin_modules
 
         modules = feature_plugin_modules("nonebot_plugin_xiuxian_2")
-        self.assertEqual(len(modules), 39)
-        self.assertEqual(len({name.rsplit(".", 1)[-1] for name in modules}), 39)
+        self.assertEqual(len(modules), 40)
+        self.assertEqual(len({name.rsplit(".", 1)[-1] for name in modules}), 40)
+        self.assertIn("nonebot_plugin_xiuxian_2.features.daily.presentation.daily_commands", modules)
         for name in modules:
             self.assertIn(".features.", name)
             self.assertIn(".presentation.", name)

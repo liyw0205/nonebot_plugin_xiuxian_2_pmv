@@ -52,6 +52,7 @@ def build_runtime_context(
     config_service = None
     if settings is None:
         from ..infrastructure.config import ConfigService, SettingDefinition
+        from ..features.daily.configuration import boolean, exact_integer, preview_seconds, rate
 
         config_service = ConfigService(
             (
@@ -66,12 +67,12 @@ def build_runtime_context(
                 SettingDefinition("sign_in_lower_limit", int, default=100000, reloadable=True, env_name="XIUXIAN_SIGN_IN_LOWER_LIMIT", description="签到灵石下限"),
                 SettingDefinition("sign_in_upper_limit", int, default=500000, reloadable=True, env_name="XIUXIAN_SIGN_IN_UPPER_LIMIT", description="签到灵石上限"),
                 SettingDefinition("sign_in_makeup_cost", int, default=100000, reloadable=True, env_name="XIUXIAN_SIGN_IN_MAKEUP_COST", description="签到补签消耗灵石"),
-                SettingDefinition("daily_relief_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_DAILY_RELIEF_ENABLED", description="是否开放今日修行"),
-                SettingDefinition("daily_recovery_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_ENABLED", description="是否开放昨日修行追回"),
-                SettingDefinition("daily_recovery_base_stone", int, default=10000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_BASE_STONE", description="昨日追回的单项基础灵石"),
-                SettingDefinition("daily_recovery_rate_bp", int, default=6000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_RATE_BP", description="昨日追回奖励比例，万分之一"),
-                SettingDefinition("daily_recovery_cost", int, default=2000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_COST", description="昨日追回的单项灵石费用"),
-                SettingDefinition("daily_recovery_preview_seconds", int, default=300, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_PREVIEW_SECONDS", description="昨日追回预览有效秒数，最多300秒"),
+                SettingDefinition("daily_relief_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_DAILY_RELIEF_ENABLED", description="是否开放今日修行", converter=boolean),
+                SettingDefinition("daily_recovery_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_ENABLED", description="是否开放昨日修行追回", converter=boolean),
+                SettingDefinition("daily_recovery_base_stone", int, default=10000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_BASE_STONE", description="昨日追回的单项基础灵石", converter=exact_integer),
+                SettingDefinition("daily_recovery_rate_bp", int, default=6000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_RATE_BP", description="昨日追回奖励比例，万分之一", converter=rate),
+                SettingDefinition("daily_recovery_cost", int, default=2000, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_COST", description="昨日追回的单项灵石费用", converter=exact_integer),
+                SettingDefinition("daily_recovery_preview_seconds", int, default=300, reloadable=True, env_name="XIUXIAN_DAILY_RECOVERY_PREVIEW_SECONDS", description="昨日追回预览有效秒数，最多300秒", converter=preview_seconds),
                 SettingDefinition("stone_gift_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_STONE_GIFT_ENABLED", description="灵石赠送新实现灰度开关"),
                 SettingDefinition("stone_gift_fee_rate", float, default=0.1, reloadable=True, env_name="XIUXIAN_STONE_GIFT_FEE_RATE", description="灵石赠送手续费率"),
                 SettingDefinition("accessory_package_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_ACCESSORY_PACKAGE_ENABLED", description="饰品礼包新实现灰度开关"),
