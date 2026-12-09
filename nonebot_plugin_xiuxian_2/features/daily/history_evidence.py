@@ -68,6 +68,15 @@ class RecoveryRule:
                 "rate_bp": self.rate_bp, "cost_text": str(self.cost)}
 
 
+def recovery_rule(settings=None) -> RecoveryRule:
+    settings = settings if settings is not None else {}
+    rule = RecoveryRule(base_stone=settings.get("daily_recovery_base_stone", 10000),
+                        rate_bp=settings.get("daily_recovery_rate_bp", 6000),
+                        cost=settings.get("daily_recovery_cost", 2000))
+    rule.snapshot()
+    return rule
+
+
 def validate_evidence(raw: Mapping) -> dict:
     try:
         value = json.loads(encode(dict(raw)))
@@ -140,7 +149,7 @@ class DailyHistoryCapture:
         self.player_database = str(player_database)
         self.settings = settings
         self.rank_reader = rank_reader
-        self.rule = rule or RecoveryRule()
+        self.rule = rule
         self.namespace = namespace
         self.availability_reader = availability_reader
 
@@ -176,13 +185,13 @@ class DailyHistoryCapture:
 
         definitions = {task.key: task for task in TASKS if task.cycle == "daily"}
         projects = []
+        rule = (self.rule or recovery_rule(self.settings)).snapshot()
         for key, task_key in PROJECT_TASKS.items():
             task = definitions[task_key]
             progress, claimed = task_facts(row["daily_progress"], row["daily_claimed"], task_key, task.target) if row and row["daily_period"] == period else (None, None)
             eligible, reason, subject = eligibility[key]
             if conflicting_profile:
                 eligible, reason, subject = "unknown", "actor_profile_conflict", "actor"
-            rule = self.rule.snapshot()
             definition = {"target": task.target, "rewards": task.rewards, "recovery_rule": rule}
             projects.append({"project_key": key, "task_key": task_key, "eligibility": eligible,
                              "reason": reason, "subject": subject, "checked_at": moment.isoformat(),

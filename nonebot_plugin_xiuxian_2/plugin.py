@@ -70,7 +70,7 @@ from .features.tasks.migrations import (
     apply_task_history,
     apply_daily_task_evidence,
 )
-from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_failures
+from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_failures, apply_daily_recovery
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
@@ -521,6 +521,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("combat_settlement.004", "dao_battle_record", apply_dao_battle_record),
         Migration("daily.001", "daily_claim_batches", apply_daily_claims),
         Migration("daily.002", "daily_claim_prepare_failures", apply_daily_prepare_failures),
+        Migration("daily.003", "daily_recovery_coordinator", apply_daily_recovery),
         Migration("daily_fortune.001", "daily_fortune_claims", apply_daily_fortune),
         Migration("dongfu.002", "dongfu_infiltrate_success_operations", apply_dongfu_infiltrate_success),
         Migration("dongfu.003", "dongfu_infiltrate_failure_operations", apply_dongfu_infiltrate_failure),
@@ -1558,9 +1559,10 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             str(context.database.path("player_db")),
             clock=context.clock,
         )
-        from .features.daily.bootstrap import build_daily_claim_application
+        from .features.daily.bootstrap import build_daily_claim_application, build_daily_recovery_application
 
         context.services["daily_claim"] = build_daily_claim_application(context)
+        context.services["daily_recovery"] = build_daily_recovery_application(context)
         try:
             from nonebot import get_driver
 

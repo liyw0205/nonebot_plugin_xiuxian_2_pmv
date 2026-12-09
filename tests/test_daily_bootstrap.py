@@ -116,6 +116,11 @@ def assets(context):
 
 def test_lifecycle_registers_all_sources_and_routes_daily_tables(runtime):
     app = runtime.services["daily_claim"]
+    recovery = runtime.services["daily_recovery"]
+    assert recovery.repository.database == str(runtime.database.path("game_db"))
+    assert recovery.entitlements.database == str(runtime.database.path("player_db"))
+    assert recovery.enabled() is False
+    assert recovery.rules().snapshot() == {"version": "recovery_v1", "base_stone_text": "10000", "rate_bp": 6000, "cost_text": "2000"}
     assert tuple(app.sources) == CLAIM_SOURCES
     assert set(app.sources["activity"].applications) == {"task", "pass", "boss_milestone", "boss_rank", "stage", "rank"}
     for name, key in (("tasks", "task_claim"), ("sect_weekly", "sect"),
@@ -125,8 +130,9 @@ def test_lifecycle_registers_all_sources_and_routes_daily_tables(runtime):
     for spec in runtime.database.specs():
         with DatabaseUnitOfWork(spec.path, read_only=True) as uow:
             rows = uow.query_all("SELECT name FROM sqlite_master WHERE type='table' "
-                                 "AND name IN ('daily_claim_batches','daily_claim_steps')")
-        assert {row["name"] for row in rows} == ({"daily_claim_batches", "daily_claim_steps"} if spec.key == "game_db" else set())
+                                 "AND name IN ('daily_claim_batches','daily_claim_steps','daily_recovery_previews','daily_recovery_operations')")
+        assert {row["name"] for row in rows} == ({"daily_claim_batches", "daily_claim_steps", "daily_recovery_previews", "daily_recovery_operations"}
+                                                 if spec.key == "game_db" else set())
 
 
 def test_lifecycle_sign_in_uses_injected_original_history_capture(runtime):

@@ -20,6 +20,29 @@ from .sect_source import SectWeeklyClaimSource
 from .task_source import TaskClaimSource
 
 
+def build_daily_recovery_application(context: RuntimeContext):
+    from .history_evidence import recovery_rule
+    from .recovery_application import DailyRecoveryApplication
+    from .recovery_entitlements import DailyRecoveryEntitlements
+    from .recovery_repository import DailyRecoveryRepository
+
+    def setting(key, default):
+        return context.settings.get(key, default) if context.settings is not None else default
+
+    def seconds():
+        value = context.clock.now()
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("daily recovery clock must return a timezone-aware datetime")
+        return value.timestamp()
+
+    return DailyRecoveryApplication(
+        DailyRecoveryRepository(context.database.path("game_db"), clock=context.clock),
+        DailyRecoveryEntitlements(context.database.path("player_db")), clock=seconds,
+        enabled=lambda: setting("daily_relief_enabled", True) is True and setting("daily_recovery_enabled", False) is True,
+        rules=lambda: recovery_rule(context.settings), preview_seconds=lambda: setting("daily_recovery_preview_seconds", 300),
+    )
+
+
 def build_daily_claim_application(
     context: RuntimeContext, *, task_definitions=None, sect_definitions=None,
     item_reader=None, activity_config_loader=None, max_goods_num=None, reward_parser=None,

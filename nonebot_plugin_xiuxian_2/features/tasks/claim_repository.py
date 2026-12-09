@@ -357,8 +357,9 @@ class TaskClaimPlayerRepository:
                         if entitlement is not None:
                             if entitlement["status"] == "applied":
                                 continue
-                            if entitlement["operation_id"] != operation_id:
-                                return TaskClaimResult("claim_in_progress", reason="claim_in_progress", subject=task["key"])
+                            if entitlement["operation_id"] != operation_id or entitlement["mode"] != "normal":
+                                reason = "daily_recovery_in_progress" if entitlement["mode"] == "recovery" else "claim_in_progress"
+                                return TaskClaimResult("claim_in_progress", reason=reason, subject=task["key"])
                     eligible.append(task)
                     claimed_set.add(task["key"])
 
