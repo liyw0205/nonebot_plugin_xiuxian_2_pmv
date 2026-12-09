@@ -54,6 +54,7 @@ def build_runtime_context(
         from ..infrastructure.config import ConfigService, SettingDefinition
         from ..features.daily.configuration import boolean, exact_integer, preview_seconds, rate
         from ..features.void_realm.challenge_domain import finish_grace_minutes
+        from ..features.base.season_reward_domain import active_days, claim_days, grace_minutes, monthly_only
 
         config_service = ConfigService(
             (
@@ -77,6 +78,11 @@ def build_runtime_context(
                 SettingDefinition("growth_guide_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_GROWTH_GUIDE_ENABLED", description="是否开放修行目标", converter=boolean),
                 SettingDefinition("growth_step_stone", int, default=5000, reloadable=True, env_name="XIUXIAN_GROWTH_STEP_STONE", description="单项目成长奖励灵石", converter=exact_integer),
                 SettingDefinition("growth_graduation_stone", int, default=10000, reloadable=True, env_name="XIUXIAN_GROWTH_GRADUATION_STONE", description="成长结业奖励灵石", converter=exact_integer),
+                SettingDefinition("season_rewards_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_SEASON_REWARDS_ENABLED", description="是否开放公共月榜称号奖励", converter=boolean),
+                SettingDefinition("season_reward_mode", str, default="monthly", reloadable=True, description="奖励周期，仅支持monthly", converter=monthly_only),
+                SettingDefinition("season_reward_min_active_days", int, default=5, reloadable=True, description="每榜有效参与天数，1至5", converter=active_days),
+                SettingDefinition("season_reward_close_grace_minutes", int, default=15, reloadable=True, description="封榜宽限分钟，0至1440", converter=grace_minutes),
+                SettingDefinition("season_reward_claim_days", int, default=30, reloadable=True, description="封榜后领奖天数，1至90", converter=claim_days),
                 SettingDefinition("void_daily_enabled", bool, default=False, reloadable=True, env_name="XIUXIAN_VOID_DAILY_ENABLED", description="是否开放每日虚空挑战", converter=boolean),
                 SettingDefinition("void_daily_finish_grace_minutes", int, default=120, reloadable=True, env_name="XIUXIAN_VOID_DAILY_FINISH_GRACE_MINUTES", description="每日挑战次日结算宽限分钟，0至1440", converter=finish_grace_minutes),
                 SettingDefinition("stone_gift_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_STONE_GIFT_ENABLED", description="灵石赠送新实现灰度开关"),

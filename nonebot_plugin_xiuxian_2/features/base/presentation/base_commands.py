@@ -53,6 +53,7 @@ from ...info.statistics_service import get_statistics_data
 from ...info.statistics_service import update_statistics_value
 from ....adapters.nonebot.message_helpers import send_help_message
 from ..season_service import get_current_season
+from . import season_reward_commands
 from ..season_rank_service import (
     DEFAULT_SEASON_RANK_TYPES,
     get_top_season_rank,
@@ -692,6 +693,7 @@ def _build_season_rank_message(mode: str = "monthly", rank_type: str | None = No
         [
             "\n可发送：赛季榜、赛季榜 周榜、赛季榜 月榜、赛季榜 季度榜、赛季榜 周榜 战力、我的赛季",
             "可看榜单：交易活跃、讨伐、宗门贡献、试炼、战力。",
+            "月榜纪念称号与领取记录：赛季奖励、赛季记录；往期封榜：赛季历史 月份 榜名。",
         ]
     )
     return "\n".join(lines)
@@ -701,6 +703,7 @@ def _build_my_season_rank_message(user_id: str, mode: str | None = None) -> str:
     modes = [mode] if mode else ["weekly", "monthly", "quarterly"]
     entries = get_user_current_season_entries(user_id, modes=modes)
     lines = ["【我的赛季】"]
+    lines.append("月榜纪念称号：赛季奖励；领取记录：赛季记录。")
 
     if not entries:
         lines.append("当前周期暂无赛季积分记录。")
@@ -1089,6 +1092,7 @@ __base_help__ = """**修仙帮助**
 - 战力拆解
 > 修为、灵根、境界三因子如何合成战力，以及突破预估
 - 修仙排行榜 / 赛季榜 / 我的赛季
+- 赛季奖励 / 赛季记录：月榜纪念称号与领取记录
 - 境界帮助 / 品阶帮助 / 灵根帮助
 
 **流水与总览**

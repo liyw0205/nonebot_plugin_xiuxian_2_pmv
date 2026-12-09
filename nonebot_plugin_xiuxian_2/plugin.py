@@ -75,6 +75,7 @@ from .features.daily.migrations import apply_daily_claims, apply_daily_prepare_f
 from .features.daily.manifest import FEATURE as DAILY_FEATURE
 from .features.growth.manifest import FEATURE as GROWTH_FEATURE
 from .features.growth.migrations import apply_growth_game, apply_growth_player
+from .features.base.season_reward_migrations import apply_season_rewards_game, apply_season_rewards_player
 from .features.stone_gift.manifest import FEATURE as STONE_GIFT_FEATURE
 from .features.stone_gift.migrations import apply_stone_gift, apply_stone_gift_limits, apply_stone_gift_history_indexes
 from .features.package_reward.manifest import FEATURE as PACKAGE_REWARD_FEATURE
@@ -640,6 +641,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("rift.009", "rift_entry_schema", apply_rift_entry_schema),
         Migration("season_rank.001", "season_rank_player_leaderboard", apply_season_rank_schema),
         Migration("season_rank.002", "season_rank_exact_indexes", apply_season_rank_exact_indexes),
+        Migration("season_rewards.001", "season_reward_game_cycles", apply_season_rewards_game),
+        Migration("season_rewards.002", "season_reward_player_title_sources", apply_season_rewards_player),
         Migration("sect.001", "sect_feature_migrations", apply_sect),
         Migration("sect.002", "sect_rename_operations", apply_sect_rename),
         Migration("sect.003", "sect_member_join_operations", apply_sect_join),
@@ -748,6 +751,7 @@ def build_migrations() -> tuple[Migration, ...]:
 
 _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
     {
+        "season_rewards.002",
         "growth.001",
         "buff.018",
         "arena.006",
@@ -850,6 +854,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
 )
 _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
     {
+        "season_rewards.002",
         "growth.001",
         "buff.018",
         "past_life.004",
@@ -1596,6 +1601,17 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         context.services["sign_in"].growth_projector = context.services["growth"].dispatch
         context.services["buff"].growth_projector = context.services["growth"].dispatch
         game_event_effects.growth_projector = context.services["growth"].dispatch
+        from .features.base.season_reward_application import SeasonRewardApplication
+        from .features.base.season_reward_binding import configure_season_reward_application
+        from .features.base.season_reward_domain import rules as season_rules
+
+        context.services["season_rewards"] = SeasonRewardApplication(
+            context.database.path("game_db"), context.database.path("player_db"), clock=context.clock,
+            enabled=lambda: context.settings.get("season_rewards_enabled", False),
+            rule_settings=lambda: season_rules(context.settings.get("season_reward_min_active_days", 5),
+                                               context.settings.get("season_reward_close_grace_minutes", 15),
+                                               context.settings.get("season_reward_claim_days", 30)))
+        configure_season_reward_application(context.services["season_rewards"])
         if context.legacy_startup:
             from .features.plugin_config.runtime import plugin_config_application
 
@@ -1711,6 +1727,10 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         bridge = activate_scheduler_bridge()
         daily_handlers = {}
         growth_handler = None
+        from .features.base.season_reward_jobs import register_season_reward_job
+
+        season_handler = register_season_reward_job(bridge if context.legacy_startup else None, context.services["season_rewards"])
+        context.services["season_reward_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
         if GROWTH_FEATURE.key not in disabled:
             from .features.growth.jobs import register_growth_job
 
@@ -1735,6 +1755,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                     handler = daily_handlers[job.id]
                 elif feature.key == GROWTH_FEATURE.key:
                     handler = growth_handler
+                elif feature.key == BASE_FEATURE.key and job.id == "base.season_rewards":
+                    handler = season_handler
                 elif feature.key == AUCTION_FEATURE.key and job.id == "auction.settle":
                     handler = lambda scheduled_at=None, _app=context.services["auction_settlement"]: auction_settle_job(
                         _app,
@@ -1772,6 +1794,15 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             plugin_config_application.runtime_context = None
 
         bridge = scheduler_bridge()
+        from .features.base.season_reward_binding import configure_season_reward_application, season_reward_application
+
+        try:
+            if season_reward_application() is context.services.get("season_rewards"):
+                configure_season_reward_application(None)
+        except RuntimeError:
+            pass
+        if context.services.pop("season_reward_scheduled_job", False) and bridge is not None and bridge.get_job("base.season_rewards") is not None:
+            bridge.remove_job("base.season_rewards")
         from .features.growth.presentation.binding import configure_growth_application, growth_application
 
         try:

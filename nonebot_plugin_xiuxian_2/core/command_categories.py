@@ -47,6 +47,8 @@ def command_category(identity: str, name: str = "") -> tuple[str, str]:
             category = "inheritance"
         elif name.startswith("灵庄"):
             category = "bank"
+        elif name in {"赛季奖励", "领取赛季奖励", "赛季记录", "赛季历史"}:
+            category = "activity"
     return category, CATEGORY_LABELS.get(category, "其他指令")
 
 

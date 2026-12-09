@@ -310,6 +310,40 @@ class TitleRepository:
         )
         return TitleTransactionResult("applied", expected_equipped)
 
+    def season_source(self, uow, plan):
+        row = uow.query_one("SELECT * FROM season_title_sources WHERE user_id=? AND period_key=? AND rank_type=?",
+                            (plan["user_id"], plan["period_key"], plan["rank_type"]))
+        if row is not None and any(row[key] != value for key, value in {
+            "operation_id": plan["operation_id"], "title_id": plan["reward_key"], "snapshot_id": plan["snapshot_id"],
+        }.items()):
+            raise DomainError("season_title_source_conflict", "season title source conflicts with frozen plan",
+                              {"reason": "season_title_source_conflict", "subject": plan["rank_type"]})
+        return row
+
+    def grant_season(self, uow, *, plan, applied_at):
+        from ..base.season_reward_domain import TITLE_DEFINITIONS
+
+        if plan["reward_key"] not in TITLE_DEFINITIONS:
+            raise ValueError("unsupported season title")
+        source = self.season_source(uow, plan)
+        if source is not None:
+            return source
+        state = self.get_state(uow, plan["user_id"])
+        result = self.grant(uow, operation_id=f"season-title:{plan['operation_id']}", user_id=plan["user_id"],
+                            expected_unlocked=_decode_titles(state["unlocked"]) if state else (), title_id=plan["reward_key"])
+        if result.status not in {"applied", "duplicate", "already_unlocked"}:
+            raise DomainError("season_title_grant_rejected", "season title grant was rejected",
+                              {"reason": result.reason or "season_title_grant_rejected", "subject": plan["rank_type"]})
+        changed = uow.execute("INSERT INTO season_title_sources VALUES(?,?,?,?,?,?,?)",
+                              (plan["user_id"], plan["period_key"], plan["rank_type"], plan["operation_id"],
+                               plan["reward_key"], plan["snapshot_id"], applied_at))
+        source = self.season_source(uow, plan)
+        state = self.get_state(uow, plan["user_id"])
+        if (changed.rowcount != 1 or source is None or source["applied_at"] != applied_at
+                or state is None or plan["reward_key"] not in _decode_titles(state["unlocked"])):
+            raise RuntimeError("season title and source write verification failed")
+        return source
+
     def grant(
         self,
         uow: DatabaseUnitOfWork,

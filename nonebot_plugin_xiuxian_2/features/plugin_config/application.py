@@ -40,10 +40,12 @@ class PluginConfigApplication:
         from ..daily.manifest import FEATURE as DAILY
         from ..growth.manifest import FEATURE as GROWTH
         from ..void_realm.manifest import FEATURE as VOID_REALM
+        from ..base.manifest import FEATURE as BASE
 
         return {spec.name: {"name": spec.description, "description": spec.description,
                             "type": spec.type, "category": feature.title, "default": spec.default}
-                for feature in (DAILY, GROWTH, VOID_REALM) for spec in feature.config}
+                for feature in (DAILY, GROWTH, VOID_REALM, BASE) for spec in feature.config
+                if feature is not BASE or spec.name.startswith("season_")}
 
     @property
     def editable_fields(self) -> dict:
@@ -165,7 +167,7 @@ class PluginConfigApplication:
         self, new_values: dict | None, *, include_restart_notice: bool = False
     ) -> tuple[bool, str]:
         new_values = dict(new_values or {})
-        runtime_values = {key: new_values.pop(key) for key in tuple(new_values) if key.startswith(("daily_", "growth_", "void_daily_"))}
+        runtime_values = {key: new_values.pop(key) for key in tuple(new_values) if key.startswith(("daily_", "growth_", "void_daily_", "season_"))}
         if runtime_values:
             context = self.runtime_context
             if context is None or context.config_service is None:
