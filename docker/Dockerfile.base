@@ -1,5 +1,21 @@
-# 修仙2 底座镜像：Debian + Python + 依赖 + 运行骨架（不含插件源码）
+# 修仙2 底座镜像：Debian + Python 3.13 + 依赖 + 运行骨架（不含插件源码）
 # 插件由 install 脚本挂载到 /app/src/plugins/nonebot_plugin_xiuxian_2
+FROM debian:bookworm-slim AS python313
+
+ARG PYTHON_VERSION=3.13.18
+ARG PYTHON_RELEASE=20261208
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && arch="$(dpkg --print-architecture)" \
+    && case "$arch" in amd64) asset_arch=x86_64 ;; arm64) asset_arch=aarch64 ;; *) echo "unsupported architecture: $arch" >&2; exit 1 ;; esac \
+    && curl -4 -fL --http1.1 --retry 3 --connect-timeout 10 --max-time 420 \
+        "https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_RELEASE}/cpython-${PYTHON_VERSION}+${PYTHON_RELEASE}-${asset_arch}-unknown-linux-gnu-install_only.tar.gz" \
+        -o /tmp/python313.tar.gz \
+    && mkdir -p /opt/python313 \
+    && tar -xzf /tmp/python313.tar.gz -C /opt/python313 --strip-components=1 \
+    && /opt/python313/bin/python3 -c 'import ssl, sqlite3, venv; assert __import__("sys").version_info[:2] == (3, 13)' \
+    && rm -f /tmp/python313.tar.gz
+
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -19,11 +35,8 @@ RUN apt-get update \
         ca-certificates \
         curl \
         git \
-        python3 \
-        python3-pip \
-        python3-venv \
         tzdata \
-        build-essential \
+        libjpeg62-turbo \
         libjpeg62-turbo-dev \
         zlib1g-dev \
         libffi-dev \
@@ -31,6 +44,9 @@ RUN apt-get update \
     && ln -snf /usr/share/zoneinfo/$TZ /etc/localtime \
     && echo $TZ > /etc/timezone \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --from=python313 /opt/python313 /usr/local
+RUN ln -sfn python3.13 /usr/local/bin/python3
 
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install -U pip setuptools wheel

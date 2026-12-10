@@ -44,6 +44,8 @@ CORE_PIP_PACKAGES=(
     "nonebot_plugin_apscheduler"
 )
 
+PINNED_PYTHON_VERSION=3.13
+
 # 带颜色的输出函数
 ui_print() {
     local color=$1
@@ -101,6 +103,140 @@ ensure_dir() {
     local d="$1"
     mkdir -p "$d" || return 1
     return 0
+}
+
+project_venv_matches313() {
+    local python_cmd="$1"
+    local version
+    [[ -x "$python_cmd" ]] || return 1
+    version="$("$python_cmd" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+    [[ "$version" == "$PINNED_PYTHON_VERSION" ]]
+}
+
+# Generate a prebuilt-runtime installer. No compiler or source build is used.
+python313_bootstrap_source() {
+    local os machine release python_version
+    case "$(uname -s)" in
+        Linux) os=unknown-linux-gnu ;;
+        Darwin) os=apple-darwin ;;
+        *) echo "不支持的预编译 Python 平台: $(uname -s)" >&2; return 1 ;;
+    esac
+    case "$(uname -m)" in
+        x86_64|amd64) machine=x86_64 ;;
+        aarch64|arm64) machine=aarch64 ;;
+        *) echo "不支持的预编译 Python 架构: $(uname -m)" >&2; return 1 ;;
+    esac
+    release="${PYTHON313_RELEASE_TAG:-20261208}"
+    python_version="${PYTHON313_VERSION:-3.13.18}"
+    cat <<PY
+set -e
+tmp="\$(mktemp -d "\${TMPDIR:-/tmp}/xiuxian-python313.XXXXXX")"
+trap 'rm -rf "\$tmp"' EXIT HUP INT TERM
+asset="cpython-$python_version+$release-$machine-$os-install_only.tar.gz"
+for base in \
+  https://github.com/astral-sh/python-build-standalone/releases/download \\
+  https://gh-proxy.com/https://github.com/astral-sh/python-build-standalone/releases/download \\
+  https://ghfast.top/https://github.com/astral-sh/python-build-standalone/releases/download
+do
+    echo "正在下载预编译 Python $python_version: \$base" >&2
+    if curl -4 -fL --http1.1 --retry 3 --connect-timeout 10 --max-time 420 "\$base/$release/\$asset" -o "\$tmp/python.tar.gz"; then
+        break
+    fi
+done
+test -s "\$tmp/python.tar.gz"
+tar -xzf "\$tmp/python.tar.gz" -C "\$tmp"
+"\$tmp/python/bin/python3" -c 'import ssl, sqlite3, venv'
+"\$tmp/python/bin/python3" -m venv "\$tmp/venv"
+"\$tmp/venv/bin/python" -c 'import ssl, sqlite3'
+test ! -e /usr/local/python313
+mv "\$tmp/python" /usr/local/python313
+install -m 755 /usr/local/python313/bin/python3.13 /usr/local/bin/python3.13
+ln -sfn python3.13 /usr/local/bin/python3
+export PATH="/usr/local/bin:\$PATH"
+/usr/local/bin/python3.13 -c 'import ssl, sqlite3, venv; assert __import__("sys").version_info[:2] == (3, 13)'
+echo "Python 3.13 已安装到 /usr/local/python313" >&2
+PY
+}
+
+find_python313() {
+    local candidate base version seen="" candidates=()
+    candidates+=("/usr/local/bin/python3.13" "${XIUXIAN_PYTHON:+$XIUXIAN_PYTHON/bin/python3.13}")
+    if command -v python3.13 >/dev/null 2>&1; then
+        candidates+=("$(command -v python3.13)")
+    fi
+    while IFS= read -r candidate; do
+        [[ -n "$candidate" ]] && candidates+=("$candidate")
+    done < <(find /root -maxdepth 6 -type f -path '*/bin/python3.13' -print 2>/dev/null | sort)
+
+    for candidate in "${candidates[@]}"; do
+        [[ -n "$candidate" && -x "$candidate" ]] || continue
+        base="$(readlink -f "$candidate" 2>/dev/null || printf '%s' "$candidate")"
+        case " $seen " in *" $base "*) continue ;; esac
+        seen="$seen $base"
+        version="$("$candidate" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+        if [[ "$version" == "$PINNED_PYTHON_VERSION" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+ensure_python313() {
+    local python bootstrap
+    if python="$(find_python313)"; then
+        PYTHON313="$python"
+        export PYTHON313
+        return 0
+    fi
+
+    if [[ "${XIUXIAN_PYTHON_INSTALL:-1}" != 1 ]]; then
+        echo "未找到 Python 3.13；请设置 XIUXIAN_PYTHON 指向包含 bin/python3.13 的环境" >&2
+        return 1
+    fi
+    if [[ "$(id -u)" != 0 ]]; then
+        echo "安装 Python 3.13 需要 root；也可设置 XIUXIAN_PYTHON 指向已有 3.13" >&2
+        return 1
+    fi
+
+    bootstrap="$(mktemp "${TMPDIR:-/tmp}/xiuxian-python313-bootstrap.XXXXXX")" || return 1
+    if ! python313_bootstrap_source > "$bootstrap" || ! bash -n "$bootstrap"; then
+        rm -f "$bootstrap"
+        return 1
+    fi
+    bash "$bootstrap"
+    rm -f "$bootstrap"
+    python="$(find_python313)" || {
+        echo "预编译 Python 3.13 安装后仍无法运行" >&2
+        return 1
+    }
+    PYTHON313="$python"
+    export PYTHON313
+}
+
+ensure_project_venv313() {
+    local venv_dir="$1" use_system_site="${2:-0}"
+    local python_cmd
+    ensure_python313 || return 1
+    project_venv_matches313 "$venv_dir/bin/python" && return 0
+
+    if [[ -e "$venv_dir" && ! -d "$venv_dir" ]]; then
+        echo "虚拟环境路径存在且不是目录: $venv_dir" >&2
+        return 1
+    fi
+    if [[ -d "$venv_dir" && -n "$(ls -A "$venv_dir" 2>/dev/null || true)" ]]; then
+        echo "检测到旧版或不可用虚拟环境，确认完整重建: $venv_dir" >&2
+    fi
+
+    rm -rf "$venv_dir"
+    python_cmd="$PYTHON313"
+    if [[ "$use_system_site" == 1 ]]; then
+        "$python_cmd" -m venv --system-site-packages "$venv_dir" || return 1
+    else
+        "$python_cmd" -m venv "$venv_dir" || return 1
+    fi
+    project_venv_matches313 "$venv_dir/bin/python" || return 1
+    "$venv_dir/bin/python" -m pip --version >/dev/null 2>&1
 }
 
 ensure_default_env_files() {
@@ -164,19 +300,47 @@ PY
 
 # 直接使用 pip 更新核心依赖和 requirements.txt。
 # pip 会从当前配置的索引源拉取最新可用版本，例如 nonebot-adapter-qq 1.7.1。
+reinstall_packages_without_record() {
+    local python_cmd="$1"
+    shift
+    local -a missing=()
+    local requirement package
+    for requirement in "$@"; do
+        package="${requirement%%[<>=!~ ]*}"
+        if ! "$python_cmd" -c 'import importlib.metadata as m, sys; d=m.distribution(sys.argv[1]); assert d.version and any(str(p).endswith(".dist-info/RECORD") for p in (d.files or []))' "$package" >/dev/null 2>&1; then
+            # Pin the currently visible version. An unconstrained download may
+            # select a newer wheel while the local simple index serves an old one.
+            missing+=("$("$python_cmd" -c 'import importlib.metadata as m, sys; print(f"{sys.argv[1]}=={m.version(sys.argv[1])}")' "$package")")
+        fi
+    done
+    ((${#missing[@]} == 0)) && return 0
+    ui_print "yellow" "检测到无 RECORD 的包，原位重装以修复依赖元数据：${missing[*]}"
+    local wheel_dir
+    wheel_dir="$(mktemp -d)"
+    if ! "$python_cmd" -m pip download --no-deps --only-binary=:all: --dest "$wheel_dir" "${missing[@]}" >/dev/null 2>&1; then
+        rm -rf "$wheel_dir"
+        return 1
+    fi
+    if ! "$python_cmd" -m pip install --no-cache-dir --ignore-installed --no-deps --force-reinstall "$wheel_dir"/*.whl >/dev/null 2>&1; then
+        rm -rf "$wheel_dir"
+        return 1
+    fi
+    rm -rf "$wheel_dir"
+    for requirement in "${missing[@]}"; do
+        package="${requirement%%==*}"
+        "$python_cmd" -c 'import importlib.metadata as m, sys; d=m.distribution(sys.argv[1]); assert d.version and any(str(p).endswith(".dist-info/RECORD") for p in (d.files or []))' "$package" >/dev/null 2>&1 || return 1
+    done
+}
+
 upgrade_python_dependencies() {
     local python_cmd="$VENV_PATH/bin/python"
 
-    if [[ ! -x "$python_cmd" ]]; then
-        ui_print "red" "未找到可执行的虚拟环境 Python：$python_cmd"
-        if [[ -e "$VENV_PATH" ]]; then
-            ui_print "yellow" "路径存在但不是可用虚拟环境；请修复它，或使用 XIUXIAN_VENV_PATH=PATH / --venv PATH 指定其它环境。不会删除现有环境。"
-        else
-            ui_print "yellow" "路径不存在；请先执行 python3 -m venv $VENV_PATH，或使用 XIUXIAN_VENV_PATH=PATH / --venv PATH 指定已有环境。不会删除旧环境。"
-        fi
+    ensure_install_venv || return 1
+    if ! project_venv_matches313 "$python_cmd"; then
+        ui_print "red" "虚拟环境不是 Python 3.13：$python_cmd"
         return 1
     fi
-    show_status "检测虚拟环境 $VENV_PATH" "success"
+    show_status "检测 Python 3.13 虚拟环境 $VENV_PATH" "success"
 
     "$python_cmd" -m pip --version > /dev/null 2>&1 || {
         ui_print "red" "当前 Python 未安装 pip：$python_cmd"
@@ -194,14 +358,30 @@ upgrade_python_dependencies() {
     show_status "升级 pip" "success"
 
     show_progress "升级 NoneBot 核心、驱动、适配器和常用插件"
-    "$python_cmd" -m pip install -U --upgrade-strategy eager "${CORE_PIP_PACKAGES[@]}" > /dev/null 2>&1 || {
-        show_status "升级核心依赖" "failure"
+    local -a core_packages=()
+    local core_package
+    for core_package in "${CORE_PIP_PACKAGES[@]}"; do
+        core_packages+=("${core_package%%[[]*}")
+    done
+    reinstall_packages_without_record "$python_cmd" "${core_packages[@]}" || {
+        show_status "修复核心依赖元数据" "failure"
         return 1
     }
+    if ! "$python_cmd" -m pip install -U --upgrade-strategy eager "${CORE_PIP_PACKAGES[@]}" >/dev/null 2>&1; then
+        ui_print "red" "核心依赖升级失败；常见原因是共享环境缺少 RECORD 或某个依赖约束冲突。"
+        show_status "升级核心依赖" "failure"
+        return 1
+    fi
     show_status "升级核心依赖" "success"
 
     if [[ -f "$DIR/requirements.txt" ]]; then
         show_progress "升级项目依赖（requirements.txt）"
+        local -a required_packages=()
+        mapfile -t required_packages < <(sed -E '/^[[:space:]]*(#|$)/d; s/^[[:space:]]*([^=<>!~ \[%]+).*/\1/' "$DIR/requirements.txt")
+        reinstall_packages_without_record "$python_cmd" "${required_packages[@]}" || {
+            show_status "修复依赖元数据" "failure"
+            return 1
+        }
         "$python_cmd" -m pip install -U --upgrade-strategy eager -r "$DIR/requirements.txt" > /dev/null 2>&1 || {
             show_status "升级项目依赖（requirements.txt）" "failure"
             return 1
@@ -217,26 +397,23 @@ upgrade_python_dependencies() {
 
 ensure_install_venv() {
     local python_cmd="$VENV_PATH/bin/python"
-    if [[ -x "$python_cmd" ]]; then
-        show_status "复用 Python 虚拟环境 $VENV_PATH" "success"
+    if project_venv_matches313 "$python_cmd"; then
+        show_status "复用 Python 3.13 虚拟环境 $VENV_PATH" "success"
         return 0
     fi
     if [[ -e "$VENV_PATH" ]]; then
-        ui_print "red" "虚拟环境路径存在但不可用：$VENV_PATH"
-        ui_print "yellow" "请修复 $python_cmd，或使用 XIUXIAN_VENV_PATH=PATH / --venv PATH；不会删除现有环境。"
-        return 1
+        if [[ "${INSTALL_YES:-1}" != 1 ]]; then
+            read_or PYTHON313_REBUILD "将旧版虚拟环境重建为 Python 3.13 并重新安装依赖，输入 YES 确认" "YES"
+            [[ "$PYTHON313_REBUILD" == YES ]] || return 1
+        fi
+        show_progress "将旧版虚拟环境重建为 Python 3.13：$VENV_PATH"
     fi
-    show_progress "创建 Python 虚拟环境 $VENV_PATH"
-    python3 -m venv "$VENV_PATH" > /dev/null 2>&1 || {
-        ui_print "red" "无法创建 Python 虚拟环境：$VENV_PATH"
-        ui_print "yellow" "请安装 python3-venv，或先准备可用环境后用 XIUXIAN_VENV_PATH=PATH / --venv PATH 重试。"
+    ensure_project_venv313 "$VENV_PATH" || {
+        ui_print "red" "无法创建 Python 3.13 虚拟环境：$VENV_PATH"
+        ui_print "yellow" "可设置 XIUXIAN_PYTHON=PATH（PATH 内有 bin/python3.13）；缺失时会下载预编译运行时，不会编译。"
         return 1
     }
-    [[ -x "$python_cmd" ]] || {
-        ui_print "red" "创建后仍未找到可执行的虚拟环境 Python：$python_cmd"
-        return 1
-    }
-    show_status "创建 Python 虚拟环境" "success"
+    show_status "创建 Python 3.13 虚拟环境" "success"
 }
 
 # 检查 bc，如果不存在则退回 awk
@@ -764,7 +941,7 @@ apply_old_config_values() {
         [[ -f "$new_config_file" && -f "$migrator" ]] || return 1
         show_progress "应用旧配置到新的 xiuxian_config.py"
 
-        python3 "$migrator" "$TEMP_OLD_CONFIG_DATA" "$new_config_file" || return 1
+        "$VENV_PATH/bin/python" "$migrator" "$TEMP_OLD_CONFIG_DATA" "$new_config_file" || return 1
 
         rm -f "$TEMP_OLD_CONFIG_DATA"
         show_status "旧配置应用" "success"
@@ -993,6 +1170,7 @@ if [[ "$ACTION" == "reinstall" ]]; then
 fi
 
 if [[ "$ACTION" == "update-deps" ]]; then
+    ensure_python313 || exit 127
     upgrade_python_dependencies || exit 127
     ui_print "green" "========================================"
     ui_print "green" "✓ 依赖更新完成！"
@@ -1036,7 +1214,12 @@ fi
 
 
 if [[ "$ACTION" == "install" ]]; then
-    show_progress "更新系统及安装依赖 (screen, curl, wget, git, python3, pip, venv, bc, tar, unzip, logrotate, zip)"
+    ensure_python313 || {
+        show_status "准备 Python 3.13" "failure"
+        exit 127
+    }
+    show_status "Python 3.13: $("$PYTHON313" -c 'import sys; print(sys.version.split()[0])')" "success"
+    show_progress "更新系统及安装依赖 (screen, curl, wget, git, bc, tar, unzip, logrotate, zip)"
     if command -v apt &> /dev/null; then
         apt update > /dev/null 2>&1 && apt upgrade -y > /dev/null 2>&1 && apt install -y screen curl wget git python3 python3-pip python3-venv bc tar unzip logrotate cron zip > /dev/null 2>&1
     elif command -v yum &> /dev/null; then
@@ -1056,7 +1239,7 @@ name = "$PROJECT_NAME"
 version = "0.1.0"
 description = "$PROJECT_NAME"
 readme = "README.md"
-requires-python = ">=3.9, <4.0"
+requires-python = ">=3.13, <4.0"
 dependencies = [
     "nonebot2[fastapi]>=2.4.4",
     "nonebot2[httpx]>=2.4.4",
@@ -1097,6 +1280,7 @@ fi
 
 # 如果是更新模式，先进行备份和旧配置提取
 if [[ "$ACTION" == "update" ]]; then
+    ensure_install_venv || exit 127
     backup_before_update || ui_print "yellow" "警告: 更新前备份可能不完整。"
     # 只有在配置文件存在时才尝试提取旧配置
     if [ -f "$(current_config_path)" ]; then
@@ -1176,8 +1360,15 @@ fi
 rm -rf "$LOCAL_RELEASE_TEMP_PATH" "$TEMP_EXTRACT_DIR" > /dev/null 2>&1
 show_status "清理临时文件" "success"
 
+# Existing installations can carry the older Python declaration. Keep the
+# project contract at 3.13 even when package contents are updated in place.
+if [[ -f "$DIR/pyproject.toml" ]]; then
+    sed -i -E 's/^requires-python[[:space:]]*=.*/requires-python = ">=3.13, <4.0"/' "$DIR/pyproject.toml"
+fi
+
 # 如果是更新模式，应用之前提取的旧配置
 if [[ "$ACTION" == "update" ]]; then
+    ensure_install_venv || exit 127
     apply_old_config_values || { ui_print "red" "错误: 恢复旧配置失败，请手动检查 $XIUXIAN_CONFIG_PATH_ABS"; exit 127; }
 fi
 
@@ -1240,7 +1431,7 @@ if [ ! -x "\$VENV_RUNTIME_PATH/bin/python" ]; then
 fi
 source "\$VENV_RUNTIME_PATH/bin/activate"
 cd "$DIR" || exit 1
-exec nb run
+exec nb --python "\$VENV_RUNTIME_PATH/bin/python" run
 EOF
 
     # 激活虚拟环境并配置 pip 镜像

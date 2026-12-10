@@ -104,6 +104,65 @@ ensure_dir() {
     mkdir -p "$1"
 }
 
+project_venv_matches313() {
+    local python_cmd="$1"
+    local version
+    [[ -x "$python_cmd" ]] || return 1
+    version="$("$python_cmd" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+    [[ "$version" == "3.13" ]]
+}
+
+# Use Termux Python only when it is already 3.13. Never silently fall back to
+# an older Python.
+find_termux_python313() {
+    local python_cmd version
+    for python_cmd in "$TERMUX_PREFIX/bin/python3.13" "$TERMUX_PREFIX/bin/python3" "$TERMUX_PREFIX/bin/python"; do
+        [[ -x "$python_cmd" ]] || continue
+        version="$("$python_cmd" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
+        [[ "$version" == "3.13" ]] || continue
+        printf '%s\n' "$python_cmd"
+        return 0
+    done
+    return 1
+}
+
+ensure_termux_python313() {
+    local python_cmd
+    if python_cmd="$(find_termux_python313)"; then
+        PYTHON313="$python_cmd"
+        export PYTHON313
+        return 0
+    fi
+    show_progress "更新 Termux 软件源以安装 Python 3.13"
+    pkg update -y || return 1
+    if ! python_cmd="$(find_termux_python313)"; then
+        pkg install -y python || return 1
+        python_cmd="$(find_termux_python313)" || {
+            ui_print red "Termux Python 仍不是 3.13；请先执行 pkg upgrade，再运行安装器"
+            return 1
+        }
+    fi
+    PYTHON313="$python_cmd"
+    export PYTHON313
+}
+
+ensure_project_venv313_termux() {
+    local venv_dir="$1"
+    ensure_termux_python313 || return 1
+    project_venv_matches313 "$venv_dir/bin/python" && return 0
+    if [[ -e "$venv_dir" && ! -d "$venv_dir" ]]; then
+        ui_print red "虚拟环境路径存在且不是目录: $venv_dir"
+        return 1
+    fi
+    if [[ -d "$venv_dir" ]]; then
+        ui_print yellow "检测到旧版虚拟环境，重建为 Python 3.13: $venv_dir"
+        rm -rf "$venv_dir"
+    fi
+    "$PYTHON313" -m venv --system-site-packages "$venv_dir" || return 1
+    project_venv_matches313 "$venv_dir/bin/python" || return 1
+    "$venv_dir/bin/python" -m pip --version >/dev/null 2>&1
+}
+
 ensure_default_env_files() {
     ensure_dir "$DIR" || return 1
 
@@ -326,15 +385,45 @@ for package, module_name in packages.items():
 PY
 }
 
+reinstall_packages_without_record() {
+    local python_cmd="$1"
+    shift
+    local -a missing=()
+    local requirement package
+    for requirement in "$@"; do
+        package="${requirement%%[<>=!~ ]*}"
+        if ! "$python_cmd" -c 'import importlib.metadata as m, sys; d=m.distribution(sys.argv[1]); assert d.version and any(str(p).endswith(".dist-info/RECORD") for p in (d.files or []))' "$package" >/dev/null 2>&1; then
+            missing+=("$("$python_cmd" -c 'import importlib.metadata as m, sys; print(f"{sys.argv[1]}=={m.version(sys.argv[1])}")' "$package")")
+        fi
+    done
+    ((${#missing[@]} == 0)) && return 0
+    ui_print yellow "检测到无 RECORD 的包，原位重装以修复依赖元数据：${missing[*]}"
+    local wheel_dir
+    wheel_dir="$(mktemp -d)"
+    if ! "$python_cmd" -m pip download --no-deps --only-binary=:all: --dest "$wheel_dir" "${missing[@]}"; then
+        rm -rf "$wheel_dir"
+        return 1
+    fi
+    if ! "$python_cmd" -m pip install --no-cache-dir --ignore-installed --no-deps --force-reinstall "$wheel_dir"/*.whl; then
+        rm -rf "$wheel_dir"
+        return 1
+    fi
+    rm -rf "$wheel_dir"
+    for requirement in "${missing[@]}"; do
+        package="${requirement%%==*}"
+        "$python_cmd" -c 'import importlib.metadata as m, sys; d=m.distribution(sys.argv[1]); assert d.version and any(str(p).endswith(".dist-info/RECORD") for p in (d.files or []))' "$package" >/dev/null 2>&1 || return 1
+    done
+}
+
 upgrade_python_dependencies() {
     local python_cmd="$VENV_PATH/bin/python"
 
-    if [[ ! -x "$python_cmd" ]]; then
-        ui_print red "未找到可执行的虚拟环境 Python：$python_cmd"
+    if ! project_venv_matches313 "$python_cmd"; then
+        ui_print red "虚拟环境不是 Python 3.13：$python_cmd"
         if [[ -e "$VENV_PATH" ]]; then
-            ui_print yellow "路径存在但不是可用虚拟环境；请修复它，或使用 XIUXIAN_VENV_PATH=PATH / --venv PATH 指定其它环境。不会删除现有环境。"
+            ui_print yellow "请运行 update 或 install 以安全重建；不会静默使用旧 Python。"
         else
-            ui_print yellow "路径不存在；请先执行 python -m venv $VENV_PATH，或使用 XIUXIAN_VENV_PATH=PATH / --venv PATH 指定已有环境。不会删除旧环境。"
+            ui_print yellow "请运行 install；也可以先执行 pkg upgrade 与 pkg install python。"
         fi
         return 1
     fi
@@ -353,6 +442,12 @@ upgrade_python_dependencies() {
     show_status "升级 pip" "success"
 
     show_progress "安装/升级 NoneBot 核心、驱动、适配器和常用插件"
+    local -a core_packages=()
+    local core_package
+    for core_package in "${CORE_PIP_PACKAGES[@]}"; do
+        core_packages+=("${core_package%%[[]*}")
+    done
+    reinstall_packages_without_record "$python_cmd" "${core_packages[@]}" || return 1
     "$python_cmd" -m pip install -U --upgrade-strategy eager "${CORE_PIP_PACKAGES[@]}" || return 1
     show_status "安装/升级核心依赖" "success"
 
@@ -366,6 +461,12 @@ upgrade_python_dependencies() {
         req_tmp="$(mktemp)"
         grep -Ev '^[[:space:]]*(numpy|Pillow|pillow|psutil|pathlib|asyncio)([[:space:]]|[<=>!~].*)?$' "$DIR/requirements.txt" > "$req_tmp" || true
         if [[ -s "$req_tmp" ]]; then
+            local -a required_packages=()
+            mapfile -t required_packages < <(sed -E '/^[[:space:]]*(#|$)/d; s/^[[:space:]]*([^=<>!~ \[%]+).*/\1/' "$req_tmp")
+            reinstall_packages_without_record "$python_cmd" "${required_packages[@]}" || {
+                rm -f "$req_tmp"
+                return 1
+            }
             "$python_cmd" -m pip install -U --upgrade-strategy eager -r "$req_tmp" || {
                 rm -f "$req_tmp"
                 return 1
@@ -543,7 +644,7 @@ name = "$PROJECT_NAME"
 version = "0.1.0"
 description = "$PROJECT_NAME"
 readme = "README.md"
-requires-python = ">=3.9, <4.0"
+requires-python = ">=3.13, <4.0"
 dependencies = [
     "nonebot2[fastapi]>=2.4.4",
     "nonebot2[httpx]>=2.4.4",
@@ -693,23 +794,20 @@ install_release_files() {
 }
 
 create_venv() {
-    if [[ -x "$VENV_PATH/bin/python" ]]; then
-        show_status "检测已有 Python 虚拟环境" "success"
+    if project_venv_matches313 "$VENV_PATH/bin/python"; then
+        show_status "检测已有 Python 3.13 虚拟环境" "success"
         return 0
     fi
     if [[ -e "$VENV_PATH" ]]; then
-        ui_print red "虚拟环境路径存在但不可用：$VENV_PATH"
-        ui_print yellow "请修复 $VENV_PATH/bin/python，或使用 XIUXIAN_VENV_PATH=PATH / --venv PATH；不会删除现有环境。"
-        return 1
+        ui_print yellow "旧版虚拟环境将重建为 Python 3.13：$VENV_PATH"
     fi
-    show_progress "创建 Python 虚拟环境 $VENV_PATH"
-    python -m venv --system-site-packages "$VENV_PATH" || {
-        ui_print red "无法创建 Python 虚拟环境：$VENV_PATH"
-        ui_print yellow "请先安装 Termux Python，或准备可用环境后用 XIUXIAN_VENV_PATH=PATH / --venv PATH 重试。"
+    show_progress "创建 Python 3.13 虚拟环境 $VENV_PATH"
+    ensure_project_venv313_termux "$VENV_PATH" || {
+        ui_print red "无法创建 Python 3.13 虚拟环境：$VENV_PATH"
+        ui_print yellow "请先执行 pkg upgrade 与 pkg install python，确保 python3 为 3.13；也可设置 XIUXIAN_VENV_PATH 指定已有 3.13 环境。"
         return 1
     }
-    [[ -x "$VENV_PATH/bin/python" ]] || { ui_print red "创建后仍未找到可执行的虚拟环境 Python：$VENV_PATH/bin/python"; return 1; }
-    show_status "创建 Python 虚拟环境" "success"
+    show_status "创建 Python 3.13 虚拟环境" "success"
 }
 
 write_env_files() {
@@ -764,7 +862,7 @@ if [[ ! -x "\$VENV_RUNTIME_PATH/bin/python" ]]; then
 fi
 source "\$VENV_RUNTIME_PATH/bin/activate"
 cd "$DIR" || exit 1
-exec nb run
+exec nb --python "\$VENV_RUNTIME_PATH/bin/python" run
 EOF
 
     cat > "$COMMAND_PATH" <<EOF
@@ -1016,6 +1114,7 @@ main() {
     fi
 
     if [[ "$ACTION" == "update-deps" ]]; then
+        ensure_termux_python313 || exit 127
         upgrade_python_dependencies || exit 127
         final_message
         exit 0
@@ -1048,6 +1147,10 @@ main() {
     fi
 
     install_release_files
+
+    if [[ -f "$DIR/pyproject.toml" ]]; then
+        sed -i -E 's/^requires-python[[:space:]]*=.*/requires-python = ">=3.13, <4.0"/' "$DIR/pyproject.toml"
+    fi
 
     if [[ "$ACTION" == "update" ]]; then
         apply_old_config_values || exit 127

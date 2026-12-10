@@ -189,6 +189,22 @@ class InstallerScriptTests(unittest.TestCase):
         for name in ("install.sh", "install_termux.sh", "install.bat"):
             source = (SCRIPTS / name).read_text(encoding="utf-8")
             self.assertNotIn("nb run --reload", source)
+        for name in ("install.sh", "install_termux.sh"):
+            source = (SCRIPTS / name).read_text(encoding="utf-8")
+            self.assertIn('exec nb --python "\\$VENV_RUNTIME_PATH/bin/python" run', source)
+
+    def test_installers_use_precompiled_python313_only(self) -> None:
+        source = (SCRIPTS / "install.sh").read_text(encoding="utf-8")
+        termux = (SCRIPTS / "install_termux.sh").read_text(encoding="utf-8")
+        self.assertIn("install_only.tar.gz", source)
+        self.assertIn("python-build-standalone", source)
+        self.assertIn("gh-proxy.com/https://github.com/", source)
+        self.assertNotIn("configure --prefix", termux)
+        self.assertNotIn("make altinstall", termux)
+        self.assertIn('requires-python = ">=3.13, <4.0"', source)
+        self.assertIn('requires-python = ">=3.13, <4.0"', termux)
+        for forbidden in ("configure --prefix", "make altinstall", "make -j"):
+            self.assertNotIn(forbidden, source)
 
     def test_managed_start_commands_load_plugin_runtime_env(self) -> None:
         for name in ("install.sh", "install_termux.sh"):

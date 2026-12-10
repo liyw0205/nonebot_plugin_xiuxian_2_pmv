@@ -173,9 +173,10 @@ data/xiuxian/
 
 ## 依赖与更新
 
-启动时会按根目录 `requirements.txt` 检查缺失依赖。Linux 安装/运行默认使用
-`/root/myenv`；可用 `XIUXIAN_VENV_PATH` 或安装器的 `--venv PATH` 覆盖（`--venv`
-优先）。手动更新：
+启动时会按根目录 `requirements.txt` 检查缺失依赖。Linux 安装/运行固定使用 Python
+3.13，默认环境为 `/root/myenv`；可用 `XIUXIAN_VENV_PATH` 或安装器的 `--venv PATH`
+覆盖（`--venv` 优先，目标环境仍须为 3.13）。安装器会复用已有的 3.13，缺失时只下载
+预编译运行时，不编译 Python；Termux 使用 `pkg` 提供的 3.13。手动更新：
 
 ```bash
 source "${XIUXIAN_VENV_PATH:-/root/myenv}/bin/activate"

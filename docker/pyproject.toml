@@ -2,7 +2,7 @@
 name = "xiuxian2-docker"
 version = "0.1.0"
 description = "nonebot_plugin_xiuxian_2_pmv docker runtime"
-requires-python = ">=3.10, <4.0"
+requires-python = ">=3.13, <4.0"
 dependencies = [
     "nonebot2[fastapi,httpx,websockets,aiohttp]",
     "nonebot-adapter-onebot",

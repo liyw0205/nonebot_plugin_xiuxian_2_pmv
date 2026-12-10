@@ -158,7 +158,7 @@ xiu2 update-deps
 xiu2 format [log_file]
 ```
 
-Linux / Termux 安装器统一接受 `--source-mode release|source`、`--source PATH`、`--mirror auto|direct|accelerated|custom`、`--target PATH` 和 `--venv PATH`。自定义镜像前缀使用 `--mirror-url URL`。Linux 安装/运行默认虚拟环境为 `/root/myenv`；`XIUXIAN_VENV_PATH` 可覆盖默认，命令行 `--venv PATH` 优先于环境变量。Termux 默认仍为 `$HOME/myenv`，不使用 Linux 共享路径。例如：
+Linux / Termux 安装器统一接受 `--source-mode release|source`、`--source PATH`、`--mirror auto|direct|accelerated|custom`、`--target PATH` 和 `--venv PATH`。自定义镜像前缀使用 `--mirror-url URL`。Linux 安装与运行固定使用 Python 3.13，默认虚拟环境为 `/root/myenv`；`XIUXIAN_VENV_PATH` 可覆盖默认，命令行 `--venv PATH` 优先于环境变量。Termux 默认仍为 `$HOME/myenv`，不使用 Linux 共享路径。已有旧版虚拟环境会在关闭确认后重建，不复用 Python 3.11/3.12。例如：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/main/scripts/install.sh \
@@ -166,8 +166,12 @@ curl -fsSL https://raw.githubusercontent.com/liyw0205/nonebot_plugin_xiuxian_2_p
       --target "$HOME/xiuxian"
 ```
 
-需要使用其它 Linux 安装环境时，可设置 `XIUXIAN_VENV_PATH=/path/to/venv`，或显式追加
-`--venv /path/to/venv`；路径不存在时安装器会给出创建提示，不会删除旧环境。
+需要指定其它虚拟环境路径时，可设置 `XIUXIAN_VENV_PATH=/path/to/venv`，或显式追加
+`--venv /path/to/venv`，但目标环境也必须是 Python 3.13。Linux 安装器会优先查找
+`/usr/local/bin/python3.13`、`XIUXIAN_PYTHON/bin/python3.13` 和 `/root` 下已有的 3.13。
+系统确实没有 3.13 时，安装器只下载 python-build-standalone 预编译运行时到
+`/usr/local/python313`，不会启动源码编译。Termux 先执行 `pkg upgrade` 并使用 `pkg`
+提供的 Python 3.13。
 
 checkout 模式从本地 Git `HEAD` 打包，只接受没有已跟踪未提交改动的 checkout。`uninstall` 会删除安装目录及其中的数据，需要显式 `--yes`；先备份数据和配置。`login` 输出 QQ 官方机器人绑定面板地址，OneBot 登录仍由 NapCat 等客户端完成。
 
@@ -221,16 +225,16 @@ https://raw.githubusercontent.com/liyw0205/nonebot_plugin_xiuxian_2_pmv/main/scr
 
 Windows 更新时请从上方地址重新下载最新版 `install.bat` 再运行。已保存的批处理文件不会由 `project.tar.gz` 自动更新。
 
-需要 Python 3.11、Git 和可用的 NoneBot 环境。详细配置格式见 [配置与环境变量](configuration.md)。
+需要 Python 3.13、Git 和可用的 NoneBot 环境。详细配置格式见 [配置与环境变量](configuration.md)。
 
 ## 手动安装原则
 
-1. 创建 Python 3.11 虚拟环境。
+1. 创建 Python 3.13 虚拟环境。
 2. 安装 `nb-cli` 和根目录 `requirements.txt`。
 3. 创建启用 OneBot V11 与 QQ 适配器的 NoneBot 项目。
 4. 将 `nonebot_plugin_xiuxian_2` 放入项目 `src/plugins/`。
 5. 在 `pyproject.toml` 配置 `plugin_dirs = ["src/plugins"]`。
-6. 配置 `.env` / `.env.dev` 后执行 `nb run --reload`。
+6. 配置 `.env` / `.env.dev` 后执行 `nb run`。
 
 不要依赖临时 `PYTHONPATH` 修复插件发现问题。
 
