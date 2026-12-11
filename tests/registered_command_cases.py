@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from tests import _data_dir
 from tests.command_probe import FixtureSnapshot, inventory, prepare, run_case, isolate_source, install_boundary, check_routes
+from scripts.export_nonebot_command_inventory import build_inventory
 
 
 class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
@@ -26,6 +27,20 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["unknown_command_matches"], [])
         self.assertTrue(result["routes"])
         self.assertEqual([row for row in result["routes"] if not row["selected"]], [])
+
+    async def test_platform_inventory_exports_live_matcher_contract(self):
+        payload = build_inventory(self.entries)
+        self.assertEqual(payload["count"], len(self.entries))
+        self.assertEqual(payload["source"], "live NoneBot matcher registry")
+        sign_in = next(row for row in payload["commands"] if row["command"] == "修仙签到")
+        self.assertIn("签到", sign_in["aliases"])
+        self.assertEqual(sign_in["priority"], 1)
+        self.assertTrue(sign_in["block"])
+        self.assertIn("command", {term["kind"] for term in sign_in["rule_terms"]})
+        self.assertIn("adapters/nonebot/commands.py", sign_in["handler_sources"][0]["file"])
+        self.assertEqual(sign_in["permission_mode"], "none")
+        self.assertIn("business and global guards", payload["scope"]["permission_checkers"])
+        json.dumps(payload, ensure_ascii=False)
 
     async def test_migrated_commands_use_real_gateway_and_bare_work_replies(self):
         for name in ("卜卦", "签到", "补签", "送灵石", "赠送流水", "悬赏令"):

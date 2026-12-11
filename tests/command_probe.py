@@ -161,6 +161,7 @@ def install_boundary(root: Path) -> None:
 
 async def prepare(*, seed: bool = True, minimal_map: bool = False,
                   skip_training_wait: bool = True, minimal_training: bool = False):
+    os.environ.setdefault("TZ", "Asia/Shanghai")
     import nonebot
 
     if minimal_map:
@@ -269,14 +270,21 @@ def inventory():
             if "nonebot_plugin_xiuxian_2" not in module or matcher.type != "message":
                 continue
             commands, patterns = set(), []
+            rule_terms = []
             for checker in matcher.rule.checkers:
                 rule = checker.call
                 if isinstance(rule, CommandRule):
-                    commands.update(" ".join(parts) for parts in rule.cmds)
+                    values = sorted(" ".join(parts) for parts in rule.cmds)
+                    commands.update(values)
+                    rule_terms.extend({"kind": "command", "value": value} for value in values)
                 elif isinstance(rule, (FullmatchRule, StartswithRule)):
-                    commands.update(rule.msg)
+                    values = sorted(map(str, rule.msg))
+                    commands.update(values)
+                    kind = "fullmatch" if isinstance(rule, FullmatchRule) else "prefix"
+                    rule_terms.extend({"kind": kind, "value": value} for value in values)
                 elif isinstance(rule, RegexRule):
                     patterns.append(rule.regex)
+                    rule_terms.append({"kind": "regex", "value": rule.regex})
             meta = _MATCHER_ROUTES.get(matcher)
             primary = _PRIMARY_COMMAND_NAMES.get(matcher)
             if not primary and commands:
@@ -289,13 +297,58 @@ def inventory():
                 continue  # Generic message/notice consumers are not commands.
             handlers = [inspect.unwrap(handler.call) for handler in matcher.handlers]
             line = handlers[0].__code__.co_firstlineno if handlers else 0
+            handler_sources = [
+                {
+                    "name": function.__name__,
+                    **_source_location(function),
+                }
+                for function in handlers
+            ]
+            permission = getattr(matcher, "permission", None)
+            permission_checkers = sorted(
+                _callable_identity(getattr(checker, "call", checker))
+                for checker in getattr(permission, "checkers", ())
+            )
+            rule_checkers = sorted(
+                _callable_identity(getattr(checker, "call", checker))
+                for checker in getattr(matcher.rule, "checkers", ())
+            )
             result.append({
                 "id": f"{module}:{line}", "command": primary,
                 "aliases": sorted(commands - {primary}), "patterns": patterns,
+                "rule_terms": sorted(rule_terms, key=lambda item: (item["kind"], item["value"])),
                 "module": module, "handlers": [function.__name__ for function in handlers],
-                "line": line, "matcher": matcher,
+                "handler_sources": handler_sources,
+                "line": line, "priority": matcher.priority,
+                "block": bool(getattr(matcher, "block", False)),
+                "permission_mode": "any" if permission_checkers else "none",
+                "permission_checkers": permission_checkers,
+                "rule_checkers": rule_checkers,
+                "matcher": matcher,
             })
     return sorted(result, key=lambda item: item["id"])
+
+
+def _callable_identity(value):
+    module = str(getattr(value, "__module__", "") or "")
+    name = str(
+        getattr(value, "__qualname__", None)
+        or getattr(value, "__name__", None)
+        or type(value).__qualname__
+    )
+    return f"{module}.{name}" if module else name
+
+
+def _source_location(value):
+    try:
+        source_file = inspect.getsourcefile(value)
+        line = inspect.getsourcelines(value)[1]
+    except (OSError, TypeError):
+        return {"file": None, "line": None}
+    return {
+        "file": str(Path(source_file).resolve()) if source_file else None,
+        "line": line,
+    }
 
 
 class FixtureSnapshot:
