@@ -172,6 +172,11 @@ class RefactorInventoryTests(unittest.TestCase):
             gates = {item["gate"] for item in payload["global_gates"]}
             self.assertIn("command_disabled", gates)
             self.assertIn("blackhouse", gates)
+            self.assertIn("compatibility_router_toggle", gates)
+            self.assertIn("shared_player_profile_and_blackhouse_guard", gates)
+            toggle = next(item for item in payload["global_gates"] if item["gate"] == "compatibility_router_toggle")
+            self.assertEqual(toggle["config_key"], "xiuxian_on_compat_gate")
+            self.assertIn("does not disable commands", toggle["meaning"])
             route_gate = next(item for item in payload["global_gates"] if item["gate"] == "route_selection_and_global_filters")
             self.assertEqual({"_filter_blackhoused_matchers", "_filter_disabled_matchers"}, {
                 item["symbol"] for item in route_gate["guard_calls"]
@@ -181,6 +186,12 @@ class RefactorInventoryTests(unittest.TestCase):
             self.assertIn("_check_command_ingress_rate_limit", {
                 item["symbol"] for item in ingress["guard_calls"]
             })
+            self.assertEqual(payload["guard_usage"][0]["symbol"], "check_user")
+            self.assertEqual(payload["shared_guard_notes"]["check_user"]["candidate_command_count"], 1)
+            self.assertTrue(any(
+                "blackhouse lookup failures fail closed" in item
+                for item in payload["shared_guard_notes"]["check_user"]["reviewed_behavior"]
+            ))
             json.dumps(payload, ensure_ascii=False)
 
     def test_scheduler_inventory_maps_decorators_and_add_job_calls(self) -> None:

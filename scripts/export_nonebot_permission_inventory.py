@@ -15,6 +15,20 @@ from typing import Any, Iterable
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 DEFAULT_OUTPUT = ROOT / "doc" / "platform_inventory" / "nonebot_permissions.json"
+_SHARED_GUARD_NOTES = {
+    "check_user": {
+        "file": "adapters/nonebot/player_checks.py",
+        "function": "check_user",
+        "scope": "shared player existence and blackhouse guard; a call site is not proof that its return value is enforced",
+        "reviewed_behavior": [
+            "accepts GroupMessageEvent, PrivateMessageEvent, or string user IDs; other values return false with a type-error message",
+            "resolves the active avatar first; an impersonation target overrides the avatar",
+            "profile read errors are treated as a missing profile unless raise_profile_errors=True, when the repository raises profile_read_failed/player_profile",
+            "denies if either the effective avatar/impersonation ID or original actor is blackhoused, or the legacy profile is_ban flag is set",
+            "blackhouse lookup failures fail closed; success mutates profile user_id to the effective ID",
+        ],
+    },
+}
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -115,6 +129,14 @@ def _decorated_callbacks(path: Path) -> list[dict[str, Any]]:
 def _global_gates() -> list[dict[str, Any]]:
     gates = [
         {
+            "gate": "compatibility_router_toggle",
+            "file": "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py",
+            "function": "_is_enabled",
+            "config_key": "xiuxian_on_compat_gate",
+            "default": True,
+            "meaning": "false bypasses compatibility route narrowing and restores the original matcher list; it does not disable commands",
+        },
+        {
             "gate": "command_disabled",
             "file": "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py",
             "function": "_filter_disabled_matchers",
@@ -131,11 +153,19 @@ def _global_gates() -> list[dict[str, Any]]:
             "file": "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py",
             "function": "XiuxianOnCompatProvider.__getitem__",
             "meaning": "per-priority route selection followed by global command-control and blackhouse filters",
+            "filter_order": ["compatibility route selection", "command-control", "blackhouse"],
+        },
+        {
+            "gate": "shared_player_profile_and_blackhouse_guard",
+            "file": "nonebot_plugin_xiuxian_2/adapters/nonebot/player_checks.py",
+            "function": "check_user",
+            "meaning": "shared business guard; semantics are recorded separately and each caller must still be checked for rejection handling",
         },
     ]
     for gate in gates:
+        path = PACKAGE / Path(*Path(gate["file"]).relative_to("nonebot_plugin_xiuxian_2").parts)
         gate["guard_calls"] = _function_guards(
-            PACKAGE / Path(*Path(gate["file"]).relative_to("nonebot_plugin_xiuxian_2").parts),
+            path,
             gate["function"].split(".")[-1],
             None,
             owner=tuple(gate["function"].split(".")[:-1]),
@@ -181,6 +211,30 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             })
         commands.append(permission)
     commands.sort(key=lambda item: (str(item.get("command")), int(item.get("priority") or 0)))
+    guard_usage: dict[str, set[str]] = {}
+    for command in commands:
+        name = str(command.get("command") or "")
+        for handler in command["handler_guards"]:
+            for guard in handler["guard_calls"]:
+                guard_usage.setdefault(guard["symbol"], set()).add(name)
+    shared_guard_notes = {}
+    for symbol, note in _SHARED_GUARD_NOTES.items():
+        path = PACKAGE / note["file"]
+        source = path.read_text(encoding="utf-8") if path.is_file() else ""
+        try:
+            tree = ast.parse(source, filename=str(path))
+        except SyntaxError:
+            tree = ast.Module(body=[], type_ignores=[])
+        definition = next(
+            (node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == note["function"]),
+            None,
+        )
+        shared_guard_notes[symbol] = {
+            **note,
+            "line": definition.lineno if definition else None,
+            "candidate_command_count": len(guard_usage.get(symbol, set())),
+            "review_status": "reviewed helper behavior; call-site enforcement remains per-command",
+        }
     return {
         "schema": 1,
         "source": "live NoneBot matcher registry plus AST call-site mapping",
@@ -192,6 +246,11 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         },
         "count": len(commands),
         "commands": commands,
+        "guard_usage": [
+            {"symbol": symbol, "command_count": len(names), "commands": sorted(names)}
+            for symbol, names in sorted(guard_usage.items())
+        ],
+        "shared_guard_notes": shared_guard_notes,
         "global_gates": _global_gates(),
     }
 
