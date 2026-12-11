@@ -10,6 +10,7 @@ from scripts import export_refactor_inventory
 from scripts.export_refactor_inventory import ROOT, build_inventory
 from scripts import export_config_read_inventory
 from scripts import export_scheduler_job_inventory
+from scripts import export_nonebot_permission_inventory
 
 
 class RefactorInventoryTests(unittest.TestCase):
@@ -94,7 +95,13 @@ class RefactorInventoryTests(unittest.TestCase):
                 "from x import XiuConfig as Config\n"
                 "cfg = Config()\n"
                 "legacy = cfg.legacy_value\n"
+                "dynamic_legacy = getattr(cfg, field_name, None)\n"
                 "neutral = settings.get('neutral_value', 3)\n",
+                encoding="utf-8",
+            )
+            (package / "features/sample/dynamic.py").write_text(
+                "def read(config, settings, name):\n"
+                "    return getattr(config, name), settings.get(f'{name}_enabled'), os.environ.get(name)\n",
                 encoding="utf-8",
             )
 
@@ -104,7 +111,46 @@ class RefactorInventoryTests(unittest.TestCase):
             self.assertTrue(payload["legacy_fields"]["legacy_value"]["editable_in_plugin_config"])
             self.assertEqual(payload["reads"]["legacy"]["legacy_value"][0]["file"], "reader.py")
             self.assertEqual(payload["reads"]["neutral"]["neutral_value"][0]["accessor"], "get")
+            dynamic_kinds = {item["kind"] for item in payload["reads"]["dynamic"]}
+            self.assertIn("dynamic_config_attribute", dynamic_kinds)
+            self.assertIn("setting_dynamic_key", dynamic_kinds)
+            self.assertIn("environment_dynamic_key", dynamic_kinds)
             self.assertEqual(payload["precedence"]["config_service"][0], "environment")
+            json.dumps(payload, ensure_ascii=False)
+
+    def test_permission_inventory_links_matcher_checkers_handler_calls_and_global_gates(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "commands.py"
+            source.write_text(
+                "async def handler(event):\n"
+                "    ok, profile, reason = check_user(event)\n"
+                "    if not ok:\n"
+                "        return reason\n",
+                encoding="utf-8",
+            )
+            payload = export_nonebot_permission_inventory.build_inventory([{
+                "command": "测试命令", "aliases": ["测试别名"], "priority": 5,
+                "block": True, "permission_mode": "any",
+                "permission_checkers": ["nonebot.permission.SUPERUSER"],
+                "rule_checkers": ["xiuxian.command_control"],
+                "handler_sources": [{"name": "handler", "file": str(source), "line": 1}],
+            }])
+            command = payload["commands"][0]
+            self.assertEqual(command["matcher_permission_mode"], "any")
+            self.assertEqual(command["matcher_permission_checkers"], ["nonebot.permission.SUPERUSER"])
+            self.assertEqual(command["handler_guards"][0]["guard_calls"][0]["symbol"], "check_user")
+            gates = {item["gate"] for item in payload["global_gates"]}
+            self.assertIn("command_disabled", gates)
+            self.assertIn("blackhouse", gates)
+            route_gate = next(item for item in payload["global_gates"] if item["gate"] == "route_selection_and_global_filters")
+            self.assertEqual({"_filter_blackhoused_matchers", "_filter_disabled_matchers"}, {
+                item["symbol"] for item in route_gate["guard_calls"]
+            })
+            event_gate = next(item for item in payload["global_gates"] if item["gate"] == "event_preprocessor_and_postprocessor_chain")
+            ingress = next(item for item in event_gate["callbacks"] if item["function"] == "do_something")
+            self.assertIn("_check_command_ingress_rate_limit", {
+                item["symbol"] for item in ingress["guard_calls"]
+            })
             json.dumps(payload, ensure_ascii=False)
 
     def test_scheduler_inventory_maps_decorators_and_add_job_calls(self) -> None:

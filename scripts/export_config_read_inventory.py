@@ -103,6 +103,7 @@ def editable_config_fields(path: Path) -> set[str]:
 def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -> dict[str, dict[str, list[dict[str, Any]]]]:
     legacy: dict[str, list[dict[str, Any]]] = {name: [] for name in field_names}
     neutral: dict[str, list[dict[str, Any]]] = {name: [] for name in setting_names}
+    dynamic: list[dict[str, Any]] = []
     for path in _python_files(root):
         try:
             source = path.read_text(encoding="utf-8")
@@ -150,7 +151,52 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
                     ) or isinstance(target, ast.Name) and target.id in config_instances
                     if is_config_read:
                         legacy[key.value].append({"file": relative, "line": node.lineno})
+                elif (
+                    isinstance(target, ast.Name) and target.id in config_instances
+                    or isinstance(target, ast.Call)
+                    and isinstance(target.func, ast.Name)
+                    and target.func.id in config_names
+                    or any(token in ast.unparse(target).casefold() for token in ("config", "setting", "persisted", "_cfg"))
+                ):
+                    dynamic.append({
+                        "kind": "dynamic_config_attribute",
+                        "file": relative,
+                        "line": node.lineno,
+                        "receiver": ast.unparse(target),
+                        "key_expression": ast.unparse(key),
+                    })
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+                if isinstance(node, ast.Subscript) and isinstance(node.value, (ast.Name, ast.Attribute)):
+                    receiver = ast.unparse(node.value)
+                    if receiver in {"os.environ", "environ"} and not isinstance(node.slice, ast.Constant):
+                        dynamic.append({
+                            "kind": "environment_dynamic_key",
+                            "file": relative,
+                            "line": node.lineno,
+                            "receiver": receiver,
+                            "key_expression": ast.unparse(node.slice),
+                        })
+                continue
+            receiver = ast.unparse(node.func.value)
+            if node.func.attr == "getenv" and node.args:
+                if not isinstance(node.args[0], ast.Constant):
+                    dynamic.append({
+                        "kind": "environment_dynamic_key",
+                        "file": relative,
+                        "line": node.lineno,
+                        "receiver": receiver,
+                        "key_expression": ast.unparse(node.args[0]),
+                    })
+                continue
+            if node.func.attr == "get" and receiver in {"os.environ", "environ"} and node.args:
+                if not isinstance(node.args[0], ast.Constant):
+                    dynamic.append({
+                        "kind": "environment_dynamic_key",
+                        "file": relative,
+                        "line": node.lineno,
+                        "receiver": receiver,
+                        "key_expression": ast.unparse(node.args[0]),
+                    })
                 continue
             if node.func.attr not in {"get", "get_bool", "get_int", "get_str"} or not node.args:
                 continue
@@ -161,10 +207,22 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
                     "line": node.lineno,
                     "accessor": node.func.attr,
                 })
+            elif not isinstance(node.args[0], ast.Constant) and any(
+                token in receiver.casefold() for token in ("setting", "config", "provider")
+            ):
+                dynamic.append({
+                    "kind": "setting_dynamic_key",
+                    "file": relative,
+                    "line": node.lineno,
+                    "receiver": receiver,
+                    "accessor": node.func.attr,
+                    "key_expression": ast.unparse(node.args[0]),
+                })
     for reads in (legacy, neutral):
         for locations in reads.values():
             locations.sort(key=lambda item: (item["file"], item["line"]))
-    return {"legacy": legacy, "neutral": neutral}
+    dynamic.sort(key=lambda item: (item["file"], item["line"], item["kind"]))
+    return {"legacy": legacy, "neutral": neutral, "dynamic": dynamic}
 
 
 def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
@@ -182,7 +240,7 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
         "scope": {
             "legacy": "self assignments in XiuConfig.__init__ and accesses via XiuConfig() aliases",
             "neutral": "literal SettingDefinition calls in bootstrap/context.py and matching get/get_bool/get_int/get_str keys",
-            "limitations": "dynamic keys, indirect providers, environment access and semantic precedence require manual review",
+            "limitations": "dynamic key expressions are located but not expanded to possible runtime values; indirect providers and semantic precedence require manual review",
         },
         "precedence": {
             "config_service": ["environment", "deployment_provider", "JSON config file", "code default"],
