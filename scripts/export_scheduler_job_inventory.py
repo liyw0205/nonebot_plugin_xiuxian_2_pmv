@@ -116,6 +116,73 @@ def _scheduler_imports(package: Path) -> list[dict[str, Any]]:
     return sorted(imports, key=lambda item: (item["file"], item["line"]))
 
 
+def _source_anchors(package: Path) -> dict[str, list[dict[str, Any]]]:
+    anchors = {
+        "composition_root": (
+            "plugin.py",
+            (
+                ("async def ensure_jobs()", "job registration phase"),
+                ("bridge = activate_scheduler_bridge()", "activate deferred declarations"),
+                ("await run_legacy_startup()", "run legacy startup callbacks"),
+                ("async def shutdown_jobs()", "job phase shutdown"),
+                ("await run_legacy_shutdown()", "run legacy shutdown callbacks"),
+            ),
+        ),
+        "lifecycle_state_machine": (
+            "bootstrap/lifecycle.py",
+            (
+                ("ORDER = (", "ordered startup phases"),
+                ("failed_phase = self._active_phase", "failed startup phase capture"),
+                ("await self._invoke(callback)", "failed phase cleanup and reverse shutdown"),
+                ("for phase in reversed(self._completed)", "reverse completed-phase shutdown"),
+            ),
+        ),
+        "legacy_callback_bridge": (
+            "bootstrap/legacy.py",
+            (
+                ("key = (getattr(callback, \"__module__\"", "callback identity used for deduplication"),
+                ("for callback in startup_callbacks()", "startup registration order"),
+                ("for callback in reversed(shutdown_callbacks())", "reverse shutdown order"),
+                ("await run_legacy_shutdown()", "startup failure rollback"),
+            ),
+        ),
+        "deferred_scheduler": (
+            "compatibility/scheduler.py",
+            (
+                ("def activate(self) -> None:", "activation and retry boundary"),
+                ("self._register(self._pending[0])", "pending head is removed only after successful registration"),
+                ("if job_id and job_id in self._registered:", "same bridge job id is idempotent"),
+                ("raise RuntimeError(f\"duplicate legacy scheduler job id:", "foreign scheduler id conflict is rejected"),
+            ),
+        ),
+    }
+    result: dict[str, list[dict[str, Any]]] = {}
+    for section, (relative, needles) in anchors.items():
+        path = package / relative
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        entries = []
+        for needle, meaning in needles:
+            matches = [index for index, line in enumerate(lines, 1) if needle in line]
+            if matches:
+                entries.append({
+                    "file": path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else relative,
+                    "lines": matches,
+                    "meaning": meaning,
+                })
+            else:
+                entries.append({
+                    "file": path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else relative,
+                    "lines": [],
+                    "meaning": meaning,
+                    "unresolved": True,
+                })
+        result[section] = entries
+    return result
+
+
 def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
     jobs = _job_declarations(package)
     id_locations: dict[str, list[dict[str, Any]]] = {}
@@ -131,7 +198,19 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
             "ids": "literal IDs are reliable; null or expression values require source/runtime review",
             "trigger": "dynamic expressions remain source text; constants are expanded",
             "timezone": "host_scheduler_default means the declaration omits an explicit timezone",
-            "lifecycle": "registration inventory only; startup, retry, shutdown and duplicate behavior require lifecycle tracing",
+            "lifecycle": "runtime_lifecycle links the composition root, lifecycle state machine, legacy callback bridge and deferred scheduler semantics",
+        },
+        "runtime_lifecycle": {
+            "source": "composition root, lifecycle state machine, legacy callback bridge and deferred scheduler source anchors",
+            "semantics": {
+                "startup": "filesystem -> database -> migrations -> repositories -> jobs -> web; scheduler bridge activates in jobs, then manifest/runtime handlers register and legacy startup callbacks execute",
+                "failure": "the failing phase shutdown runs first, then completed phases drain in reverse order; legacy startup failure also invokes reverse best-effort legacy shutdown",
+                "duplicates": "legacy callbacks deduplicate by module/qualname; deferred scheduler registration is idempotent for IDs already registered by this bridge and rejects an ID already owned by the host scheduler",
+                "retry": "failed deferred registration remains at the pending head; previously registered declarations remain registered and a later activation retries the failed item",
+                "host_ownership": "this plugin removes its tracked jobs and stops its own workers; scheduler start/stop remains owned by nonebot_plugin_apscheduler",
+                "timezone": "job declarations without timezone inherit the host scheduler timezone; source inventory does not claim a live host configuration value",
+            },
+            "anchors": _source_anchors(package),
         },
         "counts": {
             "declarations": len(jobs),
