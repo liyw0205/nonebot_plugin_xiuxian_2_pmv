@@ -18,6 +18,9 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.message_records import (
     extract_result_reference_id,
 )
 from nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender import send_private_message
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import (
+    _send_result_from_raw,
+)
 from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import (
     ButtonSpec,
     DeliveryError,
@@ -134,7 +137,7 @@ class MessageResultTests(unittest.TestCase):
 
     def test_send_result_preserves_raw_response(self) -> None:
         raw = {"id": "message-1", "msg_idx": "ref-1"}
-        result = SendResult.from_raw(raw)
+        result = _send_result_from_raw(raw)
         self.assertEqual(result.message_id, "message-1")
         self.assertEqual(result.reference_id, "ref-1")
         self.assertIs(result.raw, raw)

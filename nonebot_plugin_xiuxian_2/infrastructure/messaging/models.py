@@ -3,12 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from ...adapters.nonebot.message_records import (
-    extract_result_message_id,
-    extract_result_reference_id,
-)
-
-
 DeliveryScene = Literal["group", "private", "channel_group", "channel_private"]
 DeliveryStatus = Literal["sent", "pending_audit"]
 
@@ -20,14 +14,6 @@ class SendResult:
     raw: Any
     status: DeliveryStatus = "sent"
     audit_id: str | None = None
-
-    @classmethod
-    def from_raw(cls, raw: Any) -> "SendResult":
-        return cls(
-            message_id=extract_result_message_id(raw) or None,
-            reference_id=extract_result_reference_id(raw) or None,
-            raw=raw,
-        )
 
 
 @dataclass(frozen=True)

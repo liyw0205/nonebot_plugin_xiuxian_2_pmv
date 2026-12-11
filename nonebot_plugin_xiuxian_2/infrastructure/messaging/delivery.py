@@ -12,7 +12,11 @@ from ...adapters.nonebot.event_bridge import (
     get_user_id,
 )
 from ...adapters.nonebot.message_actions import delete_message_compat
-from ...adapters.nonebot.message_records import record_send_message
+from ...adapters.nonebot.message_records import (
+    extract_result_message_id,
+    extract_result_reference_id,
+    record_send_message,
+)
 from ...adapters.nonebot.message_sender import is_qq_bot, send_group_message, send_private_message
 from ...adapters.nonebot.qq import QQCapabilityRegistry
 from ..runtime_services import RuntimeMetrics, runtime_metrics, settings
@@ -29,6 +33,14 @@ from .reliability import (
 _INLINE_COMMAND_LINK_RE = re.compile(
     r"\[([^\]\r\n]+)\]\(mqqapi://aio/inlinecmd\?([^\)\r\n]+)\)"
 )
+
+
+def _send_result_from_raw(raw: Any) -> SendResult:
+    return SendResult(
+        message_id=extract_result_message_id(raw) or None,
+        reference_id=extract_result_reference_id(raw) or None,
+        raw=raw,
+    )
 
 
 def _command_target(command: Any) -> str:
@@ -150,7 +162,7 @@ class MessageDeliveryService:
             self._metrics.increment("delivery.audit.rejected")
             rejected = RuntimeError(f"消息审核未通过: {event_type or 'unknown'}")
             raise DeliveryError("audit_rejected", False, rejected)
-        return SendResult.from_raw(raw)
+        return _send_result_from_raw(raw)
 
     async def send(self, bot: Any, request: SendRequest, **kwargs: Any) -> SendResult:
         if request.reference_id:
@@ -178,7 +190,7 @@ class MessageDeliveryService:
                 raise
             kind, retryable = classify_delivery_error(exc)
             raise DeliveryError(kind, retryable, exc) from exc
-        return SendResult.from_raw(raw)
+        return _send_result_from_raw(raw)
 
     async def _send_channel(
         self,
@@ -207,7 +219,7 @@ class MessageDeliveryService:
                 message=request.message,
                 **kwargs,
             )
-        result = SendResult.from_raw(raw)
+        result = _send_result_from_raw(raw)
         record_kwargs = {
             "scene": request.scene,
             "message": record_message if record_message is not None else request.message,
@@ -312,7 +324,7 @@ class MessageDeliveryService:
             )
         else:
             raw = await bot.send(event=event, message=message, **kwargs)
-            return SendResult.from_raw(raw)
+            return _send_result_from_raw(raw)
         return await self.send(bot, request, **kwargs)
 
     async def reply_enhanced(

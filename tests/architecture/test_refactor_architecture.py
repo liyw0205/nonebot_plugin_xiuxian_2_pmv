@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ast
 import contextlib
 import io
 import json
@@ -36,6 +37,25 @@ from nonebot_plugin_xiuxian_2.cli import main as cli_main
 
 
 class RefactorArchitectureTests(unittest.TestCase):
+    def test_messaging_models_do_not_import_nonebot_adapter(self) -> None:
+        path = (
+            Path(__file__).resolve().parents[2]
+            / "nonebot_plugin_xiuxian_2/infrastructure/messaging/models.py"
+        )
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported_modules = {
+            node.module
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module
+        }
+        self.assertFalse(
+            any(
+                module.startswith("nonebot_plugin_xiuxian_2.adapters.nonebot")
+                for module in imported_modules
+            ),
+            sorted(imported_modules),
+        )
+
     def test_operation_outcome_uses_injected_clock(self) -> None:
         class FixedClock:
             def now(self):
