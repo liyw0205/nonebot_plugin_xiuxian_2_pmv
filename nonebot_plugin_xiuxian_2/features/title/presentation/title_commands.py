@@ -628,7 +628,7 @@ async def title_grant_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
                             + f"（reason={batch_error['reason']}）")
             return summary
 
-        from ....infrastructure.scheduler.background_jobs import spawn_admin_job
+        from ....adapters.nonebot.background_jobs import spawn_admin_job
 
         started = False
         try:

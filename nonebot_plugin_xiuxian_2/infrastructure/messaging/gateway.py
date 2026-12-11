@@ -38,8 +38,14 @@ class DeliveryOutcome(DeliveryResult):
 class MessageGatewayAdapter:
     """Transport-neutral facade around the existing delivery implementation."""
 
-    def __init__(self, sender: Callable[[Any, ReplyPlan], Any | Awaitable[Any]] | None = None) -> None:
+    def __init__(
+        self,
+        sender: Callable[[Any, ReplyPlan], Any | Awaitable[Any]] | None = None,
+        *,
+        propagate_errors: bool = False,
+    ) -> None:
         self.sender = sender
+        self.propagate_errors = bool(propagate_errors)
 
     async def send(self, context: Any, reply: ReplyPlan) -> DeliveryResult:
         trace = current_context()
@@ -81,6 +87,8 @@ class MessageGatewayAdapter:
                 **trace,
             )
         except Exception as exc:
+            if self.propagate_errors:
+                raise
             kind = str(getattr(exc, "kind", "") or "")
             if kind == "audit_rejected":
                 return DeliveryResult(

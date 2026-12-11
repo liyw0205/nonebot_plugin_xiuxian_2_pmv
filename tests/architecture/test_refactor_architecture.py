@@ -56,6 +56,25 @@ class RefactorArchitectureTests(unittest.TestCase):
             sorted(imported_modules),
         )
 
+    def test_background_scheduler_does_not_import_nonebot_adapter(self) -> None:
+        path = (
+            Path(__file__).resolve().parents[2]
+            / "nonebot_plugin_xiuxian_2/infrastructure/scheduler/background_jobs.py"
+        )
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        imported_modules = {
+            node.module
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module
+        }
+        self.assertFalse(
+            any(
+                module.startswith("nonebot_plugin_xiuxian_2.adapters.nonebot")
+                for module in imported_modules
+            ),
+            sorted(imported_modules),
+        )
+
     def test_operation_outcome_uses_injected_clock(self) -> None:
         class FixedClock:
             def now(self):

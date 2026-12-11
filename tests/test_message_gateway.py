@@ -87,6 +87,15 @@ class MessageGatewayTests(unittest.TestCase):
             self.assertEqual(failed.status, "failed")
             self.assertEqual(failed.error_code, "ConnectionError")
 
+    def test_gateway_can_propagate_errors_for_existing_failure_contracts(self) -> None:
+        async def run():
+            async def failing_sender(_context, _reply):
+                raise RuntimeError("delivery failed")
+
+            gateway = MessageGatewayAdapter(failing_sender, propagate_errors=True)
+            with self.assertRaisesRegex(RuntimeError, "delivery failed"):
+                await gateway.send(object(), ReplyPlan("notify"))
+
         asyncio.run(run())
 
     def test_delivery_result_keeps_legacy_observability_envelope(self) -> None:

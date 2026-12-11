@@ -4,13 +4,13 @@ from __future__ import annotations
 import asyncio
 import inspect
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Callable
 from typing import Any
 
 from ...compatibility.framework import logger
+from ...core.ports import MessageGateway, PlatformContext
+from ...core.result import ReplyPlan
 from ..ids import UUIDGenerator
-
-from ...adapters.nonebot.message_helpers import handle_send
 
 # job_key -> (task, started_at)
 _JOBS: dict[str, tuple[asyncio.Task, float]] = {}
@@ -22,9 +22,9 @@ def is_job_running(job_key: str) -> bool:
     return bool(task and not task[0].done())
 
 
-async def spawn_admin_job(
-    bot: Any,
-    event: Any,
+async def spawn_background_job(
+    message_gateway: MessageGateway,
+    context: PlatformContext,
     *,
     job_key: str,
     start_msg: str,
@@ -39,14 +39,13 @@ async def spawn_admin_job(
     """
     key = str(job_key).strip() or f"job:{runtime_ids.new_id()}"
     if is_job_running(key):
-        await handle_send(
-            bot,
-            event,
-            f"⏳ 同类后台任务仍在执行中（{key}），请稍后再试。",
+        await message_gateway.send(
+            context,
+            ReplyPlan(f"⏳ 同类后台任务仍在执行中（{key}），请稍后再试。"),
         )
         return False
 
-    await handle_send(bot, event, start_msg)
+    await message_gateway.send(context, ReplyPlan(start_msg))
 
     async def _runner() -> None:
         try:
@@ -56,11 +55,14 @@ async def spawn_admin_job(
                 result = await asyncio.to_thread(work)
             msg = done_msg(result)
             if msg:
-                await handle_send(bot, event, msg)
+                await message_gateway.send(context, ReplyPlan(msg))
         except Exception as e:
             logger.opt(exception=e).error(f"后台任务失败 key={key}")
             try:
-                await handle_send(bot, event, f"{fail_prefix}：{e}")
+                await message_gateway.send(
+                    context,
+                    ReplyPlan(f"{fail_prefix}：{e}"),
+                )
             except Exception:
                 pass
         finally:
@@ -95,6 +97,6 @@ def run_chunked_until_done(step: Callable[[], Any], *, sleep_every: int = 1) -> 
 
 __all__ = [
     "is_job_running",
-    "spawn_admin_job",
+    "spawn_background_job",
     "run_chunked_until_done",
 ]

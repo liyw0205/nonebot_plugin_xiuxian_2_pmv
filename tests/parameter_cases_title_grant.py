@@ -288,7 +288,7 @@ def register(case):
         from unittest.mock import AsyncMock, patch
         from tests.parameter_cases_team_view import database_projection
         from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
-        from nonebot_plugin_xiuxian_2.infrastructure.scheduler import background_jobs as bg_jobs
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import background_jobs as bg_jobs
 
         application = module.title_grant_target_application
         application.repository.temp_directory = probe.context.paths.data_root

@@ -76,7 +76,8 @@ from ....adapters.nonebot.message_helpers import parse_page_arg
 from ....adapters.nonebot.message_helpers import paginate_text_blocks
 from ....adapters.nonebot.message_helpers import build_pagination_buttons
 from ....infrastructure.database.player_data_access import invalidate_player_data_cache
-from ....infrastructure.scheduler.background_jobs import spawn_admin_job, run_chunked_until_done
+from ....adapters.nonebot.background_jobs import spawn_admin_job
+from ....infrastructure.scheduler.background_jobs import run_chunked_until_done
 from ....infrastructure.config.item_catalog import Items
 from ...back.presentation.back_commands import ACCESSORY_BAG_LIMIT, create_accessory_instance
 from .admin_helpers import (
