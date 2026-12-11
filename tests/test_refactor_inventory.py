@@ -107,6 +107,22 @@ class RefactorInventoryTests(unittest.TestCase):
                 "    return getattr(config, name), settings.get(f'{name}_enabled'), config_map.get(name), os.environ.get(name)\n",
                 encoding="utf-8",
             )
+            (package / "features/sample/dynamic_settings.py").write_text(
+                "from infrastructure.runtime_services import settings as runtime_settings\n"
+                "settings_keys = {'tasks': 'tasks_enabled', 'map': 'map_enabled'}\n"
+                "def read_source(source):\n"
+                "    return runtime_settings.get(settings_keys[source], True)\n"
+                "def read_availability():\n"
+                "    for source, flag in ((\"work\", \"work_claim_enabled\"), (\"sect\", \"sect_enabled\")):\n"
+                "        runtime_settings.get(flag)\n"
+                "def read_setting(name):\n"
+                "    return runtime_settings.get(name)\n"
+                "def _read_setting_alias(key):\n"
+                "    return read_setting(key)\n"
+                "read_setting('direct_setting')\n"
+                "_read_setting_alias('forwarded_setting')\n",
+                encoding="utf-8",
+            )
             (package / "bootstrap/context.py").write_text(
                 "def build_runtime_context(settings=None):\n"
                 "    SettingDefinition('neutral_value', int, default=3)\n"
@@ -123,9 +139,11 @@ class RefactorInventoryTests(unittest.TestCase):
             )
 
             payload = export_config_read_inventory.build_inventory(package)
+            self.assertEqual(payload["schema"], 3)
             self.assertEqual(payload["counts"]["legacy_fields"], 1)
             self.assertEqual(payload["counts"]["neutral_settings"], 1)
-            self.assertEqual(payload["counts"]["dynamic_setting_keys"], 1)
+            self.assertEqual(payload["counts"]["dynamic_setting_keys"], 4)
+            self.assertEqual(payload["counts"]["dynamic_setting_keys_with_literal_candidates"], 3)
             self.assertEqual(payload["counts"]["dynamic_mapping_keys"], 2)
             self.assertEqual(payload["counts"]["external_static_attributes"], 1)
             self.assertTrue(payload["legacy_fields"]["legacy_value"]["editable_in_plugin_config"])
@@ -140,6 +158,14 @@ class RefactorInventoryTests(unittest.TestCase):
                 for item in payload["reads"]["dynamic"]
             ))
             self.assertIn("environment_dynamic_key", dynamic_kinds)
+            dynamic_settings = {
+                item["key_expression"]: item
+                for item in payload["reads"]["dynamic"]
+                if item["file"].endswith("dynamic_settings.py")
+            }
+            self.assertEqual(dynamic_settings["settings_keys[source]"]["candidate_resolution"]["values"], ["tasks_enabled", "map_enabled"])
+            self.assertEqual(dynamic_settings["flag"]["candidate_resolution"]["values"], ["work_claim_enabled", "sect_enabled"])
+            self.assertEqual(dynamic_settings["name"]["candidate_resolution"]["values"], ["direct_setting", "forwarded_setting"])
             self.assertEqual(payload["reads"]["external_static_attributes"][0]["attribute"], "command_start")
             self.assertEqual(payload["runtime_wiring"]["runtime_context"]["config_service_call"]["deployment_provider_injected"], False)
             self.assertEqual(payload["runtime_wiring"]["runtime_context"]["effective_precedence"], ["environment", "JSON config file", "code default"])

@@ -242,6 +242,168 @@ def _external_config_receiver(node: ast.AST) -> bool:
     return False
 
 
+def _scope_chain(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> list[ast.AST]:
+    scopes = []
+    current = parents.get(node)
+    while current is not None:
+        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
+            scopes.append(current)
+        current = parents.get(current)
+    return scopes
+
+
+def _target_index(target: ast.AST, name: str) -> int | None:
+    if not isinstance(target, (ast.Tuple, ast.List)):
+        return None
+    for index, item in enumerate(target.elts):
+        if isinstance(item, ast.Name) and item.id == name:
+            return index
+    return None
+
+
+def _local_callsite_candidates(
+    tree: ast.Module,
+    expression: ast.Name,
+    parents: dict[ast.AST, ast.AST],
+) -> list[str]:
+    owner = next(
+        (scope for scope in _scope_chain(expression, parents) if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef))),
+        None,
+    )
+    if owner is None:
+        return []
+    owner_args = list(owner.args.posonlyargs) + list(owner.args.args) + list(owner.args.kwonlyargs)
+    reader_index = next((index for index, argument in enumerate(owner_args) if argument.arg == expression.id), None)
+    if reader_index is None:
+        return []
+
+    functions = [
+        node for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    functions_by_name: dict[str, list[ast.FunctionDef | ast.AsyncFunctionDef]] = {}
+    for function in functions:
+        functions_by_name.setdefault(function.name, []).append(function)
+    if len(functions_by_name.get(owner.name, ())) != 1:
+        return []
+    key_parameters: dict[str, set[int]] = {owner.name: {reader_index}}
+    changed = True
+    while changed:
+        changed = False
+        for function in functions:
+            arguments = list(function.args.posonlyargs) + list(function.args.args) + list(function.args.kwonlyargs)
+            for call in ast.walk(function):
+                if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+                    continue
+                forwarded = key_parameters.get(call.func.id, set())
+                for target_index in forwarded:
+                    targets = functions_by_name.get(call.func.id, ())
+                    if len(targets) != 1:
+                        continue
+                    target_function = targets[0]
+                    target_arguments = list(target_function.args.posonlyargs) + list(target_function.args.args) + list(target_function.args.kwonlyargs)
+                    if target_index >= len(target_arguments):
+                        continue
+                    target_name = target_arguments[target_index].arg
+                    value = call.args[target_index] if target_index < len(call.args) else next(
+                        (keyword.value for keyword in call.keywords if keyword.arg == target_name), None
+                    )
+                    if not isinstance(value, ast.Name):
+                        continue
+                    source_index = next((index for index, argument in enumerate(arguments) if argument.arg == value.id), None)
+                    if source_index is None:
+                        continue
+                    known = key_parameters.setdefault(function.name, set())
+                    if source_index not in known:
+                        known.add(source_index)
+                        changed = True
+
+    values = []
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+            continue
+        target_indices = key_parameters.get(call.func.id, set())
+        targets = functions_by_name.get(call.func.id, ())
+        if len(targets) != 1:
+            continue
+        target_function = targets[0]
+        target_arguments = list(target_function.args.posonlyargs) + list(target_function.args.args) + list(target_function.args.kwonlyargs)
+        for target_index in target_indices:
+            if target_index >= len(target_arguments):
+                continue
+            target_name = target_arguments[target_index].arg
+            value = call.args[target_index] if target_index < len(call.args) else next(
+                (keyword.value for keyword in call.keywords if keyword.arg == target_name), None
+            )
+            if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                values.append(value.value)
+    return list(dict.fromkeys(values))
+
+
+def _static_key_candidates(tree: ast.Module, expression: ast.AST, line: int) -> dict[str, Any]:
+    parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
+    scopes = _scope_chain(expression, parents)
+    candidates: list[str] = []
+    basis = None
+
+    if isinstance(expression, ast.Name):
+        current = expression
+        while current in parents:
+            current = parents[current]
+            if not isinstance(current, (ast.For, ast.AsyncFor)):
+                continue
+            index = _target_index(current.target, expression.id)
+            if index is None or not isinstance(current.iter, (ast.List, ast.Tuple)):
+                continue
+            values = []
+            for item in current.iter.elts:
+                if not isinstance(item, (ast.List, ast.Tuple)) or index >= len(item.elts):
+                    values = []
+                    break
+                candidate = item.elts[index]
+                if not isinstance(candidate, ast.Constant) or not isinstance(candidate.value, str):
+                    values = []
+                    break
+                values.append(candidate.value)
+            if values:
+                candidates = values
+                basis = f"literal loop binding for {expression.id}"
+                break
+        if not candidates:
+            callsite_values = _local_callsite_candidates(tree, expression, parents)
+            if callsite_values:
+                candidates = callsite_values
+                basis = "literal call sites of local forwarding functions"
+
+    mapping_name = expression.value.id if isinstance(expression, ast.Subscript) and isinstance(expression.value, ast.Name) else None
+    if not candidates and mapping_name:
+        for scope in scopes:
+            assignments = []
+            for node in ast.walk(scope):
+                if not isinstance(node, ast.Assign) or node.lineno >= line or not isinstance(node.value, ast.Dict):
+                    continue
+                if not any(isinstance(target, ast.Name) and target.id == mapping_name for target in node.targets):
+                    continue
+                if next(iter(_scope_chain(node, parents)), None) is not scope:
+                    continue
+                if node.value.values and all(
+                    isinstance(value, ast.Constant) and isinstance(value.value, str)
+                    for value in node.value.values
+                ):
+                    values = [value.value for value in node.value.values]
+                    assignments.append((node.lineno, values))
+            if assignments:
+                candidates = max(assignments, key=lambda item: item[0])[1]
+                basis = f"literal mapping binding for {mapping_name}"
+                break
+
+    return {
+        "status": "resolved_candidates" if candidates else "not_resolved_by_local_literal_scan",
+        "values": list(dict.fromkeys(candidates)),
+        "basis": basis,
+    }
+
+
 def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -> dict[str, Any]:
     legacy: dict[str, list[dict[str, Any]]] = {name: [] for name in field_names}
     neutral: dict[str, list[dict[str, Any]]] = {name: [] for name in setting_names}
@@ -384,14 +546,17 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
                 _is_settings_receiver(node.func.value, settings_names)
                 or any(token in receiver.casefold() for token in ("setting", "config", "provider"))
             ):
-                dynamic.append({
+                record = {
                     "kind": "setting_dynamic_key" if _is_settings_receiver(node.func.value, settings_names) else "dynamic_mapping_key",
                     "file": relative,
                     "line": node.lineno,
                     "receiver": receiver,
                     "accessor": node.func.attr,
                     "key_expression": ast.unparse(node.args[0]),
-                })
+                }
+                if record["kind"] == "setting_dynamic_key":
+                    record["candidate_resolution"] = _static_key_candidates(tree, node.args[0], node.lineno)
+                dynamic.append(record)
         if relative.endswith("infrastructure/config/runtime_settings.py"):
             for node in ast.walk(tree):
                 if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) > 1):
@@ -430,13 +595,25 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
     for name, definition in legacy.items():
         definition["editable_in_plugin_config"] = name in editable
     reads = config_readers(package, set(legacy), set(neutral))
+    for item in reads["dynamic"]:
+        resolution = item.get("candidate_resolution")
+        if not resolution or not resolution["values"]:
+            continue
+        item["candidate_definitions"] = [
+            {
+                "key": key,
+                "legacy_field": legacy.get(key),
+                "setting_definition": neutral.get(key),
+            }
+            for key in resolution["values"]
+        ]
     return {
-        "schema": 2,
+        "schema": 3,
         "source": "AST of XiuConfig, SettingDefinition and Python configuration readers",
         "scope": {
             "legacy": "self assignments in XiuConfig.__init__ and accesses via XiuConfig() aliases",
             "neutral": "literal SettingDefinition calls in bootstrap/context.py and matching get/get_bool/get_int/get_str keys",
-            "limitations": "dynamic SettingsProvider keys are separated from ordinary mapping lookups but not expanded to possible runtime values; indirect providers and semantic precedence require manual review",
+            "limitations": "dynamic SettingsProvider keys are separated from ordinary mapping lookups; simple literal loop and mapping bindings expose candidate keys, not effective deployment values; indirect providers and semantic precedence require manual review",
         },
         "precedence": {
             "config_service": ["environment", "deployment provider", "JSON config file", "code default"],
@@ -452,6 +629,11 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
             "neutral_settings": len(neutral),
             "neutral_settings_with_literal_reads": sum(bool(locations) for locations in reads["neutral"].values()),
             "dynamic_setting_keys": sum(item["kind"] == "setting_dynamic_key" for item in reads["dynamic"]),
+            "dynamic_setting_keys_with_literal_candidates": sum(
+                item["kind"] == "setting_dynamic_key"
+                and bool((item.get("candidate_resolution") or {}).get("values"))
+                for item in reads["dynamic"]
+            ),
             "dynamic_mapping_keys": sum(item["kind"] == "dynamic_mapping_key" for item in reads["dynamic"]),
             "dynamic_environment_keys": sum(item["kind"] == "environment_dynamic_key" for item in reads["dynamic"]),
             "external_static_attributes": len(reads["external_static_attributes"]),
