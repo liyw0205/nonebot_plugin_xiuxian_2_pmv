@@ -54,6 +54,26 @@ _REVIEWED_CALL_SITES = [
         "meaning": "matcher SuperUser permission protects the command; check_user only supplies the default self target when no target was provided, and a missing profile produces the existing no-target reply",
     },
 ]
+_REVIEWED_STATE_GUARD_CALLS = [
+    {"command": "世界BOSS讨伐", "file": "features/boss/presentation/boss_commands.py", "handler": "battle_", "call_line": 618, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before parsing the selected boss or continuing settlement"},
+    {"command": "修炼", "file": "features/buff/presentation/buff_commands.py", "handler": "up_exp_", "call_line": 672, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before calculating or applying cultivation"},
+    {"command": "出关", "file": "features/buff/presentation/buff_commands.py", "handler": "out_closing_", "call_line": 898, "required_state": 1, "subject": "actor", "review": "requires closing state and a cooldown row; mismatch or missing row finishes before settlement"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 659, "required_state": 0, "subject": "actor", "review": "refresh branch requires idle state before reading refresh quota or changing task state"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 732, "required_state": 0, "subject": "actor", "review": "confirmed refresh branch requires idle state before cancelling reminder or changing task state"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 787, "required_state": 2, "subject": "actor", "review": "settlement branch replays a successful receipt first, then requires work state before reading settlement data"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 886, "required_state": 0, "subject": "actor", "review": "claim branch replays an existing receipt first, then requires idle state before issuing work"},
+    {"command": "抢灵石", "file": "features/base/presentation/base_commands.py", "handler": "rob_stone_", "call_line": 1842, "required_state": 0, "subject": "actor", "review": "actor must be idle; mismatch sends the helper message and finishes before battle settlement"},
+    {"command": "抢灵石", "file": "features/base/presentation/base_commands.py", "handler": "rob_stone_", "call_line": 1846, "required_state": 0, "subject": "target", "review": "target must be idle; mismatch sends the existing fixed target-busy reply and finishes before battle settlement"},
+    {"command": "探索秘境", "file": "features/rift/presentation/rift_commands.py", "handler": "_", "call_line": 596, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before reading or joining the current rift"},
+    {"command": "爬塔", "file": "features/tower/presentation/tower_commands.py", "handler": "_", "call_line": 229, "required_state": 0, "subject": "actor", "review": "successful replay is handled first; state mismatch finishes before HP initialization or battle"},
+    {"command": "秘境终止", "file": "features/rift/presentation/rift_commands.py", "handler": "break_rift_", "call_line": 951, "required_state": 3, "subject": "actor", "review": "state mismatch sends the helper message and finishes before reading or terminating the rift"},
+    {"command": "秘境结算", "file": "features/rift/presentation/rift_commands.py", "handler": "complete_rift_", "call_line": 834, "required_state": 3, "subject": "actor", "review": "successful receipt replay is handled first; state mismatch finishes before reading settlement data"},
+    {"command": "虚神界出关", "file": "features/impart_pk/presentation/impart_pk_commands.py", "handler": "impart_pk_out_closing_", "call_line": 1071, "required_state": 4, "subject": "actor", "review": "only invokes this fallback when the direct cooldown snapshot is not state 4; mismatch sends the helper message and finishes"},
+    {"command": "讨伐魔修", "file": "features/world_events/presentation/world_events_commands.py", "handler": "attack_demon_invasion_", "call_line": 1264, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before updating check time or starting the event"},
+    {"command": "连续爬塔", "file": "features/tower/presentation/tower_commands.py", "handler": "_", "call_line": 287, "required_state": 0, "subject": "actor", "review": "successful receipt replay is handled first; state mismatch finishes before HP initialization or continuous battle"},
+    {"command": "重置修炼状态", "file": "features/buff/presentation/buff_commands.py", "handler": "reset_exp_", "call_line": 603, "required_state": 5, "subject": "actor", "review": "requires cultivation state and finishes before the delay or conditional state-clear write"},
+]
+_STATE_GUARD_SUBJECT_ARGUMENTS = {"actor": "user_id", "target": "give_qq"}
 _MATCHER_PERMISSION_NOTES = {
     "nonebot.permission.SuperUser": {
         "meaning": "event user ID must match an adapter-prefixed or legacy raw value in bot.config.superusers; no persisted XiuConfig lookup is implied",
@@ -272,6 +292,155 @@ def _exception_guards(path: Path, name: str, line: int | None) -> list[dict[str,
     return []
 
 
+def _function_at_call(path: Path, name: str, call_line: int) -> tuple[ast.AST | None, ast.Call | None]:
+    if not path.is_file():
+        return None, None
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError):
+        return None, None
+    candidates = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != name:
+            continue
+        calls = [
+            item for item in ast.walk(node)
+            if isinstance(item, ast.Call) and item.lineno == call_line and _call_name(item.func) == "check_user_type"
+        ]
+        if calls:
+            candidates.append((node, calls))
+    if len(candidates) != 1 or len(candidates[0][1]) != 1:
+        return None, None
+    return candidates[0][0], candidates[0][1][0]
+
+
+def _resolved_int(expression: ast.AST, function: ast.AST, before_line: int) -> int | None:
+    if isinstance(expression, ast.Constant) and isinstance(expression.value, int):
+        return expression.value
+    if not isinstance(expression, ast.Name):
+        return None
+    assignments = []
+    for node in ast.walk(function):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.lineno >= before_line or node.value is None:
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if any(expression.id in _assigned_names(target) for target in targets):
+            value = node.value
+            if isinstance(value, ast.Constant) and isinstance(value.value, int):
+                assignments.append((node.lineno, value.value))
+    return max(assignments, default=(0, None))[1]
+
+
+def _assigned_decision(function: ast.AST, call: ast.Call) -> str | None:
+    for node in ast.walk(function):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        value = node.value
+        if not isinstance(value, ast.Call) or value is not call:
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            if isinstance(target, (ast.Tuple, ast.List)) and target.elts and isinstance(target.elts[0], ast.Name):
+                return target.elts[0].id
+    return None
+
+
+def _rejection_branch(node: ast.If, decision: str) -> tuple[str, list[ast.stmt]] | None:
+    test = node.test
+    if isinstance(test, ast.Name) and test.id == decision:
+        return "else", node.orelse
+    if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+        if isinstance(test.operand, ast.Name) and test.operand.id == decision:
+            return "then", node.body
+    if isinstance(test, ast.BoolOp):
+        if isinstance(test.op, ast.Or) and any(
+            isinstance(item, ast.UnaryOp) and isinstance(item.op, ast.Not)
+            and isinstance(item.operand, ast.Name) and item.operand.id == decision
+            for item in test.values
+        ):
+            return "then", node.body
+    return None
+
+
+def _review_state_guard(note: dict[str, Any], entries: list[dict[str, Any]], repository_path) -> dict[str, Any]:
+    path = PACKAGE / note["file"]
+    function, call = _function_at_call(path, note["handler"], note["call_line"])
+    actual_argument = ast.unparse(call.args[0]) if call and call.args else None
+    state_expression = call.args[1] if call and len(call.args) > 1 else None
+    actual_state = _resolved_int(state_expression, function, call.lineno) if state_expression and function and call else None
+    expected_argument = _STATE_GUARD_SUBJECT_ARGUMENTS.get(note["subject"])
+    registered = []
+    for entry in entries:
+        if entry.get("command") != note["command"]:
+            continue
+        for handler in entry.get("handler_sources", []):
+            source = handler.get("file")
+            if not source or handler.get("name") != note["handler"]:
+                continue
+            try:
+                matches_path = repository_path(Path(source).resolve()) == f"nonebot_plugin_xiuxian_2/{note['file']}"
+            except (OSError, ValueError):
+                matches_path = False
+            if matches_path:
+                registered.append(handler)
+    registration_matches_handler = bool(
+        function and any(
+            handler.get("line") in {function.lineno, *(item.lineno for item in function.decorator_list)}
+            for handler in registered
+        )
+    )
+
+    decision = _assigned_decision(function, call) if function and call else None
+    rejecting = []
+    if function and decision:
+        for node in ast.walk(function):
+            if isinstance(node, ast.If):
+                selected = _rejection_branch(node, decision)
+                if selected is not None:
+                    branch, statements = selected
+                    descendants = [item for statement in statements for item in ast.walk(statement)]
+                    calls = [item for item in descendants if isinstance(item, ast.Call)]
+                    reply_symbols = sorted({
+                        _call_name(item.func) for item in calls
+                        if _call_name(item.func) in {"handle_send", "send_work_message"}
+                    })
+                    has_finish = any(
+                        isinstance(item.func, ast.Attribute) and item.func.attr == "finish"
+                        for item in calls
+                    )
+                    rejecting.append({
+                        "line": node.lineno,
+                        "condition": ast.unparse(node.test),
+                        "branch": branch,
+                        "reply_symbols": reply_symbols,
+                        "contains_matcher_finish": has_finish,
+                        "replies_and_finishes": bool(reply_symbols and has_finish),
+                    })
+    rejection = next((item for item in rejecting if item["replies_and_finishes"]), None)
+
+    checks = {
+        "registered_matcher_links_handler": registration_matches_handler,
+        "handler_call_at_reviewed_line": function is not None and call is not None,
+        "required_state_matches": actual_state == note["required_state"],
+        "subject_argument_matches": actual_argument == expected_argument,
+        "rejection_branch_replies_and_finishes": rejection is not None,
+    }
+    issues = [key for key, passed in checks.items() if not passed]
+    return {
+        **note,
+        "expected_subject_argument": expected_argument,
+        "actual_call": ast.unparse(call) if call else None,
+        "actual_subject_argument": actual_argument,
+        "actual_required_state": actual_state,
+        "source_validation": {
+            "status": "verified" if not issues else "not_verified",
+            "checks": checks,
+            "issues": issues,
+            "rejection_branch": rejection,
+        },
+    }
+
+
 def _global_gates() -> list[dict[str, Any]]:
     gates = [
         {
@@ -331,6 +500,7 @@ def _global_gates() -> list[dict[str, Any]]:
 def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
     from scripts.export_nonebot_command_inventory import _repository_path
 
+    entries = list(entries)
     commands = []
     for entry in entries:
         permission = {
@@ -402,18 +572,22 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             "line": function.lineno if function else None,
             "review_status": "manually reviewed; non-enforcing helper use is intentional in this context",
         })
+    reviewed_state_guard_calls = [
+        _review_state_guard(note, entries, _repository_path)
+        for note in _REVIEWED_STATE_GUARD_CALLS
+    ]
     checker_usage: dict[str, int] = {}
     for command in commands:
         for checker in command["matcher_permission_checkers"]:
             checker_usage[checker] = checker_usage.get(checker, 0) + 1
     return {
-        "schema": 1,
+        "schema": 2,
         "source": "live NoneBot matcher registry plus AST call-site mapping",
         "scope": {
             "matcher_permissions": "live Permission checker identities; NoneBot permission combines listed checkers with any semantics",
             "handler_guards": "calls with authorization/profile/state-check names in registered handler source; no claims are inferred from names alone",
             "global_gates": "global router filters and decorated event callbacks; callback order and external framework semantics remain linked source behavior",
-            "limitations": "indirect helper effects, dynamic calls, values captured in closures and semantic branch outcomes require source review",
+            "limitations": "indirect helper effects, dynamic calls, values captured in closures and business semantics require source review; manually reviewed state guard links are marked not_verified if their matcher, handler, call, state, subject, or rejection branch no longer matches source",
         },
         "count": len(commands),
         "commands": commands,
@@ -423,6 +597,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         ],
         "shared_guard_notes": shared_guard_notes,
         "reviewed_call_sites": reviewed_call_sites,
+        "reviewed_state_guard_calls": reviewed_state_guard_calls,
         "matcher_permission_notes": {
             checker: {**_MATCHER_PERMISSION_NOTES[checker], "matcher_count": count}
             for checker, count in sorted(checker_usage.items())

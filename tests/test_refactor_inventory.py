@@ -236,6 +236,16 @@ class RefactorInventoryTests(unittest.TestCase):
             self.assertIn("public status query", payload["reviewed_call_sites"][0]["meaning"])
             json.dumps(payload, ensure_ascii=False)
 
+    def test_permission_inventory_marks_unlinked_state_guard_notes_unverified(self) -> None:
+        payload = export_nonebot_permission_inventory.build_inventory([])
+        reviewed = payload["reviewed_state_guard_calls"]
+        self.assertEqual(len(reviewed), 17)
+        self.assertTrue(all(item["source_validation"]["status"] == "not_verified" for item in reviewed))
+        self.assertTrue(all(
+            "registered_matcher_links_handler" in item["source_validation"]["issues"]
+            for item in reviewed
+        ))
+
     def test_scheduler_inventory_maps_decorators_and_add_job_calls(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary)

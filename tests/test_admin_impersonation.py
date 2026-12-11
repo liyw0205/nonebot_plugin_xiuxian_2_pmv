@@ -4,6 +4,7 @@ import __future__
 import ast
 import asyncio
 import builtins
+import random
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -18,6 +19,8 @@ from nonebot_plugin_xiuxian_2.features.admin.impersonation_repository import Adm
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
 ADMIN = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
 UTILS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py'
+PLAYER_CHECKS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/player_checks.py'
+STATISTICS = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/statistics_service.py'
 
 
 def _load(path, names, namespace):
@@ -140,7 +143,7 @@ def _consumers(runtime):
     blackhouse = SimpleNamespace(is_user_blackhoused=Mock(return_value=False))
 
     def import_port(name, globals=None, locals=None, fromlist=(), level=0):
-        if name == "blackhouse" and level == 2:
+        if name == "blackhouse" and level:
             return blackhouse
         return imports(name, globals, locals, fromlist, level)
 
@@ -152,9 +155,11 @@ def _consumers(runtime):
     avatar = SimpleNamespace(get_active_user_id=Mock(return_value="avatar"))
     namespace = dict(
         runtime.namespace,
+        random=random,
         __builtins__=dict(vars(builtins), __import__=import_port),
         GroupMessageEvent=Event,
         PrivateMessageEvent=type("PrivateEvent", (), {}),
+        get_impersonating_target=lambda admin_id: runtime.application.get_target(admin_id),
         _player_avatar=lambda: avatar,
         get_user_profile=Mock(side_effect=lambda uid: dict(runtime.profiles[uid]) if uid in runtime.profiles else None),
         _player_data_manager=lambda: data_manager,
@@ -163,10 +168,9 @@ def _consumers(runtime):
         XiuConfig=lambda: SimpleNamespace(message_optimization=False),
         _send_event_message=AsyncMock(),
     )
-    _load(UTILS, (
-        "get_impersonating_target", "check_user", "check_user_type", "check_user_md_type",
-        "get_statistics_data", "update_statistics_value", "handle_pic_msg_send",
-    ), namespace)
+    _load(PLAYER_CHECKS, ("check_user", "check_user_type"), namespace)
+    _load(UTILS, ("check_user_md_type", "handle_pic_msg_send"), namespace)
+    _load(STATISTICS, ("get_statistics_data", "update_statistics_value"), namespace)
     return namespace, data_manager, blackhouse
 
 
@@ -202,6 +206,18 @@ def test_state_send_and_statistics_consumers_share_the_handler_owner(runtime):
     assert "\u4f2a\u88c5" in request["message"]
 
 
+def test_check_user_type_rejects_busy_impersonated_target(runtime):
+    _call(runtime, "named-user")
+    runtime.reader.get_user_cd.return_value = {"type": 1}
+    namespace, _, _ = _consumers(runtime)
+
+    allowed, message = namespace["check_user_type"]("real-admin", 0)
+
+    assert not allowed
+    assert "\u95ed\u5173" in message
+    runtime.reader.get_user_cd.assert_called_once_with("registered")
+
+
 def test_consumer_uses_one_atomic_identity_snapshot_when_cancel_races(runtime, monkeypatch):
     _call(runtime, "named-user")
     namespace, _, _ = _consumers(runtime)
@@ -221,8 +237,9 @@ def test_consumer_uses_one_atomic_identity_snapshot_when_cancel_races(runtime, m
 def test_legacy_projection_get_reads_same_mapping_without_a_second_dictionary(runtime):
     _call(runtime, "named-user")
     namespace = _load(PACKAGE / "compatibility/buff_closing_effects.py", ("_statistics_user",), {
+        "__package__": "nonebot_plugin_xiuxian_2.compatibility",
         "sys": SimpleNamespace(modules={
-            "nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers":
+            "nonebot_plugin_xiuxian_2.features.admin.impersonation_state":
                 SimpleNamespace(_impersonating_users=runtime.application.mapping),
         }),
     })

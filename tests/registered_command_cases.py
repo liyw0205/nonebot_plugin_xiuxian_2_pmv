@@ -10,11 +10,13 @@ from unittest.mock import patch
 from tests import _data_dir
 from tests.command_probe import FixtureSnapshot, inventory, prepare, run_case, isolate_source, install_boundary, check_routes
 from scripts.export_nonebot_command_inventory import build_inventory
+from scripts.export_nonebot_permission_inventory import build_inventory as build_permission_inventory
 
 
 class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     @classmethod
     def setUpClass(cls):
+        isolate_source()
         cls.context, cls.managers = asyncio.run(prepare())
         cls.entries = inventory()
         cls.snapshot = FixtureSnapshot(_data_dir, cls.managers)
@@ -41,6 +43,21 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sign_in["permission_mode"], "none")
         self.assertIn("business and global guards", payload["scope"]["permission_checkers"])
         json.dumps(payload, ensure_ascii=False)
+
+    async def test_permission_inventory_links_all_reviewed_state_guards(self):
+        payload = build_permission_inventory(self.entries)
+        reviewed = payload["reviewed_state_guard_calls"]
+        self.assertEqual(len(reviewed), 17)
+        self.assertEqual(
+            [item["command"] for item in reviewed if item["source_validation"]["status"] != "verified"],
+            [],
+        )
+        for item in reviewed:
+            with self.subTest(command=item["command"], line=item["call_line"]):
+                self.assertEqual(item["actual_required_state"], item["required_state"])
+                self.assertEqual(item["actual_subject_argument"], item["expected_subject_argument"])
+                self.assertTrue(item["source_validation"]["checks"]["registered_matcher_links_handler"])
+                self.assertTrue(item["source_validation"]["checks"]["rejection_branch_replies_and_finishes"])
 
     async def test_migrated_commands_use_real_gateway_and_bare_work_replies(self):
         for name in ("卜卦", "签到", "补签", "送灵石", "赠送流水", "悬赏令"):
