@@ -100,10 +100,154 @@ def editable_config_fields(path: Path) -> set[str]:
     return set()
 
 
-def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+def _call_name(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        parent = _call_name(node.value)
+        return f"{parent}.{node.attr}" if parent else node.attr
+    return None
+
+
+def _runtime_wiring(package: Path) -> dict[str, Any]:
+    context_path = package / "bootstrap/context.py"
+    service_path = package / "infrastructure/config/service.py"
+    legacy_provider_path = package / "infrastructure/config/runtime_settings.py"
+    runtime_path = package / "bootstrap/runtime.py"
+    plugin_path = package / "plugin.py"
+
+    def parse(path: Path) -> ast.Module:
+        if path.is_file():
+            return ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        return ast.Module(body=[], type_ignores=[])
+
+    def source(path: Path, node: ast.AST | None = None) -> dict[str, Any]:
+        result: dict[str, Any] = {
+            "file": path.relative_to(package).as_posix() if path.is_relative_to(package) else path.name
+        }
+        if node is not None and hasattr(node, "lineno"):
+            result["line"] = node.lineno
+        return result
+
+    context_tree = parse(context_path)
+    builder = next(
+        (node for node in ast.walk(context_tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "build_runtime_context"),
+        None,
+    )
+    config_call = next(
+        (
+            node for node in ast.walk(builder) if isinstance(node, ast.Call)
+            and (_call_name(node.func) or "").endswith("ConfigService")
+        ),
+        None,
+    ) if builder else None
+    config_keywords = {
+        keyword.arg: ast.unparse(keyword.value)
+        for keyword in (config_call.keywords if config_call else ())
+        if keyword.arg
+    }
+    builder_arguments = (
+        list(builder.args.posonlyargs) + list(builder.args.args) + list(builder.args.kwonlyargs)
+        if builder else []
+    )
+    has_settings_parameter = any(argument.arg == "settings" for argument in builder_arguments)
+    guarded_config_call = False
+    if builder and config_call:
+        for node in ast.walk(builder):
+            if not isinstance(node, ast.If):
+                continue
+            guarded_none_check = any(
+                isinstance(test, ast.Compare)
+                and isinstance(test.left, ast.Name)
+                and test.left.id == "settings"
+                and len(test.ops) == 1
+                and isinstance(test.ops[0], ast.Is)
+                and any(isinstance(value, ast.Constant) and value.value is None for value in test.comparators)
+                for test in ast.walk(node.test)
+            )
+            if guarded_none_check and any(child is config_call for statement in node.body for child in ast.walk(statement)):
+                guarded_config_call = True
+                break
+
+    plugin_tree = parse(plugin_path)
+    startup_calls: list[dict[str, Any]] = []
+    for node in ast.walk(plugin_tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != "on_startup":
+            continue
+        for call in ast.walk(node):
+            if isinstance(call, ast.Call) and _call_name(call.func) == "build_runtime_context":
+                startup_calls.append({
+                    "line": call.lineno,
+                    "arguments": {keyword.arg: ast.unparse(keyword.value) for keyword in call.keywords if keyword.arg},
+                })
+
+    deployment_injected = "deployment_provider" in config_keywords
+    return {
+        "runtime_context": {
+            **source(context_path, builder),
+            "settings_override_bypasses_config_service": has_settings_parameter and guarded_config_call,
+            "config_service_call": {
+                **source(context_path, config_call),
+                "arguments": config_keywords,
+                "deployment_provider_injected": deployment_injected,
+            } if config_call else None,
+            "effective_precedence": (
+                ["environment", "deployment provider", "JSON config file", "code default"]
+                if deployment_injected else ["environment", "JSON config file", "code default"]
+            ),
+            "environment_source": "ConfigService defaults to os.environ" if "environment" not in config_keywords else config_keywords["environment"],
+            "deployment_source": (
+                config_keywords.get("deployment_provider")
+                if deployment_injected else "ConfigService default provider returns an empty mapping"
+            ),
+        },
+        "nonebot_startup": {
+            **source(plugin_path),
+            "build_runtime_context_calls": startup_calls,
+            "settings_argument_passed": any("settings" in call["arguments"] for call in startup_calls),
+        },
+        "legacy_settings_provider": {
+            **source(legacy_provider_path),
+            "precedence": ["NoneBot driver config", "persisted XiuConfig", "call-site default"],
+        },
+        "bootstrap_boolean_override": {
+            **source(runtime_path),
+            "precedence": ["uppercased environment variable", "legacy SettingsProvider", "call-site default"],
+        },
+        "implementation_sources": {
+            "config_service": source(service_path),
+            "config_service_default_deployment_provider": "empty mapping",
+        },
+    }
+
+
+def _is_settings_receiver(node: ast.AST, settings_names: set[str]) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id in settings_names
+    if isinstance(node, ast.Call):
+        return (_call_name(node.func) or "").endswith("get_xiuxian_settings")
+    if isinstance(node, ast.Attribute) and node.attr == "settings":
+        return True
+    return False
+
+
+def _external_config_receiver(node: ast.AST) -> bool:
+    expression = ast.unparse(node)
+    if expression in {"DRIVER.config", "get_driver().config", "driver.config"}:
+        return True
+    if isinstance(node, ast.Name) and node.id.casefold() in {"qq_config", "driver_config"}:
+        return True
+    if isinstance(node, ast.Call) and _call_name(node.func) == "getattr" and len(node.args) > 1:
+        return isinstance(node.args[1], ast.Constant) and node.args[1].value == "config"
+    return False
+
+
+def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -> dict[str, Any]:
     legacy: dict[str, list[dict[str, Any]]] = {name: [] for name in field_names}
     neutral: dict[str, list[dict[str, Any]]] = {name: [] for name in setting_names}
     dynamic: list[dict[str, Any]] = []
+    external_static_attributes: list[dict[str, Any]] = []
+    static_config_attributes: list[dict[str, Any]] = []
     for path in _python_files(root):
         try:
             source = path.read_text(encoding="utf-8")
@@ -112,11 +256,14 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
             continue
         relative = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
         config_names = {"XiuConfig"}
+        settings_names: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom):
                 for alias in node.names:
                     if alias.name == "XiuConfig":
                         config_names.add(alias.asname or alias.name)
+                    if (node.module or "").endswith("runtime_services") and alias.name == "settings":
+                        settings_names.add(alias.asname or alias.name)
         config_instances: set[str] = set()
         for node in ast.walk(tree):
             if not isinstance(node, (ast.Assign, ast.AnnAssign)):
@@ -126,6 +273,14 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
                 continue
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             config_instances.update(target.id for target in targets if isinstance(target, ast.Name))
+
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:
+                continue
+            if not _is_settings_receiver(node.value, settings_names):
+                continue
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            settings_names.update(target.id for target in targets if isinstance(target, ast.Name))
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute) and node.attr in field_names:
@@ -151,12 +306,30 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
                     ) or isinstance(target, ast.Name) and target.id in config_instances
                     if is_config_read:
                         legacy[key.value].append({"file": relative, "line": node.lineno})
+                    elif _external_config_receiver(target):
+                        external_static_attributes.append({
+                            "file": relative,
+                            "line": node.lineno,
+                            "attribute": key.value,
+                            "receiver": ast.unparse(target),
+                        })
+                elif isinstance(key, ast.Constant) and isinstance(key.value, str):
+                    record = {
+                        "file": relative,
+                        "line": node.lineno,
+                        "attribute": key.value,
+                        "receiver": ast.unparse(target),
+                    }
+                    if _external_config_receiver(target):
+                        external_static_attributes.append(record)
+                    elif "config" in ast.unparse(target).casefold():
+                        static_config_attributes.append(record)
                 elif (
                     isinstance(target, ast.Name) and target.id in config_instances
                     or isinstance(target, ast.Call)
                     and isinstance(target.func, ast.Name)
                     and target.func.id in config_names
-                    or any(token in ast.unparse(target).casefold() for token in ("config", "setting", "persisted", "_cfg"))
+                    or "config" in ast.unparse(target).casefold()
                 ):
                     dynamic.append({
                         "kind": "dynamic_config_attribute",
@@ -207,22 +380,45 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
                     "line": node.lineno,
                     "accessor": node.func.attr,
                 })
-            elif not isinstance(node.args[0], ast.Constant) and any(
-                token in receiver.casefold() for token in ("setting", "config", "provider")
+            elif not isinstance(node.args[0], ast.Constant) and (
+                _is_settings_receiver(node.func.value, settings_names)
+                or any(token in receiver.casefold() for token in ("setting", "config", "provider"))
             ):
                 dynamic.append({
-                    "kind": "setting_dynamic_key",
+                    "kind": "setting_dynamic_key" if _is_settings_receiver(node.func.value, settings_names) else "dynamic_mapping_key",
                     "file": relative,
                     "line": node.lineno,
                     "receiver": receiver,
                     "accessor": node.func.attr,
                     "key_expression": ast.unparse(node.args[0]),
                 })
+        if relative.endswith("infrastructure/config/runtime_settings.py"):
+            for node in ast.walk(tree):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "getattr" and len(node.args) > 1):
+                    continue
+                target, key = node.args[:2]
+                if ast.unparse(target) in {"self._driver_config", "self._persisted"} and not isinstance(key, ast.Constant):
+                    dynamic.append({
+                        "kind": "setting_dynamic_key",
+                        "file": relative,
+                        "line": node.lineno,
+                        "receiver": ast.unparse(target),
+                        "accessor": "getattr",
+                        "key_expression": ast.unparse(key),
+                    })
     for reads in (legacy, neutral):
         for locations in reads.values():
             locations.sort(key=lambda item: (item["file"], item["line"]))
     dynamic.sort(key=lambda item: (item["file"], item["line"], item["kind"]))
-    return {"legacy": legacy, "neutral": neutral, "dynamic": dynamic}
+    external_static_attributes.sort(key=lambda item: (item["file"], item["line"], item["attribute"]))
+    static_config_attributes.sort(key=lambda item: (item["file"], item["line"], item["attribute"]))
+    return {
+        "legacy": legacy,
+        "neutral": neutral,
+        "dynamic": dynamic,
+        "external_static_attributes": external_static_attributes,
+        "static_config_attributes": static_config_attributes,
+    }
 
 
 def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
@@ -235,24 +431,31 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
         definition["editable_in_plugin_config"] = name in editable
     reads = config_readers(package, set(legacy), set(neutral))
     return {
-        "schema": 1,
+        "schema": 2,
         "source": "AST of XiuConfig, SettingDefinition and Python configuration readers",
         "scope": {
             "legacy": "self assignments in XiuConfig.__init__ and accesses via XiuConfig() aliases",
             "neutral": "literal SettingDefinition calls in bootstrap/context.py and matching get/get_bool/get_int/get_str keys",
-            "limitations": "dynamic key expressions are located but not expanded to possible runtime values; indirect providers and semantic precedence require manual review",
+            "limitations": "dynamic SettingsProvider keys are separated from ordinary mapping lookups but not expanded to possible runtime values; indirect providers and semantic precedence require manual review",
         },
         "precedence": {
-            "config_service": ["environment", "deployment_provider", "JSON config file", "code default"],
+            "config_service": ["environment", "deployment provider", "JSON config file", "code default"],
             "legacy_settings_provider": ["NoneBot driver config", "persisted XiuConfig", "call-site default"],
-            "note": "These are distinct read paths; matching names do not imply identical ownership or precedence.",
+            "bootstrap_runtime_boolean": ["uppercased environment variable", "legacy SettingsProvider", "call-site default"],
+            "note": "ConfigService includes a deployment provider only when its composition root injects one; runtime wiring below records that distinction. These read paths are distinct; matching names do not imply identical ownership or precedence.",
         },
+        "runtime_wiring": _runtime_wiring(package),
         "counts": {
             "legacy_fields": len(legacy),
             "legacy_fields_with_literal_reads": sum(bool(locations) for locations in reads["legacy"].values()),
             "legacy_fields_editable": sum(bool(item["editable_in_plugin_config"]) for item in legacy.values()),
             "neutral_settings": len(neutral),
             "neutral_settings_with_literal_reads": sum(bool(locations) for locations in reads["neutral"].values()),
+            "dynamic_setting_keys": sum(item["kind"] == "setting_dynamic_key" for item in reads["dynamic"]),
+            "dynamic_mapping_keys": sum(item["kind"] == "dynamic_mapping_key" for item in reads["dynamic"]),
+            "dynamic_environment_keys": sum(item["kind"] == "environment_dynamic_key" for item in reads["dynamic"]),
+            "external_static_attributes": len(reads["external_static_attributes"]),
+            "static_config_attributes": len(reads["static_config_attributes"]),
         },
         "legacy_fields": legacy,
         "neutral_settings": neutral,

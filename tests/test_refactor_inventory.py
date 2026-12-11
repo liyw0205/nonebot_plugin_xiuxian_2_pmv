@@ -93,28 +93,58 @@ class RefactorInventoryTests(unittest.TestCase):
             )
             (package / "features/sample/reader.py").write_text(
                 "from x import XiuConfig as Config\n"
+                "from infrastructure.runtime_services import settings as runtime_settings\n"
                 "cfg = Config()\n"
                 "legacy = cfg.legacy_value\n"
                 "dynamic_legacy = getattr(cfg, field_name, None)\n"
-                "neutral = settings.get('neutral_value', 3)\n",
+                "neutral = runtime_settings.get('neutral_value', 3)\n"
+                "dynamic_neutral = runtime_settings.get(setting_name)\n"
+                "external = getattr(DRIVER.config, 'command_start', None)\n",
                 encoding="utf-8",
             )
             (package / "features/sample/dynamic.py").write_text(
                 "def read(config, settings, name):\n"
-                "    return getattr(config, name), settings.get(f'{name}_enabled'), os.environ.get(name)\n",
+                "    return getattr(config, name), settings.get(f'{name}_enabled'), config_map.get(name), os.environ.get(name)\n",
+                encoding="utf-8",
+            )
+            (package / "bootstrap/context.py").write_text(
+                "def build_runtime_context(settings=None):\n"
+                "    SettingDefinition('neutral_value', int, default=3)\n"
+                "    if settings is None:\n"
+                "        config_service = ConfigService(definitions, config_path=paths.config_file)\n"
+                "        settings = config_service.load()\n"
+                "    return RuntimeContext(settings=settings)\n",
+                encoding="utf-8",
+            )
+            (package / "plugin.py").write_text(
+                "async def on_startup():\n"
+                "    context = build_runtime_context(data_dir=data_dir)\n",
                 encoding="utf-8",
             )
 
             payload = export_config_read_inventory.build_inventory(package)
             self.assertEqual(payload["counts"]["legacy_fields"], 1)
             self.assertEqual(payload["counts"]["neutral_settings"], 1)
+            self.assertEqual(payload["counts"]["dynamic_setting_keys"], 1)
+            self.assertEqual(payload["counts"]["dynamic_mapping_keys"], 2)
+            self.assertEqual(payload["counts"]["external_static_attributes"], 1)
             self.assertTrue(payload["legacy_fields"]["legacy_value"]["editable_in_plugin_config"])
             self.assertEqual(payload["reads"]["legacy"]["legacy_value"][0]["file"], "reader.py")
             self.assertEqual(payload["reads"]["neutral"]["neutral_value"][0]["accessor"], "get")
             dynamic_kinds = {item["kind"] for item in payload["reads"]["dynamic"]}
             self.assertIn("dynamic_config_attribute", dynamic_kinds)
             self.assertIn("setting_dynamic_key", dynamic_kinds)
+            self.assertIn("dynamic_mapping_key", dynamic_kinds)
+            self.assertFalse(any(
+                item["kind"] == "setting_dynamic_key" and item["receiver"] == "settings"
+                for item in payload["reads"]["dynamic"]
+            ))
             self.assertIn("environment_dynamic_key", dynamic_kinds)
+            self.assertEqual(payload["reads"]["external_static_attributes"][0]["attribute"], "command_start")
+            self.assertEqual(payload["runtime_wiring"]["runtime_context"]["config_service_call"]["deployment_provider_injected"], False)
+            self.assertEqual(payload["runtime_wiring"]["runtime_context"]["effective_precedence"], ["environment", "JSON config file", "code default"])
+            self.assertTrue(payload["runtime_wiring"]["runtime_context"]["settings_override_bypasses_config_service"])
+            self.assertFalse(payload["runtime_wiring"]["nonebot_startup"]["settings_argument_passed"])
             self.assertEqual(payload["precedence"]["config_service"][0], "environment")
             json.dumps(payload, ensure_ascii=False)
 
