@@ -1,11 +1,46 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AbstractContextManager
 from datetime import datetime
-from typing import Any, Callable, Protocol, TypeVar
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any, Protocol, TypeVar
 
-from ..result import ReplyPlan
+from ..result import DeliveryResult, ReplyPlan
+
+
+@dataclass(frozen=True)
+class PlatformContext:
+    """Normalized message identity without a framework event or bot object."""
+
+    platform: str
+    scene: str
+    user_id: str | None = None
+    group_id: str | None = None
+    channel_id: str | None = None
+    account_id: str | None = None
+    message_id: str | None = None
+    reply_to_message_id: str | None = None
+    event_id: str | None = None
+    extensions: Mapping[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "extensions", MappingProxyType(dict(self.extensions)))
+
+
+@dataclass(frozen=True)
+class PlatformCapabilities:
+    """Capabilities reported by one platform/account adapter."""
+
+    platform: str
+    features: frozenset[str] = frozenset()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "features", frozenset(self.features))
+
+    def supports(self, feature: str) -> bool:
+        return str(feature) in self.features
 
 
 class Clock(Protocol):
@@ -23,7 +58,29 @@ class IdGenerator(Protocol):
 
 
 class MessageGateway(Protocol):
-    def send(self, context: Any, reply: ReplyPlan) -> Any: ...
+    async def send(self, context: PlatformContext, reply: ReplyPlan) -> DeliveryResult: ...
+
+
+class ConfigProvider(Protocol):
+    def get(self, key: str, default: Any = None) -> Any: ...
+
+
+class LifecyclePort(Protocol):
+    async def start(self) -> Any: ...
+
+    async def shutdown(self) -> Any: ...
+
+
+class JobScheduler(Protocol):
+    def schedule(
+        self,
+        job_id: str,
+        callback: Callable[..., Any],
+        *,
+        trigger: Mapping[str, Any],
+    ) -> Any: ...
+
+    def remove(self, job_id: str) -> bool: ...
 
 
 T = TypeVar("T")
@@ -55,10 +112,15 @@ class OperationLedgerPort(Protocol):
 
 __all__ = [
     "Clock",
+    "ConfigProvider",
     "IdGenerator",
+    "JobScheduler",
+    "LifecyclePort",
     "MessageGateway",
     "RandomSource",
     "Repository",
+    "PlatformCapabilities",
+    "PlatformContext",
     "UnitOfWork",
     "OperationLedgerPort",
 ]

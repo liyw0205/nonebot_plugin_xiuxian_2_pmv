@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Generic, Mapping, Protocol, TypeVar
+from typing import Any, Generic, Literal, Mapping, Protocol, TypeVar
 
 
 T = TypeVar("T")
@@ -42,6 +42,29 @@ class ReplyPlan:
     revoke_after: float | None = None
     audit_timeout: float = 0
     intent: str = INTENT_PLAIN
+
+
+@dataclass(frozen=True)
+class DeliveryResult:
+    """Transport-neutral result of a message delivery attempt."""
+
+    status: Literal["sent", "pending_audit", "rejected", "failed"]
+    message_id: str | None = None
+    reference_id: str | None = None
+    audit_id: str | None = None
+    reason: str | None = None
+    subject: str | None = None
+    error_code: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in {"sent", "pending_audit", "rejected", "failed"}:
+            raise ValueError(f"unsupported delivery status: {self.status}")
+        if self.status == "rejected" and not str(self.reason or "").strip():
+            raise ValueError("rejected delivery results require a reason")
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "sent"
 
 
 def is_markdown_intent(intent: Any) -> bool:
@@ -154,6 +177,7 @@ class OperationOutcome(Generic[T]):
 
 
 __all__ = [
+    "DeliveryResult",
     "INTENT_MARKDOWN",
     "INTENT_PLAIN",
     "OperationOutcome",

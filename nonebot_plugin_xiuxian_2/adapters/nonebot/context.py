@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from ...core.ports import PlatformContext
 from ...core.result import ReplyPlan
 
 
@@ -15,6 +16,55 @@ class CommandContext:
     message_id: str | None
     raw_event: Any = None
     bot: Any = None
+
+    def to_platform_context(self) -> PlatformContext:
+        """Drop framework objects before passing the request into core code."""
+
+        raw_event = self.raw_event
+        normalized_scene = self.scene
+        group_id = self.group_id
+        channel_id = None
+        user_id = self.user_id
+        reply_to_message_id = None
+        event_id = None
+        account_id = getattr(self.bot, "self_id", None)
+        if raw_event is not None:
+            from .event_bridge import (
+                get_chat_scene,
+                get_group_id,
+                get_message_reference_id,
+                get_user_id,
+            )
+
+            detected_scene = get_chat_scene(raw_event)
+            if detected_scene != "unknown":
+                normalized_scene = detected_scene
+            elif normalized_scene == "channel" and _value(raw_event, "channel_id"):
+                normalized_scene = (
+                    "channel_group"
+                    if _value(raw_event, "guild_id", "group_id")
+                    else "channel_private"
+                )
+            user_id = get_user_id(raw_event) or user_id
+            reply_to_message_id = get_message_reference_id(raw_event)
+            event_id = _value(raw_event, "event_id")
+            if normalized_scene.startswith("channel"):
+                channel_id = _value(raw_event, "channel_id")
+                group_id = None
+            else:
+                group_id = get_group_id(raw_event) or group_id
+
+        return PlatformContext(
+            platform=self.platform,
+            scene=normalized_scene,
+            user_id=user_id or None,
+            group_id=group_id,
+            channel_id=str(channel_id) if channel_id is not None else None,
+            account_id=str(account_id) if account_id not in (None, "") else None,
+            message_id=self.message_id,
+            reply_to_message_id=reply_to_message_id,
+            event_id=str(event_id) if event_id not in (None, "") else None,
+        )
 
 
 def _value(obj: Any, *names: str) -> Any:

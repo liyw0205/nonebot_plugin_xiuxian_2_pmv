@@ -6,11 +6,12 @@ driver from a domain module.
 """
 
 from .errors import ConflictError, DomainError, ForbiddenError, ValidationError
-from .result import OperationOutcome, ReplyPlan
+from .result import DeliveryResult, OperationOutcome, ReplyPlan
 from .application import OperationRunner
 
 __all__ = [
     "ConflictError",
+    "DeliveryResult",
     "DomainError",
     "ForbiddenError",
     "OperationOutcome",
