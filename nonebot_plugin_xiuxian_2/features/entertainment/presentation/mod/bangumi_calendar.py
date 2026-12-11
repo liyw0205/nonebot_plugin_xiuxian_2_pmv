@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from nonebot.params import CommandArg
+from .....compatibility.framework import CommandArg
 
 from ..command import *
 from ...room_store import entertainment_application

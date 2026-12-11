@@ -9,8 +9,8 @@ from datetime import datetime, timedelta
 from ....core.errors import DomainError
 from ....paths import get_paths
 from ....adapters.nonebot.matchers import on_command
-from nonebot.log import logger
-from nonebot.params import CommandArg
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown

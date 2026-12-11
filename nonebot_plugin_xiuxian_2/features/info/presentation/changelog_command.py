@@ -4,9 +4,9 @@ from pathlib import Path
 
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.command_guard import report_exception
-from nonebot.log import logger
-from nonebot.params import CommandArg
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import MatcherException, ProcessException
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, PrivateMessageEvent
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown

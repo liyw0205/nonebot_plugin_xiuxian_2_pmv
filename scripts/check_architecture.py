@@ -43,6 +43,26 @@ def check_no_flask_or_nonebot_import_in_core() -> list[str]:
     return check_core_imports()
 
 
+def check_framework_import_boundaries() -> list[str]:
+    """Keep concrete bot-framework imports out of gameplay and infrastructure layers."""
+    errors: list[str] = []
+    for layer in ("core", "features", "infrastructure", "bootstrap"):
+        for path in (PACKAGE / layer).rglob("*.py"):
+            if "tests" in path.parts:
+                continue
+            forbidden = {
+                name
+                for name in _imports(path)
+                if name.split(".", 1)[0] in {"nonebot", "flask"}
+            }
+            if forbidden:
+                errors.append(
+                    f"{path.relative_to(ROOT)} imports framework APIs outside adapters/compatibility: "
+                    f"{sorted(forbidden)}"
+                )
+    return errors
+
+
 _FRAMEWORK_ROOTS = {"nonebot", "flask"}
 # Repositories consume UOW handles or backend-managed connection contexts.
 # Their existing explicit transactions keep their own commit/rollback order;
@@ -889,6 +909,7 @@ def main() -> int:
     with redirect_stdout(sys.stderr):
         checks = {
             "core_imports": check_core_imports(),
+            "framework_import_boundaries": check_framework_import_boundaries(),
             "feature_connections": check_feature_connections(),
             "feature_lifecycle_hooks": check_feature_lifecycle_hooks(),
             "lifecycle_hooks": check_no_lifecycle_hooks_outside_bootstrap(),

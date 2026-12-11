@@ -60,7 +60,7 @@ def get_configured_venv_path() -> Path:
 
 def _log_info(msg: str) -> None:
     try:
-        from nonebot.log import logger
+        from ..compatibility.framework import logger
 
         logger.opt(colors=True).info(msg)
     except Exception:
@@ -69,7 +69,7 @@ def _log_info(msg: str) -> None:
 
 def _log_warning(msg: str) -> None:
     try:
-        from nonebot.log import logger
+        from ..compatibility.framework import logger
 
         logger.opt(colors=True).warning(msg)
     except Exception:
@@ -78,7 +78,7 @@ def _log_warning(msg: str) -> None:
 
 def _log_error(msg: str) -> None:
     try:
-        from nonebot.log import logger
+        from ..compatibility.framework import logger
 
         logger.opt(colors=True).error(msg)
     except Exception:

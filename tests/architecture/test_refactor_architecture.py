@@ -57,6 +57,19 @@ class RefactorArchitectureTests(unittest.TestCase):
         context = context_from_event(Event())
         self.assertEqual((context.platform, context.scene, context.group_id, context.user_id), ("qq", "group", "g", "u"))
 
+    def test_framework_compatibility_preserves_nonebot_injection_markers(self) -> None:
+        from nonebot.params import CommandArg as NoneBotCommandArg
+
+        from nonebot_plugin_xiuxian_2.compatibility.framework import CommandArg
+
+        self.assertIs(CommandArg, NoneBotCommandArg)
+
+    def test_compatibility_package_exports_remain_lazy_and_stable(self) -> None:
+        from nonebot_plugin_xiuxian_2.compatibility import SignInService as PackageSignInService
+        from nonebot_plugin_xiuxian_2.compatibility.sign_in import SignInService
+
+        self.assertIs(PackageSignInService, SignInService)
+
     def test_manifest_rejects_duplicate_commands_and_requires_permissions(self) -> None:
         registry = FeatureRegistry()
         registry.register(

@@ -16,9 +16,9 @@ import re
 from typing import Any
 from urllib.parse import unquote
 
-from nonebot.compat import model_dump
-from nonebot.log import logger
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import model_dump
+from ....compatibility.framework import logger
+from ....compatibility.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, MessageSegment, PrivateMessageEvent
 from ....infrastructure.messaging.delivery import delivery_service

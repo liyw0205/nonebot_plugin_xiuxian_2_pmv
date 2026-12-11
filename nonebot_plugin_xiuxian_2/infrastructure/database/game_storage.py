@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 import threading
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ...paths import get_paths
 
 from . import backend as db_backend

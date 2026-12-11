@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 
-from nonebot.params import CommandArg
+from .....compatibility.framework import CommandArg
 
 from ..command import *
 from ...io_runtime import run_blocking_io

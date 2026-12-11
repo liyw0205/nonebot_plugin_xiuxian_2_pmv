@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from nonebot.log import logger
+from .....compatibility.framework import logger
 from PIL import Image, ImageDraw, ImageFont
 
 from .....infrastructure.http.proxy import http_client

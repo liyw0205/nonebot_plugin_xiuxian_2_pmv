@@ -5,7 +5,7 @@ from .....infrastructure.clock import SystemClock
 from .....infrastructure.random_source import SystemRandom
 
 from .....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
+from .....compatibility.framework import CommandArg
 
 from ..command import *
 from ...io_runtime import run_blocking_io

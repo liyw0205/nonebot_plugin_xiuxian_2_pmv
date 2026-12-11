@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from datetime import datetime
 from typing import Any
 
-from nonebot.typing import T_State
+from ....compatibility.framework import T_State
 from ....paths import get_paths
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
 from ..application import BaseApplication
@@ -16,7 +16,7 @@ from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.database import DatabaseUnitOfWork
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
-from nonebot import get_bot
+from ....compatibility.framework import get_bot
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -27,8 +27,8 @@ from ....adapters.nonebot.event_bridge import (
     PrivateMessageEvent,
     get_at_user_id,
 )
-from nonebot.log import logger
-from nonebot.params import CommandArg
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
 from ....infrastructure.config.game_catalog import jsondata
 from ...combat_settlement.engine import Boss_fight
 from ....infrastructure.database.game_storage import (

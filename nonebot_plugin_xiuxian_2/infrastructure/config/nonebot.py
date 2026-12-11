@@ -1,6 +1,6 @@
 from typing import Set
 
-from nonebot import get_driver
+from ...compatibility.framework import get_driver
 from pydantic.v1 import Field, BaseModel
 
 

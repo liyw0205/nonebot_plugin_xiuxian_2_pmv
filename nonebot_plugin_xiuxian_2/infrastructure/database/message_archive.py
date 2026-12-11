@@ -13,7 +13,7 @@ import threading
 from typing import Any
 from uuid import uuid4
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ...paths import get_paths
 
 from . import message_store

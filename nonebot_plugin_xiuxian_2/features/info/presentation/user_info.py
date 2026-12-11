@@ -31,7 +31,7 @@ from ..draw_user_info import draw_user_info_img, draw_user_info_img_with_default
 from ....infrastructure.config.main import XiuConfig
 from ...buff.presentation.buff_commands import load_mentor, load_partner
 from ...buff.partner_storage import get_display_apprentice_ids
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from urllib.parse import quote
 
 # 导入本命法宝数据管理类

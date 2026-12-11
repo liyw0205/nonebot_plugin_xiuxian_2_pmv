@@ -56,7 +56,7 @@ class SettingsProvider:
 
 
 def _driver_config() -> Any:
-    from nonebot import get_driver
+    from ...compatibility.framework import get_driver
 
     try:
         return get_driver().config

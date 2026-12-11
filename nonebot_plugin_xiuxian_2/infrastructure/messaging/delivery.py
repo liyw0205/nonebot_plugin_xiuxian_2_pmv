@@ -368,7 +368,7 @@ class MessageDeliveryService:
             )
         except Exception as e:
             try:
-                from nonebot.log import logger
+                from ...compatibility.framework import logger
 
                 logger.warning(f"reply_enhanced Markdown 失败: {e}")
             except Exception:

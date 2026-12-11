@@ -5,13 +5,13 @@ from . import cooperative_commands
 from datetime import datetime, timedelta
 from typing import Union, Any
 
-from nonebot import get_bot, require
+from ....compatibility.framework import get_bot, require
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
-from nonebot.permission import SUPERUSER
-from nonebot.log import logger
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import MatcherException, ProcessException
 
 from ....adapters.nonebot.event_bridge import (
     Bot,

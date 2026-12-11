@@ -2,8 +2,8 @@ import random
 import asyncio
 import re
 from types import SimpleNamespace
-from nonebot.log import logger
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import logger
+from ....compatibility.framework import MatcherException, ProcessException
 from ....paths import get_paths
 from ..application import BuffApplication
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
@@ -34,7 +34,7 @@ from ....infrastructure.database.game_storage import (
 )
 from ....infrastructure.config.main import XiuConfig, convert_rank
 from ....infrastructure.config.game_catalog import jsondata
-from nonebot.params import Command, CommandArg
+from ....compatibility.framework import Command, CommandArg
 from ....core.errors import DomainError
 from ....core.number_format import number_to
 from ....adapters.nonebot.player_checks import check_user

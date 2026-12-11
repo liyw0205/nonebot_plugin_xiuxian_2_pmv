@@ -5,7 +5,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from nonebot.log import logger
+from ..compatibility.framework import logger
 
 from .legacy import register_legacy_shutdown, register_legacy_startup
 from ..infrastructure.runtime_services import BackgroundJobQueue, settings

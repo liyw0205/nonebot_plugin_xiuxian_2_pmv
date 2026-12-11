@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any, Tuple
 from urllib.parse import quote
 
-from nonebot.log import logger
-from nonebot.params import CommandArg, RegexGroup
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg, RegexGroup
 
 from ....adapters.nonebot.matchers import on_command, on_regex
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import (
     Bot,

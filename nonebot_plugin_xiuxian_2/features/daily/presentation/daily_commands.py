@@ -1,7 +1,7 @@
 import logging
 import uuid
 
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.command_guard import guard_command
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot

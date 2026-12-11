@@ -1,6 +1,6 @@
 import time
 
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....infrastructure.ids import UUIDGenerator
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, PrivateMessageEvent

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from pathlib import Path
 from datetime import datetime
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
-from nonebot.log import logger
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import result_failure
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -15,7 +15,7 @@ from ....adapters.nonebot.event_bridge import (
     GroupMessageEvent,
     PrivateMessageEvent
 )
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import SUPERUSER
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type

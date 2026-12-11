@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 
 try:
-    from nonebot.log import logger
+    from ...compatibility.framework import logger
 except Exception:  # pragma: no cover
     logger = None
 

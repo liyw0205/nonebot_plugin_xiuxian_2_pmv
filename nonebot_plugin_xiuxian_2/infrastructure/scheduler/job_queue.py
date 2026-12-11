@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 
 from ..observability.runtime_metrics import RuntimeMetrics, runtime_metrics
 

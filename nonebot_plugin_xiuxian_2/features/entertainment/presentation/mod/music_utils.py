@@ -1,7 +1,7 @@
 from typing import Any
 import traceback
 
-from nonebot.log import logger
+from .....compatibility.framework import logger
 
 from .....adapters.nonebot.event_bridge import Bot
 from .....infrastructure.messaging.delivery import delivery_service

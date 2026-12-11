@@ -5,9 +5,9 @@ except ImportError:
 import re
 from urllib.parse import quote
 
-from nonebot.log import logger
-from nonebot.params import CommandArg
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, MessageSegment, PrivateMessageEvent
 from ....adapters.nonebot.command_control import apply_disable_targets, format_command_list_page

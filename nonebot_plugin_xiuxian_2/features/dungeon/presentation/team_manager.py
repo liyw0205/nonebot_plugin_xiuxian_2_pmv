@@ -3,7 +3,7 @@ import json
 import time
 from typing import Any, Dict, Optional
 
-from nonebot import Bot
+from ....compatibility.framework import Bot
 
 from ....infrastructure.database.game_storage import PlayerDataManager
 from ....adapters.nonebot.message_helpers import handle_send

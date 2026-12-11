@@ -132,10 +132,46 @@ class FeatureConnectionRuleTests(unittest.TestCase):
 
     def test_feature_layer_does_not_import_the_message_framework(self) -> None:
         for path in (PACKAGE / "features").rglob("*.py"):
-            if "tests" in path.parts or "presentation" in path.parts:
+            if "tests" in path.parts:
                 continue
             roots = {name.split(".", 1)[0] for name in gates._imports(path)}
             self.assertNotIn("nonebot", roots, str(path.relative_to(ROOT)))
+        self.assertEqual(gates.check_framework_import_boundaries(), [])
+
+    def test_framework_boundary_rejects_direct_imports_in_presentation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-framework-boundary-") as directory:
+            root = Path(directory)
+            presentation = root / "features" / "demo" / "presentation"
+            presentation.mkdir(parents=True)
+            commands = presentation / "commands.py"
+            commands.write_text("from nonebot.params import CommandArg\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                self.assertEqual(len(gates.check_framework_import_boundaries()), 1)
+                commands.write_text(
+                    "from ...compatibility.framework import CommandArg\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(gates.check_framework_import_boundaries(), [])
+
+    def test_framework_boundary_covers_core_infrastructure_and_bootstrap(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-framework-layers-") as directory:
+            root = Path(directory)
+            core = root / "core"
+            infrastructure = root / "infrastructure"
+            bootstrap = root / "bootstrap"
+            for layer in (core, infrastructure, bootstrap):
+                layer.mkdir()
+                (layer / "module.py").write_text("import nonebot\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                errors = gates.check_framework_import_boundaries()
+            self.assertEqual(len(errors), 3)
+            for layer in (core, infrastructure, bootstrap):
+                (layer / "module.py").write_text(
+                    "from compatibility.framework import logger\n",
+                    encoding="utf-8",
+                )
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                self.assertEqual(gates.check_framework_import_boundaries(), [])
 
     def test_presentation_owns_framework_imports_but_cannot_open_raw_connections(self) -> None:
         with tempfile.TemporaryDirectory(prefix="arch-presentation-") as directory:

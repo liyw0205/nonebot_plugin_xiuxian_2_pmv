@@ -3,8 +3,8 @@ import logging
 import re
 from uuid import uuid4
 
-from nonebot.exception import MatcherException, ProcessException
-from nonebot.params import CommandArg
+from ....compatibility.framework import MatcherException, ProcessException
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.command_guard import guard_command
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot

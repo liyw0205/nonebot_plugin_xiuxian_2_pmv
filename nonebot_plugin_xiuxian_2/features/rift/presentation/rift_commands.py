@@ -3,13 +3,13 @@ import random
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from nonebot import get_bots, get_bot
+from ....compatibility.framework import get_bots, get_bot
 from ....paths import get_paths
 from ....adapters.nonebot.command_guard import result_failure, report_exception
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,
@@ -23,7 +23,7 @@ from .old_rift_info import GLOBAL_RIFT_KEY, old_rift_info
 from ....adapters.nonebot.events import DRIVER
 from ....bootstrap.legacy import register_legacy_shutdown, register_legacy_startup
 from ....adapters.nonebot.cooldown import assign_bot, assign_bot_group, Cooldown
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....infrastructure.database import backend as db_backend
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type

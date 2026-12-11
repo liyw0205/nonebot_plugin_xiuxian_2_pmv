@@ -4,9 +4,9 @@ from threading import RLock
 import time
 from zoneinfo import ZoneInfo
 
-from nonebot import require
-from nonebot.log import logger
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import require
+from ....compatibility.framework import logger
+from ....compatibility.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command

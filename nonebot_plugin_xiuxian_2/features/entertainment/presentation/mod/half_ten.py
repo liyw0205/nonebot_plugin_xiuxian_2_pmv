@@ -7,7 +7,7 @@ from .....bootstrap.legacy import register_legacy_startup
 from ... import room_lifecycle
 
 from .....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
+from .....compatibility.framework import CommandArg
 
 from ..command import *
 from .game_utils import event_display_name, now_text

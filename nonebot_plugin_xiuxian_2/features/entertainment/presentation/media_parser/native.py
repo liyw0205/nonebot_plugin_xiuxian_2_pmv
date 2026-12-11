@@ -15,7 +15,7 @@ from contextvars import ContextVar
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from nonebot.log import logger
+from .....compatibility.framework import logger
 
 from .....infrastructure.http.proxy import get_custom_proxy_url, http_client as _legacy_http_client
 

@@ -17,7 +17,7 @@ from ..breakthrough_stats import (
 )
 from ....compatibility.base_breakthrough_effects import LegacyDirectBreakthroughEffects, direct_breakthrough_root_rate
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent, Message
 from ...buff.presentation.buff_commands import trigger_mentor_breakthrough_reward, trigger_partner_exp_share

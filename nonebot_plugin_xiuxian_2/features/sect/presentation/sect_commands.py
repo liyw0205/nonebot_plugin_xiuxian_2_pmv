@@ -1,17 +1,17 @@
 import re
 import random
 import time
-from nonebot.typing import T_State
+from ....compatibility.framework import T_State
 from ....infrastructure.database.game_storage import (
     OtherSet, BuffJsonDate,
     get_main_info_msg, UserBuffDate, get_sec_msg
 )
-from nonebot import require
+from ....compatibility.framework import require
 from ....adapters.nonebot.matchers import on_command
 from ....infrastructure.messaging.delivery import delivery_service
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception, failure_reply
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import MatcherException, ProcessException
 from ....core.errors import DomainError
 from ....core.numeric import require_exact_integer
 from ....infrastructure.database import DatabaseUnitOfWork
@@ -26,7 +26,7 @@ from ....adapters.nonebot.event_bridge import (
     get_at_user_id,
 )
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown, assign_bot_group, ADMIN_IDS
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....infrastructure.config.game_catalog import jsondata
 from datetime import datetime, timedelta
 from ....infrastructure.config.main import XiuConfig, convert_rank, JsonConfig, added_ranks

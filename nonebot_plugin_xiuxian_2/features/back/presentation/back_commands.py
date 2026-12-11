@@ -7,7 +7,7 @@ import copy
 from pathlib import Path
 from datetime import datetime, timedelta
 from itertools import islice
-from nonebot import require
+from ....compatibility.framework import require
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -18,9 +18,9 @@ from ....adapters.nonebot.event_bridge import (
     MessageSegment,
     command_message_id,
 )
-from nonebot.log import logger
-from nonebot.params import CommandArg
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import SUPERUSER
 from ....adapters.nonebot.cooldown import assign_bot, assign_bot_group, Cooldown, CooldownIsolateLevel
 from ....infrastructure.config.game_catalog import jsondata
 from ....infrastructure.config.item_catalog import Items

@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ...paths import get_paths
 
 from . import backend as db_backend

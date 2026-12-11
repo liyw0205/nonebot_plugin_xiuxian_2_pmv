@@ -1,4 +1,4 @@
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command

@@ -7,8 +7,8 @@ from ..command_application import BankCommandApplication, BANK_COMMAND_PATTERN
 from ..command_replies import render_bank_reply
 from ....infrastructure.ids import UUIDGenerator
 from ....adapters.nonebot.matchers import on_regex
-from nonebot.log import logger
-from nonebot.params import RegexGroup
+from ....compatibility.framework import logger
+from ....compatibility.framework import RegexGroup
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GroupMessageEvent,

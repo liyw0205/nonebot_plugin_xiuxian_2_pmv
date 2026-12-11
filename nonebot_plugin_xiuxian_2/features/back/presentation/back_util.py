@@ -24,7 +24,7 @@ from ....compatibility.legacy_back_breakthrough_rate_item import BreakthroughRat
 from ....compatibility.legacy_back_recovery_item import RecoveryItemService
 from ....compatibility.legacy_back_permanent_atk_item import PermanentAtkItemService
 from ....compatibility.legacy_back_blessed_flag_replace import BlessedFlagReplaceService
-from nonebot.log import logger
+from ....compatibility.framework import logger
 items = Items()
 _sql_message_instance = None
 _cultivation_item_service_instance = None

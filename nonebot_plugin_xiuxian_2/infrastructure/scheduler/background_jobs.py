@@ -7,7 +7,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ..ids import UUIDGenerator
 
 from ...adapters.nonebot.message_helpers import handle_send

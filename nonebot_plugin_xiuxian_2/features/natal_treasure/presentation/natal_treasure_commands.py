@@ -13,9 +13,9 @@ from ....adapters.nonebot.event_bridge import (
     PrivateMessageEvent,
     MessageSegment
 )
-from nonebot.params import CommandArg
-from nonebot.log import logger
-from nonebot.typing import T_State  # 保留导入，不影响其他代码
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import logger
+from ....compatibility.framework import T_State  # 保留导入，不影响其他代码
 
 from ....infrastructure.database.game_storage import XiuxianDateManage
 from ....adapters.nonebot.player_checks import check_user

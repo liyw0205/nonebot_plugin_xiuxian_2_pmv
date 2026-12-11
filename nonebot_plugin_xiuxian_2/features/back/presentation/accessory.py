@@ -2,7 +2,7 @@ from copy import deepcopy
 import time
 
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....paths import get_paths
 from ....infrastructure.ids import UUIDGenerator

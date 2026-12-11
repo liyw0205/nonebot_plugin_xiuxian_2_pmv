@@ -1,5 +1,5 @@
-from nonebot.params import CommandArg
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import SUPERUSER
 import time
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, MessageEvent, PrivateMessageEvent
