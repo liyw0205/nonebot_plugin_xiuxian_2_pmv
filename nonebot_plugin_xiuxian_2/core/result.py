@@ -55,16 +55,39 @@ class DeliveryResult:
     reason: str | None = None
     subject: str | None = None
     error_code: str | None = None
+    elapsed_ms: int = 0
+    request_id: str = ""
+    operation_id: str = ""
+    job_id: str = ""
+    user_scope: str = ""
 
     def __post_init__(self) -> None:
         if self.status not in {"sent", "pending_audit", "rejected", "failed"}:
             raise ValueError(f"unsupported delivery status: {self.status}")
         if self.status == "rejected" and not str(self.reason or "").strip():
             raise ValueError("rejected delivery results require a reason")
+        object.__setattr__(self, "elapsed_ms", max(0, int(self.elapsed_ms)))
 
     @property
     def ok(self) -> bool:
         return self.status == "sent"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "ok": self.ok,
+            "message_id": self.message_id,
+            "reference_id": self.reference_id,
+            "audit_id": self.audit_id,
+            "reason": self.reason,
+            "subject": self.subject,
+            "error_code": self.error_code,
+            "elapsed_ms": self.elapsed_ms,
+            "request_id": self.request_id,
+            "operation_id": self.operation_id,
+            "job_id": self.job_id,
+            "user_scope": self.user_scope,
+        }
 
 
 def is_markdown_intent(intent: Any) -> bool:

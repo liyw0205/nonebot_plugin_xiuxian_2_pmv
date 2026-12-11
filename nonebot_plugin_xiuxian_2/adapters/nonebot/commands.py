@@ -106,7 +106,7 @@ async def _dispatch(
 def _build_daily(context: CommandContext, application: Any) -> ReplyPlan:
     from ...features.daily_fortune.commands import handle_daily_fortune
 
-    return handle_daily_fortune(context, application)
+    return handle_daily_fortune(context.to_platform_context(), application)
 
 
 def _build_sign(context: CommandContext, application: Any) -> ReplyPlan:
