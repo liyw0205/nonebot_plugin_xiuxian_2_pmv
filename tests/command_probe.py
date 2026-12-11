@@ -642,7 +642,12 @@ async def probe(args, checkpoint):
         if not args.inventory_only:
             for scenario in args.scenario or retries.get(command_key(entry)) or ("missing", "unregistered_player", "argument", "admin_missing"):
                 snapshot.restore()
-                row["cases"].append(await run_case(entry, scenario, len(results) * 10 + len(row["cases"]) + 1))
+                row["cases"].append(await run_case(
+                    entry,
+                    scenario,
+                    len(results) * 10 + len(row["cases"]) + 1,
+                    actor=args.actor,
+                ))
         results.append(row)
         checkpoint({"scope": "live registration/provider/permission/rule/DI/handler; mock OneBot transport; no driver jobs or event preprocessors", "commands": len(entries), "completed": len(results), "summary": dict(Counter(case["status"] for item in results for case in item["cases"])), "results": results})
         if len(results) % 25 == 0:
@@ -651,15 +656,20 @@ async def probe(args, checkpoint):
     return {"scope": "live registration/provider/permission/rule/DI/handler; mock OneBot transport; no driver jobs or event preprocessors", "commands": len(results), "summary": dict(summary), "results": results}
 
 
-def main():
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--inventory-only", action="store_true")
     parser.add_argument("--routes-only", action="store_true")
     parser.add_argument("--command", action="append")
+    parser.add_argument("--actor", help="override fixture event user ID for permission boundary checks")
     parser.add_argument("--retry-from", type=Path)
     parser.add_argument("--scenario", action="append", choices=("missing", "unregistered_player", "argument", "admin_missing"))
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = parse_args()
     # Deny transports/processes before plugin import. Report output is opened first.
     with args.report.open("w", encoding="utf-8") as report:
         isolate_source()

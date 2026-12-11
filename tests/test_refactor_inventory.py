@@ -152,23 +152,34 @@ class RefactorInventoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / "commands.py"
             source.write_text(
+                "@matcher.handle()\n"
+                "@guard_command('测试')\n"
                 "async def handler(event):\n"
                 "    ok, profile, reason = check_user(event)\n"
                 "    if not ok:\n"
-                "        return reason\n",
+                "        return reason\n"
+                "    _, target, _ = check_user(event)\n"
+                "    if not target:\n"
+                "        return 'missing'\n",
                 encoding="utf-8",
             )
             payload = export_nonebot_permission_inventory.build_inventory([{
                 "command": "测试命令", "aliases": ["测试别名"], "priority": 5,
                 "block": True, "permission_mode": "any",
-                "permission_checkers": ["nonebot.permission.SUPERUSER"],
+                "permission_checkers": ["nonebot.permission.SuperUser"],
                 "rule_checkers": ["xiuxian.command_control"],
                 "handler_sources": [{"name": "handler", "file": str(source), "line": 1}],
             }])
             command = payload["commands"][0]
             self.assertEqual(command["matcher_permission_mode"], "any")
-            self.assertEqual(command["matcher_permission_checkers"], ["nonebot.permission.SUPERUSER"])
+            self.assertEqual(command["matcher_permission_checkers"], ["nonebot.permission.SuperUser"])
             self.assertEqual(command["handler_guards"][0]["guard_calls"][0]["symbol"], "check_user")
+            flow = command["handler_guards"][0]["guard_calls"][0]["control_flow"][0]
+            self.assertEqual(flow["tested_names"], ["ok"])
+            self.assertEqual(flow["condition"], "not ok")
+            self.assertTrue(flow["then"]["contains_return"])
+            self.assertEqual(command["handler_guards"][0]["guard_calls"][1]["control_flow"][0]["tested_names"], ["target"])
+            self.assertEqual(command["handler_guards"][0]["exception_guards"][0]["decorator"], "guard_command")
             gates = {item["gate"] for item in payload["global_gates"]}
             self.assertIn("command_disabled", gates)
             self.assertIn("blackhouse", gates)
@@ -192,6 +203,11 @@ class RefactorInventoryTests(unittest.TestCase):
                 "blackhouse lookup failures fail closed" in item
                 for item in payload["shared_guard_notes"]["check_user"]["reviewed_behavior"]
             ))
+            self.assertIn("nonebot.permission.SuperUser", payload["matcher_permission_notes"])
+            self.assertEqual(payload["matcher_permission_notes"]["nonebot.permission.SuperUser"]["matcher_count"], 1)
+            self.assertIn("check_user_type", payload["shared_guard_notes"])
+            self.assertEqual(len(payload["reviewed_call_sites"]), 2)
+            self.assertIn("public status query", payload["reviewed_call_sites"][0]["meaning"])
             json.dumps(payload, ensure_ascii=False)
 
     def test_scheduler_inventory_maps_decorators_and_add_job_calls(self) -> None:

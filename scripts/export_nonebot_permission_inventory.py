@@ -28,6 +28,41 @@ _SHARED_GUARD_NOTES = {
             "blackhouse lookup failures fail closed; success mutates profile user_id to the effective ID",
         ],
     },
+    "check_user_type": {
+        "file": "adapters/nonebot/player_checks.py",
+        "function": "check_user_type",
+        "scope": "shared active-player activity-state guard",
+        "reviewed_behavior": [
+            "resolves active avatar, then lets an impersonation target override it",
+            "a missing activity row is treated as idle state 0",
+            "returns true only when current activity type equals need_type; otherwise returns state-specific busy text",
+            "it does not perform profile-existence or blackhouse checks",
+        ],
+    },
+}
+_REVIEWED_CALL_SITES = [
+    {
+        "file": "features/world_events/presentation/world_events_commands.py",
+        "function": "world_event_info_",
+        "guard": "check_user",
+        "meaning": "public status query; profile result is optional personalization, missing users can still view event state",
+    },
+    {
+        "file": "features/title/presentation/title_commands.py",
+        "function": "title_grant_",
+        "guard": "check_user",
+        "meaning": "matcher SuperUser permission protects the command; check_user only supplies the default self target when no target was provided, and a missing profile produces the existing no-target reply",
+    },
+]
+_MATCHER_PERMISSION_NOTES = {
+    "nonebot.permission.SuperUser": {
+        "meaning": "event user ID must match an adapter-prefixed or legacy raw value in bot.config.superusers; no persisted XiuConfig lookup is implied",
+        "source_version": "requirements.lock pins nonebot2==2.5.0; requirements.txt leaves it unpinned, so deployments may differ",
+    },
+    "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge._group_checker": {
+        "meaning": "checks only whether the event is a group event; it does not require group owner/admin role",
+        "source_version": "repository implementation",
+    },
 }
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -74,7 +109,8 @@ def _function_guards(
 
     def visit(node: ast.AST, classes: tuple[str, ...] = ()) -> None:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if node.name == name and (line is None or node.lineno == line) and classes == owner:
+            source_lines = {node.lineno, *(decorator.lineno for decorator in node.decorator_list)}
+            if node.name == name and (line is None or line in source_lines) and classes == owner:
                 matches.append(node)
         nested = classes + (node.name,) if isinstance(node, ast.ClassDef) else classes
         for child in ast.iter_child_nodes(node):
@@ -97,6 +133,95 @@ def _function_guards(
             "symbol": name,
         })
     return sorted(guards, key=lambda item: (item["line"], item["symbol"]))
+
+
+def _assigned_names(target: ast.AST) -> set[str]:
+    if isinstance(target, ast.Name):
+        return {target.id}
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return set().union(*(_assigned_names(item) for item in target.elts))
+    return set()
+
+
+def _control_flow_for_guards(path: Path, name: str, line: int | None) -> dict[int, list[dict[str, Any]]]:
+    if not path.is_file():
+        return {}
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError):
+        return {}
+    function = None
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != name:
+            continue
+        source_lines = {node.lineno, *(decorator.lineno for decorator in node.decorator_list)}
+        if line is None or line in source_lines:
+            function = node
+            break
+    if function is None:
+        return {}
+
+    assignments: dict[int, set[str]] = {}
+    for node in ast.walk(function):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:
+            continue
+        value = node.value
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        guard_calls = {
+            child.lineno: _call_name(child.func) for child in ast.walk(value)
+            if isinstance(child, ast.Call) and _guard_candidate(_call_name(child.func))
+        }
+        for call_line, symbol in guard_calls.items():
+            assigned = set()
+            for target in targets:
+                # Tuple-returning guards conventionally expose their decision first;
+                # profile/message values are data and create noisy unrelated branches.
+                if isinstance(target, (ast.Tuple, ast.List)) and target.elts:
+                    index = 0
+                    if symbol == "check_user" and isinstance(target.elts[0], ast.Name) and target.elts[0].id == "_":
+                        index = 1
+                    if index < len(target.elts):
+                        assigned.update(_assigned_names(target.elts[index]))
+                else:
+                    assigned.update(_assigned_names(target))
+            assignments.setdefault(call_line, set()).update(assigned)
+
+    result: dict[int, list[dict[str, Any]]] = {}
+    for node in ast.walk(function):
+        if not isinstance(node, ast.If):
+            continue
+        test_names = {child.id for child in ast.walk(node.test) if isinstance(child, ast.Name)}
+        if not test_names:
+            continue
+        branches = {
+            "then": node.body,
+            "else": node.orelse,
+        }
+        for call_line, names in assignments.items():
+            tested = sorted(test_names & names)
+            if not tested:
+                continue
+            def summarize(statements: list[ast.stmt]) -> dict[str, Any]:
+                rendered = [ast.unparse(statement)[:240] for statement in statements[:3]]
+                descendants = [child for statement in statements for child in ast.walk(statement)]
+                return {
+                    "statements": rendered,
+                    "contains_return": any(isinstance(item, (ast.Return, ast.Raise)) for item in descendants),
+                    "contains_matcher_finish": any(
+                        isinstance(item, ast.Call)
+                        and isinstance(item.func, ast.Attribute)
+                        and item.func.attr == "finish"
+                        for item in descendants
+                    ),
+                }
+            result.setdefault(call_line, []).append({
+                "tested_names": tested,
+                "condition": ast.unparse(node.test),
+                "line": node.lineno,
+                "then": summarize(branches["then"]),
+                "else": summarize(branches["else"]),
+            })
+    return result
 
 
 def _decorated_callbacks(path: Path) -> list[dict[str, Any]]:
@@ -124,6 +249,27 @@ def _decorated_callbacks(path: Path) -> list[dict[str, Any]]:
             ],
         })
     return sorted(callbacks, key=lambda item: (item["line"], item["function"]))
+
+
+def _exception_guards(path: Path, name: str, line: int | None) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError):
+        return []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != name:
+            continue
+        source_lines = {node.lineno, *(decorator.lineno for decorator in node.decorator_list)}
+        if line is not None and line not in source_lines:
+            continue
+        return [
+            {"decorator": _call_name(item.func), "expression": ast.unparse(item), "line": item.lineno}
+            for item in node.decorator_list
+            if isinstance(item, ast.Call) and _call_name(item.func) == "guard_command"
+        ]
+    return []
 
 
 def _global_gates() -> list[dict[str, Any]]:
@@ -202,11 +348,16 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             path = Path(source).resolve() if source else None
             repository_path = _repository_path(path) if path else None
             guards = _function_guards(path, handler.get("name", ""), handler.get("line")) if path else []
+            flows = _control_flow_for_guards(path, handler.get("name", ""), handler.get("line")) if path else {}
+            for guard in guards:
+                guard["control_flow"] = flows.get(guard["line"], [])
+            exception_guards = _exception_guards(path, handler.get("name", ""), handler.get("line")) if path else []
             permission["handler_guards"].append({
                 "handler": handler.get("name"),
                 "file": repository_path,
                 "line": handler.get("line"),
                 "guard_calls": guards,
+                "exception_guards": exception_guards,
                 "review": "candidate call sites only; inspect linked implementations and conditions before treating as authorization",
             })
         commands.append(permission)
@@ -235,6 +386,26 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             "candidate_command_count": len(guard_usage.get(symbol, set())),
             "review_status": "reviewed helper behavior; call-site enforcement remains per-command",
         }
+    reviewed_call_sites = []
+    for note in _REVIEWED_CALL_SITES:
+        path = PACKAGE / note["file"]
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError):
+            tree = ast.Module(body=[], type_ignores=[])
+        function = next(
+            (node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == note["function"]),
+            None,
+        )
+        reviewed_call_sites.append({
+            **note,
+            "line": function.lineno if function else None,
+            "review_status": "manually reviewed; non-enforcing helper use is intentional in this context",
+        })
+    checker_usage: dict[str, int] = {}
+    for command in commands:
+        for checker in command["matcher_permission_checkers"]:
+            checker_usage[checker] = checker_usage.get(checker, 0) + 1
     return {
         "schema": 1,
         "source": "live NoneBot matcher registry plus AST call-site mapping",
@@ -251,6 +422,12 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             for symbol, names in sorted(guard_usage.items())
         ],
         "shared_guard_notes": shared_guard_notes,
+        "reviewed_call_sites": reviewed_call_sites,
+        "matcher_permission_notes": {
+            checker: {**_MATCHER_PERMISSION_NOTES[checker], "matcher_count": count}
+            for checker, count in sorted(checker_usage.items())
+            if checker in _MATCHER_PERMISSION_NOTES
+        },
         "global_gates": _global_gates(),
     }
 
