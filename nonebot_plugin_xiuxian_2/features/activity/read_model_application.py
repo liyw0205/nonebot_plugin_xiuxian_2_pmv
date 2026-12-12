@@ -4,7 +4,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ...core.number_format import number_to
 from ...infrastructure.clock import SystemClock
+from .messages import ActivityMessage, command_row
 from .read_model_repository import ActivityReadModelSqlRepository
 
 
@@ -29,9 +31,12 @@ class ActivityReadModelApplication:
         return load_config()
 
     def festival_progress_text(self, user_id=None, *, kind=None, query=""):
+        return self.festival_progress_message(user_id, kind=kind, query=query).plain
+
+    def festival_progress_message(self, user_id=None, *, kind=None, query=""):
         from .festival_gameplay import FestivalGameplayRepository
         return FestivalGameplayRepository(self.repository.database, config_loader=self._config,
-            clock=lambda: self.clock.now().astimezone().replace(tzinfo=None)).progress_text(user_id, kind, query)
+            clock=lambda: self.clock.now().astimezone().replace(tzinfo=None)).progress_message(user_id, kind, query)
 
     @staticmethod
     def _overview_helpers():
@@ -92,6 +97,9 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def reward_catalog_text(self, user_id: str = "") -> str:
+        return self.reward_catalog_message(user_id).plain
+
+    def reward_catalog_message(self, user_id: str = "") -> ActivityMessage:
         """Every configured reward source plus the player's own claim state.
 
         ``rewards_text`` stays byte-identical with the legacy config-only
@@ -334,8 +342,8 @@ class ActivityReadModelApplication:
                     lines.append(f"  我的名次：{position_text(position, 0)}")
 
         if any(row["type"] in {"festival_lottery", "community_goal"} for row in get_gameplay_activities(config)):
-            lines.extend(("", self.festival_progress_text(uid or None)))
-        return "\n".join(lines).strip()
+            lines.extend(("", self.festival_progress_message(uid or None)))
+        return ActivityMessage.from_lines(lines, trim=True)
 
     def gameplay_text(self) -> str:
         helpers = self._overview_helpers()
@@ -362,6 +370,9 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def gameplay_personal_text(self, user_id: str) -> str:
+        return self.gameplay_personal_message(user_id).plain
+
+    def gameplay_personal_message(self, user_id: str) -> ActivityMessage:
         helpers = self._overview_helpers()
         config = self._config()
         now = self.clock.now().astimezone().replace(tzinfo=None)
@@ -456,8 +467,8 @@ class ActivityReadModelApplication:
         if not sections:
             lines.extend(("", "暂无个人玩法进度"))
         if any(row["type"] in {"festival_lottery", "community_goal"} for row in helpers["get_gameplay_activities"](config)):
-            lines.extend(("", self.festival_progress_text(user_id)))
-        return self._tighten_blank_lines(lines)
+            lines.extend(("", self.festival_progress_message(user_id)))
+        return ActivityMessage.from_lines(lines, compact=True)
 
     def activity_info_text(self, user_id: str | None = None) -> str:
         helpers = self._overview_helpers()
@@ -554,6 +565,9 @@ class ActivityReadModelApplication:
         )
 
     def activity_center_text(self, user_id: str | None = None) -> str:
+        return self.activity_center_message(user_id).plain
+
+    def activity_center_message(self, user_id: str | None = None) -> ActivityMessage:
         """Render the small activity-center view through the shared message path."""
         from .activity_rules import (
             _activity_pass_config,
@@ -561,7 +575,6 @@ class ActivityReadModelApplication:
             get_gameplay_activities,
         )
         from .activity_utils import _as_int
-        from ...adapters.nonebot.markdown import build_md_command_link
         from .center import (
             build_activity_center_items,
             claimable_reward_count,
@@ -641,21 +654,15 @@ class ActivityReadModelApplication:
             lines.append(f"奖励：{item.reward_hint}")
             if user_id:
                 lines.append(personal_progress_summary(config, snapshot, now))
-            links = " | ".join(
-                build_md_command_link(label, command)
-                for label, command in item.commands
-            )
+            links = command_row(item.commands)
             if links:
                 lines.append(links)
             # One compact link row per gameplay activity: every configured
             # entry stays reachable without building a single unbounded row.
             for group_name, group_entries in item.gameplay_entry_groups:
-                group_links = " | ".join(
-                    build_md_command_link(label, command)
-                    for label, command in group_entries
-                )
+                group_links = command_row(group_entries)
                 if group_links:
-                    lines.append(f"{group_name}：{group_links}")
+                    lines.append((f"{group_name}：", *group_links))
         if user_id:
             receipts = self.repository.recent_claim_receipts(str(user_id))
             receipt_text = render_claim_receipts(receipts)
@@ -665,7 +672,7 @@ class ActivityReadModelApplication:
             sign_text = render_sign_calendar(signs, today=self.clock.now().date())
             if sign_text:
                 lines.append(sign_text)
-        return "\n".join(lines).strip()
+        return ActivityMessage.from_lines(lines, trim=True)
 
     def activity_stage_text(self, user_id: str | None = None) -> str:
         """Read-only stage view: current stage, next stage, claimable rewards.
@@ -1099,7 +1106,6 @@ class ActivityReadModelApplication:
         from collections.abc import Mapping
 
         from .activity_utils import _as_int
-        from ...adapters.nonebot.message_helpers import number_to
 
         configured_max = max(1, int(activity.get("max_hp") or 1))
         stored_max = max(1, int(row.get("stored_max_hp") or configured_max))
@@ -1246,7 +1252,6 @@ class ActivityReadModelApplication:
             name = str(row.get("user_name") or "").strip()
             if not name:
                 name = f"修士·{user_id[-4:]}" if len(user_id) > 6 else user_id or "无名修士"
-            from ...adapters.nonebot.message_helpers import number_to
 
             lines.append(f"{index}. {name} 伤害 {number_to(max(0, int(row.get('total_damage') or 0)))}")
         if snapshot.get("as_of"):
@@ -1550,6 +1555,9 @@ class ActivityReadModelApplication:
         return "\n".join(lines).strip()
 
     def collect_bag_guidance_text(self, user_id: str) -> str:
+        return self.collect_bag_guidance_message(user_id).plain
+
+    def collect_bag_guidance_message(self, user_id: str) -> ActivityMessage:
         """Bag view with per-phrase readiness and shortfall details.
 
         Sibling of the parity-pinned ``collect_bag_text``: same data path,
@@ -1568,7 +1576,7 @@ class ActivityReadModelApplication:
         )
         from .activity_utils import _as_int
         from .gameplay_progress import collect_pity_entries
-        from .collect_synthesis import synthesis_hints
+        from .collect_synthesis import synthesis_hint_lines
 
         uid = str(user_id)
         config = self._config()
@@ -1582,7 +1590,7 @@ class ActivityReadModelApplication:
         lines = ["【活动背包】"]
         if not activities:
             lines.append("暂无集字活动")
-            return "\n".join(lines)
+            return ActivityMessage.from_lines(lines)
 
         state = self.repository.collect_state(
             uid, [str(activity["key"]) for activity in activities]
@@ -1624,7 +1632,7 @@ class ActivityReadModelApplication:
                 lines.append("暂无兑换词组")
                 continue
             if ok and runtime.get("ok") and "exchange" in set(runtime.get("features") or ()):
-                lines.extend(synthesis_hints(activity, inventory, claim_state))
+                lines.extend(synthesis_hint_lines(activity, inventory, claim_state))
             lines.append("可兑换词组：")
             for phrase in phrases:
                 need = _phrase_need_counter(phrase["phrase"])
@@ -1668,7 +1676,7 @@ class ActivityReadModelApplication:
             # 既保持原有「段间恰一空行」的纯文本形态，也避免 QQ 原生
             # markdown（`\n`→`\r`）把下一段标题吞进上一行。
             lines.append("")
-        return self._tighten_blank_lines(lines)
+        return ActivityMessage.from_lines(lines, compact=True)
 
     @staticmethod
     def _tighten_blank_lines(lines: list[str]) -> str:

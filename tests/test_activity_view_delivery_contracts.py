@@ -44,6 +44,8 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as activity_module
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_queries as queries
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
@@ -51,7 +53,7 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDLERS_PATH = (
-    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
+    ROOT / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py'
 )
 
 
@@ -195,17 +197,17 @@ VIEWS = {
     ),
     "bag": (
         "activity_bag_cmd",
-        lambda read_model: read_model.collect_bag_guidance_text("u1"),
+        lambda read_model: render_activity_message(read_model.collect_bag_guidance_message("u1")),
         ("活动背包", "保底进度", "兑换：活动兑换 福运绵长"),
     ),
     "reward": (
         "activity_rewards_cmd",
-        lambda read_model: read_model.reward_catalog_text("u1"),
+        lambda read_model: render_activity_message(read_model.reward_catalog_message("u1")),
         ("每日签到奖励", "每日任务奖励", "周常任务奖励"),
     ),
     "gameplay": (
         "activity_gameplay_cmd",
-        lambda read_model: read_model.gameplay_personal_text("u1"),
+        lambda read_model: render_activity_message(read_model.gameplay_personal_message("u1")),
         ("【我的玩法进度】", "字牌", "保底"),
     ),
 }
@@ -406,7 +408,7 @@ class ActivityViewDeliveryContractTests(unittest.TestCase):
     def test_center_command_links_are_never_duplicated_as_buttons(self) -> None:
         """QQ 原生按钮：整行命令链接移入键盘后不得同时留在正文。"""
 
-        text = self._read_model().activity_center_text()
+        text = render_activity_message(self._read_model().activity_center_message())
         links = _link_commands(text)
         self.assertGreaterEqual(len(links), 2, "中心卡片应含命令蓝字")
 
@@ -442,12 +444,9 @@ class ActivityViewDeliveryContractTests(unittest.TestCase):
         for view, (command, _anchor, _sentinel) in expected.items():
             with self.subTest(handler=command):
                 body = _handler_body(source, command)
-                self.assertIn("native_markdown=True", body)
-                self.assertIn(
-                    "fallback_msg=strip_md_command_links(text)",
-                    body,
-                    f"{command} 未走剥链接纯文本降级",
-                )
+                self.assertIn("await execute(bot, event,", body)
+        self.assertIn("native_markdown=True, fallback_msg=fallback", source)
+        self.assertIn("else strip_md_command_links(text)", source)
 
     def test_shop_and_bag_handlers_reach_the_same_seam_at_runtime(self) -> None:
         """运行期接线：商店/背包 handler 真的把提示文本交给共享缝隙。"""
@@ -464,15 +463,13 @@ class ActivityViewDeliveryContractTests(unittest.TestCase):
 
                 with (
                     patch.object(
-                        activity_module, "assign_bot", AsyncMock(return_value=None)
+                        queries, "assign_bot", AsyncMock(return_value=None)
                     ),
-                    patch.object(activity_module, "handle_send", capture),
+                    patch.object(queries, "handle_send", capture),
                     patch.object(
-                        activity_module,
-                        "_ensure_user",
-                        AsyncMock(
-                            return_value=(True, {"user_id": "u1"}, "")
-                        ),
+                        queries,
+                        "check_user",
+                        lambda event: (True, {"user_id": "u1"}, ""),
                     ),
                     patch.object(
                         activity_module,

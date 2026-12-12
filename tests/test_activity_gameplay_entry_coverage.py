@@ -20,6 +20,8 @@ import nonebot
 
 nonebot.init()
 
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
+
 from nonebot_plugin_xiuxian_2.features.activity.center import (
     _commands_for_activity,
     gameplay_entry_commands,
@@ -170,7 +172,7 @@ class MaxConfigRenderingTests(unittest.TestCase):
 
     def test_max_config_keeps_every_entry_reachable_in_grouped_rows(self) -> None:
         application = self._application()
-        text = application.activity_center_text("u1")
+        text = render_activity_message(application.activity_center_message("u1"))
         # All six gameplay entries stay reachable after the mapping change —
         # asserted by command inside the mqqapi links and by label in plain.
         for command in (
@@ -193,7 +195,7 @@ class MaxConfigRenderingTests(unittest.TestCase):
 
     def test_max_config_payload_stays_well_below_qq_limits(self) -> None:
         application = self._application()
-        text = application.activity_center_text("u1")
+        text = render_activity_message(application.activity_center_message("u1"))
         payload_bytes = len(text.encode("utf-8"))
         # QQ native markdown single-message budget: the plugin's own md模板
         # input cap is 64 KiB; the card must stay far below it even at max

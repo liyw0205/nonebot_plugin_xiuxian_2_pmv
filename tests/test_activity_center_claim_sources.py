@@ -22,6 +22,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 
 
 NOW = datetime(2026, 10, 15, 12)
@@ -200,7 +201,7 @@ class ActivityCenterClaimSourcesTests(unittest.TestCase):
             "boss_milestone_claimed": set(),
             "boss_progress": {},
         }
-        text = app.activity_center_text("u1")
+        text = render_activity_message(app.activity_center_message("u1"))
         self.assertIn("活动首领领奖 进度", strip_md_command_links(text))
         self.assertNotIn("mqqapi://aio/inlinecmd", strip_md_command_links(text))
         self.assertIn(quote("活动首领领奖 进度"), text)

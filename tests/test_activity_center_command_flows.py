@@ -42,7 +42,9 @@ GAMEPLAY_TYPES = ("collect_words", "event_points", "activity_boss")
 
 def _registered_commands() -> set[str]:
     """Command names and aliases registered by the activity module."""
-    source = ACTIVITY_MODULE.read_text(encoding="utf-8")
+    source = ACTIVITY_MODULE.read_text(encoding="utf-8") + (
+        ROOT / "nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py"
+    ).read_text(encoding="utf-8")
     names: set[str] = set()
     for match in re.finditer(
         r'on_command\(\s*"([^"]+)"(?:\s*,\s*aliases=\{([^}]*)\})?', source
@@ -74,6 +76,19 @@ class ActivityCenterCommandFlowsTests(unittest.TestCase):
         assert len(registered) > 30
         assert {"活动中心", "活动大厅"} <= registered
         assert _card_targets() <= registered
+
+    def test_manifest_casefolds_boss_alias_without_losing_live_inputs(self) -> None:
+        from nonebot_plugin_xiuxian_2.bootstrap.registry import FeatureRegistry
+        from nonebot_plugin_xiuxian_2.features.activity.manifest import FEATURE
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_queries import activity_boss_cmd
+
+        registry = FeatureRegistry()
+        registry.register(FEATURE)
+        boss = next(command for command in FEATURE.commands if command.name == "活动首领")
+        assert boss.aliases == ("活动BOSS",)
+        source = (ROOT / "nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py").read_text(encoding="utf-8")
+        assert 'aliases={"活动BOSS", "活动Boss"}' in source
+        assert activity_boss_cmd is not None
 
 
     def test_card_lifecycle_agrees_with_the_entry_flow_gate(self) -> None:

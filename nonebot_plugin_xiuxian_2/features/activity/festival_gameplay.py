@@ -190,9 +190,12 @@ class FestivalGameplayRepository:
             return result
 
     def progress_text(self, user_id=None, kind=None, query=""):
+        return self.progress_message(user_id, kind, query).plain
+
+    def progress_message(self, user_id=None, kind=None, query=""):
         from .activity_rules import get_gameplay_activities
         from .presentation.activity_config import activity_runtime_state, activity_state, parse_time
-        from ...adapters.nonebot.markdown import build_md_command_link
+        from .messages import ActivityCommandLink, ActivityMessage
         from .activity_views import ACTIVITY_EVENT_LABELS
         config = self._config()
         now = self.clock()
@@ -220,7 +223,7 @@ class FestivalGameplayRepository:
                         lines.append(f"我的{row['ticket_name']}：{(state or {}).get('balance', '0')}")
                     lines.extend(f"{prize['name']}：{prize['reward']}" for prize in row["prizes"])
                     if ok:
-                        lines.append(build_md_command_link("抽奖", f"活动抽奖 {row['name']}"))
+                        lines.append(ActivityCommandLink("抽奖", f"活动抽奖 {row['name']}"))
                 else:
                     global_row = uow.query_one("SELECT total FROM activity_community_progress WHERE activity_key=?", (key,)) or {"total": "0"}
                     current = require_exact_integer(global_row["total"], field="community_progress", subject="actor")
@@ -233,6 +236,6 @@ class FestivalGameplayRepository:
                         lines.append(f"{milestone['name']} · {milestone['target']} 贡献 · {status}：{milestone['reward']}")
                     start = parse_time(row["start_time"], is_start=True)
                     if runtime.get("ok") and "claim" in runtime["features"] and row["enabled"] and (not start or now >= start):
-                        lines.append(build_md_command_link("领取共建奖励", f"共建领奖 {row['name']}"))
+                        lines.append(ActivityCommandLink("领取共建奖励", f"共建领奖 {row['name']}"))
                 lines.append("")
-        return "\n".join(lines).strip() or "当前没有配置对应的活动。"
+        return ActivityMessage.from_lines(lines, trim=True) if lines else ActivityMessage.from_lines(("当前没有配置对应的活动。",))

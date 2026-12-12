@@ -28,6 +28,7 @@ from nonebot_plugin_xiuxian_2.features.activity.collect_synthesis_repository imp
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema, apply_collect_synthesis
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 from nonebot_plugin_xiuxian_2.features.activity import service
 from tests import test_activity_view_delivery_contracts as _delivery
@@ -111,7 +112,7 @@ class CollectSynthesisTests(unittest.TestCase):
         self.assertEqual(5, synthesis_cost(activity_config._migrate_config(explicit)[0]["gameplay_activities"][0]))
 
     def test_player_center_bag_conversion_then_existing_phrase_reward(self):
-        self.assertIn("command=活动背包&", unquote(self.application.read_model.activity_center_text("u")))
+        self.assertIn("command=活动背包&", unquote(render_activity_message(self.application.read_model.activity_center_message("u"))))
         before = self.application.read_model.collect_bag_guidance_text("u")
         self.assertIn("还缺 运x1", before)
         self.assertIn("活动换字 福 运 collect", before)
@@ -345,7 +346,9 @@ class CollectSynthesisTests(unittest.TestCase):
 
     def test_bag_links_delivery_plain_qq_and_manifest_help(self):
         from nonebot_plugin_xiuxian_2.features.activity.manifest import FEATURE
-        text = self.application.read_model.collect_bag_guidance_text("u")
+        message = self.application.read_model.collect_bag_guidance_message("u")
+        text = render_activity_message(message)
+        self.assertEqual(message.plain, self.application.read_model.collect_bag_guidance_text("u"))
         plain, md = _delivery._send_through_entry(_delivery._bot(onebot=True), text, markdown=True)
         self.assertEqual(1, len(plain))
         self.assertEqual([], md)
@@ -359,7 +362,7 @@ class CollectSynthesisTests(unittest.TestCase):
         self.assertEqual(1, sum(c.name == "活动换字" for c in FEATURE.commands))
 
     def test_qq_keyboard_extracts_conversion_without_repeating_body_link(self):
-        text = self.application.read_model.collect_bag_guidance_text("u")
+        text = render_activity_message(self.application.read_model.collect_bag_guidance_message("u"))
         md, rows = _delivery._send_with_keyboard(_delivery._bot(onebot=False), text)
         self.assertEqual(1, len(md))
         self.assertTrue(rows)

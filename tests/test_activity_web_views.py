@@ -23,6 +23,7 @@ import nonebot
 nonebot.init()
 
 from flask import Flask
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 
 from nonebot_plugin_xiuxian_2.adapters.web.blueprints.activity import (
     create_blueprint,
@@ -156,7 +157,7 @@ class ActivityWebViewsTests(unittest.TestCase):
                 )
 
     def test_added_views_match_the_bot_read_models_verbatim(self) -> None:
-        """The route must not re-render: it returns the read model text as-is."""
+        """The route preserves the bot's host rendering of the same read model."""
         database = self._database()
         client = self._client(database)
         read_model = ActivityReadModelApplication(
@@ -164,9 +165,9 @@ class ActivityWebViewsTests(unittest.TestCase):
         )
         expected = {
             "shop": read_model.point_shop_guidance_text("u1"),
-            "bag": read_model.collect_bag_guidance_text("u1"),
-            "reward": read_model.reward_catalog_text("u1"),
-            "gameplay": read_model.gameplay_personal_text("u1"),
+            "bag": render_activity_message(read_model.collect_bag_guidance_message("u1")),
+            "reward": render_activity_message(read_model.reward_catalog_message("u1")),
+            "gameplay": render_activity_message(read_model.gameplay_personal_message("u1")),
         }
         for view, text in expected.items():
             with self.subTest(view=view):

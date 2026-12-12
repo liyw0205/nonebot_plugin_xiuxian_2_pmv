@@ -5,11 +5,9 @@ import time
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, MessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
-from ....adapters.nonebot.markdown import strip_md_command_links
 from ....adapters.nonebot.command_guard import guard_command, result_failure
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
-from ....adapters.nonebot.message_helpers import send_help_message
 from ..application import ActivityApplication
 from ....paths import get_paths
 from ....infrastructure.ids import UUIDGenerator
@@ -21,34 +19,26 @@ from ..service import (
 )
 
 
-activity_help_cmd = on_command("活动帮助", priority=7, block=True)
-activity_manage_cmd = on_command("活动管理", permission=SUPERUSER, priority=5, block=True)
-activity_info_cmd = on_command("活动", aliases={"活动信息", "活动进度", "活动日程"}, priority=10, block=True)
-activity_center_cmd = on_command("活动中心", aliases={"活动大厅"}, priority=10, block=True)
+from ....adapters.nonebot.activity_queries import (
+    activity_help_cmd, activity_manage_cmd, activity_info_cmd, activity_center_cmd,
+    activity_rewards_cmd, activity_tasks_cmd, activity_pass_cmd, activity_gameplay_cmd,
+    activity_rank_cmd, activity_bag_cmd, activity_points_cmd, activity_shop_cmd,
+    activity_boss_cmd, activity_boss_rank_cmd, activity_stage_cmd, activity_community_cmd,
+)
+
+
 activity_claim_cmd = on_command("活动领取", aliases={"活动一键领取", "领取活动奖励", "活动领奖"}, priority=10, block=True)
-activity_rewards_cmd = on_command("活动奖励", priority=10, block=True)
-activity_tasks_cmd = on_command("活动任务", aliases={"活动目标", "活动日常"}, priority=10, block=True)
 activity_task_claim_cmd = on_command("活动任务领取", aliases={"领取活动任务"}, priority=10, block=True)
-activity_pass_cmd = on_command("活动战令", aliases={"活动通行证", "活动活跃"}, priority=10, block=True)
 activity_pass_claim_cmd = on_command("活动战令领取", aliases={"领取活动战令", "领取活动通行证"}, priority=10, block=True)
-activity_gameplay_cmd = on_command("活动玩法", priority=10, block=True)
 activity_sign_cmd = on_command("活动签到", aliases={"节日签到"}, priority=10, block=True)
-activity_rank_cmd = on_command("活动排行", priority=10, block=True)
 activity_rank_claim_cmd = on_command("活动排行领取", aliases={"领取排行奖励"}, priority=10, block=True)
-activity_bag_cmd = on_command("活动背包", aliases={"活动字牌", "集字背包"}, priority=10, block=True)
 activity_exchange_cmd = on_command("活动兑换", aliases={"集字兑换"}, priority=10, block=True)
 activity_synthesis_cmd = on_command("活动换字", aliases={"集字换字"}, priority=10, block=True)
-activity_points_cmd = on_command("活动积分", aliases={"积分活动"}, priority=10, block=True)
-activity_shop_cmd = on_command("活动商店", aliases={"积分商店"}, priority=10, block=True)
 activity_buy_cmd = on_command("活动购买", aliases={"活动兑换商品", "活动商城兑换"}, priority=10, block=True)
-activity_boss_cmd = on_command("活动首领", aliases={"活动BOSS", "活动Boss"}, priority=10, block=True)
-activity_boss_rank_cmd = on_command("活动首领排行", aliases={"活动BOSS排行", "首领伤害榜"}, priority=10, block=True)
 activity_boss_atk_cmd = on_command("活动讨伐", aliases={"活动首领攻击", "使用爆竹", "使用烟花"}, priority=10, block=True)
 activity_boss_claim_cmd = on_command("活动首领领奖", aliases={"领取首领奖励", "首领领奖"}, priority=10, block=True)
-activity_stage_cmd = on_command("活动阶段", priority=10, block=True)
 activity_stage_claim_cmd = on_command("活动阶段领取", aliases={"领取阶段奖励"}, priority=10, block=True)
 activity_lottery_cmd = on_command("活动抽奖", priority=10, block=True)
-activity_community_cmd = on_command("活动共建", priority=10, block=True)
 activity_community_claim_cmd = on_command("共建领奖", priority=10, block=True)
 
 activity_open_cmd = on_command("开启活动", permission=SUPERUSER, priority=5, block=True)
@@ -104,15 +94,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     await handle_send(bot, event, _activity_action_reply("活动抽奖失败", ok, text, data))
 
 
-@activity_community_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("活动共建")
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
-    await assign_bot(bot=bot, event=event)
-    valid, user, _ = await _ensure_user(event)
-    text = activity_application.read_model.festival_progress_text(str(user["user_id"]) if valid else None, kind="community_goal", query=args.extract_plain_text())
-    await handle_send(bot, event, text, native_markdown=True, fallback_msg=strip_md_command_links(text))
-
-
 @activity_community_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("共建领奖")
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
@@ -124,86 +105,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     uid = str(user["user_id"])
     ok, text, data = _run_activity_action("claim_community_rewards", _activity_operation_id(event, "community", uid), uid, query=args.extract_plain_text())
     await handle_send(bot, event, _activity_action_reply("共建领奖失败", ok, text, data))
-
-
-@activity_help_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    await send_help_message(
-        bot,
-        event,
-        ACTIVITY_HELP,
-        k1="信息",
-        v1="活动",
-        k2="签到",
-        v2="活动签到",
-        k3="背包",
-        v3="活动背包",
-    )
-
-
-@activity_manage_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: MessageEvent):
-    await assign_bot(bot=bot, event=event)
-    await send_help_message(
-        bot,
-        event,
-        ACTIVITY_MANAGE_HELP,
-        k1="开启",
-        v1="开启活动 集字",
-        k2="关闭",
-        v2="关闭活动 集字",
-    )
-
-
-@activity_info_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    if not is_user:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
-
-    text = activity_application.read_model.activity_info_text(
-        str(user_info["user_id"])
-    )
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=text,
-    )
-
-
-@activity_center_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    user_id = str(user_info["user_id"]) if is_user else None
-    text = activity_application.read_model.activity_center_text(user_id)
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
-
-
-@activity_stage_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    user_id = str(user_info["user_id"]) if is_user else None
-    text = activity_application.read_model.activity_stage_text(user_id)
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
 
 
 @activity_stage_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
@@ -223,27 +124,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     await handle_send(bot, event, _activity_action_reply("活动阶段领取失败", ok, text, data))
 
 
-@activity_rewards_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    user_id = str(user_info["user_id"]) if is_user else ""
-    # 解析到用户时给出六来源档位与本人状态；否则回退配置口径的奖励文案。
-    text = (
-        activity_application.read_model.reward_catalog_text(user_id)
-        if user_id
-        else activity_application.read_model.rewards_text()
-    )
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        # 奖励目录只有文字，没有蓝字命令链接；纯文本降级仍走后端同一约定。
-        fallback_msg=strip_md_command_links(text),
-    )
-
-
 @activity_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await assign_bot(bot=bot, event=event)
@@ -259,25 +139,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         user_id,
     )
     await handle_send(bot, event, _activity_action_reply("活动领取失败", ok, text, data))
-
-
-@activity_tasks_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    if is_user:
-        text = activity_application.read_model.task_progress_text(
-            str(user_info["user_id"])
-        )
-    else:
-        text = activity_application.read_model.task_catalog_text()
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=text,
-    )
 
 
 @activity_task_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
@@ -298,18 +159,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     await handle_send(bot, event, _activity_action_reply("活动任务领取失败", ok, text, data))
 
 
-@activity_pass_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    if not is_user:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
-
-    text = activity_application.read_model.pass_text(str(user_info["user_id"]))
-    await handle_send(bot, event, text)
-
-
 @activity_pass_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     await assign_bot(bot=bot, event=event)
@@ -326,24 +175,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         query=args.extract_plain_text(),
     )
     await handle_send(bot, event, _activity_action_reply("活动战令领取失败", ok, text, data))
-
-
-@activity_gameplay_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, _ = await _ensure_user(event)
-    text = (
-        activity_application.read_model.gameplay_personal_text(str(user_info["user_id"]))
-        if is_user
-        else activity_application.read_model.gameplay_text()
-    )
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
 
 
 @activity_sign_cmd.handle(parameterless=[Cooldown(cd_time=0)])
@@ -363,26 +194,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await handle_send(bot, event, _activity_action_reply("活动签到失败", ok, text, data))
 
 
-@activity_rank_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    user_id = str(user_info["user_id"]) if is_user else ""
-    query = args.extract_plain_text().strip()
-    text = (
-        activity_application.read_model.rank_board_text(user_id, query)
-        if query
-        else activity_application.read_model.rank_overview_text(user_id)
-    )
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
-
-
 @activity_rank_claim_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     await assign_bot(bot=bot, event=event)
@@ -398,31 +209,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         query=args.extract_plain_text(),
     )
     await handle_send(bot, event, _activity_action_reply("活动排行领取失败", ok, text, data))
-
-
-@activity_bag_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    if not is_user:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
-
-    text = (
-        activity_application.read_model.collect_bag_guidance_text(
-            str(user_info["user_id"])
-        )
-        or activity_application.read_model.collect_bag_text(
-            str(user_info["user_id"])
-        )
-    )
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
 
 
 @activity_exchange_cmd.handle(parameterless=[Cooldown(cd_time=0)])
@@ -462,43 +248,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     await handle_send(bot, event, reply, k1="背包", v1="活动背包")
 
 
-@activity_points_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    if not is_user:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
-
-    text = activity_application.read_model.points_text(str(user_info["user_id"]))
-    await handle_send(bot, event, text)
-
-
-@activity_shop_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    is_user, user_info, msg = await _ensure_user(event)
-    if not is_user:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
-
-    uid = str(user_info["user_id"])
-    # 商店视图与「活动中心/活动阶段/活动玩法」同一投递合同：原生 markdown 保留
-    # 命令链接，降级走剥链接纯文本。此前这里只发纯文本，QQ 原生 markdown 下
-    # 购买引导没有蓝字命令。
-    text = (
-        activity_application.read_model.point_shop_guidance_text(uid)
-        or activity_application.read_model.point_shop_text(uid)
-    )
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
-
-
 @activity_buy_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("活动购买")
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
@@ -516,33 +265,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         query=args.extract_plain_text(),
     )
     await handle_send(bot, event, _activity_action_reply("活动购买失败", ok, text, data))
-
-
-@activity_boss_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    user_id = event.get_user_id()
-    text = activity_application.read_model.boss_status_text(str(user_id))
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
-
-
-@activity_boss_rank_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await assign_bot(bot=bot, event=event)
-    text = activity_application.read_model.boss_rank_text("", 15)
-    await handle_send(
-        bot,
-        event,
-        text,
-        native_markdown=True,
-        fallback_msg=strip_md_command_links(text),
-    )
 
 
 @activity_boss_atk_cmd.handle(parameterless=[Cooldown(cd_time=0)])

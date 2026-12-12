@@ -6,6 +6,7 @@ from flask import Blueprint, request
 from ..api import api_error, api_success
 from ._common import guard
 from ....infrastructure.database import DatabaseUnitOfWork
+from ...nonebot.activity_messages import render_activity_message
 
 
 _SIGN_IN_SCHEMA = {
@@ -105,15 +106,15 @@ def create_blueprint(*, context=None, application=None, permission=None) -> Blue
         view = str(request.args.get("view") or "center").strip() or "center"
         read_model = application.read_model
         views = {
-            "center": read_model.activity_center_text,
+            "center": lambda uid: render_activity_message(read_model.activity_center_message(uid)),
             "detail": read_model.activity_info_text,
             "stage": read_model.activity_stage_text,
             "rank": read_model.rank_overview_text,
             "boss": read_model.boss_status_text,
             "shop": read_model.point_shop_guidance_text,
-            "bag": read_model.collect_bag_guidance_text,
-            "reward": read_model.reward_catalog_text,
-            "gameplay": read_model.gameplay_personal_text,
+            "bag": lambda uid: render_activity_message(read_model.collect_bag_guidance_message(uid)),
+            "reward": lambda uid: render_activity_message(read_model.reward_catalog_message(uid)),
+            "gameplay": lambda uid: render_activity_message(read_model.gameplay_personal_message(uid)),
         }
         render = views.get(view)
         if render is None:

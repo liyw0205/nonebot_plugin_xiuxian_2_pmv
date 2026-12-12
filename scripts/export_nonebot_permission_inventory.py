@@ -95,6 +95,10 @@ _DELEGATED_GUARD_HELPERS = {
         name: "execute" for name in ("xiuxian_message_", "xiuxian_message_img_")
     },
 }
+_ACTIVITY_QUERY_DEPENDENCIES = {
+    "adapters/nonebot/activity_queries.py": "851a437daef152ee4e6fb67a844508ccd64c284d3b947d5fb083af8984786c3b",
+    "features/activity/query_command_service.py": "fa3dcc0d2451f2cdcb5801f81ee10d23a0837bc018a93d0373eed5ad30912e66",
+}
 _REVIEWED_PROFILE_LOOKUPS = {
     "传承力量": {"line": 664, "digest": "7644f42cc00b513a53d5f438b4b914bd34d97a10dfb5a32ff789023cee8916c0", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
     "神秘力量": {"line": 544, "digest": "183eed9678c21eac358d170bd5ab29accbbef6fd669ae837ad7264beef0cdd99", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
@@ -112,13 +116,13 @@ _REVIEWED_PROFILE_LOOKUPS = {
     "地图委托": {"line": 2685, "digest": "ec1e141ffe8a0fb3ccf821ff4587e0f904490b138b31bcda0dc09c57faff5831", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission reads"},
     "接取委托": {"line": 2720, "digest": "f4b8e2632d17bd8901c59c12a398ba30746bf69ccc06c25c8d8aa13a52f42ef1", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission issuance"},
     "委托完成": {"line": 2746, "digest": "b06d283cec103fd1f3f09edf9b1d18969bbfac3f029fb8f096d152808baf2336", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before settlement"},
-    "活动中心": {"line": 182, "digest": "29c84bc598c78905f1ec08c3976b635da87e5e9d895dd94578da7b5b2b42c7ae", "kind": "public_activity_read", "review": "missing profile supplies None to activity_center_text for a public overview; no activity action or claim is executed"},
-    "活动任务": {"line": 267, "digest": "753fc523fa2ea8fb32f15dc21ad94e0629334f95ac5b3d99071ce3e3b345a53b", "kind": "public_activity_read", "review": "missing profile uses task_catalog_text instead of personal task_progress_text; no task claim is executed"},
-    "活动共建": {"line": 111, "digest": "3ae6a777ddbee4907a05250a005358658882463b6401c0f6efa9f8c78563cc6f", "kind": "public_activity_read", "review": "missing profile supplies None to festival_progress_text for public community progress; community reward claim has its own enforcing handler"},
-    "活动奖励": {"line": 229, "digest": "4eba43e637c1e073f0ff2636ed583bb47d471bf5cf0504a9017e54b41c70b4f0", "kind": "public_activity_read", "review": "missing profile uses rewards_text instead of personal reward_catalog_text; no reward claim is executed"},
-    "活动排行": {"line": 369, "digest": "38658b27b6e536fcd9e724a094e7212ead083f7d5cf8d87062e7a392542202f6", "kind": "public_activity_read", "review": "missing profile supplies an empty user ID to public rank_board_text/rank_overview_text; rank reward claim has its own enforcing handler"},
-    "活动玩法": {"line": 334, "digest": "8f8db8dbda9439beade2e2f7b9412ef6927742a814f8197f8819ee45555a3a0d", "kind": "public_activity_read", "review": "missing profile uses gameplay_text instead of gameplay_personal_text; no activity action is executed"},
-    "活动阶段": {"line": 197, "digest": "52093a752655f00ec223284c926888107ee343c2d3a9bbb0088acef59780cabc", "kind": "public_activity_read", "review": "missing profile supplies None to activity_stage_text for public progress; stage reward claim has its own enforcing handler"},
+    "活动中心": {"line": 108, "digest": "92982cf34370bbb8a2ab82c1d16ae44b0ce8d8ce46a0f14a8083b63222375a8d", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as None to activity_center_message for a public overview; no activity action or claim is executed"},
+    "活动任务": {"line": 132, "digest": "e2a5baa6d30d025e5096b361aa42b525b4e887a106aaf2037024cfb2167808b8", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile to task_catalog_text instead of personal task_progress_text; no task claim is executed"},
+    "活动共建": {"line": 214, "digest": "d91473f59b3b0eaa06873608516aef3f4b3a0c01f40c0a8208d93598dfe3752a", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as None to festival_progress_message for public community progress; reward claim has its own enforcing handler"},
+    "活动奖励": {"line": 124, "digest": "d8845ecb0f8019a7c9f3085d0ced6f6eb219ac023b369955cfc43dbd6b095a5f", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile to rewards_text instead of personal reward_catalog_text; no reward claim is executed"},
+    "活动排行": {"line": 159, "digest": "5bd18925fe485e91ebc801d4a5e2325eeb8e7f2e5bcdb7f1ddfb805e03e0ba09", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as empty user ID to rank_board_text/rank_overview_text; reward claim has its own enforcing handler"},
+    "活动玩法": {"line": 151, "digest": "abf6d304e7c3f2d9b8d0e99f6c301a0fcdf900a383f94456e5aaa41a190850db", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile to gameplay_text instead of gameplay_personal_text; no activity action is executed"},
+    "活动阶段": {"line": 116, "digest": "ad5dbeabc96b7b69dd3527b7026aab40731f153f25f1ab6ceda07aebf8e1bfad", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as None to activity_stage_text for public progress; reward claim has its own enforcing handler"},
     "魔修入侵": {"line": 1122, "digest": "500becf1f910ffab548456ef3d35fa0e40a4437d204581286ede06edc2212550", "kind": "public_world_event_read", "review": "profile is optional personalization in _build_state_message; missing profile can view world state, with separate attack and reward handlers"},
 }
 _MATCHER_PERMISSION_NOTES = {
@@ -538,6 +542,11 @@ def _profile_review(function: ast.AST, call: ast.Call, command: str, checkers: l
         return None
     digest = _review_source_digest(function)
     checks = {"handler_source_matches_review": digest == note["digest"]}
+    for relative, expected_digest in note.get("dependencies", {}).items():
+        dependency = PACKAGE / relative
+        checks[f"dependency_source_matches_review:{relative}"] = (
+            dependency.is_file() and hashlib.sha256(dependency.read_bytes()).hexdigest() == expected_digest
+        )
     if note["kind"] == "admin_target_lookup":
         checks["superuser_matcher_permission"] = set(checkers) == {"nonebot.permission.SuperUser"}
     if note["kind"] == "map_eligibility":

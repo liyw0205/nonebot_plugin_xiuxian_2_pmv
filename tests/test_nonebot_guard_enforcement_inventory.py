@@ -212,6 +212,56 @@ def test_review_digest_preserves_python311_snapshot_without_mutating_ast():
     assert ast.dump(function, include_attributes=True) == before
 
 
+@pytest.mark.parametrize("name,command", (
+    ("center_", "活动中心"), ("stage_", "活动阶段"), ("rewards_", "活动奖励"),
+    ("tasks_", "活动任务"), ("gameplay_", "活动玩法"), ("rank_", "活动排行"),
+    ("community_", "活动共建"),
+))
+def test_activity_public_review_binds_real_handler_and_delegated_sources(name, command, monkeypatch, tmp_path):
+    path = exporter.PACKAGE / "adapters/nonebot/activity_queries.py"
+    handler = next(node for node in ast.parse(path.read_text(encoding="utf-8")).body
+                   if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    call = next(node for node in ast.walk(handler) if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name) and node.func.id == "check_user")
+    result = exporter._profile_review(handler, call, command, [])
+    assert result["status"] == "verified" and len(result["checks"]) == 3
+    assert set(result["dependencies"]) == {
+        "adapters/nonebot/activity_queries.py", "features/activity/query_command_service.py",
+    }
+    monkeypatch.setattr(exporter, "PACKAGE", tmp_path)
+    result = exporter._profile_review(handler, call, command, [])
+    assert result["status"] == "not_verified"
+    assert result["checks"]["handler_source_matches_review"]
+    assert not any(value for key, value in result["checks"].items() if key.startswith("dependency_"))
+
+
+@pytest.mark.parametrize("name", ("info_", "pass_", "bag_", "points_", "shop_"))
+def test_activity_player_query_direct_guard_rejects_before_service(name):
+    path = exporter.PACKAGE / "adapters/nonebot/activity_queries.py"
+    handler = next(node for node in ast.parse(path.read_text(encoding="utf-8")).body
+                   if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    call = next(node for node in ast.walk(handler) if isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name) and node.func.id == "check_user")
+    result = exporter._bound_rejection(handler, call)
+    assert result["status"] == "rejection_enforced" and result["termination"] == "return"
+
+
+def test_dependency_review_rejects_changed_and_missing_source(monkeypatch, tmp_path):
+    function = ast.parse("async def handler(event):\n    _, user, _ = check_user(event)\n    return user\n").body[0]
+    source = tmp_path / "service.py"
+    monkeypatch.setattr(exporter, "PACKAGE", tmp_path)
+    monkeypatch.setattr(exporter, "_REVIEWED_PROFILE_LOOKUPS", {
+        "query": {"line": function.body[0].value.lineno, "digest": exporter._review_source_digest(function),
+                  "kind": "public_activity_read", "dependencies": {"service.py": hashlib.sha256(b"reviewed").hexdigest()}},
+    })
+    # Generated fixtures only; production sources stay untouched.
+    for content, expected in ((b"reviewed", "verified"), (b"changed", "not_verified")):
+        source.write_bytes(content)
+        assert exporter._profile_review(function, function.body[0].value, "query", [])["status"] == expected
+    source.unlink()
+    assert exporter._profile_review(function, function.body[0].value, "query", [])["status"] == "not_verified"
+
+
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 syntax starts in Python 3.12")
 def test_review_digest_does_not_ignore_real_type_parameters():
     plain = ast.parse("async def handler(event):\n    return event\n").body[0]

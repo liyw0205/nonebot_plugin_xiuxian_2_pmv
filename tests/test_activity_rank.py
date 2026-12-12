@@ -716,8 +716,11 @@ class ActivityRankTests(unittest.TestCase):
             'on_command("活动排行领取", aliases={"领取排行奖励"}', source
         )
         self.assertIn('"claim_rank_rewards"', source)
-        self.assertIn("rank_board_text", source)
-        self.assertIn("rank_overview_text", source)
+        adapter = (ACTIVITY_MODULE.parents[3] / "adapters/nonebot/activity_queries.py").read_text(encoding="utf-8")
+        service = (ACTIVITY_MODULE.parents[1] / "query_command_service.py").read_text(encoding="utf-8")
+        self.assertIn('await execute(bot, event, "rank", args.extract_plain_text()', adapter)
+        self.assertIn("rank_board_text(uid, query)", service)
+        self.assertIn("rank_overview_text(uid)", service)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity
 from nonebot_plugin_xiuxian_2.features.activity.read_model_application import ActivityReadModelApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as activity_module
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_queries as queries
 from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import load_config
 from nonebot_plugin_xiuxian_2.features.activity.activity_rules import get_gameplay_activities
 
@@ -121,25 +122,26 @@ class TestActivityGameplayPersonal(unittest.TestCase):
 
     def test_real_handler_wiring(self) -> None:
         source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
+            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py'
         ).read_text(encoding="utf-8")
         start = source.index("@activity_gameplay_cmd.handle")
-        handler_source = source[start : source.index("@activity_sign_cmd.handle", start)]
-        self.assertIn('gameplay_personal_text(str(user_info["user_id"]))', handler_source)
-        self.assertIn("else activity_application.read_model.gameplay_text()", handler_source)
+        handler_source = source[start : source.index("@activity_rank_cmd.handle", start)]
+        self.assertIn('await execute(bot, event, "gameplay", user_id=profile["user_id"] if valid else None)', handler_source)
+        service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/query_command_service.py').read_text(encoding="utf-8")
+        self.assertIn("model.gameplay_personal_message(uid) if uid else model.gameplay_text()", service_source)
 
         # Invoke the registered handler itself: a resolved user gets the
         # personal view, an unknown user falls back to the shared view.
         handler = activity_module.activity_gameplay_cmd.handlers[0].call
         application = ActivityApplication(self.database)
         event = SimpleNamespace(get_user_id=lambda: "user-1", message_id="m1")
-        bot = SimpleNamespace(self_id="bot-1")
+        bot = SimpleNamespace(self_id="bot-1", adapter=SimpleNamespace(get_name=lambda: "QQ"))
         sent: list[str] = []
 
         with (
-            patch.object(activity_module, "assign_bot", AsyncMock(return_value=None)),
-            patch.object(activity_module, "handle_send", AsyncMock(side_effect=lambda *a, **k: sent.append(str(k.get("message") or (a[-1] if a else ""))))),
-            patch.object(activity_module, "_ensure_user", AsyncMock(return_value=(True, {"user_id": "user-1"}, ""))),
+            patch.object(queries, "assign_bot", AsyncMock(return_value=None)),
+            patch.object(queries, "handle_send", AsyncMock(side_effect=lambda *a, **k: sent.append(str(k.get("message") or (a[-1] if a else ""))))),
+            patch.object(queries, "check_user", return_value=(True, {"user_id": "user-1"}, "")),
             patch.object(activity_module, "activity_application", application),
         ):
             asyncio.run(handler(bot, event))
@@ -150,9 +152,9 @@ class TestActivityGameplayPersonal(unittest.TestCase):
 
         sent.clear()
         with (
-            patch.object(activity_module, "assign_bot", AsyncMock(return_value=None)),
-            patch.object(activity_module, "handle_send", AsyncMock(side_effect=lambda *a, **k: sent.append(str(k.get("message") or (a[-1] if a else ""))))),
-            patch.object(activity_module, "_ensure_user", AsyncMock(return_value=(False, None, "not-user"))),
+            patch.object(queries, "assign_bot", AsyncMock(return_value=None)),
+            patch.object(queries, "handle_send", AsyncMock(side_effect=lambda *a, **k: sent.append(str(k.get("message") or (a[-1] if a else ""))))),
+            patch.object(queries, "check_user", return_value=(False, None, "not-user")),
             patch.object(activity_module, "activity_application", application),
         ):
             asyncio.run(handler(bot, event))

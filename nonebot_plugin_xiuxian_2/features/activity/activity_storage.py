@@ -8,7 +8,6 @@ from ...infrastructure.database import DatabaseUnitOfWork
 from ..base.schema_catalog import sqlite_table_names
 
 from ...infrastructure.database import backend as db_backend
-from ...infrastructure.database.game_storage import XiuxianDateManage
 from .presentation.activity_config import DATE_FMT, DEFAULT_CONFIG_PATH, TIME_FMT
 from .activity_utils import _clean_text
 
@@ -16,6 +15,8 @@ _sql_message_instance = None
 
 
 def _sql_message():
+    from ...infrastructure.database.game_storage import XiuxianDateManage
+
     global _sql_message_instance
     if _sql_message_instance is None:
         _sql_message_instance = XiuxianDateManage()

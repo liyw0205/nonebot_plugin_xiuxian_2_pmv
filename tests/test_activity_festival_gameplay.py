@@ -22,6 +22,8 @@ from nonebot_plugin_xiuxian_2.features.activity.festival_rules import normalize_
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema, apply_activity_event_receipts, apply_festival_gameplay
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_queries as queries
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 from nonebot_plugin_xiuxian_2.features.activity.redemption import ActivityRedemptionRejected
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
@@ -156,7 +158,9 @@ def test_settlement_stage_can_claim_ended_community_but_not_draw(festival):
     festival.cfg["gameplay_activities"][1]["milestones"][0]["target"] = 1
     festival.cfg["gameplay_activities"][1]["end_time"] = "2026-12-07 23:59:59"
     festival.cfg["extensions"]["stages"] = [{"key": "settle", "name": "领奖期", "stage_type": "settlement", "start_time": "0", "end_time": "无限", "features": ["claim"]}]
-    text = festival.repo.progress_text("u")
+    message = festival.repo.progress_message("u")
+    text = render_activity_message(message)
+    assert festival.repo.progress_text("u") == message.plain
     assert "[抽奖]" not in text and "[领取共建奖励]" in text
     assert festival.repo.settle("settle-draw", "u", "draw")["reason"] == "festival_stage_closed"
     assert festival.repo.settle("settle-claim", "u", "claim")["status"] == "applied"
@@ -228,11 +232,13 @@ def test_real_reward_handlers_settle_once_and_return_specific_refusals(festival,
 def test_real_community_view_handler_supplies_plain_text_fallback(festival, monkeypatch):
     event(festival)
     monkeypatch.setattr(commands, "activity_application", ActivityApplication(festival.db))
-    monkeypatch.setattr(commands, "assign_bot", AsyncMock())
-    monkeypatch.setattr(commands, "_ensure_user", AsyncMock(return_value=(True, {"user_id": "u"}, "")))
+    monkeypatch.setattr(queries, "assign_bot", AsyncMock())
+    monkeypatch.setattr(queries, "check_user", lambda event: (True, {"user_id": "u"}, ""))
     send = AsyncMock()
-    monkeypatch.setattr(commands, "handle_send", send)
-    asyncio.run(commands.activity_community_cmd.handlers[0].call("bot", SimpleNamespace(), SimpleNamespace(extract_plain_text=lambda: "")))
+    monkeypatch.setattr(queries, "handle_send", send)
+    bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"), self_id="fixture")
+    request = SimpleNamespace(get_user_id=lambda: "u", message_id="community")
+    asyncio.run(commands.activity_community_cmd.handlers[0].call(bot, request, SimpleNamespace(extract_plain_text=lambda: "")))
     text = send.call_args.args[2]
     assert "我的贡献：1" in text and "[领取共建奖励]" in text
     assert send.call_args.kwargs["native_markdown"] is True

@@ -287,6 +287,126 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(item["source_validation"]["checks"]["registered_matcher_links_handler"])
                 self.assertTrue(item["source_validation"]["checks"]["rejection_branch_replies_and_finishes"])
 
+    async def test_activity_queries_keep_registry_aliases_and_profile_semantics(self):
+        from tests.profile_info_probe import database_projection
+        from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_queries
+        from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands
+
+        expected = {
+            "活动帮助": ("help_", set()), "活动管理": ("manage_", set()),
+            "活动": ("info_", {"活动信息", "活动进度", "活动日程"}),
+            "活动中心": ("center_", {"活动大厅"}), "活动奖励": ("rewards_", set()),
+            "活动任务": ("tasks_", {"活动目标", "活动日常"}),
+            "活动战令": ("pass_", {"活动通行证", "活动活跃"}), "活动玩法": ("gameplay_", set()),
+            "活动排行": ("rank_", set()), "活动背包": ("bag_", {"活动字牌", "集字背包"}),
+            "活动积分": ("points_", {"积分活动"}), "活动商店": ("shop_", {"积分商店"}),
+            "活动首领": ("boss_", {"活动BOSS", "活动Boss"}),
+            "活动首领排行": ("boss_rank_", {"活动BOSS排行", "首领伤害榜"}),
+            "活动阶段": ("stage_", set()), "活动共建": ("community_", set()),
+        }
+        players = {"活动", "活动战令", "活动背包", "活动积分", "活动商店"}
+        public_profiles = {"活动中心", "活动奖励", "活动任务", "活动玩法", "活动排行", "活动阶段", "活动共建"}
+        permissions = {item["command"]: item for item in self.permission_inventory()["commands"]}
+        entries = [entry for entry in self.entries if entry["command"] in expected]
+        self.assertEqual(len(entries), 16)
+        config = activity_config._load_default_config()
+        paths = (self.context.paths.game_db, self.context.paths.player_db, self.context.paths.impart_db)
+        with sqlite3.connect(self.context.paths.player_db) as conn:
+            conn.execute("INSERT INTO avatar(user_id,main_id,avatar_id,active_id,create_time) "
+                         "VALUES('900001','900001','900002','900002','2026-11-11 00:00:00')")
+        before = tuple(database_projection(path) for path in paths)
+        number = 901000
+        service_calls = []
+        real_execute = activity_queries.ActivityQueryCommandService.execute
+
+        def observe_query(service, context, action, text=""):
+            reply = real_execute(service, context, action, text)
+            service_calls.append((service, context, action, text, reply))
+            return reply
+
+        async def verify_query(entry, scenario, text, event_type="group"):
+            nonlocal number
+            number += 1
+            command = entry["command"]
+            start, checks = len(service_calls), check_profile.call_count
+            result = await run_case(entry, scenario, number, input_text=text, event_type=event_type)
+            self.assertEqual(result["status"], "pass", json.dumps(result, ensure_ascii=False))
+            reply_text = "\n".join(result["replies"])
+            self.assertTrue(reply_text.strip())
+            rejected = scenario == "unregistered_player" and command in players
+            self.assertEqual("修仙界没有道友的信息" in reply_text, rejected)
+            self.assertEqual(check_profile.call_count - checks, int(command in players | public_profiles))
+            if rejected:
+                self.assertEqual(len(service_calls), start)
+                return
+            self.assertEqual(len(service_calls), start + 1)
+            service, context, action, argument, reply = service_calls[-1]
+            self.assertIs(service.read_model, activity_commands.activity_application.read_model)
+            self.assertEqual(action, expected[command][0].removesuffix("_"))
+            self.assertEqual(argument, text[len(command):].lstrip() if text.startswith(command + " ") else "")
+            if command in players | public_profiles:
+                uid = None if scenario == "unregistered_player" else "900002"
+            elif command == "活动首领":
+                uid = "900099" if scenario == "unregistered_player" else "900001"
+            else:
+                uid = None
+            self.assertEqual(context.user_id, uid)
+            self.assertEqual(context.message_id, str(number))
+            self.assertEqual(context.scene, event_type)
+            self.assertEqual(context.group_id, "900100" if event_type == "group" else None)
+            self.assertEqual(context.account_id, "900000")
+            self.assertIsNone(context.event_id)
+            self.assertIsNone(context.reply_to_message_id)
+            expected_title = activity_queries.strip_md_command_links(
+                activity_queries.render_message(reply.content)
+            ).splitlines()[0]
+            self.assertIn(expected_title, reply_text)
+
+        with patch.object(activity_config, "load_config", return_value=config), \
+                patch.object(activity_queries.ActivityQueryCommandService, "execute", autospec=True,
+                             side_effect=observe_query), \
+                patch.object(activity_queries, "check_user", wraps=activity_queries.check_user) as check_profile:
+            for entry in entries:
+                command = entry["command"]
+                name, aliases = expected[command]
+                with self.subTest(command=command):
+                    self.assertEqual(entry["priority"], 7 if command == "活动帮助" else 5 if command == "活动管理" else 10)
+                    self.assertTrue(entry["block"])
+                    self.assertEqual({value.casefold() for value in entry["aliases"]}, {value.casefold() for value in aliases})
+                    self.assertTrue(any(handler["name"] == name and handler["file"].endswith("/adapters/nonebot/activity_queries.py")
+                                        for handler in entry["handler_sources"]))
+                    matcher_name = next(key for key, value in vars(activity_queries).items() if value is entry["matcher"])
+                    self.assertIs(getattr(activity_commands, matcher_name), entry["matcher"])
+                    guards = permissions[command]["handler_guards"][0]["guard_calls"]
+                    if command in players | public_profiles:
+                        self.assertEqual(len(guards), 1)
+                        self.assertEqual(guards[0]["result_binding"]["status"], "rejection_enforced" if command in players else "reviewed_exception")
+                    else:
+                        self.assertEqual(guards, [])
+                    if command == "活动管理":
+                        self.assertEqual(permissions[command]["matcher_permission_checkers"], ["nonebot.permission.SuperUser"])
+                        for event_type in ("group", "private"):
+                            number += 1
+                            start, checks = len(service_calls), check_profile.call_count
+                            result = await run_case(entry, "unregistered_player", number, input_text=command,
+                                                    event_type=event_type)
+                            self.assertEqual(result["status"], "blocked", json.dumps(result, ensure_ascii=False))
+                            self.assertEqual(result["replies"], [])
+                            self.assertEqual(result["reason"], "permission/rule rejected")
+                            self.assertEqual(len(service_calls), start)
+                            self.assertEqual(check_profile.call_count, checks)
+                            await verify_query(entry, "admin_missing", command, event_type)
+                        continue
+                    for text in sorted({command, *aliases}):
+                        for scenario in ("missing", "unregistered_player"):
+                            await verify_query(entry, scenario, text)
+                    for scenario in ("missing", "unregistered_player"):
+                        await verify_query(entry, scenario, command, "private")
+                    if command in {"活动排行", "活动共建"}:
+                        await verify_query(entry, "missing", command + " __fixture_unknown_activity__")
+        self.assertEqual(tuple(database_projection(path) for path in paths), before)
+
     @classmethod
     def permission_inventory(cls):
         if not hasattr(cls, "_permission_inventory"):

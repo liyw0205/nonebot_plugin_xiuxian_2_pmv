@@ -24,6 +24,7 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 
 
 class ActivityCenterTests(unittest.TestCase):
@@ -141,7 +142,10 @@ class ActivityCenterTests(unittest.TestCase):
             config_loader=lambda: config,
             clock=SimpleNamespace(now=lambda: datetime(2026, 10, 15, 12)),
         )
-        markdown = app.activity_center_text()
+        message = app.activity_center_message()
+        markdown = render_activity_message(message)
+        assert app.activity_center_text() == message.plain
+        assert "mqqapi" not in message.plain
         assert "**活动中心**" in markdown
         assert "mqqapi://aio/inlinecmd" in markdown
         assert "活动签到" in strip_md_command_links(markdown)
