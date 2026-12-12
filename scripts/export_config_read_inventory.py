@@ -113,6 +113,8 @@ def _runtime_wiring(package: Path) -> dict[str, Any]:
     context_path = package / "bootstrap/context.py"
     service_path = package / "infrastructure/config/service.py"
     legacy_provider_path = package / "infrastructure/config/runtime_settings.py"
+    nonebot_provider_path = package / "adapters/nonebot/settings.py"
+    entrypoint_path = package / "__init__.py"
     runtime_path = package / "bootstrap/runtime.py"
     plugin_path = package / "plugin.py"
 
@@ -182,6 +184,27 @@ def _runtime_wiring(package: Path) -> dict[str, Any]:
                 })
 
     deployment_injected = "deployment_provider" in config_keywords
+    nonebot_provider_tree = parse(nonebot_provider_path)
+
+    def function_source(tree: ast.Module, path: Path, name: str) -> dict[str, Any] | None:
+        node = next(
+            (node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name),
+            None,
+        )
+        return source(path, node) if node is not None else None
+
+    settings_bindings = []
+    for path, tree in ((entrypoint_path, parse(entrypoint_path)), (plugin_path, plugin_tree)):
+        for scope in ast.walk(tree):
+            if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for call in ast.walk(scope):
+                if isinstance(call, ast.Call) and _call_name(call.func) == "configure_nonebot_settings":
+                    settings_bindings.append({
+                        **source(path, call),
+                        "caller": scope.name,
+                        "arguments": [ast.unparse(argument) for argument in call.args],
+                    })
     return {
         "runtime_context": {
             **source(context_path, builder),
@@ -209,6 +232,14 @@ def _runtime_wiring(package: Path) -> dict[str, Any]:
         "legacy_settings_provider": {
             **source(legacy_provider_path),
             "precedence": ["NoneBot driver config", "persisted XiuConfig", "call-site default"],
+            "source_binding": "sources injected into the existing singleton; no host reads in the provider",
+            "unbound_library_precedence": ["call-site default"],
+            "nonebot_binding": {
+                "configure": function_source(nonebot_provider_tree, nonebot_provider_path, "configure_nonebot_settings"),
+                "driver_config": function_source(nonebot_provider_tree, nonebot_provider_path, "_driver_config"),
+                "persisted_config": function_source(nonebot_provider_tree, nonebot_provider_path, "_persisted_config"),
+                "call_sites": settings_bindings,
+            },
         },
         "bootstrap_boolean_override": {
             **source(runtime_path),

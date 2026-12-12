@@ -171,8 +171,28 @@ class RefactorInventoryTests(unittest.TestCase):
             self.assertEqual(payload["runtime_wiring"]["runtime_context"]["effective_precedence"], ["environment", "JSON config file", "code default"])
             self.assertTrue(payload["runtime_wiring"]["runtime_context"]["settings_override_bypasses_config_service"])
             self.assertFalse(payload["runtime_wiring"]["nonebot_startup"]["settings_argument_passed"])
+            self.assertIsNone(payload["runtime_wiring"]["legacy_settings_provider"]["nonebot_binding"]["driver_config"])
+            self.assertEqual(payload["runtime_wiring"]["legacy_settings_provider"]["nonebot_binding"]["call_sites"], [])
             self.assertEqual(payload["precedence"]["config_service"][0], "environment")
             json.dumps(payload, ensure_ascii=False)
+
+    def test_config_inventory_records_actual_nonebot_provider_and_composition_roots(self) -> None:
+        wiring = export_config_read_inventory._runtime_wiring(export_config_read_inventory.PACKAGE)
+        legacy = wiring["legacy_settings_provider"]
+        binding = legacy["nonebot_binding"]
+        for name in ("configure", "driver_config", "persisted_config"):
+            self.assertEqual(binding[name]["file"], "adapters/nonebot/settings.py")
+            self.assertGreater(binding[name]["line"], 0)
+        self.assertEqual(
+            {(call["file"], call["caller"], tuple(call["arguments"])) for call in binding["call_sites"]},
+            {
+                ("__init__.py", "_load_feature_plugins_if_initialized", ("driver",)),
+                ("plugin.py", "install_driver_hooks", ("driver",)),
+            },
+        )
+        self.assertEqual(legacy["precedence"], ["NoneBot driver config", "persisted XiuConfig", "call-site default"])
+        self.assertFalse(wiring["runtime_context"]["config_service_call"]["deployment_provider_injected"])
+        self.assertFalse(wiring["nonebot_startup"]["settings_argument_passed"])
 
     def test_permission_inventory_links_matcher_checkers_handler_calls_and_global_gates(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

@@ -1989,7 +1989,9 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
     if existing is not None:
         return existing
     from .adapters.nonebot.delivery_transport import configure_default_delivery_transport
+    from .adapters.nonebot.settings import configure_nonebot_settings
 
+    configure_nonebot_settings(driver)
     configure_default_delivery_transport()
     holder: dict[str, Any] = {"context": None, "lifecycle": None}
 

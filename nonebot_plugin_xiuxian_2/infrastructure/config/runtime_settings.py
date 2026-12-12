@@ -8,7 +8,7 @@ _MISSING = object()
 
 
 class SettingsProvider:
-    """统一 NoneBot 配置、持久配置与默认值的读取优先级。"""
+    """Read injected host configuration before persisted values and defaults."""
 
     def __init__(
         self,
@@ -24,8 +24,22 @@ class SettingsProvider:
 
     def reload(self) -> None:
         with self._lock:
-            self._driver_config = self._driver_config_provider()
-            self._persisted = self._persisted_provider()
+            driver_config = self._driver_config_provider()
+            persisted = self._persisted_provider()
+            self._driver_config, self._persisted = driver_config, persisted
+
+    def configure(
+        self,
+        driver_config_provider: Callable[[], Any],
+        persisted_provider: Callable[[], Any],
+    ) -> None:
+        """Bind a host without invalidating previously imported settings references."""
+        with self._lock:
+            driver_config = driver_config_provider()
+            persisted = persisted_provider()
+            self._driver_config_provider = driver_config_provider
+            self._persisted_provider = persisted_provider
+            self._driver_config, self._persisted = driver_config, persisted
 
     def get(self, name: str, default: Any = None) -> Any:
         with self._lock:
@@ -55,24 +69,9 @@ class SettingsProvider:
         return default if value is None else str(value)
 
 
-def _driver_config() -> Any:
-    from ...compatibility.framework import get_driver
-
-    try:
-        return get_driver().config
-    except ValueError:
-        # Library and maintenance imports are valid before NoneBot startup.
-        # Persisted XiuConfig values and explicit defaults remain available.
-        return type("UninitializedNoneBotConfig", (), {})()
-
-
-def _persisted_config() -> Any:
-    from .main import XiuConfig
-
-    return XiuConfig()
-
-
-settings = SettingsProvider(_driver_config, _persisted_config)
+# The plugin composition root binds these sources before loading consumers.
+# A library host can import this module and inject its own sources instead.
+settings = SettingsProvider(lambda: None, lambda: None)
 
 
 def get_xiuxian_settings() -> SettingsProvider:

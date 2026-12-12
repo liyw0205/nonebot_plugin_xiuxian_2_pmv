@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ast
 import importlib
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -54,9 +56,72 @@ class PluginEntrypointTests(unittest.TestCase):
     def test_feature_registration_is_idempotent(self) -> None:
         plugin = importlib.import_module("nonebot_plugin_xiuxian_2")
         driver = type("Driver", (), {"config": object(), "_xiuxian_feature_plugins_loaded": True})()
-        with patch.object(plugin, "get_driver", return_value=driver), patch.object(plugin, "load_all_plugins") as load:
+        with (
+            patch.object(plugin, "get_driver", return_value=driver),
+            patch.object(plugin, "load_all_plugins") as load,
+            patch("nonebot_plugin_xiuxian_2.adapters.nonebot.settings.configure_nonebot_settings") as bind,
+        ):
             plugin._load_feature_plugins_if_initialized()
             load.assert_not_called()
+            bind.assert_not_called()
+
+    def test_fresh_plugin_import_binds_settings_before_consumers(self) -> None:
+        script = r'''
+import tests
+import nonebot
+
+nonebot.init(
+    _env_file=None, nickname={"fixture"},
+    xiuxian_user_command_rate_limit=19,
+    xiuxian_qq_capabilities={"default": {"markdown": False}},
+)
+import nonebot_plugin_xiuxian_2 as plugin
+from nonebot_plugin_xiuxian_2.adapters.nonebot import events, delivery_transport
+from nonebot_plugin_xiuxian_2.adapters.web import core as web
+from nonebot_plugin_xiuxian_2.infrastructure.config.runtime_settings import settings
+from nonebot_plugin_xiuxian_2.infrastructure import runtime_services
+
+assert events.USER_COMMAND_RATE_LIMIT == 19
+assert web._config_int("xiuxian_user_command_rate_limit", 1000) == 19
+assert not delivery_transport._make_transport().capabilities.get("fixture").markdown
+assert events.settings is web.settings is delivery_transport.settings is runtime_services.settings is settings
+driver = nonebot.get_driver()
+hooks = driver._xiuxian_refactored_lifecycle_hooks
+assert driver._xiuxian_feature_plugins_loaded
+plugin._load_feature_plugins_if_initialized()
+assert driver._xiuxian_refactored_lifecycle_hooks is hooks
+assert events.USER_COMMAND_RATE_LIMIT == 19
+'''
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=ENTRYPOINT.parent.parent,
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_library_import_preserves_persisted_fallback_and_later_driver_reload(self) -> None:
+        script = r'''
+import tests
+import nonebot
+import nonebot_plugin_xiuxian_2
+from nonebot_plugin_xiuxian_2.infrastructure.config.runtime_settings import settings
+
+try:
+    nonebot.get_driver()
+except ValueError:
+    pass
+else:
+    raise AssertionError("library configuration initialized a driver")
+assert type(settings._persisted).__name__ == "XiuConfig"
+assert settings.get("p4_test_value", "default") == "default"
+nonebot.init(_env_file=None, p4_test_value="later-host")
+settings.reload()
+assert settings.get("p4_test_value") == "later-host"
+'''
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=ENTRYPOINT.parent.parent,
+            capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_feature_command_control_keeps_historical_identities(self) -> None:
         from nonebot_plugin_xiuxian_2.bootstrap.entrypoints import command_feature_identity

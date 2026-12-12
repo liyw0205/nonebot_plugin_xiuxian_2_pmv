@@ -130,6 +130,21 @@ class RefactorArchitectureTests(unittest.TestCase):
             sorted(imported_modules),
         )
 
+    def test_runtime_settings_do_not_read_a_host_or_persisted_sources_at_import(self) -> None:
+        path = (
+            Path(__file__).resolve().parents[2]
+            / "nonebot_plugin_xiuxian_2/infrastructure/config/runtime_settings.py"
+        )
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                self.assertFalse(set((node.module or "").split(".")) & {"nonebot", "adapters", "compatibility", "main"})
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertFalse(set(alias.name.split(".")) & {"nonebot", "adapters", "compatibility"})
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                self.assertNotIn(node.func.id, {"get_driver", "XiuConfig"})
+
     def test_operation_outcome_uses_injected_clock(self) -> None:
         class FixedClock:
             def now(self):
