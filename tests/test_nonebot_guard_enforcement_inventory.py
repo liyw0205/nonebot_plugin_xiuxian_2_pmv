@@ -134,6 +134,22 @@ def test_season_reward_adapter_links_shared_player_rejection(name, command):
     assert calls[0]["result_binding"]["termination"] == "return"
 
 
+@pytest.mark.parametrize("name,command", (("trial_", "仙途共闯"), ("withdraw_", "退出共闯")))
+def test_cooperative_adapter_links_player_rejection_but_keeps_help_public(name, command):
+    path = exporter.PACKAGE / "adapters/nonebot/cooperative.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    calls = exporter._delegated_guard_calls(path, name, handler.lineno, command, [])
+
+    assert len(calls) == 1
+    assert calls[0]["symbol"] == "check_user"
+    assert calls[0]["delegated_via"] == "execute"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["termination"] == "return"
+    help_handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "help_")
+    assert exporter._delegated_guard_calls(path, "help_", help_handler.lineno, "仙途共闯帮助", []) == []
+
+
 @pytest.mark.parametrize("changed_source,checkers,expected", [
     (False, ["nonebot.permission.SuperUser"], "verified"),
     (True, ["nonebot.permission.SuperUser"], "not_verified"),

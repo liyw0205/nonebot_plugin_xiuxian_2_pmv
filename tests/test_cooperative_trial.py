@@ -627,7 +627,7 @@ def commands():
         nonebot.init(command_start={""})
         driver = nonebot.get_driver()
     with patch.object(driver.config, "command_start", {""}):
-        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import cooperative_commands
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import cooperative as cooperative_commands
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers
         matchers.rebuild_on_compat_index()
         yield cooperative_commands, driver

@@ -2,7 +2,6 @@ import json
 import re
 
 from ...core.messaging import TextReply
-from ..daily.messages import message
 from .cooperative_domain import REASONS, ROLES, STAGES, eligible
 from ...core.number_format import number_to
 
@@ -15,8 +14,8 @@ STAGE_FLAVOR = {
 }
 
 
-def reply(lines, *, links=(), buttons=()):
-    value = message(lines, links=links, buttons=buttons)
+def reply(lines, *, links=(), buttons=(), reason="", subject=""):
+    value = TextReply(tuple(lines), tuple(links), tuple(buttons), reason, subject)
     fallbacks = tuple(re.sub(r" 凭证 [a-f0-9]{32} [0-9]+ [0-9]+", "", command)
                       for _, command in value.buttons)
     link_fallbacks = tuple(re.sub(r" 凭证 [a-f0-9]{32} [0-9]+ [0-9]+", "", f"{label}：{command}")
@@ -47,7 +46,8 @@ def failure(reason, subject=""):
     from ...core.player_reasons import reason_text
 
     text = REASONS.get(reason) or reason_text(reason) or f"闯关记录需要核对（原因：{reason}），请联系管理员。"
-    return reply(("【仙途共闯】", text, *((f"相关道友：{subject}",) if subject else ())), buttons=(("闯关近况", "仙途共闯"),))
+    return reply(("【仙途共闯】", text, *((f"相关道友：{subject}",) if subject else ())),
+                 buttons=(("闯关近况", "仙途共闯"),), reason=reason, subject=subject)
 
 
 def status_message(view, uid):

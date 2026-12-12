@@ -16,7 +16,9 @@ FEATURE_COMMAND_IDENTITIES = {
     )},
 }
 
-ADAPTER_COMMAND_FEATURES = {"growth": "growth", "daily": "daily", "season_rewards": "base"}
+ADAPTER_COMMAND_FEATURES = {
+    "growth": "growth", "daily": "daily", "season_rewards": "base", "cooperative": "dungeon",
+}
 
 
 def feature_plugin_modules(package: str) -> tuple[str, ...]:

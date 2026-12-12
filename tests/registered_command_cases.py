@@ -143,6 +143,43 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 result = await self.command(entry["command"], text=text, scenario="unregistered_player", number=number)
                 self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
 
+    async def test_cooperative_adapter_keeps_aliases_player_rejection_and_public_help(self):
+        expected = {
+            "仙途共闯": ("trial_", "协作试炼"),
+            "退出共闯": ("withdraw_", "退出协作"),
+            "仙途共闯帮助": ("help_", "协作试炼帮助"),
+        }
+        entries = [entry for entry in self.entries if entry["command"] in expected]
+        self.assertEqual(len(entries), len(expected))
+        permissions = {item["command"]: item for item in self.permission_inventory()["commands"]}
+        for entry in entries:
+            with self.subTest(command=entry["command"]):
+                name, alias = expected[entry["command"]]
+                self.assertEqual(entry["priority"], 6)
+                self.assertTrue(entry["block"])
+                self.assertEqual(entry["aliases"], [alias])
+                self.assertTrue(any(
+                    handler["name"] == name and handler["file"].endswith("/adapters/nonebot/cooperative.py")
+                    for handler in entry["handler_sources"]
+                ))
+                guards = permissions[entry["command"]]["handler_guards"][0]["guard_calls"]
+                if name == "help_":
+                    self.assertEqual(guards, [])
+                else:
+                    self.assertEqual(len(guards), 1)
+                    self.assertEqual(guards[0]["result_binding"]["status"], "rejection_enforced")
+        for number, name in enumerate(("仙途共闯", "协作试炼", "退出共闯", "退出协作"), 900430):
+            with self.subTest(command=name):
+                self.snapshot.restore()
+                primary = "仙途共闯" if name in {"仙途共闯", "协作试炼"} else "退出共闯"
+                result = await self.command(primary, text=name, scenario="unregistered_player", number=number)
+                self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
+        for number, name in enumerate(("仙途共闯帮助", "协作试炼帮助"), 900434):
+            with self.subTest(command=name):
+                self.snapshot.restore()
+                result = await self.command("仙途共闯帮助", text=name, scenario="unregistered_player", number=number)
+                self.assertIn("三职同心", "\n".join(result["replies"]))
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]
@@ -166,9 +203,9 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_permission_inventory_covers_all_registered_player_guards(self):
         coverage = self.permission_inventory()["player_guard_coverage"]
-        self.assertEqual(coverage["call_count"], 395)
+        self.assertEqual(coverage["call_count"], 397)
         self.assertEqual(coverage["status_counts"], {
-            "rejection_enforced": 371, "reviewed_exception": 24, "needs_review": 0,
+            "rejection_enforced": 373, "reviewed_exception": 24, "needs_review": 0,
         })
         self.assertEqual(coverage["unresolved"], [])
 

@@ -140,6 +140,9 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.daily"), "xiuxian_daily")
             self.assertEqual(command_feature_identity(prefix + ".features.base.presentation.season_reward_commands"), "xiuxian_base")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.season_rewards"), "xiuxian_base")
+            self.assertEqual(command_feature_identity(prefix + ".features.dungeon.presentation.cooperative_commands"), "xiuxian_dungeon")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative"), "xiuxian_dungeon")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
 
@@ -160,6 +163,9 @@ assert settings.get("p4_test_value") == "later-host"
         season_commands = {"赛季奖励", "领取赛季奖励", "赛季记录", "赛季历史"}
         self.assertFalse(season_commands & legacy_command_names("base"))
         self.assertTrue(season_commands <= legacy_migrated_command_names("base"))
+        cooperative_commands = {"仙途共闯", "协作试炼", "退出共闯", "退出协作", "仙途共闯帮助", "协作试炼帮助"}
+        self.assertFalse(cooperative_commands & legacy_command_names("dungeon"))
+        self.assertTrue(cooperative_commands <= legacy_migrated_command_names("dungeon"))
         self.assertEqual(set(legacy_command_candidates("growth")), {
             ("修行目标", ("新手引导",), "user"),
             ("领取成长奖励", (), "user"),
