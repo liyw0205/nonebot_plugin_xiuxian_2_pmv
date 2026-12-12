@@ -15,4 +15,7 @@ def test_scheduler_inventory_links_runtime_lifecycle_and_host_timezone_contract(
     assert "filesystem -> database -> migrations -> repositories -> jobs -> web" in lifecycle["semantics"]["startup"]
     assert "reverse order" in lifecycle["semantics"]["failure"]
     assert "host scheduler timezone" in lifecycle["semantics"]["timezone"]
-    assert inventory["counts"]["declarations"] == 46
+    assert inventory["counts"]["declarations"] == 47
+    assert {job["kind"] for job in inventory["jobs"]} == {"scheduled_job", "add_job", "schedule"}
+    assert all(entry["file"].endswith("infrastructure/scheduler/deferred.py") for entry in lifecycle["anchors"]["deferred_scheduler"])
+    assert all(entry["file"].endswith("adapters/nonebot/runtime.py") for entry in lifecycle["anchors"]["nonebot_host_wiring"])

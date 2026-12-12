@@ -81,19 +81,36 @@ def _job_declarations(package: Path) -> list[dict[str, Any]]:
                         })
             if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
                 continue
-            if node.func.attr != "add_job":
+            if node.func.attr not in {"add_job", "schedule"}:
                 continue
             owner = ast.unparse(node.func.value)
-            details = _call_details(node)
-            options = details["options"]
+            if node.func.attr == "schedule":
+                keywords = {keyword.arg: keyword.value for keyword in node.keywords if keyword.arg}
+                trigger = keywords.get("trigger")
+                if trigger is None:
+                    continue
+                options = {
+                    str(key.value): _value(value)
+                    for key, value in zip(trigger.keys, trigger.values)
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str)
+                } if isinstance(trigger, ast.Dict) else {}
+                id_node = node.args[0] if node.args else keywords.get("job_id")
+                callback = node.args[1] if len(node.args) > 1 else keywords.get("callback")
+                job_id = _value(id_node) if id_node is not None else None
+                function = _value(callback) if callback is not None else None
+                trigger_kind = options.pop("type", None)
+            else:
+                details = _call_details(node)
+                options = details["options"]
+                job_id, function, trigger_kind = options.get("id"), details["callable"], details["trigger"]
             declarations.append({
-                "kind": "add_job",
+                "kind": node.func.attr,
                 "file": relative,
                 "line": node.lineno,
                 "scheduler": owner,
-                "function": details["callable"],
-                "id": options.get("id"),
-                "trigger": details["trigger"],
+                "function": function,
+                "id": job_id,
+                "trigger": trigger_kind,
                 "trigger_args": options,
                 "timezone": options.get("timezone", "host_scheduler_default"),
             })
@@ -122,10 +139,10 @@ def _source_anchors(package: Path) -> dict[str, list[dict[str, Any]]]:
             "plugin.py",
             (
                 ("async def ensure_jobs()", "job registration phase"),
-                ("bridge = activate_scheduler_bridge()", "activate deferred declarations"),
-                ("await run_legacy_startup()", "run legacy startup callbacks"),
+                ("context.job_scheduler = context.activate_scheduler()", "activate injected scheduler after repositories"),
+                ("await context.host_lifecycle.start()", "start injected host lifecycle after job registration"),
                 ("async def shutdown_jobs()", "job phase shutdown"),
-                ("await run_legacy_shutdown()", "run legacy shutdown callbacks"),
+                ("await context.host_lifecycle.shutdown()", "stop injected host lifecycle after removing plugin jobs"),
             ),
         ),
         "lifecycle_state_machine": (
@@ -147,12 +164,22 @@ def _source_anchors(package: Path) -> dict[str, list[dict[str, Any]]]:
             ),
         ),
         "deferred_scheduler": (
-            "compatibility/scheduler.py",
+            "infrastructure/scheduler/deferred.py",
             (
                 ("def activate(self) -> None:", "activation and retry boundary"),
                 ("self._register(self._pending[0])", "pending head is removed only after successful registration"),
                 ("if job_id and job_id in self._registered:", "same bridge job id is idempotent"),
                 ("raise RuntimeError(f\"duplicate legacy scheduler job id:", "foreign scheduler id conflict is rejected"),
+            ),
+        ),
+        "nonebot_host_wiring": (
+            "adapters/nonebot/runtime.py",
+            (
+                ("context.activate_scheduler = activate_scheduler_bridge", "NoneBot scheduler activation injection"),
+                ("context.host_lifecycle = NoneBotRuntimeLifecycle()", "NoneBot lifecycle injection"),
+                ("await run_legacy_startup()", "preserve legacy startup callbacks"),
+                ("await run_legacy_shutdown()", "preserve legacy shutdown callbacks"),
+                ("configure_runtime_hooks(prepare_transport=", "inject QQ transport preparation and help warmup"),
             ),
         ),
     }
@@ -193,7 +220,7 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
             })
     return {
         "schema": 1,
-        "source": "AST of scheduled_job decorators, add_job calls and require declarations",
+        "source": "AST of scheduled_job decorators, add_job/schedule calls and require declarations",
         "scope": {
             "ids": "literal IDs are reliable; null or expression values require source/runtime review",
             "trigger": "dynamic expressions remain source text; constants are expanded",
@@ -203,11 +230,11 @@ def build_inventory(package: Path = PACKAGE) -> dict[str, Any]:
         "runtime_lifecycle": {
             "source": "composition root, lifecycle state machine, legacy callback bridge and deferred scheduler source anchors",
             "semantics": {
-                "startup": "filesystem -> database -> migrations -> repositories -> jobs -> web; scheduler bridge activates in jobs, then manifest/runtime handlers register and legacy startup callbacks execute",
+                "startup": "filesystem -> database -> migrations -> repositories -> jobs -> web; the injected scheduler activates in jobs, then manifest/runtime handlers register and the injected host lifecycle starts",
                 "failure": "the failing phase shutdown runs first, then completed phases drain in reverse order; legacy startup failure also invokes reverse best-effort legacy shutdown",
                 "duplicates": "legacy callbacks deduplicate by module/qualname; deferred scheduler registration is idempotent for IDs already registered by this bridge and rejects an ID already owned by the host scheduler",
                 "retry": "failed deferred registration remains at the pending head; previously registered declarations remain registered and a later activation retries the failed item",
-                "host_ownership": "this plugin removes its tracked jobs and stops its own workers; scheduler start/stop remains owned by nonebot_plugin_apscheduler",
+                "host_ownership": "this plugin removes its tracked jobs and stops its own workers; scheduler start/stop remains owned by the host (nonebot_plugin_apscheduler for NoneBot); maintenance contexts do not activate an unrelated global scheduler",
                 "timezone": "job declarations without timezone inherit the host scheduler timezone; source inventory does not claim a live host configuration value",
             },
             "anchors": _source_anchors(package),

@@ -23,7 +23,7 @@ from nonebot.exception import FinishedException
 
 from nonebot_plugin_xiuxian_2.compatibility.legacy_jobs import _TARGETS
 from nonebot_plugin_xiuxian_2.bootstrap import LifecyclePhase, build_runtime_context
-from nonebot_plugin_xiuxian_2.compatibility.scheduler import DeferredScheduler
+from nonebot_plugin_xiuxian_2.compatibility.scheduler import DeferredScheduler, activate_scheduler_bridge
 from nonebot_plugin_xiuxian_2.features.world_events.application import DemonEventLifecycleApplication
 from nonebot_plugin_xiuxian_2.features.world_events.attack_application import DemonAttackApplication
 from nonebot_plugin_xiuxian_2.features.world_events.event_state import read_event_state
@@ -103,7 +103,10 @@ def test_runtime_startup_activates_world_event_jobs() -> None:
     async def run() -> None:
         with tempfile.TemporaryDirectory(prefix="world-event-startup-") as directory:
             state, _readiness, context, lifecycle = await startup(
-                build_runtime_context(data_dir=directory, legacy_startup=False)
+                build_runtime_context(
+                    data_dir=directory, legacy_startup=False,
+                    activate_scheduler=activate_scheduler_bridge,
+                )
             )
             try:
                 assert state.phase.value in {"ready", "not_ready"}
@@ -137,6 +140,10 @@ def test_runtime_registration_failure_stays_not_ready_until_all_jobs_recover(tmp
         attempts = []
         add_job = scheduler.add_job
 
+        def activate_scheduler():
+            bridge.activate()
+            return bridge
+
         def reject_demon(function, *args, **kwargs):
             attempts.append(kwargs["id"])
             if failed and kwargs["id"] == "demon_invasion_schedule":
@@ -152,7 +159,10 @@ def test_runtime_registration_failure_stays_not_ready_until_all_jobs_recover(tmp
                 "nonebot.get_driver", side_effect=ValueError("isolated maintenance runtime")
             ):
                 state, readiness, context, lifecycle = await startup(
-                    build_runtime_context(data_dir=tmp_path, settings={}, legacy_startup=False)
+                    build_runtime_context(
+                        data_dir=tmp_path, settings={}, legacy_startup=False,
+                        activate_scheduler=activate_scheduler,
+                    )
                 )
                 for index in range(2):
                     if index:

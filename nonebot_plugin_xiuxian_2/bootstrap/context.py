@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+
+from ..core.ports import JobScheduler, LifecyclePort
 
 from ..infrastructure.database.catalog import DatabaseCatalog
 from ..infrastructure.clock import SystemClock
@@ -37,6 +39,9 @@ class RuntimeContext:
     # commands.  They must not unexpectedly execute legacy resource download
     # hooks; the real NoneBot entry point opts in explicitly.
     legacy_startup: bool = True
+    job_scheduler: JobScheduler | None = None
+    activate_scheduler: Callable[[], JobScheduler | None] | None = None
+    host_lifecycle: LifecyclePort | None = None
 
 
 def build_runtime_context(
@@ -45,6 +50,9 @@ def build_runtime_context(
     settings: Any = None,
     message_gateway: Any = None,
     legacy_startup: bool | None = None,
+    job_scheduler: JobScheduler | None = None,
+    activate_scheduler: Callable[[], JobScheduler | None] | None = None,
+    host_lifecycle: LifecyclePort | None = None,
 ) -> RuntimeContext:
     from ..paths import configure_paths, get_paths
 
@@ -165,6 +173,9 @@ def build_runtime_context(
         message_gateway=message_gateway,
         config_service=config_service,
         legacy_startup=(data_dir is None if legacy_startup is None else bool(legacy_startup)),
+        job_scheduler=job_scheduler,
+        activate_scheduler=activate_scheduler,
+        host_lifecycle=host_lifecycle,
     )
 
 

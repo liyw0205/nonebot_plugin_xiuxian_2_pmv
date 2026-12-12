@@ -5,6 +5,7 @@ import time
 from datetime import timedelta
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...core.ports import JobScheduler
 from .overview_sources import BUSINESS_ZONE
 
 
@@ -85,7 +86,7 @@ class DailyMaintenance:
         return deleted
 
 
-def register_daily_jobs(bridge, maintenance):
+def register_daily_jobs(bridge: JobScheduler | None, maintenance):
     import asyncio
 
     async def recover(scheduled_at=None):
@@ -97,6 +98,8 @@ def register_daily_jobs(bridge, maintenance):
     handlers = {"daily.recover": recover, "daily.cleanup": cleanup}
     if bridge is not None:
         for job_id, handler in handlers.items():
-            bridge.add_job(handler, "interval", id=job_id, seconds=30 if job_id == "daily.recover" else 300,
-                           max_instances=1, coalesce=True, misfire_grace_time=60)
+            bridge.schedule(job_id, handler, trigger={
+                "type": "interval", "seconds": 30 if job_id == "daily.recover" else 300,
+                "max_instances": 1, "coalesce": True, "misfire_grace_time": 60,
+            })
     return handlers

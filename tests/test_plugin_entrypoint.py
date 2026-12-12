@@ -80,11 +80,14 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot import events, delivery_transport
 from nonebot_plugin_xiuxian_2.adapters.web import core as web
 from nonebot_plugin_xiuxian_2.infrastructure.config.runtime_settings import settings
 from nonebot_plugin_xiuxian_2.infrastructure import runtime_services
+from nonebot_plugin_xiuxian_2.bootstrap import runtime
 
 assert events.USER_COMMAND_RATE_LIMIT == 19
 assert web._config_int("xiuxian_user_command_rate_limit", 1000) == 19
 assert not delivery_transport._make_transport().capabilities.get("fixture").markdown
 assert events.settings is web.settings is delivery_transport.settings is runtime_services.settings is settings
+assert runtime._prepare_transport_hook.__module__ == "nonebot_plugin_xiuxian_2.adapters.nonebot.runtime"
+assert runtime._warmup_help_hook.__module__ == "nonebot_plugin_xiuxian_2.adapters.nonebot.runtime"
 driver = nonebot.get_driver()
 hooks = driver._xiuxian_refactored_lifecycle_hooks
 assert driver._xiuxian_feature_plugins_loaded

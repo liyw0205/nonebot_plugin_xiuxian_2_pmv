@@ -37,6 +37,22 @@ from nonebot_plugin_xiuxian_2.cli import main as cli_main
 
 
 class RefactorArchitectureTests(unittest.TestCase):
+    def test_runtime_and_deferred_scheduler_do_not_import_a_framework_boundary(self) -> None:
+        root = Path(__file__).resolve().parents[2] / "nonebot_plugin_xiuxian_2"
+        forbidden = {"nonebot", "flask", "astrbot", "adapters", "compatibility"}
+        for relative in (
+            "bootstrap/runtime.py", "infrastructure/scheduler/deferred.py",
+            "infrastructure/scheduler/job_queue.py",
+        ):
+            with self.subTest(path=relative):
+                tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom):
+                        self.assertFalse(set((node.module or "").split(".")) & forbidden)
+                    elif isinstance(node, ast.Import):
+                        for alias in node.names:
+                            self.assertFalse(set(alias.name.split(".")) & forbidden)
+
     def test_messaging_models_do_not_import_nonebot_adapter(self) -> None:
         path = (
             Path(__file__).resolve().parents[2]

@@ -266,23 +266,28 @@ class RefactorInventoryTests(unittest.TestCase):
             for item in reviewed
         ))
 
-    def test_scheduler_inventory_maps_decorators_and_add_job_calls(self) -> None:
+    def test_scheduler_inventory_maps_decorators_add_job_and_neutral_schedule_calls(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             package = Path(temporary)
             (package / "jobs.py").write_text(
                 "@scheduler.scheduled_job('cron', hour=1, id='daily.job')\n"
                 "async def daily_job(): pass\n"
                 "def register():\n"
-                "    scheduler.add_job(func=daily_job, trigger='interval', seconds=30, id='retry.job')\n",
+                "    scheduler.add_job(func=daily_job, trigger='interval', seconds=30, id='retry.job')\n"
+                "    scheduler.schedule(job_id='neutral.job', callback=daily_job, trigger={'type': 'interval', 'seconds': 45})\n"
+                "    reminder.schedule(user_id, status=3)\n",
                 encoding="utf-8",
             )
             payload = export_scheduler_job_inventory.build_inventory(package)
-            self.assertEqual(payload["counts"]["declarations"], 2)
+            self.assertEqual(payload["counts"]["declarations"], 3)
             by_id = {job["id"]: job for job in payload["jobs"]}
             self.assertEqual(by_id["daily.job"]["trigger"], "cron")
             self.assertEqual(by_id["daily.job"]["trigger_args"]["hour"], 1)
             self.assertEqual(by_id["retry.job"]["trigger"], "interval")
             self.assertEqual(by_id["retry.job"]["trigger_args"]["seconds"], 30)
+            self.assertEqual(by_id["neutral.job"]["kind"], "schedule")
+            self.assertEqual(by_id["neutral.job"]["trigger"], "interval")
+            self.assertEqual(by_id["neutral.job"]["trigger_args"]["seconds"], 45)
 
 
 if __name__ == "__main__":

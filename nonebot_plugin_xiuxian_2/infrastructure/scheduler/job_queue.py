@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import logging
 from dataclasses import dataclass
 from collections.abc import Awaitable, Callable
 from typing import Any, Literal
 
-from ...compatibility.framework import logger
-
 from ..observability.runtime_metrics import RuntimeMetrics, runtime_metrics
+
+logger = logging.getLogger(__name__)
 
 
 OverflowPolicy = Literal["drop", "wait", "raise"]

@@ -75,13 +75,15 @@ def _load_feature_plugins_if_initialized() -> None:
     configure_nonebot_settings(driver)
     if driver is None:
         return
+    from .adapters.nonebot.runtime import configure_nonebot_runtime
+    from .adapters.nonebot.scheduler import install_nonebot_scheduler
+
+    configure_nonebot_runtime()
     from .bootstrap.entrypoints import feature_plugin_modules
 
     plugin_modules = feature_plugin_modules(__name__)
     apscheduler = require("nonebot_plugin_apscheduler")
-    from .compatibility.scheduler import install_scheduler_bridge
-
-    install_scheduler_bridge(apscheduler)
+    install_nonebot_scheduler(apscheduler)
     from .adapters.nonebot import events  # noqa: F401
 
     loaded = load_all_plugins(plugin_modules, [])

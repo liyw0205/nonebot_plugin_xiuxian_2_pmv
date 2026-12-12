@@ -152,6 +152,12 @@ class LifecyclePort(Protocol):
 
 
 class JobScheduler(Protocol):
+    """Schedule by stable ID; trigger['type'] selects interval, cron or date.
+
+    Timing, concurrency and misfire options remain in the trigger mapping.
+    Omitted timezone uses the host scheduler's timezone, not a core default.
+    """
+
     def schedule(
         self,
         job_id: str,

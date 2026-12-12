@@ -13,7 +13,6 @@ import os
 from typing import Any
 
 from .bootstrap import FeatureRegistry, Lifecycle, LifecyclePhase, Readiness, RuntimeContext, build_runtime_context
-from .bootstrap.legacy import run_legacy_shutdown, run_legacy_startup
 from .bootstrap.platform_manifest import FEATURE as PLATFORM_WEB_FEATURE
 from .features.daily_fortune.manifest import FEATURE as DAILY_FORTUNE_FEATURE
 from .features.daily_fortune.migrations import apply_daily_fortune
@@ -1101,6 +1100,12 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
 
 def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, Readiness, RuntimeContext]:
     context = context or build_runtime_context()
+    if context.legacy_startup and all(
+        value is None for value in (context.host_lifecycle, context.activate_scheduler, context.job_scheduler)
+    ):
+        from .adapters.nonebot.runtime import configure_runtime_context
+
+        configure_runtime_context(context)
     lifecycle = Lifecycle()
     readiness = Readiness()
     phase_state: dict[str, bool] = {}
@@ -1732,34 +1737,36 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         phase_state["repositories"] = True
 
     async def ensure_jobs() -> None:
-        from .compatibility.scheduler import activate_scheduler_bridge
         from .features.daily.maintenance import DailyMaintenance, register_daily_jobs
         from .features.sign_in.clock import set_sign_in_clock
 
         context.services["sign_in_clock_token"] = set_sign_in_clock(context.clock)
-        bridge = activate_scheduler_bridge()
+        if context.activate_scheduler is not None:
+            context.job_scheduler = context.activate_scheduler()
+        bridge = context.job_scheduler
         daily_handlers = {}
         growth_handler = None
         from .features.base.season_reward_jobs import register_season_reward_job
 
-        season_handler = register_season_reward_job(bridge if context.legacy_startup else None, context.services["season_rewards"])
-        context.services["season_reward_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
+        # Track requested IDs before registration so a partial failure is cleaned up.
+        context.services["season_reward_scheduled_job"] = bridge is not None
+        season_handler = register_season_reward_job(bridge, context.services["season_rewards"])
         from .features.dungeon.cooperative_jobs import register_cooperative_job
 
-        cooperative_handler = register_cooperative_job(bridge if context.legacy_startup and DUNGEON_FEATURE.key not in disabled else None, context.services["cooperative"])
-        context.services["cooperative_scheduled_job"] = bool(bridge is not None and context.legacy_startup and DUNGEON_FEATURE.key not in disabled)
+        context.services["cooperative_scheduled_job"] = bool(bridge is not None and DUNGEON_FEATURE.key not in disabled)
+        cooperative_handler = register_cooperative_job(bridge if DUNGEON_FEATURE.key not in disabled else None, context.services["cooperative"])
         if GROWTH_FEATURE.key not in disabled:
             from .features.growth.jobs import register_growth_job
 
-            growth_handler = register_growth_job(bridge if context.legacy_startup else None, context.services["growth"])
-            context.services["growth_scheduled_job"] = bool(bridge is not None and context.legacy_startup)
+            context.services["growth_scheduled_job"] = bridge is not None
+            growth_handler = register_growth_job(bridge, context.services["growth"])
         if DAILY_FEATURE.key not in disabled:
             if context.legacy_startup and bridge is None:
                 raise RuntimeError("daily maintenance requires the APScheduler bridge")
             maintenance = DailyMaintenance(context.services["daily_claim"], context.services["daily_recovery"], clock=lambda: context.clock.now())
             context.services["daily_maintenance"] = maintenance
-            daily_handlers = register_daily_jobs(bridge if context.legacy_startup else None, maintenance)
-            context.services["daily_scheduled_job_ids"] = tuple(daily_handlers) if bridge is not None and context.legacy_startup else ()
+            context.services["daily_scheduled_job_ids"] = ("daily.recover", "daily.cleanup") if bridge is not None else ()
+            daily_handlers = register_daily_jobs(bridge, maintenance)
         # Legacy APScheduler keeps its decorators for the compatibility
         # release, but registration is activated here rather than during
         # module import. The registry points at the same stable job IDs so
@@ -1796,8 +1803,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         # Compatibility modules register callbacks explicitly with the
         # bootstrap bridge.  They are executed once after all new runtime
         # resources are ready, never as import-time driver hooks.
-        if context.legacy_startup:
-            await run_legacy_startup()
+        if context.host_lifecycle is not None:
+            await context.host_lifecycle.start()
         context.services["void_realm_worker"] = asyncio.create_task(automatic_worker(context.services["void_realm_pvp"]))
         context.services["void_realm_daily_worker"] = asyncio.create_task(daily_worker(context.services["void_realm_daily"]))
         phase_state["jobs"] = True
@@ -1806,13 +1813,12 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         import asyncio
         from contextlib import suppress
         from .features.sign_in.clock import reset_sign_in_clock
-        from .compatibility.scheduler import scheduler_bridge
 
         from .features.plugin_config.runtime import plugin_config_application
         if plugin_config_application.runtime_context is context:
             plugin_config_application.runtime_context = None
 
-        bridge = scheduler_bridge()
+        bridge = context.job_scheduler
         from .features.dungeon.cooperative_binding import configure_cooperative_application, cooperative_application
 
         try:
@@ -1820,8 +1826,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 configure_cooperative_application(None)
         except RuntimeError:
             pass
-        if context.services.pop("cooperative_scheduled_job", False) and bridge is not None and bridge.get_job("dungeon.cooperative") is not None:
-            bridge.remove_job("dungeon.cooperative")
+        if context.services.pop("cooperative_scheduled_job", False) and bridge is not None:
+            bridge.remove("dungeon.cooperative")
         from .features.base.season_reward_binding import configure_season_reward_application, season_reward_application
 
         try:
@@ -1829,8 +1835,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 configure_season_reward_application(None)
         except RuntimeError:
             pass
-        if context.services.pop("season_reward_scheduled_job", False) and bridge is not None and bridge.get_job("base.season_rewards") is not None:
-            bridge.remove_job("base.season_rewards")
+        if context.services.pop("season_reward_scheduled_job", False) and bridge is not None:
+            bridge.remove("base.season_rewards")
         from .features.growth.presentation.binding import configure_growth_application, growth_application
 
         try:
@@ -1838,11 +1844,11 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 configure_growth_application(None)
         except RuntimeError:
             pass
-        if context.services.pop("growth_scheduled_job", False) and bridge is not None and bridge.get_job("growth.project") is not None:
-            bridge.remove_job("growth.project")
+        if context.services.pop("growth_scheduled_job", False) and bridge is not None:
+            bridge.remove("growth.project")
         for job_id in context.services.pop("daily_scheduled_job_ids", ()):
-            if bridge is not None and bridge.get_job(job_id) is not None:
-                bridge.remove_job(job_id)
+            if bridge is not None:
+                bridge.remove(job_id)
 
         for key in ("void_realm_worker", "void_realm_daily_worker"):
             worker = (context.services or {}).pop(key, None)
@@ -1850,12 +1856,14 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 worker.cancel()
                 with suppress(asyncio.CancelledError):
                     await worker
-        if context.legacy_startup:
-            await run_legacy_shutdown()
-        token = (context.services or {}).pop("sign_in_clock_token", None)
-        if token is not None:
-            reset_sign_in_clock(token)
-        phase_state["jobs"] = False
+        try:
+            if context.host_lifecycle is not None:
+                await context.host_lifecycle.shutdown()
+        finally:
+            token = (context.services or {}).pop("sign_in_clock_token", None)
+            if token is not None:
+                reset_sign_in_clock(token)
+            phase_state["jobs"] = False
 
     def ensure_web() -> None:
         if not context.legacy_startup:
@@ -1990,8 +1998,10 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
         return existing
     from .adapters.nonebot.delivery_transport import configure_default_delivery_transport
     from .adapters.nonebot.settings import configure_nonebot_settings
+    from .adapters.nonebot.runtime import configure_nonebot_runtime, configure_runtime_context
 
     configure_nonebot_settings(driver)
+    configure_nonebot_runtime()
     configure_default_delivery_transport()
     holder: dict[str, Any] = {"context": None, "lifecycle": None}
 
@@ -2001,6 +2011,7 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
     async def on_startup() -> None:
         data_dir = getattr(getattr(driver, "config", None), "xiuxian_data_dir", None)
         context = build_runtime_context(data_dir=data_dir, legacy_startup=True)
+        configure_runtime_context(context)
         if context.message_gateway is None or getattr(context.message_gateway, "sender", None) is None:
             from .adapters.nonebot import NoneBotMessageGateway
             from .infrastructure.messaging.delivery import delivery_service

@@ -1,15 +1,27 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections.abc import Callable
 from typing import Any
 
-from ..compatibility.framework import logger
-
 from .legacy import register_legacy_shutdown, register_legacy_startup
 from ..infrastructure.runtime_services import BackgroundJobQueue, settings
 from ..infrastructure.messaging.media import media_resolver
+
+logger = logging.getLogger(__name__)
+_prepare_transport_hook: Callable[[], Any] | None = None
+_warmup_help_hook: Callable[[], Any] | None = None
+
+
+def configure_runtime_hooks(
+    *,
+    prepare_transport: Callable[[], Any] | None = None,
+    warmup_help: Callable[[], Any] | None = None,
+) -> None:
+    global _prepare_transport_hook, _warmup_help_hook
+    _prepare_transport_hook, _warmup_help_hook = prepare_transport, warmup_help
 
 # Historical ``@driver.on_shutdown`` hooks are represented by the explicit
 # bootstrap bridge below; keeping the marker in this note helps operators
@@ -150,30 +162,15 @@ def _install_dependencies() -> None:
 
 
 def _warmup_help_commands() -> int:
-    from ..adapters.nonebot.markdown import warmup_help_command_cache
-
-    return int(warmup_help_command_cache() or 0)
+    return int(_warmup_help_hook() or 0) if _warmup_help_hook is not None else 0
 
 
 @register_legacy_startup
 async def initialize_xiuxian_runtime() -> None:
     """Run filesystem, dependency and database maintenance after imports finish."""
-    # 启动前再钉一次：Identify 前确保 group_members + 成员事件
     try:
-        import importlib.util
-        from pathlib import Path
-
-        early = Path(__file__).resolve().parents[1] / "adapters" / "nonebot" / "transport" / "early_inject.py"
-        spec = importlib.util.spec_from_file_location(
-            "nonebot_plugin_xiuxian_2_early_inject_startup",
-            early,
-        )
-        if spec and spec.loader:
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            force = getattr(mod, "force_builtin_qq_adapter", None)
-            if callable(force):
-                force()
+        if _prepare_transport_hook is not None:
+            _prepare_transport_hook()
     except Exception as exc:
         logger.debug(f"强制内置 QQ 适配能力失败: {exc}")
 
