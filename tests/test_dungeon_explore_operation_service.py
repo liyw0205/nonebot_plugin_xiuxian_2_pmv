@@ -485,11 +485,7 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
         source = (
             (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
-        handler = source[
-            source.index("async def handle_explore_dungeon") : source.index(
-                "async def handle_dungeon_status"
-            )
-        ]
+        handler = source[source.index("async def handle_explore_dungeon") : source.index("def _team_invite_or_no_team_view")]
         self.assertLess(
             handler.index("dungeon_application.replay"),
             handler.index("_dungeon_explore_execution_application(bot).resolve"),

@@ -33,6 +33,7 @@ class DungeonTeamViewParameterDispatchTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.features.dungeon.team_repository import TeamInviteSnapshot
         from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_queries as adapter
 
         team = {"team_id": "team", "team_name": "Query Trial", "leader": "900001",
                 "members": ["900001", "900002"], "create_time": "2026-11-20 12:00:00", "max_members": 4}
@@ -52,11 +53,11 @@ class DungeonTeamViewParameterDispatchTests(unittest.TestCase):
                 )
                 sent = AsyncMock()
                 with (patch.object(module, "dungeon_team_application", app),
-                      patch.object(module, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
-                      patch.object(module, "check_user", return_value=(True, {"user_id": "900002"}, "")),
+                      patch.object(adapter, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
+                      patch.object(adapter, "check_user", return_value=(True, {"user_id": "900002"}, "")),
                       patch.object(module, "_sql_message", return_value=SimpleNamespace(get_user_info_with_id=users.get)),
                       patch.object(module.time, "time", return_value=100),
-                      patch.object(module, "handle_send", sent)):
+                      patch.object(adapter, "handle_send", sent)):
                     with self.assertRaises(FinishedException):
                         asyncio.run(module.view_team_handler(qq, event))
                 sent.assert_awaited_once()

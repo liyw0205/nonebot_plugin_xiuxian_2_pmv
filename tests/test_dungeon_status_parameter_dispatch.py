@@ -40,6 +40,7 @@ def test_status_handler_reasons_survive_adapters(reason, phrase):
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
     from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_queries as adapter
 
     event = SimpleNamespace(message_id=979599, get_user_id=lambda: "900001")
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
@@ -49,11 +50,12 @@ def test_status_handler_reasons_survive_adapters(reason, phrase):
     manager = SimpleNamespace(get_player_status=Mock(side_effect=error))
     sent = AsyncMock()
     with (patch.object(module, "dungeon_manager", manager),
-          patch.object(module, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
-          patch.object(module, "check_user", return_value=(True, {"user_id": "900001"}, "")),
-          patch.object(utils, "handle_send", sent)):
+          patch.object(adapter, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
+          patch.object(adapter, "check_user", return_value=(True, {"user_id": "900001"}, "")),
+          patch.object(adapter, "handle_send", sent)):
         asyncio.run(module.handle_dungeon_status(qq, event))
     sent.assert_awaited_once()
+    assert sent.await_args.args[:2] == (qq, event)
     reply = sent.await_args.args[2]
     assert phrase in reply and "【副本信息】" not in reply and "isolated cause" not in reply
     assert error.details["subject"] == "900001"
@@ -84,8 +86,8 @@ def test_status_handler_reasons_survive_adapters(reason, phrase):
 
     manager.get_player_status = Mock(return_value={"dungeon_name": "Trial", "dungeon_status": "exploring", "current_layer": 2, "total_layers": 5})
     with (patch.object(module, "dungeon_manager", manager),
-          patch.object(module, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
-          patch.object(module, "check_user", return_value=(True, {"user_id": "900001"}, "")),
-          patch.object(module, "handle_send", AsyncMock())):
+          patch.object(adapter, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
+          patch.object(adapter, "check_user", return_value=(True, {"user_id": "900001"}, "")),
+          patch.object(adapter, "handle_send", AsyncMock())):
         with pytest.raises(FinishedException):
             asyncio.run(module.handle_dungeon_status(qq, event))

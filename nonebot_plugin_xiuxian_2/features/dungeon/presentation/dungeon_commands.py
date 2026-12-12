@@ -2,6 +2,13 @@ import copy
 import random
 import time
 from . import cooperative_commands
+from ....adapters.nonebot.dungeon_queries import (
+    view_team_cmd, help_team_cmd, help_dungeon_cmd, dungeon_info, dungeon_shop,
+    dungeon_status, dungeon_explore_history, view_team_handler, help_team_cmd_,
+    help_dungeon_cmd_, handle_dungeon_info, handle_dungeon_shop, handle_dungeon_status,
+    dungeon_explore_history_,
+)
+from ..query_command_service import DUNGEON_SHOP, __dungeon_help__, __team_help__
 from datetime import datetime, timedelta
 from typing import Union, Any
 
@@ -31,7 +38,6 @@ from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....core.number_format import number_to
 from ....adapters.nonebot.player_checks import check_user_type
 from ...admin.impersonation_state import _impersonating_users
-from ....adapters.nonebot.message_helpers import send_help_message
 from ...combat_settlement.engine import (
     get_players_attributes,
     pve_fight,
@@ -46,8 +52,6 @@ from .dungeon_manager import DungeonManager
 from ..team_presentation import (
     TeamInviteResponseResult,
     build_invite_response_message,
-    build_team_view,
-    build_team_view_message,
     build_transfer_team_not_member_message,
     build_transfer_team_self_message,
     build_transfer_team_success_message,
@@ -74,7 +78,6 @@ from ..explore_rewards import (
 from ....paths import get_paths
 from ..explore_history import (
     DungeonExploreHistoryApplication,
-    format_dungeon_explore_history,
 )
 from ..explore_snapshot import (
     DungeonExploreSnapshotApplication,
@@ -107,12 +110,6 @@ def _sql_message():
         _sql_message_instance = XiuxianDateManage()
     return _sql_message_instance
 
-
-DUNGEON_SHOP = {
-    1999: {"name": "渡厄丹", "cost": 100000},
-    20012: {"name": "秘境加速券", "cost": 500000},
-    20004: {"name": "蕴灵石", "cost": 1000000},
-}
 
 _dungeon_manager_instance = None
 
@@ -358,87 +355,17 @@ reject_team_cmd = on_command("拒绝组队", aliases={"拒绝入队"}, priority=
 leave_team_cmd = on_command("离开队伍", aliases={"退出队伍"}, priority=5, block=True)
 kick_team_cmd = on_command("踢出队伍", aliases={"移除队员"}, priority=5, block=True)
 disband_team_cmd = on_command("解散队伍", aliases={"解散组队"}, priority=5, block=True)
-view_team_cmd = on_command("查看队伍", aliases={"队伍信息", "我的队伍"}, priority=5, block=True)
-help_team_cmd = on_command("队伍帮助", aliases={"组队帮助", "组队指令"}, priority=5, block=True)
 transfer_team_cmd = on_command("转移队长", aliases={"队长转让", "转让队长"}, priority=5, block=True)
 
-dungeon_info = on_command("副本信息", aliases={"今日副本"}, priority=5, block=True)
 explore_dungeon = on_command("探索副本", aliases={"副本探索", "挑战副本"}, priority=5, block=True)
 dungeon_exit = on_command("退出副本", aliases={"离开副本"}, priority=5, block=True)
-dungeon_shop = on_command("副本商店", priority=5, block=True)
 dungeon_purchase = on_command("副本兑换", aliases={"副本购买"}, priority=5, block=True)
-dungeon_status = on_command("我的副本状态", aliases={"副本状态", "我的副本信息"}, priority=5, block=True)
-dungeon_explore_history = on_command(
-    "我的副本记录", aliases={"副本记录", "副本探索记录"}, priority=5, block=True
-)
 reset_command = on_command("重置副本", aliases={"手动重置"}, priority=5, block=True, permission=SUPERUSER)
-help_dungeon_cmd = on_command("副本帮助", aliases={"副本指令"}, priority=5, block=True)
 
 scheduler = require("nonebot_plugin_apscheduler").scheduler
 
 cache_team_help = {}
 cache_dungeon_help = {}
-
-__dungeon_help__ = """
-**副本帮助**
----
-**指令**
-- 副本信息
-> 查看今日开放的副本
-- 探索副本
-> 开始挑战副本
-- 我的副本状态
-> 查看个人副本进度
-- 我的副本记录
-> 查看近7天探索结果与奖励摘要
-- 副本帮助
-> 查看本帮助
-""".strip()
-
-__team_help__ = """
-**组队帮助**
----
-**指令**
-- 创建队伍 [队伍名]
-> 创建新队伍
-- 邀请组队 道号
-> 邀请其他道友入队
-- 同意组队
-> 同意组队邀请
-- 拒绝组队
-> 拒绝组队邀请
-- 离开队伍
-> 离开当前队伍
-- 踢出队伍 道号
-> 踢出队员（队长）
-- 解散队伍
-> 解散队伍（队长）
-- 查看队伍
-> 查看队伍信息
-- 转让队长 道号
-> 把队长转让给队员
-- 组队帮助
-> 查看本帮助
-""".strip()
-
-
-# =========================
-# 帮助
-# =========================
-@help_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def help_team_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    msg = __team_help__
-    await send_help_message(bot, event, msg, k1="创建队伍", v1="创建队伍", k2="查看队伍", v2="查看队伍", k3="队伍帮助", v3="队伍帮助")
-    await help_team_cmd.finish()
-
-
-@help_dungeon_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def help_dungeon_cmd_(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    msg = __dungeon_help__
-    await send_help_message(bot, event, msg, k1="副本信息", v1="副本信息", k2="探索副本", v2="探索副本", k3="副本状态", v3="我的副本状态")
-    await help_dungeon_cmd.finish()
 
 
 # =========================
@@ -705,40 +632,6 @@ async def disband_team_handler(bot: Bot, event: Union[GroupMessageEvent, Private
     await disband_team_cmd.finish()
 
 
-@view_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def view_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await view_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-
-    team_id = dungeon_team_application.team_id_for_user(user_id)
-    if not team_id:
-        msg, k1, v1, k2, v2 = _team_invite_or_no_team_view(user_id)
-        await handle_send(bot, event, msg, md_type="team", k1=k1, v1=v1, k2=k2, v2=v2)
-        await view_team_cmd.finish()
-
-    team_info = dungeon_team_application.team_info(team_id)
-    if not team_info:
-        msg = "队伍信息异常！"
-        await handle_send(bot, event, msg, md_type="team", k1="队伍帮助", v1="队伍帮助")
-        await view_team_cmd.finish()
-
-    view_result = build_team_view(
-        team_info,
-        lambda member_id: (
-            _sql_message().get_user_info_with_id(member_id) or {}
-        ).get("user_name", f"未知用户({member_id})"),
-    )
-    msg = build_team_view_message(view_result)
-
-    await handle_send(bot, event, msg, md_type="team", k1="探索副本", v1="探索副本", k2="离开队伍", v2="离开队伍", k3="队伍帮助", v3="队伍帮助")
-    await view_team_cmd.finish()
-
-
 @transfer_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("转移队长")
 async def transfer_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent], args: Message = CommandArg()):
@@ -983,40 +876,6 @@ async def handle_manual_reset(bot: Bot, event: GroupMessageEvent | PrivateMessag
 
     await handle_send(bot, event, msg, md_type="副本", k1="副本信息", v1="副本信息", k2="副本状态", v2="我的副本状态", k3="副本帮助", v3="副本帮助")
     await reset_command.finish()
-
-
-# =========================
-# 副本信息
-# =========================
-@dungeon_info.handle(parameterless=[Cooldown(cd_time=0)])
-async def handle_dungeon_info(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-
-    dungeon_data = dungeon_manager.get_dungeon_progress()
-
-    msg = (
-        "【今日副本】\n"
-        f"名称：{dungeon_data['name']}\n"
-        f"简介：{dungeon_data['description']}\n"
-        f"副本类型：{dungeon_data.get('type', 'explore')}\n"
-        f"总层数：{dungeon_data['total_layers']}层\n"
-        f"副本日期：{dungeon_data['date']}\n"
-        "操作：使用「探索副本」开始冒险。"
-    )
-
-    await handle_send(bot, event, msg, md_type="副本", k1="探索副本", v1="探索副本", k2="副本状态", v2="我的副本状态", k3="副本帮助", v3="副本帮助")
-    await dungeon_info.finish()
-
-
-@dungeon_shop.handle(parameterless=[Cooldown(cd_time=0)])
-async def handle_dungeon_shop(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    lines = ["【副本商店】"]
-    for item_id, item in DUNGEON_SHOP.items():
-        lines.append(f"{item_id} | {item['name']} | {number_to(item['cost'])}灵石")
-    lines.append("使用：副本兑换 物品ID 数量")
-    await handle_send(bot, event, "\n".join(lines), md_type="副本", k1="兑换", v1="副本兑换", k2="探索", v2="探索副本", k3="状态", v3="我的副本状态")
-    await dungeon_shop.finish()
 
 
 @dungeon_purchase.handle(parameterless=[Cooldown(cd_time=0)])
@@ -1390,79 +1249,9 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
     await complete_intent(intent)
     await explore_dungeon.finish()
 
-# =========================
-# 我的副本状态
-# =========================
-@dungeon_status.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("我的副本状态", known_rejections=("dungeon_status_initialization_write_rejected", "dungeon_status_initialization_projection_mismatch"))
-async def handle_dungeon_status(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await dungeon_status.finish()
-
-    user_id = user_info["user_id"]
-    player_status = dungeon_manager.get_player_status(user_id)
-
-    name = player_status.get('dungeon_name', '未知')
-    status_text = {
-        'not_started': '未开始',
-        'exploring': '探索中',
-        'completed': '已完成',
-        'exited': '已退出',
-    }.get(player_status.get('dungeon_status', 'not_started'), '未知')
-    total = player_status.get('total_layers', 0)
-    current = player_status.get('current_layer', 0)
-
-    msg = (
-        f"【副本信息】\n"
-        f"副本：{name}\n"
-        f"状态：{status_text}\n"
-        f"层数：{current}/{total}层\n"
-        f"进度：{(current / total * 100) if total > 0 else 0:.1f}%"
-    )
-
-    await handle_send(bot, event, msg, md_type="副本", k1="探索副本", v1="探索副本", k2="副本信息", v2="副本信息", k3="副本帮助", v3="副本帮助")
-    await dungeon_status.finish()
-
-
-@dungeon_explore_history.handle(parameterless=[Cooldown(cd_time=0)])
-async def dungeon_explore_history_(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    """我的副本记录：近7天探索结果与奖励摘要（只读）"""
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await dungeon_explore_history.finish()
-
-    summary = dungeon_explore_history_application.summary(str(user_info["user_id"]))
-    await handle_send(bot, event, format_dungeon_explore_history(summary), md_type="副本")
-    await dungeon_explore_history.finish()
-
 
 def _team_invite_or_no_team_view(user_id: str) -> tuple[str, str, str, str, str]:
-    from ..team_presentation import render_pending_invite
+    from ....adapters.nonebot.dungeon_queries import query_service
 
-    now = time.time()
-    invite = dungeon_team_application.pending_invite(user_id, now)
-    if invite is None:
-        return (
-            "你不在任何队伍中！\n📢 使用【创建队伍 队伍名】来创建队伍！",
-            "创建队伍",
-            "创建队伍",
-            "队伍帮助",
-            "队伍帮助",
-        )
-    team = dungeon_team_application.team_info(invite.team_id) or {}
-    inviter = (_sql_message().get_user_info_with_id(invite.inviter_id) or {}).get(
-        "user_name", f"未知用户({invite.inviter_id})"
-    )
-    view = render_pending_invite(
-        team_name=str(team.get("team_name") or invite.team_id),
-        inviter_name=inviter,
-        group_id=invite.group_id,
-        remaining_seconds=invite.expires_at - now,
-    )
-    return (view.message, "同意组队", "同意组队", "拒绝组队", "拒绝组队")
+    content = query_service("team").invite_or_no_team(user_id).content
+    return ("\n".join(content.lines), *content.buttons[0], *content.buttons[1])

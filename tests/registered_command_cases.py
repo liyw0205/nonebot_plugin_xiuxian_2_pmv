@@ -180,6 +180,41 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 result = await self.command("仙途共闯帮助", text=name, scenario="unregistered_player", number=number)
                 self.assertIn("三职同心", "\n".join(result["replies"]))
 
+    async def test_dungeon_query_adapter_preserves_registry_and_public_queries(self):
+        expected = {
+            "查看队伍": ("view_team_handler", {"队伍信息", "我的队伍"}, "修仙界没有道友的信息"),
+            "队伍帮助": ("help_team_cmd_", {"组队帮助", "组队指令"}, "组队帮助"),
+            "副本信息": ("handle_dungeon_info", {"今日副本"}, "【今日副本】"),
+            "副本商店": ("handle_dungeon_shop", set(), "【副本商店】"),
+            "我的副本状态": ("handle_dungeon_status", {"副本状态", "我的副本信息"}, "修仙界没有道友的信息"),
+            "我的副本记录": ("dungeon_explore_history_", {"副本记录", "副本探索记录"}, "修仙界没有道友的信息"),
+            "副本帮助": ("help_dungeon_cmd_", {"副本指令"}, "副本帮助"),
+        }
+        permissions = {item["command"]: item for item in self.permission_inventory()["commands"]}
+        entries = [entry for entry in self.entries if entry["command"] in expected]
+        self.assertEqual(len(entries), 7)
+        number = 900440
+        for entry in entries:
+            name, aliases, phrase = expected[entry["command"]]
+            with self.subTest(command=entry["command"]):
+                self.assertEqual(entry["priority"], 5)
+                self.assertTrue(entry["block"])
+                self.assertEqual(set(entry["aliases"]), aliases)
+                self.assertTrue(any(handler["name"] == name and handler["file"].endswith("/adapters/nonebot/dungeon_queries.py")
+                                    for handler in entry["handler_sources"]))
+                guards = permissions[entry["command"]]["handler_guards"][0]["guard_calls"]
+                if name in {"view_team_handler", "handle_dungeon_status", "dungeon_explore_history_"}:
+                    self.assertEqual(len(guards), 1)
+                    self.assertEqual(guards[0]["result_binding"]["status"], "rejection_enforced")
+                else:
+                    self.assertEqual(guards, [])
+            for text in [entry["command"], *sorted(aliases)]:
+                with self.subTest(input=text):
+                    self.snapshot.restore()
+                    result = await self.command(entry["command"], text=text, scenario="unregistered_player", number=number)
+                    self.assertIn(phrase, "\n".join(result["replies"]))
+                    number += 1
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]

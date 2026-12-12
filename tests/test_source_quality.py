@@ -1942,8 +1942,9 @@ class SourceQualityTests(unittest.TestCase):
         team_presentation_source = (
             SOURCE_ROOT / "features" / "dungeon" / "team_presentation.py"
         ).read_text(encoding="utf-8")
-        self.assertIn("build_team_view_message(", source)
-        self.assertIn("build_team_view(", source)
+        query_source = (SOURCE_ROOT / "features/dungeon/query_command_service.py").read_text(encoding="utf-8")
+        self.assertIn("build_team_view_message(", query_source)
+        self.assertIn("build_team_view(", query_source)
         self.assertIn("def _team_mutation_message", source)
         self.assertIn("def _team_exit_message", source)
         self.assertIn("dungeon_team_application.operation_result(", source)
@@ -3171,7 +3172,7 @@ class SourceQualityTests(unittest.TestCase):
         root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon'
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text(encoding="utf-8")
         start = source.index("async def handle_explore_dungeon")
-        handler = source[start:source.index("async def handle_dungeon_status", start)]
+        handler = source[start:source.index("def _team_invite_or_no_team_view", start)]
         self.assertIn("dungeon_application.replay(", handler)
         self.assertIn("dungeon_application.prepare_intent(", handler)
         self.assertIn("_dungeon_explore_execution_application(bot).resolve(", handler)

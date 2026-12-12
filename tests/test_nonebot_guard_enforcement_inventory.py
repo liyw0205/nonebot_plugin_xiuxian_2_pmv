@@ -150,6 +150,24 @@ def test_cooperative_adapter_links_player_rejection_but_keeps_help_public(name, 
     assert exporter._delegated_guard_calls(path, "help_", help_handler.lineno, "仙途共闯帮助", []) == []
 
 
+@pytest.mark.parametrize("name,command", (
+    ("view_team_handler", "查看队伍"), ("handle_dungeon_status", "我的副本状态"),
+    ("dungeon_explore_history_", "我的副本记录"),
+))
+def test_dungeon_query_adapter_links_only_player_queries(name, command):
+    path = exporter.PACKAGE / "adapters/nonebot/dungeon_queries.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    calls = exporter._delegated_guard_calls(path, name, handler.lineno, command, [])
+    assert len(calls) == 1
+    assert calls[0]["delegated_via"] == "execute_player"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["termination"] == "return"
+    for public in ("handle_dungeon_info", "handle_dungeon_shop", "help_team_cmd_", "help_dungeon_cmd_"):
+        handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == public)
+        assert exporter._delegated_guard_calls(path, public, handler.lineno, command, []) == []
+
+
 @pytest.mark.parametrize("changed_source,checkers,expected", [
     (False, ["nonebot.permission.SuperUser"], "verified"),
     (True, ["nonebot.permission.SuperUser"], "not_verified"),

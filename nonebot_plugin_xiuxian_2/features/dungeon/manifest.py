@@ -7,6 +7,12 @@ FEATURE = FeatureManifest(
     title="副本探索与兑换",
     owner="gameplay",
     commands=(CommandSpec("副本兑换", permission="user"), CommandSpec("探索副本", permission="user"), CommandSpec("我的副本记录", aliases=("副本记录", "副本探索记录"), permission="user"),
+              CommandSpec("查看队伍", aliases=("队伍信息", "我的队伍"), permission="user"),
+              CommandSpec("队伍帮助", aliases=("组队帮助", "组队指令"), permission="user"),
+              CommandSpec("副本信息", aliases=("今日副本",), permission="user"),
+              CommandSpec("副本商店", permission="user"),
+              CommandSpec("我的副本状态", aliases=("副本状态", "我的副本信息"), permission="user"),
+              CommandSpec("副本帮助", aliases=("副本指令",), permission="user"),
               CommandSpec("仙途共闯", aliases=("协作试炼",), permission="user"), CommandSpec("退出共闯", aliases=("退出协作",), permission="user"), CommandSpec("仙途共闯帮助", aliases=("协作试炼帮助",), permission="user")),
     routes=(
         RouteSpec("/api/v1/dungeon/purchase", methods=("POST",), permission="user"),

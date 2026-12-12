@@ -171,12 +171,11 @@ class DungeonPendingInviteViewTests(unittest.TestCase):
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         )
         source = source_path.read_text(encoding="utf-8")
-        start = source.index("async def view_team_handler")
-        handler = source[start : source.index("async def transfer_team_handler", start)]
-        helper_start = source.index("def _team_invite_or_no_team_view")
-        helper = source[helper_start:]
+        adapter = (source_path.parents[3] / "adapters/nonebot/dungeon_queries.py").read_text(encoding="utf-8")
+        helper = (source_path.parents[1] / "query_command_service.py").read_text(encoding="utf-8")
 
-        self.assertIn("_team_invite_or_no_team_view(user_id)", handler)
+        self.assertIn('execute_player(bot, event, "team")', adapter)
+        self.assertIn('query_service("team").invite_or_no_team(user_id)', source)
         self.assertIn("pending_invite(user_id", helper)
         self.assertIn("render_pending_invite(", helper)
         self.assertIn("你不在任何队伍中", helper)
