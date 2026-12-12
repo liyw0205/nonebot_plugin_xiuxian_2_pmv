@@ -6,6 +6,7 @@ import argparse
 import ast
 import asyncio
 from contextlib import redirect_stdout
+import hashlib
 import json
 from io import StringIO
 from pathlib import Path
@@ -74,6 +75,32 @@ _REVIEWED_STATE_GUARD_CALLS = [
     {"command": "重置修炼状态", "file": "features/buff/presentation/buff_commands.py", "handler": "reset_exp_", "call_line": 603, "required_state": 5, "subject": "actor", "review": "requires cultivation state and finishes before the delay or conditional state-clear write"},
 ]
 _STATE_GUARD_SUBJECT_ARGUMENTS = {"actor": "user_id", "target": "give_qq"}
+_REVIEWED_PROFILE_LOOKUPS = {
+    "传承力量": {"line": 664, "digest": "7644f42cc00b513a53d5f438b4b914bd34d97a10dfb5a32ff789023cee8916c0", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
+    "神秘力量": {"line": 544, "digest": "183eed9678c21eac358d170bd5ab29accbbef6fd669ae837ad7264beef0cdd99", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
+    "造化力量": {"line": 869, "digest": "9f1e6472258147fa4ba9a086aec0fef2f2c3533e6dde0777b1f440c7b4d1eaa4", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target profile is optional until the shared target_user/target_qq rejection before adjustment"},
+    "轮回力量": {"line": 952, "digest": "9c80f928b916b55909266dad6bce00644064398b0e52b8a43191fa5fa6a88e5e", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target profile is optional until the shared target_user/target_qq rejection before adjustment"},
+    "赠送称号": {"line": 660, "digest": "6c0eef3ff24f43a5f8ea4b4ddb75c29a57dfd5ab677d1b8650a2f92b95daccf8", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target lookup ignores the helper boolean and the shared missing-target rejection replies then returns before title grant"},
+    "回忆前世": {"line": 269, "digest": "2f0bd624affdf4cd030647d8434b11e3f5715afa5705426024fedd0e03bcc89e", "kind": "legacy_matcher_finish", "review": "missing profile replies then awaits resetting.finish instead of retrieve_memory.finish; NoneBot finish raises FinishedException independently of the matcher receiver"},
+    "轮回印记": {"line": 303, "digest": "0a660abba72339e206b17585e2668df24dbd38dd453f41a59d0a980653aec73e", "kind": "legacy_matcher_finish", "review": "missing profile replies then awaits resetting.finish instead of view_memory.finish; NoneBot finish raises FinishedException independently of the matcher receiver"},
+    "我的宗门": {"line": 3294, "digest": "fe8ad422710ae0a5f17259bb2c4a979ddaa9442babe80ea3706a0ce900a161ac", "kind": "legacy_matcher_finish", "review": "missing profile replies then awaits sect_position_update.finish instead of my_sect.finish; NoneBot finish raises FinishedException independently of the matcher receiver"},
+    "宗主传位": {"line": 2494, "digest": "8169370a5185551f98c953527825357a27dbadffef7b2d2b974c4608e118f3fe", "kind": "delayed_rejection", "review": "enabled_groups configuration read intervenes; the next not-isUser branch replies and finishes before profile dereference and owner-transfer checks"},
+    "我的师徒": {"line": 2271, "digest": "26e340479835480ea3e34c5e62db4ecceff5c8560011018c34538eea4a8b0329", "kind": "success_read_then_rejection", "review": "profile-dependent reads execute only when isUser; the following not-isUser branch replies and finishes before rendering mentor data"},
+    "我的道侣": {"line": 1459, "digest": "9115e99c7af20014a46d23e42dc83feefb996c2ad215ab947eaa7a702b4b8ef9", "kind": "success_read_then_rejection", "review": "partner reads execute only when isUser; the following not-isUser branch replies and finishes before using partner data"},
+    "我的资产总览": {"line": 1571, "digest": "41c88825c2b3d806f53ae925aa70345127aea56856a6b540b9d84dd8847e04a4", "kind": "success_read_then_rejection", "review": "overview reads only on isUser inside connection_scope; after leaving the scope, not-isUser replies and finishes before using payload"},
+    "我要修仙": {"line": 854, "digest": "631d71fa5f8479ae4e313f9ad3451233cbb5fb71ac24635b6b90c568c563b3e7", "kind": "registration_existence_split", "review": "existing profile replies and finishes; false is intentionally the registration path, not a general authorization grant or a blackhouse override"},
+    "地图委托": {"line": 2685, "digest": "ec1e141ffe8a0fb3ccf821ff4587e0f904490b138b31bcda0dc09c57faff5831", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission reads"},
+    "接取委托": {"line": 2720, "digest": "f4b8e2632d17bd8901c59c12a398ba30746bf69ccc06c25c8d8aa13a52f42ef1", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission issuance"},
+    "委托完成": {"line": 2746, "digest": "b06d283cec103fd1f3f09edf9b1d18969bbfac3f029fb8f096d152808baf2336", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before settlement"},
+    "活动中心": {"line": 182, "digest": "29c84bc598c78905f1ec08c3976b635da87e5e9d895dd94578da7b5b2b42c7ae", "kind": "public_activity_read", "review": "missing profile supplies None to activity_center_text for a public overview; no activity action or claim is executed"},
+    "活动任务": {"line": 267, "digest": "753fc523fa2ea8fb32f15dc21ad94e0629334f95ac5b3d99071ce3e3b345a53b", "kind": "public_activity_read", "review": "missing profile uses task_catalog_text instead of personal task_progress_text; no task claim is executed"},
+    "活动共建": {"line": 111, "digest": "3ae6a777ddbee4907a05250a005358658882463b6401c0f6efa9f8c78563cc6f", "kind": "public_activity_read", "review": "missing profile supplies None to festival_progress_text for public community progress; community reward claim has its own enforcing handler"},
+    "活动奖励": {"line": 229, "digest": "4eba43e637c1e073f0ff2636ed583bb47d471bf5cf0504a9017e54b41c70b4f0", "kind": "public_activity_read", "review": "missing profile uses rewards_text instead of personal reward_catalog_text; no reward claim is executed"},
+    "活动排行": {"line": 369, "digest": "38658b27b6e536fcd9e724a094e7212ead083f7d5cf8d87062e7a392542202f6", "kind": "public_activity_read", "review": "missing profile supplies an empty user ID to public rank_board_text/rank_overview_text; rank reward claim has its own enforcing handler"},
+    "活动玩法": {"line": 334, "digest": "8f8db8dbda9439beade2e2f7b9412ef6927742a814f8197f8819ee45555a3a0d", "kind": "public_activity_read", "review": "missing profile uses gameplay_text instead of gameplay_personal_text; no activity action is executed"},
+    "活动阶段": {"line": 197, "digest": "52093a752655f00ec223284c926888107ee343c2d3a9bbb0088acef59780cabc", "kind": "public_activity_read", "review": "missing profile supplies None to activity_stage_text for public progress; stage reward claim has its own enforcing handler"},
+    "魔修入侵": {"line": 1122, "digest": "500becf1f910ffab548456ef3d35fa0e40a4437d204581286ede06edc2212550", "kind": "public_world_event_read", "review": "profile is optional personalization in _build_state_message; missing profile can view world state, with separate attack and reward handlers"},
+}
 _MATCHER_PERMISSION_NOTES = {
     "nonebot.permission.SuperUser": {
         "meaning": "event user ID must match an adapter-prefixed or legacy raw value in bot.config.superusers; no persisted XiuConfig lookup is implied",
@@ -292,7 +319,7 @@ def _exception_guards(path: Path, name: str, line: int | None) -> list[dict[str,
     return []
 
 
-def _function_at_call(path: Path, name: str, call_line: int) -> tuple[ast.AST | None, ast.Call | None]:
+def _function_at_call(path: Path, name: str, call_line: int, symbol: str = "check_user_type") -> tuple[ast.AST | None, ast.Call | None]:
     if not path.is_file():
         return None, None
     try:
@@ -305,7 +332,7 @@ def _function_at_call(path: Path, name: str, call_line: int) -> tuple[ast.AST | 
             continue
         calls = [
             item for item in ast.walk(node)
-            if isinstance(item, ast.Call) and item.lineno == call_line and _call_name(item.func) == "check_user_type"
+            if isinstance(item, ast.Call) and item.lineno == call_line and _call_name(item.func) == symbol
         ]
         if calls:
             candidates.append((node, calls))
@@ -315,7 +342,7 @@ def _function_at_call(path: Path, name: str, call_line: int) -> tuple[ast.AST | 
 
 
 def _resolved_int(expression: ast.AST, function: ast.AST, before_line: int) -> int | None:
-    if isinstance(expression, ast.Constant) and isinstance(expression.value, int):
+    if isinstance(expression, ast.Constant) and type(expression.value) is int:
         return expression.value
     if not isinstance(expression, ast.Name):
         return None
@@ -325,23 +352,13 @@ def _resolved_int(expression: ast.AST, function: ast.AST, before_line: int) -> i
             continue
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         if any(expression.id in _assigned_names(target) for target in targets):
-            value = node.value
-            if isinstance(value, ast.Constant) and isinstance(value.value, int):
-                assignments.append((node.lineno, value.value))
-    return max(assignments, default=(0, None))[1]
-
-
-def _assigned_decision(function: ast.AST, call: ast.Call) -> str | None:
-    for node in ast.walk(function):
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        value = node.value
-        if not isinstance(value, ast.Call) or value is not call:
-            continue
-        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-        for target in targets:
-            if isinstance(target, (ast.Tuple, ast.List)) and target.elts and isinstance(target.elts[0], ast.Name):
-                return target.elts[0].id
+            assignments.append(node)
+    stores = [node for node in ast.walk(function) if isinstance(node, ast.Name)
+              and node.id == expression.id and isinstance(node.ctx, ast.Store) and node.lineno < before_line]
+    if len(assignments) == 1 and len(stores) == 1 and assignments[0] in function.body:
+        value = assignments[0].value
+        if isinstance(value, ast.Constant) and type(value.value) is int:
+            return value.value
     return None
 
 
@@ -360,6 +377,157 @@ def _rejection_branch(node: ast.If, decision: str) -> tuple[str, list[ast.stmt]]
         ):
             return "then", node.body
     return None
+
+
+def _statement_blocks(node: ast.AST):
+    for _, value in ast.iter_fields(node):
+        if isinstance(value, list):
+            if value and all(isinstance(item, ast.stmt) for item in value):
+                yield value
+            children = [item for item in value if isinstance(item, ast.AST)]
+        else:
+            children = [value] if isinstance(value, ast.AST) else []
+        for child in children:
+            if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+                yield from _statement_blocks(child)
+
+
+def _bound_rejection(function: ast.AST, call: ast.Call) -> dict[str, Any]:
+    """Only bind the immediately following condition to this guard result."""
+    decision = None
+    condition = None
+    for block in _statement_blocks(function):
+        for index, statement in enumerate(block):
+            if not isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                continue
+            value = statement.value
+            if isinstance(value, ast.Await):
+                value = value.value
+            if value is not call:
+                continue
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            if len(targets) == 1 and isinstance(targets[0], (ast.Tuple, ast.List)):
+                elements = targets[0].elts
+                if elements and isinstance(elements[0], ast.Name) and elements[0].id != "_":
+                    decision = elements[0].id
+            if index + 1 < len(block) and isinstance(block[index + 1], ast.If):
+                condition = block[index + 1]
+    selected = _rejection_branch(condition, decision) if condition and decision else None
+    matchers = {
+        ast.unparse(decorator.func.value)
+        for decorator in function.decorator_list
+        if isinstance(decorator, ast.Call) and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr in {"handle", "got", "receive"}
+    }
+    reply_calls = []
+    termination = None
+    if selected:
+        # Nested or conditional sends/finishes cannot prove every rejection path.
+        for statement in selected[1]:
+            if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                continue
+            if isinstance(statement, ast.Return):
+                if reply_calls:
+                    termination = "return"
+                break
+            if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Await):
+                break
+            awaited = statement.value.value
+            if not isinstance(awaited, ast.Call):
+                break
+            if _call_name(awaited.func) in {"handle_send", "send_work_message"}:
+                reply_calls.append(awaited)
+            elif isinstance(awaited.func, ast.Attribute) and awaited.func.attr == "finish":
+                if reply_calls and ast.unparse(awaited.func.value) in matchers:
+                    termination = "matcher_finish"
+                break
+            else:
+                break
+    verified = termination is not None
+    return {
+        "status": "rejection_enforced" if verified else "needs_review",
+        "decision": decision,
+        "line": condition.lineno if condition else None,
+        "condition": ast.unparse(condition.test) if condition else None,
+        "branch": selected[0] if selected else None,
+        "reply_calls": [ast.unparse(item) for item in reply_calls],
+        "termination": termination,
+        "contains_matcher_finish": termination == "matcher_finish",
+        "replies_and_finishes": termination == "matcher_finish",
+        "scope": "same-block adjacent guard result and unconditional awaited reply followed by handler return or its own matcher finish; no authorization or transaction claim",
+    }
+
+
+def _profile_review(function: ast.AST, call: ast.Call, command: str, checkers: list[str]) -> dict[str, Any] | None:
+    note = _REVIEWED_PROFILE_LOOKUPS.get(command)
+    if not note or call.lineno != note["line"]:
+        return None
+    digest = hashlib.sha256(ast.dump(function, include_attributes=False).encode("utf-8")).hexdigest()
+    checks = {"handler_source_matches_review": digest == note["digest"]}
+    if note["kind"] == "admin_target_lookup":
+        checks["superuser_matcher_permission"] = set(checkers) == {"nonebot.permission.SuperUser"}
+    if note["kind"] == "map_eligibility":
+        dependency = PACKAGE / "features/map/eligibility.py"
+        checks["eligibility_source_matches_review"] = (
+            dependency.is_file() and hashlib.sha256(dependency.read_bytes()).hexdigest()
+            == "222b2d3d9b19da60c1e4dbdbe6ba033f28bf8c56a3daf09ec1415d766b078bb9"
+        )
+    return {
+        **note,
+        "actual_digest": digest,
+        "checks": checks,
+        "status": "verified" if all(checks.values()) else "not_verified",
+        "scope": "manual interpretation of this source snapshot, not a runtime or transaction guarantee",
+    }
+
+
+def _ensure_user_forwarding(tree: ast.AST) -> bool:
+    function = next((node for node in ast.walk(tree)
+                     if isinstance(node, ast.AsyncFunctionDef) and node.name == "_ensure_user"), None)
+    if function is None or len(function.body) != 2:
+        return False
+    assignment, returned = function.body
+    if not isinstance(assignment, ast.Assign) or len(assignment.targets) != 1:
+        return False
+    call = assignment.value
+    target = assignment.targets[0]
+    return bool(
+        isinstance(call, ast.Call) and ast.unparse(call) == "check_user(event)"
+        and isinstance(target, ast.Tuple) and len(target.elts) == 3
+        and all(isinstance(item, ast.Name) for item in target.elts)
+        and isinstance(returned, ast.Return)
+        and returned.value is not None and isinstance(returned.value, ast.Tuple)
+        and ast.unparse(target) == ast.unparse(returned.value)
+    )
+
+
+def _guard_bindings(path: Path, name: str, line: int | None, command: str, checkers: list[str]) -> dict[int, dict[str, Any]]:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError):
+        return {}
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) or function.name != name:
+            continue
+        if line not in {function.lineno, *(item.lineno for item in function.decorator_list)}:
+            continue
+        bindings = {}
+        for call in ast.walk(function):
+            if not isinstance(call, ast.Call) or _call_name(call.func) not in {"check_user", "check_user_type", "_ensure_user"}:
+                continue
+            result = _bound_rejection(function, call)
+            review = _profile_review(function, call, command, checkers)
+            if review is not None:
+                result["manual_review"] = review
+                if review["status"] == "verified":
+                    result["status"] = "reviewed_exception"
+            if _call_name(call.func) == "_ensure_user":
+                result["helper_forwards_check_user_unchanged"] = _ensure_user_forwarding(tree)
+                if not result["helper_forwards_check_user_unchanged"]:
+                    result["status"] = "needs_review"
+            bindings[call.lineno] = result
+        return bindings
+    return {}
 
 
 def _review_state_guard(note: dict[str, Any], entries: list[dict[str, Any]], repository_path) -> dict[str, Any]:
@@ -390,33 +558,8 @@ def _review_state_guard(note: dict[str, Any], entries: list[dict[str, Any]], rep
         )
     )
 
-    decision = _assigned_decision(function, call) if function and call else None
-    rejecting = []
-    if function and decision:
-        for node in ast.walk(function):
-            if isinstance(node, ast.If):
-                selected = _rejection_branch(node, decision)
-                if selected is not None:
-                    branch, statements = selected
-                    descendants = [item for statement in statements for item in ast.walk(statement)]
-                    calls = [item for item in descendants if isinstance(item, ast.Call)]
-                    reply_symbols = sorted({
-                        _call_name(item.func) for item in calls
-                        if _call_name(item.func) in {"handle_send", "send_work_message"}
-                    })
-                    has_finish = any(
-                        isinstance(item.func, ast.Attribute) and item.func.attr == "finish"
-                        for item in calls
-                    )
-                    rejecting.append({
-                        "line": node.lineno,
-                        "condition": ast.unparse(node.test),
-                        "branch": branch,
-                        "reply_symbols": reply_symbols,
-                        "contains_matcher_finish": has_finish,
-                        "replies_and_finishes": bool(reply_symbols and has_finish),
-                    })
-    rejection = next((item for item in rejecting if item["replies_and_finishes"]), None)
+    binding = _bound_rejection(function, call) if function and call else None
+    rejection = binding if binding and binding["replies_and_finishes"] else None
 
     checks = {
         "registered_matcher_links_handler": registration_matches_handler,
@@ -519,8 +662,12 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             repository_path = _repository_path(path) if path else None
             guards = _function_guards(path, handler.get("name", ""), handler.get("line")) if path else []
             flows = _control_flow_for_guards(path, handler.get("name", ""), handler.get("line")) if path else {}
+            bindings = _guard_bindings(path, handler.get("name", ""), handler.get("line"),
+                                       str(entry.get("command") or ""), permission["matcher_permission_checkers"]) if path else {}
             for guard in guards:
                 guard["control_flow"] = flows.get(guard["line"], [])
+                if guard["line"] in bindings:
+                    guard["result_binding"] = bindings[guard["line"]]
             exception_guards = _exception_guards(path, handler.get("name", ""), handler.get("line")) if path else []
             permission["handler_guards"].append({
                 "handler": handler.get("name"),
@@ -580,8 +727,14 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
     for command in commands:
         for checker in command["matcher_permission_checkers"]:
             checker_usage[checker] = checker_usage.get(checker, 0) + 1
+    player_guard_results = [
+        {"command": command["command"], "file": handler["file"], "handler": handler["handler"],
+         "line": guard["line"], "symbol": guard["symbol"], "status": guard["result_binding"]["status"]}
+        for command in commands for handler in command["handler_guards"] for guard in handler["guard_calls"]
+        if "result_binding" in guard
+    ]
     return {
-        "schema": 2,
+        "schema": 3,
         "source": "live NoneBot matcher registry plus AST call-site mapping",
         "scope": {
             "matcher_permissions": "live Permission checker identities; NoneBot permission combines listed checkers with any semantics",
@@ -598,6 +751,13 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "shared_guard_notes": shared_guard_notes,
         "reviewed_call_sites": reviewed_call_sites,
         "reviewed_state_guard_calls": reviewed_state_guard_calls,
+        "player_guard_coverage": {
+            "scope": "registered handlers only: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or indirect gameplay helper graph",
+            "call_count": len(player_guard_results),
+            "status_counts": {status: sum(item["status"] == status for item in player_guard_results)
+                              for status in ("rejection_enforced", "reviewed_exception", "needs_review")},
+            "unresolved": [item for item in player_guard_results if item["status"] == "needs_review"],
+        },
         "matcher_permission_notes": {
             checker: {**_MATCHER_PERMISSION_NOTES[checker], "matcher_count": count}
             for checker, count in sorted(checker_usage.items())

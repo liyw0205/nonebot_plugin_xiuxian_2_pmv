@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import sqlite3
 import unittest
 from unittest.mock import patch
@@ -14,14 +15,25 @@ from scripts.export_nonebot_permission_inventory import build_inventory as build
 
 
 class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
+    @staticmethod
+    def use_fixture_data_dir():
+        from nonebot_plugin_xiuxian_2.paths import configure_paths
+
+        os.environ["XIUXIAN_DATA_DIR"] = str(_data_dir)
+        configure_paths(_data_dir)
+
     @classmethod
     def setUpClass(cls):
+        # This class keeps a class-scoped runtime snapshot; pytest's autouse fixture
+        # otherwise points global guards at a different per-test database.
+        os.environ["XIUXIAN_DATA_DIR"] = str(_data_dir)
         isolate_source()
         cls.context, cls.managers = asyncio.run(prepare())
         cls.entries = inventory()
         cls.snapshot = FixtureSnapshot(_data_dir, cls.managers)
 
     async def asyncSetUp(self):
+        self.use_fixture_data_dir()
         self.snapshot.restore()
 
     async def test_aliases_and_unknown_command_routing(self):
@@ -45,7 +57,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         json.dumps(payload, ensure_ascii=False)
 
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
-        payload = build_permission_inventory(self.entries)
+        payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]
         self.assertEqual(len(reviewed), 17)
         self.assertEqual(
@@ -58,6 +70,29 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(item["actual_subject_argument"], item["expected_subject_argument"])
                 self.assertTrue(item["source_validation"]["checks"]["registered_matcher_links_handler"])
                 self.assertTrue(item["source_validation"]["checks"]["rejection_branch_replies_and_finishes"])
+
+    @classmethod
+    def permission_inventory(cls):
+        if not hasattr(cls, "_permission_inventory"):
+            cls._permission_inventory = build_permission_inventory(cls.entries)
+        return cls._permission_inventory
+
+    async def test_permission_inventory_covers_all_registered_player_guards(self):
+        coverage = self.permission_inventory()["player_guard_coverage"]
+        self.assertEqual(coverage["call_count"], 385)
+        self.assertEqual(coverage["status_counts"], {
+            "rejection_enforced": 361, "reviewed_exception": 24, "needs_review": 0,
+        })
+        self.assertEqual(coverage["unresolved"], [])
+
+    async def test_non_adjacent_and_legacy_profile_rejections_use_the_registered_handler(self):
+        commands = ("回忆前世", "轮回印记", "我的宗门", "我的师徒", "我的道侣", "我的资产总览", "宗主传位",
+                    "地图委托", "接取委托", "委托完成", "活动任务领取")
+        for number, command in enumerate(commands, 900200):
+            with self.subTest(command=command):
+                self.snapshot.restore()
+                result = await self.command(command, scenario="unregistered_player", number=number)
+                self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
 
     async def test_migrated_commands_use_real_gateway_and_bare_work_replies(self):
         for name in ("卜卦", "签到", "补签", "送灵石", "赠送流水", "悬赏令"):
