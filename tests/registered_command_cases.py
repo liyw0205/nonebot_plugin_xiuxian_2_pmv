@@ -85,6 +85,27 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         })
         self.assertEqual(coverage["unresolved"], [])
 
+    async def test_admin_matchers_reject_non_superusers_before_handlers(self):
+        payload = self.permission_inventory()
+        commands = (
+            "封闭拍卖", "开启拍卖", "清空仙肆", "清空鬼市", "系统仙肆上架",
+            "系统仙肆下架", "结束拍卖", "解封拍卖", "背包检测",
+            "小黑屋", "解除小黑屋", "查看小黑屋",
+        )
+        permission_by_command = {item["command"]: item for item in payload["commands"]}
+        for number, command in enumerate(commands, 900300):
+            with self.subTest(command=command):
+                self.snapshot.restore()
+                self.assertEqual(
+                    permission_by_command[command]["matcher_permission_checkers"],
+                    ["nonebot.permission.SuperUser"],
+                )
+                result = await self.command(
+                    command, scenario="unregistered_player", number=number, expected="blocked",
+                )
+                self.assertEqual(result["reason"], "permission/rule rejected")
+                self.assertEqual(result["replies"], [])
+
     async def test_non_adjacent_and_legacy_profile_rejections_use_the_registered_handler(self):
         commands = ("回忆前世", "轮回印记", "我的宗门", "我的师徒", "我的道侣", "我的资产总览", "宗主传位",
                     "地图委托", "接取委托", "委托完成", "活动任务领取")
