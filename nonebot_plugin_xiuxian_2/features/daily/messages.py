@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
 
+from ...core.messaging import TextReply
 from ...core.player_reasons import reason_text
 from .overview_domain import CATEGORIES, STATE_LABELS
 from .recovery_domain import RecoveryOperation, amount
@@ -52,6 +52,7 @@ REASONS = {
     "daily_recovery_date_expired": "已跨过每日重置时间，请重新查看昨日可追回项目。",
     "daily_recovery_config_changed": "追回规则已调整，请重新预览费用和奖励。",
     "daily_recovery_rule_changed": "保存的资格规则与追回项目不一致，请联系管理员核对。",
+    "request_missing": "未取得真实消息编号，本次操作未开始，请重新发送指令。",
     "daily_recovery_in_progress": "已有追回正在处理，请查看领取记录。",
     "daily_claim_in_progress": "已有领取正在处理，请查看领取记录。",
     "daily_source_prepare_failed": "奖励读取发生异常，尚未生成该来源的领取计划。",
@@ -65,24 +66,16 @@ def explanation(reason):
     return REASONS.get(reason) or reason_text(reason) or "当前记录无法核对，请查看领取记录并联系管理员。"
 
 
-@dataclass(frozen=True)
-class DailyMessage:
-    markdown: str
-    plain: str
-    buttons: tuple[tuple[str, str], ...] = ()
+DailyMessage = TextReply
 
 
-def message(lines, *, buttons=(), links=()):
-    from ...adapters.nonebot.markdown import build_md_command_link, escape_markdown_text
-
-    plain_lines = list(lines)
-    md_lines = [escape_markdown_text(line) for line in lines]
-    for label, command in links:
-        md_lines.append(build_md_command_link(label, command))
-        plain_lines.append(f"{label}：{command}")
-    if buttons:
-        plain_lines.append("操作：" + "；".join("确认修行追回" if command.startswith("确认修行追回 ") else command for _, command in buttons))
-    return DailyMessage("\n".join(md_lines), "\n".join(plain_lines), tuple(buttons))
+def message(lines, *, buttons=(), links=(), reason="", subject="", button_fallbacks=()):
+    if buttons and not button_fallbacks:
+        button_fallbacks = tuple(
+            "确认修行追回" if command.startswith("确认修行追回 ") else command
+            for _, command in buttons
+        )
+    return TextReply(tuple(lines), tuple(links), tuple(buttons), reason, subject, tuple(button_fallbacks))
 
 
 def overview_message(view):
@@ -112,7 +105,12 @@ def overview_message(view):
         links.append(("下一页", f"{prefix} {view.page + 1}"))
     if not view.entries and view.page > 1:
         links.append(("第一页", prefix))
-    return message(lines, links=links, buttons=(("领取", "修行领取"), ("昨日追回", "修行追回"), ("帮助", "修行帮助")))
+    first_failure = next((item for item in view.entries if item.reason), None)
+    return message(
+        lines, links=links, buttons=(("领取", "修行领取"), ("昨日追回", "修行追回"), ("帮助", "修行帮助")),
+        reason=first_failure.reason if first_failure else "",
+        subject=first_failure.subject if first_failure else "",
+    )
 
 
 def claim_message(batch):
@@ -128,7 +126,17 @@ def claim_message(batch):
     for step in batch.steps:
         if step["status"] in {"rejected", "retryable"}:
             lines.append(f"{SOURCE_NAMES[step['source_key']]}：{explanation(step['reason'])}")
-    return message(lines[:12], buttons=(("记录", "修行领取记录"), ("今日", "今日修行")))
+    failure = next(iter(batch.prepare_failures), None)
+    if failure is None:
+        failure = next((step for step in batch.steps if step["status"] in {"rejected", "retryable"}), None)
+    if failure is None:
+        reason, subject = "", ""
+    elif hasattr(failure, "source_key"):
+        reason, subject = failure.reason, failure.subject
+    else:
+        reason, subject = failure["reason"], failure["subject"]
+    return message(lines[:12], buttons=(("记录", "修行领取记录"), ("今日", "今日修行")),
+                   reason=reason, subject=subject)
 
 
 def recovery_message(value):
@@ -146,7 +154,8 @@ def recovery_message(value):
                 lines.append("正在解除本次预留，请稍后查看记录。")
         else:
             lines.append("本次追回正在处理，请通过领取记录核对结果。")
-        return message(lines, buttons=(("记录", "修行领取记录"), ("今日", "今日修行")))
+        return message(lines, buttons=(("记录", "修行领取记录"), ("今日", "今日修行")),
+                       reason=value.reason, subject=value.subject)
     lines = ["昨日修行追回", f"追回日期：{value.period}"]
     if value.state == "cancelled":
         return message(lines + ["本次预览已取消。"], buttons=(("重选", "修行追回"),))
@@ -161,4 +170,7 @@ def recovery_message(value):
     for failure in value.failures:
         lines.append(f"{PROJECT_NAMES[failure.project_key]}：{explanation(failure.reason)}")
     buttons = (("确认", f"确认修行追回 {value.token}"), ("取消", "取消修行追回"), ("重选", "修行追回")) if value.plan else (("今日", "今日修行"),)
-    return message(lines, buttons=buttons)
+    first_failure = value.failures[0] if value.failures else None
+    return message(lines, buttons=buttons,
+                   reason=first_failure.reason if first_failure else "",
+                   subject=first_failure.subject if first_failure else "")

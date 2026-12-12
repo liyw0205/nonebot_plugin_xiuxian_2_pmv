@@ -56,9 +56,11 @@ def test_preview_confirm_history_and_replay_use_real_assets_and_receipts(recover
     context = recovery
     app = player(context)
     preview = app.preview(context.actor, "all")
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.text_replies import render_text_reply
+
     assert "6000" in preview.plain and "18000" in preview.plain and "12000" in preview.plain
     token = context.repository.current_preview(context.actor).token
-    assert token not in preview.plain and token not in preview.markdown
+    assert token not in preview.plain and token not in render_text_reply(preview)
     assert len(preview.buttons) == 3 and preview.buttons[0][1].endswith(token)
     assert balance(context) == 10000 and not rights(context)
     result = app.confirm(context.actor, "confirm", token)
@@ -174,10 +176,13 @@ def daily_commands():
         nonebot.init(command_start={""})
         driver = nonebot.get_driver()
     with patch.object(driver.config, "command_start", {""}):
-        from nonebot_plugin_xiuxian_2.features.daily.presentation import daily_commands as commands
+        from nonebot_plugin_xiuxian_2.features.daily.presentation import daily_commands as facade
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import daily as commands
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers as routing
         from nonebot_plugin_xiuxian_2.adapters.nonebot import events
 
+        for name in ("overview", "claim", "recovery", "confirmation", "cancellation", "history", "help_command"):
+            assert getattr(facade, name) is getattr(commands, name)
         routing.rebuild_on_compat_index()
         yield commands, routing, events, driver
 
@@ -225,10 +230,12 @@ def test_real_command_journey_and_disabled_write_guard(overview_context, recover
     checked = Mock(return_value=(True, profile, ""))
     async def journey():
         sequence = 0
+        seen_events = []
         async def dispatch(text):
             nonlocal sequence
             sequence += 1
             current = event(text, sequence)
+            seen_events.append(current)
             with patch.object(commands, "assign_bot", AsyncMock(return_value=(bot, current))):
                 await handle_event(bot, current)
 
@@ -242,6 +249,9 @@ def test_real_command_journey_and_disabled_write_guard(overview_context, recover
             with DatabaseUnitOfWork(runtime.database.path("game_db"), read_only=True) as unit:
                 after_claim = unit.query_one("SELECT stone FROM user_xiuxian")["stone"]
                 assert unit.query_one("SELECT status FROM daily_claim_batches")["status"] == "completed"
+                claim_operation = unit.query_one("SELECT operation_id FROM daily_claim_batches")["operation_id"]
+            assert claim_operation == f"daily:claim:{bot.adapter.get_name()}:{bot.self_id}:u:{seen_events[1].message_id if transport == 'onebot' else seen_events[1].id}"
+            assert delivered.call_args.args[1] is seen_events[1]
             await dispatch("修行追回")
             assert "总费用6000" in delivered.call_args.kwargs["fallback_msg"]
             await dispatch("取消修行追回")
@@ -252,6 +262,9 @@ def test_real_command_journey_and_disabled_write_guard(overview_context, recover
             with DatabaseUnitOfWork(runtime.database.path("game_db"), read_only=True) as unit:
                 assert unit.query_one("SELECT stone FROM user_xiuxian")["stone"] == after_claim + 12000
                 assert unit.query_one("SELECT state FROM daily_recovery_operations")["state"] == "completed"
+                recovery_operation = unit.query_one("SELECT operation_id FROM daily_recovery_operations")["operation_id"]
+            assert recovery_operation == f"daily:confirm:{bot.adapter.get_name()}:{bot.self_id}:u:{seen_events[5].message_id if transport == 'onebot' else seen_events[5].id}"
+            assert delivered.call_args.args[1] is seen_events[5]
             await dispatch("修行领取记录")
             assert "追回 · 已完成" in delivered.call_args.args[2]
             await dispatch("修行帮助")

@@ -12,6 +12,7 @@ from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, P
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.player_checks import check_user
+from ....adapters.nonebot.text_replies import render_text_reply
 from ....core.errors import DomainError
 from ...daily.domain import DailyActor
 from ...daily.messages import message
@@ -43,7 +44,7 @@ def parse(action, text):
 
 
 async def send(bot, event, reply):
-    return await handle_send(bot, event, reply.markdown, native_markdown=True, fallback_msg=reply.plain,
+    return await handle_send(bot, event, render_text_reply(reply), native_markdown=True, fallback_msg=reply.plain,
                              keyboard_rows=[list(reply.buttons)] if reply.buttons else None)
 
 

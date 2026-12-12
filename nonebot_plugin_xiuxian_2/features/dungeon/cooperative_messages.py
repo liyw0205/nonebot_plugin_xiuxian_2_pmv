@@ -1,7 +1,8 @@
 import json
 import re
 
-from ..daily.messages import DailyMessage, message
+from ...core.messaging import TextReply
+from ..daily.messages import message
 from .cooperative_domain import REASONS, ROLES, STAGES, eligible
 from ...core.number_format import number_to
 
@@ -16,8 +17,11 @@ STAGE_FLAVOR = {
 
 def reply(lines, *, links=(), buttons=()):
     value = message(lines, links=links, buttons=buttons)
-    plain = re.sub(r" 凭证 [a-f0-9]{32} [0-9]+ [0-9]+", "", value.plain)
-    return DailyMessage(value.markdown, plain, value.buttons)
+    fallbacks = tuple(re.sub(r" 凭证 [a-f0-9]{32} [0-9]+ [0-9]+", "", command)
+                      for _, command in value.buttons)
+    link_fallbacks = tuple(re.sub(r" 凭证 [a-f0-9]{32} [0-9]+ [0-9]+", "", f"{label}：{command}")
+                           for label, command in value.links)
+    return TextReply(value.lines, value.links, value.buttons, value.reason, value.subject, fallbacks, link_fallbacks)
 
 
 def token(view):

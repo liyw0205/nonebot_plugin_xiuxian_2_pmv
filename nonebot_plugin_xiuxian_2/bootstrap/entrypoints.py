@@ -16,7 +16,7 @@ FEATURE_COMMAND_IDENTITIES = {
     )},
 }
 
-ADAPTER_COMMAND_FEATURES = {"growth": "growth"}
+ADAPTER_COMMAND_FEATURES = {"growth": "growth", "daily": "daily"}
 
 
 def feature_plugin_modules(package: str) -> tuple[str, ...]:

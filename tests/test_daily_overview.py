@@ -158,14 +158,17 @@ def test_messages_preserve_facts_and_do_not_duplicate_controls(overview_context)
     context = overview_context
     view = context.app.read(context.actor, "活动", 2)
     reply = overview_message(view)
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.text_replies import render_text_reply
+
+    markdown = render_text_reply(reply)
     assert len(reply.buttons) == 3
-    assert "第2页" in reply.plain and "第2页" in reply.markdown
-    assert reply.markdown.count("活动详情](") <= 1
-    assert "command=" in reply.markdown
+    assert "第2页" in reply.plain and "第2页" in markdown
+    assert markdown.count("活动详情](") <= 1
+    assert "command=" in markdown
     assert not any(word in reply.plain for word in ("mqqapi", "lease", "seed", "instance_key", "scope_key"))
     for item in view.entries:
         assert item.title in reply.plain
-    assert "修行领取" not in reply.markdown
+    assert "修行领取" not in markdown
 
 
 @pytest.mark.parametrize("text,expected", (("", (None, 1)), ("2", (None, 2)), ("活动", ("活动", 1)),

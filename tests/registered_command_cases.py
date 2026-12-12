@@ -84,6 +84,38 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         result = await self.command("修行目标帮助", scenario="unregistered_player", number=900402)
         self.assertIn("四项基础", "\n".join(result["replies"]))
 
+    async def test_daily_adapter_keeps_live_registration_and_player_rejection(self):
+        expected = {
+            "今日修行": "overview_",
+            "修行领取": "claim_",
+            "修行追回": "recovery_",
+            "确认修行追回": "confirmation_",
+            "取消修行追回": "cancellation_",
+            "修行领取记录": "history_",
+            "修行帮助": "help_",
+        }
+        entries = [entry for entry in self.entries if entry["command"] in expected]
+        self.assertEqual(len(entries), len(expected))
+        for entry in entries:
+            with self.subTest(command=entry["command"]):
+                self.assertEqual(entry["priority"], 6)
+                self.assertTrue(entry["block"])
+                self.assertTrue(any(
+                    handler["name"] == expected[entry["command"]]
+                    and handler["file"].endswith("/adapters/nonebot/daily.py")
+                    for handler in entry["handler_sources"]
+                ))
+        for number, command in enumerate((
+            "今日修行", "修行领取", "修行追回", "确认修行追回", "取消修行追回", "修行领取记录",
+        ), 900410):
+            with self.subTest(command=command):
+                self.snapshot.restore()
+                result = await self.command(command, scenario="unregistered_player", number=number)
+                self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
+        self.snapshot.restore()
+        result = await self.command("修行帮助", scenario="unregistered_player", number=900416)
+        self.assertIn("今日修行", "\n".join(result["replies"]))
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]
@@ -107,9 +139,9 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_permission_inventory_covers_all_registered_player_guards(self):
         coverage = self.permission_inventory()["player_guard_coverage"]
-        self.assertEqual(coverage["call_count"], 385)
+        self.assertEqual(coverage["call_count"], 391)
         self.assertEqual(coverage["status_counts"], {
-            "rejection_enforced": 361, "reviewed_exception": 24, "needs_review": 0,
+            "rejection_enforced": 367, "reviewed_exception": 24, "needs_review": 0,
         })
         self.assertEqual(coverage["unresolved"], [])
 

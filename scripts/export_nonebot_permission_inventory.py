@@ -76,6 +76,13 @@ _REVIEWED_STATE_GUARD_CALLS = [
     {"command": "重置修炼状态", "file": "features/buff/presentation/buff_commands.py", "handler": "reset_exp_", "call_line": 603, "required_state": 5, "subject": "actor", "review": "requires cultivation state and finishes before the delay or conditional state-clear write"},
 ]
 _STATE_GUARD_SUBJECT_ARGUMENTS = {"actor": "user_id", "target": "give_qq"}
+_DELEGATED_GUARD_HELPERS = {
+    "adapters/nonebot/daily.py": {
+        name: "execute" for name in (
+            "overview_", "claim_", "recovery_", "confirmation_", "cancellation_", "history_",
+        )
+    },
+}
 _REVIEWED_PROFILE_LOOKUPS = {
     "传承力量": {"line": 664, "digest": "7644f42cc00b513a53d5f438b4b914bd34d97a10dfb5a32ff789023cee8916c0", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
     "神秘力量": {"line": 544, "digest": "183eed9678c21eac358d170bd5ab29accbbef6fd669ae837ad7264beef0cdd99", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
@@ -320,6 +327,48 @@ def _exception_guards(path: Path, name: str, line: int | None) -> list[dict[str,
     return []
 
 
+def _delegated_guard_calls(path: Path, name: str, line: int | None, command: str,
+                           checkers: list[str]) -> list[dict[str, Any]]:
+    parts = path.resolve().parts
+    package_indexes = [index for index, part in enumerate(parts) if part == PACKAGE.name]
+    if not package_indexes:
+        return []
+    relative = Path(*parts[package_indexes[-1] + 1:]).as_posix()
+    helper_name = _DELEGATED_GUARD_HELPERS.get(relative, {}).get(name)
+    if not helper_name:
+        return []
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except (OSError, SyntaxError):
+        return []
+    handler = next((node for node in ast.walk(tree)
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name == name
+                    and line in {node.lineno, *(item.lineno for item in node.decorator_list)}), None)
+    helper = next((node for node in tree.body
+                   if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                   and node.name == helper_name), None)
+    if handler is None or helper is None:
+        return []
+    calls = [node for node in ast.walk(handler)
+             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+             and node.func.id == helper_name]
+    if len(calls) != 1:
+        return []
+
+    helper_guards = _function_guards(path, helper.name, helper.lineno)
+    flows = _control_flow_for_guards(path, helper.name, helper.lineno)
+    bindings = _guard_bindings(path, helper.name, helper.lineno, command, checkers)
+    results = []
+    for guard in helper_guards:
+        delegated = {**guard, "delegated_via": helper.name, "delegated_call_line": calls[0].lineno}
+        delegated["control_flow"] = flows.get(guard["line"], [])
+        if guard["line"] in bindings:
+            delegated["result_binding"] = bindings[guard["line"]]
+        results.append(delegated)
+    return results
+
+
 def _function_at_call(path: Path, name: str, call_line: int, symbol: str = "check_user_type") -> tuple[ast.AST | None, ast.Call | None]:
     if not path.is_file():
         return None, None
@@ -436,7 +485,7 @@ def _bound_rejection(function: ast.AST, call: ast.Call) -> dict[str, Any]:
             awaited = statement.value.value
             if not isinstance(awaited, ast.Call):
                 break
-            if _call_name(awaited.func) in {"handle_send", "send_work_message"}:
+            if _call_name(awaited.func) in {"handle_send", "send", "send_work_message"}:
                 reply_calls.append(awaited)
             elif isinstance(awaited.func, ast.Attribute) and awaited.func.attr == "finish":
                 if reply_calls and ast.unparse(awaited.func.value) in matchers:
@@ -681,6 +730,11 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
                 guard["control_flow"] = flows.get(guard["line"], [])
                 if guard["line"] in bindings:
                     guard["result_binding"] = bindings[guard["line"]]
+            if path:
+                guards.extend(_delegated_guard_calls(
+                    path, handler.get("name", ""), handler.get("line"),
+                    str(entry.get("command") or ""), permission["matcher_permission_checkers"],
+                ))
             exception_guards = _exception_guards(path, handler.get("name", ""), handler.get("line")) if path else []
             permission["handler_guards"].append({
                 "handler": handler.get("name"),
@@ -751,9 +805,9 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "source": "live NoneBot matcher registry plus AST call-site mapping",
         "scope": {
             "matcher_permissions": "live Permission checker identities; NoneBot permission combines listed checkers with any semantics",
-            "handler_guards": "calls with authorization/profile/state-check names in registered handler source; no claims are inferred from names alone",
+            "handler_guards": "direct guard calls in registered handlers plus the explicitly linked daily matcher-to-execute edge; no claims are inferred from names alone",
             "global_gates": "global router filters and decorated event callbacks; callback order and external framework semantics remain linked source behavior",
-            "limitations": "indirect helper effects, dynamic calls, values captured in closures and business semantics require source review; manually reviewed state guard links are marked not_verified if their matcher, handler, call, state, subject, or rejection branch no longer matches source",
+            "limitations": "unlisted or multi-hop helper effects, dynamic calls, values captured in closures and business semantics require source review; manually reviewed state guard links are marked not_verified if their matcher, handler, call, state, subject, or rejection branch no longer matches source",
         },
         "count": len(commands),
         "commands": commands,
@@ -765,7 +819,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "reviewed_call_sites": reviewed_call_sites,
         "reviewed_state_guard_calls": reviewed_state_guard_calls,
         "player_guard_coverage": {
-            "scope": "registered handlers only: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or indirect gameplay helper graph",
+            "scope": "registered handlers plus the explicitly linked daily adapter execute helper: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
             "call_count": len(player_guard_results),
             "status_counts": {status: sum(item["status"] == status for item in player_guard_results)
                               for status in ("rejection_enforced", "reviewed_exception", "needs_review")},

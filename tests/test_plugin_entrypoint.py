@@ -136,6 +136,8 @@ assert settings.get("p4_test_value") == "later-host"
         for prefix in ("nonebot_plugin_xiuxian_2", "src.plugins.nonebot_plugin_xiuxian_2"):
             self.assertEqual(command_feature_identity(prefix + ".features.growth.presentation.growth_commands"), "xiuxian_growth")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth"), "xiuxian_growth")
+            self.assertEqual(command_feature_identity(prefix + ".features.daily.presentation.daily_commands"), "xiuxian_daily")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.daily"), "xiuxian_daily")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
 
@@ -143,11 +145,16 @@ assert settings.get("p4_test_value") == "later-host"
         from nonebot_plugin_xiuxian_2.compatibility.command_inventory import (
             legacy_command_candidates,
             legacy_command_names,
+            legacy_migrated_command_names,
         )
 
         self.assertIn("我要修仙", legacy_command_names("base"))
         self.assertIn("秘境帮助", legacy_command_names("rift"))
         self.assertEqual(legacy_command_names("growth"), {"修行目标", "领取成长奖励", "修行目标帮助"})
+        self.assertEqual(legacy_command_names("daily"), set())
+        self.assertEqual(legacy_migrated_command_names("daily"), {
+            "今日修行", "修行领取", "修行追回", "确认修行追回", "取消修行追回", "修行领取记录", "修行帮助",
+        })
         self.assertEqual(set(legacy_command_candidates("growth")), {
             ("修行目标", ("新手引导",), "user"),
             ("领取成长奖励", (), "user"),

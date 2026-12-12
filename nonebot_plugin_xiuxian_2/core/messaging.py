@@ -19,18 +19,27 @@ class TextReply:
     buttons: tuple[tuple[str, str], ...] = ()
     reason: str = ""
     subject: str = ""
+    button_fallbacks: tuple[str, ...] = ()
+    link_fallbacks: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lines", tuple(self.lines))
         object.__setattr__(self, "links", tuple(tuple(link) for link in self.links))
         object.__setattr__(self, "buttons", tuple(tuple(button) for button in self.buttons))
+        object.__setattr__(self, "button_fallbacks", tuple(self.button_fallbacks))
+        object.__setattr__(self, "link_fallbacks", tuple(self.link_fallbacks))
+        if self.button_fallbacks and len(self.button_fallbacks) != len(self.buttons):
+            raise ValueError("button fallbacks must match the button count")
+        if self.link_fallbacks and len(self.link_fallbacks) != len(self.links):
+            raise ValueError("link fallbacks must match the link count")
 
     @property
     def plain(self) -> str:
         lines = list(self.lines)
-        lines.extend(f"{label}：{command}" for label, command in self.links)
+        lines.extend(self.link_fallbacks or tuple(f"{label}：{command}" for label, command in self.links))
         if self.buttons:
-            lines.append("操作：" + "；".join(command for _, command in self.buttons))
+            actions = self.button_fallbacks or tuple(command for _, command in self.buttons)
+            lines.append("操作：" + "；".join(actions))
         return "\n".join(lines)
 
 

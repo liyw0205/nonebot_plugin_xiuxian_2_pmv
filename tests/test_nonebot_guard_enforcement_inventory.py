@@ -102,6 +102,21 @@ def test_activity_forwarder_must_preserve_the_entire_guard_result(body, expected
     assert exporter._ensure_user_forwarding(tree) is expected
 
 
+def test_daily_adapter_links_user_guard_through_shared_execute_helper():
+    path = exporter.PACKAGE / "adapters/nonebot/daily.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "claim_")
+    calls = exporter._delegated_guard_calls(path, handler.name, handler.lineno, "修行领取", [])
+
+    assert len(calls) == 1
+    assert calls[0]["symbol"] == "check_user"
+    assert calls[0]["delegated_via"] == "execute"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["termination"] == "return"
+    help_handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "help_")
+    assert exporter._delegated_guard_calls(path, help_handler.name, help_handler.lineno, "修行帮助", []) == []
+
+
 @pytest.mark.parametrize("changed_source,checkers,expected", [
     (False, ["nonebot.permission.SuperUser"], "verified"),
     (True, ["nonebot.permission.SuperUser"], "not_verified"),

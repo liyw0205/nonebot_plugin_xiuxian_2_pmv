@@ -148,10 +148,12 @@ def test_background_recovery_finishes_original_plan_after_player_commit(season):
 def test_read_queries_bounded_no_rewards_in_estimates_and_history_page_five(season):
     five_days(season)
     preview = status_message(season.app.status(season.actor))
-    assert "预估" in preview.plain and "已领取" not in preview.plain and "领取赛季奖励" not in preview.markdown
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.text_replies import render_text_reply
+
+    assert "预估" in preview.plain and "已领取" not in preview.plain and "领取赛季奖励" not in render_text_reply(preview)
     seal(season)
     reply = status_message(season.app.status(season.actor))
-    links = [unquote(value) for value in re.findall(r"command=([^&)]*)", reply.markdown)]
+    links = [unquote(value) for value in re.findall(r"command=([^&)]*)", render_text_reply(reply))]
     assert "领取赛季奖励 讨伐 2026-11" in links
     assert not set(links) & {command for _, command in reply.buttons}
     assert "有效参与5/5天" in reply.plain and "伏魔魁首" in reply.plain
