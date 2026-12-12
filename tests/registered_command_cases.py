@@ -247,6 +247,31 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         result = await self.command("身外化身", scenario="unregistered_player", number=900494)
         self.assertIn("请先使用【我要修仙】", "\n".join(result["replies"]))
 
+    async def test_user_info_adapter_keeps_aliases_profile_rejection_and_guard_inventory(self):
+        expected = {
+            "我的修仙信息": ("xiuxian_message_", {"我的存档", "存档", "修仙信息"}),
+            "我的修仙信息图片版": ("xiuxian_message_img_", {"我的存档图片版", "存档图片版", "修仙信息图片版"}),
+        }
+        permissions = {item["command"]: item for item in self.permission_inventory()["commands"]}
+        number = 900510
+        for command, (name, aliases) in expected.items():
+            entry = next(item for item in self.entries if item["command"] == command)
+            self.assertEqual(set(entry["aliases"]), aliases)
+            self.assertEqual(entry["priority"], 23)
+            self.assertTrue(entry["block"])
+            self.assertTrue(any(handler["name"] == name and handler["file"].endswith("/adapters/nonebot/user_info.py")
+                                for handler in entry["handler_sources"]))
+            guards = permissions[command]["handler_guards"][0]["guard_calls"]
+            self.assertEqual(len(guards), 1)
+            self.assertEqual(guards[0]["delegated_via"], "execute")
+            self.assertEqual(guards[0]["result_binding"]["status"], "rejection_enforced")
+            for spelling in (command, *sorted(aliases)):
+                with self.subTest(command=spelling):
+                    self.snapshot.restore()
+                    result = await self.command(command, text=spelling, scenario="unregistered_player", number=number)
+                    self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
+                    number += 1
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]

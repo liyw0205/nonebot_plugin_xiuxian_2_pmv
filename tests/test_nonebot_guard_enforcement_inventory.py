@@ -168,6 +168,19 @@ def test_dungeon_query_adapter_links_only_player_queries(name, command):
         assert exporter._delegated_guard_calls(path, public, handler.lineno, command, []) == []
 
 
+@pytest.mark.parametrize("name,command", (("xiuxian_message_", "我的修仙信息"), ("xiuxian_message_img_", "我的修仙信息图片版")))
+def test_user_info_adapter_links_shared_profile_rejection(name, command):
+    path = exporter.PACKAGE / "adapters/nonebot/user_info.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    calls = exporter._delegated_guard_calls(path, name, handler.lineno, command, [])
+    assert len(calls) == 1
+    assert calls[0]["delegated_via"] == "execute"
+    assert calls[0]["symbol"] == "check_user"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["termination"] == "return"
+
+
 @pytest.mark.parametrize("changed_source,checkers,expected", [
     (False, ["nonebot.permission.SuperUser"], "verified"),
     (True, ["nonebot.permission.SuperUser"], "not_verified"),

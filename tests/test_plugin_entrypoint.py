@@ -146,6 +146,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.dungeon_queries.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity"), "xiuxian_info")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity.helper"), "")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.user_info"), "xiuxian_info")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.user_info.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
@@ -184,6 +186,11 @@ assert settings.get("p4_test_value") == "later-host"
         info_commands = [command.name for command in FEATURE.commands]
         self.assertEqual(info_commands.count("身外化身"), 1)
         self.assertEqual(info_commands.count("我的ID"), 1)
+        self.assertEqual(info_commands.count("我的修仙信息"), 1)
+        self.assertEqual(info_commands.count("我的修仙信息图片版"), 1)
+        info_names = {"我的修仙信息", "我的存档", "存档", "修仙信息", "我的修仙信息图片版", "我的存档图片版", "存档图片版", "修仙信息图片版"}
+        self.assertFalse(info_names & legacy_command_names("info"))
+        self.assertTrue(info_names <= legacy_migrated_command_names("info"))
         from nonebot_plugin_xiuxian_2.bootstrap.registry import FeatureRegistry
 
         registry = FeatureRegistry()

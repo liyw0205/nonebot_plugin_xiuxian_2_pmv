@@ -26,18 +26,6 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
         report = load_phase2_scope_report(include_items=True)
         items = {item["id"]: item for item in report["items"]}
         expected = {
-            "command:info:我的修仙信息": (
-                'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py',
-                "xiuxian_message_",
-                "允许保留的兼容路径",
-                "shared get_user_xiuxian_info projection -> PlayerProfileApplication, TitleApplication, and PlayerActivityApplication wrappers; sect display uses SectInfoSqlRepository.get_name_by_id (sect_name-only projection) without financial normalization; legacy attribute/rank/root/buff/relationship/natal readers remain",
-            ),
-            "command:info:我的修仙信息图片版": (
-                'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py',
-                "xiuxian_message_img_",
-                "允许保留的兼容路径",
-                "shared get_user_xiuxian_info projection -> PlayerProfileApplication, TitleApplication, and PlayerActivityApplication wrappers; sect display uses SectInfoSqlRepository.get_name_by_id (sect_name-only projection) without financial normalization; legacy attribute/rank/root/buff/relationship/natal readers remain",
-            ),
             "command:info:更新日志": (
                 'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py',
                 "changelog_",
@@ -68,40 +56,27 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
                 self.assertIn(OWNER_TEST, evidence)
 
     def test_text_and_image_handlers_share_the_same_projection(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py'
-        ).read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        handlers = {node.name: node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)}
-        for handler, expected_keywords in (
-            (handlers["xiuxian_message_"], {"user_info": "user_info", "equipped_title_id": "title_id",
-                                             "impart_provider": "_profile_impart_data"}),
-            (handlers["xiuxian_message_img_"], {"user_info": "user_info", "equipped_title_id": "title_id"}),
-        ):
-            calls = [node for node in ast.walk(handler)
-                     if isinstance(node, ast.Call) and ast.unparse(node.func) == "get_user_xiuxian_info"]
+        facade = (ROOT / 'nonebot_plugin_xiuxian_2/features/info/presentation/user_info.py').read_text(encoding="utf-8")
+        source = (ROOT / 'nonebot_plugin_xiuxian_2/features/info/user_info_projection.py').read_text(encoding="utf-8")
+        service = (ROOT / 'nonebot_plugin_xiuxian_2/features/info/user_info_command_service.py').read_text(encoding="utf-8")
+        adapter = (ROOT / 'nonebot_plugin_xiuxian_2/adapters/nonebot/user_info.py').read_text(encoding="utf-8")
+        handlers = {node.name: node for node in ast.parse(adapter).body if isinstance(node, ast.AsyncFunctionDef)}
+        for name in ("xiuxian_message_", "xiuxian_message_img_"):
+            calls = [node for node in ast.walk(handlers[name]) if isinstance(node, ast.Call) and ast.unparse(node.func) == "execute"]
             self.assertEqual(len(calls), 1)
-            self.assertEqual([ast.unparse(arg) for arg in calls[0].args], ["user_info['user_id']"])
-            self.assertEqual({kw.arg: ast.unparse(kw.value) for kw in calls[0].keywords}, expected_keywords)
-        self.assertIn("get_user_profile(user_id)", source)
-        attribute_calls = [node for node in ast.walk(tree)
-                           if isinstance(node, ast.Call) and ast.unparse(node.func) == "get_player_attributes"]
-        self.assertEqual(len(attribute_calls), 1)
-        self.assertEqual([ast.unparse(arg) for arg in attribute_calls[0].args], ["user_id"])
-        self.assertEqual([(kw.arg, ast.unparse(kw.value)) for kw in attribute_calls[0].keywords],
-                         [(None, "attribute_providers")])
-        self.assertIn("update_last_check_info_time(user_id)", source)
-        self.assertIn("get_equipped_title_display(user_id)", source)
-        self.assertIn("equipped_title_id=title_id", source)
-        for legacy_reader in (
-            "await run_exact_rank_read(_sql_message(), user_id)",
-            "_sql_message().get_root_rate(",
-            "UserBuffDate(user_id, initialize_missing=False)",
-            "load_partner(user_id)",
-            "load_mentor(user_id)",
-            "NatalTreasure.read_existing_data(user_id)",
-        ):
-            self.assertIn(legacy_reader, source)
+        self.assertIn("projection=legacy.get_user_xiuxian_info", adapter)
+        self.assertIn("impart_provider=legacy._profile_impart_data", adapter)
+        self.assertIn("impart_provider=self.impart_provider", service)
+        self.assertIn("readers.profile(user_id)", source)
+        self.assertIn("readers.storage().get_user_names_by_ids(relation_ids + apprentice_ids)", source)
+        self.assertIn("readers.apprentices(user_id, mentor_data)", source)
+        self.assertIn("readers.attributes(user_id, **attribute_providers)", source)
+        self.assertIn("readers.record_view(user_id)", source)
+        self.assertIn("readers.title_display(user_id, title_id=equipped_title_id)", source)
+        self.assertIn("UserBuffDate(user_id, initialize_missing=False)", facade)
+        self.assertIn("SectInfoSqlRepository(get_paths().game_db).get_name_by_id(sect_id)", facade)
+        self.assertNotIn("get_user_info_with_id", facade)
+        self.assertNotIn("on_command(", facade)
 
     def test_avatar_command_and_id_generation_use_profile_owner(self) -> None:
         source = (

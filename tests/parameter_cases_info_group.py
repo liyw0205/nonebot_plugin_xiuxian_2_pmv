@@ -43,6 +43,70 @@ def register(case):
             await existing.main()
         probe.evidence.update(existing_regression=True, aliases=True, isolated=True, specific_failures=True)
 
+    @case("info-context-activity-and-delivery", "我的修仙信息", "化身/伪装、私聊、发送失败、活动时间拒写",
+          "真实档案与活动应用；隔离消息与三库快照", "身份、真实消息上下文及副作用顺序保留，失败不静默",
+          group="info-boundary", outcome="recovery")
+    async def context_and_delivery(probe):
+        from tests.profile_info_probe import database_projection
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import user_info as adapter, player_checks
+        from nonebot_plugin_xiuxian_2.features.info.presentation import user_info as legacy
+        from nonebot_plugin_xiuxian_2.infrastructure.config.main import XiuConfig
+
+        game_db, player_db, impart_db = (probe.context.paths.game_db, probe.context.paths.player_db,
+                                         probe.context.paths.impart_db)
+        probe.player(user_name="真实本号")
+        probe.player("900002", user_name="当前化身")
+        for user_id in ("900001", "900002"):
+            probe.managers[0].get_user_cd(user_id)
+        probe.seed(game_db, "UPDATE user_cd SET last_check_info_time='2000-01-01 00:00:00'")
+        probe.seed(player_db, "INSERT INTO avatar(user_id,main_id,avatar_id,active_id,create_time) "
+                   "VALUES('900001','900001','900002','900002','old') ON CONFLICT(user_id) DO UPDATE SET "
+                   "main_id=excluded.main_id,avatar_id=excluded.avatar_id,active_id=excluded.active_id")
+        baseline = (database_projection(game_db, ignore_activity_time=True),
+                    database_projection(player_db), database_projection(impart_db))
+        observed = []
+        bridge = adapter._context
+
+        def context(bot, event, user_id):
+            result = bridge(bot, event, user_id)
+            assert result.message_id == str(event.message_id)
+            observed.append((result.user_id, result.scene, result.message_id))
+            return result
+
+        config = XiuConfig()
+        originals = {name: getattr(config, name) for name in ("user_info_image", "markdown_status")}
+        try:
+            config.user_info_image = config.markdown_status = False
+            with patch.object(legacy, "XiuConfig", return_value=config), patch.object(adapter, "_context", context):
+                reply = await probe.command("我的修仙信息", number=989900)
+                assert "道号: 当前化身" in reply and observed[-1][0] == "900002", reply
+                assert probe.rows(game_db, "SELECT last_check_info_time FROM user_cd WHERE user_id='900002'")[0][0] != "2000-01-01 00:00:00"
+                with patch.object(player_checks, "get_impersonating_target", return_value="900001"):
+                    reply = await probe.command("存档", number=989901, event_type="private")
+                assert "道号: 真实本号" in reply and observed[-1][:2] == ("900001", "private"), reply
+
+                probe.seed(game_db, "UPDATE user_cd SET last_check_info_time='2000-01-01 00:00:00' WHERE user_id='900002'")
+                with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated delivery refusal"))):
+                    reply = await probe.command("我的修仙信息", number=989902, allow_exception=True)
+                assert "定位号" in reply and "查询结果" in reply, reply
+                assert probe.rows(game_db, "SELECT last_check_info_time FROM user_cd WHERE user_id='900002'")[0][0] != "2000-01-01 00:00:00"
+
+                probe.seed(game_db, "UPDATE user_cd SET last_check_info_time='2000-01-01 00:00:00' WHERE user_id='900002'")
+                probe.seed(game_db, "CREATE TRIGGER deny_info_activity BEFORE UPDATE OF last_check_info_time ON user_cd "
+                           "BEGIN SELECT RAISE(IGNORE); END")
+                reply = await probe.command("我的修仙信息", number=989903)
+                assert "道号: 当前化身" in reply
+                assert probe.rows(game_db, "SELECT last_check_info_time FROM user_cd WHERE user_id='900002'") == [("2000-01-01 00:00:00",)]
+                probe.seed(game_db, "DROP TRIGGER deny_info_activity")
+        finally:
+            for name, value in originals.items():
+                setattr(config, name, value)
+        assert baseline == (database_projection(game_db, ignore_activity_time=True),
+                            database_projection(player_db), database_projection(impart_db))
+        probe.evidence.update(active_avatar=True, impersonation_precedence=True, private=True,
+                              real_message_ids=True, activity_survives_send_failure=True,
+                              activity_refusal_remains_best_effort=True, other_state_unchanged=True)
+
     @case("info-avatar-and-id-real-state", "身外化身", "初次切换、重复、已建档、四个返回参数、ID别名",
           "注册本号，真实avatar状态/初始化计划/回执", "冻结化身ID和幂等回执正确；身份切换及ID显示一致",
           group="info-group")
