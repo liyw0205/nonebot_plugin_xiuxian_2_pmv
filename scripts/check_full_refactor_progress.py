@@ -1772,6 +1772,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     backup_service_source = (PACKAGE / "infrastructure" / "database" / "backup.py").read_text(encoding="utf-8")
     backup_web_source = (PACKAGE / "adapters" / "web" / "blueprints" / "backups.py").read_text(encoding="utf-8")
     avatar_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py').read_text(encoding="utf-8")
+    avatar_command_service = (PACKAGE / "features/info/avatar_identity_service.py").read_text(encoding="utf-8")
     avatar_utils = (PACKAGE / "adapters" / "nonebot" / "player_checks.py").read_text(encoding="utf-8")
     avatar_base_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
     avatar_repository = (PACKAGE / "features" / "info" / "avatar_repository.py").read_text(encoding="utf-8")
@@ -4788,7 +4789,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "active_id_writes_are_player_owned_and_atomic": (
                 "_player_avatar_application().toggle_active(" in avatar_facade
-                and "_player_avatar_application().restore_active(" in avatar_facade
+                and "self.application.restore_active(" in avatar_command_service
                 and "_player_data_manager().update_or_write_data(main_id, \"avatar\", \"active_id\"" not in avatar_facade
                 and "DatabaseUnitOfWork(self.database, immediate=True)" in avatar_repository
                 and "UPDATE avatar SET active_id=?" in avatar_repository

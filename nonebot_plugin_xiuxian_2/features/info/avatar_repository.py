@@ -10,7 +10,7 @@ from pathlib import Path
 from threading import RLock, current_thread, main_thread
 from typing import Any, ClassVar
 
-from ...core.errors import OperationConflictError
+from ...core.errors import DomainError, OperationConflictError
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, request_hash
 from ...infrastructure.database.uow import PLAYER_PROJECTION_READ_OWNER
@@ -24,6 +24,14 @@ class AvatarStateResult:
     replayed: bool = False
     avatar_id: str | None = None
     create_time: str | None = None
+    reason: str = ""
+    subject: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.ok:
+            object.__setattr__(self, "reason", self.reason or self.status)
+            subjects = {"avatar_id_conflict": "avatar_id", "avatar_init_plan_missing": "avatar_initialization_plan"}
+            object.__setattr__(self, "subject", self.subject or subjects.get(self.status, "avatar"))
 
     @property
     def ok(self) -> bool:
@@ -266,7 +274,7 @@ class AvatarStateSqlRepository:
             if existing_avatar is not None or existing_plan is not None:
                 return AvatarStateResult("avatar_id_conflict")
             created_at = self.clock.now().isoformat()
-            uow.execute(
+            cursor = uow.execute(
                 "INSERT INTO avatar_initialization_plans "
                 "(operation_id,user_id,avatar_id,create_time,request_hash,created_at) "
                 "VALUES(?,?,?,?,?,?)",
@@ -279,6 +287,9 @@ class AvatarStateSqlRepository:
                     created_at,
                 ),
             )
+            if cursor.rowcount != 1:
+                raise DomainError("avatar_plan_write_rejected", "Avatar plan write rejected",
+                                  {"subject": "avatar_initialization_plan"})
             return AvatarInitializationPlan(
                 user_id=user_id,
                 avatar_id=proposed_avatar_id,
@@ -337,13 +348,16 @@ class AvatarStateSqlRepository:
                 avatar_id = frozen_avatar_id
                 create_time = str(avatar.get("create_time") or frozen_create_time) if avatar else frozen_create_time
                 active_id = str(avatar.get("active_id") or main_id) if avatar else main_id
-                uow.execute(
+                cursor = uow.execute(
                     "INSERT INTO avatar(user_id,main_id,avatar_id,active_id,create_time) "
                     "VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET "
                     "main_id=excluded.main_id, avatar_id=excluded.avatar_id, "
                     "active_id=excluded.active_id, create_time=excluded.create_time",
                     (plan.user_id, main_id, avatar_id, active_id, create_time),
                 )
+                if cursor.rowcount != 1:
+                    raise DomainError("avatar_identity_write_rejected", "Avatar identity write rejected",
+                                      {"subject": "avatar"})
             role = "avatar" if active_id != main_id else "main"
             result = {
                 "status": "applied",
@@ -357,6 +371,10 @@ class AvatarStateSqlRepository:
                 "DELETE FROM avatar_initialization_plans WHERE user_id=?",
                 (plan.user_id,),
             )
+            if uow.query_one("SELECT 1 FROM avatar_initialization_plans WHERE user_id=? LIMIT 1",
+                             (plan.user_id,)) is not None:
+                raise DomainError("avatar_plan_cleanup_rejected", "Avatar plan cleanup rejected",
+                                  {"subject": "avatar_initialization_plan"})
             return AvatarStateResult(
                 status="applied",
                 active_id=active_id,
@@ -404,15 +422,7 @@ class AvatarStateSqlRepository:
             if receipt is not None:
                 if receipt["request_hash"] != digest:
                     raise OperationConflictError(operation_id, action)
-                result = json.loads(str(receipt["result_json"]))
-                return AvatarStateResult(
-                    status=str(result["status"]),
-                    active_id=str(result["active_id"]),
-                    role=str(result["role"]),
-                    replayed=True,
-                    avatar_id=str(result["avatar_id"]) if result.get("avatar_id") else None,
-                    create_time=str(result["create_time"]) if result.get("create_time") else None,
-                )
+                return self._receipt_result(receipt, replayed=True)
 
             avatar = uow.query_one(
                 "SELECT main_id, avatar_id, active_id FROM avatar WHERE user_id=? LIMIT 1",
@@ -448,7 +458,8 @@ class AvatarStateSqlRepository:
             (str(active_id), str(user_id)),
         )
         if cursor.rowcount != 1:
-            raise RuntimeError("avatar_missing")
+            raise DomainError("avatar_active_write_rejected", "Avatar active identity write rejected",
+                              {"subject": "avatar"})
 
     def _record_receipt(
         self,
@@ -458,7 +469,7 @@ class AvatarStateSqlRepository:
         digest: str,
         result: dict[str, str],
     ) -> None:
-        uow.execute(
+        cursor = uow.execute(
             "INSERT INTO avatar_operation_receipts "
             "(operation_id, action, request_hash, result_json, created_at) VALUES (?, ?, ?, ?, ?)",
             (
@@ -469,6 +480,9 @@ class AvatarStateSqlRepository:
                 self.clock.now().isoformat(),
             ),
         )
+        if cursor.rowcount != 1:
+            raise DomainError("avatar_receipt_write_rejected", "Avatar receipt write rejected",
+                              {"subject": "receipt"})
 
     @staticmethod
     def _receipt_result(receipt: dict[str, Any], *, replayed: bool) -> AvatarStateResult:
@@ -480,6 +494,8 @@ class AvatarStateSqlRepository:
             replayed=replayed,
             avatar_id=str(result["avatar_id"]) if result.get("avatar_id") else None,
             create_time=str(result["create_time"]) if result.get("create_time") else None,
+            reason=str(result.get("reason") or ("legacy_rejection" if result["status"] != "applied" else "")),
+            subject=str(result.get("subject") or ("receipt" if result["status"] != "applied" else "")),
         )
 
 

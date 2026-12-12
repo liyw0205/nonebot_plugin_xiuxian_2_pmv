@@ -462,7 +462,8 @@ class AvatarIdentityResolutionTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         self.assertIn("_player_avatar_application().toggle_active(", avatar_source)
-        self.assertIn("_player_avatar_application().restore_active(", avatar_source)
+        service_source = (root / 'nonebot_plugin_xiuxian_2/features/info/avatar_identity_service.py').read_text(encoding="utf-8")
+        self.assertIn("self.application.restore_active(", service_source)
         self.assertNotIn(
             '_player_data_manager().update_or_write_data(main_id, "avatar", "active_id"',
             avatar_source,

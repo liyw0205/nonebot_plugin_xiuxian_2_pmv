@@ -38,12 +38,6 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
                 "允许保留的兼容路径",
                 "shared get_user_xiuxian_info projection -> PlayerProfileApplication, TitleApplication, and PlayerActivityApplication wrappers; sect display uses SectInfoSqlRepository.get_name_by_id (sect_name-only projection) without financial normalization; legacy attribute/rank/root/buff/relationship/natal readers remain",
             ),
-            "command:info:身外化身": (
-                'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py',
-                "avatar_switch_cmd_",
-                "已迁移",
-                "get_user_profile/PlayerProfileApplication for main/avatar identity reads -> init_avatar_if_needed/toggle_avatar -> PlayerAvatarApplication",
-            ),
             "command:info:更新日志": (
                 'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py',
                 "changelog_",
@@ -113,18 +107,20 @@ class InfoFrozenCommandOwnerTests(unittest.TestCase):
         source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py'
         ).read_text(encoding="utf-8")
-        handler = source[
-            source.index("async def avatar_switch_cmd_("):
-            source.index("async def my_id_cmd_(")
-        ]
+        handler = (ROOT / 'nonebot_plugin_xiuxian_2/features/info/avatar_identity_service.py').read_text(encoding="utf-8")
+        adapter = (ROOT / 'nonebot_plugin_xiuxian_2/adapters/nonebot/avatar_identity.py').read_text(encoding="utf-8")
         generator = source[source.index("def _generate_unique_avatar_id("):]
-        self.assertIn("get_user_profile(main_id)", handler)
-        self.assertIn("get_user_profile(str(avatar_id))", handler)
+        self.assertIn("self.profile_lookup(main_id)", handler)
+        self.assertIn("self.profile_lookup(str(avatar_id))", handler)
+        self.assertIn("profile_lookup=legacy.get_user_profile", adapter)
+        self.assertIn("initialize=legacy.init_avatar_if_needed, toggle=legacy.toggle_avatar", adapter)
+        self.assertIn("identity_service().switch(_context(bot, event)", adapter)
+        self.assertIn("avatar_switch_cmd, avatar_switch_cmd_", source)
         self.assertIn("get_user_profile(new_id)", generator)
         self.assertNotIn("get_user_info_with_id", source)
         self.assertIn("_player_avatar_application().initialize(", source)
         self.assertIn("_player_avatar_application().toggle_active(", source)
-        self.assertIn("_player_avatar_application().restore_active(", source)
+        self.assertIn("self.application.restore_active(", handler)
 
     def test_changelog_handler_keeps_external_work_off_the_event_loop(self) -> None:
         source = (

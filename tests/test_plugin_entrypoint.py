@@ -144,6 +144,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative"), "xiuxian_dungeon")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.dungeon_queries"), "xiuxian_dungeon")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.dungeon_queries.helper"), "")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity"), "xiuxian_info")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
@@ -173,6 +175,19 @@ assert settings.get("p4_test_value") == "later-host"
                           "副本帮助", "副本指令"}
         self.assertFalse(query_commands & legacy_command_names("dungeon"))
         self.assertTrue(query_commands <= legacy_migrated_command_names("dungeon"))
+        self.assertFalse({"我的ID", "我的id", "myid", "id"} & legacy_command_names("info"))
+        self.assertTrue({"我的ID", "我的id", "myid", "id"} <= legacy_migrated_command_names("info"))
+        self.assertNotIn("身外化身", legacy_command_names("info"))
+        self.assertIn("身外化身", legacy_migrated_command_names("info"))
+        from nonebot_plugin_xiuxian_2.features.info import FEATURE
+
+        info_commands = [command.name for command in FEATURE.commands]
+        self.assertEqual(info_commands.count("身外化身"), 1)
+        self.assertEqual(info_commands.count("我的ID"), 1)
+        from nonebot_plugin_xiuxian_2.bootstrap.registry import FeatureRegistry
+
+        registry = FeatureRegistry()
+        registry.register(FEATURE)
         self.assertEqual(set(legacy_command_candidates("growth")), {
             ("修行目标", ("新手引导",), "user"),
             ("领取成长奖励", (), "user"),

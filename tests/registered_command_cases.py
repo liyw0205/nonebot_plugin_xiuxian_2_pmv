@@ -215,6 +215,38 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(phrase, "\n".join(result["replies"]))
                     number += 1
 
+    async def test_avatar_identity_query_adapter_preserves_aliases_and_source(self):
+        entry = next(item for item in self.entries if item["command"] == "我的ID")
+        self.assertEqual(set(entry["aliases"]), {"我的id", "myid", "id"})
+        self.assertEqual(entry["priority"], 5)
+        self.assertTrue(entry["block"])
+        self.assertTrue(any(
+            handler["name"] == "my_id_cmd_"
+            and handler["file"].endswith("/adapters/nonebot/avatar_identity.py")
+            for handler in entry["handler_sources"]
+        ))
+        for number, command in enumerate((entry["command"], *sorted(entry["aliases"])), 900490):
+            with self.subTest(command=command):
+                self.snapshot.restore()
+                result = await self.command(command, scenario="unregistered_player", number=number)
+                text = "\n".join(result["replies"])
+                self.assertIn("你的ID信息如下：", text)
+                self.assertIn("状态：正常（本体）", text)
+
+    async def test_avatar_switch_adapter_preserves_registry_and_main_registration_rejection(self):
+        entry = next(item for item in self.entries if item["command"] == "身外化身")
+        self.assertEqual(entry["aliases"], [])
+        self.assertEqual(entry["priority"], 5)
+        self.assertTrue(entry["block"])
+        permission = next(item for item in self.permission_inventory()["commands"] if item["command"] == "身外化身")
+        self.assertEqual(permission["matcher_permission_checkers"], [])
+        self.assertTrue(any(handler["name"] == "avatar_switch_cmd_"
+                            and handler["file"].endswith("/adapters/nonebot/avatar_identity.py")
+                            for handler in entry["handler_sources"]))
+        self.snapshot.restore()
+        result = await self.command("身外化身", scenario="unregistered_player", number=900494)
+        self.assertIn("请先使用【我要修仙】", "\n".join(result["replies"]))
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]
