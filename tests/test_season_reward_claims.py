@@ -185,10 +185,13 @@ def commands():
         nonebot.init(command_start={""})
         driver = nonebot.get_driver()
     with patch.object(driver.config, "command_start", {""}):
-        from nonebot_plugin_xiuxian_2.features.base.presentation import season_reward_commands
+        from nonebot_plugin_xiuxian_2.features.base.presentation import season_reward_commands as facade
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import season_rewards as commands
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers
+        for name in ("status", "claim", "history", "snapshot"):
+            assert getattr(facade, name) is getattr(commands, name)
         matchers.rebuild_on_compat_index()
-        yield season_reward_commands, driver
+        yield facade, commands, driver
     configure_season_reward_application(None)
 
 
@@ -196,7 +199,7 @@ def commands():
 def test_actual_message_arguments_claim_repeat_and_disabled_command(season, commands, transport):
     from nonebot.message import handle_event
     from nonebot_plugin_xiuxian_2.adapters.nonebot.command_control import apply_disable_targets, known_commands
-    module, driver = commands
+    _, module, driver = commands
     from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers as routing, events
     five_days(season)
     seal(season)
@@ -222,8 +225,10 @@ def test_actual_message_arguments_claim_repeat_and_disabled_command(season, comm
                               group_id="group", group_openid="group")
     sent = AsyncMock()
     async def journey():
+        seen_events = []
         async def dispatch(text, sequence):
             current = event(text, sequence)
+            seen_events.append(current)
             with patch.object(module, "assign_bot", AsyncMock(return_value=(bot, current))):
                 await handle_event(bot, current)
         with patch.object(module, "handle_send", sent), patch.object(module, "check_user", return_value=(True, {"user_id": "u"}, "")), \
@@ -234,6 +239,11 @@ def test_actual_message_arguments_claim_repeat_and_disabled_command(season, comm
             assert "伏魔魁首" in sent.call_args.kwargs["fallback_msg"]
             await dispatch("领取赛季奖励 讨伐 2026-11", 2)
             assert "已领取称号" in sent.call_args.kwargs["fallback_msg"]
+            with DatabaseUnitOfWork(season.game, read_only=True) as uow:
+                operation_id = uow.query_one("SELECT operation_id FROM season_reward_claims")['operation_id']
+            source_message_id = seen_events[1].message_id if transport == "onebot" else seen_events[1].id
+            assert operation_id == f"season:{bot.adapter.get_name()}:{bot.self_id}:u:{source_message_id}"
+            assert sent.call_args.args[1] is seen_events[1]
             await dispatch("领取赛季奖励 讨伐 2026-11", 2)
             assert "不会重复授予" in sent.call_args.kwargs["fallback_msg"]
             await dispatch("领取赛季奖励 试炼 2026-11", 2)
@@ -256,7 +266,7 @@ def test_actual_message_arguments_claim_repeat_and_disabled_command(season, comm
 
 
 def test_invalid_inputs_stop_before_actor_and_unknown_failure_is_not_silent(commands):
-    module, _ = commands
+    _, module, _ = commands
     from nonebot.adapters.onebot.v11 import Message
     from nonebot.exception import FinishedException
     sent = AsyncMock()
@@ -270,6 +280,50 @@ def test_invalid_inputs_stop_before_actor_and_unknown_failure_is_not_silent(comm
     with patch.object(module, "assign_bot", side_effect=FinishedException()), patch.object(module, "handle_send", sent):
         with pytest.raises(FinishedException):
             asyncio.run(module.execute(None, None, Message(""), "status"))
+
+
+def test_adapter_does_not_promote_event_id_to_a_claim_message_id(commands):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.season_rewards import _command_context
+
+    bot = SimpleNamespace(self_id="account-1", adapter=None)
+    event = SimpleNamespace(event_id="event-only", user_id="actor-raw", group_id="group-1")
+    context = _command_context(event, bot, "onebot", "profile-42")
+
+    assert context.message_id is None
+    assert context.event_id == "event-only"
+    assert context.user_id == "profile-42"
+
+
+def test_reply_failure_after_claim_preserves_committed_source_and_replay(season, commands):
+    _, module, _ = commands
+    from nonebot.adapters.onebot.v11 import Message
+
+    five_days(season)
+    seal(season)
+    configure_season_reward_application(season.app)
+    bot = SimpleNamespace(self_id="account", adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
+    event = SimpleNamespace(user_id="raw", group_id="group", message_id="real-id")
+    with patch.object(module, "assign_bot", AsyncMock(return_value=(bot, event))), \
+         patch.object(module, "check_user", return_value=(True, {"user_id": "u"}, "")):
+        with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("fixture delivery down"))):
+            with pytest.raises(RuntimeError, match="fixture delivery down"):
+                asyncio.run(module.execute(bot, event, Message("讨伐 2026-11"), "claim"))
+        assert len(rows(season, "season_title_sources", player=True)) == 1
+        sent = AsyncMock(return_value=SimpleNamespace(message_id="sent-real", reference_id="quoted-real"))
+        with patch.object(module, "handle_send", sent):
+            asyncio.run(module.execute(bot, event, Message("讨伐 2026-11"), "claim"))
+            assert "不会重复授予" in sent.call_args.kwargs["fallback_msg"]
+            assert sent.call_args.args[1] is event
+        assert len(rows(season, "season_title_sources", player=True)) == 1
+        assert len(rows(season, "season_reward_claims")) == 1
+
+
+def test_compatibility_parser_and_sender_keep_original_public_results(commands):
+    facade, module, _ = commands
+    assert facade.parse("claim", "讨伐 2026-11") == ("讨伐", "2026-11")
+    result = SimpleNamespace(message_id="sent-real", reference_id="quoted-real")
+    with patch.object(module, "handle_send", AsyncMock(return_value=result)):
+        assert asyncio.run(facade.send(object(), object(), module.failure("season_not_sealed", "讨伐"))) is result
 
 
 def test_runtime_migrations_jobs_binding_config_reload_and_cleanup(runtime, tmp_path):

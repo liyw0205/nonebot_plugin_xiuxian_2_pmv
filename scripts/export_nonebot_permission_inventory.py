@@ -82,6 +82,9 @@ _DELEGATED_GUARD_HELPERS = {
             "overview_", "claim_", "recovery_", "confirmation_", "cancellation_", "history_",
         )
     },
+    "adapters/nonebot/season_rewards.py": {
+        name: "execute" for name in ("status_", "claim_", "history_", "snapshot_")
+    },
 }
 _REVIEWED_PROFILE_LOOKUPS = {
     "传承力量": {"line": 664, "digest": "7644f42cc00b513a53d5f438b4b914bd34d97a10dfb5a32ff789023cee8916c0", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
@@ -805,7 +808,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "source": "live NoneBot matcher registry plus AST call-site mapping",
         "scope": {
             "matcher_permissions": "live Permission checker identities; NoneBot permission combines listed checkers with any semantics",
-            "handler_guards": "direct guard calls in registered handlers plus the explicitly linked daily matcher-to-execute edge; no claims are inferred from names alone",
+            "handler_guards": "direct guard calls in registered handlers plus explicitly linked daily/season reward matcher-to-execute edges; no claims are inferred from names alone",
             "global_gates": "global router filters and decorated event callbacks; callback order and external framework semantics remain linked source behavior",
             "limitations": "unlisted or multi-hop helper effects, dynamic calls, values captured in closures and business semantics require source review; manually reviewed state guard links are marked not_verified if their matcher, handler, call, state, subject, or rejection branch no longer matches source",
         },
@@ -819,7 +822,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "reviewed_call_sites": reviewed_call_sites,
         "reviewed_state_guard_calls": reviewed_state_guard_calls,
         "player_guard_coverage": {
-            "scope": "registered handlers plus the explicitly linked daily adapter execute helper: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
+            "scope": "registered handlers plus explicitly linked daily/season reward adapter execute helpers: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
             "call_count": len(player_guard_results),
             "status_counts": {status: sum(item["status"] == status for item in player_guard_results)
                               for status in ("rejection_enforced", "reviewed_exception", "needs_review")},

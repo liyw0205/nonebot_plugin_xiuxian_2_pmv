@@ -138,6 +138,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth"), "xiuxian_growth")
             self.assertEqual(command_feature_identity(prefix + ".features.daily.presentation.daily_commands"), "xiuxian_daily")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.daily"), "xiuxian_daily")
+            self.assertEqual(command_feature_identity(prefix + ".features.base.presentation.season_reward_commands"), "xiuxian_base")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.season_rewards"), "xiuxian_base")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
 
@@ -155,6 +157,9 @@ assert settings.get("p4_test_value") == "later-host"
         self.assertEqual(legacy_migrated_command_names("daily"), {
             "今日修行", "修行领取", "修行追回", "确认修行追回", "取消修行追回", "修行领取记录", "修行帮助",
         })
+        season_commands = {"赛季奖励", "领取赛季奖励", "赛季记录", "赛季历史"}
+        self.assertFalse(season_commands & legacy_command_names("base"))
+        self.assertTrue(season_commands <= legacy_migrated_command_names("base"))
         self.assertEqual(set(legacy_command_candidates("growth")), {
             ("修行目标", ("新手引导",), "user"),
             ("领取成长奖励", (), "user"),

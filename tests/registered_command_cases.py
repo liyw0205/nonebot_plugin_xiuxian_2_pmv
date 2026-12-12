@@ -116,6 +116,33 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         result = await self.command("修行帮助", scenario="unregistered_player", number=900416)
         self.assertIn("今日修行", "\n".join(result["replies"]))
 
+    async def test_season_adapter_keeps_live_registration_and_player_rejection(self):
+        expected = {
+            "赛季奖励": ("status_", "赛季奖励"),
+            "领取赛季奖励": ("claim_", "领取赛季奖励 讨伐"),
+            "赛季记录": ("history_", "赛季记录"),
+            "赛季历史": ("snapshot_", "赛季历史 2026-11"),
+        }
+        entries = [entry for entry in self.entries if entry["command"] in expected]
+        self.assertEqual(len(entries), len(expected))
+        permissions = {item["command"]: item for item in self.permission_inventory()["commands"]}
+        for number, entry in enumerate(entries, 900420):
+            name, text = expected[entry["command"]]
+            with self.subTest(command=entry["command"]):
+                self.assertEqual(entry["priority"], 6)
+                self.assertTrue(entry["block"])
+                self.assertEqual(entry["aliases"], [])
+                self.assertTrue(any(
+                    handler["name"] == name and handler["file"].endswith("/adapters/nonebot/season_rewards.py")
+                    for handler in entry["handler_sources"]
+                ))
+                guards = permissions[entry["command"]]["handler_guards"][0]["guard_calls"]
+                self.assertEqual(len(guards), 1)
+                self.assertEqual(guards[0]["result_binding"]["status"], "rejection_enforced")
+                self.snapshot.restore()
+                result = await self.command(entry["command"], text=text, scenario="unregistered_player", number=number)
+                self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]
@@ -139,9 +166,9 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_permission_inventory_covers_all_registered_player_guards(self):
         coverage = self.permission_inventory()["player_guard_coverage"]
-        self.assertEqual(coverage["call_count"], 391)
+        self.assertEqual(coverage["call_count"], 395)
         self.assertEqual(coverage["status_counts"], {
-            "rejection_enforced": 367, "reviewed_exception": 24, "needs_review": 0,
+            "rejection_enforced": 371, "reviewed_exception": 24, "needs_review": 0,
         })
         self.assertEqual(coverage["unresolved"], [])
 
