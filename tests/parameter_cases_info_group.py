@@ -264,7 +264,7 @@ def register(case):
                 assert "[CQ:image" in reply, reply[:300]
                 assert http.call_args.kwargs["params"] == {"page": max(page, 1), "per_page": 15}
                 compact_images(probe)
-            for token in ("-1", "abc", "1 2"):
+            for token in ("-1", "abc", "1 2", "²"):
                 prior = http.call_count
                 probe.clear_cooldowns()
                 reply = await probe.command("更新日志", f"更新日志 {token}")
@@ -273,5 +273,58 @@ def register(case):
             probe.clear_cooldowns()
             reply = await probe.command("更新记录", "更新记录 999")
             assert "无法获取更新日志" in reply, reply
-        probe.evidence.update(images=decoded, invalid_parameters=3, page_clamped=True,
+        probe.evidence.update(images=decoded, invalid_parameters=4, page_clamped=True,
                               external_boundary="GitHub JSON mocked; HTTP argument forwarding/local rendering real")
+
+    @case("info-changelog-public-context-and-failures", "更新日志", "未注册私聊、无结果、加载/图片发送失败",
+          "公开命令；隔离三库快照与真实matcher", "无玩家前置检查，保留真实消息上下文与定位回复，不修改三库",
+          group="info-changelog", outcome="recovery")
+    async def changelog_boundary(probe):
+        from tests.profile_info_probe import database_projection
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import changelog as adapter
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers
+        from nonebot_plugin_xiuxian_2.features.info.presentation import changelog_command as legacy
+
+        databases = (probe.context.paths.game_db, probe.context.paths.player_db, probe.context.paths.impart_db)
+        before = tuple(database_projection(database) for database in databases)
+        assert probe.rows(databases[0], "SELECT user_id FROM user_xiuxian WHERE user_id='900099'") == []
+        observed = []
+        bridge = adapter._context
+
+        def context(bot, event):
+            value = bridge(bot, event)
+            assert value.user_id == "900099" and value.message_id == str(event.message_id)
+            observed.append(value)
+            return value
+
+        with patch.object(adapter, "_context", context), patch.object(legacy, "get_commits", return_value=[]) as query:
+            reply = await probe.command("更新记录", actor="900099", number=989940, event_type="private")
+            assert "无法获取更新日志" in reply and observed[-1].scene == "private", reply
+            query.assert_called_once_with(1)
+
+        probe.clear_cooldowns()
+        with patch.object(legacy, "get_commits") as query, \
+                patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated loading delivery"))):
+            reply = await probe.command("更新日志", actor="900099", number=989941, allow_exception=True)
+            assert "定位号" in reply, reply
+            query.assert_not_called()
+
+        probe.clear_cooldowns()
+        original_reply = message_helpers.delivery_service.reply
+
+        async def fail_image(bot, event, message, **kwargs):
+            if getattr(message, "type", "") == "image":
+                raise RuntimeError("isolated private image transport fixture")
+            return await original_reply(bot, event, message, **kwargs)
+
+        with patch.object(legacy, "get_commits", return_value=[{}]), \
+                patch.object(legacy, "create_changelog_image", return_value=b"fixture-image"), \
+                patch.object(message_helpers.delivery_service, "reply", fail_image):
+            reply = await probe.command("更新记录", actor="900099", number=989942, event_type="private", allow_exception=True)
+            assert "正在获取更新日志" in reply and "定位号" in reply, reply
+            assert "isolated private image transport fixture" not in reply
+        assert before == tuple(database_projection(database) for database in databases)
+        probe.evidence.update(public_unregistered=True, private=True, real_message_ids=True,
+                              loading_failure_stops_query=True, image_failure_has_diagnostic=True,
+                              image_transport_failure_is_safe=True,
+                              three_databases_unchanged=True)

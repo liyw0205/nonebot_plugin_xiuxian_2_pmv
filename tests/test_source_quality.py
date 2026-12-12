@@ -2709,9 +2709,9 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_changelog_file_io_does_not_block_event_loop(self) -> None:
         source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py'
+            SOURCE_ROOT / 'adapters/nonebot/changelog.py'
         ).read_text(encoding="utf-8")
-        self.assertIn("await asyncio.to_thread(\n                _read_generated_image", source)
+        self.assertIn("await asyncio.to_thread(_read_generated_image", source)
         self.assertIn("await asyncio.to_thread(_delete_generated_image", source)
         handler = source.split("async def changelog_", 1)[1]
         self.assertNotIn("with open(", handler)

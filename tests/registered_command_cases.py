@@ -504,10 +504,29 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(module, "get_commits", return_value=[{"message": "fixture"}]), patch.object(module, "create_changelog_image", return_value=b"fixture-image"):
             await self.command("更新日志")
 
-    async def test_changelog_delivery_exception_remains_a_failed_diagnostic(self):
+    async def test_changelog_adapter_keeps_public_alias_registry_and_permissions(self):
         from nonebot_plugin_xiuxian_2.features.info.presentation import changelog_command as module
 
-        with patch.object(module, "get_commits", return_value=[{"message": "fixture"}]), patch.object(module, "create_changelog_image", return_value=b"fixture-image"), patch.object(module, "handle_pic_send", side_effect=RuntimeError("fixture delivery down")):
+        entry = next(item for item in self.entries if item["command"] == "更新日志")
+        self.assertEqual(entry["aliases"], ["更新记录"])
+        self.assertEqual(entry["priority"], 5)
+        self.assertTrue(entry["block"])
+        self.assertEqual(entry["permission_mode"], "none")
+        self.assertTrue(any(handler["name"] == "changelog_" and handler["file"].endswith("/adapters/nonebot/changelog.py")
+                            for handler in entry["handler_sources"]))
+        permissions = next(item for item in self.permission_inventory()["commands"] if item["command"] == "更新日志")
+        self.assertEqual(permissions["handler_guards"][0]["guard_calls"], [])
+        for number, spelling in enumerate(("更新日志", "更新记录"), 900530):
+            with self.subTest(spelling=spelling), patch.object(module, "get_commits", return_value=[]):
+                self.snapshot.restore()
+                result = await self.command("更新日志", text=spelling, scenario="unregistered_player", number=number)
+                self.assertIn("无法获取更新日志", "\n".join(result["replies"]))
+
+    async def test_changelog_delivery_exception_remains_a_failed_diagnostic(self):
+        from nonebot_plugin_xiuxian_2.features.info.presentation import changelog_command as module
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import changelog as adapter
+
+        with patch.object(module, "get_commits", return_value=[{"message": "fixture"}]), patch.object(module, "create_changelog_image", return_value=b"fixture-image"), patch.object(adapter, "handle_pic_send", side_effect=RuntimeError("fixture delivery down")):
             result = await self.command("更新日志", expected="exception")
         log = next(log for log in result["logs"] if "[command] 更新日志" in log["message"])
         self.assertIn("actor=900001", log["message"])

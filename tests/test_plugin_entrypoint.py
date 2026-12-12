@@ -148,6 +148,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.user_info"), "xiuxian_info")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.user_info.helper"), "")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.changelog"), "xiuxian_info")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.changelog.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
@@ -188,6 +190,9 @@ assert settings.get("p4_test_value") == "later-host"
         self.assertEqual(info_commands.count("我的ID"), 1)
         self.assertEqual(info_commands.count("我的修仙信息"), 1)
         self.assertEqual(info_commands.count("我的修仙信息图片版"), 1)
+        self.assertEqual(info_commands.count("更新日志"), 1)
+        self.assertFalse({"更新日志", "更新记录"} & legacy_command_names("info"))
+        self.assertTrue({"更新日志", "更新记录"} <= legacy_migrated_command_names("info"))
         info_names = {"我的修仙信息", "我的存档", "存档", "修仙信息", "我的修仙信息图片版", "我的存档图片版", "存档图片版", "修仙信息图片版"}
         self.assertFalse(info_names & legacy_command_names("info"))
         self.assertTrue(info_names <= legacy_migrated_command_names("info"))

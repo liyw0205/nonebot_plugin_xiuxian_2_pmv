@@ -18,7 +18,7 @@ FEATURE_COMMAND_IDENTITIES = {
 
 ADAPTER_COMMAND_FEATURES = {
     "growth": "growth", "daily": "daily", "season_rewards": "base", "cooperative": "dungeon",
-    "dungeon_queries": "dungeon", "avatar_identity": "info", "user_info": "info",
+    "dungeon_queries": "dungeon", "avatar_identity": "info", "user_info": "info", "changelog": "info",
 }
 
 
