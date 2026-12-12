@@ -62,8 +62,8 @@ def render(screen, command_start=None, keyboard=True):
 
 
 async def deliver_screen(screen, bot, event, delivery):
-    registry = getattr(delivery, "_capabilities", None)
-    keyboard = registry.get(bot).keyboard if registry is not None else True
+    supports = getattr(delivery, "supports", None)
+    keyboard = bool(supports(bot, "keyboard")) if callable(supports) else True
     markdown, fallback, rows = render(screen, keyboard=keyboard)
     return await delivery.reply_enhanced(bot, event, markdown=markdown, fallback_text=fallback,
                                          keyboard_rows=rows, allow_plain_fallback=True)

@@ -30,6 +30,12 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.qq.capabilities import QQCapabili
 from nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers import (
     _extract_markdown_keyboard_buttons,
 )
+from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
+    NoneBotMessageTransport,
+    configure_default_delivery_transport,
+)
+
+configure_default_delivery_transport()
 
 SIGN_TEXT = (
     "**修仙签到**\n"
@@ -198,13 +204,15 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
         class _Bot:
             self_id = "10000"
 
-        qq_delivery = _RecordingMessageDelivery(capabilities=QQCapabilityRegistry())
+        qq_delivery = _RecordingMessageDelivery(
+            transport=NoneBotMessageTransport(QQCapabilityRegistry())
+        )
         qq_gateway = NoneBotMessageGateway(qq_delivery)
         with patch(
-            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
             return_value=True,
         ), patch(
-            "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.MessageSegment",
             _FakeSegment,
         ):
             await qq_gateway.send(
@@ -215,7 +223,7 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
         onebot_delivery = _RecordingMessageDelivery()
         onebot_gateway = NoneBotMessageGateway(onebot_delivery)
         with patch(
-            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
             return_value=False,
         ):
             await onebot_gateway.send(
@@ -232,7 +240,7 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
                 delivery = _RecordingMessageDelivery()
                 gateway = NoneBotMessageGateway(delivery)
                 with patch(
-                    "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+                    "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
                     return_value=False,
                 ):
                     await gateway.send(
@@ -258,10 +266,12 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
         )
         for is_qq in (False, True):
             with self.subTest(is_qq=is_qq):
-                delivery = _RecordingMessageDelivery(capabilities=QQCapabilityRegistry())
+                delivery = _RecordingMessageDelivery(
+                    transport=NoneBotMessageTransport(QQCapabilityRegistry())
+                )
                 gateway = NoneBotMessageGateway(delivery)
                 with patch(
-                    "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+                    "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
                     return_value=is_qq,
                 ):
                     await gateway.send(
@@ -281,17 +291,19 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
             def markdown_keyboard(bot, msg, rows):
                 return ("markdown_keyboard", msg)
 
-        delivery = _RecordingMessageDelivery(capabilities=QQCapabilityRegistry())
+        delivery = _RecordingMessageDelivery(
+            transport=NoneBotMessageTransport(QQCapabilityRegistry())
+        )
         gateway = NoneBotMessageGateway(delivery)
 
         class _Bot:
             self_id = "10000"
 
         with patch(
-            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
             return_value=True,
         ), patch(
-            "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.MessageSegment",
             _FakeSegment,
         ):
             await gateway.send(
@@ -313,7 +325,9 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
         from nonebot_plugin_xiuxian_2.adapters.nonebot.qq.capabilities import QQCapabilities
 
         delivery = _RecordingMessageDelivery(
-            capabilities=QQCapabilityRegistry(default=QQCapabilities(markdown=False))
+            transport=NoneBotMessageTransport(
+                QQCapabilityRegistry(default=QQCapabilities(markdown=False))
+            )
         )
         gateway = NoneBotMessageGateway(delivery)
 
@@ -321,7 +335,7 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
             self_id = "10000"
 
         with patch(
-            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
             return_value=True,
         ):
             await gateway.send(
@@ -346,10 +360,10 @@ class DeliveryFallbackTests(unittest.IsolatedAsyncioTestCase):
             self_id = "10000"
 
         with patch(
-            "nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot",
             return_value=True,
         ), patch(
-            "nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge.MessageSegment",
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.MessageSegment",
             _BrokenSegment,
         ):
             await gateway.send(

@@ -344,14 +344,18 @@ def test_unknown_command_fault_and_flow_and_failed_reply_propagate(state):
 def test_manual_failure_reason_and_subject_survive_real_plain_delivery(state, onebot, reason):
     from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossFullRefreshResult
     from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import MessageDeliveryService
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import NoneBotMessageTransport
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.qq.capabilities import QQCapabilityRegistry
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: 'OneBot V11' if onebot else 'QQ'))
     event = SimpleNamespace(message_id='manual-test', get_user_id=lambda: 'admin')
     args = SimpleNamespace(extract_plain_text=lambda: '')
     result = WorldBossFullRefreshResult('state_changed', reason=reason, subject='subject-test')
     sent = AsyncMock(return_value={'id': 'sent-test'})
-    path = 'nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.'
+    path = 'nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.'
     with patch.object(boss, '_refresh_all_world_bosses', return_value=result), \
-            patch.object(boss, 'delivery_service', MessageDeliveryService()), \
+            patch.object(boss, 'delivery_service', MessageDeliveryService(
+                transport=NoneBotMessageTransport(QQCapabilityRegistry())
+            )), \
             patch(path+'get_chat_scene', return_value='group'), patch(path+'get_group_id', return_value='group-test'), \
             patch(path+'get_message_reference_id', return_value=None), patch(path+'send_group_message', sent):
         asyncio.run(boss.generate_all_bosses(bot, event, args))

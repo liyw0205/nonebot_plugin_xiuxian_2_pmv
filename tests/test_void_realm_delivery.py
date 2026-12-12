@@ -3,7 +3,13 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot.void_realm import render
+from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
+    NoneBotMessageTransport,
+    configure_default_delivery_transport,
+)
 from nonebot_plugin_xiuxian_2.features.void_realm.screens import Screen, trace_lines
+
+configure_default_delivery_transport()
 
 
 class DeliveryTests(unittest.IsolatedAsyncioTestCase):
@@ -16,10 +22,14 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import CompatMessageSegment
         screen = Screen(["旅人[甲](客)*"], [("撤退", "虚空幻境 撤退"), ("道具", "虚空幻境 道具")])
         screen.action("技能[甲]&乙", "虚空幻境 施放 技能[甲]&乙", "一次行动")
-        delivery = MessageDeliveryService(capabilities=QQCapabilityRegistry(default=QQCapabilities(keyboard=False)))
+        delivery = MessageDeliveryService(
+            transport=NoneBotMessageTransport(
+                QQCapabilityRegistry(default=QQCapabilities(keyboard=False))
+            )
+        )
         delivery.reply = AsyncMock()
         bot = SimpleNamespace(self_id="no-keyboard")
-        with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot", return_value=True), patch.object(CompatMessageSegment, "_is_qq_bot", return_value=True):
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot", return_value=True), patch.object(CompatMessageSegment, "_is_qq_bot", return_value=True):
             await deliver_screen(screen, bot, SimpleNamespace(), delivery)
         message = delivery.reply.await_args.args[2]
         self.assertEqual(message.type, "markdown")
@@ -29,7 +39,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(targets[0].endswith("虚空幻境 施放 技能[甲]&乙"))
         self.assertTrue(targets[1].endswith("虚空幻境 撤退"))
         self.assertTrue(targets[2].endswith("虚空幻境 道具"))
-        with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot", return_value=False):
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot", return_value=False):
             await deliver_screen(screen, bot, SimpleNamespace(), delivery)
         fallback = delivery.reply.await_args.args[2]
         for command in ("虚空幻境 施放 技能[甲]&乙", "虚空幻境 撤退", "虚空幻境 道具"):
@@ -68,7 +78,7 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
         delivery = MessageDeliveryService()
         delivery.reply = AsyncMock(return_value="sent")
         for scene in ("group", "private"):
-            with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot", return_value=True), patch.object(CompatMessageSegment, "_is_qq_bot", return_value=True):
+            with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot", return_value=True), patch.object(CompatMessageSegment, "_is_qq_bot", return_value=True):
                 await delivery.reply_enhanced(bot, SimpleNamespace(scene=scene), markdown=markdown, fallback_text=fallback, keyboard_rows=rows)
             message = delivery.reply.await_args.args[2]
             self.assertEqual([segment.type for segment in message], ["markdown", "keyboard"])
@@ -82,12 +92,12 @@ class DeliveryTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("虚空幻境 技能", str(keyboard))
         delivery.reply.reset_mock()
         delivery.reply.side_effect = [RuntimeError("mock send failure"), "fallback sent"]
-        with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot", return_value=True), patch.object(CompatMessageSegment, "_is_qq_bot", return_value=True):
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot", return_value=True), patch.object(CompatMessageSegment, "_is_qq_bot", return_value=True):
             await delivery.reply_enhanced(bot, SimpleNamespace(), markdown=markdown, fallback_text=fallback, keyboard_rows=rows)
         self.assertEqual(delivery.reply.await_args.args[2], fallback)
         self.assertNotIn("@run.2.1000.vr_1", fallback)
         delivery.reply.side_effect = None
-        with patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot", return_value=False):
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot", return_value=False):
             await delivery.reply_enhanced(bot, SimpleNamespace(), markdown=markdown, fallback_text=fallback, keyboard_rows=rows)
         self.assertEqual(delivery.reply.await_args.args[2], fallback)
 

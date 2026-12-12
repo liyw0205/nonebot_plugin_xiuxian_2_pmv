@@ -56,6 +56,43 @@ class RefactorArchitectureTests(unittest.TestCase):
             sorted(imported_modules),
         )
 
+    def test_messaging_delivery_and_resolution_do_not_construct_nonebot_segments(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for relative in (
+            "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py",
+            "nonebot_plugin_xiuxian_2/infrastructure/messaging/media.py",
+        ):
+            with self.subTest(path=relative):
+                path = root / relative
+                source = path.read_text(encoding="utf-8")
+                tree = ast.parse(source)
+                imported_modules = {
+                    node.module
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.ImportFrom) and node.module
+                }
+                self.assertFalse(
+                    any(
+                        module.startswith("nonebot_plugin_xiuxian_2.adapters.nonebot")
+                        for module in imported_modules
+                    ),
+                    sorted(imported_modules),
+                )
+                self.assertNotIn("MessageSegment", source)
+                for platform_marker in ("QQ", "OneBot", "mqqapi", "40054005", "40034128", "11293"):
+                    self.assertNotIn(platform_marker, source)
+
+    def test_messaging_port_is_owned_by_core(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        path = root / "nonebot_plugin_xiuxian_2/core/ports/contracts.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertIn("MessageTransport", names)
+
     def test_core_messaging_contracts_do_not_import_platform_adapters(self) -> None:
         root = Path(__file__).resolve().parents[2]
         for relative in (

@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import List, Union, Any, TypeVar
 from .event_bridge import Bot, Message, GroupMessageEvent, is_group_event, get_chat_scene, MessageSegment
 from ...infrastructure.messaging.delivery_exports import delivery_service
-from ...infrastructure.messaging.reliability import is_bot_not_group_member
+from .delivery_errors import is_qq_bot_not_group_member
 from PIL import Image
 from ...infrastructure.config.main import XiuConfig
 from .markdown import generate_command, strip_md_command_links, enhance_markdown_display, build_help_native_markdown
@@ -399,7 +399,7 @@ async def _send_event_message(bot, event, message, **kwargs):
                     **kwargs,
                 )
             except Exception as e:
-                if is_bot_not_group_member(e):
+                if is_qq_bot_not_group_member(e):
                     logger.warning(f"消息发送跳过：机器人非群成员: {e}")
                     return None
                 logger.warning(f"引用回复发送失败，降级普通发送: {e}")
@@ -413,7 +413,7 @@ async def _send_event_message(bot, event, message, **kwargs):
         )
     except Exception as e:
         # 11293：bot 不在群，重试/抛 Matcher ERROR 无意义
-        if is_bot_not_group_member(e):
+        if is_qq_bot_not_group_member(e):
             logger.warning(f"消息发送跳过：机器人非群成员: {e}")
             return None
         raise

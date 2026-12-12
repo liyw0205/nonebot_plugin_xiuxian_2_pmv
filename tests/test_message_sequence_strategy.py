@@ -1,10 +1,8 @@
-from types import SimpleNamespace
-
 import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.infrastructure.messaging.reliability import MessageSequenceStrategy
+from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_sequence import MessageSequenceStrategy
 
 
 class FixedRandom:
@@ -18,7 +16,7 @@ class FixedRandom:
 def test_sequence_strategy_uses_injected_random_source():
     strategy = MessageSequenceStrategy(FixedRandom([1000, 2]))
 
-    assert strategy.next(SimpleNamespace(self_id="bot"), "group", "user") == 1002
+    assert strategy.next("bot", "group", "user") == 1002
 
 
 def test_sequence_strategy_wraps_using_injected_random_source():
@@ -26,4 +24,4 @@ def test_sequence_strategy_wraps_using_injected_random_source():
     key = ("bot", "group", "user")
     strategy._values[key] = 999999
 
-    assert strategy.next(SimpleNamespace(self_id="bot"), "group", "user") == 7777
+    assert strategy.next("bot", "group", "user") == 7777

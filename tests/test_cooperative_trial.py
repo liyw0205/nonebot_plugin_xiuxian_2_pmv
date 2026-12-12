@@ -177,7 +177,11 @@ def test_second_member_entry_failure_rolls_back_entire_team_and_receipt(trial, f
         if failure == "insufficient":
             uow.execute("UPDATE user_xiuxian SET stone=0 WHERE user_id='b'")
         else:
-            uow.execute(f"CREATE TRIGGER reject_money BEFORE UPDATE OF stone ON user_xiuxian WHEN OLD.user_id='b' BEGIN SELECT RAISE({ 'IGNORE' if failure == 'ignore' else 'ABORT,\'fixture rejection\'' }); END")
+            rejection = "IGNORE" if failure == "ignore" else "ABORT, 'fixture rejection'"
+            uow.execute(
+                "CREATE TRIGGER reject_money BEFORE UPDATE OF stone ON user_xiuxian "
+                f"WHEN OLD.user_id='b' BEGIN SELECT RAISE({rejection}); END"
+            )
     before = rows(trial, "user_xiuxian")
     with pytest.raises(Exception):
         trial.act("enter")

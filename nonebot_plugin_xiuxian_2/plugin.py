@@ -1988,6 +1988,9 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
     existing = getattr(driver, marker, None)
     if existing is not None:
         return existing
+    from .adapters.nonebot.delivery_transport import configure_default_delivery_transport
+
+    configure_default_delivery_transport()
     holder: dict[str, Any] = {"context": None, "lifecycle": None}
 
     # Matchers are wired only after startup has assembled all dependencies.

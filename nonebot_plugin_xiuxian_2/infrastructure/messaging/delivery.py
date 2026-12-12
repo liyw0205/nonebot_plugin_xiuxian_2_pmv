@@ -1,105 +1,47 @@
 from __future__ import annotations
 
 import asyncio
-import re
+from collections.abc import Callable
 from typing import Any
-from urllib.parse import parse_qs
 
-from ...adapters.nonebot.event_bridge import (
-    get_chat_scene,
-    get_group_id,
-    get_message_reference_id,
-    get_user_id,
-)
-from ...adapters.nonebot.message_actions import delete_message_compat
-from ...adapters.nonebot.message_records import (
-    extract_result_message_id,
-    extract_result_reference_id,
-    record_send_message,
-)
-from ...adapters.nonebot.message_sender import is_qq_bot, send_group_message, send_private_message
-from ...adapters.nonebot.qq import QQCapabilityRegistry
-from ..runtime_services import RuntimeMetrics, runtime_metrics, settings
 from ...core.messaging import SendRequest, SendResult
+from ...core.ports.contracts import MessageTransport
+from ..runtime_services import RuntimeMetrics, runtime_metrics
 from .media import MediaInput, MediaResolver, media_resolver
 from .reliability import (
     DeliveryError,
-    MessageSequenceStrategy,
-    classify_delivery_error,
-    is_msg_seq_conflict,
 )
 
 
-_INLINE_COMMAND_LINK_RE = re.compile(
-    r"\[([^\]\r\n]+)\]\(mqqapi://aio/inlinecmd\?([^\)\r\n]+)\)"
-)
-
-
-def _send_result_from_raw(raw: Any) -> SendResult:
+def _send_result_from_raw(raw: Any, transport: MessageTransport) -> SendResult:
     return SendResult(
-        message_id=extract_result_message_id(raw) or None,
-        reference_id=extract_result_reference_id(raw) or None,
+        message_id=transport.extract_result_message_id(raw) or None,
+        reference_id=transport.extract_result_reference_id(raw) or None,
         raw=raw,
     )
 
 
-def _command_target(command: Any) -> str:
-    return str(command or "").strip()
-
-
-def _deduplicate_message_actions(
-    markdown: str,
-    rows: list[list[tuple[str, str]]],
-) -> tuple[str, list[list[tuple[str, str]]]]:
-    """Keep each command target once, preferring contextual Markdown links."""
-    seen: set[str] = set()
-
-    lines: list[str] = []
-    for line in str(markdown or " ").split("\r"):
-        def keep_first(match: re.Match[str]) -> str:
-            command = parse_qs(match.group(2), keep_blank_values=True).get("command", [""])[0]
-            target = _command_target(command)
-            if not target:
-                return match.group(0)
-            if target in seen:
-                return match.group(1)
-            seen.add(target)
-            return match.group(0)
-
-        lines.append(_INLINE_COMMAND_LINK_RE.sub(keep_first, line))
-
-    unique_rows: list[list[tuple[str, str]]] = []
-    for row in rows:
-        unique_row = []
-        for label, command in row:
-            target = _command_target(command)
-            if target and target in seen:
-                continue
-            if target:
-                seen.add(target)
-            unique_row.append((label, command))
-        if unique_row:
-            unique_rows.append(unique_row)
-
-    return "\r".join(lines).strip("\r") or " ", unique_rows
-
-
 class MessageDeliveryService:
-    """收敛主动发送与回复入口，底层继续复用现有 Adapter 兼容实现。"""
+    """Transport-neutral send workflow; host behavior is supplied by an adapter."""
 
     def __init__(
         self,
         *,
         max_msg_seq_retries: int = 3,
-        capabilities: QQCapabilityRegistry | None = None,
+        transport: MessageTransport | None = None,
         metrics: RuntimeMetrics | None = None,
         media: MediaResolver | None = None,
     ) -> None:
-        self._sequences = MessageSequenceStrategy()
         self._max_msg_seq_retries = max(0, int(max_msg_seq_retries))
-        self._capabilities = capabilities or QQCapabilityRegistry()
+        self._transport_instance = transport
         self._metrics = metrics or runtime_metrics
         self._media = media or media_resolver
+
+    def _transport(self) -> MessageTransport:
+        return self._transport_instance or _configured_delivery_transport()
+
+    def supports(self, bot: Any, capability: str) -> bool:
+        return self._transport().supports(bot, capability)
 
     async def _send_with_policy(
         self,
@@ -107,8 +49,9 @@ class MessageDeliveryService:
         request: SendRequest,
         kwargs: dict[str, Any],
     ) -> Any:
+        transport = self._transport()
         generated_sequence = (
-            is_qq_bot(bot)
+            transport.supports(bot, "message_sequence")
             and request.scene in {"group", "private"}
             and "msg_seq" not in kwargs
         )
@@ -116,25 +59,29 @@ class MessageDeliveryService:
         for attempt in range(attempts):
             call_kwargs = dict(kwargs)
             if generated_sequence:
-                call_kwargs["msg_seq"] = self._sequences.next(
+                call_kwargs["msg_seq"] = transport.next_message_sequence(
                     bot, request.scene, request.target_id
                 )
             try:
                 if request.scene == "group":
-                    return await send_group_message(
+                    return await transport.send_group_message(
                         bot,
                         group_id=request.target_id,
                         message=request.message,
                         **call_kwargs,
                     )
-                return await send_private_message(
+                return await transport.send_private_message(
                     bot,
                     user_id=request.target_id,
                     message=request.message,
                     **call_kwargs,
                 )
             except Exception as exc:
-                if generated_sequence and is_msg_seq_conflict(exc) and attempt + 1 < attempts:
+                if (
+                    generated_sequence
+                    and transport.is_sequence_conflict(exc)
+                    and attempt + 1 < attempts
+                ):
                     self._metrics.increment("delivery.retry.msg_seq_conflict")
                     await asyncio.sleep(0)
                     continue
@@ -142,27 +89,25 @@ class MessageDeliveryService:
         raise RuntimeError("消息投递重试流程异常结束")
 
     async def _audit_result(self, exc: BaseException, timeout: float) -> SendResult:
-        audit_id = str(getattr(exc, "audit_id", "") or "") or None
-        if timeout <= 0 or not callable(getattr(exc, "get_audit_result", None)):
-            self._metrics.increment("delivery.audit.pending")
-            return SendResult(None, None, exc, status="pending_audit", audit_id=audit_id)
+        transport = self._transport()
+        audit_id = transport.get_audit_id(exc)
         try:
-            raw = await exc.get_audit_result(timeout=timeout)  # type: ignore[attr-defined]
+            resolved, raw = await transport.resolve_audit_result(exc, timeout)
         except Exception as audit_exc:
             if isinstance(audit_exc, (asyncio.TimeoutError, TimeoutError)):
                 self._metrics.increment("delivery.audit.timeout")
-            kind, retryable = classify_delivery_error(audit_exc)
+            kind, retryable = self._transport().classify_error(audit_exc)
             raise DeliveryError(kind, retryable, audit_exc) from audit_exc
-        event_type = str(
-            getattr(raw, "__type__", "")
-            or getattr(raw, "event_type", "")
-            or ""
-        ).upper()
-        if "MESSAGE_AUDIT_PASS" not in event_type:
+        if not resolved:
+            self._metrics.increment("delivery.audit.pending")
+            return SendResult(None, None, exc, status="pending_audit", audit_id=audit_id)
+        if not transport.is_audit_passed(raw):
             self._metrics.increment("delivery.audit.rejected")
-            rejected = RuntimeError(f"消息审核未通过: {event_type or 'unknown'}")
+            rejected = RuntimeError(
+                f"消息审核未通过: {transport.audit_failure_detail(raw) or 'unknown'}"
+            )
             raise DeliveryError("audit_rejected", False, rejected)
-        return _send_result_from_raw(raw)
+        return _send_result_from_raw(raw, transport)
 
     async def send(self, bot: Any, request: SendRequest, **kwargs: Any) -> SendResult:
         if request.reference_id:
@@ -184,13 +129,13 @@ class MessageDeliveryService:
             else:
                 raise ValueError(f"不支持的消息场景: {request.scene}")
         except Exception as exc:
-            if exc.__class__.__name__ == "AuditException" or hasattr(exc, "audit_id"):
+            if self._transport().is_audit_exception(exc):
                 return await self._audit_result(exc, request.audit_timeout)
             if isinstance(exc, DeliveryError):
                 raise
-            kind, retryable = classify_delivery_error(exc)
+            kind, retryable = self._transport().classify_error(exc)
             raise DeliveryError(kind, retryable, exc) from exc
-        return _send_result_from_raw(raw)
+        return _send_result_from_raw(raw, self._transport())
 
     async def _send_channel(
         self,
@@ -207,19 +152,22 @@ class MessageDeliveryService:
         kwargs.pop("msg_seq", None)
         if source_message_id:
             kwargs.setdefault("msg_id", source_message_id)
+        transport = self._transport()
         if private:
-            raw = await bot.send_to_dms(
+            raw = await transport.send_channel_private_message(
+                bot,
                 guild_id=request.target_id,
                 message=request.message,
                 **kwargs,
             )
         else:
-            raw = await bot.send_to_channel(
+            raw = await transport.send_channel_message(
+                bot,
                 channel_id=request.target_id,
                 message=request.message,
                 **kwargs,
             )
-        result = _send_result_from_raw(raw)
+        result = _send_result_from_raw(raw, transport)
         record_kwargs = {
             "scene": request.scene,
             "message": record_message if record_message is not None else request.message,
@@ -228,7 +176,7 @@ class MessageDeliveryService:
             "raw_result": raw,
         }
         record_kwargs["user_id" if private else "group_id"] = request.target_id
-        record_send_message(bot, **record_kwargs)
+        transport.record_send_message(bot, **record_kwargs)
         return result
 
     async def send_to_channel(
@@ -292,28 +240,27 @@ class MessageDeliveryService:
         include_reference: bool = True,
         **kwargs: Any,
     ) -> SendResult:
-        scene = get_chat_scene(event)
-        source_message_id = str(
-            getattr(event, "message_id", "") or getattr(event, "id", "") or ""
-        )
-        # lifecycle notice（入群/退群）需要 event_id 走被动消息，否则主动发送 40034105
-        event_id = getattr(event, "event_id", None) or None
+        transport = self._transport()
+        scene = transport.get_chat_scene(event)
+        source_message_id = transport.get_source_message_id(event)
+        # Lifecycle events require their event ID to remain a passive reply.
+        event_id = transport.get_event_id(event)
         if event_id and "event_id" not in kwargs:
-            kwargs["event_id"] = str(event_id)
-        reference_id = get_message_reference_id(event) if include_reference else None
+            kwargs["event_id"] = event_id
+        reference_id = transport.get_message_reference_id(event) if include_reference else None
         if scene in {"group", "channel_group"}:
             request = SendRequest(
                 scene,
-                str(get_group_id(event)),
+                str(transport.get_group_id(event)),
                 message,
                 reference_id=reference_id,
                 source_message_id=source_message_id,
             )
         elif scene in {"private", "channel_private"}:
             target_id = (
-                getattr(event, "guild_id", None)
+                transport.get_guild_id(event)
                 if scene == "channel_private"
-                else get_user_id(event)
+                else transport.get_user_id(event)
             )
             request = SendRequest(
                 scene,
@@ -323,8 +270,10 @@ class MessageDeliveryService:
                 source_message_id=source_message_id,
             )
         else:
-            raw = await bot.send(event=event, message=message, **kwargs)
-            return _send_result_from_raw(raw)
+            raw = await transport.send_event_message(
+                bot, event=event, message=message, **kwargs
+            )
+            return _send_result_from_raw(raw, transport)
         return await self.send(bot, request, **kwargs)
 
     async def reply_enhanced(
@@ -344,10 +293,12 @@ class MessageDeliveryService:
         allow_plain_fallback=False 时：MD 发送失败直接抛错，不剥 [] 降级纯文本。
         图集等依赖「MD 真发出去」的路径应传 False，避免变成无括号纯文本。
         """
-        capabilities = self._capabilities.get(bot)
-        if not is_qq_bot(bot) or not capabilities.markdown:
+        transport = self._transport()
+        markdown_supported = self.supports(bot, "markdown")
+        keyboard_supported = self.supports(bot, "keyboard")
+        if not markdown_supported:
             if not allow_plain_fallback:
-                raise RuntimeError("当前 Bot 不支持 Markdown 或非 QQ Bot")
+                raise RuntimeError("当前宿主不支持 Markdown")
             return await self.reply(
                 bot,
                 event,
@@ -357,19 +308,16 @@ class MessageDeliveryService:
             )
 
         try:
-            from ...adapters.nonebot.event_bridge import MessageSegment
-
-            rows = keyboard_rows or []
-            markdown, rows = _deduplicate_message_actions(
-                markdown or " ", rows if capabilities.keyboard else []
+            markdown, rows = transport.prepare_markdown(
+                markdown or " ", (keyboard_rows or []) if keyboard_supported else []
             )
             if rows:
-                message = MessageSegment.markdown_keyboard(bot, markdown, rows)
+                message = transport.build_markdown_keyboard(bot, markdown, rows)
             else:
-                message = MessageSegment.markdown(
+                message = transport.build_markdown(
                     bot,
                     markdown or " ",
-                    button_id if capabilities.keyboard else "",
+                    button_id if keyboard_supported else "",
                 )
             return await self.reply(
                 bot,
@@ -404,7 +352,8 @@ class MessageDeliveryService:
         include_reference: bool = False,
         **kwargs: Any,
     ) -> SendResult:
-        segment = await self._media.build_segment(bot, media)
+        resolved = await self._media.resolve(media)
+        segment = self._transport().build_media_segment(bot, resolved)
         return await self.reply(
             bot,
             event,
@@ -422,7 +371,7 @@ class MessageDeliveryService:
         group_id: str = "",
         user_id: str = "",
     ) -> Any:
-        return await delete_message_compat(
+        return await self._transport().delete_message(
             bot,
             scene=scene,
             message_id=message_id,
@@ -432,20 +381,29 @@ class MessageDeliveryService:
 
 
 _delivery_service_instance: MessageDeliveryService | None = None
+_delivery_transport_factory: Callable[[], MessageTransport] | None = None
+_delivery_transport_instance: MessageTransport | None = None
+
+
+def configure_delivery_transport(factory: Callable[[], MessageTransport]) -> None:
+    global _delivery_transport_factory, _delivery_transport_instance
+    _delivery_transport_factory = factory
+    _delivery_transport_instance = None
+
+
+def _configured_delivery_transport() -> MessageTransport:
+    global _delivery_transport_instance
+    if _delivery_transport_instance is None:
+        if _delivery_transport_factory is None:
+            raise RuntimeError("消息投递适配器尚未配置")
+        _delivery_transport_instance = _delivery_transport_factory()
+    return _delivery_transport_instance
 
 
 def _delivery_service() -> MessageDeliveryService:
     global _delivery_service_instance
     if _delivery_service_instance is None:
-        _delivery_service_instance = MessageDeliveryService(
-            capabilities=QQCapabilityRegistry.from_config(
-                type("CapabilityConfig", (), {
-                    "xiuxian_qq_capabilities": settings.get(
-                        "xiuxian_qq_capabilities", None
-                    )
-                })()
-            )
-        )
+        _delivery_service_instance = MessageDeliveryService()
     return _delivery_service_instance
 
 
@@ -457,4 +415,8 @@ class _LazyDeliveryService:
 delivery_service = _LazyDeliveryService()
 
 
-__all__ = ["MessageDeliveryService", "delivery_service"]
+__all__ = [
+    "MessageDeliveryService",
+    "configure_delivery_transport",
+    "delivery_service",
+]
