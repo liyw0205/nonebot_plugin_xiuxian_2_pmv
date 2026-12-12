@@ -1,5 +1,6 @@
 import ast
 import hashlib
+import sys
 
 import pytest
 
@@ -110,7 +111,7 @@ def test_activity_forwarder_must_preserve_the_entire_guard_result(body, expected
 def test_manual_review_is_invalidated_by_source_or_permission_drift(monkeypatch, changed_source, checkers, expected):
     function = ast.parse("async def handler(event):\n    _, user, _ = check_user(event)\n    return user\n").body[0]
     call = function.body[0].value
-    digest = hashlib.sha256(ast.dump(function, include_attributes=False).encode("utf-8")).hexdigest()
+    digest = exporter._review_source_digest(function)
     monkeypatch.setattr(exporter, "_REVIEWED_PROFILE_LOOKUPS", {
         "test_command": {"line": call.lineno, "digest": digest, "kind": "admin_target_lookup"},
     })
@@ -118,3 +119,36 @@ def test_manual_review_is_invalidated_by_source_or_permission_drift(monkeypatch,
         function.body[-1].value = ast.Constant(value=None)
     result = exporter._profile_review(function, call, "test_command", checkers)
     assert result["status"] == expected
+
+
+def test_review_digest_preserves_python311_snapshot_without_mutating_ast():
+    function = ast.parse("async def handler(event):\n    return event\n").body[0]
+    before = ast.dump(function, include_attributes=True)
+    python311_snapshot = (
+        "AsyncFunctionDef(name='handler', args=arguments(posonlyargs=[], "
+        "args=[arg(arg='event')], kwonlyargs=[], kw_defaults=[], defaults=[]), "
+        "body=[Return(value=Name(id='event', ctx=Load()))], decorator_list=[])"
+    )
+    assert exporter._review_source_digest(function) == hashlib.sha256(python311_snapshot.encode("utf-8")).hexdigest()
+    assert ast.dump(function, include_attributes=True) == before
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 syntax starts in Python 3.12")
+def test_review_digest_does_not_ignore_real_type_parameters():
+    plain = ast.parse("async def handler(event):\n    return event\n").body[0]
+    generic = ast.parse("async def handler[T](event):\n    return event\n").body[0]
+    assert exporter._review_source_digest(plain) != exporter._review_source_digest(generic)
+
+
+def test_review_digest_keeps_nested_empty_fields_and_semantic_changes():
+    tree = ast.parse("def outer():\n    class Inner:\n        def method(self):\n            return None\n    return Inner\n")
+    expected = (
+        "FunctionDef(name='outer', args=arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]), "
+        "body=[ClassDef(name='Inner', bases=[], keywords=[], body=[FunctionDef(name='method', "
+        "args=arguments(posonlyargs=[], args=[arg(arg='self')], kwonlyargs=[], kw_defaults=[], defaults=[]), "
+        "body=[Return(value=Constant(value=None))], decorator_list=[])], decorator_list=[]), "
+        "Return(value=Name(id='Inner', ctx=Load()))], decorator_list=[])"
+    )
+    assert exporter._review_source_digest(tree.body[0]) == hashlib.sha256(expected.encode("utf-8")).hexdigest()
+    tree.body[0].body[-1].value = ast.Constant(value=False)
+    assert exporter._review_source_digest(tree.body[0]) != hashlib.sha256(expected.encode("utf-8")).hexdigest()

@@ -16,6 +16,8 @@ FEATURE_COMMAND_IDENTITIES = {
     )},
 }
 
+ADAPTER_COMMAND_FEATURES = {"growth": "growth"}
+
 
 def feature_plugin_modules(package: str) -> tuple[str, ...]:
     return tuple(
@@ -27,7 +29,9 @@ def feature_plugin_modules(package: str) -> tuple[str, ...]:
 def command_feature_identity(module: str) -> str:
     _, found, remainder = module.partition(".features.")
     if not found:
-        return ""
+        _, adapter_found, adapter_module = module.partition(".adapters.nonebot.")
+        key = ADAPTER_COMMAND_FEATURES.get(adapter_module) if adapter_found else None
+        return FEATURE_COMMAND_IDENTITIES.get(key, "")
     key, _, tail = remainder.partition(".")
     if tail == "presentation" or tail.startswith("presentation."):
         return FEATURE_COMMAND_IDENTITIES.get(key, "")

@@ -6,7 +6,7 @@ driver from a domain module.
 """
 
 from .errors import ConflictError, DomainError, ForbiddenError, ValidationError
-from .messaging import DeliveryOutcome, SendRequest, SendResult
+from .messaging import DeliveryOutcome, SendRequest, SendResult, TextReply
 from .result import DeliveryResult, OperationOutcome, ReplyPlan
 from .application import OperationRunner
 
@@ -21,5 +21,6 @@ __all__ = [
     "ReplyPlan",
     "SendRequest",
     "SendResult",
+    "TextReply",
     "ValidationError",
 ]

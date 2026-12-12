@@ -65,12 +65,26 @@ class PluginEntrypointTests(unittest.TestCase):
         self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.illusion.presentation.illusion_commands"), "xiuxian_Illusion")
         self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.interactive.presentation.game"), "xiuxian_Interactive")
         self.assertEqual(command_feature_identity("nonebot_plugin_xiuxian_2.features.admin.repository"), "")
+        for prefix in ("nonebot_plugin_xiuxian_2", "src.plugins.nonebot_plugin_xiuxian_2"):
+            self.assertEqual(command_feature_identity(prefix + ".features.growth.presentation.growth_commands"), "xiuxian_growth")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth"), "xiuxian_growth")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
 
     def test_manifests_read_the_migrated_command_sources(self) -> None:
-        from nonebot_plugin_xiuxian_2.compatibility.command_inventory import legacy_command_names
+        from nonebot_plugin_xiuxian_2.compatibility.command_inventory import (
+            legacy_command_candidates,
+            legacy_command_names,
+        )
 
         self.assertIn("我要修仙", legacy_command_names("base"))
         self.assertIn("秘境帮助", legacy_command_names("rift"))
+        self.assertEqual(legacy_command_names("growth"), {"修行目标", "领取成长奖励", "修行目标帮助"})
+        self.assertEqual(set(legacy_command_candidates("growth")), {
+            ("修行目标", ("新手引导",), "user"),
+            ("领取成长奖励", (), "user"),
+            ("修行目标帮助", (), "user"),
+        })
 
 
 if __name__ == "__main__":

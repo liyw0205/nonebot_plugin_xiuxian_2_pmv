@@ -56,6 +56,34 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("business and global guards", payload["scope"]["permission_checkers"])
         json.dumps(payload, ensure_ascii=False)
 
+    async def test_growth_adapter_keeps_live_registration_and_player_rejection(self):
+        self.assertEqual(len(self.entries), 687)
+        expected = {"修行目标": "status_", "领取成长奖励": "claim_", "修行目标帮助": "help_"}
+        entries = [entry for entry in self.entries if entry["command"] in expected]
+        self.assertEqual(len(entries), 3)
+        for entry in entries:
+            with self.subTest(command=entry["command"]):
+                self.assertEqual(entry["priority"], 6)
+                self.assertTrue(entry["block"])
+                self.assertTrue(any(
+                    handler["name"] == expected[entry["command"]]
+                    and handler["file"].endswith("/adapters/nonebot/growth.py")
+                    for handler in entry["handler_sources"]
+                ))
+        status = next(entry for entry in entries if entry["command"] == "修行目标")
+        self.assertIn("新手引导", status["aliases"])
+        for number, (name, text) in enumerate((
+            ("新手引导", "新手引导"),
+            ("领取成长奖励", "领取成长奖励 初次签到"),
+        ), 900400):
+            with self.subTest(command=name):
+                self.snapshot.restore()
+                result = await self.command(name, text=text, scenario="unregistered_player", number=number)
+                self.assertIn("修仙界没有道友的信息", "\n".join(result["replies"]))
+        self.snapshot.restore()
+        result = await self.command("修行目标帮助", scenario="unregistered_player", number=900402)
+        self.assertIn("四项基础", "\n".join(result["replies"]))
+
     async def test_permission_inventory_links_all_reviewed_state_guards(self):
         payload = self.permission_inventory()
         reviewed = payload["reviewed_state_guard_calls"]

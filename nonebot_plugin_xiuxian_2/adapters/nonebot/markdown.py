@@ -170,11 +170,14 @@ def _help_command_calls(tree: ast.AST, lines: list[int]) -> Iterator[ast.Call]:
 @lru_cache(maxsize=1)
 def _get_known_help_commands() -> frozenset[str]:
     """收集项目里真实注册过或明确作为按钮发送的命令。"""
+    from ...bootstrap.entrypoints import ADAPTER_COMMAND_FEATURES
+
     commands = set(_EXTRA_HELP_COMMANDS)
     root = Path(__file__).resolve().parents[2]
     sources = chain(
         root.glob("features/*/presentation/**/*.py"),
         (root / "adapters" / "nonebot" / "commands.py",),
+        (root / "adapters" / "nonebot" / f"{name}.py" for name in ADAPTER_COMMAND_FEATURES),
     )
     for py_file in sources:
         if "__pycache__" in py_file.parts:

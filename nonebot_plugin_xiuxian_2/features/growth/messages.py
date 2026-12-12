@@ -1,7 +1,7 @@
 import json
 
+from ...core.messaging import TextReply
 from ...core.player_reasons import reason_text
-from ..daily.messages import message
 from .domain import CATALOG
 
 
@@ -26,6 +26,10 @@ REASONS = {
 }
 
 
+def message(lines, *, buttons=(), links=(), reason="", subject="") -> TextReply:
+    return TextReply(tuple(lines), tuple(links), tuple(buttons), reason, subject)
+
+
 def failure(reason, subject=""):
     text = REASONS.get(reason) or reason_text(reason) or "成长记录读取失败，请联系管理员核对。"
     if reason == "growth_write_rejected":
@@ -35,9 +39,9 @@ def failure(reason, subject=""):
     if subject in CATALOG:
         text = f"{CATALOG[subject].title}：{text}"
     if reason == "growth_not_initialized":
-        return message((text,), buttons=(("开启", "修行目标 开启"),))
+        return message((text,), buttons=(("开启", "修行目标 开启"),), reason=reason, subject=subject)
     links = ((CATALOG[subject].title, f"修行目标 {CATALOG[subject].title}"),) if reason == "growth_prerequisite_missing" and subject in CATALOG else ()
-    return message((text,), links=links, buttons=(("目标", "修行目标"), ("记录", "修行目标 记录")))
+    return message((text,), links=links, buttons=(("目标", "修行目标"), ("记录", "修行目标 记录")), reason=reason, subject=subject)
 
 
 def focused_goals(view):

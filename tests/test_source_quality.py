@@ -411,7 +411,7 @@ class SourceQualityTests(unittest.TestCase):
         allowed_prefixes = {
             "adapters/nonebot/event_bridge.py",
             "adapters/nonebot/message_sender.py",
-            "infrastructure/messaging/delivery.py",
+            "adapters/nonebot/delivery_transport.py",
         }
         direct_methods = {
             "send",

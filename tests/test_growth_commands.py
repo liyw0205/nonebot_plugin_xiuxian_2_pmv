@@ -53,7 +53,8 @@ def test_onboarding_closing_detail_explains_both_actions_and_clickable_commands(
     growth.app.initialize(growth.actor, "open")
     reply = status_message(growth.app.status(growth.actor, "closing_once"), step_reward=5000, graduation_reward=10000)
     assert "先进入闭关" in reply.plain and "出关结算成功" in reply.plain
-    commands = [unquote(value) for value in re.findall(r"command=([^&)]*)", reply.markdown)]
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.text_replies import render_text_reply
+    commands = [unquote(value) for value in re.findall(r"command=([^&)]*)", render_text_reply(reply))]
     assert {"闭关", "出关", "修行目标 初次签到"} <= set(commands)
     assert "闭关帮助" not in reply.plain
     assert len(commands) == len(set(commands))
@@ -82,12 +83,71 @@ def growth_commands():
         nonebot.init(command_start={""})
         driver = nonebot.get_driver()
     with patch.object(driver.config, "command_start", {""}):
-        from nonebot_plugin_xiuxian_2.features.growth.presentation import growth_commands as commands
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import growth as commands
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers as routing
         from nonebot_plugin_xiuxian_2.adapters.nonebot import events
         routing.rebuild_on_compat_index()
         yield commands, routing, events, driver
     configure_growth_application(None)
+
+
+def test_compatibility_entry_reuses_adapter_matchers_without_registration(growth_commands):
+    import importlib
+    from nonebot.matcher import matchers
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import markdown
+
+    commands, _, _, _ = growth_commands
+    before = sum(len(group) for group in matchers.values())
+    shim = importlib.import_module("nonebot_plugin_xiuxian_2.features.growth.presentation.growth_commands")
+    importlib.reload(shim)
+    assert sum(len(group) for group in matchers.values()) == before
+    for name in ("status", "claim", "help_command", "status_", "claim_", "help_"):
+        assert getattr(shim, name) is getattr(commands, name)
+    for matcher in (commands.status, commands.claim, commands.help_command):
+        assert matcher.priority == 6 and matcher.block is True
+        assert sum(group.count(matcher) for group in matchers.values()) == 1
+    assert {"修行目标", "新手引导", "领取成长奖励", "修行目标帮助"} <= markdown._get_known_help_commands()
+
+
+@pytest.mark.parametrize("ids,expected", (
+    ({"message_id": "real-message", "id": "alternate"}, "real-message"),
+    ({"id": "qq-message"}, "qq-message"),
+))
+def test_adapter_context_keeps_resolved_actor_and_real_source_ids(growth_commands, ids, expected):
+    from nonebot.adapters.onebot.v11 import Message
+    from nonebot_plugin_xiuxian_2.features.growth.command_service import growth_help
+
+    commands, _, _, _ = growth_commands
+    bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"), self_id="account")
+    event = SimpleNamespace(user_id="platform-user", group_id="group", event_id="event-only",
+                            reference_id="real-reference", **ids)
+    with patch.object(commands, "assign_bot", AsyncMock(return_value=(bot, event))), \
+         patch.object(commands, "check_user", return_value=(True, {"user_id": "resolved-role"}, "")), \
+         patch.object(commands, "growth_application", return_value=Mock()), \
+         patch.object(commands.GrowthCommandService, "execute", autospec=True, return_value=growth_help("")) as execute, \
+         patch.object(commands, "handle_send", AsyncMock()):
+        asyncio.run(commands.execute(bot, event, Message("开启")))
+    context = execute.call_args.args[1]
+    assert (context.platform, context.account_id, context.user_id) == ("OneBot V11", "account", "resolved-role")
+    assert (context.message_id, context.reply_to_message_id, context.event_id) == (expected, "real-reference", "event-only")
+    assert not hasattr(context, "bot") and not hasattr(context, "raw_event")
+
+
+def test_adapter_does_not_use_event_id_as_a_mutation_message_id(growth_commands):
+    from nonebot.adapters.onebot.v11 import Message
+
+    commands, _, _, _ = growth_commands
+    app = Mock()
+    bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"), self_id="account")
+    event = SimpleNamespace(user_id="platform-user", event_id="not-a-message")
+    delivered = AsyncMock()
+    with patch.object(commands, "assign_bot", AsyncMock(return_value=(bot, event))), \
+         patch.object(commands, "check_user", return_value=(True, {"user_id": "resolved-role"}, "")), \
+         patch.object(commands, "growth_application", return_value=app), \
+         patch.object(commands, "handle_send", delivered):
+        asyncio.run(commands.execute(bot, event, Message("开启")))
+    assert not app.mock_calls
+    assert "无法识别" in delivered.call_args.kwargs["fallback_msg"]
 
 
 @pytest.mark.parametrize("transport", ("onebot", "qq_full", "qq_at"))
@@ -145,6 +205,9 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
             assert delivered.call_args.kwargs["native_markdown"] is True
             await dispatch("领取成长奖励 初次签到", 100)
             assert "5000" in delivered.call_args.args[2] and balance(growth) == 5010
+            row = growth.app.repository.claims("u")[0]
+            original_message_id = "100" if transport == "onebot" else f"{transport}-100"
+            assert row["operation_id"] == f"growth:{bot.adapter.get_name()}:{bot.self_id}:u:{original_message_id}"
             await dispatch("领取成长奖励 初次签到", 100)
             assert balance(growth) == 5010
             await dispatch("领取成长奖励 初次签到", 101)

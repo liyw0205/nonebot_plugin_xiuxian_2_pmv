@@ -11,6 +11,30 @@ DeliveryStatus = Literal["sent", "pending_audit"]
 
 
 @dataclass(frozen=True)
+class TextReply:
+    """Text and command actions; the host owns link and keyboard rendering."""
+
+    lines: tuple[str, ...]
+    links: tuple[tuple[str, str], ...] = ()
+    buttons: tuple[tuple[str, str], ...] = ()
+    reason: str = ""
+    subject: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "lines", tuple(self.lines))
+        object.__setattr__(self, "links", tuple(tuple(link) for link in self.links))
+        object.__setattr__(self, "buttons", tuple(tuple(button) for button in self.buttons))
+
+    @property
+    def plain(self) -> str:
+        lines = list(self.lines)
+        lines.extend(f"{label}：{command}" for label, command in self.links)
+        if self.buttons:
+            lines.append("操作：" + "；".join(command for _, command in self.buttons))
+        return "\n".join(lines)
+
+
+@dataclass(frozen=True)
 class SendRequest:
     """Transport-neutral delivery intent; adapters interpret the opaque payload."""
 
@@ -63,4 +87,4 @@ class DeliveryOutcome(DeliveryResult):
         )
 
 
-__all__ = ["DeliveryOutcome", "DeliveryScene", "DeliveryStatus", "SendRequest", "SendResult"]
+__all__ = ["DeliveryOutcome", "DeliveryScene", "DeliveryStatus", "SendRequest", "SendResult", "TextReply"]

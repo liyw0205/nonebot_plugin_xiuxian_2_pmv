@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ...core.messaging import TextReply
 from ...core.result import ReplyPlan, is_markdown_intent
 from ...infrastructure.messaging import MessageGatewayAdapter
 
@@ -23,8 +24,8 @@ class NoneBotMessageGateway(MessageGatewayAdapter):
 
     Delivery follows the plan's explicit ``intent``:
 
-    * ``intent="markdown"`` with string content -> ``reply_enhanced`` (native
-      QQ Markdown, capability-gated, plain-text fallback when the Bot is not a
+    * ``intent="markdown"`` with string or semantic ``TextReply`` content ->
+      ``reply_enhanced`` (native QQ Markdown, capability-gated fallback when the Bot is not a
       QQ Bot, lacks the capability or the send raises);
     * anything else (default ``plain``, non-string content such as media
       segments) -> ``reply`` exactly as before.
@@ -35,6 +36,22 @@ class NoneBotMessageGateway(MessageGatewayAdapter):
             event = getattr(context, "raw_event", context)
             bot = getattr(context, "bot", None)
             content = reply.content
+            if isinstance(content, TextReply):
+                from .text_replies import render_text_reply
+
+                enhanced = getattr(delivery_service, "reply_enhanced", None)
+                if is_markdown_intent(reply.intent) and callable(enhanced):
+                    return await enhanced(
+                        bot,
+                        event,
+                        markdown=render_text_reply(content),
+                        fallback_text=content.plain,
+                        keyboard_rows=[list(content.buttons)] if content.buttons else None,
+                        allow_plain_fallback=True,
+                    )
+                return await delivery_service.reply(
+                    bot, event, content.plain, include_reference=reply.reference
+                )
             if is_markdown_intent(getattr(reply, "intent", "")) and isinstance(
                 content, str
             ) and content.strip():

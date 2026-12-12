@@ -6,6 +6,7 @@ import argparse
 import ast
 import asyncio
 from contextlib import redirect_stdout
+from copy import deepcopy
 import hashlib
 import json
 from io import StringIO
@@ -458,11 +459,23 @@ def _bound_rejection(function: ast.AST, call: ast.Call) -> dict[str, Any]:
     }
 
 
+def _review_source_digest(function: ast.AST) -> str:
+    """Keep reviewed Python 3.11 AST snapshots stable on newer interpreters."""
+    snapshot = deepcopy(function)
+    for node in ast.walk(snapshot):
+        # Empty PEP 695 metadata is not a source change; real type params are.
+        if getattr(node, "type_params", None) == []:
+            del node.type_params
+    options = {"show_empty": True} if sys.version_info >= (3, 13) else {}
+    source = ast.dump(snapshot, include_attributes=False, **options)
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+
 def _profile_review(function: ast.AST, call: ast.Call, command: str, checkers: list[str]) -> dict[str, Any] | None:
     note = _REVIEWED_PROFILE_LOOKUPS.get(command)
     if not note or call.lineno != note["line"]:
         return None
-    digest = hashlib.sha256(ast.dump(function, include_attributes=False).encode("utf-8")).hexdigest()
+    digest = _review_source_digest(function)
     checks = {"handler_source_matches_review": digest == note["digest"]}
     if note["kind"] == "admin_target_lookup":
         checks["superuser_matcher_permission"] = set(checkers) == {"nonebot.permission.SuperUser"}

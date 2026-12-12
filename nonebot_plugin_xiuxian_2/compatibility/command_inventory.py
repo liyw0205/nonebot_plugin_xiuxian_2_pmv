@@ -1,7 +1,7 @@
 """Read feature command declarations without importing matcher modules.
 
 Compatibility manifests retain their historical command identities while the
-unique implementations live in each feature's presentation package.
+implementations move from feature presentation packages to adapter entrypoints.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..bootstrap.registry import CommandSpec
+from ..bootstrap.entrypoints import ADAPTER_COMMAND_FEATURES
 
 
 _ROOT = Path(__file__).resolve().parents[1] / "features"
@@ -73,7 +74,13 @@ def legacy_command_candidates(
     if not root.is_dir():
         return ()
     candidates: list[tuple[str, tuple[str, ...], str]] = []
-    for path in sorted(root.rglob("*.py")):
+    paths = sorted(root.rglob("*.py"))
+    paths.extend(
+        _ROOT.parent / "adapters" / "nonebot" / f"{module}.py"
+        for module, owner in ADAPTER_COMMAND_FEATURES.items()
+        if owner == feature
+    )
+    for path in paths:
         source = _read_source(path)
         if source is None or "on_command" not in source:
             continue
