@@ -17,7 +17,8 @@ from .event_bridge import (
     get_group_id,
     get_user_id,
 )
-from ...infrastructure.messaging.delivery_exports import SendRequest, delivery_service
+from ...core.messaging import SendRequest
+from ...infrastructure.messaging.delivery_exports import delivery_service
 
 
 def _now() -> datetime:

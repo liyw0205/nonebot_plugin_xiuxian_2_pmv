@@ -18,19 +18,20 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.message_records import (
     extract_result_reference_id,
 )
 from nonebot_plugin_xiuxian_2.adapters.nonebot.message_sender import send_private_message
+from nonebot_plugin_xiuxian_2.adapters.nonebot.keyboards import (
+    ButtonSpec,
+    KeyboardSpec,
+    keyboard_plain_text,
+)
+from nonebot_plugin_xiuxian_2.core.messaging import SendRequest, SendResult
 from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import (
     _send_result_from_raw,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import (
-    ButtonSpec,
     DeliveryError,
-    KeyboardSpec,
     MessageDeliveryService,
     MarkdownTemplateRegistry,
-    SendRequest,
-    SendResult,
     escape_qq_markdown,
-    keyboard_plain_text,
     render_markdown_template,
 )
 from nonebot_plugin_xiuxian_2.infrastructure.runtime_services import RuntimeMetrics

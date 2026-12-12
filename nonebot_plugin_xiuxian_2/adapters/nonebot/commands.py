@@ -18,7 +18,7 @@ from nonebot.exception import MatcherException, ProcessException
 from ...core.errors import DomainError
 from ...core.result import ReplyPlan
 from .command_guard import guard_command, report_exception, result_failure, failure_reply
-from .context import CommandContext, context_from_event
+from .context import NoneBotCommandContext, context_from_event
 
 
 def _plain_text(value: Any) -> str:
@@ -89,7 +89,7 @@ async def _dispatch(
     event: Any,
     bot: Any,
     feature: str,
-    build: Callable[[CommandContext, Any], ReplyPlan],
+    build: Callable[[NoneBotCommandContext, Any], ReplyPlan],
 ) -> Any:
     context = context_from_event(event, bot=bot)
     try:
@@ -103,13 +103,13 @@ async def _dispatch(
     return await _send(holder, event, bot, plan)
 
 
-def _build_daily(context: CommandContext, application: Any) -> ReplyPlan:
+def _build_daily(context: NoneBotCommandContext, application: Any) -> ReplyPlan:
     from ...features.daily_fortune.commands import handle_daily_fortune
 
-    return handle_daily_fortune(context.to_platform_context(), application)
+    return handle_daily_fortune(context.to_command_context(), application)
 
 
-def _build_sign(context: CommandContext, application: Any) -> ReplyPlan:
+def _build_sign(context: NoneBotCommandContext, application: Any) -> ReplyPlan:
     from ...features.sign_in.commands import handle_sign_in
 
     return handle_sign_in(
@@ -136,7 +136,7 @@ def _makeup_business_date(args: Any, today: date) -> str:
 
 
 def _build_sign_makeup(
-    context: CommandContext, application: Any, args: Any
+    context: NoneBotCommandContext, application: Any, args: Any
 ) -> ReplyPlan:
     from ...features.sign_in.clock import sign_in_clock
     from ...features.sign_in.commands import handle_sign_in_makeup
@@ -165,7 +165,7 @@ def _stone_arguments(args: Any) -> tuple[str, int] | tuple[None, None]:
     return " ".join(tokens[:-1]).strip(), int(amount_token)
 
 
-def _build_stone(context: CommandContext, application: Any, args: Any) -> ReplyPlan:
+def _build_stone(context: NoneBotCommandContext, application: Any, args: Any) -> ReplyPlan:
     from ...features.stone_gift.commands import handle_stone_gift
 
     target, amount = _stone_arguments(args)
@@ -195,7 +195,7 @@ def _build_stone(context: CommandContext, application: Any, args: Any) -> ReplyP
     return plan
 
 
-def _build_stone_history(context: CommandContext, application: Any) -> ReplyPlan:
+def _build_stone_history(context: NoneBotCommandContext, application: Any) -> ReplyPlan:
     from ...features.stone_gift.history import (
         StoneGiftHistoryApplication,
         format_stone_gift_history,
@@ -205,7 +205,7 @@ def _build_stone_history(context: CommandContext, application: Any) -> ReplyPlan
     return ReplyPlan(format_stone_gift_history(summary), reference=True)
 
 
-def _build_bank_first_use(context: CommandContext, application: Any, args: Any, *, clock: Any, limit: int) -> ReplyPlan:
+def _build_bank_first_use(context: NoneBotCommandContext, application: Any, args: Any, *, clock: Any, limit: int) -> ReplyPlan:
     from ...features.bank.commands import parse_first_use_deposit
 
     command = parse_first_use_deposit(

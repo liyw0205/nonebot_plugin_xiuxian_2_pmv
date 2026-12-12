@@ -3,12 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from ...core.ports import PlatformContext
+from ...core.ports import CommandContext as PlatformCommandContext
 from ...core.result import ReplyPlan
 
 
 @dataclass(frozen=True)
-class CommandContext:
+class NoneBotCommandContext:
     platform: str
     scene: str
     group_id: str | None
@@ -17,7 +17,7 @@ class CommandContext:
     raw_event: Any = None
     bot: Any = None
 
-    def to_platform_context(self) -> PlatformContext:
+    def to_command_context(self) -> PlatformCommandContext:
         """Drop framework objects before passing the request into core code."""
 
         raw_event = self.raw_event
@@ -54,7 +54,7 @@ class CommandContext:
             else:
                 group_id = get_group_id(raw_event) or group_id
 
-        return PlatformContext(
+        return PlatformCommandContext(
             platform=self.platform,
             scene=normalized_scene,
             user_id=user_id or None,
@@ -65,6 +65,11 @@ class CommandContext:
             reply_to_message_id=reply_to_message_id,
             event_id=str(event_id) if event_id not in (None, "") else None,
         )
+
+    def to_platform_context(self) -> PlatformCommandContext:
+        """Compatibility name retained for callers from the first migration pass."""
+
+        return self.to_command_context()
 
 
 def _value(obj: Any, *names: str) -> Any:
@@ -77,7 +82,9 @@ def _value(obj: Any, *names: str) -> Any:
     return None
 
 
-def context_from_event(event: Any, *, platform: str | None = None, bot: Any = None) -> CommandContext:
+def context_from_event(
+    event: Any, *, platform: str | None = None, bot: Any = None
+) -> NoneBotCommandContext:
     module_parts = str(getattr(event.__class__, "__module__", "")).split(".")
     detected = platform
     if not detected:
@@ -98,7 +105,7 @@ def context_from_event(event: Any, *, platform: str | None = None, bot: Any = No
     if guild_id and not group_id:
         group_id = guild_id
         scene = "channel"
-    return CommandContext(
+    return NoneBotCommandContext(
         platform=detected,
         scene=scene,
         group_id=str(group_id) if group_id is not None else None,
@@ -109,14 +116,18 @@ def context_from_event(event: Any, *, platform: str | None = None, bot: Any = No
     )
 
 
+# The previous public name referred to this adapter-owned event wrapper.
+CommandContext = NoneBotCommandContext
+
+
 class ReplyGateway:
     """Adapter boundary; concrete NoneBot delivery is injected by composition."""
 
     def __init__(self, sender) -> None:
         self._sender = sender
 
-    async def send(self, context: CommandContext, reply: ReplyPlan) -> Any:
+    async def send(self, context: NoneBotCommandContext, reply: ReplyPlan) -> Any:
         return await self._sender(context, reply)
 
 
-__all__ = ["CommandContext", "ReplyGateway", "context_from_event"]
+__all__ = ["CommandContext", "NoneBotCommandContext", "ReplyGateway", "context_from_event"]

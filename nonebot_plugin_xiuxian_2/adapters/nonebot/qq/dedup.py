@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from ...adapters.nonebot.qq import from_nonebot_event, is_qq_event
-from ..cache.ttl_store import TTLStore
-from ..observability.runtime_metrics import RuntimeMetrics, runtime_metrics
+from ....infrastructure.cache.ttl_store import TTLStore
+from ....infrastructure.observability.runtime_metrics import RuntimeMetrics, runtime_metrics
+from .context import from_nonebot_event, is_qq_event
 
 
 class QQEventDeduplicator:

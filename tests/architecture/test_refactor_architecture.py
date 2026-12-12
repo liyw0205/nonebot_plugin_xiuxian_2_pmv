@@ -56,6 +56,24 @@ class RefactorArchitectureTests(unittest.TestCase):
             sorted(imported_modules),
         )
 
+    def test_core_messaging_contracts_do_not_import_platform_adapters(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for relative in (
+            "nonebot_plugin_xiuxian_2/core/messaging.py",
+            "nonebot_plugin_xiuxian_2/core/ports/contracts.py",
+        ):
+            with self.subTest(path=relative):
+                tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+                imported_modules = {
+                    node.module
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.ImportFrom) and node.module
+                }
+                self.assertFalse(
+                    any("adapters" in module.split(".") for module in imported_modules),
+                    sorted(imported_modules),
+                )
+
     def test_background_scheduler_does_not_import_nonebot_adapter(self) -> None:
         path = (
             Path(__file__).resolve().parents[2]

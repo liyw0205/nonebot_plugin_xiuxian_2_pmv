@@ -10,10 +10,10 @@ nonebot.init()
 
 from nonebot_plugin_xiuxian_2.infrastructure.runtime_services import (
     BackgroundJobQueue,
-    QQEventDeduplicator,
     RuntimeMetrics,
     TTLStore,
 )
+from nonebot_plugin_xiuxian_2.adapters.nonebot.qq import QQEventDeduplicator
 
 
 class InfrastructureRuntimeTests(unittest.IsolatedAsyncioTestCase):

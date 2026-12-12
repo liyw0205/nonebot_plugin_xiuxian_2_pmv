@@ -3,36 +3,9 @@ from __future__ import annotations
 from time import monotonic
 from typing import Any, Awaitable, Callable
 
+from ...core.messaging import DeliveryOutcome
 from ...core.result import DeliveryResult, ReplyPlan
 from ..observability import current_context
-
-
-class DeliveryOutcome(DeliveryResult):
-    """Compatibility constructor for the former boolean delivery result."""
-
-    __slots__ = ()
-
-    def __init__(
-        self,
-        ok: bool,
-        message_id: str | None = None,
-        error_code: str | None = None,
-        elapsed_ms: int = 0,
-        request_id: str = "",
-        operation_id: str = "",
-        job_id: str = "",
-        user_scope: str = "",
-    ) -> None:
-        super().__init__(
-            status="sent" if ok else "failed",
-            message_id=message_id,
-            error_code=error_code,
-            elapsed_ms=elapsed_ms,
-            request_id=request_id,
-            operation_id=operation_id,
-            job_id=job_id,
-            user_scope=user_scope,
-        )
 
 
 class MessageGatewayAdapter:

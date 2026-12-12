@@ -23,7 +23,7 @@ async def spawn_admin_job(
     """Bind a legacy command event at the adapter boundary, then schedule neutrally."""
 
     command_context = context_from_event(event, bot=bot)
-    context = command_context.to_platform_context()
+    context = command_context.to_command_context()
 
     async def send(_context: Any, reply: ReplyPlan) -> Any:
         return await handle_send(bot, event, reply.content)

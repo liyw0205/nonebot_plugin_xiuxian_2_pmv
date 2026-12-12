@@ -20,7 +20,7 @@ from ...adapters.nonebot.message_records import (
 from ...adapters.nonebot.message_sender import is_qq_bot, send_group_message, send_private_message
 from ...adapters.nonebot.qq import QQCapabilityRegistry
 from ..runtime_services import RuntimeMetrics, runtime_metrics, settings
-from .models import SendRequest, SendResult
+from ...core.messaging import SendRequest, SendResult
 from .media import MediaInput, MediaResolver, media_resolver
 from .reliability import (
     DeliveryError,

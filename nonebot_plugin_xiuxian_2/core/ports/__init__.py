@@ -1,5 +1,6 @@
 from .contracts import (
     Clock,
+    CommandContext,
     ConfigProvider,
     IdGenerator,
     JobScheduler,
@@ -15,6 +16,7 @@ from .contracts import (
 
 __all__ = [
     "Clock",
+    "CommandContext",
     "ConfigProvider",
     "IdGenerator",
     "JobScheduler",

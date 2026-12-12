@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ...compatibility.framework import logger
-from ...core.ports import MessageGateway, PlatformContext
+from ...core.ports import CommandContext, MessageGateway
 from ...core.result import ReplyPlan
 from ..ids import UUIDGenerator
 
@@ -24,7 +24,7 @@ def is_job_running(job_key: str) -> bool:
 
 async def spawn_background_job(
     message_gateway: MessageGateway,
-    context: PlatformContext,
+    context: CommandContext,
     *,
     job_key: str,
     start_msg: str,

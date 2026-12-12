@@ -11,7 +11,7 @@ from ..result import DeliveryResult, ReplyPlan
 
 
 @dataclass(frozen=True)
-class PlatformContext:
+class CommandContext:
     """Normalized message identity without a framework event or bot object."""
 
     platform: str
@@ -27,6 +27,10 @@ class PlatformContext:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "extensions", MappingProxyType(dict(self.extensions)))
+
+
+# Retain the first-pass name while callers migrate to the neutral contract name.
+PlatformContext = CommandContext
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,7 @@ class IdGenerator(Protocol):
 
 
 class MessageGateway(Protocol):
-    async def send(self, context: PlatformContext, reply: ReplyPlan) -> DeliveryResult: ...
+    async def send(self, context: CommandContext, reply: ReplyPlan) -> DeliveryResult: ...
 
 
 class ConfigProvider(Protocol):
@@ -112,6 +116,7 @@ class OperationLedgerPort(Protocol):
 
 __all__ = [
     "Clock",
+    "CommandContext",
     "ConfigProvider",
     "IdGenerator",
     "JobScheduler",
