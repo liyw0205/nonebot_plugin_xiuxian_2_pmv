@@ -3,7 +3,7 @@ import subprocess
 import sys
 
 
-def test_bank_command_service_needs_no_host_or_database_and_requires_real_message_id():
+def test_bank_command_service_and_application_import_without_host_or_database_and_require_real_message_id():
     script = r'''
 import importlib.abc
 import sqlite3
@@ -29,7 +29,12 @@ def no_database(*args, **kwargs):
 sys.meta_path.insert(0, NoHostImports())
 sqlite3.connect = no_database
 from nonebot_plugin_xiuxian_2.core.ports import CommandContext
+from nonebot_plugin_xiuxian_2.features.bank.command_application import BankCommandApplication
 from nonebot_plugin_xiuxian_2.features.bank.command_service import BankCommandService
+
+application_path = Path.cwd() / "isolated-bank.db"
+real_application = BankCommandApplication(application_path, {})
+assert real_application.receipts.database == application_path
 
 class Application:
     def __init__(self):
