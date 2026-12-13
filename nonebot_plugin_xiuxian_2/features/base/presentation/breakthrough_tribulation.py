@@ -15,7 +15,7 @@ from ..breakthrough_stats import (
     BreakthroughStatsApplication,
     format_breakthrough_stats,
 )
-from ....compatibility.base_breakthrough_effects import LegacyDirectBreakthroughEffects, direct_breakthrough_root_rate
+from ....compatibility.base_breakthrough_effects import LegacyDirectBreakthroughEffects
 from ....adapters.nonebot.matchers import on_command
 from ....compatibility.framework import CommandArg
 
@@ -42,6 +42,11 @@ from ....compatibility.legacy_base_ordinary_tribulation import OrdinaryTribulati
 from ....compatibility.legacy_base_pill_fusion import PillFusionService
 from ....compatibility.legacy_base_tribulation_state_migration import TribulationStateMigrationService
 from ..direct_breakthrough_planner import plan_direct_breakthrough
+from ..direct_breakthrough_inputs import (
+    DirectBreakthroughInputsReader,
+    check_direct_breakthrough_preconditions,
+    direct_breakthrough_root_rate,
+)
 
 _sql_message_instance = None
 player_state_application = PlayerStateApplication(get_paths().player_db)
@@ -96,6 +101,12 @@ def _direct_breakthrough_application() -> BaseApplication:
             direct_breakthrough_effects=LegacyDirectBreakthroughEffects(get_paths().game_db, get_paths().player_db),
         )
     return _direct_breakthrough_application_instance
+
+
+def _direct_breakthrough_inputs(user_id):
+    return DirectBreakthroughInputsReader(
+        get_paths().game_db, Items().get_data_by_item_id,
+    ).read(user_id)
 
 
 def _pill_fusion_service():
@@ -1135,41 +1146,36 @@ async def level_up_zj_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         _initialize_player_state(user_id, user_info)
     user_msg = _sql_message().get_user_info_with_id(user_id)  # 用户信息
     level_cd = user_msg['level_up_cd']
-    if level_cd:
-        # 校验是否存在CD
-        time_now = datetime.now()
-        cd = OtherSet().date_diff(time_now, level_cd)  # 获取second
-        if cd < XiuConfig().level_up_cd * 60:
-            # 如果cd小于配置的cd，返回等待时间
-            msg = f"**突破**\n---\n⏳ 冷却中，还需{XiuConfig().level_up_cd - (cd // 60)}分钟"
-            restore_player_stamina(user_id, 6, XiuConfig().max_stamina)
-            await handle_send(bot, event, msg, md_type="修仙", k1="直接突破", v1="直接突破", k2="渡厄", v2="渡厄突破", k3="修为", v3="我的修为")
+    config = XiuConfig()
+    preconditions = check_direct_breakthrough_preconditions(
+        level=user_msg['level'],
+        elapsed_seconds=OtherSet().date_diff(datetime.now(), level_cd) if level_cd else None,
+        cooldown_minutes=config.level_up_cd,
+        tribulation_levels=convert_rank('江湖好手')[1],
+        tribulation_min_level=config.tribulation_min_level,
+    )
+    if not preconditions.ok:
+        if preconditions.reason == "breakthrough_cooldown":
+            # Preserve the legacy NoneBot restore; the shared check itself is read-only.
+            restore_player_stamina(user_id, 6, config.max_stamina)
+            await handle_send(bot, event, preconditions.message, md_type="修仙", k1="直接突破", v1="直接突破", k2="渡厄", v2="渡厄突破", k3="修为", v3="我的修为")
             await level_up_zj.finish()
-    else:
-        pass
-
-    level_name = user_msg['level']  # 用户境界
-    levels = convert_rank('江湖好手')[1]
-    
-    # 检查是否需要渡劫
-    if level_name.endswith('圆满') and levels.index(level_name) >= levels.index(XiuConfig().tribulation_min_level):
-        msg = f"道友当前境界{level_name}需要渡劫才能突破，请使用【渡劫】指令！"
+        msg = preconditions.message or result_failure("直接突破", preconditions)
         await handle_send(bot, event, msg, md_type="修仙", k1="渡劫", v1="渡劫", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
         await level_up_zj.finish()
 
-    main_rate_buff = UserBuffDate(user_id).get_user_main_buff_data()#功法突破概率提升，别忘了还有渡厄突破
-    main_exp_buff = UserBuffDate(user_id).get_user_main_buff_data()#功法突破扣修为减少
-    exp_buff = main_exp_buff['exp_buff'] if main_exp_buff is not None else 0
-    number = main_rate_buff['number'] if main_rate_buff is not None else 0
+    inputs = _direct_breakthrough_inputs(user_id)
+    if not inputs.ok:
+        await handle_send(bot, event, result_failure("突破输入", inputs), md_type="修仙")
+        await level_up_zj.finish()
+    exp_buff, number = inputs.exp_buff, inputs.main_rate
     level_data_snapshot = jsondata.level_data()
-    root_data_snapshot = jsondata.root_data() if hasattr(jsondata, "root_data") else None
+    root_data_snapshot = jsondata.root_data()
     def plan_breakthrough(game, snapshot, occurred_at):
         config = XiuConfig()
         # Resolve has already checked the request snapshot against this row;
         # current persisted fields remain authoritative for rule calculations.
         planning_snapshot = {**user_msg, **snapshot}
-        if root_data_snapshot is not None:
-            planning_snapshot["_direct_breakthrough_roots"] = root_data_snapshot
         planned = plan_direct_breakthrough(
             snapshot=planning_snapshot,
             levels=config.level,
@@ -1181,7 +1187,7 @@ async def level_up_zj_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
             level_up_probability=config.level_up_probability,
             punishment_floor=config.level_punishment_floor,
             punishment_limit=config.level_punishment_limit,
-            root_rate_calculator=direct_breakthrough_root_rate,
+            root_rate_calculator=lambda row: direct_breakthrough_root_rate(row, root_data_snapshot),
             format_number=number_to,
         )
         result = planned.as_application_plan()

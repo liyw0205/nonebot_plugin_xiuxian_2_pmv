@@ -28,6 +28,7 @@ class BaseDirectBreakthroughResult:
     effects_event_id: str = ""
     reason: str = ""
     subject: str = ""
+    diagnostic_id: str = ""
 
     @property
     def applied(self) -> bool:
@@ -112,6 +113,11 @@ class BaseDirectBreakthroughSqlRepository:
                 "aggregate_type", "aggregate_id", "event_type", "created_at", "updated_at",
             } <= self._columns(uow, "domain_outbox"):
                 return self._result("schema_missing", user_id)
+            if self.outbox.get(uow, self.event_id(operation_id)) is not None:
+                raise DomainError(
+                    "breakthrough_write_rejected", "orphan effects event already exists",
+                    {"reason": "breakthrough_write_rejected", "subject": "domain_outbox"},
+                )
             row = uow.query_one("SELECT * FROM user_xiuxian WHERE user_id=? ORDER BY rowid LIMIT 1", (user_id,))
             if row is None:
                 return self._result("user_missing", user_id)
@@ -160,14 +166,32 @@ class BaseDirectBreakthroughSqlRepository:
                 **plan["effects"], "operation_id": operation_id, "user_id": user_id,
                 "occurred_at": occurred_at, "message": str(plan["message"]),
             }
-            uow.execute(
+            saved_plan = uow.execute(
                 f"INSERT INTO {self.PLAN_TABLE}(operation_id,payload) VALUES(?,?)",
                 (operation_id, json.dumps(payload, ensure_ascii=True, separators=(",", ":"))),
             )
+            if saved_plan.rowcount != 1:
+                raise DomainError(
+                    "breakthrough_write_rejected", "direct breakthrough plan was not saved",
+                    {"reason": "breakthrough_write_rejected", "subject": "direct_breakthrough_plans"},
+                )
             self.outbox.append(
                 uow, event_id=self.event_id(operation_id), aggregate_type="base",
                 aggregate_id=user_id, event_type=self.EVENT_TYPE, payload=payload,
             )
+            event = self.outbox.get(uow, self.event_id(operation_id))
+            try:
+                saved_payload = json.loads(event["payload_json"]) if event is not None else None
+            except (TypeError, ValueError):
+                saved_payload = None
+            if (event is None or event["status"] != "pending"
+                    or event["aggregate_type"] != "base" or event["aggregate_id"] != user_id
+                    or event["event_type"] != self.EVENT_TYPE
+                    or saved_payload != payload):
+                raise DomainError(
+                    "breakthrough_write_rejected", "direct breakthrough effects event was not saved",
+                    {"reason": "breakthrough_write_rejected", "subject": "domain_outbox"},
+                )
             return replace(result, message=payload["message"], effects_event_id=self.event_id(operation_id))
 
     @staticmethod
@@ -330,7 +354,7 @@ class BaseDirectBreakthroughSqlRepository:
             if changed.rowcount != 1:
                 return _reason_replace(self._result("state_changed", user_id, outcome), reason="breakthrough_write_rejected", subject="")
 
-            uow.execute(
+            saved_operation = uow.execute(
                 f"INSERT INTO {self.OPERATION_TABLE} "
                 "(operation_id,user_id,outcome,from_level,to_level,exp_loss,payload) "
                 "VALUES(?,?,?,?,?,?,?)",
@@ -339,6 +363,11 @@ class BaseDirectBreakthroughSqlRepository:
                     str(exp_loss), payload,
                 ),
             )
+            if saved_operation.rowcount != 1:
+                raise DomainError(
+                    "breakthrough_write_rejected", "direct breakthrough operation was not saved",
+                    {"reason": "breakthrough_write_rejected", "subject": "operation"},
+                )
             return self._result("applied", user_id, outcome, expected_level, target_level, exp_loss)
 
 

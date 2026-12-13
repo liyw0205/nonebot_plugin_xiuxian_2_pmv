@@ -14,6 +14,10 @@ from nonebot_plugin_xiuxian_2.compatibility.base_breakthrough_effects import Leg
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 from nonebot_plugin_xiuxian_2.features.game_events.migrations import apply_game_event_statistics_player
 from nonebot_plugin_xiuxian_2.features.base.application import BaseApplication
+from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_inputs import (
+    DirectBreakthroughInputsReader, check_direct_breakthrough_preconditions,
+    direct_breakthrough_root_rate,
+)
 from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_planner import (
     DirectBreakthroughPlan,
     plan_direct_breakthrough,
@@ -51,6 +55,8 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
                 "hp INTEGER,mp INTEGER,atk INTEGER,power INTEGER,level_up_rate INTEGER,level_up_cd TIMESTAMP)"
             )
             uow.execute("INSERT INTO user_xiuxian VALUES('u','before',10000,5000,10000,1000,10000,5,NULL)")
+            uow.execute("CREATE TABLE BuffInfo(user_id TEXT,main_buff INTEGER)")
+            uow.execute("INSERT INTO BuffInfo VALUES('u',0)")
             apply_base_direct_breakthrough_operations(uow)
             OutboxStore().ensure_schema(uow)
             apply_base_direct_breakthrough_plans(uow)
@@ -77,7 +83,11 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.namespace = dict(
             BaseApplication=BaseApplication,
             result_failure=result_failure,
-            direct_breakthrough_root_rate=lambda _: 1.5,
+            direct_breakthrough_root_rate=direct_breakthrough_root_rate,
+            check_direct_breakthrough_preconditions=check_direct_breakthrough_preconditions,
+            _direct_breakthrough_inputs=Mock(side_effect=DirectBreakthroughInputsReader(
+                self.database, Mock(side_effect=AssertionError("no skill is equipped")),
+            ).read),
             Bot=object, GroupMessageEvent=object, PrivateMessageEvent=object,
             _direct_breakthrough_application_instance=None,
             on_command=self.command, Cooldown=lambda **_: None,
@@ -87,12 +97,13 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
             XiuConfig=lambda: SimpleNamespace(
                 level_punishment_floor=10, level_punishment_limit=10, level_up_probability=0.2,
                 level=["before", "after"],
+                level_up_cd=60, tribulation_min_level="after", max_stamina=100,
             ),
             convert_rank=lambda _: (0, ["before", "after"]),
-            UserBuffDate=lambda _: SimpleNamespace(get_user_main_buff_data=lambda: None),
             jsondata=SimpleNamespace(
                 level_rate_data=lambda: {"before": 10},
                 level_data=lambda: {"after": {"spend": 2, "power": 10000}},
+                root_data=Mock(return_value={"root": {"type_speeds": 1.5}}),
             ),
             random=SimpleNamespace(randint=Mock(return_value=10)), number_to=str,
             record_level_up_result=self.statistics,
@@ -132,6 +143,9 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
         await self.invoke()
         self.assertEqual(self.row()["level"], "after")
         self.assertEqual(self.row()["power"], 30000)
+        self.namespace["_direct_breakthrough_inputs"].side_effect = AssertionError("replay must skip inputs")
+        self.namespace["jsondata"].root_data.side_effect = AssertionError("replay must skip catalogs")
+        self.namespace["check_direct_breakthrough_preconditions"] = Mock(side_effect=AssertionError("replay must skip gates"))
         await self.invoke()
         self.namespace["random"].randint.assert_called_once_with(0, 100)
         self.statistics.assert_not_called()
@@ -190,6 +204,8 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             uow.execute("UPDATE user_xiuxian SET exp=20000 WHERE user_id='u'")
+        self.namespace["_direct_breakthrough_inputs"].side_effect = AssertionError("rejected replay must skip inputs")
+        self.namespace["jsondata"].root_data.side_effect = AssertionError("rejected replay must skip catalogs")
         self.send.reset_mock()
         await self.invoke()
 
@@ -197,6 +213,17 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.send.assert_awaited_once()
         self.assertEqual(self.send.call_args.args[2], rejection)
         self.assertEqual(self.row()["exp"], 20000)
+
+    async def test_missing_buff_record_refuses_before_random_or_asset_write(self):
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            uow.execute("DELETE FROM BuffInfo")
+        await self.invoke()
+        self.assertIn("缺少角色功法记录", self.send.call_args.args[2])
+        self.namespace["random"].randint.assert_not_called()
+        self.assertEqual(self.row()["exp"], 10000)
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            self.assertIsNone(uow.query_one("SELECT 1 FROM direct_breakthrough_operations"))
+            self.assertIsNone(uow.query_one("SELECT 1 FROM domain_outbox"))
 
     async def test_rejection_receipt_ignore_rolls_back_both_records(self):
         self.namespace["plan_direct_breakthrough"] = lambda **_: DirectBreakthroughPlan(

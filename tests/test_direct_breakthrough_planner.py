@@ -132,12 +132,28 @@ from pathlib import Path
 package = types.ModuleType('nonebot_plugin_xiuxian_2')
 package.__path__ = [str(Path.cwd() / 'nonebot_plugin_xiuxian_2')]
 sys.modules[package.__name__] = package
-from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_planner import plan_direct_breakthrough
 class BlockDatabaseImports:
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.startswith('nonebot_plugin_xiuxian_2.infrastructure'):
+        if fullname.split('.')[0] in {'nonebot', 'astrbot', 'flask', 'loguru'} or any(
+            fullname.startswith('nonebot_plugin_xiuxian_2.' + part)
+            for part in ('infrastructure', 'compatibility', 'adapters', 'paths')
+        ):
             raise AssertionError(fullname)
 sys.meta_path.insert(0, BlockDatabaseImports())
+from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_planner import plan_direct_breakthrough
+from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_inputs import (
+    DirectBreakthroughInputsReader, check_direct_breakthrough_preconditions,
+    direct_breakthrough_root_rate,
+)
+assert check_direct_breakthrough_preconditions(
+    level='before', elapsed_seconds=None, cooldown_minutes=60,
+    tribulation_levels=['before', 'after'], tribulation_min_level='after',
+).ok
+assert direct_breakthrough_root_rate(
+    {'root_type': '命运道果', 'root_level': 40},
+    {'永恒道果': {'type_speeds': 7}, '命运道果': {'type_speeds': 2}},
+) == 49.5
+DirectBreakthroughInputsReader('unused.db', lambda _: None)
 plan = plan_direct_breakthrough(
     snapshot={'level': 'before', 'exp': 1000, 'hp': 10, 'mp': 10,
               'level_up_rate': 5, 'root_type': '命运道果', 'root_level': 10},

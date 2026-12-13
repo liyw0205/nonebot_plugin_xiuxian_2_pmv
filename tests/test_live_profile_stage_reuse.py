@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock
 
 from nonebot_plugin_xiuxian_2.features.buff.normal_training_planner import plan_normal_training
+from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_inputs import check_direct_breakthrough_preconditions
 
 
 SOURCE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
@@ -86,7 +87,9 @@ class LiveProfileStageReuseTests(unittest.IsolatedAsyncioTestCase):
             "handle_send": AsyncMock(),
             "restore_player_stamina": Mock(),
             "OtherSet": lambda: SimpleNamespace(date_diff=lambda *_: 0),
-            "XiuConfig": lambda: SimpleNamespace(level_up_cd=60, max_stamina=100),
+            "XiuConfig": lambda: SimpleNamespace(level_up_cd=60, max_stamina=100, tribulation_min_level="realm"),
+            "check_direct_breakthrough_preconditions": check_direct_breakthrough_preconditions,
+            "convert_rank": lambda _: (0, ["realm"]),
             "datetime": SimpleNamespace(now=lambda: "now"),
             "Command": lambda: (),
             "CommandArg": lambda: None,
@@ -144,6 +147,8 @@ class LiveProfileStageReuseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.selects), 2)
         application.resume_pending_direct_breakthroughs.assert_called_once_with(limit=5)
         self.assertIn("冷却中", namespace["handle_send"].await_args.args[2])
+        self.assertEqual(namespace["handle_send"].await_args.kwargs["v1"], "直接突破")
+        self.assertEqual(namespace["handle_send"].await_args.kwargs["v2"], "渡厄突破")
 
     async def test_probability_view_reads_fresh_per_request_without_nested_profile(self):
         for rate, expected in ((7, "22%"), (17, "32%")):

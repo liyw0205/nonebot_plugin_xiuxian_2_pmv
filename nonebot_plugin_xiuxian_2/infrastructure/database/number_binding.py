@@ -138,66 +138,10 @@ def sql_num_nonneg(value: Any):
 
 # 命运道果：阶梯衰减（与历史 get_root_rate 一致）；默认无软顶。
 # 「每5次降约30%、单次加成最低约0.5」；soft_cap_ratio 仅可选审计/实验。
-FATE_ROOT_MIN_STEP = 0.5
-FATE_ROOT_STEP_LEVELS = 5
-FATE_ROOT_STEP_DECAY = 0.3
-
-
-def compute_fate_root_rate(
-    root_level: Any,
-    eternal_rate: Any,
-    fate_step: Any,
-    *,
-    soft_cap_ratio: Any = None,
-    min_step: float = FATE_ROOT_MIN_STEP,
-    step_levels: int = FATE_ROOT_STEP_LEVELS,
-    step_decay: float = FATE_ROOT_STEP_DECAY,
-) -> float:
-    """命运道果倍率：base(永恒) + 阶梯 bonus。
-
-    与 ``XiuxianDateManage.get_root_rate`` / Web 面板共用。
-    默认无软顶（恢复无限轮回高 root_level 的旧效率）；
-    soft_cap_ratio 若传入正数，则可选 min(rate, base×ratio)。
-    """
-    try:
-        base = float(eternal_rate or 0.0)
-    except (TypeError, ValueError):
-        base = 0.0
-    try:
-        step = float(fate_step or 0.0)
-    except (TypeError, ValueError):
-        step = 0.0
-    try:
-        lv = int(root_level or 0)
-    except (TypeError, ValueError):
-        lv = 0
-    lv = max(0, lv)
-
-    total_bonus = 0.0
-    remaining = lv
-    current = step
-    levels_per = max(1, int(step_levels or 5))
-    floor_step = float(min_step if min_step is not None else 0.5)
-    decay = float(step_decay if step_decay is not None else 0.3)
-
-    while remaining > 0:
-        n = min(remaining, levels_per)
-        total_bonus += n * current
-        remaining -= n
-        current = round(max(floor_step, current - decay), 2)
-        if current <= floor_step:
-            total_bonus += remaining * floor_step
-            break
-
-    rate = base + total_bonus
-    if soft_cap_ratio is not None:
-        try:
-            ratio = float(soft_cap_ratio)
-        except (TypeError, ValueError):
-            ratio = 0.0
-        if ratio > 0 and base > 0:
-            rate = min(rate, base * ratio)
-    return float(rate)
+FATE_ROOT_MIN_STEP = _core_numeric.FATE_ROOT_MIN_STEP
+FATE_ROOT_STEP_LEVELS = _core_numeric.FATE_ROOT_STEP_LEVELS
+FATE_ROOT_STEP_DECAY = _core_numeric.FATE_ROOT_STEP_DECAY
+compute_fate_root_rate = _core_numeric.compute_fate_root_rate
 
 
 def rank_suppress_factor(level_or_rank: Any, *, divide_by_three: bool = False) -> float:
