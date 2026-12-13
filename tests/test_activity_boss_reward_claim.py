@@ -104,6 +104,70 @@ class ActivityBossRewardClaimTests(unittest.TestCase):
             )
         rank.assert_called_once_with("u", "", "activity:boss-claim:u:message-2:rank")
 
+    def test_detailed_composite_keeps_each_specific_failure_and_legacy_text(self):
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
+
+        first = {"status": "rejected", "message": "进度尚未解锁", "reason": "not_unlocked", "subject": "a"}
+        second = {"status": "rejected", "message": "尚未参与", "reason": "not_participant", "subject": "actor"}
+        with (patch.object(activity_boss, "claim_boss_milestone_reward", return_value=first) as milestone,
+              patch.object(activity_boss, "claim_boss_rank_reward", return_value=second) as rank):
+            result = activity_boss.claim_boss_rewards("u", operation_id="stable", detailed_result=True)
+        self.assertEqual("进度尚未解锁；尚未参与", result["message"])
+        self.assertEqual([first, second], result["failures"])
+        milestone.assert_called_once_with("u", "", "stable:milestone", detailed_result=True)
+        rank.assert_called_once_with("u", "", "stable:rank", detailed_result=True)
+
+    def test_neutral_boss_claim_keeps_concrete_rejection_and_replays_before_config(self):
+        from nonebot_plugin_xiuxian_2.core.ports import CommandContext
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
+        from nonebot_plugin_xiuxian_2.features.activity.application import ActivityApplication
+        from nonebot_plugin_xiuxian_2.features.activity.mutation_command_service import ActivityMutationCommandService
+
+        config = self._prepare_default_handler_database()
+        request = CommandContext("fake", "private", user_id="u", message_id="boss-rejected")
+        command = ActivityMutationCommandService(ActivityApplication(self.game))
+        with (patch.object(activity_boss, "_boss_rank_claim_application", return_value=self.rank_application),
+              patch.object(activity_boss, "load_config", return_value=config),
+              patch.object(activity_boss, "activity_runtime_state", return_value={"ok": False, "reason": "活动已结束"})):
+            first = command.execute(request, "boss_claim", "排行")
+        self.assertEqual(("activity_unavailable", "activity"), (first.content.reason, first.content.subject))
+        self.assertEqual("活动已结束", first.content.plain)
+        with patch.object(activity_boss, "load_config", side_effect=AssertionError("replay must not reload config")):
+            replayed = command.execute(request, "boss_claim", "排行")
+        self.assertEqual(first, replayed)
+        with DatabaseUnitOfWork(self.game, read_only=True) as uow:
+            self.assertEqual(0, uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id='u'")["stone"])
+            self.assertEqual([], uow.query_all("SELECT * FROM activity_boss_rank_claim_operations"))
+
+    def test_detailed_conflict_keeps_operation_subject_for_claim_and_replay(self):
+        from nonebot_plugin_xiuxian_2.features.activity import activity_boss
+        from nonebot_plugin_xiuxian_2.features.activity_reward.boss_milestone_claim_repository import ActivityBossMilestoneClaimResult
+        from nonebot_plugin_xiuxian_2.features.activity_reward.boss_rank_claim_repository import ActivityBossRankClaimResult
+
+        config = self._prepare_default_handler_database()
+        plans = [{"activity_key": "a", "max_goods_num": 100, "request": {
+            "milestones": config["gameplay_activities"][0]["server_milestones"],
+            "tiers": config["gameplay_activities"][0]["rank_rewards"],
+        }}]
+        for kind, application, result_type in (
+            ("milestone", self.application, ActivityBossMilestoneClaimResult),
+            ("rank", self.rank_application, ActivityBossRankClaimResult),
+        ):
+            for replayed in (False, True):
+                with self.subTest(kind=kind, replayed=replayed):
+                    conflict = result_type("operation_conflict")
+                    with (
+                        patch.object(activity_boss, f"_boss_{kind}_claim_application", return_value=application),
+                        patch.object(activity_boss, "read_manual_claim_request", return_value=plans),
+                        patch.object(activity_boss, "resume_manual_claim", return_value=conflict if replayed else None),
+                        patch.object(activity_boss, "bind_manual_claim_request"),
+                        patch.object(activity_boss, "load_config", side_effect=AssertionError("replay needs no config") if replayed else None, return_value=config),
+                        patch.object(activity_boss, "activity_runtime_state", return_value={"ok": True, "features": {"claim"}}),
+                        patch.object(application, "claim", return_value=conflict),
+                    ):
+                        result = getattr(activity_boss, f"claim_boss_{kind}_reward")("u", operation_id="conflict", detailed_result=True)
+                    self.assertEqual(("operation_conflict", "operation"), (result["reason"], result["subject"]))
+
     def test_milestone_assets_receipt_and_reservation_commit_together(self):
         rows = [{"key": "m1", "name": "进度奖", "reward": "灵石x50"}]
         self.assertEqual("applied", self.service.claim_milestones("u", "a", rows, "milestone-op").status)

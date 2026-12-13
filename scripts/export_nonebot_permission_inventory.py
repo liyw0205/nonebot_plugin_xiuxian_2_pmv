@@ -94,6 +94,14 @@ _DELEGATED_GUARD_HELPERS = {
     "adapters/nonebot/user_info.py": {
         name: "execute" for name in ("xiuxian_message_", "xiuxian_message_img_")
     },
+    "adapters/nonebot/activity_mutations.py": {
+        name: "_execute_player" for name in (
+            "activity_lottery", "activity_community_claim", "activity_stage_claim",
+            "activity_claim", "activity_task_claim", "activity_pass_claim", "activity_sign",
+            "activity_rank_claim", "activity_exchange", "activity_synthesis", "activity_buy",
+            "activity_boss_attack", "activity_boss_claim",
+        )
+    },
 }
 _ACTIVITY_QUERY_DEPENDENCIES = {
     "adapters/nonebot/activity_queries.py": "851a437daef152ee4e6fb67a844508ccd64c284d3b947d5fb083af8984786c3b",
@@ -575,7 +583,12 @@ def _ensure_user_forwarding(tree: ast.AST) -> bool:
     call = assignment.value
     target = assignment.targets[0]
     return bool(
-        isinstance(call, ast.Call) and ast.unparse(call) == "check_user(event)"
+        isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "check_user"
+        and len(call.args) == 1 and isinstance(call.args[0], ast.Name) and call.args[0].id == "event"
+        and (not call.keywords or (
+            len(call.keywords) == 1 and call.keywords[0].arg == "raise_profile_errors"
+            and isinstance(call.keywords[0].value, ast.Constant) and call.keywords[0].value.value is True
+        ))
         and isinstance(target, ast.Tuple) and len(target.elts) == 3
         and all(isinstance(item, ast.Name) for item in target.elts)
         and isinstance(returned, ast.Return)
@@ -826,7 +839,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "source": "live NoneBot matcher registry plus AST call-site mapping",
         "scope": {
             "matcher_permissions": "live Permission checker identities; NoneBot permission combines listed checkers with any semantics",
-            "handler_guards": "direct guard calls in registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query/user info matcher-to-helper edges; no claims are inferred from names alone",
+            "handler_guards": "direct guard calls in registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query/user info/activity mutation matcher-to-helper edges; no claims are inferred from names alone",
             "global_gates": "global router filters and decorated event callbacks; callback order and external framework semantics remain linked source behavior",
             "limitations": "unlisted or multi-hop helper effects, dynamic calls, values captured in closures and business semantics require source review; manually reviewed state guard links are marked not_verified if their matcher, handler, call, state, subject, or rejection branch no longer matches source",
         },
@@ -840,7 +853,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "reviewed_call_sites": reviewed_call_sites,
         "reviewed_state_guard_calls": reviewed_state_guard_calls,
         "player_guard_coverage": {
-            "scope": "registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query/user info adapter helpers: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
+            "scope": "registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query/user info/activity mutation adapter helpers: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
             "call_count": len(player_guard_results),
             "status_counts": {status: sum(item["status"] == status for item in player_guard_results)
                               for status in ("rejection_enforced", "reviewed_exception", "needs_review")},

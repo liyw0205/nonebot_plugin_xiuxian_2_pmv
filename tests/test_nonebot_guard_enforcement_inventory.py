@@ -94,12 +94,30 @@ def test_required_state_is_not_inferred_from_stale_or_conditional_constants(assi
 
 @pytest.mark.parametrize("body,expected", [
     ("    ok, user, message = check_user(event)\n    return ok, user, message\n", True),
+    ("    ok, user, message = check_user(event, raise_profile_errors=True)\n    return ok, user, message\n", True),
+    ("    ok, user, message = check_user(event, raise_profile_errors=dynamic)\n    return ok, user, message\n", False),
     ("    ok, user, message = check_user(event)\n    return True, user, message\n", False),
     ("    ok, user, message = check_user(event)\n    user = other_user\n    return ok, user, message\n", False),
 ])
 def test_activity_forwarder_must_preserve_the_entire_guard_result(body, expected):
     tree = ast.parse("async def _ensure_user(event):\n" + body)
     assert exporter._ensure_user_forwarding(tree) is expected
+
+
+@pytest.mark.parametrize("name", (
+    "activity_lottery", "activity_community_claim", "activity_stage_claim", "activity_claim",
+    "activity_task_claim", "activity_pass_claim", "activity_sign", "activity_rank_claim",
+    "activity_exchange", "activity_synthesis", "activity_buy", "activity_boss_attack", "activity_boss_claim",
+))
+def test_activity_mutations_link_player_guard_to_the_actual_helper(name):
+    path = exporter.PACKAGE / "adapters/nonebot/activity_mutations.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    calls = exporter._delegated_guard_calls(path, name, handler.lineno, "活动写入", [])
+    assert len(calls) == 1
+    assert calls[0]["delegated_via"] == "_execute_player"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["helper_forwards_check_user_unchanged"]
 
 
 def test_daily_adapter_links_user_guard_through_shared_execute_helper():

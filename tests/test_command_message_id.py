@@ -13,6 +13,8 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import command_messa
 from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands as back
 from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands as trade
 from nonebot_plugin_xiuxian_2.features.back.presentation import accessory
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_mutations
+from nonebot_plugin_xiuxian_2.features.activity.mutation_command_service import ActivityMutationCommandService
 
 
 STAMP = "20261129123456789012"
@@ -99,6 +101,15 @@ class CommandMessageIDTests(unittest.TestCase):
         self.assertNotEqual(back._alchemy_operation_id(qq, "u", "fast"), back._alchemy_operation_id(qq, "u", "single"))
         self.assertEqual(trade._guishi_order_operation_id(qq, "qiugou", "u", 1, 2, 3), trade._guishi_order_operation_id(qq, "qiugou", "u", 4, 5, 6))
         self.assertNotEqual(trade._xianshi_listing_operation_id(qq, "u", 1, 2, 3), trade._xianshi_listing_operation_id(qq, "u", 1, 5, 3))
+
+    def test_activity_operation_ids_use_message_id_and_never_event_id(self):
+        for fields, message_id in EVENTS:
+            with self.subTest(fields=fields):
+                event = SimpleNamespace(**fields)
+                context = activity_mutations._command_context(event, SimpleNamespace(adapter=None), "u")
+                result = ActivityMutationCommandService._operation_id(context, "claim-all", "u")
+                self.assertEqual(message_id or None, context.message_id)
+                self.assertEqual(f"activity:claim-all:u:{message_id}" if message_id else None, result)
 
 
 if __name__ == "__main__":

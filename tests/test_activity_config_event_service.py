@@ -329,7 +329,7 @@ class ActivityConfigEventServiceTests(unittest.TestCase):
             Path(__file__).parents[1]
             / "nonebot_plugin_xiuxian_2/features/activity/config_application.py"
         ).read_text(encoding="utf-8")
-        command_source = (root / "features/activity/presentation/activity_commands.py").read_text(
+        command_source = (root / "adapters/nonebot/activity_mutations.py").read_text(
             encoding="utf-8"
         )
         web_source = (root / "adapters/web/activity.py").read_text(encoding="utf-8")
@@ -343,7 +343,11 @@ class ActivityConfigEventServiceTests(unittest.TestCase):
         self.assertIn("def _activity_config_event_service(", config_source)
         self.assertNotIn("activity_config_event_service.replace(", config_source)
         self.assertIn("expected_revision=state.revision", service_source)
-        self.assertIn('operation_id=_activity_operation_id(event, "config-open"', command_source)
+        self.assertIn('await execute(bot, event, "config_open"', command_source)
+        mutation_service_source = (root / "features/activity/mutation_command_service.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('operation_id=operation_id', mutation_service_source)
         self.assertIn("def read(self) -> ActivityConfigState:", activity_config_application_source)
         self.assertIn("def replace(", activity_config_application_source)
         self.assertIn("_activity_config_application().read()", web_source)

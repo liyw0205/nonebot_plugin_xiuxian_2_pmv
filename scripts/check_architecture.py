@@ -463,6 +463,24 @@ def check_migrated_legacy_entrypoints() -> list[str]:
         # TaskManager owns the claim facade; presentation only parses messages.
         if feature == "tasks":
             source_paths.append(package_path.parent / "task_data.py")
+        if feature == "activity":
+            adapter = PACKAGE / "adapters" / "nonebot" / "activity_mutations.py"
+            service = package_path.parent / "mutation_command_service.py"
+            for candidate, dispatch in (
+                (path, "adapters.nonebot.activity_mutations"),
+                (adapter, "ActivityMutationCommandService(activity_application)"),
+                (service, "self.application.execute"),
+            ):
+                nodes = ast.walk(ast.parse(candidate.read_text(encoding="utf-8"))) if candidate.is_file() else ()
+                if candidate == path:
+                    linked = any(isinstance(node, ast.ImportFrom) and node.module == dispatch for node in nodes)
+                elif candidate == adapter:
+                    linked = any(isinstance(node, ast.Call) and ast.unparse(node) == dispatch for node in nodes)
+                else:
+                    linked = any(isinstance(node, ast.Call) and ast.unparse(node.func) == dispatch for node in nodes)
+                if not linked:
+                    errors.append(f"{candidate.relative_to(ROOT)} is missing activity mutation dispatch: {dispatch}")
+            source_paths.extend(candidate for candidate in (adapter, service) if candidate.is_file())
         for candidate in source_paths:
             source = candidate.read_text(encoding="utf-8")
             sources.append(source)

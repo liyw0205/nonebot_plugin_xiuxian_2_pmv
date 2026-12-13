@@ -94,10 +94,12 @@ def test_insufficient_inventory_and_operation_failure_roll_back(tmp_path):
 
 def test_real_entry_passes_event_operation_to_item_service():
     text = open(
-        'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', encoding="utf-8"
+        'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_mutations.py', encoding="utf-8"
     ).read()
     handler = text[text.index("@activity_boss_atk_cmd.handle"):text.index("@activity_boss_claim_cmd.handle")]
-    assert '"activity_boss.use_item_on_boss", operation_id, uid' in handler
+    assert 'await _execute_player(bot, event, "boss_attack", args.extract_plain_text())' in handler
+    service = open('nonebot_plugin_xiuxian_2/features/activity/mutation_command_service.py', encoding="utf-8").read()
+    assert '"activity_boss.use_item_on_boss" if raw_query else "activity_boss.fight_cooperative_boss"' in service
     assert "use_item_on_boss(uid, raw, operation_id)" not in handler
 
 

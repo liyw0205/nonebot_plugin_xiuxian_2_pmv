@@ -27,7 +27,8 @@ from nonebot_plugin_xiuxian_2.features.activity.collect_synthesis import synthes
 from nonebot_plugin_xiuxian_2.features.activity.collect_synthesis_repository import ActivityCollectSynthesisSqlRepository
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema, apply_collect_synthesis
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
-from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_mutations as commands
+from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as legacy_commands
 from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_config
 from nonebot_plugin_xiuxian_2.features.activity import service
@@ -358,7 +359,7 @@ class CollectSynthesisTests(unittest.TestCase):
         self.assertEqual([], plain)
         self.assertEqual(1, len(md))
         self.assertIn("](mqqapi", md[0])
-        self.assertIn("活动换字", commands.ACTIVITY_HELP)
+        self.assertIn("活动换字", legacy_commands.ACTIVITY_HELP)
         self.assertEqual(1, sum(c.name == "活动换字" for c in FEATURE.commands))
 
     def test_qq_keyboard_extracts_conversion_without_repeating_body_link(self):

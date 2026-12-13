@@ -150,6 +150,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.user_info.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.changelog"), "xiuxian_info")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.changelog.helper"), "")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.activity_mutations"), "xiuxian_activity")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.activity_mutations.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")

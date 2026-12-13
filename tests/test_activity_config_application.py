@@ -61,6 +61,56 @@ class ActivityConfigApplicationTests(unittest.TestCase):
         )
         return ActivityConfigApplication(repository), repository
 
+    def test_toggle_results_keep_reasons_from_decision_and_frozen_replay(self) -> None:
+        application, repository = self._application(self.root / "toggle-results.db")
+        request = dict(operation_id="unknown-target", enabled=True, target="missing", operator_id="admin")
+        first = application.set_enabled_result(**request)
+        self.assertEqual(("activity_not_found", "activity"), (first.reason, first.subject))
+        self.assertEqual("未找到活动：missing", first.message)
+        self.initial["gameplay_activities"].append({"key": "missing", "enabled": False})
+        replayed = application.set_enabled_result(**request)
+        self.assertEqual(first, replayed)
+        self.assertEqual(first.message, application.set_enabled(**request))
+        conflict = application.set_enabled_result(**{**request, "enabled": False})
+        self.assertEqual(("operation_conflict", "operation"), (conflict.reason, conflict.subject))
+        self.assertEqual("同一消息事件不能用于不同的活动配置操作", conflict.message)
+        self.assertTrue(all(not item["enabled"] for item in repository.read().config["gameplay_activities"]))
+
+    def test_toggle_result_does_not_guess_reason_from_success_text(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.activity.config_event_service import ActivityConfigMutationResult
+
+        result = ActivityConfigMutationResult("duplicate", result_text="未找到活动：只是历史文案")
+        self.assertEqual("", ActivityConfigApplication._toggle_result(result).reason)
+
+    def test_duplicate_toggle_uses_frozen_receipt_instead_of_stale_snapshot(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.activity.config_event_service import (
+            ActivityConfigMutationResult, ActivityConfigState,
+        )
+
+        for snapshot_has_target in (False, True):
+            with self.subTest(snapshot_has_target=snapshot_has_target):
+                application, repository = self._application(self.root / "duplicate-toggle.db")
+                snapshot, frozen = copy.deepcopy(self.initial), copy.deepcopy(self.initial)
+                for config in (snapshot, frozen):
+                    config["gameplay_activities"] = []
+                target = {"key": "target", "enabled": False}
+                (snapshot if snapshot_has_target else frozen)["gameplay_activities"].append(target)
+                message = "未找到活动：target" if snapshot_has_target else "已开启target"
+                receipt = ActivityConfigMutationResult("duplicate", 3, frozen, message)
+                request = dict(operation_id="concurrent-toggle", enabled=True, target="target", operator_id="admin")
+                with (
+                    patch.object(repository, "replay", side_effect=[None, receipt]),
+                    patch.object(repository, "read", return_value=ActivityConfigState(1, snapshot)),
+                    patch.object(repository, "replace", return_value=receipt) as replace,
+                ):
+                    first = application.set_enabled_result(**request)
+                    replayed = application.set_enabled_result(**request)
+                self.assertEqual(first, replayed)
+                self.assertEqual(message, first.message)
+                self.assertEqual("activity_not_found" if snapshot_has_target else "", first.reason)
+                self.assertEqual("activity" if snapshot_has_target else "", first.subject)
+                replace.assert_called_once()
+
     def test_enabled_targets_preserve_legacy_mapping_and_only_write_config_store(self) -> None:
         cases = [
             (None, "已开启签到活动", "sign", None),

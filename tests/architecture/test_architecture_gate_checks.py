@@ -225,6 +225,44 @@ class FacadeContractTests(unittest.TestCase):
     def test_legacy_entrypoints_still_dispatch_through_applications(self) -> None:
         self.assertEqual(gates.check_migrated_legacy_entrypoints(), [])
 
+    def test_activity_dispatch_gate_checks_each_migrated_boundary(self) -> None:
+        read_text = Path.read_text
+        for relative, dispatch in (
+            ("features/activity/presentation/activity_commands.py", "adapters.nonebot.activity_mutations"),
+            ("adapters/nonebot/activity_mutations.py", "ActivityMutationCommandService(activity_application)"),
+            ("features/activity/mutation_command_service.py", "self.application.execute("),
+        ):
+            with self.subTest(relative=relative):
+                target = PACKAGE / relative
+
+                def changed_source(path, *args, **kwargs):
+                    source = read_text(path, *args, **kwargs)
+                    replacement = "missing_dispatch(" if dispatch.endswith("(") else "missing_dispatch"
+                    return source.replace(dispatch, replacement) + f"\n# {dispatch}\n" if path == target else source
+
+                with patch.object(Path, "read_text", changed_source):
+                    errors = gates.check_migrated_legacy_entrypoints()
+                self.assertTrue(any(relative in error and "missing activity mutation dispatch" in error for error in errors))
+
+    def test_activity_dispatch_gate_accepts_equivalent_call_formatting(self) -> None:
+        read_text = Path.read_text
+        replacements = {
+            PACKAGE / "adapters/nonebot/activity_mutations.py": (
+                "ActivityMutationCommandService(activity_application)",
+                "ActivityMutationCommandService(\n        activity_application,\n    )",
+            ),
+            PACKAGE / "features/activity/mutation_command_service.py": (
+                "self.application.execute(", "self.application.execute (",
+            ),
+        }
+
+        def formatted_source(path, *args, **kwargs):
+            source = read_text(path, *args, **kwargs)
+            return source.replace(*replacements[path]) if path in replacements else source
+
+        with patch.object(Path, "read_text", formatted_source):
+            self.assertEqual(gates.check_migrated_legacy_entrypoints(), [])
+
 
 class ActivityImportCycleTests(unittest.TestCase):
     def test_feature_migrations_import_before_framework_init(self) -> None:
