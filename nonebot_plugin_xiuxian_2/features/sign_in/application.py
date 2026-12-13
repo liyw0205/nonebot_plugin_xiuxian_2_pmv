@@ -97,6 +97,14 @@ class SignInApplication:
 
         evidence = validate_source_event(record, namespace=self.history_capture.namespace if self.history_capture else None)
         kwargs = {}
+        occurred_at = payload.get("occurred_at")
+        if isinstance(occurred_at, str):
+            try:
+                occurred_at = datetime.fromisoformat(occurred_at)
+            except ValueError as exc:
+                raise DomainError("sign_in_effect_time_invalid", "invalid sign-in effect time",
+                                  {"reason": "sign_in_effect_time_invalid", "subject": "source_evidence"}) from exc
+            kwargs["occurred_at"] = occurred_at
         if evidence is not None:
             if self.history_capture is None:
                 raise RuntimeError("sign-in daily history projection is not configured")

@@ -128,6 +128,33 @@ def test_restart_recovers_original_day_without_duplicate_assets_or_projections(s
     assert all(call.kwargs["occurred_at"] == MOMENT for call in lottery.settle.call_args_list)
 
 
+def test_effect_retry_without_daily_capture_uses_original_occurrence_time(sign_context):
+    context = sign_context
+    context.sign.history_capture = None
+    current = [MOMENT]
+    context.clock.now = lambda: current[0]
+    lottery = SimpleNamespace(settle=Mock(side_effect=[
+        RuntimeError("temporary lottery failure"),
+        SimpleNamespace(status="applied", lottery_number=None, prize_tier=None),
+    ]))
+    context.sign.effects = SignInApplicationEffects(
+        context.game, lottery=lottery, clock=context.clock,
+        statistics=SignInStatisticsRepository(context.game),
+        tasks=ApplicationSignInTaskEffects(SignInTaskRepository(context.game), context.clock),
+    )
+
+    first = context.sign.claim(user_id="u", operation_id="sign-cross-day")
+    assert first.ok and "稍后补偿" in first.message
+    current[0] = MOMENT + timedelta(days=1)
+    replay = context.sign.claim(user_id="u", operation_id="sign-cross-day")
+
+    assert replay.replayed
+    assert [call.kwargs["business_date"] for call in lottery.settle.call_args_list] == [DAY, DAY]
+    assert [call.kwargs["occurred_at"] for call in lottery.settle.call_args_list] == [MOMENT, MOMENT]
+    assert game_rows(context, "sign_in_statistics_events")[0]["created_at"] == MOMENT.isoformat()
+    assert game_rows(context, "sign_in_task_events")[0]["occurred_at"] == MOMENT.isoformat()
+
+
 def test_legacy_success_and_makeup_do_not_invent_new_daily_qualifications(sign_context):
     context = sign_context
     context.sign.history_capture = None
