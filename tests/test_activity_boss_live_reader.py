@@ -161,7 +161,7 @@ class ActivityBossLiveReaderTests(unittest.TestCase):
         )
         self.assertEqual("rejected", result["status"])
         self.assertEqual("item_insufficient", result["reason"])
-        self.assertTrue(result["subject"])
+        self.assertEqual("flare", result["subject"])
         self.assertIsNone(self.receipt("detailed-item-empty"))
         self.assertEqual((1000,), self.row("SELECT hp_left FROM activity_boss_state"))
 

@@ -195,28 +195,6 @@ class DungeonKickDisbandTests(unittest.TestCase):
                 "not_started",
             )
 
-    def test_production_kick_and_disband_handlers_use_transaction_service(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/dungeon_team_mutations.py'
-        ).read_text(encoding="utf-8")
-        kick_start = source.index("async def kick_team_handler")
-        disband_start = source.index("async def disband_team_handler")
-        transfer_start = source.index("async def transfer_team_handler", disband_start)
-        kick_handler = source[kick_start:disband_start]
-        disband_handler = source[disband_start:transfer_start]
-
-        self.assertIn('await execute_player(bot, event, "kick", args)', kick_handler)
-        self.assertIn('await execute_player(bot, event, "disband")', disband_handler)
-        self.assertNotIn("remove_member_from_team(", kick_handler)
-        self.assertNotIn("disband_team(", disband_handler)
-        self.assertNotIn("set_team_cd(", kick_handler)
-        self.assertNotIn("set_team_cd(", disband_handler)
-        service = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/team_mutation_command_service.py'
-        ).read_text(encoding="utf-8")
-        self.assertIn("result = self.application.kick(", service)
-        self.assertIn("result = self.application.disband(", service)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,24 +53,29 @@ class RefactorArchitectureTests(unittest.TestCase):
                         for alias in node.names:
                             self.assertFalse(set(alias.name.split(".")) & forbidden)
 
-    def test_messaging_models_do_not_import_nonebot_adapter(self) -> None:
-        path = (
-            Path(__file__).resolve().parents[2]
-            / "nonebot_plugin_xiuxian_2/infrastructure/messaging/models.py"
-        )
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        imported_modules = {
-            node.module
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom) and node.module
-        }
-        self.assertFalse(
-            any(
-                module.startswith("nonebot_plugin_xiuxian_2.adapters.nonebot")
-                for module in imported_modules
-            ),
-            sorted(imported_modules),
-        )
+    def test_messaging_models_and_background_jobs_do_not_import_adapters(self) -> None:
+        root = Path(__file__).resolve().parents[2] / "nonebot_plugin_xiuxian_2"
+        for relative in (
+            "infrastructure/messaging/models.py",
+            "infrastructure/scheduler/background_jobs.py",
+        ):
+            with self.subTest(path=relative):
+                tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+                package = ["nonebot_plugin_xiuxian_2", *relative.split("/")[:-1]]
+                imported_modules: set[str] = set()
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom):
+                        base = package[: len(package) - node.level + 1] if node.level else []
+                        if node.module:
+                            imported_modules.add(".".join((*base, node.module)))
+                        else:
+                            imported_modules.update(
+                                ".".join((*base, alias.name)) for alias in node.names
+                            )
+                    elif isinstance(node, ast.Import):
+                        imported_modules.update(alias.name for alias in node.names)
+                for module in imported_modules:
+                    self.assertNotIn("adapters", module.split("."), module)
 
     def test_messaging_delivery_and_resolution_do_not_construct_nonebot_segments(self) -> None:
         root = Path(__file__).resolve().parents[2]
@@ -126,25 +131,6 @@ class RefactorArchitectureTests(unittest.TestCase):
                     any("adapters" in module.split(".") for module in imported_modules),
                     sorted(imported_modules),
                 )
-
-    def test_background_scheduler_does_not_import_nonebot_adapter(self) -> None:
-        path = (
-            Path(__file__).resolve().parents[2]
-            / "nonebot_plugin_xiuxian_2/infrastructure/scheduler/background_jobs.py"
-        )
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        imported_modules = {
-            node.module
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom) and node.module
-        }
-        self.assertFalse(
-            any(
-                module.startswith("nonebot_plugin_xiuxian_2.adapters.nonebot")
-                for module in imported_modules
-            ),
-            sorted(imported_modules),
-        )
 
     def test_runtime_settings_do_not_read_a_host_or_persisted_sources_at_import(self) -> None:
         path = (

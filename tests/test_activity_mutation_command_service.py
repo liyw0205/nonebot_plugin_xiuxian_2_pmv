@@ -100,17 +100,6 @@ def test_configuration_rejections_keep_specific_reason_and_subject(message, reas
     assert reply.content == TextReply((message,), reason=reason, subject=subject)
 
 
-def test_missing_message_id_never_falls_back_to_event_or_reference_id_or_calls_application():
-    application = Mock()
-    reply = ActivityMutationCommandService(application).execute(
-        context(message_id=None), "claim_all"
-    )
-    assert reply.content.reason == "request_missing"
-    assert reply.content.subject == "operation"
-    assert "真实消息编号" in reply.content.lines[0]
-    application.execute.assert_not_called()
-
-
 def test_missing_player_keeps_actor_reason_and_does_not_start_application():
     application = Mock()
     reply = ActivityMutationCommandService(application).execute(context(user_id=None), "sign")
@@ -153,6 +142,7 @@ def test_every_write_without_real_message_id_stops_before_application(action):
     application = Mock()
     reply = ActivityMutationCommandService(application).execute(context(message_id=None), action, "query")
     assert (reply.content.reason, reply.content.subject) == ("request_missing", "operation")
+    assert "真实消息编号" in reply.content.lines[0]
     assert application.mock_calls == []
 
 

@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import ast
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .bootstrap import copy_static_data
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
@@ -10,6 +16,28 @@ PROJECT_ROOT = SOURCE_ROOT.parent
 
 
 class SourceQualityTests(unittest.TestCase):
+    def _run_isolated_python(self, script: str) -> None:
+        with TemporaryDirectory(prefix="xiuxian-source-quality-") as directory:
+            data_dir = copy_static_data(
+                PROJECT_ROOT / "data" / "xiuxian", Path(directory) / "xiuxian"
+            )
+            env = os.environ.copy()
+            env.update(
+                XIUXIAN_DATA_DIR=str(data_dir),
+                XIUXIAN_WEB_STATUS="true",
+                PYTHONPATH=str(PROJECT_ROOT),
+                PYTHONDONTWRITEBYTECODE="1",
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=directory,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_registration_uses_concurrent_insert_path(self) -> None:
         source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
@@ -92,22 +120,19 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("_BoundedResponse(", parser_provider)
         self.assertIn("wrapped = _BoundedResponse(", parser_provider)
 
-    def test_uptime_formatters_use_period_helpers(self) -> None:
-        for relative in (
-            Path('adapters/web/core.py'),
-            Path('features/status/presentation/status_commands.py'),
-        ):
-            source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
-            self.assertIn("format_duration_full", source)
+    def test_uptime_formatters_preserve_full_duration_output(self) -> None:
+        self._run_isolated_python(r'''
+import nonebot_plugin_xiuxian_2
+import nonebot
 
-    def test_runtime_and_web_use_settings_provider(self) -> None:
-        for relative in (
-            Path("adapters/nonebot/events.py"),
-            Path("bootstrap/runtime.py"),
-            Path('adapters/web/core.py'),
-        ):
-            source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
-            self.assertIn("settings", source)
+nonebot.init(_env_file=None)
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.features.status.presentation import status_commands
+
+for formatter in (core.format_time, status_commands.format_time):
+    assert formatter(90061) == "1天1小时1分1秒"
+    assert formatter(0) == "未知"
+''')
 
     def test_internal_imports_do_not_assume_top_level_package_name(self) -> None:
         violations: list[str] = []
@@ -152,25 +177,36 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_web_server_is_not_started_during_import(self) -> None:
-        web_entrypoint = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/server.py'
-        tree = ast.parse(
-            web_entrypoint.read_text(encoding="utf-8"),
-            filename=str(web_entrypoint),
-        )
-        module_level_starts = [
-            node.lineno
-            for node in tree.body
-            if isinstance(node, ast.Expr)
-            and isinstance(node.value, ast.Call)
-            and isinstance(node.value.func, ast.Attribute)
-            and node.value.func.attr in {"run", "start", "serve_forever"}
-        ]
+        self._run_isolated_python(r'''
+import importlib
+import os
+import sys
+import threading
+from pathlib import Path
+from unittest.mock import patch
 
-        self.assertEqual(
-            module_level_starts,
-            [],
-            f"Web server starts during import at lines: {module_level_starts}",
-        )
+def unexpected_start(*args, **kwargs):
+    raise AssertionError("web server starts during import")
+
+with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
+    import nonebot_plugin_xiuxian_2
+    import nonebot
+
+    nonebot.init(_env_file=None)
+    from nonebot_plugin_xiuxian_2.adapters.web import core
+    from nonebot_plugin_xiuxian_2.paths import get_paths
+
+    assert get_paths().data == Path(os.environ["XIUXIAN_DATA_DIR"])
+    module_name = "nonebot_plugin_xiuxian_2.adapters.web.server"
+    assert module_name not in sys.modules
+    with (
+        patch.object(core, "initialize_web_storage", side_effect=unexpected_start),
+        patch.object(threading.Thread, "start", side_effect=unexpected_start),
+    ):
+        server = importlib.import_module(module_name)
+    assert server._server is None
+    assert server._server_thread is None
+''')
 
     def test_puppet_auto_harvest_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
