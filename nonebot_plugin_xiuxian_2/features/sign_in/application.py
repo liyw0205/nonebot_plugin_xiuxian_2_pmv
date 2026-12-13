@@ -114,13 +114,18 @@ class SignInApplication:
             with DatabaseUnitOfWork(self.history_capture.player_database, immediate=True) as player:
                 DailyTaskHistoryRepository().project(player, evidence, user_id=payload["user_id"])
             kwargs["occurred_at"] = business_moment(payload["occurred_at"])
-        return self.effects.on_signed(
-            user_id=str(payload["user_id"]),
-            operation_id=str(payload["operation_id"]),
-            stone=int(payload["stone"]),
-            replayed=bool(record.get("replayed", True)),
+        effect_args = {
+            "user_id": str(payload["user_id"]),
+            "operation_id": str(payload["operation_id"]),
+            "stone": int(payload["stone"]),
+            "replayed": bool(record.get("replayed", True)),
             **kwargs,
-        )
+        }
+        if callable(getattr(type(self.effects), "on_signed_from_outbox", None)):
+            return self.effects.on_signed_from_outbox(  # type: ignore[attr-defined]
+                **effect_args, has_daily_evidence=evidence is not None
+            )
+        return self.effects.on_signed(**effect_args)
 
     def _apply_effects(self, outcome: OperationOutcome[dict[str, Any]], *, user_id: str, operation_id: str, stone: int, replayed: bool) -> OperationOutcome[dict[str, Any]]:
         if (isinstance(self.effects, NullSignInEffects) and self.history_capture is None) or not outcome.ok:

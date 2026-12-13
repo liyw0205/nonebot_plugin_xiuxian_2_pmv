@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
+from nonebot_plugin_xiuxian_2.compatibility.sign_in_effects import LegacySignInEffects
 from nonebot_plugin_xiuxian_2.features.admin.command_control_application import AdminCommandControlApplication
 from nonebot_plugin_xiuxian_2.features.admin.command_control_repository import AdminCommandControlRepository
 from nonebot_plugin_xiuxian_2.features.daily.availability import DailyAvailabilityReader
@@ -153,6 +154,22 @@ def test_effect_retry_without_daily_capture_uses_original_occurrence_time(sign_c
     assert [call.kwargs["occurred_at"] for call in lottery.settle.call_args_list] == [MOMENT, MOMENT]
     assert game_rows(context, "sign_in_statistics_events")[0]["created_at"] == MOMENT.isoformat()
     assert game_rows(context, "sign_in_task_events")[0]["occurred_at"] == MOMENT.isoformat()
+
+
+def test_daily_evidence_rejects_legacy_effects_without_replay_safe_projections(sign_context):
+    context = sign_context
+    lottery = SimpleNamespace(settle=Mock(return_value=SimpleNamespace(
+        status="applied", lottery_number=None, prize_tier=None,
+    )))
+    context.sign.effects = LegacySignInEffects(
+        context.game, lottery_service=lottery, clock=context.clock,
+    )
+
+    result = context.sign.claim(user_id="u", operation_id="sign-legacy-effects")
+
+    assert result.ok and "稍后补偿" in result.message
+    assert len(history_rows(context)) == 3
+    assert game_rows(context, "domain_outbox")[0]["status"] == "pending"
 
 
 def test_legacy_success_and_makeup_do_not_invent_new_daily_qualifications(sign_context):
