@@ -60,6 +60,7 @@ class DeliveryResult:
     operation_id: str = ""
     job_id: str = ""
     user_scope: str = ""
+    diagnostic_id: str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in {"sent", "pending_audit", "rejected", "failed"}:
@@ -87,6 +88,7 @@ class DeliveryResult:
             "operation_id": self.operation_id,
             "job_id": self.job_id,
             "user_scope": self.user_scope,
+            "diagnostic_id": self.diagnostic_id,
         }
 
 

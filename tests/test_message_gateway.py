@@ -98,7 +98,7 @@ class MessageGatewayTests(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_delivery_result_keeps_legacy_observability_envelope(self) -> None:
+    def test_delivery_result_keeps_observability_and_diagnostic_details(self) -> None:
         result = DeliveryResult(
             status="sent",
             message_id="m-9",
@@ -107,6 +107,12 @@ class MessageGatewayTests(unittest.TestCase):
             operation_id="op",
             job_id="job",
             user_scope="us***34",
+        )
+        failed = DeliveryResult(
+            status="failed",
+            reason="send_failed",
+            subject="send",
+            diagnostic_id="diag-123",
         )
 
         self.assertEqual(
@@ -121,6 +127,8 @@ class MessageGatewayTests(unittest.TestCase):
                 "user_scope": "us***34",
             },
         )
+        self.assertEqual(failed.diagnostic_id, "diag-123")
+        self.assertEqual(failed.to_dict()["diagnostic_id"], "diag-123")
 
 
 if __name__ == "__main__":
