@@ -2,18 +2,20 @@ from __future__ import annotations
 
 from ...core.numeric import as_int_like
 import json
+from datetime import datetime
 from pathlib import Path
 
+from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork
 from .domain import require_cultivation_write
 
 
 class NormalTrainingCompleteResult:
-    def __init__(self, status: str, kind: str = "", create_time: str = "", exp_gain: int = 0, stone_gain: int = 0, hp_gain: int = 0, mp_gain: int = 0, reason: str = "") -> None:
+    def __init__(self, status: str, kind: str = "", create_time: str = "", exp_gain: int = 0, stone_gain: int = 0, hp_gain: int = 0, mp_gain: int = 0, reason: str = "", subject: str = "actor") -> None:
         self.status, self.kind, self.create_time = status, kind, create_time
         self.exp_gain, self.stone_gain, self.hp_gain, self.mp_gain = exp_gain, stone_gain, hp_gain, mp_gain
         self.reason = reason
-        self.subject = "actor"
+        self.subject = subject
 
 
 class NormalTrainingCompleteSqlRepository:
@@ -40,13 +42,13 @@ class NormalTrainingCompleteSqlRepository:
             for row in uow.query_all(f"PRAGMA {schema}.table_info({table})")
         }
 
-    def complete(self, operation_id: str, task_period: str, user_id: str | None = None) -> NormalTrainingCompleteResult:
+    def complete(self, operation_id: str, task_period: str, user_id: str | None = None, now: datetime | None = None) -> NormalTrainingCompleteResult:
         if not operation_id or not task_period:
             raise ValueError("operation and task period are required")
         if not Path(self.game_database).is_file():
             return NormalTrainingCompleteResult("schema_missing")
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-            return self.complete_in_uow(uow, operation_id, task_period, user_id)
+            return self.complete_in_uow(uow, operation_id, task_period, user_id, now)
 
     def complete_in_uow(
         self,
@@ -54,6 +56,7 @@ class NormalTrainingCompleteSqlRepository:
         operation_id: str,
         task_period: str,
         user_id: str | None,
+        now: datetime | None = None,
     ) -> NormalTrainingCompleteResult:
         if not operation_id or not task_period:
             raise ValueError("operation and task period are required")
@@ -61,7 +64,7 @@ class NormalTrainingCompleteSqlRepository:
             if not required <= self._columns(uow, table):
                 return NormalTrainingCompleteResult("schema_missing")
         row = uow.query_one(
-            "SELECT user_id,payload,kind,create_time,status,result_json "
+            "SELECT user_id,payload,kind,create_time,scheduled_time,status,result_json "
             "FROM normal_training_operations WHERE operation_id=?",
             (operation_id,),
         )
@@ -77,6 +80,29 @@ class NormalTrainingCompleteSqlRepository:
             return NormalTrainingCompleteResult("duplicate", kind, create_time, **saved)
         if str(row["status"]) != "pending":
             return NormalTrainingCompleteResult("state_changed", kind, create_time, reason="training_resolved")
+        scheduled_time = str(row["scheduled_time"] or "")
+        if not scheduled_time:
+            return NormalTrainingCompleteResult(
+                "state_changed", kind, create_time,
+                reason="training_schedule_missing", subject=operation_id,
+            )
+        try:
+            scheduled_at = datetime.fromisoformat(scheduled_time)
+        except ValueError:
+            return NormalTrainingCompleteResult(
+                "state_changed", kind, create_time,
+                reason="training_schedule_invalid", subject=operation_id,
+            )
+        current = now or SystemClock().now()
+        if current.tzinfo is not None:
+            current = current.astimezone().replace(tzinfo=None)
+        if scheduled_at.tzinfo is not None:
+            scheduled_at = scheduled_at.astimezone().replace(tzinfo=None)
+        if current < scheduled_at:
+            return NormalTrainingCompleteResult(
+                "not_due", kind, create_time,
+                reason="training_not_due", subject=operation_id,
+            )
         values = json.loads(str(row["payload"]))
         expected_exp, expected_stone, reward, exp_cap = map(int, values[2:6])
         multiplier = float(values[6])
@@ -87,7 +113,7 @@ class NormalTrainingCompleteSqlRepository:
             (saved_user_id,),
         )
         cd = uow.query_one(
-            "SELECT type,create_time FROM user_cd WHERE user_id=?", (saved_user_id,)
+            "SELECT type,create_time,scheduled_time FROM user_cd WHERE user_id=?", (saved_user_id,)
         )
         if user is None or cd is None:
             return NormalTrainingCompleteResult("user_missing", kind, create_time)
@@ -95,8 +121,9 @@ class NormalTrainingCompleteSqlRepository:
             (as_int_like(user["exp"]), as_int_like(user["stone"])) != (expected_exp, expected_stone)
             or int(cd["type"] or 0) != 5
             or str(cd["create_time"]) != create_time
+            or str(cd["scheduled_time"] or "") != scheduled_time
         ):
-            return NormalTrainingCompleteResult("state_changed", kind, create_time, reason="exp_changed" if as_int_like(user["exp"]) != expected_exp else "stone_changed" if as_int_like(user["stone"]) != expected_stone else "activity_type_changed" if int(cd["type"] or 0) != 5 else "training_start_changed")
+            return NormalTrainingCompleteResult("state_changed", kind, create_time, reason="exp_changed" if as_int_like(user["exp"]) != expected_exp else "stone_changed" if as_int_like(user["stone"]) != expected_stone else "activity_type_changed" if int(cd["type"] or 0) != 5 else "training_schedule_changed" if str(cd["scheduled_time"] or "") != scheduled_time else "training_start_changed")
         if not Path(self.player_database).is_file():
             return NormalTrainingCompleteResult("schema_missing", kind, create_time)
         uow.attach_database(self.player_database, "player_data")
@@ -155,7 +182,7 @@ class NormalTrainingCompleteSqlRepository:
         require_cultivation_write(changed, "normal_training_receipt_write_rejected")
         if kind == "cultivation" and len(values) > 7:
             from ..growth.sources import append_source
-            from datetime import datetime, timedelta
+            from datetime import timedelta
 
             seconds = int(values[7])
             append_source(uow, operation_id=operation_id, user_id=saved_user_id, event_key="cultivation_minute",

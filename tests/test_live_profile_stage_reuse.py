@@ -7,6 +7,8 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock
 
+from nonebot_plugin_xiuxian_2.features.buff.normal_training_planner import plan_normal_training
+
 
 SOURCE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
 BREAKTHROUGHS = (
@@ -86,6 +88,7 @@ class LiveProfileStageReuseTests(unittest.IsolatedAsyncioTestCase):
             "OtherSet": lambda: SimpleNamespace(date_diff=lambda *_: 0),
             "XiuConfig": lambda: SimpleNamespace(level_up_cd=60, max_stamina=100),
             "datetime": SimpleNamespace(now=lambda: "now"),
+            "Command": lambda: (),
             "CommandArg": lambda: None,
         }
         for matcher in matchers:
@@ -159,29 +162,64 @@ class LiveProfileStageReuseTests(unittest.IsolatedAsyncioTestCase):
     async def test_training_reuses_exact_profile_values_for_live_settlement_request(self):
         exp, stone = 10**30 + 17, 10**31 + 19
         self.database.execute("UPDATE user_xiuxian SET exp=?,stone=? WHERE user_id='u'", (str(exp), str(stone)))
-        self.manager.get_root_rate = Mock(return_value=2)
-        application = SimpleNamespace(training_start=Mock(return_value=SimpleNamespace(ok=False)))
+        application = SimpleNamespace(
+            training_replay=Mock(return_value=None),
+            training_start=Mock(return_value=SimpleNamespace(ok=False)),
+        )
         namespace = self._environment("up_exp")
         namespace.update(
             check_user_type=lambda *_: (True, ""),
+            _normal_training_inputs=lambda _: SimpleNamespace(
+                ok=True, main_rate=0, closing_rate=0, blessed_rate=0,
+            ),
             OtherSet=lambda: SimpleNamespace(set_closing_type=lambda _: 10**33),
-            XiuConfig=lambda: SimpleNamespace(closing_exp_upper_limit=1, closing_exp=1),
-            jsondata=SimpleNamespace(level_data=lambda: {"realm": {"spend": 3}}),
+            XiuConfig=lambda: SimpleNamespace(
+                level=["realm", "next"], closing_exp_upper_limit=1, closing_exp=1,
+            ),
+            jsondata=SimpleNamespace(
+                level_data=lambda: {"realm": {"spend": 3}, "next": {"power": 10**34}},
+                root_data=lambda: {"root": {"type_speeds": 2}},
+            ),
             UserBuffDate=lambda _: SimpleNamespace(BuffInfo={"blessed_spot": 0},
                                                    get_user_main_buff_data=lambda: None),
             runtime_random=SimpleNamespace(uniform=lambda *_: 1),
             _normal_training_operation_id=lambda *_: "operation",
-            _apply_spirit_vein_exp_bonus=lambda reward, _: (reward, ""),
+            _spirit_vein_exp_effect=lambda: (1.0, ""),
+            plan_normal_training=plan_normal_training,
             buff_application=application,
             result_failure=lambda *_: "settlement rejected",
         )
         await self._run("up_exp_", namespace)
         request = application.training_start.call_args.kwargs
         self.assertEqual((request["expected_exp"], request["expected_stone"], request["reward"]), (exp, stone, 6))
-        self.manager.get_root_rate.assert_called_once_with("root", "u", root_level=4)
+        self.assertEqual((request["exp_cap"], request["power_multiplier"]), (10**34, 6))
         self.assertEqual(len(self.selects), 1)
         self.manager.get_user_info_with_id.assert_not_called()
         self.assertEqual(namespace["handle_send"].await_args.args[2], "settlement rejected")
+
+    async def test_training_refuses_to_start_without_existing_buff_inputs(self):
+        application = SimpleNamespace(
+            training_replay=Mock(return_value=None),
+            training_start=Mock(return_value=SimpleNamespace(ok=True)),
+        )
+        namespace = self._environment("up_exp")
+        namespace.update(
+            check_user_type=lambda *_: (True, ""),
+            _normal_training_inputs=lambda _: SimpleNamespace(
+                ok=False, reason="training_buff_info_missing", subject="u",
+            ),
+            _normal_training_operation_id=lambda *_: "operation",
+            buff_application=application,
+            result_failure=lambda action, result: f"{action}:{result.reason}:{result.subject}",
+        )
+
+        await self._run("up_exp_", namespace)
+
+        application.training_start.assert_not_called()
+        self.assertEqual(
+            "修炼输入:training_buff_info_missing:u",
+            namespace["handle_send"].await_args.args[2],
+        )
 
     async def test_closing_reuses_profile_only_after_nonreplay_and_preserves_live_request(self):
         self.manager.get_user_cd = Mock(return_value={"create_time": "closing"})
