@@ -1,8 +1,9 @@
 from copy import deepcopy
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -154,6 +155,76 @@ def test_effect_retry_without_daily_capture_uses_original_occurrence_time(sign_c
     assert [call.kwargs["occurred_at"] for call in lottery.settle.call_args_list] == [MOMENT, MOMENT]
     assert game_rows(context, "sign_in_statistics_events")[0]["created_at"] == MOMENT.isoformat()
     assert game_rows(context, "sign_in_task_events")[0]["occurred_at"] == MOMENT.isoformat()
+
+
+def test_legacy_sign_receipt_replays_effects_at_original_business_time(sign_context):
+    context = sign_context
+    context.sign.history_capture = None
+    context.clock.now = lambda: datetime(2026, 12, 10, 12, tzinfo=ZoneInfo("Asia/Shanghai"))
+    effects = Mock()
+    effects.on_signed.return_value = None
+    context.sign.effects = effects
+    with DatabaseUnitOfWork(context.game, immediate=True) as uow:
+        uow.execute(
+            "INSERT INTO sign_in_operations(operation_id,user_id,stone,created_at) "
+            "VALUES(?,?,?,?)",
+            ("legacy-sign", "u", 10, "2026-12-07 16:30:00"),
+        )
+
+    replay = context.sign.claim(user_id="u", operation_id="legacy-sign")
+
+    assert replay.replayed
+    assert effects.on_signed.call_args.kwargs["occurred_at"] == datetime(
+        2026, 12, 8, 0, 30, tzinfo=ZoneInfo("Asia/Shanghai")
+    )
+    outbox = game_rows(context, "domain_outbox")[0]
+    assert json.loads(outbox["payload_json"])["occurred_at"] == (
+        "2026-12-08T00:30:00+08:00"
+    )
+
+
+def test_legacy_sign_receipt_with_unknown_owner_is_rejected(sign_context):
+    context = sign_context
+    with DatabaseUnitOfWork(context.game, immediate=True) as uow:
+        uow.execute(
+            "INSERT INTO sign_in_operations(operation_id,user_id,stone) VALUES(?,?,?)",
+            ("legacy-other-owner", "u", 10),
+        )
+
+    with pytest.raises(DomainError) as failure:
+        context.sign.claim(user_id="other", operation_id="legacy-other-owner")
+
+    assert failure.value.details == {
+        "reason": "operation_conflict", "subject": "operation",
+    }
+    assert not game_rows(context, "operation_ledger")
+    assert not game_rows(context, "domain_outbox")
+
+
+def test_legacy_sign_receipt_without_occurrence_time_does_not_invent_effect_date(sign_context):
+    context = sign_context
+    context.sign.history_capture = None
+    effects = Mock()
+    context.sign.effects = effects
+    with DatabaseUnitOfWork(context.game, immediate=True) as uow:
+        uow.execute(
+            "INSERT INTO sign_in_operations(operation_id,user_id,stone,created_at) "
+            "VALUES(?,?,?,NULL)",
+            ("legacy-unknown-time", "u", 10),
+        )
+
+    replay = context.sign.claim(user_id="u", operation_id="legacy-unknown-time")
+    repeated = context.sign.claim(user_id="u", operation_id="legacy-unknown-time")
+
+    assert replay.replayed
+    assert replay.data["effects_pending"] == {
+        "reason": "sign_in_effect_time_unavailable", "subject": "legacy_receipt",
+    }
+    assert "缺少可核实的发生时间" in replay.message
+    assert repeated.replayed
+    assert "缺少可核实的发生时间" in repeated.message
+    effects.on_signed.assert_not_called()
+    assert not game_rows(context, "domain_outbox")
 
 
 def test_daily_evidence_rejects_legacy_effects_without_replay_safe_projections(sign_context):

@@ -8,6 +8,7 @@ class SignInRecord:
     user_id: str
     operation_id: str
     stone: int
+    created_at: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {

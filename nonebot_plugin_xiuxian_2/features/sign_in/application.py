@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ...core.numeric import as_int_like
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 from dataclasses import replace
 from calendar import monthrange
 from pathlib import Path
@@ -62,6 +62,21 @@ class SignInApplication:
         if isinstance(value, datetime):
             return value
         raise TypeError("clock.now() must return a datetime")
+
+    def _legacy_operation_time(self, value: str | None) -> datetime | None:
+        if not value:
+            return None
+        try:
+            occurred_at = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
+            # SQLite CURRENT_TIMESTAMP stores UTC without an offset.
+            occurred_at = occurred_at.replace(tzinfo=timezone.utc)
+        current = self._now()
+        if current.tzinfo is not None and current.utcoffset() is not None:
+            occurred_at = occurred_at.astimezone(current.tzinfo)
+        return occurred_at
 
     def _append_effect_event(
         self,
@@ -223,6 +238,15 @@ class SignInApplication:
                         raise ConflictError("操作正在处理中", reason="operation_pending")
                     legacy_operation = self.repository.operation(uow, request.operation_id)
                     if legacy_operation is not None:
+                        if legacy_operation.user_id != request.user_id:
+                            raise ConflictError(
+                                "历史签到回执与当前角色不一致",
+                                reason="operation_conflict",
+                                subject="operation",
+                            )
+                        legacy_occurred_at = self._legacy_operation_time(
+                            legacy_operation.created_at
+                        )
                         snapshot = self.repository.user_snapshot(uow, request.user_id)
                         outcome = OperationOutcome.applied(
                             request.operation_id,
@@ -231,9 +255,37 @@ class SignInApplication:
                             before=snapshot,
                             after=snapshot,
                             audit_category="sign_in",
+                            occurred_at=(
+                                legacy_occurred_at.isoformat()
+                                if legacy_occurred_at is not None else None
+                            ),
                         )
+                        if legacy_occurred_at is None and (
+                            not isinstance(self.effects, NullSignInEffects)
+                            or self.history_capture is not None
+                        ):
+                            outcome = replace(
+                                outcome,
+                                data={
+                                    **(outcome.data or {}),
+                                    "effects_pending": {
+                                        "reason": "sign_in_effect_time_unavailable",
+                                        "subject": "legacy_receipt",
+                                    },
+                                },
+                                message=(
+                                    "历史签到回执缺少可核实的发生时间，"
+                                    "未重放日期相关附加效果。"
+                                ),
+                            )
                         self.ledger.finish(uow, outcome)
-                        self._append_effect_event(uow, outcome, user_id=request.user_id, stone=legacy_operation.stone)
+                        if legacy_occurred_at is not None:
+                            self._append_effect_event(
+                                uow,
+                                outcome,
+                                user_id=request.user_id,
+                                stone=legacy_operation.stone,
+                            )
                         uow.commit()
                         replayed = outcome.replay()
                         return self._apply_effects(replayed, user_id=request.user_id, operation_id=request.operation_id, stone=legacy_operation.stone, replayed=True)
