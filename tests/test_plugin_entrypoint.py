@@ -143,6 +143,7 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".features.dungeon.presentation.cooperative_commands"), "xiuxian_dungeon")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative"), "xiuxian_dungeon")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.dungeon_queries"), "xiuxian_dungeon")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.dungeon_team_mutations"), "xiuxian_dungeon")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.dungeon_queries.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity"), "xiuxian_info")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.avatar_identity.helper"), "")

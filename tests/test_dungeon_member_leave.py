@@ -172,15 +172,19 @@ class DungeonMemberLeaveTests(unittest.TestCase):
 
     def test_production_leave_handler_uses_transaction_service_without_split_writes(self) -> None:
         source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/dungeon_team_mutations.py'
         ).read_text(encoding="utf-8")
         start = source.index("async def leave_team_handler")
         end = source.index("@kick_team_cmd.handle", start)
         handler = source[start:end]
 
-        self.assertIn("dungeon_team_application.leave(", handler)
+        self.assertIn('await execute_player(bot, event, "leave")', handler)
         self.assertNotIn("remove_member_from_team(", handler)
         self.assertNotIn("set_team_cd(", handler)
+        service = (
+            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/team_mutation_command_service.py'
+        ).read_text(encoding="utf-8")
+        self.assertIn("result = self.application.leave(", service)
 
 
 if __name__ == "__main__":

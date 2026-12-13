@@ -91,6 +91,12 @@ _DELEGATED_GUARD_HELPERS = {
     "adapters/nonebot/dungeon_queries.py": {
         name: "execute_player" for name in ("view_team_handler", "handle_dungeon_status", "dungeon_explore_history_")
     },
+    "adapters/nonebot/dungeon_team_mutations.py": {
+        name: "execute_player" for name in (
+            "create_team_handler", "invite_team_handler", "agree_team_handler", "reject_team_handler",
+            "leave_team_handler", "kick_team_handler", "disband_team_handler", "transfer_team_handler",
+        )
+    },
     "adapters/nonebot/user_info.py": {
         name: "execute" for name in ("xiuxian_message_", "xiuxian_message_img_")
     },
@@ -839,7 +845,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "source": "live NoneBot matcher registry plus AST call-site mapping",
         "scope": {
             "matcher_permissions": "live Permission checker identities; NoneBot permission combines listed checkers with any semantics",
-            "handler_guards": "direct guard calls in registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query/user info/activity mutation matcher-to-helper edges; no claims are inferred from names alone",
+            "handler_guards": "direct guard calls in registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query and team mutation/user info/activity mutation matcher-to-helper edges; no claims are inferred from names alone",
             "global_gates": "global router filters and decorated event callbacks; callback order and external framework semantics remain linked source behavior",
             "limitations": "unlisted or multi-hop helper effects, dynamic calls, values captured in closures and business semantics require source review; manually reviewed state guard links are marked not_verified if their matcher, handler, call, state, subject, or rejection branch no longer matches source",
         },
@@ -853,7 +859,7 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "reviewed_call_sites": reviewed_call_sites,
         "reviewed_state_guard_calls": reviewed_state_guard_calls,
         "player_guard_coverage": {
-            "scope": "registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query/user info/activity mutation adapter helpers: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
+            "scope": "registered handlers plus explicitly linked daily/season reward/cooperative/dungeon query and team mutation/user info/activity mutation adapter helpers: check_user, check_user_type, and the source-verified _ensure_user forwarder; not the complete permission matrix or unlisted gameplay helper graph",
             "call_count": len(player_guard_results),
             "status_counts": {status: sum(item["status"] == status for item in player_guard_results)
                               for status in ("rejection_enforced", "reviewed_exception", "needs_review")},

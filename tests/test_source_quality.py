@@ -1927,6 +1927,12 @@ class SourceQualityTests(unittest.TestCase):
         source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
+        mutation_adapter_source = (
+            SOURCE_ROOT / "adapters" / "nonebot" / "dungeon_team_mutations.py"
+        ).read_text(encoding="utf-8")
+        mutation_service_source = (
+            SOURCE_ROOT / "features" / "dungeon" / "team_mutation_command_service.py"
+        ).read_text(encoding="utf-8")
         team_manager_source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
         ).read_text(encoding="utf-8")
@@ -1939,6 +1945,9 @@ class SourceQualityTests(unittest.TestCase):
         presenter_source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/transaction_service.py'
         ).read_text(encoding="utf-8")
+        team_mutation_presenter_source = (
+            SOURCE_ROOT / "features" / "dungeon" / "team_mutation_presenter.py"
+        ).read_text(encoding="utf-8")
         team_presentation_source = (
             SOURCE_ROOT / "features" / "dungeon" / "team_presentation.py"
         ).read_text(encoding="utf-8")
@@ -1947,18 +1956,22 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("build_team_view(", query_source)
         self.assertIn("def _team_mutation_message", source)
         self.assertIn("def _team_exit_message", source)
-        self.assertIn("dungeon_team_application.operation_result(", source)
-        self.assertIn("dungeon_team_application.exit_operation_result(", source)
-        self.assertIn("dungeon_team_application.snapshot(", source)
-        self.assertIn("dungeon_team_application.leave(", source)
-        self.assertIn("dungeon_team_application.kick(", source)
-        self.assertIn("dungeon_team_application.disband(", source)
-        self.assertIn("dungeon_team_application.pending_invite(", source)
-        self.assertIn("dungeon_team_application.join(", source)
-        self.assertIn("dungeon_team_application.reject(", source)
-        self.assertIn("dungeon_team_application.operation_result(", source)
-        self.assertIn("dungeon_team_application.snapshot(", source)
-        self.assertIn("dungeon_team_application.transfer(", source)
+        self.assertIn("class DungeonTeamMutationCommandService", mutation_service_source)
+        for action, handler in (
+            ("create", "create_team_handler"), ("invite", "invite_team_handler"),
+            ("join", "agree_team_handler"), ("reject", "reject_team_handler"),
+            ("leave", "leave_team_handler"), ("kick", "kick_team_handler"),
+            ("disband", "disband_team_handler"), ("transfer", "transfer_team_handler"),
+        ):
+            self.assertIn(f"async def {handler}", mutation_adapter_source)
+            self.assertIn(f'await execute_player(bot, event, "{action}"', mutation_adapter_source)
+        for operation in ("create", "invite", "join", "reject", "leave", "kick", "disband", "transfer"):
+            self.assertIn(f"self.application.{operation}(", mutation_service_source)
+        self.assertIn("self.application.operation_result(", mutation_service_source)
+        self.assertIn("self.application.exit_operation_result(", mutation_service_source)
+        self.assertIn("self.application.pending_invite(", mutation_service_source)
+        self.assertIn("self.application.snapshot(", mutation_service_source)
+        self.assertNotIn("dungeon_team_application.snapshot(", source)
         self.assertIn("dungeon_team_application.team_id_for_user(", source)
         self.assertIn("dungeon_team_application.team_info(", source)
         self.assertNotIn("get_user_team(", source)
@@ -1979,11 +1992,11 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("DungeonTeamExitService", source)
         self.assertNotIn("_dungeon_team_transaction_service", source)
         self.assertNotIn("_dungeon_team_exit_service", source)
-        self.assertIn("build_team_invite_private_message(", source)
-        self.assertIn("build_invite_response_message(", source)
-        self.assertIn("build_transfer_team_success_message(", source)
-        self.assertIn("build_transfer_team_self_message(", source)
-        self.assertIn("build_transfer_team_not_member_message(", source)
+        self.assertIn("build_team_invite_private_message(", mutation_service_source)
+        self.assertIn("build_invite_response_message(", team_mutation_presenter_source)
+        self.assertIn("build_transfer_team_success_message(", team_mutation_presenter_source)
+        self.assertIn("build_transfer_team_self_message(", team_mutation_presenter_source)
+        self.assertIn("build_transfer_team_not_member_message(", team_mutation_presenter_source)
         self.assertIn("class TeamInviteResult", team_presentation_source)
         self.assertIn("class TeamInviteResponseResult", team_presentation_source)
         self.assertIn("def resolve_team_invite", team_presentation_source)

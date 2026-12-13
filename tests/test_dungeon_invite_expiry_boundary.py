@@ -341,20 +341,25 @@ def test_runtime_expiry_job_has_single_instance_and_uses_worker(monkeypatch):
 
 def test_invite_handler_freezes_origin_before_assign_bot(application, monkeypatch):
     from nonebot.exception import FinishedException
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
     from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon
 
     event = SimpleNamespace(group_id="100", message_id="message", get_user_id=lambda: "leader")
     args = SimpleNamespace(extract_plain_text=lambda: "")
-    monkeypatch.setattr(dungeon, "check_user", lambda event: (True, {"user_id": "leader", "user_name": "Leader"}, ""))
-    monkeypatch.setattr(dungeon, "assign_bot", AsyncMock(return_value=(SimpleNamespace(self_id="different-app"), "100")))
-    monkeypatch.setattr(dungeon, "get_chat_scene", lambda event: "channel_group")
-    monkeypatch.setattr(dungeon, "get_at_user_id", lambda args: "member")
+    monkeypatch.setattr(adapter, "check_user", lambda event: (True, {"user_id": "leader", "user_name": "Leader"}, ""))
+    monkeypatch.setattr(adapter, "assign_bot", AsyncMock(return_value=(SimpleNamespace(
+        self_id="different-app", adapter=SimpleNamespace(get_name=lambda: "OneBot"),
+    ), "100")))
+    monkeypatch.setattr(adapter, "get_chat_scene", lambda event: "channel_group")
+    monkeypatch.setattr(adapter, "get_at_user_id", lambda args: "member")
     monkeypatch.setattr(dungeon, "dungeon_team_application", application)
     monkeypatch.setattr(dungeon, "runtime_clock", Clock(100))
-    monkeypatch.setattr(dungeon, "handle_send", AsyncMock())
-    monkeypatch.setattr(dungeon.invite_team_cmd, "finish", AsyncMock(side_effect=FinishedException))
+    monkeypatch.setattr(adapter, "handle_send", AsyncMock())
+    monkeypatch.setattr(adapter.invite_team_cmd, "finish", AsyncMock(side_effect=FinishedException))
     with pytest.raises(FinishedException):
-        asyncio.run(dungeon.invite_team_handler(SimpleNamespace(self_id="origin"), event, args))
+        asyncio.run(adapter.invite_team_handler(SimpleNamespace(
+            self_id="origin", adapter=SimpleNamespace(get_name=lambda: "OneBot"),
+        ), event, args))
     invite = application.pending_invite("member", 100)
     stored = application.invite_by_id(invite.invite_id)
     assert (stored.bot_id, stored.source_message_id, stored.notification_scene) == ("origin", "message", "channel_group")

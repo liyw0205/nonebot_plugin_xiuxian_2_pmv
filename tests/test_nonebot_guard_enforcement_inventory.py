@@ -186,6 +186,24 @@ def test_dungeon_query_adapter_links_only_player_queries(name, command):
         assert exporter._delegated_guard_calls(path, public, handler.lineno, command, []) == []
 
 
+@pytest.mark.parametrize("name,command", (
+    ("create_team_handler", "创建队伍"), ("invite_team_handler", "邀请组队"),
+    ("agree_team_handler", "同意组队"), ("reject_team_handler", "拒绝组队"),
+    ("leave_team_handler", "离开队伍"), ("kick_team_handler", "踢出队伍"),
+    ("disband_team_handler", "解散队伍"), ("transfer_team_handler", "转移队长"),
+))
+def test_dungeon_team_mutations_link_profile_rejection(name, command):
+    path = exporter.PACKAGE / "adapters/nonebot/dungeon_team_mutations.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
+    calls = exporter._delegated_guard_calls(path, name, handler.lineno, command, [])
+    assert len(calls) == 1
+    assert calls[0]["symbol"] == "check_user"
+    assert calls[0]["delegated_via"] == "execute_player"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["termination"] == "return"
+
+
 @pytest.mark.parametrize("name,command", (("xiuxian_message_", "我的修仙信息"), ("xiuxian_message_img_", "我的修仙信息图片版")))
 def test_user_info_adapter_links_shared_profile_rejection(name, command):
     path = exporter.PACKAGE / "adapters/nonebot/user_info.py"
