@@ -1,17 +1,23 @@
 from __future__ import annotations
 
 import ast
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OutboxStore
 from nonebot_plugin_xiuxian_2.compatibility.base_breakthrough_effects import LegacyDirectBreakthroughEffects
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 from nonebot_plugin_xiuxian_2.features.game_events.migrations import apply_game_event_statistics_player
 from nonebot_plugin_xiuxian_2.features.base.application import BaseApplication
+from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_planner import (
+    DirectBreakthroughPlan,
+    plan_direct_breakthrough,
+)
 from nonebot_plugin_xiuxian_2.features.base.migrations import (
     apply_base_direct_breakthrough_operations, apply_base_direct_breakthrough_plans,
     apply_base_direct_breakthrough_player,
@@ -91,6 +97,7 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
             random=SimpleNamespace(randint=Mock(return_value=10)), number_to=str,
             record_level_up_result=self.statistics,
             trigger_breakthrough_relation_rewards=self.relations, handle_send=self.send,
+            plan_direct_breakthrough=plan_direct_breakthrough,
         )
         source = ((Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2")) / 'features/base/presentation/breakthrough_tribulation.py'
         tree = ast.parse(source.read_text(encoding="utf-8"))
@@ -151,6 +158,98 @@ class DirectBreakthroughHandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.row()["level"], "before")
         self.statistics.assert_not_called()
         self.relations.assert_not_called()
+
+    async def test_known_planner_rejection_reaches_player_with_subject(self):
+        planner = Mock(side_effect=[
+            DirectBreakthroughPlan(
+                "rejected", "", reason="insufficient_exp", subject="cultivation",
+            ),
+            DirectBreakthroughPlan("ready", "unexpected success"),
+        ])
+        self.namespace["plan_direct_breakthrough"] = planner
+
+        await self.invoke()
+
+        rejection = self.send.call_args.args[2]
+        self.assertEqual(
+            rejection,
+            "直接突破：修为不足以完成本次突破，请查看当前修为。",
+        )
+        self.send.assert_awaited_once()
+        self.assertEqual(self.row()["exp"], 10000)
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            operation = uow.query_one("SELECT * FROM direct_breakthrough_operations")
+            self.assertEqual(operation["outcome"], "rejected")
+            self.assertEqual(operation["exp_loss"], 0)
+            plan = uow.query_one("SELECT * FROM direct_breakthrough_plans")
+            payload = json.loads(plan["payload"])
+            self.assertEqual(payload["reason"], "insufficient_exp")
+            self.assertEqual(payload["subject"], "cultivation")
+            self.assertEqual(payload["message"], "")
+            self.assertIsNone(uow.query_one("SELECT 1 FROM domain_outbox"))
+
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            uow.execute("UPDATE user_xiuxian SET exp=20000 WHERE user_id='u'")
+        self.send.reset_mock()
+        await self.invoke()
+
+        planner.assert_called_once()
+        self.send.assert_awaited_once()
+        self.assertEqual(self.send.call_args.args[2], rejection)
+        self.assertEqual(self.row()["exp"], 20000)
+
+    async def test_rejection_receipt_ignore_rolls_back_both_records(self):
+        self.namespace["plan_direct_breakthrough"] = lambda **_: DirectBreakthroughPlan(
+            "rejected", "not enough exp", reason="insufficient_exp", subject="cultivation",
+        )
+        for table in ("direct_breakthrough_operations", "direct_breakthrough_plans"):
+            with self.subTest(table=table):
+                with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+                    uow.execute(
+                        f"CREATE TRIGGER reject_receipt BEFORE INSERT ON {table} "
+                        "BEGIN SELECT RAISE(IGNORE); END"
+                    )
+                with self.assertRaises(DomainError) as raised:
+                    await self.matcher.handler(object(), self.event)
+                self.assertEqual(raised.exception.details["reason"], "breakthrough_write_rejected")
+                with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+                    self.assertIsNone(uow.query_one("SELECT 1 FROM direct_breakthrough_operations"))
+                    self.assertIsNone(uow.query_one("SELECT 1 FROM direct_breakthrough_plans"))
+                    self.assertIsNone(uow.query_one("SELECT 1 FROM domain_outbox"))
+                    uow.execute("DROP TRIGGER reject_receipt")
+        self.assertEqual(self.row()["exp"], 10000)
+        self.send.assert_not_awaited()
+
+    async def test_missing_message_id_does_not_start_application(self):
+        self.event = SimpleNamespace(event_id="event", reference_id="reference")
+        application = Mock()
+        self.namespace["_direct_breakthrough_application"] = application
+        await self.invoke()
+        application.assert_not_called()
+        self.assertEqual(
+            self.send.call_args.args[2],
+            "直接突破：未取得真实消息编号，本次操作未开始，请重新发送指令。",
+        )
+
+    async def test_real_planner_rejection_is_frozen_and_owned_by_original_user(self):
+        self.namespace["jsondata"].level_data = lambda: {"after": {"power": 20000, "spend": 2}}
+        await self.invoke()
+        rejection = self.send.call_args.args[2]
+        self.assertIn("需要10000修为", rejection)
+        self.namespace["random"].randint.assert_not_called()
+
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            uow.execute("UPDATE user_xiuxian SET exp=20000 WHERE user_id='u'")
+        self.send.reset_mock()
+        await self.invoke()
+        self.assertEqual(self.send.call_args.args[2], rejection)
+        self.namespace["random"].randint.assert_not_called()
+        application = self.namespace["_direct_breakthrough_application"]()
+        result = application.direct_breakthrough_replay("breakthrough:message-1:direct:u", "other")
+        self.assertEqual((result.status, result.reason, result.subject), (
+            "operation_conflict", "operation_conflict", "operation",
+        ))
+        self.assertEqual(self.row()["level"], "before")
 
     async def test_missing_schema_does_not_create_receipt_or_run_effects(self):
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:

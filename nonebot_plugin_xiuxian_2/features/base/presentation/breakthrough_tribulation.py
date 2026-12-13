@@ -41,6 +41,7 @@ from ....compatibility.legacy_base_heart_devil_tribulation import HeartDevilTrib
 from ....compatibility.legacy_base_ordinary_tribulation import OrdinaryTribulationService
 from ....compatibility.legacy_base_pill_fusion import PillFusionService
 from ....compatibility.legacy_base_tribulation_state_migration import TribulationStateMigrationService
+from ..direct_breakthrough_planner import plan_direct_breakthrough
 
 _sql_message_instance = None
 player_state_application = PlayerStateApplication(get_paths().player_db)
@@ -1109,12 +1110,25 @@ async def level_up_zj_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         await handle_send(bot, event, msg, md_type="我要修仙")
         await level_up_zj.finish()
     user_id = user_info['user_id']
+    if not str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip():
+        await handle_send(
+            bot, event,
+            result_failure("直接突破", {
+                "status": "request_missing", "reason": "request_missing", "subject": "operation",
+            }),
+            md_type="修仙",
+        )
+        await level_up_zj.finish()
     application = _direct_breakthrough_application()
     operation_id = _breakthrough_operation_id(event, "direct", user_id)
     application.resume_pending_direct_breakthroughs(limit=5)
     replay = application.direct_breakthrough_replay(operation_id, user_id)
     if replay is not None:
-        await handle_send(bot, event, replay.message or "本次突破请求已处理，不重复结算。", md_type="修仙")
+        replay_message = replay.message or (
+            result_failure("直接突破", replay)
+            if replay.reason else "本次突破请求已处理，不重复结算。"
+        )
+        await handle_send(bot, event, replay_message, md_type="修仙")
         await level_up_zj.finish()
     if user_info['hp'] is None:
         # 判断用户气血是否为空
@@ -1143,10 +1157,6 @@ async def level_up_zj_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         await handle_send(bot, event, msg, md_type="修仙", k1="渡劫", v1="渡劫", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
         await level_up_zj.finish()
 
-    level_name = user_msg['level']  # 用户境界
-    exp = user_msg['exp']  # 用户修为
-    level_rate = jsondata.level_rate_data()[level_name]  # 对应境界突破的概率
-    leveluprate = int(user_msg['level_up_rate'])  # 用户失败次数加成
     main_rate_buff = UserBuffDate(user_id).get_user_main_buff_data()#功法突破概率提升，别忘了还有渡厄突破
     main_exp_buff = UserBuffDate(user_id).get_user_main_buff_data()#功法突破扣修为减少
     exp_buff = main_exp_buff['exp_buff'] if main_exp_buff is not None else 0
@@ -1155,53 +1165,31 @@ async def level_up_zj_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     root_data_snapshot = jsondata.root_data() if hasattr(jsondata, "root_data") else None
     def plan_breakthrough(game, snapshot, occurred_at):
         config = XiuConfig()
-        level_index = config.level.index(level_name)
-        if level_index == len(config.level) - 1:
-            return {"message": "道友已是最高境界，无法突破！"}
-        target = config.level[level_index + 1]
-        need_exp = level_data_snapshot[target]["power"]
-        if exp < need_exp:
-            return {"message": f"道友的修为不足以突破！距离下次突破需要{number_to(need_exp - exp)}修为！突破境界为：{target}"}
-        core = dict(
-            expected_level=level_name, expected_exp=exp, expected_hp=user_msg["hp"],
-            expected_mp=user_msg["mp"], expected_rate=leveluprate,
-        )
-        if random.randint(0, 100) >= level_rate + leveluprate + number:
-            percentage = random.randint(config.level_punishment_floor, config.level_punishment_limit)
-            loss = int(int(exp) * ((percentage / 100) * (1 - exp_buff)))
-            update_rate = max(1, int(level_rate * config.level_up_probability))
-            core.update(
-                outcome="failure", target_level=level_name, exp_loss=loss,
-                new_hp=max(user_msg["hp"] - loss / 2, 1), new_mp=max(user_msg["mp"] - loss, 1),
-                new_rate=leveluprate + update_rate,
-            )
-            return {
-                "core": core,
-                "message": f"**突破结果**\n---\n❌ 突破失败\n境界受损，修为减少\n> {number_to(loss)}\n下次突破成功率增加\n> {update_rate}%\n道友不要放弃！",
-                "effects": {
-                    "statistics": {"突破次数": 1, "突破失败": 1, "突破损失修为": loss},
-                    "log_message": f"[直接突破] 突破失败，尝试1次，失败1次，损失修为{number_to(loss)}",
-                    "relations": [],
-                },
-            }
-        root_snapshot = {**user_msg, **snapshot}
+        # Resolve has already checked the request snapshot against this row;
+        # current persisted fields remain authoritative for rule calculations.
+        planning_snapshot = {**user_msg, **snapshot}
         if root_data_snapshot is not None:
-            root_snapshot["_direct_breakthrough_roots"] = root_data_snapshot
-        core.update(
-            outcome="success", target_level=target,
-            root_rate=direct_breakthrough_root_rate(root_snapshot),
-            level_spend=level_data_snapshot[target]["spend"],
+            planning_snapshot["_direct_breakthrough_roots"] = root_data_snapshot
+        planned = plan_direct_breakthrough(
+            snapshot=planning_snapshot,
+            levels=config.level,
+            level_data=level_data_snapshot,
+            level_rates=jsondata.level_rate_data(),
+            random_source=random,
+            main_rate=number,
+            exp_buff=exp_buff,
+            level_up_probability=config.level_up_probability,
+            punishment_floor=config.level_punishment_floor,
+            punishment_limit=config.level_punishment_limit,
+            root_rate_calculator=direct_breakthrough_root_rate,
+            format_number=number_to,
         )
-        relations = application.plan_direct_breakthrough_relations(game, {**user_msg, **snapshot}, target, occurred_at)
-        return {
-            "core": core,
-            "message": f"**突破结果**\n---\n✅ 恭喜道友突破{target}成功！",
-            "effects": {
-                "statistics": {"突破次数": 1, "突破成功": 1},
-                "log_message": f"[直接突破] 突破成功，尝试1次，目标境界：{target}",
-                "relations": relations,
-            },
-        }
+        result = planned.as_application_plan()
+        if planned.core is not None and planned.core.get("outcome") == "success":
+            result["effects"]["relations"] = application.plan_direct_breakthrough_relations(
+                game, planning_snapshot, str(planned.core["target_level"]), occurred_at,
+            )
+        return result
 
     result = application.resolve_direct_breakthrough(
         operation_id=operation_id, user_id=user_id, expected=user_msg, plan_factory=plan_breakthrough,

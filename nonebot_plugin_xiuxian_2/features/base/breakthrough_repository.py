@@ -10,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ...core.errors import DomainError
 from ...core.numeric import as_int_like
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
@@ -54,18 +55,32 @@ class BaseDirectBreakthroughSqlRepository:
         if row is None:
             return None
         if str(row["user_id"]) != str(user_id):
-            return self._result("operation_conflict", user_id)
+            return self._result(
+                "operation_conflict", user_id,
+                reason="operation_conflict", subject="operation",
+            )
         result = self._result(
             "duplicate", user_id, row["outcome"], row["from_level"], row["to_level"],
             as_int_like(row["exp_loss"]),
         )
         if not self._columns(uow, self.PLAN_TABLE):
+            if str(row["outcome"]) == "rejected":
+                return replace(result, reason="legacy_rejection", subject="operation")
             return result
         plan = uow.query_one(f"SELECT payload,effects_message FROM {self.PLAN_TABLE} WHERE operation_id=?", (operation_id,))
         if plan is None:
             # Old receipts do not prove whether their effects ran. Never backfill them.
+            if str(row["outcome"]) == "rejected":
+                return replace(result, reason="legacy_rejection", subject="operation")
             return result
         payload = json.loads(plan["payload"])
+        if str(row["outcome"]) == "rejected":
+            return replace(
+                result,
+                message=str(payload.get("message") or ""),
+                reason=str(payload.get("reason") or "legacy_rejection"),
+                subject=str(payload.get("subject") or "operation"),
+            )
         return replace(result, message=payload["message"] + plan["effects_message"], effects_event_id=self.event_id(operation_id))
 
     @staticmethod
@@ -109,7 +124,35 @@ class BaseDirectBreakthroughSqlRepository:
             # The factory is read-only: no effects escape a rolled-back random plan.
             plan = plan_factory(uow, dict(row), occurred_at)
             if "core" not in plan:
-                return replace(self._result("rejected", user_id), message=str(plan["message"]))
+                rejection = {
+                    "status": "rejected",
+                    "message": str(plan.get("message") or ""),
+                    "reason": str(plan.get("reason") or ""),
+                    "subject": str(plan.get("subject") or ""),
+                }
+                encoded = json.dumps(rejection, ensure_ascii=True, separators=(",", ":"))
+                level = str(row["level"] or "")
+                saved_operation = uow.execute(
+                    f"INSERT INTO {self.OPERATION_TABLE} "
+                    "(operation_id,user_id,outcome,from_level,to_level,exp_loss,payload) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (operation_id, user_id, "rejected", level, level, "0", encoded),
+                )
+                saved_plan = uow.execute(
+                    f"INSERT INTO {self.PLAN_TABLE}(operation_id,payload) VALUES(?,?)",
+                    (operation_id, encoded),
+                )
+                if saved_operation.rowcount != 1 or saved_plan.rowcount != 1:
+                    raise DomainError(
+                        "breakthrough_write_rejected", "direct breakthrough rejection receipt was not saved",
+                        {"reason": "breakthrough_write_rejected", "subject": "operation"},
+                    )
+                return replace(
+                    self._result("rejected", user_id, "rejected", level, level),
+                    message=rejection["message"],
+                    reason=rejection["reason"],
+                    subject=rejection["subject"],
+                )
             result = self.apply(operation_id, user_id, occurred_at=occurred_at, _uow=uow, **plan["core"])
             if not result.applied:
                 return result
@@ -157,9 +200,13 @@ class BaseDirectBreakthroughSqlRepository:
         from_level: str = "",
         to_level: str = "",
         exp_loss: int = 0,
+        *,
+        reason: str = "",
+        subject: str = "",
     ) -> BaseDirectBreakthroughResult:
         return BaseDirectBreakthroughResult(
-            status, str(user_id), str(outcome), str(from_level), str(to_level), int(exp_loss)
+            status, str(user_id), str(outcome), str(from_level), str(to_level), int(exp_loss),
+            reason=reason, subject=subject,
         )
 
     def apply(
