@@ -7,9 +7,13 @@ from tests.parameter_cases_buff_display import clear_cooldown, deny_read
 
 
 def load_backpack_views(context):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
+        configure_default_delivery_transport,
+    )
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
     from nonebot_plugin_xiuxian_2.infrastructure.database.economy import apply_economy_log
 
+    configure_default_delivery_transport()
     with DatabaseUnitOfWork(context.paths.game_db) as uow:
         apply_economy_log(uow)
     from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands  # noqa: F401

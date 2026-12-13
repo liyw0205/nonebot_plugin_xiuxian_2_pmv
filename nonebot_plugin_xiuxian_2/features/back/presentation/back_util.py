@@ -6,6 +6,7 @@ import sqlite3
 from ....core.errors import DomainError
 from ....infrastructure.config.item_catalog import Items
 from ..backpack_search import matches_keyword as _matches_backpack_keyword
+from ..backpack_query import EQUIPMENT_RANK_ORDER, SKILL_RANK_ORDER
 from ....infrastructure.config.game_catalog import jsondata
 from ....core.number_format import number_to
 from ....infrastructure.database.game_storage import (
@@ -165,27 +166,6 @@ YAOCAIINFOMSG = {
     "5": "聚元",
     "6": "凝神",
 }
-
-EQUIPMENT_RANK_ORDER = [
-    "无上", "极品仙器", "上品仙器", "下品仙器",
-    "上品通天法器", "下品通天法器",
-    "上品纯阳法器", "下品纯阳法器",
-    "上品法器", "下品法器",
-    "上品玄器", "下品玄器",
-    "上品符器", "下品符器",
-    # 防具兼容
-    "上品通天", "下品通天",
-    "上品纯阳", "下品纯阳",
-]
-
-SKILL_RANK_ORDER = [
-    "无上", "仙阶极品", "仙阶上品", "仙阶下品",
-    "天阶上品", "天阶下品",
-    "地阶上品", "地阶下品",
-    "玄阶上品", "玄阶下品",
-    "黄阶上品", "黄阶下品",
-    "人阶上品", "人阶下品",
-]
 
 YAOCAI_RANK_ORDER = [
     "一品药材", "二品药材", "三品药材", "四品药材", "五品药材",

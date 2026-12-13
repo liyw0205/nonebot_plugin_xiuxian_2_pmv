@@ -51,6 +51,7 @@ from ..capacity_view import (
     BackpackCapacityApplication,
     format_backpack_capacity,
 )
+from ..backpack_query import BackpackQuery
 from ..backpack_search import (
     empty_notice,
     filter_sections,
@@ -2068,117 +2069,11 @@ async def chakan_wupin_(
     await chakan_wupin.finish()
 
 def _build_main_backpack_sections_for_md(user_id: str):
-    back_data = read_backpack_rows(user_id, manager=_sql_message(), compact=True)
-    if not back_data:
-        return []
-
-    # 只保留大类，不按品阶分段
-    equip_map = {
-        "法器": {"已装备": [], "未装备": []},
-        "防具": {"已装备": [], "未装备": []},
-    }
-    skill_map = {
-        "功法": [],
-        "神通": [],
-        "辅修功法": [],
-        "身法": [],
-        "瞳术": [],
-    }
-    other_map = {
-        "神物": [],
-        "聚灵旗": [],
-        "特殊道具": [],
-        "炼丹炉": [],
-        "礼包": [],
-    }
-
-    def _rank_idx(level: str, rank_list: list[str], default_idx=999):
-        for i, rk in enumerate(rank_list):
-            if rk in str(level):
-                return i
-        return default_idx
-
-    merged = {}
-    for b in back_data:
-        if int(b.get("goods_num", 0)) <= 0:
-            continue
-        gid = b["goods_id"]
-        gname = b["goods_name"]
-        key = (gid, gname, b.get("goods_type", ""))
-        if key not in merged:
-            merged[key] = {
-                "goods_id": gid,
-                "name": gname,
-                "goods_type": b.get("goods_type", ""),
-                "count": 0,
-                "bind": 0,
-            }
-            if "state" in b:
-                merged[key]["state"] = b["state"]
-        merged[key]["count"] += int(b.get("goods_num", 0))
-        merged[key]["bind"] += int(b.get("bind_num", 0))
-
-    for _, row in merged.items():
-        goods_type = row["goods_type"]
-
-        if goods_type in ["丹药", "药材"]:
-            continue
-
-        item_info = items.get_data_by_item_id(row["goods_id"])
-        if not item_info:
-            continue
-        row["item_type"] = item_info.get("item_type", "")
-
-        if goods_type == "装备":
-            it = item_info.get("item_type", "")
-            lv = item_info.get("level", "")
-            if it in ["法器", "防具"]:
-                row["_sort_idx"] = _rank_idx(lv, EQUIPMENT_RANK_ORDER)
-                row["_is_equipped"] = check_equipment_use_msg(
-                    user_id,
-                    row["goods_id"],
-                    back_item=row if "state" in row else None,
-                )
-                row["is_equipped"] = row["_is_equipped"]
-                if row["_is_equipped"]:
-                    equip_map[it]["已装备"].append(row)
-                else:
-                    equip_map[it]["未装备"].append(row)
-            continue
-
-        if goods_type == "技能":
-            st = item_info.get("item_type", "")
-            if st in skill_map:
-                lv = item_info.get("level", "")
-                row["_sort_idx"] = _rank_idx(lv, SKILL_RANK_ORDER)
-                skill_map[st].append(row)
-            continue
-
-        if goods_type in other_map:
-            other_map[goods_type].append(row)
-
-    sections = []
-
-    # 法器/防具：只按大类输出，内部按“已装备优先 + 品阶 + 名字”排序
-    for equip_type in ["法器", "防具"]:
-        rows = equip_map[equip_type]["已装备"] + equip_map[equip_type]["未装备"]
-        if rows:
-            rows = sorted(rows, key=lambda x: (0 if x.get("_is_equipped") else 1, x.get("_sort_idx", 999), x["name"]))
-            sections.append((equip_type, rows))
-
-    for st in ["功法", "神通", "辅修功法", "身法", "瞳术"]:
-        rows = skill_map[st]
-        if rows:
-            rows = sorted(rows, key=lambda x: (x.get("_sort_idx", 999), x["name"]))
-            sections.append((st, rows))
-
-    for k in ["神物", "聚灵旗", "特殊道具", "炼丹炉", "礼包"]:
-        rows = other_map[k]
-        if rows:
-            rows = sorted(rows, key=lambda x: x["name"])
-            sections.append((k, rows))
-
-    return sections
+    return BackpackQuery(
+        lambda owner: read_backpack_rows(owner, manager=_sql_message(), compact=True),
+        items.get_data_by_item_id,
+        equipment_state_reader=lambda goods_id: check_equipment_use_msg(user_id, goods_id),
+    ).sections(user_id)
 
 def _build_danyao_sections_for_md(user_id: str):
     """
