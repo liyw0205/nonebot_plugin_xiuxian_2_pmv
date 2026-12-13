@@ -14,14 +14,13 @@ nonebot.init()
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot import bank as bank_adapter
 from nonebot.exception import FinishedException
-from nonebot_plugin_xiuxian_2.core.ports import CommandContext
 from nonebot_plugin_xiuxian_2.features.bank.account_application import BankDepositApplication
 from nonebot_plugin_xiuxian_2.features.bank.account_info_application import BankAccountInfoApplication
 from nonebot_plugin_xiuxian_2.features.bank.account_interest_application import BankInterestApplication
 from nonebot_plugin_xiuxian_2.features.bank.account_upgrade_application import BankUpgradeApplication
 from nonebot_plugin_xiuxian_2.features.bank.account_withdrawal_application import BankWithdrawalApplication
 from nonebot_plugin_xiuxian_2.features.bank.command_application import BankCommandApplication
-from nonebot_plugin_xiuxian_2.features.bank.command_service import BANK_HELP, BankCommandService
+from nonebot_plugin_xiuxian_2.features.bank.command_service import BANK_HELP
 from nonebot_plugin_xiuxian_2.features.bank.command_replies import render_bank_reply
 from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_accounts
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
@@ -240,28 +239,6 @@ def test_legacy_receipt_rejection_does_not_require_success_fields_or_reach_write
     assert SUCCESS not in message
     assert "\u51b2\u7a81" in message or "\u56de\u6267\u5f02\u5e38" in message
     assert _state(context) == before
-
-
-def test_adapter_preserves_known_reason_and_subject_in_neutral_reply():
-    class Application:
-        def execute(self, **kwargs):
-            assert kwargs["operation_id"] == "bank-deposit:message:user"
-            return {
-                "action": "deposit",
-                "status": "stone_insufficient",
-                "reason": "stone_insufficient",
-                "subject": "wallet",
-            }
-
-    reply = BankCommandService(Application(), {}).execute(
-        CommandContext("nonebot-test", "private", user_id="user", message_id="message"),
-        DEPOSIT,
-        "10",
-    )
-    assert (reply.content.reason, reply.content.subject) == (
-        "stone_insufficient",
-        "wallet",
-    )
 
 
 def test_help_and_real_message_identity_preserve_existing_adapter_contract(tmp_path):

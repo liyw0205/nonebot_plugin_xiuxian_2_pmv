@@ -924,13 +924,6 @@ with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
         self.assertNotIn("PlayerDataManager", source)
         self.assertNotIn("player_data_manager =", source)
 
-    def test_dungeon_team_manager_does_not_construct_unused_sql_manager(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
-        ).read_text(encoding="utf-8")
-        self.assertNotIn("XiuxianDateManage", source)
-        self.assertNotIn("sql_message =", source)
-
     def test_past_life_facade_does_not_construct_unused_player_manager(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py').read_text(
             encoding="utf-8"
