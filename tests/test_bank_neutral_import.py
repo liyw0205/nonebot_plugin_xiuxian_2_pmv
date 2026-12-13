@@ -60,7 +60,7 @@ assert (reply.content.reason, reply.content.subject) == ("request_missing", "ope
 assert len(application.calls) == 1
 '''
     result = subprocess.run(
-        [sys.executable, "-c", script],
+        [sys.executable, "-S", "-c", script],
         cwd=Path(__file__).resolve().parents[1],
         capture_output=True,
         text=True,
