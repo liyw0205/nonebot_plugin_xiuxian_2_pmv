@@ -135,6 +135,19 @@ def test_daily_adapter_links_user_guard_through_shared_execute_helper():
     assert exporter._delegated_guard_calls(path, help_handler.name, help_handler.lineno, "修行帮助", []) == []
 
 
+def test_bank_adapter_links_player_guard_through_shared_execute_helper():
+    path = exporter.PACKAGE / "adapters/nonebot/bank.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == "bank_")
+    calls = exporter._delegated_guard_calls(path, handler.name, handler.lineno, "灵庄", [])
+
+    assert len(calls) == 1
+    assert calls[0]["symbol"] == "check_user"
+    assert calls[0]["delegated_via"] == "execute"
+    assert calls[0]["result_binding"]["status"] == "rejection_enforced"
+    assert calls[0]["result_binding"]["termination"] == "return"
+
+
 @pytest.mark.parametrize("name,command", (
     ("status_", "赛季奖励"), ("claim_", "领取赛季奖励"),
     ("history_", "赛季记录"), ("snapshot_", "赛季历史"),

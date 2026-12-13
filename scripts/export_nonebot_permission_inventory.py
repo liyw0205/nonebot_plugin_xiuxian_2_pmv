@@ -108,6 +108,7 @@ _DELEGATED_GUARD_HELPERS = {
             "activity_boss_attack", "activity_boss_claim",
         )
     },
+    "adapters/nonebot/bank.py": {"bank_": "execute"},
 }
 _ACTIVITY_QUERY_DEPENDENCIES = {
     "adapters/nonebot/activity_queries.py": "851a437daef152ee4e6fb67a844508ccd64c284d3b947d5fb083af8984786c3b",

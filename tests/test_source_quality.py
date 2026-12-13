@@ -2767,9 +2767,11 @@ with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
 
     def test_bank_deposit_command_uses_existing_sql_owner(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
+        adapter = (SOURCE_ROOT / "adapters" / "nonebot" / "bank.py").read_text(encoding="utf-8")
         owner = (SOURCE_ROOT / "features/bank/command_application.py").read_text(encoding="utf-8")
         replies = (SOURCE_ROOT / "features/bank/command_replies.py").read_text(encoding="utf-8")
-        self.assertIn("bank_command_application.execute(", source)
+        self.assertIn("BankCommandService", adapter)
+        self.assertIn("service.execute(context, mode, argument)", adapter)
         self.assertIn("BankDepositApplication", owner)
         self.assertIn(".deposit(", owner)
         self.assertNotIn("sql_message.update_ls(", source + owner)
@@ -2852,18 +2854,28 @@ with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
         self.assertNotIn("_player_data_manager", source)
         self.assertNotIn("XiuxianDateManage", source)
         self.assertNotIn("sql_message =", source)
-        self.assertIn("bank_command_application.execute(", source)
+        self.assertIn("adapters.nonebot.bank", source)
+        self.assertNotIn("bank_command_application.execute(", source)
         self.assertNotIn("_bank_deposit_service().get_result", source)
         self.assertNotIn("_bank_withdrawal_service().get_result", source)
         self.assertNotIn("_bank_upgrade_service().get_result", source)
         self.assertNotIn("_bank_interest_service().get_result", source)
         self.assertNotIn("LegacyBankOperationReceiptRepository", source)
 
+        adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("bank_command_application = BankCommandApplication(", adapter)
+        self.assertIn("BankCommandService(", adapter)
+        self.assertIn("service.execute(context, mode, argument)", adapter)
+
     def test_bank_default_application_does_not_construct_legacy_repository(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
+        adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(encoding="utf-8")
         plugin = (SOURCE_ROOT / "plugin.py").read_text(encoding="utf-8")
         self.assertNotIn("LegacyBankRepository", source)
-        self.assertIn("bank_command_application = BankCommandApplication(", source)
+        self.assertNotIn("bank_command_application = BankCommandApplication(", source)
+        self.assertIn("bank_command_application = BankCommandApplication(", adapter)
         self.assertNotIn("get_paths().player_db", source)
         self.assertNotIn("repository=LegacyBankRepository", source)
         self.assertIn('"bank": BankApplication(', plugin)
@@ -2874,6 +2886,8 @@ with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
 
     def test_bank_matcher_does_not_read_legacy_player_accounts(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
+        adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(encoding="utf-8")
+        source += "\n" + adapter
         self.assertNotIn("player_database=get_paths().player_db", source)
         self.assertNotIn("get_paths().player_db", source)
         self.assertNotIn("get_legacy_info(", source)

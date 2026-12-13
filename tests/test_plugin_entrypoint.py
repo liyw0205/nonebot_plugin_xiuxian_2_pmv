@@ -153,9 +153,19 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.changelog.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.activity_mutations"), "xiuxian_activity")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.activity_mutations.helper"), "")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.bank"), "xiuxian_bank")
+            self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.bank.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.cooperative.helper"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.commands"), "")
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
+
+    def test_bank_regex_matcher_is_registered_under_its_feature_control_identity(self) -> None:
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import bank as bank_adapter
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers
+
+        self.assertIn(bank_adapter.bank, matchers._MATCHER_ROUTES)
+        self.assertEqual(matchers._COMMAND_SUBMODULES[bank_adapter.bank], "xiuxian_bank")
+        self.assertEqual(matchers._PRIMARY_COMMAND_NAMES[bank_adapter.bank], "灵庄")
 
     def test_manifests_read_the_migrated_command_sources(self) -> None:
         from nonebot_plugin_xiuxian_2.compatibility.command_inventory import (

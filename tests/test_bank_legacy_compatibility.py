@@ -50,20 +50,6 @@ def test_transaction_import_identity_is_preserved() -> None:
     assert BankInterestService is CompatibilityInterestService
 
 
-def test_bank_handlers_use_read_only_legacy_receipt_boundary() -> None:
-    source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
-    owner = (PACKAGE / "features/bank/command_application.py").read_text(encoding="utf-8")
-    receipts = (PACKAGE / "features/bank/command_receipt_repository.py").read_text(encoding="utf-8")
-    assert "bank_command_application.execute(" in source
-    assert "LegacyBankOperationReceiptRepository" not in source
-    assert "BankCommandReceiptRepository" in owner
-    assert "bank_account_operations" in receipts
-    assert "mode=ro" in receipts or "read_only=True" in receipts
-    assert "CREATE TABLE" not in receipts
-    for action in ("deposit", "withdrawal", "upgrade", "interest"):
-        assert f"_bank_{action}_service().get_result" not in source
-
-
 def test_legacy_bank_receipt_lookup_is_read_only_and_tolerates_missing_tables() -> None:
     from nonebot_plugin_xiuxian_2.compatibility.legacy_bank_operation_receipts import (
         LegacyBankOperationReceiptRepository,

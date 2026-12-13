@@ -804,7 +804,7 @@ def _arena_owner_status(sources: dict[str, str]) -> dict[str, bool]:
 
 
 def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
-    """Follow the real regex handler through the command owner to existing writers."""
+    """Follow the real regex adapter through the neutral service to existing writers."""
     trees = {name: _parse_source(source) for name, source in sources.items()}
     functions = {
         name: {node.name: node for node in _walk(tree)
@@ -845,20 +845,50 @@ def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
             call for function in reachable for call in calls("command", function, f"{binding}.{method}")
         ]
 
-    dispatch = calls("handlers", "bank_", "bank_command_application.execute")
-    keywords = {item.arg: ast.unparse(item.value) for item in dispatch[0].keywords} if dispatch else {}
-    handler_calls = [node for node in nodes("handlers", "bank_") if isinstance(node, ast.Call)]
-    facade_owned = bool(
+    # The presentation module is a compatibility facade only.  The matcher
+    # and transport orchestration live in the NoneBot adapter; the neutral
+    # service is the sole boundary that invokes the existing application.
+    adapter_dispatch = calls("handlers", "execute", "service.execute")
+    service_dispatch = calls("service", "execute", "self.application.execute") if "service" in trees else []
+    entry_dispatch = calls("handlers", "bank_", "execute")
+    facade_exports = any(
+        isinstance(node, ast.ImportFrom)
+        and (node.module or "").endswith("adapters.nonebot.bank")
+        and {alias.name for alias in node.names} >= {"bank_", "execute"}
+        for node in nodes("facade")
+    ) if "facade" in trees else False
+    regex_registration = any(
+        isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "on_regex"
+        and node.value.args and ast.unparse(node.value.args[0]) == "BANK_COMMAND_PATTERN"
+        and any(isinstance(target, ast.Name) and target.id == "bank" for target in node.targets)
+        for node in nodes("handlers")
+    )
+    decorators = [node for node in nodes("handlers", "bank_")
+                  if isinstance(node, ast.Call) and ast.unparse(node.func) == "bank.handle"]
+    adapter_calls = [node for node in nodes("handlers") if isinstance(node, ast.Call)]
+    service_binding = any(
+        isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "service" for target in node.targets)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "BankCommandService"
+        and node.value.args
+        and isinstance(node.value.args[0], ast.Name)
+        and node.value.args[0].id == "bank_command_application"
+        for node in nodes("handlers")
+    )
+    service_path_owned = bool(
         any(isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
             and ast.unparse(node.value.func) == "BankCommandApplication"
             and any(isinstance(target, ast.Name) and target.id == "bank_command_application"
                     for target in node.targets) for node in trees["handlers"].body)
-        and calls("handlers", "bank_", "bank.handle") and dispatch
-        and keywords == {name: name for name in ("operation_id", "user_id", "mode", "argument")}
-        and calls("handlers", "bank_", "render_bank_reply")
+        and facade_exports and regex_registration and decorators and entry_dispatch
+        and adapter_dispatch and service_dispatch and service_binding
+        and calls("service", "execute", "render_bank_reply")
+        and not calls("handlers", None, "bank_command_application.execute")
         and not any(ast.unparse(node.func).startswith(("bank_application.", "bank_account_", "bank_deposit_",
                                                        "bank_withdrawal_", "bank_upgrade_", "bank_interest_"))
-                    for node in handler_calls)
+                    for node in adapter_calls)
     )
     app_methods = {
         "deposit": ("BankDepositApplication", "deposit", "save_deposit"),
@@ -868,7 +898,7 @@ def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
     }
     report = {
         f"{action}_application_owned": bool(
-            facade_owned and owned_calls(class_name, method)
+            service_path_owned and owned_calls(class_name, method)
             and calls(action, method, f"self.repository.{writer}")
         )
         for action, (class_name, method, writer) in app_methods.items()
@@ -926,7 +956,10 @@ def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
     success_indexes = [node for node in reply_nodes if isinstance(node, ast.Subscript)
                        and ast.unparse(node.value) == "result"]
     report.update({
-        "command_facade_orchestration_feature_owned": facade_owned and all(report.values()),
+        "command_adapter_service_application_owned": service_path_owned and all(report.values()),
+        # Keep the historical report key for downstream dashboards while the
+        # value now verifies the adapter -> service -> application chain.
+        "command_facade_orchestration_feature_owned": service_path_owned and all(report.values()),
         "command_receipts_precede_live_account_reads": receipt_first and reader_read_only,
         "command_receipts_validate_original_identity": bool(
             calls("receipts", "find", "self._unified") and calls("receipts", "find", "self._legacy")
@@ -1573,11 +1606,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
     dungeon_reset_clock_tests = (ROOT / "tests" / "test_dungeon_reset_clock_boundary.py").read_text(encoding="utf-8")
     dungeon_player_fight = (PACKAGE / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
     bank_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
-    bank_handler = bank_facade[bank_facade.index("async def bank_") : bank_facade.index("def savef")]
+    bank_adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(encoding="utf-8")
+    bank_service = (PACKAGE / "features" / "bank" / "command_service.py").read_text(encoding="utf-8")
+    bank_handler = bank_adapter[bank_adapter.index("async def bank_") :]
     bank_web_application = (PACKAGE / "features" / "bank" / "application.py").read_text(encoding="utf-8")
     bank_account_info_application = (PACKAGE / "features" / "bank" / "account_info_application.py").read_text(encoding="utf-8")
     bank_account_repository = (PACKAGE / "features" / "bank" / "account_repository.py").read_text(encoding="utf-8")
-    bank_command_sources = {"handlers": bank_facade, **{
+    bank_command_sources = {"facade": bank_facade, "handlers": bank_adapter, "service": bank_service, **{
         name: (PACKAGE / "features" / "bank" / filename).read_text(encoding="utf-8")
         for name, filename in {
             "command": "command_application.py", "receipts": "command_receipt_repository.py",

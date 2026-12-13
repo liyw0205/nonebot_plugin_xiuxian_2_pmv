@@ -34,6 +34,7 @@ from nonebot_plugin_xiuxian_2.features.bank.command_application import (
     BankCommandApplication,
     parse_bank_command,
 )
+from nonebot_plugin_xiuxian_2.features.bank.command_service import BANK_HELP
 from nonebot_plugin_xiuxian_2.features.bank.command_replies import render_bank_reply
 from nonebot_plugin_xiuxian_2.features.bank.migrations import apply_bank_accounts
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
@@ -158,20 +159,9 @@ class BankCommandWhitespaceTests(unittest.TestCase):
                 self.assertIsNotNone(match)
                 self.assertEqual(match.group(1), mode)
 
-    def test_legacy_package_uses_shared_pattern(self) -> None:
-        """命令注册处必须引用共享常量，避免两份正则再次漂移。"""
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py'
-        ).read_text(encoding="utf-8")
-        self.assertIn("BANK_COMMAND_PATTERN", source)
-        self.assertNotIn(r"r'^灵庄(存灵石", source)
-
     def test_help_text_documents_space_tolerance(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py'
-        ).read_text(encoding="utf-8")
-        self.assertIn("灵庄与指令之间可加空格", source)
-        self.assertIn("正整数", source)
+        self.assertIn("灵庄与指令之间可加空格", BANK_HELP)
+        self.assertIn("正整数", BANK_HELP)
 
 
 if __name__ == "__main__":
