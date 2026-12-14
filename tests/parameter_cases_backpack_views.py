@@ -122,6 +122,23 @@ def register(case):
                     reply = await command(probe, name, kind)
                     assert any(target in reply for _, target in items[kind]), (markdown, name, reply)
                     assert "没有包含" not in reply, reply
+        game = probe.context.paths.game_db
+        item_id = items["法器"][0][0]
+        for field, value, fragment in (("goods_num", 1.5, "物品数量不是有效整数"),
+                                       ("bind_num", float(2**63), "绑定数量的历史浮点记录")):
+            probe.seed(game, f"UPDATE back SET {field}=? WHERE user_id='900001' AND goods_id=?", (value, item_id))
+            before = state(probe)
+            with patch.object(module, "XiuConfig", return_value=SimpleNamespace(markdown_status=True)):
+                reply = await command(probe, "我的背包", allow_exception=True)
+            assert fragment in reply and "管理员" in reply and "空空如也" not in reply, reply
+            assert state(probe) == before
+            probe.seed(game, f"UPDATE back SET {field}=? WHERE user_id='900001' AND goods_id=?",
+                       (5 if field == "goods_num" else 2, item_id))
+        before = state(probe)
+        with patch.object(module, "XiuConfig", return_value=SimpleNamespace(markdown_status=True)):
+            reply = await command(probe, "我的背包", items["法器"][0][1])
+        assert items["法器"][0][1] in reply and "数量:5 绑定:2" in reply, reply
+        assert state(probe) == before
 
     @case("backpack-flow-owner", "我的物品流水", "all aliases with positive/negative JSON and another id",
           "owner gain/spend and unrelated player's ledger", "accurate owner-only aggregate and no writes",

@@ -9,6 +9,7 @@ import sys
 import pytest
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
+from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.back.backpack_query import (
     BackpackQuery,
     BackpackRowsSqlReader,
@@ -110,6 +111,62 @@ def test_query_filters_before_paging_and_keeps_section_order():
     assert query.page("u", "功法").total_entries == 1
     empty = query.page("u", "absent 9")
     assert (empty.sections, empty.current_page, empty.total_pages, empty.total_entries) == ([], 1, 1, 0)
+
+
+def test_query_keeps_exact_blob_counts_nullable_binding_and_first_row_state(tmp_path):
+    database = tmp_path / "game.db"
+    count, bound = 10**20, 10**19
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE back(user_id TEXT,goods_id INTEGER,goods_name TEXT,"
+                           "goods_type TEXT,goods_num INTEGER,bind_num INTEGER,state INTEGER)")
+        connection.executemany("INSERT INTO back VALUES(?,?,?,?,?,?,?)", [
+            ("u", 1, "stored", "装备", bind_sqlite_param(count, exact=True),
+             bind_sqlite_param(bound, exact=True), None),
+            ("u", 1, "stored", "装备", 3, None, 1),
+            ("u", 2, "negative", "装备", bind_sqlite_param(-count, exact=True), 0, 0),
+            ("u", 3, "zero", "装备", b"0", 0, 0),
+            ("u", 4, "null", "装备", None, 0, 0),
+            ("other", 1, "unrelated", "装备", "broken", 0, 0),
+        ])
+    before = database.read_bytes()
+    rows = BackpackRowsSqlReader(database).read("u")
+    assert [(row["goods_id"], row["goods_num"]) for row in rows] == [(1, str(count).encode()), (1, 3)]
+    page = BackpackQuery(BackpackRowsSqlReader(database).read, lambda _: {"item_type": "法器"}).page("u")
+    assert (page.total_entries, page.total_pages) == (1, 1)
+    entry, = page.sections[0][1]
+    assert (entry["count"], entry["bind"], entry["is_equipped"]) == (count + 3, bound, False)
+    assert database.read_bytes() == before
+
+
+@pytest.mark.parametrize("field,value,suffix", [
+    ("goods_num", 0.5, "invalid_numeric_value"),
+    ("goods_num", 1.5, "invalid_numeric_value"),
+    ("goods_num", "broken", "invalid_numeric_value"),
+    ("goods_num", float("inf"), "invalid_numeric_value"),
+    ("goods_num", float(2**63), "precision_lost_real"),
+    ("bind_num", 1.5, "invalid_numeric_value"),
+    ("bind_num", "broken", "invalid_numeric_value"),
+    ("bind_num", float("inf"), "invalid_numeric_value"),
+    ("bind_num", float(2**63), "precision_lost_real"),
+])
+@pytest.mark.parametrize("raw_rows", [False, True], ids=["sql-reader", "injected-rows"])
+def test_query_rejects_unverifiable_counts_before_search_or_render(tmp_path, field, value, suffix, raw_rows):
+    database = tmp_path / "game.db"
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE back(user_id TEXT,goods_id INTEGER,goods_name TEXT,"
+                           "goods_type TEXT,goods_num INTEGER,bind_num INTEGER,state INTEGER)")
+        connection.execute("INSERT INTO back VALUES('u',7,'stored','装备',2,0,0)")
+        connection.execute(f"UPDATE back SET {field}=?", (value,))
+        connection.row_factory = sqlite3.Row
+        stored_rows = [dict(row) for row in connection.execute("SELECT * FROM back WHERE user_id='u'")]
+    before = database.read_bytes()
+    reader = (lambda _: stored_rows) if raw_rows else BackpackRowsSqlReader(database).read
+    query = BackpackQuery(reader, lambda _: {"item_type": "法器"})
+    with pytest.raises(DomainError) as error:
+        query.page("u", "absent")
+    assert error.value.code == "currency_precision_unavailable"
+    assert error.value.details == {"reason": f"{field}_{suffix}", "subject": "7", "field": field}
+    assert database.read_bytes() == before
 
 
 def test_missing_equipment_state_requires_an_explicit_legacy_reader():

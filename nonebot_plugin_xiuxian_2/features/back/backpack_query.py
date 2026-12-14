@@ -9,6 +9,7 @@ import sqlite3
 from typing import Any
 
 from ...core.errors import DomainError
+from ...core.numeric import require_exact_integer
 from .backpack_search import filter_sections, parse_backpack_arg
 
 
@@ -43,13 +44,16 @@ class BackpackRowsSqlReader:
                               {"reason": "user_missing", "subject": "actor"})
         try:
             with DatabaseUnitOfWork(self.game_database, read_only=True, require_exists=True) as uow:
-                return [dict(row) for row in uow.query_all(
+                rows = uow.query_all(
                     "SELECT goods_id,goods_name,goods_type,goods_num,bind_num,state "
-                    "FROM back WHERE user_id=? AND goods_num>=1", (str(user_id),),
-                )]
+                    "FROM back WHERE user_id=?", (str(user_id),),
+                )
         except sqlite3.Error as exc:
             raise DomainError("inventory_read_failed", "backpack could not be read",
                               {"reason": "inventory_read_failed", "subject": "backpack"}) from exc
+        return [dict(row) for row in rows if require_exact_integer(
+            row["goods_num"], field="goods_num", subject=str(row["goods_id"]),
+        ) > 0]
 
 
 def build_main_backpack_sections(
@@ -70,15 +74,18 @@ def build_main_backpack_sections(
 
     merged = {}
     for source in rows:
-        if int(source.get("goods_num", 0)) <= 0:
+        subject = str(source["goods_id"])
+        count = require_exact_integer(source.get("goods_num", 0), field="goods_num", subject=subject)
+        if count <= 0:
             continue
+        bound = require_exact_integer(source.get("bind_num", 0), field="bind_num", subject=subject)
         key = (source["goods_id"], source["goods_name"], source.get("goods_type", ""))
         if key not in merged:
             merged[key] = dict(goods_id=key[0], name=key[1], goods_type=key[2], count=0, bind=0)
             if "state" in source:
                 merged[key]["state"] = source["state"]
-        merged[key]["count"] += int(source.get("goods_num", 0))
-        merged[key]["bind"] += int(source.get("bind_num", 0))
+        merged[key]["count"] += count
+        merged[key]["bind"] += bound
 
     for row in merged.values():
         kind = row["goods_type"]
