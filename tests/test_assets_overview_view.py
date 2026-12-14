@@ -19,7 +19,7 @@ import asyncio
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -105,9 +105,7 @@ class AssetsOverviewTests(unittest.TestCase):
                 uow.execute("INSERT INTO bank_accounts VALUES('u1',500000,'黄金','2026-10-30T00:00:00')")
                 uow.execute("INSERT INTO bank_accounts VALUES('u2',888888,'钻石','2026-10-30T00:00:00')")
 
-        if not with_player_db:
-            player.write_bytes(b"")
-        else:
+        if with_player_db:
             with DatabaseUnitOfWork(str(player)) as uow:
                 if with_arena:
                     uow.execute(ARENA_DDL)
@@ -122,8 +120,12 @@ class AssetsOverviewTests(unittest.TestCase):
     # ------------------------------------------------------------ 完整取数
     def test_overview_reads_all_five_sections(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            payload = self.app(temp).overview("u1")
+            game, player = self.build(temp)
+            before = (game.read_bytes(), player.read_bytes())
+            payload = PlayerAssetsOverviewApplication(game, player).overview("u1")
             self.assertTrue(payload["found"])
+            self.assertIsNone(payload["reason"])
+            self.assertIsNone(payload["diagnostic_id"])
             self.assertEqual(payload["stone"], 123456)
             self.assertEqual(payload["bank_saved"], 500000)
             self.assertEqual(payload["bank_level"], "黄金")
@@ -134,6 +136,14 @@ class AssetsOverviewTests(unittest.TestCase):
             self.assertEqual(payload["arena_rank"], "白银")
             self.assertEqual(payload["arena_score"], 1520)
             self.assertEqual(payload["arena_honor"], 3300)
+            text = format_assets_overview(payload, format_number=_fmt)
+            self.assertIn("【我的资产总览】", text)
+            self.assertIn("灵石：123,456", text)
+            self.assertIn("灵庄存款：500,000（黄金）", text)
+            self.assertIn("宗门：青云宗（贡献 8,800）", text)
+            self.assertIn("背包：2 种 / 共 17 个", text)
+            self.assertIn("竞技场：白银 · 1,520 分 · 荣誉 3,300", text)
+            self.assertEqual((game.read_bytes(), player.read_bytes()), before)
 
     def test_profile_snapshot_reuses_main_values_only_for_same_user(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -169,10 +179,17 @@ class AssetsOverviewTests(unittest.TestCase):
 
     def _dispatch_handler(self, application, check_user):
         path = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py')
-        handler = next(node for node in ast.parse(path.read_text(encoding="utf-8")).body
-                       if isinstance(node, ast.AsyncFunctionDef) and node.name == "assets_overview_")
-        handler.decorator_list = []
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        selected = [
+            node for node in tree.body
+            if isinstance(node, ast.AsyncFunctionDef) and node.name == "assets_overview_"
+            or isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "assets_overview"
+                for target in node.targets
+            )
+        ]
         replies = []
+        handlers = []
 
         class Finished(Exception):
             pass
@@ -189,14 +206,27 @@ class AssetsOverviewTests(unittest.TestCase):
             self.assertIsNone(_CONNECTION_SCOPE.get())
             raise Finished
 
+        def register(**kwargs):
+            def decorate(handler):
+                handlers.append(handler)
+                return handler
+            return decorate
+
+        command = Mock(return_value=SimpleNamespace(finish=finish, handle=register))
         namespace = {"DatabaseUnitOfWork": DatabaseUnitOfWork, "assign_bot": assign_bot,
                      "check_user": check_user, "handle_send": send,
                      "assets_overview_application": application,
                      "format_assets_overview": format_assets_overview, "number_to": _fmt,
-                     "assets_overview": SimpleNamespace(finish=finish)}
-        exec(compile(ast.Module(body=[handler], type_ignores=[]), str(path), "exec"), namespace)
+                     "on_command": command, "Cooldown": lambda **kwargs: None}
+        exec(compile(ast.Module(body=selected, type_ignores=[]), str(path), "exec"), namespace)
+        command.assert_called_once_with(
+            "我的资产总览", aliases={"资产总览", "我的资产"}, priority=7, block=True,
+        )
+        handler, = handlers
+        event = SimpleNamespace(user_id="platform-u2", message="我的资产总览 u2",
+                                extract_plain_text=lambda: "u2")
         with self.assertRaises(Finished):
-            asyncio.run(namespace["assets_overview_"](object(), object()))
+            asyncio.run(handler(object(), event))
         self.assertIsNone(_CONNECTION_SCOPE.get())
         return replies
 
@@ -205,15 +235,21 @@ class AssetsOverviewTests(unittest.TestCase):
             game, player = self.build(temp)
             application = PlayerAssetsOverviewApplication(game, player)
             repository = PlayerProfileSqlRepository(game)
+            profiles = []
 
             def check_user(event):
                 profile = repository.get_user_profile("u1", raise_errors=True)
+                profiles.append(profile)
                 return True, profile, ""
 
             for attempt in range(2):
-                with self.subTest(attempt=attempt), patch("sqlite3.connect", wraps=sqlite3.connect) as connect:
+                with self.subTest(attempt=attempt), patch("sqlite3.connect", wraps=sqlite3.connect) as connect, patch.object(
+                    application, "overview", wraps=application.overview,
+                ) as overview:
                     replies = self._dispatch_handler(application, check_user)
                     self.assertEqual(connect.call_count, 1)
+                    overview.assert_called_once_with("u1", profile=profiles[-1])
+                    self.assertIs(overview.call_args.kwargs["profile"], profiles[-1])
                 expected = ("123,456", "500,000", "1,520", "17") if attempt == 0 else (
                     "123,457", "500,001", "1,521", "18")
                 for amount in expected:
@@ -258,16 +294,6 @@ class AssetsOverviewTests(unittest.TestCase):
             self.assertFalse(any("sqlite_master" in sql for sql in queries))
             self.assertFalse(any("table_info" in sql for sql in queries))
 
-    def test_full_render_contains_every_line(self) -> None:
-        with tempfile.TemporaryDirectory() as temp:
-            text = format_assets_overview(self.app(temp).overview("u1"), format_number=_fmt)
-            self.assertIn("【我的资产总览】", text)
-            self.assertIn("灵石：123,456", text)
-            self.assertIn("灵庄存款：500,000（黄金）", text)
-            self.assertIn("宗门：青云宗（贡献 8,800）", text)
-            self.assertIn("背包：2 种 / 共 17 个", text)
-            self.assertIn("竞技场：白银 · 1,520 分 · 荣誉 3,300", text)
-
     # ------------------------------------------------------------ 玩家隔离
     def test_other_player_assets_never_leak(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -280,17 +306,12 @@ class AssetsOverviewTests(unittest.TestCase):
     # ---------------------------------------------------------- 分段省略
     def test_missing_bank_row_omits_bank_line(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            application = self.app(temp)
-            payload = application.overview("u2")
-            # u2 有 bank 行；改用只有 u1 的库验证「无行」分支
-            self.assertIsNotNone(payload["bank_saved"])
-            with tempfile.TemporaryDirectory() as temp2:
-                game, player = self.build(temp2)
-                with DatabaseUnitOfWork(str(game), immediate=True) as uow:
-                    uow.execute("DELETE FROM bank_accounts WHERE user_id='u1'")
-                payload = PlayerAssetsOverviewApplication(str(game), str(player)).overview("u1")
-                self.assertIsNone(payload["bank_saved"])
-                self.assertNotIn("灵庄存款", format_assets_overview(payload, format_number=_fmt))
+            game, player = self.build(temp)
+            with DatabaseUnitOfWork(str(game), immediate=True) as uow:
+                uow.execute("DELETE FROM bank_accounts WHERE user_id='u1'")
+            payload = PlayerAssetsOverviewApplication(str(game), str(player)).overview("u1")
+            self.assertIsNone(payload["bank_saved"])
+            self.assertNotIn("灵庄存款", format_assets_overview(payload, format_number=_fmt))
 
     def test_no_sect_omits_sect_line(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -339,6 +360,7 @@ class AssetsOverviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             payload = self.app(temp).overview("nobody")
             self.assertFalse(payload["found"])
+            self.assertEqual((payload["reason"], payload["subject"]), ("user_missing", "actor"))
             self.assertEqual(
                 format_assets_overview(payload), "未找到角色数据，请先发送【我要修仙】。"
             )
@@ -347,6 +369,7 @@ class AssetsOverviewTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             payload = self.app(temp).overview("   ")
             self.assertFalse(payload["found"])
+            self.assertEqual((payload["reason"], payload["subject"]), ("user_missing", "actor"))
             self.assertEqual(
                 format_assets_overview(payload), "未找到角色数据，请先发送【我要修仙】。"
             )
@@ -373,12 +396,118 @@ class AssetsOverviewTests(unittest.TestCase):
             self.assertEqual(payload["stone"], 123456)
 
     def test_absent_player_database_degrades(self) -> None:
+        for missing_parent in (False, True):
+            with self.subTest(missing_parent=missing_parent), tempfile.TemporaryDirectory() as temp:
+                game, player = self.build(temp, with_player_db=False)
+                if missing_parent:
+                    player = player.parent / "missing" / player.name
+                application = PlayerAssetsOverviewApplication(game, player)
+                with self.assertLogs(application.__module__, level="ERROR") as logs:
+                    payload = application.overview("u1")
+                self.assertTrue(payload["found"])
+                self.assertIsNone(payload["arena_rank"])
+                self.assertEqual(payload["bank_saved"], 500000)
+                self.assertEqual((payload["reason"], payload["subject"]), ("assets_read_failed", "arena"))
+                self.assertIn(payload["diagnostic_id"], format_assets_overview(payload))
+                self.assertIn(payload["diagnostic_id"], logs.records[0].getMessage())
+                self.assertFalse(player.exists(), "a read must not create the secondary database")
+                if missing_parent:
+                    self.assertFalse(player.parent.exists())
+
+    def test_missing_back_columns_omit_only_bag_without_writing(self) -> None:
+        for column in ("user_id", "goods_id", "goods_num"):
+            with self.subTest(column=column), tempfile.TemporaryDirectory() as temp:
+                game, player = self.build(temp)
+                with DatabaseUnitOfWork(game) as uow:
+                    uow.execute(f'ALTER TABLE back DROP COLUMN "{column}"')
+                before = (game.read_bytes(), player.read_bytes())
+                payload = PlayerAssetsOverviewApplication(game, player).overview("u1")
+                self.assertTrue(payload["found"])
+                self.assertEqual(payload["stone"], 123456)
+                self.assertEqual(payload["bank_saved"], 500000)
+                self.assertEqual(payload["arena_score"], 1520)
+                self.assertIsNone(payload["bag_kinds"])
+                self.assertIsNone(payload["bag_items"])
+                self.assertNotIn("背包：", format_assets_overview(payload))
+                self.assertEqual((game.read_bytes(), player.read_bytes()), before)
+
+    def test_missing_main_schema_is_distinct_from_an_unregistered_user(self) -> None:
+        for column in (None, "user_id", "stone"):
+            with self.subTest(column=column), tempfile.TemporaryDirectory() as temp:
+                game, player = self.build(temp)
+                with DatabaseUnitOfWork(game) as uow:
+                    if column is None:
+                        uow.execute("DROP TABLE user_xiuxian")
+                    else:
+                        uow.execute(f'ALTER TABLE user_xiuxian RENAME COLUMN "{column}" TO old_column')
+                before = (game.read_bytes(), player.read_bytes())
+                payload = PlayerAssetsOverviewApplication(game, player).overview("u1")
+                self.assertFalse(payload["found"])
+                self.assertEqual((payload["reason"], payload["subject"]), ("schema_missing", "user_xiuxian"))
+                self.assertNotIn("我要修仙", format_assets_overview(payload))
+                self.assertIn("数据结构", format_assets_overview(payload))
+                self.assertEqual((game.read_bytes(), player.read_bytes()), before)
+
+    def test_main_read_failure_keeps_cause_and_visible_diagnostic_then_recovers(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            game, player = self.build(temp, with_player_db=False)
-            payload = PlayerAssetsOverviewApplication(str(game), str(player)).overview("u1")
+            application = self.app(temp)
+            failure = sqlite3.OperationalError("private database path /secret/game.db")
+            with patch.object(DatabaseUnitOfWork, "query_one", side_effect=failure):
+                with self.assertLogs(application.__module__, level="ERROR") as logs:
+                    payload = application.overview("u1")
+            self.assertFalse(payload["found"])
+            self.assertEqual((payload["reason"], payload["subject"]), ("assets_read_failed", "assets"))
+            self.assertRegex(payload["diagnostic_id"], r"^[a-f0-9]{12}$")
+            record, = logs.records
+            self.assertIs(record.exc_info[1], failure)
+            self.assertIn(payload["diagnostic_id"], record.getMessage())
+            replies = self._dispatch_handler(
+                SimpleNamespace(overview=lambda *args, **kwargs: payload),
+                lambda event: (True, {"user_id": "u1"}, ""),
+            )
+            self.assertIn(payload["diagnostic_id"], replies[0])
+            self.assertNotIn("我要修仙", replies[0])
+            self.assertNotIn("/secret", replies[0])
+            self.assertTrue(application.overview("u1")["found"])
+
+    def test_arena_read_failure_preserves_main_assets_and_diagnostic(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            application = self.app(temp)
+            failure = sqlite3.OperationalError("private arena failure")
+            original = DatabaseUnitOfWork.query_one
+
+            def query_one(uow, sql, params=()):
+                if "FROM player_data.arena" in sql:
+                    raise failure
+                return original(uow, sql, params)
+
+            with patch.object(DatabaseUnitOfWork, "query_one", query_one):
+                with self.assertLogs(application.__module__, level="ERROR") as logs:
+                    payload = application.overview("u1")
             self.assertTrue(payload["found"])
-            self.assertIsNone(payload["arena_rank"])
+            self.assertEqual(payload["stone"], 123456)
             self.assertEqual(payload["bank_saved"], 500000)
+            self.assertIsNone(payload["arena_score"])
+            self.assertEqual((payload["reason"], payload["subject"]), ("assets_read_failed", "arena"))
+            record, = logs.records
+            self.assertIs(record.exc_info[1], failure)
+            text = format_assets_overview(payload)
+            self.assertIn(payload["diagnostic_id"], record.getMessage())
+            self.assertIn(payload["diagnostic_id"], text)
+            self.assertIn("灵石：123,456", text)
+            self.assertNotIn(str(failure), text)
+            self.assertEqual(application.overview("u1")["arena_score"], 1520)
+
+    def test_missing_main_database_is_not_created(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            game = Path(temp) / "missing" / "game.db"
+            player = Path(temp) / "player.db"
+            application = PlayerAssetsOverviewApplication(game, player)
+            with self.assertLogs(application.__module__, level="ERROR"):
+                payload = application.overview("u1")
+            self.assertEqual(payload["reason"], "assets_read_failed")
+            self.assertFalse(game.parent.exists())
+            self.assertFalse(player.exists())
 
     def test_missing_sects_and_back_tables_degrade(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -409,43 +538,6 @@ class AssetsOverviewTests(unittest.TestCase):
             "arena_rank": None, "arena_score": None, "arena_honor": None,
         }
         self.assertIn("宗门：青云宗", format_assets_overview(payload, format_number=_fmt))
-
-    # ------------------------------------------------------- handler 源合同
-    def test_handler_source_contract(self) -> None:
-        path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-        )
-        source = path.read_text(encoding="utf-8")
-        tree = ast.parse(source)
-
-        matchers = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-                fn = node.value.func
-                if getattr(fn, "id", None) == "on_command" and node.value.args:
-                    name = node.value.args[0]
-                    if isinstance(name, ast.Constant):
-                        for target in node.targets:
-                            if isinstance(target, ast.Name):
-                                matchers[name.value] = target.id
-        self.assertEqual(matchers.get("我的资产总览"), "assets_overview")
-
-        handler = None
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for dec in node.decorator_list:
-                    seg = ast.get_source_segment(source, dec) or ""
-                    if "assets_overview.handle" in seg:
-                        handler = node
-        self.assertIsNotNone(handler, "assets_overview handler must be registered")
-        body = ast.get_source_segment(source, handler) or ""
-        self.assertIn('str(user_info["user_id"])', body)
-        self.assertIn("profile=user_info", body)
-        self.assertIn("format_assets_overview(", body)
-        # 安全：不得把命令参数里的 user_id 传给应用。
-        self.assertNotIn("extract_plain_text", body)
-        self.assertNotIn("args", body)
-
 
 if __name__ == "__main__":
     unittest.main()
