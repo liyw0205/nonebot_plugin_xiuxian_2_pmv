@@ -138,6 +138,7 @@ def test_effect_retry_without_daily_capture_uses_original_occurrence_time(sign_c
     lottery = SimpleNamespace(settle=Mock(side_effect=[
         RuntimeError("temporary lottery failure"),
         SimpleNamespace(status="applied", lottery_number=None, prize_tier=None),
+        SimpleNamespace(status="applied", lottery_number=None, prize_tier=None),
     ]))
     context.sign.effects = SignInApplicationEffects(
         context.game, lottery=lottery, clock=context.clock,
@@ -147,14 +148,30 @@ def test_effect_retry_without_daily_capture_uses_original_occurrence_time(sign_c
 
     first = context.sign.claim(user_id="u", operation_id="sign-cross-day")
     assert first.ok and "稍后补偿" in first.message
+    frozen_payload = game_rows(context, "domain_outbox")[0]["payload_json"]
     current[0] = MOMENT + timedelta(days=1)
+    assert context.sign.reset_daily_flags(current[0].date()).succeeded
+    assert context.sign.claim(user_id="u", operation_id="sign-next-day").ok
+    before_replay = game_rows(context, "user_xiuxian")
     replay = context.sign.claim(user_id="u", operation_id="sign-cross-day")
 
     assert replay.replayed
-    assert [call.kwargs["business_date"] for call in lottery.settle.call_args_list] == [DAY, DAY]
-    assert [call.kwargs["occurred_at"] for call in lottery.settle.call_args_list] == [MOMENT, MOMENT]
-    assert game_rows(context, "sign_in_statistics_events")[0]["created_at"] == MOMENT.isoformat()
-    assert game_rows(context, "sign_in_task_events")[0]["occurred_at"] == MOMENT.isoformat()
+    original_calls = [call for call in lottery.settle.call_args_list
+                      if call.kwargs["operation_id"] == "lottery:sign-cross-day"]
+    assert [call.kwargs["business_date"] for call in original_calls] == [DAY, DAY]
+    assert [call.kwargs["occurred_at"] for call in original_calls] == [MOMENT, MOMENT]
+    statistics = {row["operation_id"]: row for row in game_rows(context, "sign_in_statistics_events")}
+    events = {row["operation_id"]: row for row in game_rows(context, "sign_in_task_events")}
+    assert statistics["statistics:sign-cross-day"]["created_at"] == MOMENT.isoformat()
+    assert events["sign-cross-day"]["occurred_at"] == MOMENT.isoformat()
+    task = game_rows(context, "sign_in_task_projection")[0]
+    assert (task["daily_period"], task["daily_progress"], task["weekly_progress"]) == (
+        current[0].date().isoformat(), 1, 2,
+    )
+    assert game_rows(context, "user_xiuxian") == before_replay
+    outbox = {row["event_id"]: row for row in game_rows(context, "domain_outbox")}
+    assert outbox["sign-cross-day:sign_in.claim"]["status"] == "sent"
+    assert outbox["sign-cross-day:sign_in.claim"]["payload_json"] == frozen_payload
 
 
 @pytest.mark.parametrize("clock_zone,capture_before,capture_after", [

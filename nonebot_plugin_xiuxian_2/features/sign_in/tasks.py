@@ -31,23 +31,29 @@ class SignInTaskRepository:
             week = f"{occurred_at.isocalendar().year}-W{occurred_at.isocalendar().week:02d}"
             previous_daily = 0
             previous_weekly = 0
+            daily_current = weekly_current = True
             row = uow.query_one("SELECT daily_period,daily_progress,weekly_period,weekly_progress FROM sign_in_task_projection WHERE user_id=?", (str(user_id),))
             if row is None:
                 daily_progress, weekly_progress = 1, 1
                 projected = uow.execute("INSERT INTO sign_in_task_projection VALUES(?,?,?,?,?)", (str(user_id), day, daily_progress, week, weekly_progress))
             else:
-                previous_daily = int(row["daily_progress"]) if str(row["daily_period"]) == day else 0
-                previous_weekly = int(row["weekly_progress"]) if str(row["weekly_period"]) == week else 0
-                daily_progress = min(1, previous_daily + 1)
-                weekly_progress = min(6, previous_weekly + 1)
-                projected = uow.execute("UPDATE sign_in_task_projection SET daily_period=?,daily_progress=?,weekly_period=?,weekly_progress=? WHERE user_id=?", (day, daily_progress, week, weekly_progress, str(user_id)))
+                stored_day = str(row["daily_period"])
+                stored_week = str(row["weekly_period"])
+                daily_current = day >= stored_day
+                weekly_current = week >= stored_week
+                previous_daily = int(row["daily_progress"]) if stored_day == day else 0
+                previous_weekly = int(row["weekly_progress"]) if stored_week == week else 0
+                # Late outbox retries preserve newer periods; same-week events still count.
+                daily_progress = min(1, previous_daily + 1) if daily_current else int(row["daily_progress"])
+                weekly_progress = min(6, previous_weekly + 1) if weekly_current else int(row["weekly_progress"])
+                projected = uow.execute("UPDATE sign_in_task_projection SET daily_period=?,daily_progress=?,weekly_period=?,weekly_progress=? WHERE user_id=?", (max(day, stored_day), daily_progress, max(week, stored_week), weekly_progress, str(user_id)))
             if projected.rowcount != 1:
                 raise DomainError("sign_tasks_write_rejected", "sign task projection rejected",
                                   {"reason": "sign_tasks_write_rejected", "subject": "actor"})
             completed = []
-            if row is None or previous_daily == 0:
+            if daily_current and previous_daily == 0:
                 completed.append("今日问道")
-            if row is not None and previous_weekly == 5 and weekly_progress == 6:
+            if weekly_current and previous_weekly == 5 and weekly_progress == 6:
                 completed.append("七日勤修")
             return completed
 
