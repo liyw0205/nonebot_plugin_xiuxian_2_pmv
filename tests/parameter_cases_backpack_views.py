@@ -158,6 +158,8 @@ def register(case):
                 clear_cooldown(probe)
                 reply = await probe.command("背包容量", spelling + " 900002")
                 assert name in reply and "5/100" in reply and "99/100" not in reply, reply
+        reply = await command(probe, "背包帮助")
+        assert "背包容量" in reply and "单件物品上限占用与快满的条目" in reply, reply
         assert state(probe) == before
 
     @case("backpack-stones-live", "灵石", "next request after wallet update and private/slash",
@@ -219,7 +221,20 @@ def register(case):
             application = module.backpack_capacity_application if name == "背包容量" else module.item_flow_application
             with deny_read(owner, table):
                 payload = application.capacity("900001") if name == "背包容量" else application.summary("900001")
-                reply = await command(probe, name, allow_exception=True)
+                if name == "背包容量":
+                    captured = []
+                    original = application.capacity
+
+                    def capacity(actor):
+                        result = original(actor)
+                        captured.append(result)
+                        return result
+
+                    with patch.object(application, "capacity", side_effect=capacity):
+                        reply = await command(probe, name, allow_exception=True)
+                    assert captured[-1]["diagnostic_id"] in reply, reply
+                else:
+                    reply = await command(probe, name, allow_exception=True)
             assert payload.get("reason") == reason and payload.get("subject"), payload
             assert "无法读取" in reply and "空空如也" not in reply and "没有物品收支" not in reply, reply
         assert state(probe) == before

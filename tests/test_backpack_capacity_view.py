@@ -12,7 +12,7 @@
 6. 缺 back 表 → notice，不建表；
 7. 缺 goods_num 列 → notice；
 8. 条目数与总件数正确（用于展示，但不冒充上限口径）；
-9. 命令/帮助/manifest 合同。
+9. 精确库存排序、拒绝原因与读取诊断。
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from nonebot_plugin_xiuxian_2.features.back.capacity_view import (
     BackpackCapacityApplication,
     format_backpack_capacity,
 )
+from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 
 ME = "10001"
 OTHER = "20002"
@@ -85,17 +86,10 @@ class BackpackCapacityTests(unittest.TestCase):
         # 关键：剩余只与该件当前件数有关，不被另一件 5 件影响
         self.assertEqual(top["remaining"], 10)
         self.assertEqual(p["total_items"], 95)
-
-    def test_matches_inventory_full_rule(self) -> None:
-        """与 tasks/dongfu 的判定同值：count + add > limit 即满。"""
-        create_back(self.db)
-        seed(self.db, [{"user_id": ME, "goods_id": 1, "goods_name": "破境丹", "goods_num": 95}])
-        p = self.app.capacity(ME)
-        remaining = p["top"][0]["remaining"]
-        self.assertEqual(remaining, LIMIT - 95)
-        # 恰好还能装 remaining 件，再多 1 件就会被判满
-        self.assertFalse(95 + remaining > LIMIT)
-        self.assertTrue(95 + remaining + 1 > LIMIT)
+        self.assertEqual(p["entries"], 2)
+        text = format_backpack_capacity(p)
+        self.assertIn("90/100", text)
+        self.assertIn("还剩 10 件", text)
 
     # -------------------------------------------------- 2. 排序与并列
     def test_top_three_ordering_and_tie_break(self) -> None:
@@ -108,6 +102,51 @@ class BackpackCapacityTests(unittest.TestCase):
         ])
         names = [item["name"] for item in self.app.capacity(ME)["top"]]
         self.assertEqual(names, ["C", "A", "B"])
+
+    def test_exact_large_inventory_keeps_the_full_item_in_top_and_warnings(self) -> None:
+        create_back(self.db)
+        counts = [10**20, 99 * 10**18, 98 * 10**18, 97 * 10**18]
+        seed(self.db, [
+            {"user_id": ME, "goods_id": index, "goods_name": f"item{index}",
+             "goods_num": bind_sqlite_param(count, exact=True)}
+            for index, count in enumerate(counts, 1)
+        ])
+        before = self.db.read_bytes()
+        payload = BackpackCapacityApplication(self.db, counts[0]).capacity(ME)
+        self.assertTrue(payload["ok"])
+        self.assertEqual([item["count"] for item in payload["top"]], counts[:3])
+        self.assertEqual([item["count"] for item in payload["warnings"]], counts)
+        self.assertEqual(payload["total_items"], sum(counts))
+        self.assertEqual(payload["top"][0]["remaining"], 0)
+        self.assertIn("item1", payload["notice"])
+        self.assertIn("item1", format_backpack_capacity(payload))
+        self.assertEqual(self.db.read_bytes(), before)
+
+    def test_invalid_inventory_is_not_reported_as_zero_or_truncated(self) -> None:
+        create_back(self.db)
+        seed(self.db, [{"user_id": ME, "goods_id": 7, "goods_name": "invalid", "goods_num": 1}])
+        for value, reason in (
+            ("broken", "goods_num_invalid_numeric_value"),
+            (1.5, "goods_num_invalid_numeric_value"),
+            (float("inf"), "goods_num_invalid_numeric_value"),
+            (float(2**63), "goods_num_precision_lost_real"),
+        ):
+            with self.subTest(value=value):
+                with sqlite3.connect(self.db) as connection:
+                    connection.execute("UPDATE back SET goods_num=?", (value,))
+                before = self.db.read_bytes()
+                payload = self.app.capacity(ME)
+                self.assertFalse(payload["ok"], payload)
+                self.assertEqual((payload["reason"], payload["subject"]), (reason, "7"))
+                self.assertFalse(payload["top"])
+                text = format_backpack_capacity(payload)
+                self.assertIn("数量", text)
+                self.assertNotIn("空空如也", text)
+                self.assertNotIn("单件 100", text)
+                self.assertEqual(self.db.read_bytes(), before)
+        with sqlite3.connect(self.db) as connection:
+            connection.execute("UPDATE back SET goods_num=90")
+        self.assertEqual(self.app.capacity(ME)["top"][0]["count"], 90)
 
     # -------------------------------------------------- 3. 警示边界
     def test_warning_boundary(self) -> None:
@@ -153,12 +192,21 @@ class BackpackCapacityTests(unittest.TestCase):
                     sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == "back" else sqlite3.SQLITE_OK)
                 return result
 
-        with patch.object(capacity_view, "DatabaseUnitOfWork", Denied):
-            payload = self.app.capacity(ME)
+        with self.assertLogs(capacity_view.__name__, level="ERROR") as logs:
+            with patch.object(capacity_view, "DatabaseUnitOfWork", Denied):
+                payload = self.app.capacity(ME)
         self.assertFalse(payload["ok"])
         self.assertEqual(payload["reason"], "inventory_read_failed")
         self.assertEqual(payload["subject"], "backpack")
-        self.assertIn("无法读取", format_backpack_capacity(payload))
+        self.assertRegex(payload["diagnostic_id"], r"^[a-f0-9]{12}$")
+        text = format_backpack_capacity(payload)
+        self.assertIn("无法读取", text)
+        self.assertIn(payload["diagnostic_id"], text)
+        record = logs.records[0]
+        self.assertIn(payload["diagnostic_id"], record.getMessage())
+        self.assertIsInstance(record.exc_info[1], sqlite3.Error)
+        self.assertNotIn(str(record.exc_info[1]), text)
+        self.assertTrue(self.app.capacity(ME)["ok"])
 
     def test_unknown_reader_failure_reaches_the_command_guard(self) -> None:
         from nonebot_plugin_xiuxian_2.features.back import capacity_view
@@ -207,30 +255,43 @@ class BackpackCapacityTests(unittest.TestCase):
         sqlite3.connect(self.db).close()
         p = self.app.capacity(ME)
         self.assertFalse(p["ok"])
+        self.assertEqual((p["reason"], p["subject"]), ("schema_missing", "back"))
         self.assertIn("背包表", p["notice"])
         with sqlite3.connect(self.db) as conn:
             names = {r[0] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         self.assertNotIn("back", names, "只读视图不得建表")
 
-    def test_missing_goods_num_column_degrades(self) -> None:
-        create_back(self.db, columns=("user_id", "goods_id", "goods_name"))
-        seed(self.db, [{"user_id": ME, "goods_id": 1, "goods_name": "破境丹"}])
-        p = self.app.capacity(ME)
-        self.assertFalse(p["ok"])
-        self.assertIn("结构不完整", p["notice"])
+    def test_missing_required_column_is_specific_and_read_only(self) -> None:
+        for field in ("user_id", "goods_num"):
+            with self.subTest(field=field):
+                database = self.db.with_name(f"missing-{field}.db")
+                create_back(database)
+                with sqlite3.connect(database) as connection:
+                    connection.execute(f"ALTER TABLE back DROP COLUMN {field}")
+                before = database.read_bytes()
+                payload = BackpackCapacityApplication(database, LIMIT).capacity(ME)
+                self.assertFalse(payload["ok"])
+                self.assertEqual((payload["reason"], payload["subject"]), ("schema_missing", "back"))
+                self.assertIn("结构不完整", payload["notice"])
+                self.assertEqual(database.read_bytes(), before)
 
-    # -------------------------------------------------- 7. 命令与帮助
-    def test_command_help_and_manifest_contract(self) -> None:
-        root = Path(__file__).resolve().parents[1]
-        back = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
-        manifest = (root / "nonebot_plugin_xiuxian_2" / "features" / "back" / "manifest.py").read_text(encoding="utf-8")
-        self.assertIn("on_command('背包容量'", back)
-        self.assertIn("aliases={'我的背包容量', '背包空间'}", back)
-        self.assertIn("format_backpack_capacity(payload", back)
-        self.assertIn("- 背包容量", back)
-        self.assertIn("单件物品上限占用与快满的条目", back)
-        self.assertIn('CommandSpec("背包容量", aliases=("我的背包容量", "背包空间")', manifest)
+    def test_missing_identity_does_not_open_the_database(self) -> None:
+        with patch("nonebot_plugin_xiuxian_2.features.back.capacity_view.DatabaseUnitOfWork") as uow:
+            payload = self.app.capacity(" ")
+        self.assertFalse(payload["ok"])
+        self.assertEqual((payload["reason"], payload["subject"]), ("user_missing", "actor"))
+        uow.assert_not_called()
+
+    def test_missing_database_or_parent_is_never_created(self) -> None:
+        for database in (self.db, self.db.parent / "absent" / "game.db"):
+            with self.subTest(database=database):
+                with self.assertLogs("nonebot_plugin_xiuxian_2.features.back.capacity_view", level="ERROR"):
+                    payload = BackpackCapacityApplication(database, LIMIT).capacity(ME)
+                self.assertFalse(payload["ok"])
+                self.assertEqual((payload["reason"], payload["subject"]), ("inventory_read_failed", "backpack"))
+                self.assertFalse(database.exists())
+        self.assertFalse((self.db.parent / "absent").exists())
 
 
 if __name__ == "__main__":

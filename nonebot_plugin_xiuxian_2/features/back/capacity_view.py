@@ -21,13 +21,17 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 import sqlite3
 from typing import Any
-from loguru import logger
+from uuid import uuid4
 
+from ...core.errors import DomainError
+from ...core.numeric import require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork
 
+logger = logging.getLogger(__name__)
 TABLE = "back"
 WARN_PERCENT = 80
 WARN_RATIO = WARN_PERCENT / 100
@@ -62,10 +66,16 @@ class BackpackCapacityApplication:
     def _columns(uow: DatabaseUnitOfWork, table: str) -> set[str]:
         return {str(row["name"]) for row in uow.query_all(f'PRAGMA table_info("{table}")')}
 
-    def _empty(self, notice: str | None = None) -> dict[str, Any]:
+    def _empty(
+        self, notice: str | None = None, *, reason: str | None = None,
+        subject: str | None = None, diagnostic_id: str | None = None,
+    ) -> dict[str, Any]:
         return {
             "ok": notice is None,
             "notice": notice,
+            "reason": reason,
+            "subject": subject,
+            "diagnostic_id": diagnostic_id,
             "limit": self.max_goods_num,
             "entries": 0,
             "total_items": 0,
@@ -78,43 +88,60 @@ class BackpackCapacityApplication:
     def capacity(self, user_id: str) -> dict[str, Any]:
         user_id = str(user_id or "").strip()
         if not user_id:
-            return self._empty("缺少玩家身份，无法检查背包容量。")
+            return self._empty("缺少玩家身份，无法检查背包容量。", reason="user_missing", subject="actor")
 
         try:
             with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
                 if not self._table_exists(uow, TABLE):
-                    return self._empty("暂无背包数据：背包表尚未创建。")
+                    return self._empty("暂无背包数据：背包表尚未创建。", reason="schema_missing", subject=TABLE)
                 columns = self._columns(uow, TABLE)
                 if not {"user_id", "goods_num"} <= columns:
-                    return self._empty("暂无背包数据：背包表结构不完整。")
+                    return self._empty("暂无背包数据：背包表结构不完整。", reason="schema_missing", subject=TABLE)
                 name_sql = "goods_name" if "goods_name" in columns else "''"
                 id_sql = "goods_id" if "goods_id" in columns else "0"
                 rows = uow.query_all(
                     f'SELECT {id_sql} AS goods_id,{name_sql} AS goods_name,'
                     'COALESCE(goods_num,0) AS goods_num FROM "back" '
-                    "WHERE user_id=? AND COALESCE(goods_num,0)>0 "
-                    "ORDER BY COALESCE(goods_num,0) DESC,goods_name ASC",
+                    "WHERE user_id=?",
                     (user_id,),
                 )
-        except sqlite3.Error as exc:
-            logger.opt(exception=exc).error("背包容量读取失败 subject=backpack")
-            return dict(self._empty("暂时无法读取背包数据，请稍后再试。"),
-                        reason="inventory_read_failed", subject="backpack")
+        except sqlite3.Error:
+            reference = uuid4().hex[:12]
+            logger.error(
+                "backpack capacity read failed reason=inventory_read_failed subject=backpack reference=%s",
+                reference, exc_info=True,
+            )
+            return self._empty(
+                "暂时无法读取背包数据，请稍后再试。", reason="inventory_read_failed",
+                subject="backpack", diagnostic_id=reference,
+            )
+
+        items = []
+        try:
+            for row in rows:
+                count = require_exact_integer(row["goods_num"], field="goods_num", subject=str(row["goods_id"]))
+                if count > 0:
+                    items.append({
+                        "goods_id": _int(row["goods_id"]),
+                        "name": str(row["goods_name"] or "").strip() or f"物品#{_int(row['goods_id'])}",
+                        "count": count,
+                    })
+        except DomainError as exc:
+            if exc.code != "currency_precision_unavailable":
+                raise
+            return self._empty(
+                "背包物品数量不是可核实的整数，无法检查容量，请联系管理员核对。",
+                reason=exc.details["reason"], subject=exc.details["subject"],
+            )
+        # SQLite orders exact ASCII BLOB quantities by bytes, not their value.
+        items.sort(key=lambda item: (-item["count"], item["name"]))
 
         payload = self._empty()
-        payload["entries"] = len(rows)
-        if not rows:
+        payload["entries"] = len(items)
+        if not items:
             payload["notice"] = "背包空空如也，暂时不用担心容量。"
             return payload
 
-        items = [
-            {
-                "goods_id": _int(row["goods_id"]),
-                "name": str(row["goods_name"] or "").strip() or f"物品#{_int(row['goods_id'])}",
-                "count": _int(row["goods_num"]),
-            }
-            for row in rows
-        ]
         payload["total_items"] = sum(item["count"] for item in items)
 
         limit = self.max_goods_num
@@ -138,7 +165,10 @@ def format_backpack_capacity(payload: dict[str, Any], *, format_number=None) -> 
     """渲染背包容量体检。纯函数：无 I/O、不依赖 NoneBot。"""
     notice = str(payload.get("notice") or "").strip()
     if not payload.get("ok"):
-        return notice or "暂时无法检查背包容量。"
+        notice = notice or "暂时无法检查背包容量。"
+        if payload.get("diagnostic_id"):
+            notice += f"（定位号：{payload['diagnostic_id']}）"
+        return notice
 
     fmt = format_number or (lambda value: f"{int(value):,}")
     limit = int(payload.get("limit") or 0)
