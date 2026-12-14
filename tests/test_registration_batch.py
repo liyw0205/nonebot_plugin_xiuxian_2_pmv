@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from unittest.mock import Mock
 
 import nonebot
 
@@ -27,9 +28,11 @@ class FakeRegistrationManager:
 
 
 class RegistrationBatcherTests(unittest.IsolatedAsyncioTestCase):
-    async def test_concurrent_submits_are_coalesced_into_one_batch(self) -> None:
+    async def test_lazy_resolver_coalesces_requests_and_preserves_each_result(self) -> None:
         manager = FakeRegistrationManager()
-        batcher = RegistrationBatcher(manager, max_batch_size=20, flush_delay=0.02)
+        resolver = Mock(return_value=manager)
+        batcher = RegistrationBatcher(resolver, max_batch_size=20, flush_delay=0.02)
+        resolver.assert_not_called()
 
         async def submit(index: int):
             return await batcher.submit(
@@ -42,7 +45,7 @@ class RegistrationBatcherTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(manager.calls), 1)
         self.assertEqual(len(manager.calls[0]), 10)
-        self.assertEqual(results[0], (True, "created:0"))
+        self.assertEqual(results, [(True, f"created:{index}") for index in range(10)])
 
 
 if __name__ == "__main__":
