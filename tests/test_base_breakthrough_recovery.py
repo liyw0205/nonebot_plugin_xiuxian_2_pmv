@@ -118,6 +118,70 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.assertEqual(sorted(result.status for result in results), ["applied", "duplicate"])
         self.factory.assert_called_once()
 
+    def test_state_changed_rejection_is_replayed_after_snapshot_changes(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            uow.execute("UPDATE user_xiuxian SET exp=exp+1 WHERE user_id='a'")
+
+        first = self.resolve(operation="stale-snapshot")
+        self.assertEqual((first.status, first.reason), ("state_changed", "exp_changed"))
+        receipt = self.row(
+            self.game, "direct_breakthrough_operations", "operation_id='stale-snapshot'"
+        )
+        self.assertEqual(receipt["outcome"], "rejected")
+
+        self.expected = self.row(self.game, "user_xiuxian", "user_id='a'")
+        replay = self.resolve(operation="stale-snapshot")
+
+        self.assertEqual((replay.status, replay.outcome), ("duplicate", "rejected"))
+        self.assertEqual((replay.reason, replay.subject), ("exp_changed", ""))
+        self.factory.assert_not_called()
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "before")
+        self.assertEqual(
+            self.row(self.game, "direct_breakthrough_operations", "operation_id='stale-snapshot'")["outcome"],
+            "rejected",
+        )
+
+    def test_rejected_snapshot_receipts_roll_back_together(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            uow.execute("UPDATE user_xiuxian SET exp=exp+1 WHERE user_id='a'")
+            uow.execute(
+                "CREATE TRIGGER ignore_rejection_plan BEFORE INSERT ON direct_breakthrough_plans "
+                "BEGIN SELECT RAISE(IGNORE); END"
+            )
+
+        with self.assertRaises(DomainError) as error:
+            self.resolve(operation="rejection-plan-ignored")
+
+        self.assertEqual(error.exception.details, {
+            "reason": "breakthrough_write_rejected", "subject": "operation",
+        })
+        self.assertIsNone(self.row(
+            self.game, "direct_breakthrough_operations", "operation_id='rejection-plan-ignored'"
+        ))
+        self.assertIsNone(self.row(
+            self.game, "direct_breakthrough_plans", "operation_id='rejection-plan-ignored'"
+        ))
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["exp"], 10001)
+        self.factory.assert_not_called()
+
+    def test_historical_rejection_without_reason_keeps_legacy_fallback(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            uow.execute(
+                "INSERT INTO direct_breakthrough_operations "
+                "(operation_id,user_id,outcome,from_level,to_level,exp_loss,payload) "
+                "VALUES('legacy-rejection','a','rejected','before','before','0','{}')"
+            )
+            uow.execute(
+                "INSERT INTO direct_breakthrough_plans(operation_id,payload) "
+                "VALUES('legacy-rejection','{\"status\":\"rejected\",\"message\":\"old\"}')"
+            )
+
+        result = self.app.direct_breakthrough_replay("legacy-rejection", "a")
+
+        self.assertEqual((result.status, result.reason, result.subject), (
+            "duplicate", "legacy_rejection", "operation",
+        ))
+
     def test_outbox_failure_rolls_back_plan_and_core(self):
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
             uow.execute("CREATE TRIGGER fail BEFORE INSERT ON domain_outbox BEGIN SELECT RAISE(ABORT,'outbox failed'); END")

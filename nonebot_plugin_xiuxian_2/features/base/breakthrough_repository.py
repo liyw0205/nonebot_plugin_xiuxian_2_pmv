@@ -76,13 +76,45 @@ class BaseDirectBreakthroughSqlRepository:
             return result
         payload = json.loads(plan["payload"])
         if str(row["outcome"]) == "rejected":
+            reason = payload.get("reason")
+            subject = payload.get("subject")
             return replace(
                 result,
                 message=str(payload.get("message") or ""),
-                reason=str(payload.get("reason") or "legacy_rejection"),
-                subject=str(payload.get("subject") or "operation"),
+                reason=("legacy_rejection" if reason is None else str(reason)),
+                subject=("operation" if subject is None else str(subject)),
             )
         return replace(result, message=payload["message"] + plan["effects_message"], effects_event_id=self.event_id(operation_id))
+
+    def _persist_rejection(
+        self, uow, operation_id: str, user_id: str, *, level: str,
+        message: str, reason: str, subject: str,
+    ) -> BaseDirectBreakthroughResult:
+        rejection = {
+            "status": "rejected", "message": message, "reason": reason, "subject": subject,
+        }
+        encoded = json.dumps(rejection, ensure_ascii=True, separators=(",", ":"))
+        saved_operation = uow.execute(
+            f"INSERT INTO {self.OPERATION_TABLE} "
+            "(operation_id,user_id,outcome,from_level,to_level,exp_loss,payload) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (operation_id, user_id, "rejected", level, level, "0", encoded),
+        )
+        saved_plan = uow.execute(
+            f"INSERT INTO {self.PLAN_TABLE}(operation_id,payload) VALUES(?,?)",
+            (operation_id, encoded),
+        )
+        if saved_operation.rowcount != 1 or saved_plan.rowcount != 1:
+            raise DomainError(
+                "breakthrough_write_rejected", "direct breakthrough rejection receipt was not saved",
+                {"reason": "breakthrough_write_rejected", "subject": "operation"},
+            )
+        return replace(
+            self._result("rejected", user_id, "rejected", level, level),
+            message=message,
+            reason=reason,
+            subject=subject,
+        )
 
     @staticmethod
     def event_id(operation_id):
@@ -125,39 +157,39 @@ class BaseDirectBreakthroughSqlRepository:
                 as_int_like(row[key]) != as_int_like(expected.get(key))
                 for key in ("exp", "hp", "mp", "level_up_rate")
             ):
-                return _reason_replace(self._result("state_changed", user_id), reason=first_difference(tuple(str(row[k] or "") for k in ("level","level_up_cd")) + tuple(as_int_like(row[k]) for k in ("exp","hp","mp","level_up_rate")), tuple(str(expected.get(k) or "") for k in ("level","level_up_cd")) + tuple(as_int_like(expected.get(k)) for k in ("exp","hp","mp","level_up_rate")), ("level_changed","breakthrough_cooldown_changed","exp_changed","hp_changed","mp_changed","breakthrough_rate_changed")), subject="")
+                reason = first_difference(
+                    tuple(str(row[k] or "") for k in ("level", "level_up_cd"))
+                    + tuple(as_int_like(row[k]) for k in ("exp", "hp", "mp", "level_up_rate")),
+                    tuple(str(expected.get(k) or "") for k in ("level", "level_up_cd"))
+                    + tuple(as_int_like(expected.get(k)) for k in ("exp", "hp", "mp", "level_up_rate")),
+                    (
+                        "level_changed", "breakthrough_cooldown_changed", "exp_changed", "hp_changed",
+                        "mp_changed", "breakthrough_rate_changed",
+                    ),
+                )
+                self._persist_rejection(
+                    uow,
+                    operation_id,
+                    user_id,
+                    level=str(row["level"] or ""),
+                    message="",
+                    reason=reason,
+                    subject="",
+                )
+                return _reason_replace(self._result("state_changed", user_id), reason=reason, subject="")
             occurred_at = self.clock.now().astimezone().replace(tzinfo=None).isoformat(sep=" ")
             # The factory is read-only: no effects escape a rolled-back random plan.
             plan = plan_factory(uow, dict(row), occurred_at)
             if "core" not in plan:
-                rejection = {
-                    "status": "rejected",
-                    "message": str(plan.get("message") or ""),
-                    "reason": str(plan.get("reason") or ""),
-                    "subject": str(plan.get("subject") or ""),
-                }
-                encoded = json.dumps(rejection, ensure_ascii=True, separators=(",", ":"))
                 level = str(row["level"] or "")
-                saved_operation = uow.execute(
-                    f"INSERT INTO {self.OPERATION_TABLE} "
-                    "(operation_id,user_id,outcome,from_level,to_level,exp_loss,payload) "
-                    "VALUES(?,?,?,?,?,?,?)",
-                    (operation_id, user_id, "rejected", level, level, "0", encoded),
-                )
-                saved_plan = uow.execute(
-                    f"INSERT INTO {self.PLAN_TABLE}(operation_id,payload) VALUES(?,?)",
-                    (operation_id, encoded),
-                )
-                if saved_operation.rowcount != 1 or saved_plan.rowcount != 1:
-                    raise DomainError(
-                        "breakthrough_write_rejected", "direct breakthrough rejection receipt was not saved",
-                        {"reason": "breakthrough_write_rejected", "subject": "operation"},
-                    )
-                return replace(
-                    self._result("rejected", user_id, "rejected", level, level),
-                    message=rejection["message"],
-                    reason=rejection["reason"],
-                    subject=rejection["subject"],
+                return self._persist_rejection(
+                    uow,
+                    operation_id,
+                    user_id,
+                    level=level,
+                    message=str(plan.get("message") or ""),
+                    reason=str(plan.get("reason") or ""),
+                    subject=str(plan.get("subject") or ""),
                 )
             result = self.apply(operation_id, user_id, occurred_at=occurred_at, _uow=uow, **plan["core"])
             if not result.applied:
