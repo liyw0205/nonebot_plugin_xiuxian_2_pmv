@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import ast
 import unittest
 from pathlib import Path
@@ -13,13 +12,10 @@ nonebot.init()
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
 
-ANCHOR_RE = re.compile(r"""anchor\s*=\s*["']([a-z_]+)["']""")
-SUPPRESS_RE = re.compile(r"apply_rank_suppress\s*=\s*(\w+)")
-
 # 文件 -> 按源码出现顺序的契约列表 (anchor, divide_by_three, apply_rank_suppress)。
 # 契约不绑定绝对行号：同一文件内新增无关代码不应让本表漂移。
 EXPECTED: dict[str, list[tuple[str, bool, str]]] = {
-    "compatibility/base_breakthrough_effects.py": [("gap", False, "False")],
+    "features/base/direct_breakthrough_effects.py": [("gap", False, "False")],
     "features/boss/exp_reward.py": [("gap", True, "default")],
     "features/training/event_planner.py": [("gap", True, "default")],
     "features/training/event_resolver.py": [
@@ -42,7 +38,14 @@ EXPECTED: dict[str, list[tuple[str, bool, str]]] = {
         ("gap", True, "default"),
         ("gap", True, "default"),
     ],
-    'features/world_events/presentation/world_events_commands.py': [("gap", False, "default")],
+    'features/world_events/reward_plans.py': [("gap", False, "default")],
+}
+
+# Generic compatibility delegates preserve caller-selected anchors; they do not
+# decide a gameplay reward. Keep their behavior in the numeric facade tests.
+FORWARDING_FUNCTIONS = {
+    "compatibility/base_breakthrough_effects.py": "_percent_exp_reward",
+    "infrastructure/database/number_binding.py": "percent_exp_reward",
 }
 
 # 高频玩法必须 ÷3 压制（文件 -> 该文件内的调用序号）。
@@ -57,46 +60,6 @@ REQUIRE_DIV3: dict[str, tuple[int, ...]] = {
 }
 
 
-def _code_only(src: str) -> str:
-    """把注释与文档字符串替换成等长空白（保留换行，行号不变）。
-
-    否则 `features/boss/exp_reward.py` 模块文档里那句
-    ``percent_exp_reward(..., divide_by_three=True, anchor="gap")`` 会被当成真实调用。
-    """
-    out: list[str] = []
-    i, n = 0, len(src)
-    while i < n:
-        ch = src[i]
-        if ch == "#":
-            while i < n and src[i] != "\n":
-                out.append(" ")
-                i += 1
-        elif src.startswith('"""', i) or src.startswith("'''", i):
-            quote = src[i:i + 3]
-            end = src.find(quote, i + 3)
-            end = n if end == -1 else end + 3
-            out.append("".join("\n" if c == "\n" else " " for c in src[i:end]))
-            i = end
-        elif ch in "\"'":
-            quote = ch
-            out.append(ch)
-            i += 1
-            while i < n:
-                if src[i] == "\\" and i + 1 < n:
-                    out.append(src[i:i + 2])
-                    i += 2
-                    continue
-                out.append(src[i])
-                if src[i] == quote:
-                    i += 1
-                    break
-                i += 1
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
-
-
 def scan_calls() -> dict[str, list[tuple[int, str, bool, str]]]:
     """解析包内所有真实 percent_exp_reward 调用（跳过定义、注释与文档字符串）。
 
@@ -109,11 +72,22 @@ def scan_calls() -> dict[str, list[tuple[int, str, bool, str]]]:
             continue
         src = path.read_text(encoding="utf-8", errors="ignore")
         rel = str(path.relative_to(PACKAGE))
-        for node in sorted(ast.walk(ast.parse(src)), key=lambda item: getattr(item, "lineno", 0)):
+        tree = ast.parse(src)
+        forwarded_calls = {
+            id(node)
+            for function in ast.walk(tree)
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and function.name == FORWARDING_FUNCTIONS.get(rel)
+            for node in ast.walk(function)
+            if isinstance(node, ast.Call)
+        }
+        for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
             if not isinstance(node, ast.Call):
                 continue
             name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
             if not name.endswith("percent_exp_reward"):
+                continue
+            if id(node) in forwarded_calls:
                 continue
             keywords = {item.arg: item.value for item in node.keywords}
             anchor = keywords.get("anchor")
@@ -129,29 +103,6 @@ def scan_calls() -> dict[str, list[tuple[int, str, bool, str]]]:
 
 
 class ProgressionSourceTableTests(unittest.TestCase):
-    def test_no_call_site_missing_from_table(self) -> None:
-        found = scan_calls()
-        self.assertEqual(
-            sorted(set(found) - set(EXPECTED)),
-            [],
-            "代码里出现了总表未登记的 percent_exp_reward 调用点（新增文件）",
-        )
-        for path, calls in sorted(found.items()):
-            with self.subTest(path=path):
-                self.assertEqual(
-                    len(calls),
-                    len(EXPECTED.get(path, [])),
-                    f"{path} 的调用点数与总表声明不一致",
-                )
-
-    def test_no_table_entry_missing_from_code(self) -> None:
-        found = scan_calls()
-        self.assertEqual(
-            sorted(set(EXPECTED) - set(found)),
-            [],
-            "总表登记的调用点所在文件在代码中不存在",
-        )
-
     def test_call_counts_match_table(self) -> None:
         found = scan_calls()
         by_file = {path: len(calls) for path, calls in found.items()}

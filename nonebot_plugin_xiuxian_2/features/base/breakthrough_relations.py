@@ -3,12 +3,22 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ...core.errors import DomainError
 from ...core.numeric import as_int_like
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
 def _encode(value):
     return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+
+
+def _reject(reason, subject, message):
+    raise DomainError(reason, message, {"reason": reason, "subject": str(subject)})
+
+
+def _require_write(cursor, subject):
+    if cursor.rowcount != 1:
+        _reject("breakthrough_relation_write_rejected", subject, "Direct breakthrough relation write rejected")
 
 
 class DirectBreakthroughRelations:
@@ -25,7 +35,7 @@ class DirectBreakthroughRelations:
         for table, fields in required.items():
             columns = {row["name"] for row in uow.query_all(f'PRAGMA table_info("{table}")')}
             if not set(fields) <= columns:
-                raise RuntimeError(f"direct breakthrough schema_missing: {table}")
+                _reject("schema_missing", table, f"direct breakthrough schema_missing: {table}")
 
     def _prepare(self, event_id, intent, *, skip=False):
         with DatabaseUnitOfWork(self.player_database, immediate=True) as player:
@@ -40,7 +50,7 @@ class DirectBreakthroughRelations:
             )
             if previous is not None:
                 if previous["intent"] != _encode(intent):
-                    raise ValueError("direct breakthrough relation intent conflict")
+                    _reject("operation_conflict", event_id, "direct breakthrough relation intent conflict")
                 return previous
             source, target = intent["source_id"], intent["target_id"]
             kind = intent["kind"]
@@ -60,34 +70,38 @@ class DirectBreakthroughRelations:
                 payload["reward_count"] = count + 1
             status = "prepared" if valid and not skip else "skipped"
             if status == "prepared" and kind == "mentor":
-                player.execute(
+                changed = player.execute(
                     "UPDATE mentor SET breakthrough_reward_count=? WHERE user_id=?",
                     (payload["reward_count"], source),
                 )
-            player.execute(
+                _require_write(changed, "mentor_count")
+            saved = player.execute(
                 "INSERT INTO direct_breakthrough_relation_receipts(event_id,intent,payload,status) VALUES(?,?,?,?)",
                 (event_id, _encode(intent), _encode(payload), status),
             )
+            _require_write(saved, "relation_receipt")
             return {"payload": _encode(payload), "status": status}
 
     def _grant(self, game, event_id, payload):
         target = payload["target_id"]
         row = game.query_one("SELECT rowid AS _rowid,* FROM user_xiuxian WHERE user_id=? ORDER BY rowid LIMIT 1", (target,))
         if row is None:
-            raise RuntimeError("direct breakthrough reward recipient unavailable")
+            _reject("recipient_missing", target, "direct breakthrough reward recipient unavailable")
         reward = int(payload["reward_exp"])
         new_exp = as_int_like(row["exp"]) + reward
         if payload["kind"] == "mentor" and new_exp > min(int(payload["max_exp"]), int(self.cap_for(row))):
-            raise RuntimeError("direct breakthrough reward deferred: mentor exp cap")
+            _reject("breakthrough_reward_cap_reached", target, "direct breakthrough reward deferred: mentor exp cap")
         power = self.power_for(dict(row), new_exp)
-        game.execute(
+        changed = game.execute(
             "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL),power=? WHERE rowid=?",
             (str(reward), str(power), row["_rowid"]),
         )
-        game.execute(
+        _require_write(changed, "reward_recipient")
+        saved = game.execute(
             "INSERT INTO direct_breakthrough_relation_rewards(event_id,payload) VALUES(?,?)",
             (event_id, _encode(payload)),
         )
+        _require_write(saved, "reward_receipt")
 
     def _finalize(self, event_id, payload):
         with DatabaseUnitOfWork(self.player_database, immediate=True) as player:
@@ -95,7 +109,7 @@ class DirectBreakthroughRelations:
                 "SELECT status,payload FROM direct_breakthrough_relation_receipts WHERE event_id=?", (event_id,),
             )
             if receipt is None or receipt["payload"] != _encode(payload) or receipt["status"] == "skipped":
-                raise RuntimeError("direct breakthrough reward reservation mismatch")
+                _reject("breakthrough_relation_reservation_mismatch", event_id, "direct breakthrough reward reservation mismatch")
             if receipt["status"] == "applied":
                 return
             if payload["kind"] == "mentor":
@@ -104,30 +118,35 @@ class DirectBreakthroughRelations:
                     (payload["target_id"], payload["source_id"], "师父突破返修", payload["target_description"]),
                     (payload["source_id"], payload["target_id"], "徒弟突破回馈", payload["source_description"]),
                 ):
-                    player.execute(
+                    changed = player.execute(
                         f'INSERT INTO statistics(user_id,"{key}") VALUES(?,?) '
                         f'ON CONFLICT(user_id) DO UPDATE SET "{key}"=COALESCE("{key}",0)+excluded."{key}"',
                         (user_id, str(payload["reward_exp"])),
                     )
+                    _require_write(changed, "relation_statistics")
                     row = player.query_one("SELECT mentor_history FROM mentor WHERE user_id=?", (user_id,))
                     history = json.loads((row or {}).get("mentor_history") or "[]")
                     if not isinstance(history, list):
-                        raise ValueError("mentor_history must be a list")
+                        _reject("breakthrough_relation_data_invalid", "mentor_history", "mentor_history must be a list")
                     history.append({
                         "time": payload["occurred_at"], "type": "breakthrough_reward",
                         "related_id": related_id, "description": f"{description}（{count}）",
                     })
-                    player.execute(
+                    saved = player.execute(
                         "INSERT INTO mentor(user_id,mentor_history) VALUES(?,?) "
                         "ON CONFLICT(user_id) DO UPDATE SET mentor_history=excluded.mentor_history",
                         (user_id, _encode(history[-int(payload["history_limit"]):])),
                     )
+                    _require_write(saved, "mentor_history")
             # Never restore the old count here: the relationship may have changed.
-            player.execute("UPDATE direct_breakthrough_relation_receipts SET status='applied' WHERE event_id=?", (event_id,))
+            completed = player.execute("UPDATE direct_breakthrough_relation_receipts SET status='applied' WHERE event_id=?", (event_id,))
+            _require_write(completed, "relation_receipt")
 
     def settle(self, operation_id, event_id, intent, *, skip=False):
         if not self.game_database.is_file() or not self.player_database.is_file():
-            raise RuntimeError("direct breakthrough relation databases unavailable")
+            missing = self.game_database if not self.game_database.is_file() else self.player_database
+            _reject("breakthrough_relation_database_unavailable", "game" if missing == self.game_database else "player",
+                    "direct breakthrough relation databases unavailable")
         if intent["kind"] not in {"partner", "mentor"} or int(intent["reward_exp"]) <= 0 or intent["source_id"] == intent["target_id"]:
             raise ValueError("invalid direct breakthrough reward")
         if event_id != f"direct-breakthrough:{operation_id}:effects:{intent['kind']}":
@@ -141,7 +160,7 @@ class DirectBreakthroughRelations:
                 (str(operation_id), intent["source_id"]),
             )
             if root is None or intent not in json.loads(root["payload"])["relations"]:
-                raise ValueError("direct breakthrough reward has no committed root intent")
+                _reject("breakthrough_relation_root_missing", operation_id, "direct breakthrough reward has no committed root intent")
             prepared = self._prepare(event_id, intent, skip=skip)
             if prepared["status"] == "skipped":
                 return None
@@ -150,7 +169,7 @@ class DirectBreakthroughRelations:
             if previous is None:
                 self._grant(game, event_id, payload)
             elif previous["payload"] != _encode(payload):
-                raise ValueError("direct breakthrough game reward conflict")
+                _reject("operation_conflict", event_id, "direct breakthrough game reward conflict")
         self._finalize(event_id, payload)
         return payload
 

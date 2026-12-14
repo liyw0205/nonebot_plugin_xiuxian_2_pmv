@@ -322,7 +322,8 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.resolve(repository_only=True)
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
             uow.execute("UPDATE user_xiuxian SET exp=20000 WHERE user_id='m'")
-        self.app.direct_breakthrough_replay("root", "a")
+        deferred = self.app.direct_breakthrough_replay("root", "a")
+        self.assertEqual((deferred.reason, deferred.subject), ("breakthrough_reward_cap_reached", "m"))
         self.assertEqual(self.row(self.player, "direct_breakthrough_relation_receipts")["status"], "prepared")
         self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
@@ -342,6 +343,71 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
             uow.execute("DROP TRIGGER fail")
         self.app.direct_breakthrough_replay("root", "a")
         self.assertEqual(self.row(self.player, "statistics", "user_id='m'")["师父突破返修"], 100)
+
+    def _assert_ignored_relation_write_recovers_once(self, database, trigger, phase, subject):
+        self.relation_plans = [self.relation()]
+        with DatabaseUnitOfWork(database, immediate=True) as uow:
+            uow.execute(f"CREATE TRIGGER ignore_relation {trigger} BEGIN SELECT RAISE(IGNORE); END")
+        result = self.resolve()
+        self.assertEqual((result.status, result.reason, result.subject), (
+            "applied", "breakthrough_relation_write_rejected", subject,
+        ))
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "after")
+        self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
+        receipt = self.row(self.player, "direct_breakthrough_relation_receipts")
+        if phase == "prepare":
+            self.assertIsNone(receipt)
+            self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["breakthrough_reward_count"], 26)
+        else:
+            self.assertEqual(receipt["status"], "prepared")
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='m'")["exp"],
+                         10100 if phase == "finalize" else 10000)
+        self.assertIsNone(self.row(self.player, "statistics", "user_id='m'"))
+        self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["mentor_history"], "[]")
+        with DatabaseUnitOfWork(database, immediate=True) as uow:
+            uow.execute("DROP TRIGGER ignore_relation")
+        self.app.direct_breakthrough_replay("root", "a")
+        self.app.direct_breakthrough_replay("root", "a")
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='m'")["exp"], 10100)
+        self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["breakthrough_reward_count"], 27)
+        self.assertEqual(self.row(self.player, "statistics", "user_id='m'")["师父突破返修"], 100)
+        self.assertEqual(len(json.loads(self.row(self.player, "mentor", "user_id='a'")["mentor_history"])), 1)
+        self.assertEqual(self.row(self.game, "domain_outbox")["status"], "sent")
+
+    def test_ignored_reservation_receipt_rolls_back_reward_count(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE INSERT ON direct_breakthrough_relation_receipts", "prepare", "relation_receipt",
+        )
+
+    def test_ignored_reservation_count_does_not_create_entitlement(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE UPDATE OF breakthrough_reward_count ON mentor", "prepare", "mentor_count",
+        )
+
+    def test_ignored_reward_receipt_rolls_back_recipient_assets(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.game, "BEFORE INSERT ON direct_breakthrough_relation_rewards", "grant", "reward_receipt",
+        )
+
+    def test_ignored_reward_assets_do_not_create_paid_receipt(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.game, "BEFORE UPDATE OF exp ON user_xiuxian WHEN NEW.user_id='m'", "grant", "reward_recipient",
+        )
+
+    def test_ignored_relation_statistics_roll_back_finalize(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE INSERT ON statistics WHEN NEW.user_id='m'", "finalize", "relation_statistics",
+        )
+
+    def test_ignored_relation_history_rolls_back_finalize(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE UPDATE OF mentor_history ON mentor", "finalize", "mentor_history",
+        )
+
+    def test_ignored_relation_completion_does_not_repeat_statistics(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE UPDATE OF status ON direct_breakthrough_relation_receipts", "finalize", "relation_receipt",
+        )
 
     def test_partner_and_mentor_same_recipient_partial_replay(self):
         self.relation_plans = [self.relation("partner"), {**self.relation(), "depends_on_partner": True}]
@@ -554,7 +620,8 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.relation_plans = [self.relation()]
         with DatabaseUnitOfWork(self.player, immediate=True) as uow:
             uow.execute("DROP TABLE direct_breakthrough_relation_receipts")
-        self.resolve()
+        result = self.resolve()
+        self.assertEqual((result.reason, result.subject), ("schema_missing", "direct_breakthrough_relation_receipts"))
         self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
         self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["breakthrough_reward_count"], 26)
         with DatabaseUnitOfWork(self.player, read_only=True) as uow:

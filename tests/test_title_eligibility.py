@@ -193,6 +193,8 @@ class TitleConditionEvaluationTest(unittest.TestCase):
 
     def test_supplied_snapshot_and_unlocked_ids_skip_legacy_reads(self) -> None:
         titles = {
+            "season_0_gold": {"condition": "由赛季奖励领取"},
+            "10": {"condition": "修仙签到>=20"},
             "1": {
                 "name": "签到修士",
                 "desc": "",
@@ -226,7 +228,7 @@ class TitleConditionEvaluationTest(unittest.TestCase):
             )
 
         self.assertEqual([title["id"] for title in unlockable], ["1"])
-        self.assertEqual(len(records), 1)
+        self.assertEqual([record["id"] for record in records], ["1", "10", "season_0_gold"])
         self.assertEqual(records[0]["id"], "1")
         self.assertTrue(records[0]["satisfied"])
 
