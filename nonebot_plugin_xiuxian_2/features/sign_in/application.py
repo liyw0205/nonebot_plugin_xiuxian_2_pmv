@@ -116,6 +116,10 @@ class SignInApplication:
         if isinstance(occurred_at, str):
             try:
                 occurred_at = datetime.fromisoformat(occurred_at)
+                if self.history_capture is not None:
+                    from ..daily.history_evidence import business_moment
+
+                    occurred_at = business_moment(occurred_at)
             except ValueError as exc:
                 raise DomainError("sign_in_effect_time_invalid", "invalid sign-in effect time",
                                   {"reason": "sign_in_effect_time_invalid", "subject": "source_evidence"}) from exc
@@ -123,12 +127,10 @@ class SignInApplication:
         if evidence is not None:
             if self.history_capture is None:
                 raise RuntimeError("sign-in daily history projection is not configured")
-            from ..daily.history_evidence import business_moment
             from ..tasks.history import DailyTaskHistoryRepository
 
             with DatabaseUnitOfWork(self.history_capture.player_database, immediate=True) as player:
                 DailyTaskHistoryRepository().project(player, evidence, user_id=payload["user_id"])
-            kwargs["occurred_at"] = business_moment(payload["occurred_at"])
         effect_args = {
             "user_id": str(payload["user_id"]),
             "operation_id": str(payload["operation_id"]),

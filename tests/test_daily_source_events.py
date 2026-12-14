@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -157,30 +157,80 @@ def test_effect_retry_without_daily_capture_uses_original_occurrence_time(sign_c
     assert game_rows(context, "sign_in_task_events")[0]["occurred_at"] == MOMENT.isoformat()
 
 
-def test_legacy_sign_receipt_replays_effects_at_original_business_time(sign_context):
+@pytest.mark.parametrize("clock_zone,capture_before,capture_after", [
+    (ZoneInfo("Asia/Shanghai"), False, False),
+    (timezone.utc, False, False),
+    (timezone.utc, True, True),
+    (timezone.utc, False, True),
+])
+def test_legacy_sign_receipt_replays_effects_at_original_business_time(
+    sign_context, clock_zone, capture_before, capture_after,
+):
     context = sign_context
-    context.sign.history_capture = None
-    context.clock.now = lambda: datetime(2026, 12, 10, 12, tzinfo=ZoneInfo("Asia/Shanghai"))
-    effects = Mock()
-    effects.on_signed.return_value = None
+    context.sign.history_capture = context.capture if capture_before else None
+    now = datetime(2026, 12, 16, 12, tzinfo=clock_zone)
+    context.clock.now = lambda: now
+    lottery = SimpleNamespace(settle=Mock(side_effect=[
+        RuntimeError("temporary lottery failure"),
+        SimpleNamespace(status="applied", lottery_number=None, prize_tier=None),
+        SimpleNamespace(status="duplicate", lottery_number=None, prize_tier=None),
+    ]))
+    effects = SignInApplicationEffects(
+        context.game, lottery=lottery, clock=context.clock,
+        statistics=SignInStatisticsRepository(context.game),
+        tasks=ApplicationSignInTaskEffects(SignInTaskRepository(context.game), context.clock),
+    )
     context.sign.effects = effects
     with DatabaseUnitOfWork(context.game, immediate=True) as uow:
         uow.execute(
             "INSERT INTO sign_in_operations(operation_id,user_id,stone,created_at) "
             "VALUES(?,?,?,?)",
-            ("legacy-sign", "u", 10, "2026-12-07 16:30:00"),
+            ("legacy-sign", "u", 10, "2026-12-13 16:30:00"),
         )
+    before = game_rows(context, "user_xiuxian")
+    receipt = game_rows(context, "sign_in_operations")
 
-    replay = context.sign.claim(user_id="u", operation_id="legacy-sign")
+    first = context.sign.claim(user_id="u", operation_id="legacy-sign")
+    assert first.replayed and "稍后补偿" in first.message
+    outbox = game_rows(context, "domain_outbox")[0]
+    assert outbox["status"] == "pending"
+    frozen_payload = outbox["payload_json"]
+    occurred_at = datetime(2026, 12, 13, 16, 30, tzinfo=timezone.utc)
+    assert json.loads(frozen_payload)["occurred_at"] == occurred_at.astimezone(clock_zone).isoformat()
+    assert "daily_evidence" not in json.loads(frozen_payload)
+    first_moment = occurred_at.astimezone(ZoneInfo("Asia/Shanghai") if capture_before else clock_zone)
+    assert lottery.settle.call_args.kwargs["business_date"] == first_moment.date().isoformat()
 
-    assert replay.replayed
-    assert effects.on_signed.call_args.kwargs["occurred_at"] == datetime(
-        2026, 12, 8, 0, 30, tzinfo=ZoneInfo("Asia/Shanghai")
+    context.clock.now = lambda: now + timedelta(days=1)
+    restarted = SignInApplication(
+        context.game, history_capture=context.capture if capture_after else None,
+        clock=context.clock, effects=effects, lower_limit=10, upper_limit=10,
+    )
+    assert restarted.claim(user_id="u", operation_id="legacy-sign").replayed
+    assert restarted.claim(user_id="u", operation_id="legacy-sign").replayed
+    expected = occurred_at.astimezone(ZoneInfo("Asia/Shanghai") if capture_after else clock_zone)
+    for call in lottery.settle.call_args_list[1:]:
+        assert call.kwargs["business_date"] == expected.date().isoformat()
+        assert call.kwargs["occurred_at"].isoformat() == expected.isoformat()
+        assert call.kwargs["operation_id"] == "lottery:legacy-sign"
+    assert len(game_rows(context, "sign_in_statistics_events")) == 1
+    assert game_rows(context, "sign_in_statistics_events")[0]["created_at"] == expected.isoformat()
+    assert len(game_rows(context, "sign_in_task_events")) == 1
+    assert game_rows(context, "sign_in_task_events")[0]["occurred_at"] == expected.isoformat()
+    task = game_rows(context, "sign_in_task_projection")[0]
+    week = expected.isocalendar()
+    assert (task["daily_period"], task["weekly_period"], task["daily_progress"], task["weekly_progress"]) == (
+        expected.date().isoformat(), f"{week.year}-W{week.week:02d}", 1, 1,
     )
     outbox = game_rows(context, "domain_outbox")[0]
-    assert json.loads(outbox["payload_json"])["occurred_at"] == (
-        "2026-12-08T00:30:00+08:00"
-    )
+    assert outbox["status"] == "sent"
+    assert outbox["payload_json"] == frozen_payload
+    assert game_rows(context, "user_xiuxian") == before
+    assert game_rows(context, "sign_in_operations") == receipt
+    assert not game_rows(context, "sign_in_daily")
+    with DatabaseUnitOfWork(context.player, read_only=True) as uow:
+        assert not uow.query_all("SELECT * FROM daily_task_history")
+        assert not uow.query_all("SELECT * FROM daily_history_projection_receipts")
 
 
 def test_legacy_sign_receipt_with_unknown_owner_is_rejected(sign_context):
