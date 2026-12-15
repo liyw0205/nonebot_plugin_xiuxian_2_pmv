@@ -279,6 +279,58 @@ class SectMemberFilterTests(unittest.TestCase):
         self.assertEqual(count_sect_positions(self.ROWS), {"1": 1, "2": 2})
         self.assertEqual(count_sect_positions([]), {})
 
+    def test_neutral_member_view_preserves_filter_and_count_contract(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.sect.member_view import (
+            count_sect_positions,
+            filter_sect_member_rows,
+        )
+
+        filtered = filter_sect_member_rows(self.ROWS, "长老", self.TITLES)
+        self.assertEqual([row["user_id"] for row in filtered], ["u2", "u3"])
+        self.assertEqual(count_sect_positions(filtered), {"2": 2})
+
+    def test_neutral_member_view_import_has_no_host_or_database_dependency(self) -> None:
+        import subprocess
+        import sys
+
+        script = r'''
+import importlib.abc
+import sqlite3
+import sys
+import types
+from pathlib import Path
+
+package = types.ModuleType("nonebot_plugin_xiuxian_2")
+package.__path__ = [str(Path.cwd() / "nonebot_plugin_xiuxian_2")]
+sys.modules[package.__name__] = package
+
+class NoHostImports(importlib.abc.MetaPathFinder):
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split(".", 1)[0] in {"nonebot", "astrbot", "flask"}:
+            raise AssertionError("unexpected host import: " + fullname)
+        return None
+
+sys.meta_path.insert(0, NoHostImports())
+sqlite3.connect = lambda *args, **kwargs: (_ for _ in ()).throw(
+    AssertionError("unexpected database connection")
+)
+from nonebot_plugin_xiuxian_2.features.sect.member_view import (
+    count_sect_positions,
+    filter_sect_member_rows,
+)
+rows = [{"user_name": "a", "sect_position": "1", "level": "炼气", "user_id": "u"}]
+assert filter_sect_member_rows(rows, "u", {"1": "宗主"}) == rows
+assert count_sect_positions(rows) == {"1": 1}
+'''
+        result = subprocess.run(
+            [sys.executable, "-S", "-c", script],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
 
 class PackageRegressionTests(unittest.TestCase):
     PATTERN = "current_page = int(args.extract_plain_text("
