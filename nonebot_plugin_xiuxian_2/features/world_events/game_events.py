@@ -85,14 +85,6 @@ def _extract_economy_delta(meta: dict[str, Any]) -> dict[str, Any]:
 
 
 def _record_statistics(user_id: str, event_key: str, amount: int, meta: dict[str, Any]) -> list[str]:
-    try:
-        from ..info.statistics_service import update_statistics_value
-    except Exception as exc:
-        if meta.get("require_effects") is True:
-            raise
-        _log_warning(f"加载统计入口失败：{exc}")
-        return []
-
     stat_keys = list(EVENT_STAT_KEYS.get(event_key, ()))
     extra_keys = meta.get("stat_keys")
     if isinstance(extra_keys, str):
@@ -114,22 +106,24 @@ def _record_statistics(user_id: str, event_key: str, amount: int, meta: dict[str
             for stat_key in dict.fromkeys(stat_keys)
         }
         try:
-            from ..game_events.statistics import GameEventStatisticsRepository
-            from ...paths import get_paths
-            from ..admin.impersonation_state import _impersonating_users
-            from ...infrastructure.database.player_data_access import invalidate_player_data_cache
+            repository = meta.get("_statistics_repository")
+            legacy = repository is None or meta.get("_explicit_paths") is False
+            statistics_user = str(user_id)
+            if legacy:
+                from ..game_events.statistics import GameEventStatisticsRepository
+                from ...paths import get_paths
+                from ..admin.impersonation_state import _impersonating_users
+                from ...infrastructure.database.player_data_access import invalidate_player_data_cache
 
-            repository = meta.get("_statistics_repository") or GameEventStatisticsRepository(
-                get_paths().player_db
-            )
-            statistics_user = str(_impersonating_users.get(str(user_id), user_id))
+                repository = repository or GameEventStatisticsRepository(get_paths().player_db)
+                statistics_user = str(_impersonating_users.get(str(user_id), user_id))
             changed = repository.record(
                 event_id=str(meta["event_id"]),
                 user_id=statistics_user,
                 increments=increments,
                 occurred_at=str(meta.get("occurred_at") or datetime.now().astimezone().isoformat()),
             )
-            if changed:
+            if changed and legacy:
                 invalidate_player_data_cache("statistics", tuple(increments))
             return list(increments)
         except Exception as exc:
@@ -137,6 +131,14 @@ def _record_statistics(user_id: str, event_key: str, amount: int, meta: dict[str
                 raise
             _log_warning(f"记录统计失败：user_id={user_id}, event={event_key}, error={exc}")
             return []
+
+    try:
+        from ..info.statistics_service import update_statistics_value
+    except Exception as exc:
+        if meta.get("require_effects") is True:
+            raise
+        _log_warning(f"加载统计入口失败：{exc}")
+        return []
 
     updated: list[str] = []
     for stat_key in dict.fromkeys(stat_keys):
@@ -169,19 +171,31 @@ def _record_task_progress(user_id: str, event_key: str, amount: int, meta: dict[
     if not updates:
         return []
 
-    try:
-        from ..tasks.task_data import record_task_progress_event
-    except Exception as exc:
-        if meta.get("require_effects") is True:
-            raise
-        _log_warning(f"加载任务入口失败：{exc}")
-        return []
-
     trace_id = str(meta.get("trace_id") or "").strip()
     operation_id = (
         f"game-event:{trace_id}:{user_id}:{event_key}" if trace_id else None
     )
     try:
+        application = meta.get("_task_progress_application")
+        if meta.get("event_id") and application is not None and meta.get("_explicit_paths", True):
+            from ..tasks.progress_plan import (
+                normalize_progress_events, build_task_progress_updates, task_progress_periods,
+            )
+
+            normalized = normalize_progress_events(updates)
+            tasks = build_task_progress_updates(normalized)
+            options = {"daily_evidence": meta["daily_evidence"]} if meta.get("daily_evidence") is not None else {}
+            result = application.record(
+                operation_id or f"game-event:{meta['event_id']}:{user_id}:{event_key}",
+                str(user_id), normalized, task_progress_periods(tasks, str(meta["occurred_at"])),
+                tasks, **options,
+            )
+            if result.status not in {"applied", "duplicate", "ignored"}:
+                raise RuntimeError(f"task progress projection failed: {result.status}")
+            return list(result.completed)
+
+        from ..tasks.task_data import record_task_progress_event
+
         if meta.get("event_id"):
             from ..tasks.task_data import record_task_progress_event_strict
             from ..activity.service import record_activity_event
@@ -339,10 +353,14 @@ def record_game_event(
     result["season_rank"] = _record_season_rank_progress(user_id, event_key, amount, meta)
 
     if meta.get("log_economy") or event_key in ECONOMY_EVENT_KEYS:
-        from ...infrastructure.observability.economy_log import safe_log_economy_change
+        economy_recorder = meta.get("_economy_recorder")
+        if economy_recorder is None:
+            from ...infrastructure.observability.economy_log import safe_log_economy_change
+
+            economy_recorder = safe_log_economy_change
 
         economy_delta = _extract_economy_delta(meta)
-        result["economy_log_id"] = safe_log_economy_change(
+        result["economy_log_id"] = economy_recorder(
             user_id=user_id,
             sect_id=meta.get("sect_id"),
             source=str(meta.get("source") or event_key),
@@ -350,6 +368,7 @@ def record_game_event(
             detail={"event_key": event_key, "amount": amount, **dict(meta.get("detail") or {})},
             trace_id=meta.get("trace_id"),
             event_id=str(meta["event_id"]) if meta.get("event_id") else None,
+            **({"created_at": str(meta["occurred_at"])} if meta.get("_explicit_paths") is True else {}),
             **economy_delta,
         )
         if meta.get("require_effects") is True and not result["economy_log_id"]:
