@@ -29,6 +29,22 @@ SKILL_RANK_ORDER = [
     "人阶上品", "人阶下品",
 ]
 
+PILL_BUFF_TYPE_ORDER = {
+    "hp": 1, "stamina": 2, "all": 3, "level_up_rate": 4,
+    "level_up_big": 5, "atk_buff": 6, "exp_up": 7, "level_up": 8,
+    "未知": 999,
+}
+PILL_BUFF_TYPE_NAMES = {
+    "hp": "气血回复丹药", "stamina": "体力回复丹药", "all": "全状态回复丹药",
+    "level_up_rate": "突破丹药", "level_up_big": "大境界突破丹药",
+    "atk_buff": "永久攻击丹药", "exp_up": "经验增加丹药", "level_up": "突破辅助丹药",
+    "未知": "未知类型丹药",
+}
+HERB_RANK_ORDER = [
+    "一品药材", "二品药材", "三品药材", "四品药材", "五品药材",
+    "六品药材", "七品药材", "八品药材", "九品药材",
+]
+
 
 class BackpackRowsSqlReader:
     """Read the same six live positive-inventory fields as the legacy reader."""
@@ -128,6 +144,76 @@ def build_main_backpack_sections(
         if entries:
             sections.append((title, sorted(entries, key=lambda row: row["name"])))
     return sections
+
+
+def _merge_special_rows(
+    rows: Iterable[Mapping[str, Any]],
+    item_data_provider: Callable[[Any], Mapping[str, Any] | None],
+    *,
+    goods_type: str,
+    category: Callable[[Mapping[str, Any]], str],
+    categories: Sequence[str],
+) -> dict[str, dict[str, dict[str, Any]]]:
+    """Merge one legacy inventory kind without importing its presentation layer."""
+    buckets: dict[str, dict[str, dict[str, Any]]] = {name: {} for name in categories}
+    for source in rows:
+        if str(source.get("goods_type", "")) != goods_type:
+            continue
+        subject = str(source.get("goods_id", ""))
+        count = require_exact_integer(source.get("goods_num", 0), field="goods_num", subject=subject)
+        if count <= 0:
+            continue
+        bound = require_exact_integer(source.get("bind_num", 0), field="bind_num", subject=subject)
+        info = item_data_provider(source.get("goods_id"))
+        if not info:
+            continue
+        section = category(info)
+        if section not in buckets and goods_type == "丹药":
+            buckets[section] = {}
+        if section not in buckets:
+            continue
+        name = str(source.get("goods_name", ""))
+        row = buckets[section].setdefault(
+            name, {"name": name, "goods_type": goods_type, "count": 0, "bind": 0}
+        )
+        row["count"] += count
+        row["bind"] += bound
+    return buckets
+
+
+def build_danyao_backpack_sections(
+    rows: Iterable[Mapping[str, Any]],
+    item_data_provider: Callable[[Any], Mapping[str, Any] | None],
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Project pill inventory using the legacy buff-type order and labels."""
+    buckets = _merge_special_rows(
+        rows, item_data_provider, goods_type="丹药",
+        category=lambda info: str(info.get("buff_type", "未知") or "未知"),
+        categories=tuple(PILL_BUFF_TYPE_NAMES),
+    )
+    sections = []
+    for buff_type in sorted(buckets, key=lambda value: PILL_BUFF_TYPE_ORDER.get(value, 999)):
+        entries = sorted(buckets[buff_type].values(), key=lambda row: row["name"])
+        if entries:
+            sections.append((PILL_BUFF_TYPE_NAMES.get(buff_type, f"{buff_type}类丹药"), entries))
+    return sections
+
+
+def build_yaocai_backpack_sections(
+    rows: Iterable[Mapping[str, Any]],
+    item_data_provider: Callable[[Any], Mapping[str, Any] | None],
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    """Project herb inventory using the legacy one-to-nine rank order."""
+    buckets = _merge_special_rows(
+        rows, item_data_provider, goods_type="药材",
+        category=lambda info: str(info.get("level", "")),
+        categories=HERB_RANK_ORDER,
+    )
+    return [
+        (level, sorted(buckets[level].values(), key=lambda row: row["name"]))
+        for level in HERB_RANK_ORDER
+        if buckets[level]
+    ]
 
 
 def paginate_backpack_sections(sections, current_page: int, per_page: int = 15):

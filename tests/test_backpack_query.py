@@ -13,13 +13,17 @@ from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.back.backpack_query import (
     BackpackQuery,
     BackpackRowsSqlReader,
+    build_danyao_backpack_sections,
     build_main_backpack_sections,
+    build_yaocai_backpack_sections,
 )
 
 
 def inventory_row(goods_id=1, name="stored name", kind="装备", **changes):
-    return dict(goods_id=goods_id, goods_name=name, goods_type=kind,
-                goods_num=1, bind_num=0, state=0, **changes)
+    row = dict(goods_id=goods_id, goods_name=name, goods_type=kind,
+               goods_num=1, bind_num=0, state=0)
+    row.update(changes)
+    return row
 
 
 def test_same_id_keeps_distinct_stored_names_and_types_without_mutating_inputs():
@@ -44,6 +48,43 @@ def test_same_id_keeps_distinct_stored_names_and_types_without_mutating_inputs()
     ]
     assert rows == original
     assert catalog == {"name": "catalog name", "item_type": "法器", "level": "下品符器"}
+
+
+def test_special_backpack_sections_merge_names_and_keep_legacy_order():
+    rows = [
+        inventory_row(goods_id=1, name="回气丹", kind="丹药", goods_num=2, bind_num=1),
+        inventory_row(goods_id=2, name="回气丹", kind="丹药", goods_num=3, bind_num=2),
+        inventory_row(goods_id=3, name="未知丹", kind="丹药", goods_num=1),
+        inventory_row(goods_id=4, name="二品草", kind="药材", goods_num=4, bind_num=1),
+        inventory_row(goods_id=5, name="一品草", kind="药材", goods_num=1),
+        inventory_row(goods_id=6, name="跳过", kind="药材", goods_num=8),
+    ]
+    catalog = {
+        1: {"buff_type": "hp"}, 2: {"buff_type": "hp"}, 3: {"buff_type": "new_type"},
+        4: {"level": "二品药材"}, 5: {"level": "一品药材"}, 6: {"level": "十品药材"},
+    }
+
+    pills = build_danyao_backpack_sections(rows, catalog.get)
+    herbs = build_yaocai_backpack_sections(rows, catalog.get)
+
+    assert pills == [
+        ("气血回复丹药", [{"name": "回气丹", "goods_type": "丹药", "count": 5, "bind": 3}]),
+        ("new_type类丹药", [{"name": "未知丹", "goods_type": "丹药", "count": 1, "bind": 0}]),
+    ]
+    assert herbs == [
+        ("一品药材", [{"name": "一品草", "goods_type": "药材", "count": 1, "bind": 0}]),
+        ("二品药材", [{"name": "二品草", "goods_type": "药材", "count": 4, "bind": 1}]),
+    ]
+
+
+def test_special_backpack_projection_rejects_unverifiable_counts():
+    rows = [inventory_row(goods_id=9, kind="丹药", goods_num=0.5)]
+    with pytest.raises(DomainError) as error:
+        build_danyao_backpack_sections(rows, lambda _: {"buff_type": "hp"})
+    assert error.value.code == "currency_precision_unavailable"
+    assert error.value.details == {
+        "reason": "goods_num_invalid_numeric_value", "subject": "9", "field": "goods_num",
+    }
 
 
 def test_sql_reader_is_live_owner_scoped_and_never_creates_or_writes_schema(tmp_path):
