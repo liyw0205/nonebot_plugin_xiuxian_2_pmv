@@ -34,9 +34,13 @@ class SectDirectoryReadStageTests(unittest.TestCase):
             uow.execute("CREATE TABLE sect_member_join_operations(operation_id TEXT PRIMARY KEY,"
                         "user_id TEXT,sect_id INTEGER,member_count INTEGER,member_limit INTEGER)")
         self.app = SectApplication(self.database)
-        self.helpers = load(ROOT / "sect_member_utils.py", {
-            "get_sect_member_limit", "sect_join_display_status", "can_join_sect",
-        }, {"sect_application": self.app})
+        self.helpers = load(ROOT / "directory_view.py", {
+            "get_sect_member_limit", "sect_join_display_status",
+        }, {})
+        self.helpers.update(load(ROOT / "sect_member_utils.py", {
+            "can_join_sect",
+        }, {"sect_application": self.app,
+            "sect_join_display_status": self.helpers["sect_join_display_status"]}))
 
     def snapshot(self):
         with sqlite3.connect(self.database) as connection:

@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 from .sectconfig import get_config
 from .member_view import count_sect_positions, filter_sect_member_rows
+from .directory_view import get_sect_member_limit, sect_join_display_status
 from ...infrastructure.config.item_catalog import Items
 
 items = Items()
@@ -394,35 +395,9 @@ def generate_random_sect_name(count: int = 1) -> List[str]:
     return options if count > 1 else options[0]
 
 
-def get_sect_member_limit(sect_scale):
-    """获取宗门人数上限"""
-    base_member_limit = 20
-    additional_members = sect_scale // 50000000
-    return min(base_member_limit + additional_members, 100)
-
-
 def can_join_sect(sect_id):
     """检查宗门是否可以加入"""
     sect_info = sect_application.get_sect_info(sect_id)
     count = (sect_application.count_sect_members(sect_id)
              if sect_info and not sect_info['closed'] and sect_info['join_open'] else 0)
     return sect_join_display_status(sect_info, count)
-
-
-def sect_join_display_status(sect_info, current_members):
-    if not sect_info:
-        return False, "宗门不存在"
-
-    if sect_info['closed']:
-        return False, "宗门已封闭"
-
-    if not sect_info['join_open']:
-        return False, "宗门关闭加入"
-
-    # 检查人数上限
-    max_members = get_sect_member_limit(sect_info['sect_scale'])
-
-    if current_members >= max_members:
-        return False, f"人数已满 ({current_members}/{max_members})"
-
-    return True, f"可加入 ({current_members}/{max_members})"
