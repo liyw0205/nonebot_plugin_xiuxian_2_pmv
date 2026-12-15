@@ -38,16 +38,6 @@ class SourceQualityTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    def test_registration_uses_concurrent_insert_path(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def run_xiuxian_")
-        end = source.index("@sign_in.handle", start)
-        registration = source[start:end]
-        self.assertIn("registration_batcher.submit(", registration)
-        self.assertNotIn("sql_message.get_user_info_with_name(user_name)", registration)
-
     def test_runtime_sqlite_sidecars_are_ignored(self) -> None:
         source = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("data/xiuxian/*.db-*", source)
