@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.back.equipment_application import EquipmentApplication
-from nonebot_plugin_xiuxian_2.features.back.migrations import apply_equipment
+from nonebot_plugin_xiuxian_2.features.back.migrations import apply_equipment, apply_equipment_receipts
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 from tests.test_db_backend import db_backend
@@ -31,6 +31,7 @@ class EquipmentApplicationTests(unittest.TestCase):
             conn.execute("INSERT INTO back VALUES (%s,%s,%s,%s,NULL,NULL)", ("u1", 102, 1, 0))
         with DatabaseUnitOfWork(self.database) as uow:
             apply_equipment(uow)
+            apply_equipment_receipts(uow)
         self.application = EquipmentApplication(self.database)
 
     def tearDown(self) -> None:
@@ -48,6 +49,15 @@ class EquipmentApplicationTests(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT faqi_buff FROM BuffInfo WHERE user_id=%s", ("u1",)), 102)
         self.assertEqual(self.scalar("SELECT state FROM back WHERE user_id=%s AND goods_id=%s", ("u1", 101)), 0)
         self.assertEqual(self.scalar("SELECT state FROM back WHERE user_id=%s AND goods_id=%s", ("u1", 102)), 1)
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            receipt = uow.query_one(
+                "SELECT outcome_status,result_status,reason,subject FROM equipment_operations WHERE operation_id=?",
+                ("equip-1",),
+            )
+        self.assertEqual(
+            (receipt["outcome_status"], receipt["result_status"], receipt["reason"], receipt["subject"]),
+            ("applied", "equipped", "", ""),
+        )
 
     def test_unequip_and_duplicate_replay(self) -> None:
         unequipped = self.application.change("unequip-1", "u1", 101, "法器", equip=False)
@@ -65,7 +75,70 @@ class EquipmentApplicationTests(unittest.TestCase):
         wrong = self.application.change("wrong", "u1", 101, "法器", equip=False)
 
         self.assertEqual((first.status, conflict.status, missing.status, wrong.status), ("equipped", "state_changed", "item_missing", "not_equipped"))
+        self.assertEqual((conflict.reason, conflict.subject), ("operation_conflict", "operation"))
+        self.assertEqual((missing.reason, missing.subject), ("item_missing", "item:999"))
+        self.assertEqual((wrong.reason, wrong.subject), ("not_equipped", "item:101"))
         self.assertEqual(self.scalar("SELECT faqi_buff FROM BuffInfo WHERE user_id=%s", ("u1",)), 102)
+
+    def test_rejected_receipt_replays_after_state_is_repaired(self) -> None:
+        first = self.application.change("missing-replay", "u1", 999, "法器", equip=True)
+        self.assertEqual((first.status, first.reason, first.subject), ("item_missing", "item_missing", "item:999"))
+
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO back VALUES (%s,%s,%s,%s,NULL,NULL)", ("u1", 999, 1, 0))
+
+        replay = self.application.change("missing-replay", "u1", 999, "法器", equip=True)
+        self.assertEqual((replay.status, replay.reason, replay.subject), ("item_missing", "item_missing", "item:999"))
+        self.assertEqual(self.scalar("SELECT state FROM back WHERE user_id=%s AND goods_id=%s", ("u1", 999)), 0)
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            row = uow.query_one(
+                "SELECT outcome_status,result_status,reason,subject FROM equipment_operations WHERE operation_id=?",
+                ("missing-replay",),
+            )
+        self.assertEqual(
+            (row["outcome_status"], row["result_status"], row["reason"], row["subject"]),
+            ("rejected", "item_missing", "item_missing", "item:999"),
+        )
+
+    def test_rejection_receipts_cover_buff_and_transition_guards(self) -> None:
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO back VALUES (%s,%s,%s,%s,NULL,NULL)", ("u2", 201, 1, 0))
+
+        buff_missing = self.application.change("buff-reject", "u2", 201, "法器", equip=True)
+        already = self.application.change("already-reject", "u1", 101, "法器", equip=True)
+        not_equipped = self.application.change("not-reject", "u1", 102, "法器", equip=False)
+        self.assertEqual((buff_missing.reason, buff_missing.subject), ("buff_missing", "BuffInfo:u2"))
+        self.assertEqual((already.reason, already.subject), ("already_equipped", "item:101"))
+        self.assertEqual((not_equipped.reason, not_equipped.subject), ("not_equipped", "item:102"))
+
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO BuffInfo VALUES (%s,%s,%s)", ("u2", 0, 0))
+            conn.execute("UPDATE BuffInfo SET faqi_buff=102 WHERE user_id=%s", ("u1",))
+        self.assertEqual(self.application.change("buff-reject", "u2", 201, "法器", equip=True).status, "buff_missing")
+        self.assertEqual(self.application.change("already-reject", "u1", 101, "法器", equip=True).status, "already_equipped")
+        self.assertEqual(self.application.change("not-reject", "u1", 102, "法器", equip=False).status, "not_equipped")
+
+    def test_legacy_json_spacing_is_replayed_as_the_same_payload(self) -> None:
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("DROP TABLE equipment_operations")
+            conn.execute(
+                "CREATE TABLE equipment_operations ("
+                "operation_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,goods_id INTEGER NOT NULL,"
+                "action TEXT NOT NULL,previous_id INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL DEFAULT '',"
+                "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
+            )
+            conn.execute(
+                "INSERT INTO equipment_operations(operation_id,user_id,goods_id,action,previous_id,payload) "
+                "VALUES (%s,%s,%s,%s,%s,%s)",
+                ("legacy-space", "u1", 102, "equip", 101, '["u1", 102, "法器", true]'),
+            )
+        with DatabaseUnitOfWork(self.database) as uow:
+            apply_equipment(uow)
+            apply_equipment_receipts(uow)
+
+        replay = self.application.change("legacy-space", "u1", 102, "法器", equip=True)
+        self.assertEqual(replay.status, "duplicate")
+        self.assertEqual(self.scalar("SELECT faqi_buff FROM BuffInfo WHERE user_id=%s", ("u1",)), 101)
 
     def test_trigger_failure_rolls_back(self) -> None:
         with db_backend.transaction(self.database) as conn:
@@ -100,9 +173,11 @@ class EquipmentApplicationTests(unittest.TestCase):
             for key in ("game_db", "player_db", "trade_db", "impart_db", "message_db")
         }
         self.assertIn("back.013", routed["game_db"])
+        self.assertIn("back.019", routed["game_db"])
         for key in routed:
             if key != "game_db":
                 self.assertNotIn("back.013", routed[key])
+                self.assertNotIn("back.019", routed[key])
 
 
 if __name__ == "__main__":
