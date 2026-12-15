@@ -11,15 +11,19 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from ...infrastructure.database import DatabaseUnitOfWork
 
 DAYS = 7
 RECENT = 10
 EMPTY_TEXT = "近7天没有宗门任务完成记录。"
+_UNAVAILABLE_REASON = "sect_task_history_unavailable"
+_logger = logging.getLogger(__name__)
 
 _RECEIPT_COLUMNS = frozenset(
     {
@@ -63,10 +67,19 @@ class SectTaskHistoryApplication:
         return self._clock.now() if self._clock is not None else datetime.now()
 
     @staticmethod
-    def _empty(notice: str = EMPTY_TEXT) -> dict[str, Any]:
+    def _empty(
+        notice: str = EMPTY_TEXT,
+        *,
+        reason: str | None = None,
+        subject: str | None = None,
+        diagnostic_id: str | None = None,
+    ) -> dict[str, Any]:
         return {
             "ok": False,
             "notice": notice,
+            "reason": reason,
+            "subject": subject,
+            "diagnostic_id": diagnostic_id,
             "total": 0,
             "total_exp": 0,
             "total_sect": 0,
@@ -84,7 +97,11 @@ class SectTaskHistoryApplication:
                 if not _columns(
                     uow, "sect_task_settlement_operations"
                 ).issuperset(_RECEIPT_COLUMNS):
-                    return self._empty()
+                    return self._empty(
+                        "宗门任务记录暂不可用（结算记录数据尚未就绪）。",
+                        reason=_UNAVAILABLE_REASON,
+                        subject="sect_task_settlement_operations",
+                    )
                 rows = uow.query_all(
                     "SELECT period,cost_type,cost,exp_reward,sect_reward,"
                     "materials_reward,created_at "
@@ -94,7 +111,16 @@ class SectTaskHistoryApplication:
                     (user_id, since),
                 )
         except Exception:
-            return self._empty()
+            reference = uuid4().hex[:12]
+            _logger.exception(
+                "sect task history read failed; diagnostic_id=%s", reference
+            )
+            return self._empty(
+                f"宗门任务记录暂不可用，请稍后再试。（定位号：{reference}）",
+                reason=_UNAVAILABLE_REASON,
+                subject="database",
+                diagnostic_id=reference,
+            )
 
         runs = [
             {
