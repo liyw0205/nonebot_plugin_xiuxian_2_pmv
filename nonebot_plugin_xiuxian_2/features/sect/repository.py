@@ -6,7 +6,8 @@ from ...core.numeric import as_int_like, bind_sqlite_param, require_exact_intege
 from pathlib import Path
 from typing import Any, Mapping, Protocol
 
-from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
+from ...infrastructure.database.economy import schema_ready as economy_schema_ready
 from ...infrastructure.database.inventory import read_inventory_rows
 from ...infrastructure.clock import SystemClock
 from .schema import SCHEMA_MISSING, table_ready
@@ -530,7 +531,7 @@ class SectRenameSqlRepository:
                     "contribution": before_contribution, "materials": before_materials, "purchased": purchased - quantity,
                 }
             return {"status":"applied","quantity":quantity,"cost":cost,"contribution":contribution,"materials":materials,"purchased":purchased}
-    def donate(self, operation_id, user_id, sect_id, stone, materials):
+    def donate(self, operation_id, user_id, sect_id, stone, materials, *, durable_effects=False):
         operation_id, user_id = str(operation_id).strip(), str(user_id)
         sect_id, stone, materials = int(sect_id), int(stone), int(materials)
         data = {"user_id": user_id, "sect_id": sect_id, "stone": stone, "materials": materials}
@@ -543,7 +544,19 @@ class SectRenameSqlRepository:
             if old:
                 if (str(old["user_id"]), int(old["sect_id"]), as_int_like(old["stone"]), as_int_like(old["materials"])) != (user_id, sect_id, stone, materials):
                     return {"status": "operation_conflict", "reason": "operation_conflict", **data}
+                if durable_effects and table_ready(uow, "domain_outbox", frozenset({"event_id"})):
+                    event_id = f"sect.donation.effects:{operation_id}"
+                    if OutboxStore(clock=self.clock).get(uow, event_id) is not None:
+                        data["effects_event_id"] = event_id
                 return {"status": "duplicate", **data}
+            if durable_effects:
+                if not economy_schema_ready(uow):
+                    return {"status": "schema_missing", "reason": "schema_missing", "subject": "economy_log", **data}
+                if not table_ready(uow, "domain_outbox", frozenset({
+                    "event_id", "aggregate_type", "aggregate_id", "event_type", "payload_json",
+                    "status", "attempts", "next_attempt_at", "created_at", "updated_at",
+                })):
+                    return {"status": "schema_missing", "reason": "schema_missing", "subject": "domain_outbox", **data}
             user = uow.query_one("SELECT sect_id,stone,COALESCE(sect_contribution,0) AS contribution FROM user_xiuxian WHERE user_id=?", (user_id,))
             sect = uow.query_one("SELECT COALESCE(sect_used_stone,0) AS reserve,COALESCE(sect_scale,0) AS scale,COALESCE(sect_materials,0) AS materials FROM sects WHERE sect_id=?", (sect_id,))
             if user is None:
@@ -575,9 +588,62 @@ class SectRenameSqlRepository:
                     receipt = uow.execute("INSERT INTO sect_donation_operations(operation_id,user_id,sect_id,stone,materials) VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),?)", (operation_id, user_id, sect_id, stone, materials))
                     if receipt.rowcount != 1:
                         raise _DonationRejected("sect_donation_receipt_write_rejected", "actor")
+                    if durable_effects:
+                        data["effects_event_id"] = self._record_donation_effects(
+                            uow, operation_id, user_id, sect_id, stone, materials
+                        )
             except _DonationRejected as exc:
                 return {"status": "write_rejected", "reason": exc.reason, "subject": exc.subject, **data}
             return {"status": "donated", **data}
+
+    def _record_donation_effects(self, uow, operation_id, user_id, sect_id, stone, materials):
+        event_id = f"sect.donation.effects:{operation_id}"
+        moment = self.clock.now()
+        occurred_at = moment.isoformat()
+        detail = json.dumps({"donate_stone": stone, "materials": materials}, ensure_ascii=True)
+        # sect_donate is not an economy projection event; the ledger row is already atomic here.
+        recorded = uow.execute(
+            "INSERT INTO economy_log(user_id,sect_id,source,action,stone_delta,"
+            "sect_contribution_delta,sect_scale_delta,sect_materials_delta,detail,trace_id,event_id,created_at) "
+            "VALUES(?,?,'sect','donate',?,?,?,?,?,?,?,?)",
+            (user_id, sect_id, bind_sqlite_param(-stone, exact=True), bind_sqlite_param(stone, exact=True),
+             bind_sqlite_param(stone, exact=True), bind_sqlite_param(materials, exact=True),
+             detail, operation_id, event_id, moment.strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        saved = uow.query_one(
+            "SELECT user_id,sect_id,source,action,stone_delta,sect_contribution_delta,"
+            "sect_scale_delta,sect_materials_delta,detail,trace_id FROM economy_log WHERE event_id=?",
+            (event_id,),
+        )
+        expected = (user_id, sect_id, "sect", "donate", -stone, stone, stone, materials, detail, operation_id)
+        actual = None if saved is None else (
+            saved["user_id"], saved["sect_id"], saved["source"], saved["action"],
+            *(require_exact_integer(saved[key], field=key, subject="economy_log") for key in (
+                "stone_delta", "sect_contribution_delta", "sect_scale_delta", "sect_materials_delta")),
+            saved["detail"], saved["trace_id"],
+        )
+        if recorded.rowcount != 1 or actual != expected:
+            raise _DonationRejected("sect_donation_economy_write_rejected", "economy_log")
+        from ..daily.source_events import append_source_event
+
+        try:
+            append_source_event(
+                uow, OutboxStore(clock=self.clock), event_id=event_id, aggregate_type="player",
+                aggregate_id=user_id, event_type="game_event.projection",
+                payload={"operation_id": operation_id, "user_id": user_id, "event_key": "sect_donate",
+                         "amount": stone, "occurred_at": occurred_at,
+                         "meta": {"source": "sect", "action": "donate", "trace_id": operation_id,
+                                  "skip_statistics": True, "sect_id": sect_id,
+                                  "stone_delta": -stone, "sect_contribution_delta": stone,
+                                  "sect_scale_delta": stone, "sect_materials_delta": materials,
+                                  "detail": json.loads(detail)}},
+            )
+        except DomainError as exc:
+            if exc.code != "source_outbox_write_rejected":
+                raise
+            raise _DonationRejected("sect_donation_outbox_write_rejected", "domain_outbox") from exc
+        return event_id
+
     def change_position(self, operation_id, actor_id, target_id, requested_position, position_limits, *, manager_max_position):
         operation_id, actor_id, target_id = str(operation_id).strip(), str(actor_id), str(target_id);requested_position=int(requested_position);manager_max_position=int(manager_max_position);limits={int(k):max(0,int(v)) for k,v in position_limits.items()}
         if requested_position not in limits:return {"status":"invalid_position","actor_id":actor_id,"target_id":target_id}
