@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping
+from uuid import uuid4
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...core.numeric import as_int_like
@@ -16,6 +18,8 @@ from .schemas import (
 )
 
 FIELD = "sect_contribution_delta"
+_UNAVAILABLE_REASON = "sect_contribution_flow_unavailable"
+_logger = logging.getLogger(__name__)
 
 # 已知的宗门贡献动作 → 玩家可读文案；未知动作回退为 `source·action`。
 ACTION_LABELS = {
@@ -56,10 +60,20 @@ class ContributionFlowApplication:
     def _columns(uow: DatabaseUnitOfWork, table: str) -> set[str]:
         return {str(row["name"]) for row in uow.query_all(f'PRAGMA table_info("{table}")')}
 
-    def _empty(self, notice: str | None = None) -> dict[str, Any]:
+    def _empty(
+        self,
+        notice: str | None = None,
+        *,
+        reason: str | None = None,
+        subject: str | None = None,
+        diagnostic_id: str | None = None,
+    ) -> dict[str, Any]:
         return {
             "ok": notice is None,
             "notice": notice,
+            "reason": reason,
+            "subject": subject,
+            "diagnostic_id": diagnostic_id,
             "balance": None,
             "sect_name": None,
             "gained": 0,
@@ -173,8 +187,16 @@ class ContributionFlowApplication:
                 payload["recent"] = [{**row, "delta": _int(row["delta"])} for row in recent]
                 return payload
         except Exception:
-            # 只读视图绝不向玩家抛异常；库不可读时按"暂无记录"降级。
-            return self._empty("暂时无法读取宗门贡献流水，请稍后再试。")
+            reference = uuid4().hex[:12]
+            _logger.exception(
+                "sect contribution flow read failed; diagnostic_id=%s", reference
+            )
+            return self._empty(
+                "暂时无法读取宗门贡献流水，请稍后再试。",
+                reason=_UNAVAILABLE_REASON,
+                subject="database",
+                diagnostic_id=reference,
+            )
 
 
 def _label(row: Mapping[str, Any]) -> str:
@@ -203,6 +225,8 @@ def format_contribution_flow(payload: Mapping[str, Any], *, format_number=None) 
         balance = payload.get("balance")
         if balance is not None:
             base += f"\n当前宗门贡献：{fmt(int(balance))}"
+        if payload.get("diagnostic_id"):
+            base += f"\n定位号：{payload['diagnostic_id']}"
         return base
 
     balance = payload.get("balance")
