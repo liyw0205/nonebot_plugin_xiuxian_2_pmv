@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,8 @@ class LegacyGameEventEffects:
         tasks: TaskProgressApplication | None = None,
         namespace: str | None = None,
         sect_application=None,
+        title_auto_unlock=None,
+        season_database: str | Path | None = None,
     ) -> None:
         self.game_database = str(game_database)
         self.clock = clock or SystemClock()
@@ -34,6 +37,8 @@ class LegacyGameEventEffects:
         self.tasks = tasks or TaskProgressApplication(player_database)
         self.namespace = namespace
         self.sect_application = sect_application
+        self.title_auto_unlock = title_auto_unlock
+        self.season_database = str(season_database) if season_database is not None else None
         self.growth_projector = None
 
     def on_outbox_event(self, record: dict[str, Any]) -> None:
@@ -62,6 +67,10 @@ class LegacyGameEventEffects:
             meta["stat_increments"] = dict(payload["stat_increments"])
         if self.sect_application is not None:
             meta["_sect_application"] = self.sect_application
+        if self.title_auto_unlock is not None:
+            meta["_title_auto_unlock"] = self.title_auto_unlock
+        if self.season_database is not None:
+            meta["_season_rank_database"] = self.season_database
         record_game_event(
             str(payload["user_id"]),
             str(payload["event_key"]),
@@ -88,6 +97,7 @@ class LegacyGameEventEffects:
                     raise RuntimeError("game event outbox completion was not saved")
             return True
         except Exception:
+            logging.getLogger(__name__).exception("game event projection failed; event_id=%s", event_id)
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                     self.outbox.mark_failed(uow, event_id)

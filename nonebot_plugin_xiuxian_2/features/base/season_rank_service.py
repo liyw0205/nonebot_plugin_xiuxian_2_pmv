@@ -4,6 +4,7 @@ import hashlib
 import json
 from contextlib import contextmanager
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Iterable
 
 try:
@@ -18,7 +19,6 @@ from .season_service import build_season_rank_key, normalize_season_mode
 from .season_reward_binding import score_reward_rules
 from .season_reward_domain import local_time
 from .season_reward_repository import SeasonRewardRepository
-from ...infrastructure.database.game_storage import XiuxianDateManage
 from ...infrastructure.database import DatabaseUnitOfWork, message_store
 from ...core.numeric import as_int_like
 from .indexed_ranking import (
@@ -32,6 +32,8 @@ _sql_message_instance = None
 def _sql_message():
     global _sql_message_instance
     if _sql_message_instance is None:
+        from ...infrastructure.database.game_storage import XiuxianDateManage
+
         _sql_message_instance = XiuxianDateManage()
     return _sql_message_instance
 
@@ -104,12 +106,23 @@ def _normalize_subject(
     return user_id_text, sect_id_int
 
 
-def ensure_season_rank_table() -> bool:
+def ensure_season_rank_table(database: str | Path | None = None) -> bool:
     """Verify the season-rank table; `message.001` owns the DDL.
 
     Returns ``False`` when the message database has not been migrated, so the
     callers degrade to "no rank data" instead of creating the table themselves.
     """
+    if database is not None:
+        path = Path(database)
+        if not path.is_file():
+            return False
+        with DatabaseUnitOfWork(path, read_only=True, require_exists=True) as uow:
+            columns = {
+                str(row["name"]).casefold()
+                for row in uow.query_all('PRAGMA table_info("season_rank")')
+            }
+        return bool(columns) and all(name.casefold() in columns for name in message_store.SEASON_RANK_COLUMNS)
+
     manager = _sql_message()
     with manager.lock:
         database = getattr(manager, "database_path", None)
@@ -158,6 +171,7 @@ def add_season_rank_score(
     event_id: str | None = None,
     now: SeasonNow = None,
     qualifying: bool = False,
+    database: str | Path | None = None,
 ) -> dict[str, Any] | None:
     score_value = _to_int(score)
     if score_value <= 0:
@@ -171,7 +185,8 @@ def add_season_rank_score(
     if not user_id_text and not sect_id_int:
         return None
 
-    if not ensure_season_rank_table():
+    table_ready = ensure_season_rank_table() if database is None else ensure_season_rank_table(database)
+    if not table_ready:
         return None
     event_time = local_time(now)
     rank_key, normalized_mode, period_key = _build_rank_identity(rank_type_text, mode, event_time)
@@ -195,8 +210,8 @@ def add_season_rank_score(
     legacy_hash = digest(payload)
     payload.update(day=event_time.strftime("%Y-%m-%d"), qualifying=qualifying)
     payload_hash = digest(payload)
-    database = _sql_message().database_path
-    with DatabaseUnitOfWork(database, immediate=True) as uow:
+    database_path = str(database) if database is not None else _sql_message().database_path
+    with DatabaseUnitOfWork(database_path, immediate=True) as uow:
         if event_id:
             receipt = uow.query_one("SELECT payload_hash FROM season_rank_event_receipts WHERE event_id=?", (str(event_id),))
             if receipt is not None:
@@ -495,6 +510,7 @@ def record_event_season_scores(
     *,
     idempotency_key: str | None = None,
     now: SeasonNow = None,
+    database: str | Path | None = None,
 ) -> list[dict[str, Any]]:
     meta = meta or {}
     now = local_time(now)
@@ -533,6 +549,7 @@ def record_event_season_scores(
 
         for mode in _normalize_modes(item.get("modes", item.get("mode"))):
             try:
+                database_option = {"database": database} if database is not None else {}
                 entry = add_season_rank_score(
                     rank_type=rank_type,
                     score=score,
@@ -542,6 +559,7 @@ def record_event_season_scores(
                     extra=extra,
                     event_id=(f"{idempotency_key}:{_build_rank_identity(rank_type, mode, now)[0]}" if idempotency_key else None),
                     now=now,
+                    **database_option,
                     qualifying=bool(idempotency_key and event_key_text in EVENT_SEASON_RANK_TYPES
                                     and meta.get("source") not in {"admin", "compensation", "recovery"}
                                     and not meta.get("skip_season_qualification")),

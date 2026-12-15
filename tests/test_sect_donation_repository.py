@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.features.economy_ledger.contribution_flow import ContributionFlowApplication
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.repository import SectRenameSqlRepository
@@ -138,6 +139,56 @@ class SectDonationRepositoryTests(unittest.TestCase):
             (first["status"], duplicate["status"], insufficient["status"]),
             ("donated", "operation_conflict", "stone_insufficient"),
         )
+
+    def test_large_donation_values_are_exact_and_rounded_legacy_receipts_are_rejected(self):
+        stone, materials = 10**25, 10**26
+        with db_backend.transaction(self.db) as connection:
+            connection.execute(
+                "UPDATE user_xiuxian SET stone=? WHERE user_id='u'",
+                (str(2 * stone).encode("ascii"),),
+            )
+
+        first = self.repository.donate("large", "u", 1, stone, materials)
+        self.assertEqual(first["status"], "donated")
+        with DatabaseUnitOfWork(self.db, read_only=True) as uow:
+            sect = uow.query_one(
+                "SELECT sect_used_stone,sect_scale,sect_materials,"
+                "typeof(sect_scale) AS scale_type FROM sects WHERE sect_id=1"
+            )
+            receipt = uow.query_one(
+                "SELECT stone,materials,typeof(materials) AS materials_type "
+                "FROM sect_donation_operations WHERE operation_id='large'"
+            )
+            self.assertEqual(
+                tuple(int(sect[key]) for key in ("sect_used_stone", "sect_scale", "sect_materials")),
+                (stone, stone, materials),
+            )
+            self.assertEqual((sect["scale_type"], receipt["materials_type"]), ("blob", "blob"))
+            self.assertEqual((int(receipt["stone"]), int(receipt["materials"])), (stone, materials))
+
+        replay = self.repository.donate("large", "u", 1, stone, materials)
+        self.assertEqual(replay["status"], "duplicate")
+        self.assertEqual(self.repository.donate("after-large", "u", 1, 1, 1)["status"], "donated")
+        with DatabaseUnitOfWork(self.db, read_only=True) as uow:
+            sect = uow.query_one("SELECT sect_scale,sect_materials FROM sects WHERE sect_id=1")
+            self.assertEqual((int(sect["sect_scale"]), int(sect["sect_materials"])),
+                             (stone + 1, materials + 1))
+
+        with db_backend.transaction(self.db) as connection:
+            connection.execute(
+                "INSERT INTO sect_donation_operations(operation_id,user_id,sect_id,stone,materials) "
+                "VALUES('legacy-real','u',1,10,?)",
+                (float(materials),),
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT typeof(materials) FROM sect_donation_operations WHERE operation_id='legacy-real'"
+                ).fetchone()[0],
+                "real",
+            )
+        with self.assertRaises(DomainError) as caught:
+            self.repository.donate("legacy-real", "u", 1, 10, materials)
+        self.assertEqual(caught.exception.details.get("reason"), "materials_precision_lost_real")
 
     def test_ignore_at_each_write_returns_reason_and_recovers(self):
         cases = (

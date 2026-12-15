@@ -8,9 +8,6 @@ try:
 except Exception:  # pragma: no cover
     logger = None
 
-from ...infrastructure.observability.economy_log import safe_log_economy_change
-
-
 EVENT_STAT_KEYS: dict[str, tuple[str, ...]] = {
     "sign_in": ("修仙签到",),
     "cultivation_minute": ("修炼时长",),
@@ -152,14 +149,6 @@ def _record_statistics(user_id: str, event_key: str, amount: int, meta: dict[str
 
 
 def _record_task_progress(user_id: str, event_key: str, amount: int, meta: dict[str, Any]) -> list[str]:
-    try:
-        from ..tasks.task_data import record_task_progress_event
-    except Exception as exc:
-        if meta.get("require_effects") is True:
-            raise
-        _log_warning(f"加载任务入口失败：{exc}")
-        return []
-
     mappings = list(EVENT_TASK_KEYS.get(event_key, ()))
     task_key = meta.get("task_key")
     if task_key:
@@ -178,6 +167,14 @@ def _record_task_progress(user_id: str, event_key: str, amount: int, meta: dict[
             (mapped_key, amount if mapped_amount is None else mapped_amount)
         )
     if not updates:
+        return []
+
+    try:
+        from ..tasks.task_data import record_task_progress_event
+    except Exception as exc:
+        if meta.get("require_effects") is True:
+            raise
+        _log_warning(f"加载任务入口失败：{exc}")
         return []
 
     trace_id = str(meta.get("trace_id") or "").strip()
@@ -222,6 +219,14 @@ def _record_task_progress(user_id: str, event_key: str, amount: int, meta: dict[
 def _check_titles(user_id: str, meta: dict[str, Any]) -> list[str]:
     if meta.get("check_titles") is False:
         return []
+    title_auto_unlock = meta.get("_title_auto_unlock")
+    if title_auto_unlock is not None:
+        result = title_auto_unlock.unlock(
+            user_id,
+            statistics_user_id=str(meta.get("statistics_user_id") or user_id),
+        )
+        result.require_success()
+        return [dict(title) for title in result.newly_unlocked]
     try:
         from ..title.title_data import check_and_unlock_titles
     except Exception:
@@ -290,6 +295,8 @@ def _record_season_rank_progress(
             meta,
             idempotency_key=str(meta["event_id"]) if meta.get("event_id") else None,
             now=event_time,
+            **({"database": meta["_season_rank_database"]}
+               if meta.get("_season_rank_database") is not None else {}),
         )
     except Exception as exc:
         if meta.get("require_effects") is True:
@@ -332,6 +339,8 @@ def record_game_event(
     result["season_rank"] = _record_season_rank_progress(user_id, event_key, amount, meta)
 
     if meta.get("log_economy") or event_key in ECONOMY_EVENT_KEYS:
+        from ...infrastructure.observability.economy_log import safe_log_economy_change
+
         economy_delta = _extract_economy_delta(meta)
         result["economy_log_id"] = safe_log_economy_change(
             user_id=user_id,

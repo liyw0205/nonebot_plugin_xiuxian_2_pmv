@@ -540,9 +540,14 @@ class SectRenameSqlRepository:
         if materials < 0:
             return {"status": "invalid_materials", **data}
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-            old = uow.query_one("SELECT user_id,sect_id,stone,materials FROM sect_donation_operations WHERE operation_id=?", (operation_id,))
+            old = uow.query_one(
+                "SELECT user_id,sect_id,stone,materials FROM sect_donation_operations WHERE operation_id=?",
+                (operation_id,),
+            )
             if old:
-                if (str(old["user_id"]), int(old["sect_id"]), as_int_like(old["stone"]), as_int_like(old["materials"])) != (user_id, sect_id, stone, materials):
+                old_stone = require_exact_integer(old["stone"], field="stone", subject=operation_id)
+                old_materials = require_exact_integer(old["materials"], field="materials", subject=operation_id)
+                if (str(old["user_id"]), int(old["sect_id"]), old_stone, old_materials) != (user_id, sect_id, stone, materials):
                     return {"status": "operation_conflict", "reason": "operation_conflict", **data}
                 if durable_effects and table_ready(uow, "domain_outbox", frozenset({"event_id"})):
                     event_id = f"sect.donation.effects:{operation_id}"
@@ -563,12 +568,15 @@ class SectRenameSqlRepository:
                 return {"status": "user_missing", **data}
             if user["sect_id"] is None or int(user["sect_id"]) != sect_id:
                 return {"status": "sect_changed", **data}
-            wallet, contribution = as_int_like(user["stone"]), as_int_like(user["contribution"])
+            wallet = require_exact_integer(user["stone"], field="stone", subject=user_id)
+            contribution = require_exact_integer(user["contribution"], field="sect_contribution", subject=user_id)
             if wallet < stone:
                 return {"status": "stone_insufficient", **data}
             if sect is None:
                 return {"status": "sect_missing", **data}
-            reserve, scale, supply = (as_int_like(sect[key]) for key in ("reserve", "scale", "materials"))
+            reserve = require_exact_integer(sect["reserve"], field="sect_used_stone", subject=sect_id)
+            scale = require_exact_integer(sect["scale"], field="sect_scale", subject=sect_id)
+            supply = require_exact_integer(sect["materials"], field="sect_materials", subject=sect_id)
             try:
                 with uow.savepoint("sect_donation_complete"):
                     updated = uow.execute(
@@ -576,16 +584,27 @@ class SectRenameSqlRepository:
                         (wallet - stone, contribution + stone, user_id, sect_id, wallet, contribution),
                     )
                     saved = uow.query_one("SELECT stone,sect_contribution FROM user_xiuxian WHERE user_id=?", (user_id,))
-                    if updated.rowcount != 1 or saved is None or tuple(as_int_like(saved[key]) for key in ("stone", "sect_contribution")) != (wallet - stone, contribution + stone):
+                    if updated.rowcount != 1 or saved is None or (
+                        require_exact_integer(saved["stone"], field="stone", subject=user_id),
+                        require_exact_integer(saved["sect_contribution"], field="sect_contribution", subject=user_id),
+                    ) != (wallet - stone, contribution + stone):
                         raise _DonationRejected("sect_donation_member_write_rejected", "actor")
                     updated = uow.execute(
-                        "UPDATE sects SET sect_used_stone=xiuxian_int_store(?,'sect_used_stone','actor'),sect_scale=?,sect_materials=xiuxian_int_store(?,'sect_materials','actor') WHERE sect_id=? AND xiuxian_int_cmp(COALESCE(sect_used_stone,0),?,1,'sect_used_stone','actor')=0 AND xiuxian_int_cmp(COALESCE(sect_scale,0),?)=0 AND xiuxian_int_cmp(COALESCE(sect_materials,0),?,1,'sect_materials','actor')=0",
+                        "UPDATE sects SET sect_used_stone=xiuxian_int_store(?,'sect_used_stone','actor'),sect_scale=xiuxian_int_store(?,'sect_scale','actor'),sect_materials=xiuxian_int_store(?,'sect_materials','actor') WHERE sect_id=? AND xiuxian_int_cmp(COALESCE(sect_used_stone,0),?,1,'sect_used_stone','actor')=0 AND xiuxian_int_cmp(COALESCE(sect_scale,0),?,1,'sect_scale','actor')=0 AND xiuxian_int_cmp(COALESCE(sect_materials,0),?,1,'sect_materials','actor')=0",
                         (reserve + stone, scale + stone, supply + materials, sect_id, reserve, scale, supply),
                     )
                     saved = uow.query_one("SELECT sect_used_stone,sect_scale,sect_materials FROM sects WHERE sect_id=?", (sect_id,))
-                    if updated.rowcount != 1 or saved is None or tuple(as_int_like(saved[key]) for key in ("sect_used_stone", "sect_scale", "sect_materials")) != (reserve + stone, scale + stone, supply + materials):
+                    if updated.rowcount != 1 or saved is None or (
+                        require_exact_integer(saved["sect_used_stone"], field="sect_used_stone", subject=sect_id),
+                        require_exact_integer(saved["sect_scale"], field="sect_scale", subject=sect_id),
+                        require_exact_integer(saved["sect_materials"], field="sect_materials", subject=sect_id),
+                    ) != (reserve + stone, scale + stone, supply + materials):
                         raise _DonationRejected("sect_donation_assets_write_rejected", "sect")
-                    receipt = uow.execute("INSERT INTO sect_donation_operations(operation_id,user_id,sect_id,stone,materials) VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),?)", (operation_id, user_id, sect_id, stone, materials))
+                    receipt = uow.execute(
+                        "INSERT INTO sect_donation_operations(operation_id,user_id,sect_id,stone,materials) "
+                        "VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),xiuxian_int_store(?,'materials','actor'))",
+                        (operation_id, user_id, sect_id, stone, materials),
+                    )
                     if receipt.rowcount != 1:
                         raise _DonationRejected("sect_donation_receipt_write_rejected", "actor")
                     if durable_effects:
