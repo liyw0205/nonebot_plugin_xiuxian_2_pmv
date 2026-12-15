@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .equipment_rank import required_equipment_rank
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,10 @@ class EquipmentSqlRepository:
         item_type: str,
         *,
         equip: bool,
+        user_rank: int | None = None,
+        item_rank: int | None = None,
+        root_type: str = "",
+        added_ranks: int | None = None,
     ) -> EquipmentChange:
         operation_id = str(operation_id).strip()
         user_id = str(user_id)
@@ -206,6 +211,22 @@ class EquipmentSqlRepository:
                     reason="item_missing",
                     subject=self._item_subject(goods_id),
                 )
+
+            if equip and any(value is not None for value in (user_rank, item_rank, added_ranks)):
+                if user_rank is None or item_rank is None or added_ranks is None:
+                    raise ValueError("equipment eligibility ranks must be provided together")
+                required_rank = required_equipment_rank(item_rank, root_type, added_ranks)
+                if required_rank <= int(user_rank):
+                    return self._reject(
+                        uow,
+                        operation_id=operation_id,
+                        user_id=user_id,
+                        goods_id=goods_id,
+                        item_type=item_type,
+                        equip=equip,
+                        reason="equipment_rank_insufficient",
+                        subject=self._item_subject(goods_id),
+                    )
 
             buff = uow.query_one(
                 f"SELECT {column} AS equipped_id FROM BuffInfo WHERE user_id=?",

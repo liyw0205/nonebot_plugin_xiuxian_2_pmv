@@ -29,6 +29,7 @@ class EquipmentApplicationTests(unittest.TestCase):
             conn.execute("INSERT INTO BuffInfo VALUES (%s,%s,%s)", ("u1", 101, 0))
             conn.execute("INSERT INTO back VALUES (%s,%s,%s,%s,NULL,NULL)", ("u1", 101, 1, 1))
             conn.execute("INSERT INTO back VALUES (%s,%s,%s,%s,NULL,NULL)", ("u1", 102, 1, 0))
+            conn.execute("INSERT INTO back VALUES (%s,%s,%s,%s,NULL,NULL)", ("u1", 7001, 1, 0))
         with DatabaseUnitOfWork(self.database) as uow:
             apply_equipment(uow)
             apply_equipment_receipts(uow)
@@ -117,6 +118,47 @@ class EquipmentApplicationTests(unittest.TestCase):
         self.assertEqual(self.application.change("buff-reject", "u2", 201, "法器", equip=True).status, "buff_missing")
         self.assertEqual(self.application.change("already-reject", "u1", 101, "法器", equip=True).status, "already_equipped")
         self.assertEqual(self.application.change("not-reject", "u1", 102, "法器", equip=False).status, "not_equipped")
+
+    def test_rank_rejection_is_recorded_and_replayed_after_upgrade(self) -> None:
+        locked = self.application.change(
+            "rank-locked", "u1", 7001, "法器", equip=True,
+            user_rank=75, item_rank=54, root_type="伪灵根", added_ranks=20,
+        )
+        self.assertEqual(
+            (locked.status, locked.reason, locked.subject),
+            ("equipment_rank_insufficient", "equipment_rank_insufficient", "item:7001"),
+        )
+        self.assertEqual(self.scalar("SELECT faqi_buff FROM BuffInfo WHERE user_id=%s", ("u1",)), 101)
+        self.assertEqual(self.scalar("SELECT state FROM back WHERE user_id=%s AND goods_id=%s", ("u1", 101)), 1)
+        self.assertEqual(self.scalar("SELECT state FROM back WHERE user_id=%s AND goods_id=%s", ("u1", 7001)), 0)
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            receipt = uow.query_one(
+                "SELECT outcome_status,result_status,reason,subject FROM equipment_operations "
+                "WHERE operation_id=?",
+                ("rank-locked",),
+            )
+        self.assertEqual(
+            (receipt["outcome_status"], receipt["result_status"], receipt["reason"], receipt["subject"]),
+            ("rejected", "equipment_rank_insufficient", "equipment_rank_insufficient", "item:7001"),
+        )
+
+        replay = self.application.change(
+            "rank-locked", "u1", 7001, "法器", equip=True,
+            user_rank=72, item_rank=54, root_type="伪灵根", added_ranks=20,
+        )
+        self.assertEqual(
+            (replay.status, replay.reason, replay.subject),
+            ("equipment_rank_insufficient", "equipment_rank_insufficient", "item:7001"),
+        )
+        self.assertEqual(self.scalar("SELECT faqi_buff FROM BuffInfo WHERE user_id=%s", ("u1",)), 101)
+        self.assertEqual(self.scalar("SELECT state FROM back WHERE user_id=%s AND goods_id=%s", ("u1", 7001)), 0)
+
+        upgraded = self.application.change(
+            "rank-unlocked", "u1", 7001, "法器", equip=True,
+            user_rank=72, item_rank=54, root_type="伪灵根", added_ranks=20,
+        )
+        self.assertEqual(upgraded.status, "equipped")
+        self.assertEqual(self.scalar("SELECT faqi_buff FROM BuffInfo WHERE user_id=%s", ("u1",)), 7001)
 
     def test_legacy_json_spacing_is_replayed_as_the_same_payload(self) -> None:
         with db_backend.transaction(self.database) as conn:
