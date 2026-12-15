@@ -147,6 +147,167 @@ def find_unlockable_titles(
     return titles
 
 
+def _achievement_actual_value(key: str, snapshot: Any) -> Any:
+    if key == "境界":
+        return (snapshot.profile or {}).get("level")
+
+    statistics_value = snapshot.statistics.get(key)
+    if statistics_value not in (None, {}):
+        return statistics_value
+
+    if key in {"通天塔最高层", "通天塔积分"}:
+        tower_value = snapshot.tower.get(
+            "max_floor" if key == "通天塔最高层" else "score"
+        )
+        if tower_value is not None:
+            return tower_value
+
+    if snapshot.profile:
+        return snapshot.profile.get(key)
+    return None
+
+
+def _achievement_progress(
+    conditions: Iterable[Condition], snapshot: Any, *, levels: Sequence[str]
+) -> list[dict[str, Any]]:
+    progress = []
+    for key, operator, expected in conditions:
+        actual = _achievement_actual_value(key, snapshot)
+        if key == "境界":
+            if not actual:
+                satisfied = False
+                ratio = 0
+            else:
+                target_level = normalize_realm_target(expected, levels=levels)
+                if actual not in levels or target_level not in levels:
+                    satisfied = False
+                    ratio = 0
+                else:
+                    actual_index = levels.index(actual)
+                    target_index = levels.index(target_level)
+                    satisfied = compare_values(actual_index, operator, target_index)
+                    if satisfied:
+                        ratio = 1
+                    elif operator in (">=", ">") and target_index > 0:
+                        ratio = max(min(actual_index / target_index, 1), 0)
+                    elif operator in ("<=", "<") and actual_index > 0:
+                        ratio = max(min(target_index / actual_index, 1), 0)
+                    else:
+                        ratio = 0
+            progress.append({
+                "key": key,
+                "operator": operator,
+                "actual": str(actual or "无"),
+                "expected": str(expected),
+                "display": f"{actual or '无'} / {expected}",
+                "ratio": ratio,
+                "satisfied": satisfied,
+            })
+            continue
+
+        actual_value = actual if actual not in (None, "") else 0
+        satisfied = compare_values(actual_value, operator, expected)
+        try:
+            actual_number = float(actual_value)
+        except (TypeError, ValueError):
+            actual_number = None
+        try:
+            expected_number = float(expected)
+        except (TypeError, ValueError):
+            expected_number = None
+
+        if actual_number is not None and expected_number not in (None, 0):
+            if operator in (">=", ">"):
+                ratio = max(min(actual_number / expected_number, 1), 0)
+            elif operator in ("<=", "<"):
+                ratio = 1 if satisfied else max(
+                    min(expected_number / max(actual_number, 1), 1), 0
+                )
+            else:
+                ratio = 1 if satisfied else 0
+        else:
+            ratio = 1 if satisfied else 0
+
+        def format_number(value: Any) -> str:
+            try:
+                number = float(value)
+            except (TypeError, ValueError):
+                return str(value) if value not in (None, "") else "0"
+            if number.is_integer():
+                return str(int(number))
+            return f"{number:.2f}".rstrip("0").rstrip(".")
+
+        progress.append({
+            "key": key,
+            "operator": operator,
+            "actual": format_number(actual_value),
+            "expected": format_number(expected),
+            "display": f"{format_number(actual_value)} / {format_number(expected)}",
+            "ratio": ratio,
+            "satisfied": satisfied,
+        })
+    return progress
+
+
+def _achievement_category(condition: str) -> str:
+    rules = (
+        ("境界突破", ("境界", "突破", "渡劫", "心魔劫")),
+        ("战斗挑战", ("讨伐世界BOSS", "通天塔", "切磋", "秘境打怪")),
+        ("生活修行", ("炼丹", "鉴石", "闭关", "修仙签到", "灵石修炼", "虚神界")),
+        ("探索任务", ("历练", "秘境次数", "悬赏", "宗门任务", "寻心")),
+        ("社交传承", ("双修", "拜师", "收徒", "传功", "传承")),
+        ("资源交互", ("送灵石", "偷灵石", "抢灵石")),
+    )
+    for category, keys in rules:
+        if any(key in condition for key in keys):
+            return category
+    return "综合成就"
+
+
+def build_title_achievement_records(
+    title_catalog: Mapping[str, Mapping[str, Any]],
+    snapshot: Any,
+    unlocked_title_ids: Iterable[str],
+    levels: Sequence[str],
+) -> list[dict[str, Any]]:
+    """Project title definitions and one supplied snapshot into achievement rows."""
+    unlocked = {str(title_id) for title_id in unlocked_title_ids}
+
+    def sort_key(item: tuple[Any, Any]) -> tuple[int, Any]:
+        title_id = str(item[0])
+        return (0, int(title_id)) if title_id.isdigit() else (1, title_id)
+
+    records = []
+    for raw_title_id, title in sorted(title_catalog.items(), key=sort_key):
+        title_id = str(raw_title_id)
+        condition = str(title.get("condition", "")).strip()
+        if not condition:
+            continue
+        progress = _achievement_progress(
+            parse_condition(condition), snapshot, levels=levels
+        )
+        satisfied = bool(progress) and all(item["satisfied"] for item in progress)
+        is_unlocked = title_id in unlocked
+        if is_unlocked or satisfied:
+            ratio = 1
+        elif progress:
+            ratio = min(item["ratio"] for item in progress)
+        else:
+            ratio = 0
+        records.append({
+            "id": title_id,
+            "name": title.get("name", title_id),
+            "desc": title.get("desc", ""),
+            "condition": condition,
+            "category": _achievement_category(condition),
+            "progress": progress,
+            "ratio": ratio,
+            "satisfied": satisfied,
+            "unlocked": is_unlocked,
+        })
+    return records
+
+
 def format_new_title_message(newly_unlocked: Sequence[Mapping[str, Any]]) -> str:
     if not newly_unlocked:
         return ""
@@ -244,6 +405,7 @@ class TitleAutoUnlockApplication:
 
 __all__ = [
     "TitleAutoUnlockApplication", "TitleAutoUnlockResult", "compare_realm", "compare_values",
-    "condition_keys", "condition_matches", "find_unlockable_titles", "format_new_title_message",
-    "normalize_realm_target", "parse_condition", "title_conditions",
+    "build_title_achievement_records", "condition_keys", "condition_matches",
+    "find_unlockable_titles", "format_new_title_message", "normalize_realm_target",
+    "parse_condition", "title_conditions",
 ]
