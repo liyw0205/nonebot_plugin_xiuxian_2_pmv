@@ -849,8 +849,11 @@ class SectRenameSqlRepository:
                     return {"status": "sect_missing"}
                 if str(sect["sect_owner"]) != actor_id:
                     return {"status": "not_owner"}
-                if str(sect["sect_name"]) == new_name or uow.query_one("SELECT 1 AS ok FROM sects WHERE sect_name=? AND sect_id<>?", (new_name, sect_id)):
-                    return {"status": "name_exists"}
+                if str(sect["sect_name"]) == new_name or uow.query_one(
+                    "SELECT 1 AS ok FROM sects WHERE sect_name=? AND sect_id<>?",
+                    (new_name, sect_id),
+                ):
+                    return {"status": "name_exists", "reason": "name_exists", "subject": "sect_name"}
                 card = uow.query_one("SELECT goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?", (actor_id, card_id))
                 if as_int_like(sect["sect_used_stone"] or 0) < cost:
                     return {"status": "stone_insufficient"}

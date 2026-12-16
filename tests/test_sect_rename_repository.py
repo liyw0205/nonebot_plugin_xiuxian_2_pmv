@@ -53,6 +53,27 @@ class SectRenameRepositoryTests(unittest.TestCase):
             ("renamed", "duplicate", "name_exists"),
         )
         self.assertEqual(self.snapshot(), (("新宗", 700), (1, 0), 1))
+        with db_backend.connection(self.db) as connection:
+            receipt = connection.execute(
+                "SELECT payload,previous_name,new_name FROM sect_rename_operations "
+                "WHERE operation_id='x'"
+            ).fetchone()
+        self.assertEqual(tuple(receipt), ("owner|1|新宗|300|1999", "旧宗", "新宗"))
+
+    def test_name_conflict_has_stable_reason_and_subject(self):
+        with db_backend.transaction(self.db) as connection:
+            connection.execute("INSERT INTO sects VALUES(2,'已有宗','other',1000)")
+
+        before = self.snapshot()
+        for operation_id, name in (("same-name", "旧宗"), ("existing-name", "已有宗")):
+            with self.subTest(name=name):
+                result = self.repository.rename(operation_id, "owner", 1, name, 300, 1999)
+
+                self.assertEqual(
+                    (result["status"], result.get("reason"), result.get("subject")),
+                    ("name_exists", "name_exists", "sect_name"),
+                )
+                self.assertEqual(self.snapshot(), before)
 
     def test_ignore_at_each_write_returns_reason_and_recovers(self):
         cases = (

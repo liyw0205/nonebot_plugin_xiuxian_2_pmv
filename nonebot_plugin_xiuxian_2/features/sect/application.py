@@ -7,6 +7,7 @@ from typing import Any, Iterable, Mapping
 from zoneinfo import ZoneInfo
 
 from ...core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
+from ...core.player_reasons import reason_text
 from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.clock import SystemClock
@@ -483,7 +484,10 @@ class SectApplication:
                     outcome = OperationOutcome.failed(operation_id, action, message,
                                                        code=data["reason"], data=data, audit_category="sect")
                 else:
-                    message = (
+                    message = None
+                    if action == "sect.rename" and status == "name_exists" and data.get("reason"):
+                        message = reason_text(str(data["reason"]))
+                    message = message or (
                         "宗主无法直接退出宗门，如确有需要，请完成宗主传位后另行尝试。"
                         if action == "sect.leave" and data.get("reason") == "owner_cannot_leave"
                         else "宗门操作未完成。"
