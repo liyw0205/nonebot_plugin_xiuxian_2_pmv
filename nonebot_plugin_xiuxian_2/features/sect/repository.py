@@ -746,11 +746,11 @@ class SectRenameSqlRepository:
                     return {"status": "operation_conflict", "user_id": user_id, "target_id": user_id, "sect_id": old["sect_id"], "reason": "operation_conflict", "subject": "actor"}
                 return {"status": "duplicate", "user_id": user_id, "sect_id": old["sect_id"], "sect_name": str(old["sect_name"] or ""), "actor_name": str(old["actor_name"] or ""), "target_name": str(old["target_name"] or ""), "actor_position": old["actor_position"], "target_position": old["target_position"]}
             actor = uow.query_one("SELECT sect_id,sect_position,user_name FROM user_xiuxian WHERE user_id=?", (user_id,))
-            if actor is None: return {"status": "user_not_found", "user_id": user_id, "target_id": user_id}
-            if actor["sect_id"] is None: return {"status": "not_in_sect", "user_id": user_id, "target_id": user_id}
-            if int(actor["sect_position"] or 0) == int(owner_position): return {"status": "owner_cannot_leave", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"], "actor_name": str(actor["user_name"] or ""), "target_name": str(actor["user_name"] or ""), "actor_position": actor["sect_position"], "target_position": actor["sect_position"]}
+            if actor is None: return {"status": "user_not_found", "user_id": user_id, "target_id": user_id, "reason": "user_not_found", "subject": "actor"}
+            if actor["sect_id"] is None: return {"status": "not_in_sect", "user_id": user_id, "target_id": user_id, "reason": "not_in_sect", "subject": "actor"}
+            if int(actor["sect_position"] or 0) == int(owner_position): return {"status": "owner_cannot_leave", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"], "actor_name": str(actor["user_name"] or ""), "target_name": str(actor["user_name"] or ""), "actor_position": actor["sect_position"], "target_position": actor["sect_position"], "reason": "owner_cannot_leave", "subject": "actor"}
             sect = uow.query_one("SELECT sect_name FROM sects WHERE sect_id=?", (actor["sect_id"],))
-            if sect is None: return {"status": "sect_not_found", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"]}
+            if sect is None: return {"status": "sect_not_found", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"], "reason": "sect_not_found", "subject": "sect"}
             try:
                 with uow.savepoint("sect_leave"):
                     changed = uow.execute("UPDATE user_xiuxian SET sect_id=NULL,sect_position=NULL,sect_contribution=0 WHERE user_id=? AND sect_id=? AND sect_position=?", (user_id,actor["sect_id"],actor["sect_position"]))
