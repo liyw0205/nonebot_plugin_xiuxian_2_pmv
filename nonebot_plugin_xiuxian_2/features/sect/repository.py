@@ -789,7 +789,7 @@ class SectRenameSqlRepository:
                 return {"status": "duplicate", "user_id": user_id, "sect_id": sect_id, "sect_name": str(old["sect_name"] or ""), "member_count": int(old["member_count"]), "member_limit": int(old["member_limit"])}
             user = uow.query_one("SELECT sect_id FROM user_xiuxian WHERE user_id=?", (user_id,))
             if user is None: return {"status": "user_missing", "user_id": user_id, "sect_id": sect_id}
-            if user["sect_id"] is not None: return {"status": "already_in_sect", "user_id": user_id, "sect_id": sect_id}
+            if user["sect_id"] not in (None, 0, "0"): return {"status": "already_in_sect", "user_id": user_id, "sect_id": sect_id}
             sect = uow.query_one("SELECT sect_name,sect_scale,join_open,closed FROM sects WHERE sect_id=?", (sect_id,))
             if sect is None: return {"status": "sect_missing", "user_id": user_id, "sect_id": sect_id}
             if int(sect["closed"] or 0) == 1: return {"status": "sect_closed", "user_id": user_id, "sect_id": sect_id, "sect_name": str(sect["sect_name"] or "")}
@@ -798,7 +798,7 @@ class SectRenameSqlRepository:
             if count >= limit: return {"status": "sect_full", "user_id": user_id, "sect_id": sect_id, "sect_name": str(sect["sect_name"] or ""), "member_count": count, "member_limit": limit}
             try:
                 with uow.savepoint("sect_member_join"):
-                    changed = uow.execute("UPDATE user_xiuxian SET sect_id=?,sect_position=? WHERE user_id=? AND sect_id IS NULL", (sect_id,member_position,user_id))
+                    changed = uow.execute("UPDATE user_xiuxian SET sect_id=?,sect_position=? WHERE user_id=? AND CAST(COALESCE(sect_id,0) AS TEXT)='0'", (sect_id,member_position,user_id))
                     expected_count = count + 1
                     saved_user = uow.query_one("SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id=?", (user_id,))
                     saved_sect = uow.query_one("SELECT join_open,closed FROM sects WHERE sect_id=?", (sect_id,))
