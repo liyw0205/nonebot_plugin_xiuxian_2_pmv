@@ -22,14 +22,15 @@ class SectLeaveRepositoryTests(unittest.TestCase):
   request=dict(operation_id='owner-leave',user_id='owner',owner_position=0)
   first=self.app.leave(**request)
   replay=self.app.leave(**request)
-  self.assertEqual((first.status,first.code,first.data['reason'],first.data['subject']),('rejected','owner_cannot_leave','owner_cannot_leave','actor'))
+  owner_message='宗主无法直接退出宗门，如确有需要，请完成宗主传位后另行尝试。'
+  self.assertEqual((first.status,first.code,first.data['reason'],first.data['subject'],first.message),('rejected','owner_cannot_leave','owner_cannot_leave','actor',owner_message))
   self.assertEqual((replay.status,replay.replayed,replay.code,replay.data),("rejected",True,first.code,first.data))
   with db_backend.connection(self.db) as c:
    row=c.execute("SELECT status,result_json FROM operation_ledger WHERE operation_id='owner-leave' AND action='sect.leave'").fetchone()
   self.assertEqual(row['status'],'rejected')
   receipt=json.loads(row['result_json'])
   self.assertEqual((receipt['code'],receipt['message'],receipt['data']['reason'],receipt['data']['subject']),
-                   ('owner_cannot_leave',first.message,'owner_cannot_leave','actor'))
+                   ('owner_cannot_leave',owner_message,'owner_cannot_leave','actor'))
 
  def test_other_leave_refusals_keep_specific_reason_and_subject(self):
   cases=(

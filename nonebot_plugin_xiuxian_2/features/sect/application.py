@@ -483,7 +483,12 @@ class SectApplication:
                     outcome = OperationOutcome.failed(operation_id, action, message,
                                                        code=data["reason"], data=data, audit_category="sect")
                 else:
-                    outcome = OperationOutcome.rejected(operation_id, action, "宗门操作未完成。", code=status, data=data, audit_category="sect")
+                    message = (
+                        "宗主无法直接退出宗门，如确有需要，请完成宗主传位后另行尝试。"
+                        if action == "sect.leave" and data.get("reason") == "owner_cannot_leave"
+                        else "宗门操作未完成。"
+                    )
+                    outcome = OperationOutcome.rejected(operation_id, action, message, code=status, data=data, audit_category="sect")
                 try:
                     with DatabaseUnitOfWork(self.database, immediate=True) as uow:
                         self.ledger.finish(uow, outcome)
