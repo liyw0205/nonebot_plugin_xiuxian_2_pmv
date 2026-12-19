@@ -441,6 +441,6 @@ class MatcherTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(actions), len(set(actions)))
             self.assertIn("%E8%99%9A%E7%A9%BA%E5%B9%BB%E5%A2%83%20%E6%94%BB%E5%87%BB&enter=false&reply=false", payload["markdown"])
             await send("技能", 7, index=1)
-            self.assertIn("额外技能", delivery.reply_enhanced.await_args.kwargs["fallback_text"])
+            self.assertIn("另外最多再学三个", delivery.reply_enhanced.await_args.kwargs["fallback_text"])
         finally:
             fixture.doCleanups()

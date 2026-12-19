@@ -612,7 +612,10 @@ class SignInApplication:
             calendar_text = self.calendar_text(user_id)
             if calendar_text:
                 content = f"{content}\n{calendar_text}"
-        return ReplyPlan(content, reference=True, intent=INTENT_MARKDOWN)
+        return ReplyPlan(
+            content, reference=True, intent=INTENT_MARKDOWN,
+            buttons=(("修仙签到", "修仙签到"), ("鸿运", "鸿运"), ("帮助", "修仙帮助")),
+        )
 
 
 __all__ = ["SignInApplication"]

@@ -446,8 +446,8 @@ class DiversityPersistenceTests(unittest.TestCase):
         run, _ = self.f.save_view_fixture("fortune", content_version="vr_3")
         self.save(run)
         before = self.dump()
-        self.assertIn("本局版本不可取得", " ".join(self.f.call("构筑建议 9 取舍").lines))
-        self.assertIn("本局版本不可取得", " ".join(self.f.call("构筑建议 12 联动").lines))
+        self.assertIn("这局没有此物品或技能", " ".join(self.f.call("构筑建议 9 取舍").lines))
+        self.assertIn("这局没有此物品或技能", " ".join(self.f.call("构筑建议 12 联动").lines))
         for index in range(1, 13):
             self.assertEqual(len(self.f.call(f"构筑建议 {index} 联动").buttons), 6 if 5 <= index <= 8 else 5)
         self.assertEqual(self.dump(), before)

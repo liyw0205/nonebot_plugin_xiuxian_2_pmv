@@ -57,13 +57,22 @@ class NoneBotMessageGateway(MessageGatewayAdapter):
             ) and content.strip():
                 enhanced = getattr(delivery_service, "reply_enhanced", None)
                 if callable(enhanced):
+                    fallback = plain_text_fallback(content)
+                    actions = getattr(reply, "buttons", ())
+                    options = {}
+                    if actions:
+                        options["keyboard_rows"] = [list(actions)]
+                        fallback += "\n操作：" + "；".join(command for _, command in actions)
                     return await enhanced(
                         bot,
                         event,
                         markdown=content,
-                        fallback_text=plain_text_fallback(content),
+                        fallback_text=fallback,
                         allow_plain_fallback=True,
+                        **options,
                     )
+            if isinstance(content, str) and getattr(reply, "buttons", ()):
+                content += "\n操作：" + "；".join(command for _, command in reply.buttons)
             return await delivery_service.reply(bot, event, content)
 
         super().__init__(send)

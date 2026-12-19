@@ -23,11 +23,11 @@ REASONS = {
     "work_daily_reset_players_write_rejected": "每日悬赏刷新次数保存失败，本分块事务已撤销。",
     "work_daily_reset_config_conflict": "当日悬赏刷新次数重置配置与已记录任务不一致。",
     "work_item_inventory_count_changed": "悬赏道具数量与发起时不一致，请查看背包后重试。",
-    "work_item_cooldown_write_rejected": "悬赏道具进度保存失败，本次道具事务已撤销，请重试原消息。",
-    "work_item_active_snapshot_write_rejected": "悬赏道具活动快照保存失败，本次道具事务已撤销，请重试原消息。",
-    "work_item_offer_snapshot_write_rejected": "悬赏道具列表保存失败，本次道具事务已撤销，请重试原消息。",
-    "work_item_inventory_write_rejected": "悬赏道具库存保存失败，本次道具事务已撤销，请重试原消息。",
-    "work_item_receipt_write_rejected": "悬赏道具回执保存失败，本次道具事务已撤销，请重试原消息。",
+    "work_item_cooldown_write_rejected": "悬赏道具进度保存失败，这次使用已撤销，请重试原消息。",
+    "work_item_active_snapshot_write_rejected": "悬赏道具的活动记录保存失败，这次使用已撤销，请重试原消息。",
+    "work_item_offer_snapshot_write_rejected": "悬赏道具列表保存失败，这次使用已撤销，请重试原消息。",
+    "work_item_inventory_write_rejected": "悬赏道具库存保存失败，这次使用已撤销，请重试原消息。",
+    "work_item_receipt_write_rejected": "悬赏道具的操作记录保存失败，这次使用已撤销，请重试原消息。",
     "work_refresh_count_changed": "悬赏刷新次数与发起时不一致，请查看剩余次数后重试。",
     "work_refresh_count_invalid": "悬赏刷新次数记录无法解析，请联系管理员核对。",
     "work_state_changed": "悬赏行动状态与发起时不一致，请查看当前悬赏。",
@@ -52,7 +52,7 @@ REASONS = {
     "task_claim_reservation_write_rejected": "任务奖励预留记录保存失败，请在故障解除后重试原消息恢复。",
     "task_claim_receipt_write_rejected": "任务领奖回执保存失败，请在故障解除后重试原消息恢复，已入库奖励不会重复发放。",
     "task_history_invalid": "对应周期的任务历史格式异常，请联系管理员核对原任务记录。",
-    "task_history_unavailable": "对应周期的任务历史尚未就绪，请联系管理员检查数据库迁移，当前周期进度不会被旧事件覆盖。",
+    "task_history_unavailable": "这期任务的历史记录暂时无法读取，请联系管理员处理；当前进度不会被旧记录覆盖。",
     "task_history_write_rejected": "对应周期的任务历史未能保存，请核对原操作记录后重试。",
     "daily_claim_in_progress": "已有修行领取计划尚未完成，请先查看修行领取记录。",
     "daily_receipt_write_rejected": "修行领取回执未能保存，部分来源可能已到账，请查询领取记录并恢复原请求。",
@@ -124,7 +124,7 @@ REASONS = {
     "sect_task_settlement_receipt_write_rejected": "任务结算回执保存失败，本次结算已撤销，原任务保留，请联系管理员核查。",
     "sect_weekly_progress_goal_write_rejected": "宗门任务已结算，消耗、奖励与次数已保存；但同门勤务周常进度没有记入。请在故障排除后重发同一条宗门任务完成指令，系统会补记且不会重复扣费或结算。",
     "sect_weekly_progress_settlement_write_rejected": "宗门任务已结算，周常进度记账未完成，记账事务已撤销。请在故障排除后重发同一条宗门任务完成指令恢复，不会重复扣费或结算。",
-    "sect_weekly_progress_schema_missing": "宗门任务已结算，但周常进度记录结构未就绪。请联系管理员处理后重发同一条宗门任务完成指令恢复，不会重复扣费或结算。",
+    "sect_weekly_progress_schema_missing": "宗门任务已结算，但周常进度暂时无法记录。请联系管理员处理后重发同一条宗门任务完成指令恢复，不会重复扣费或结算。",
     "sect_weekly_progress_settlement_missing": "宗门任务周常进度缺少对应结算回执，未执行补记。请联系管理员核对该请求记录。",
     "sect_weekly_progress_settlement_conflict": "宗门任务结算与周常进度所属玩家或宗门不一致，未执行补记。请联系管理员核对请求记录。",
     "sect_weekly_progress_settlement_state_invalid": "宗门任务周常进度状态异常，任务结算不会重复执行。请联系管理员核对请求记录。",
@@ -855,13 +855,13 @@ REASONS = {
     "status_write_rejected": "角色状态重置保存失败，请联系管理员核对角色记录。",
     "atk_changed": "攻击力与发起时不一致，请查看当前攻击力后操作。",
     "rift_world_missing": "当前秘境记录不存在，请等待生成秘境。",
-    "rift_generation_changed": "当前秘境已换为另一批次，请查看新秘境后进入。",
-    "rift_revision_changed": "秘境参与名单版本与进入前不一致，请查看最新秘境后进入。",
+    "rift_generation_changed": "当前已换成另一处秘境，请查看新秘境后进入。",
+    "rift_revision_changed": "秘境的参与名单已变化，请查看最新秘境后进入。",
     "rift_participants_write_rejected": "秘境参与名单保存失败，请联系管理员核对参与记录。",
-    "rift_activity_missing": "角色活动档案缺失，请联系管理员核对活动初始化。",
+    "rift_activity_missing": "找不到你的活动记录，请联系管理员检查。",
     "rift_activity_busy": "角色当前正在进行其他活动，请先结束当前活动。",
     "stamina_missing": "体力不足，请等待恢复后操作。",
-    "superseded": "这次生成请求对应的秘境已被后续批次替代，请查看当前秘境。",
+    "superseded": "这次请求对应的秘境已被新秘境替代，请查看当前秘境。",
     "sender_missing": "赠送方角色资料不存在，请确认角色已创建。",
     "recipient_missing": "接收方角色资料不存在，请确认目标角色已创建。",
     "send_limit_exceeded": "赠送方今日赠送额度不足，请减少数量或明日再赠。",
@@ -880,7 +880,7 @@ REASONS = {
     "rift_explore_count_changed": "秘境累计探索次数与发起时不一致，请查看探索进度。",
     "not_ready": "秘境尚未到结算时间，请等待探索结束。",
     "not_active": "当前没有进行中的秘境探索，请先查看当前活动。",
-    "rift_changed": "当前秘境的生成批次、内容或参与名单版本与发起时不一致，请查看最新秘境。",
+    "rift_changed": "当前秘境已更新，秘境本身、内容或参与名单与发起时不同，请查看最新秘境。",
     "already_joined": "你已参加过这个秘境，请选择其他秘境。",
     "already_active": "你已有进行中的秘境，请先结算或终止探索。",
     "ticket_missing": "秘藏令数量不足，请查看背包并补足秘藏令。",
@@ -1288,7 +1288,7 @@ def reason_text(code: str) -> str | None:
     }
     for field, label in labels.items():
         if code == field + "_precision_lost_real":
-            return label + "的历史 REAL 记录已无法确定精确整数，未结算；请管理员对照可信流水核查。"
+            return label + "的历史数量记录已丢失精度，无法确认准确数量，本次未处理；请联系管理员核对历史记录。"
         if code == field + "_invalid_numeric_value":
-            return label + "记录不是有效整数，未结算；请管理员核查该字段。"
+            return label + "的数量记录有误，本次未处理；请联系管理员核对。"
     return REASONS.get(str(code))

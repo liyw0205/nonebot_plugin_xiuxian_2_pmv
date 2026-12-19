@@ -91,7 +91,7 @@ def run_screen(run, version, now):
     if run.phase == "terminal":
         summary = run.summary
         screen = Screen([RESULTS.get(summary["result"], summary["result"]),
-                       f"有效节点 {summary['counts']['resolved']}/30 · 战斗 {summary['counts']['turns']}回合",
+                       f"已完成 {summary['counts']['resolved']}/30关 · 战斗 {summary['counts']['turns']}回合",
                        f"成绩 {summary['score'] if summary['score'] is not None else '不计榜'}"],
                       [("再入幻境", command("开始")), ("战绩", command("战绩"))])
         if run.mode == "daily":
@@ -156,7 +156,7 @@ def run_screen(run, version, now):
             lines.extend(trace_lines(previous))
         screen.heading("本回合行动")
         if "control" in run.actor.statuses:
-            screen.action("度过回合", command("等待"), "当前无法行动；本回合仍结算敌方行动与毒火，不能撤退")
+            screen.action("度过回合", command("等待"), "你现在无法行动；本回合敌方照常出手，毒火也会生效，不能撤退")
         elif run.actor.charge:
             screen.action("释放", command("释放"), "完成蓄力技能，占本回合行动")
             screen.action("取消蓄力", command("取消蓄力"), "改为防守，不返还能量；蓄力中不能撤退")
@@ -173,18 +173,18 @@ def run_screen(run, version, now):
                     reason = f"冷却还剩{run.actor.ready[skill_id] - battle.turn}回合" if exc.reason == "skill_cooling_down" else REASONS[exc.reason]
                     lines.append(stage.name + "：" + detail + "；" + reason)
             lines.append("身份特性：" + PASSIVES[IDENTITIES[run.actor.identity].passive])
-            screen.action("防守", command("防守"), "本回合减伤35%")
+            screen.action("防守", command("防守"), "本回合直接攻击伤害减少35%，不减少毒火伤害")
             screen.action("凝神", command("凝神"), "恢复3能量，占本回合行动")
             lines.append(f"本回合可撤退{probability}%；每完成一回合提高20个百分点，最高100%。")
             buttons.extend([("撤退（" + str(probability) + "%）", command("撤退")), ("战斗道具", command("道具"))])
     elif run.phase == "boss_regroup":
-        lines.append(f"第{run.battle.turn}回合暂离首领；当前生命、敌情与毒火保留。续战先结清原回合，不额外补一次敌方行动。")
+        lines.append(f"第{run.battle.turn}回合暂时离开首领；当前生命、敌人状态和毒火都会保留。继续打时会先处理完这一回合，敌人不会额外多打一次。")
         buttons.extend([("续战", command("续战")), ("整理", command("背包")), ("道具", command("道具"))])
     elif run.phase == "reward":
         offers = run.node_state["offer"]
         for i, reward in enumerate(offers, 1):
             screen.action(reward_name(reward), command(f"奖励选择 {i}"), reward_summary(reward))
-        lines.append("只能选择一项，其余放弃；打开预览尚未获得奖励。")
+        lines.append("只能选一项，其余的放弃；只是打开预览还不算拿到奖励。")
         buttons.append(("整理", command("背包")))
     elif run.phase in ("event", "accident"):
         event = events_for(run.content_version)[run.node["event"]]
@@ -223,7 +223,7 @@ def node_preview(run, node):
     if ENEMIES[node["enemy"]].notes:
         lines.append(ENEMIES[node["enemy"]].notes)
     if node["kind"] != "stage_boss":
-        lines.append("胜后书、装备与币或道具三选一；撤退无奖励。")
+        lines.append("打赢后从技能书、装备和幻境币或道具里三选一；撤退没有奖励。")
     return lines
 
 
@@ -251,7 +251,7 @@ def trace_lines(trace):
         elif event == "shield_spent":
             text = f"消耗自身护盾{row['amount']}增强攻击"
         elif event in ("mark_added", "mark_consumed", "mirage_converted"):
-            text = {"mark_added": "留下标记", "mark_consumed": "直伤消耗旧标记", "mirage_converted": "将迷转为虚弱"}[event]
+            text = {"mark_added": "留下标记", "mark_consumed": "攻击消耗旧标记", "mirage_converted": "将迷转为虚弱"}[event]
         elif event == "automatic_decision":
             continue
         else:
@@ -260,7 +260,7 @@ def trace_lines(trace):
             if event == "action_skipped":
                 if row.get("fallback_attack"):
                     text = "道具条件失效，改用普攻"
-                text += {"hard_control": "（受控制）", "charge_interrupted": "（蓄力被打断）", "action_condition_lost": "（先手结算后条件不再满足）",
+                text += {"hard_control": "（被控住了）", "charge_interrupted": "（蓄力被打断）", "action_condition_lost": "（先手行动后条件不再满足）",
                          "consumable_target_not_charging": "（敌已不在蓄力，道具未消耗）",
                          "consumable_target_has_no_shield": "（敌已无盾，道具未消耗）"}.get(row.get("reason"), "")
         result.append(prefix + text)

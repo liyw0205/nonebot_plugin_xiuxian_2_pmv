@@ -370,7 +370,8 @@ def classify_result(request, result):
         if classified["outcome"] in {"boundary", "timeout", "exception", "cooldown"}:
             return classified
         text = "\n".join(map(str, result.get("replies", ())))
-        if "灵石余额的历史 REAL 记录已无法确定精确整数，未结算" in text:
+        if ("灵石余额的历史数量记录已丢失精度，无法确认准确数量，本次未处理" in text
+                or "灵石余额的历史 REAL 记录已无法确定精确整数，未结算" in text):
             return {"outcome": "business_rejection", "reason": "stone_precision_lost_real"}
         return {"outcome": "unclassified", "reason": "missing_expected_precision_guard"}
     if request["key"] != "profile_info" or classified["outcome"] != "success":

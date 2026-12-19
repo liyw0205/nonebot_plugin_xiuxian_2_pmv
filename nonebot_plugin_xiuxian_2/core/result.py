@@ -42,6 +42,7 @@ class ReplyPlan:
     revoke_after: float | None = None
     audit_timeout: float = 0
     intent: str = INTENT_PLAIN
+    buttons: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
