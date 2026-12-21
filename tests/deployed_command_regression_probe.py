@@ -105,6 +105,8 @@ async def main():
     importlib.import_module(PREFIX)
     nonebot.init(driver="~none", command_start={"", "/"}, superusers={"900003"}, log_level="ERROR",
                  xiuxian_data_dir=str(tests._data_dir))
+    # Configure the same isolated package instance as the deployed matchers.
+    mod("adapters.nonebot.delivery_transport").configure_default_delivery_transport()
     buff = mod("features.buff.presentation.buff_commands")
     pk = mod("features.impart_pk.presentation.impart_pk_commands")
     sect = mod("features.sect.presentation.sect_commands")

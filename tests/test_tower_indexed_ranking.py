@@ -101,7 +101,7 @@ def test_new_migration_is_player_only_idempotent_and_retains_old_checksums(datab
     migrations = build_migrations()
     assert "tower.005" in {m.version for m in migrations_for_database(migrations, "player_db")}
     assert "tower.005" not in {m.version for m in migrations_for_database(migrations, "game_db")}
-    old = {m.version: m.checksum for m in migrations if m.version.startswith("tower.") and m.version != "tower.005"}
+    old = {m.version: m.checksum for m in migrations if m.version.startswith("tower.") and m.version not in {"tower.005", "tower.006"}}
     assert old == {
         "tower.001": "8468a203894418c5f20d1118f92eb9796ace4b317c2df3c3e4c2a623f05920f3",
         "tower.002": "d90b2e4776b7a5a9a474ee42eaf3679c82fee50702bb447bb9721325bf7d6572",

@@ -28,7 +28,7 @@ nonebot.init()
 
 from nonebot.params import CommandArg
 
-from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError, ValidationError
+from nonebot_plugin_xiuxian_2.adapters.nonebot import command_guard
 from nonebot_plugin_xiuxian_2.features.pet.migrations import apply_pet_hatch
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.pet.presentation.failure_reply import (
@@ -90,12 +90,6 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         await handler("bot", "event")
         self.assertEqual(len(recorder.calls), 1)
         self.assertIn(BUSY_FAILURE_TEXT, recorder.calls[0][2])
-
-    async def test_conflict_and_validation_texts(self) -> None:
-        self.assertEqual(failure_text(ConflictError("busy")), CONFLICT_FAILURE_TEXT)
-        self.assertEqual(failure_text(ValidationError("bad input")), VALIDATION_FAILURE_TEXT)
-        self.assertEqual(failure_text(DomainError("domain_error", "domain")), GENERIC_FAILURE_TEXT)
-        self.assertEqual(failure_text(ValueError("oops")), GENERIC_FAILURE_TEXT)
 
     async def test_success_path_sends_nothing_extra(self) -> None:
         recorder = _Recorder()
@@ -184,6 +178,15 @@ class GuardEndToEndTests(unittest.IsolatedAsyncioTestCase):
 
 class GuardCoverageContractTests(unittest.TestCase):
     """No pet command may regress into silence."""
+
+    def test_failure_reply_exports_are_shared_with_command_guard(self) -> None:
+        """Pet compatibility exports reuse the generic mapping, not a copy."""
+        self.assertIs(failure_text, command_guard.failure_text)
+        self.assertIs(failure_reply, command_guard.failure_reply)
+        self.assertIs(BUSY_FAILURE_TEXT, command_guard.BUSY_FAILURE_TEXT)
+        self.assertIs(CONFLICT_FAILURE_TEXT, command_guard.CONFLICT_FAILURE_TEXT)
+        self.assertIs(GENERIC_FAILURE_TEXT, command_guard.GENERIC_FAILURE_TEXT)
+        self.assertIs(VALIDATION_FAILURE_TEXT, command_guard.VALIDATION_FAILURE_TEXT)
 
     def test_every_pet_application_call_site_is_guarded(self) -> None:
         source = PET_MODULE.read_text(encoding="utf-8")

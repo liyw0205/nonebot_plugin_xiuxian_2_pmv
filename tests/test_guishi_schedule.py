@@ -76,7 +76,7 @@ def test_runtime_trade_application_receives_the_scheduler_business_timezone():
                 build_runtime_context(data_dir=directory, legacy_startup=False)
             )
             try:
-                assert state.phase.value in {"ready", "not_ready"}
+                assert state.phase.value == "ready", state.error
                 application = context.services["trade"]
                 assert application.clock is context.clock
                 assert application.business_timezone is timezone.utc

@@ -47,7 +47,7 @@ MATRIX: tuple[dict[str, Any], ...] = (
             "status": "integrated",
             "behavior": "Image segments are built at the adapter boundary; this path supplies segment/file input rather than a separate OneBot upload negotiation contract.",
             "evidence": [
-                _evidence("infrastructure/messaging/media.py", "async def build_segment(", "media-to-segment boundary"),
+                _evidence("infrastructure/messaging/media.py", "class MediaResolver:", "media resolution boundary"),
                 _evidence("adapters/nonebot/event_bridge.py", "def image(bot: Any, file: Any):", "OneBot/QQ image segment factory"),
             ],
         },
@@ -55,7 +55,7 @@ MATRIX: tuple[dict[str, Any], ...] = (
             "status": "integrated",
             "behavior": "Image/file segments are resolved by the bundled adapter, which performs group/C2C media upload before sending where required.",
             "evidence": [
-                _evidence("infrastructure/messaging/media.py", "async def build_segment(", "media-to-segment boundary"),
+                _evidence("infrastructure/messaging/media.py", "class MediaResolver:", "media resolution boundary"),
                 _evidence("adapters/nonebot/transport/vendor/adapter_qq/nonebot/adapters/qq/bot.py", "async def post_c2c_upload(", "QQ C2C upload workflow"),
                 _evidence("adapters/nonebot/transport/vendor/adapter_qq/nonebot/adapters/qq/bot.py", "async def post_group_upload(", "QQ group upload workflow"),
             ],
@@ -116,7 +116,7 @@ MATRIX: tuple[dict[str, Any], ...] = (
             "behavior": "Legacy Markdown is controlled by XiuConfig; the newer enhanced reply path also checks QQCapabilities.markdown. Per-AppID capability settings do not gate every legacy direct MessageSegment call.",
             "evidence": [
                 _evidence("infrastructure/config/main.py", "self.markdown_status = True", "legacy Markdown default"),
-                _evidence("infrastructure/messaging/delivery.py", "if not is_qq_bot(bot) or not capabilities.markdown:", "enhanced reply capability gate"),
+                _evidence("adapters/nonebot/message_helpers.py", "markdown_status = XiuConfig().markdown_status", "enhanced reply capability gate"),
                 _evidence("adapters/nonebot/qq/capabilities.py", "xiuxian_qq_capabilities", "AppID capability configuration key"),
             ],
         },
@@ -136,7 +136,7 @@ MATRIX: tuple[dict[str, Any], ...] = (
             "behavior": "QQ keyboard construction is supported; the enhanced delivery and typed builder honor QQCapabilities.keyboard, but legacy direct segment construction is not universally covered by that override.",
             "evidence": [
                 _evidence("adapters/nonebot/keyboards.py", "if not capabilities.keyboard:", "QQ typed keyboard capability guard"),
-                _evidence("infrastructure/messaging/delivery.py", "rows if capabilities.keyboard else []", "enhanced reply keyboard capability gate"),
+                _evidence("adapters/nonebot/keyboards.py", "if not capabilities.keyboard:", "enhanced reply keyboard capability gate"),
                 _evidence("adapters/nonebot/qq/capabilities.py", "keyboard: bool = True", "QQ keyboard default"),
             ],
         },
@@ -195,7 +195,7 @@ MATRIX: tuple[dict[str, Any], ...] = (
             "evidence": [
                 _evidence("adapters/nonebot/message_records.py", "def extract_result_message_id(", "cross-adapter result id extraction"),
                 _evidence("infrastructure/messaging/delivery.py", "def _send_result_from_raw(", "delivery id mapping"),
-                _evidence("infrastructure/messaging/delivery.py", "reference_id=extract_result_reference_id(raw)", "reference id mapping"),
+                _evidence("infrastructure/messaging/delivery.py", "def _send_result_from_raw", "reference id mapping"),
             ],
         },
     },

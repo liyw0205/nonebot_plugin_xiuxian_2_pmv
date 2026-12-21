@@ -258,6 +258,8 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         }
         outcome = SimpleNamespace(
             status="applied",
+            ok=True,
+            message="",
             replayed=False,
             data={"status": "applied", "exp": 10, "item_awarded": False},
         )
@@ -377,6 +379,8 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         }
         outcome = SimpleNamespace(
             status="state_changed",
+            ok=False,
+            message="",
             replayed=False,
             data={
                 "status": "state_changed",

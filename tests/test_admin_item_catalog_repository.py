@@ -28,9 +28,12 @@ def load_catalog_modules(monkeypatch, data_root, *, legacy=False):
         "application": ("features.admin.item_catalog_application", package / "features/admin/item_catalog_application.py"),
     }
     if legacy:
-        log = ModuleType("nonebot.log")
-        log.logger = SimpleNamespace(info=lambda *args: None, warning=lambda *args: None, error=lambda *args: None)
-        monkeypatch.setitem(sys.modules, "nonebot.log", log)
+        compatibility = ModuleType(prefix + ".compatibility")
+        compatibility.__path__ = []
+        monkeypatch.setitem(sys.modules, compatibility.__name__, compatibility)
+        framework = ModuleType(prefix + ".compatibility.framework")
+        framework.logger = SimpleNamespace(info=lambda *args: None, warning=lambda *args: None, error=lambda *args: None)
+        monkeypatch.setitem(sys.modules, framework.__name__, framework)
         files["legacy"] = ("infrastructure.config.item_catalog", ((Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2")) / 'infrastructure/config/item_catalog.py')
     for key, (suffix, path) in files.items():
         spec = importlib.util.spec_from_file_location(prefix + "." + suffix, path)

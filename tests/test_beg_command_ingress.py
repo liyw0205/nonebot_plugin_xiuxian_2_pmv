@@ -11,9 +11,11 @@ from unittest.mock import Mock, patch
 
 import tests  # Establish isolated paths before importing plugin modules.
 import pytest
+from nonebot.dependencies.utils import get_typed_signature
 from nonebot.exception import FinishedException, PausedException, StopPropagation
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import guard_command
+from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError
 from nonebot_plugin_xiuxian_2.features.beg.application import BegApplication
 from nonebot_plugin_xiuxian_2.features.beg.command_application import BegCommandApplication
@@ -109,6 +111,8 @@ def _handler(context):
         raise _Finished
 
     namespace = {
+        # Extracted handlers need the same annotation globals as their source module.
+        "Bot": Bot, "GroupMessageEvent": GroupMessageEvent, "PrivateMessageEvent": PrivateMessageEvent,
         "assign_bot": assign_bot, "check_user": Mock(return_value=(True, {"user_id": "u"}, "")),
         "handle_send": send, "send_help_message": send_help,
         "beg_command_application": context.application, "render_beg_reply": render_beg_reply,
@@ -141,6 +145,18 @@ def _handler(context):
         return (messages or help_messages)[0][0]
 
     return SimpleNamespace(run=run, namespace=namespace, messages=messages, help_messages=help_messages, ids=ids)
+
+
+@pytest.mark.parametrize("action", ["help", *ACTIONS])
+def test_extracted_handler_preserves_real_nonebot_injection_annotations(tmp_path, action):
+    handler = _handler(_context(tmp_path, initialize=False))
+    name = "beg_help_" if action == "help" else ACTIONS[action][0]
+    with patch("nonebot.dependencies.utils.logger") as dependency_log:
+        signature = get_typed_signature(handler.namespace[name])
+    assert list(signature.parameters) == ["bot", "event"]
+    assert signature.parameters["bot"].annotation is Bot
+    assert signature.parameters["event"].annotation == GroupMessageEvent | PrivateMessageEvent
+    dependency_log.opt.assert_not_called()
 
 
 @pytest.mark.parametrize("action", ACTIONS)

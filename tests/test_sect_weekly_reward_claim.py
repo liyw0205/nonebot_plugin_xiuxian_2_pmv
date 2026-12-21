@@ -2,7 +2,9 @@ import tempfile
 import unittest
 import importlib
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+import pytest
 
 import nonebot
 
@@ -86,10 +88,28 @@ def test_sect_weekly_goal_manager_does_not_create_schema_during_requests():
     assert "ALTER TABLE" not in repository
 
 
-def test_sect_weekly_progress_profile_read_uses_application():
-    source = Path('nonebot_plugin_xiuxian_2/features/sect/sect_weekly.py').read_text(encoding="utf-8")
-    assert "_sect_application().get_user_profile(str(user_id))" in source
-    assert "self._sql_message().get_user_info_with_id(" not in source
+@pytest.mark.parametrize("injected", [False, True], ids=["default", "injected"])
+@pytest.mark.parametrize("member", [False, True], ids=["no-sect", "member"])
+def test_sect_weekly_progress_profile_read_uses_application(injected, member):
+    application = Mock()
+    application.get_user_profile.return_value = {"sect_id": 7} if member else {}
+    application.record_weekly_progress.return_value = []
+    meta = {"_sect_application": application} if injected else {}
+    with patch(
+        "nonebot_plugin_xiuxian_2.features.sect.sect_weekly._sect_application",
+        return_value=application,
+    ) as default_application:
+        assert SectWeeklyGoalManager().record_event(123, "sect_task_complete", 2, meta) == []
+    application.get_user_profile.assert_called_once_with("123")
+    assert default_application.call_count == (0 if injected else 1)
+    if member:
+        args = application.record_weekly_progress.call_args.args
+        assert args[0] == 7
+        assert args[2:4] == (123, 2)
+        assert list(args[4])
+        assert application.record_weekly_progress.call_args.kwargs == {"settlement_operation_id": None}
+    else:
+        application.record_weekly_progress.assert_not_called()
 
 
 def test_sect_weekly_progress_persistence_is_feature_owned():

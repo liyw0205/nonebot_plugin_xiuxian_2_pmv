@@ -87,5 +87,5 @@ def test_lifecycle_notice_uses_compat_registration():
         (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/group_welcome.py'
     ).read_text(encoding="utf-8")
     assert "from nonebot import on_notice" not in text
-    assert "from ..on_compat import on_command, on_notice" in text
+    assert "from ....adapters.nonebot.matchers import on_command, on_notice" in text
     assert "lifecycle_notice = on_notice(priority=5, block=False)" in text

@@ -6,6 +6,8 @@ import json
 import os
 import sqlite3
 import unittest
+from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from tests import _data_dir
@@ -414,12 +416,22 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         return cls._permission_inventory
 
     async def test_permission_inventory_covers_all_registered_player_guards(self):
-        coverage = self.permission_inventory()["player_guard_coverage"]
+        payload = self.permission_inventory()
+        coverage = payload["player_guard_coverage"]
         self.assertEqual(coverage["call_count"], 397)
         self.assertEqual(coverage["status_counts"], {
             "rejection_enforced": 373, "reviewed_exception": 24, "needs_review": 0,
         })
         self.assertEqual(coverage["unresolved"], [])
+        for command in payload["commands"]:
+            for handler in command["handler_guards"]:
+                for guard in handler["guard_calls"]:
+                    review = guard.get("result_binding", {}).get("manual_review")
+                    if review is not None:
+                        with self.subTest(command=command["command"], line=guard["line"]):
+                            self.assertEqual(review["status"], "verified")
+                            self.assertTrue(review["checks"]["handler_source_matches_review"])
+                            self.assertTrue(all(review["checks"].values()))
 
     async def test_admin_matchers_reject_non_superusers_before_handlers(self):
         payload = self.permission_inventory()
@@ -548,8 +560,30 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.assets(), first)
 
     async def test_normal_training_runs_completion_after_fixture_wait(self):
+        # The input reader is intentionally read-only: successful training needs
+        # an existing BuffInfo row, just as a fully initialized player has.
+        game = self.managers[0]
+        self.assertIsNone(game.get_user_buff_info("900001"))
+        game.initialize_user_buff_info("900001")
+        self.assertIsNotNone(game.get_user_buff_info("900001"))
         self.update_player(exp=0)
-        result = await self.command("修炼")
+        from nonebot_plugin_xiuxian_2.features.buff.presentation import buff_commands as buff
+
+        # Replacing the sleep alone does not make a real pending operation due.
+        # Advance the injected lifecycle clock by the requested wait, leaving
+        # start/completion repositories and their due-time guards untouched.
+        moment = buff.buff_application.clock.now()
+        clock = SimpleNamespace(now=lambda: moment)
+
+        async def advance(seconds):
+            nonlocal moment
+            self.assertEqual(seconds, 60)
+            moment += timedelta(seconds=seconds)
+
+        waiter = SimpleNamespace(sleep=advance)
+        with patch.object(buff.buff_application, "clock", clock), \
+                patch.object(buff, "runtime_clock", clock), patch.object(buff, "asyncio", waiter):
+            result = await self.command("修炼")
         self.assertIn("修炼结束", "\n".join(result["replies"]))
         self.assertGreater(self.assets()[0], 0)
 

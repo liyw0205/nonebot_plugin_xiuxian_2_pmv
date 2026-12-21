@@ -109,7 +109,7 @@ def test_runtime_startup_activates_world_event_jobs() -> None:
                 )
             )
             try:
-                assert state.phase.value in {"ready", "not_ready"}
+                assert state.phase.value == "ready", state.error
                 assert {job.id for job in context.jobs.list()} >= {
                     "demon_invasion_schedule",
                     "demon_invasion_refresh_schedule",

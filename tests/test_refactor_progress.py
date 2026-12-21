@@ -235,832 +235,394 @@ class RefactorProgressTests(unittest.TestCase):
 
     def test_progress_report_tracks_arena_cutovers_and_active_blockers(self) -> None:
         slices = _slice_status()
-        arena = slices["arena"]
-        self.assertTrue(arena["state_application_owned"])
-        self.assertTrue(arena["legacy_state_owner_disabled"])
-        self.assertTrue(arena["legacy_transaction_service_isolated"])
-        self.assertTrue(arena["legacy_transaction_imports_explicit"])
-        self.assertTrue(arena["weekly_rank_application_owned"])
-        self.assertTrue(arena["legacy_scheduler_disabled"])
-        self.assertTrue(arena["daily_reward_application_owned"])
-        self.assertTrue(arena["legacy_daily_reward_disabled"])
-        self.assertTrue(slices["sign_in"]["legacy_fallback_explicit_only"])
-        self.assertTrue(slices["sign_in"]["task_application_owned"])
-        self.assertTrue(slices["sign_in"]["lottery_application_owned"])
-        self.assertTrue(slices["sign_in"]["effects_outbox_reconcile_owned"])
-        tasks = slices["tasks"]
-        self.assertTrue(tasks["progress_application_owned"])
-        self.assertTrue(tasks["progress_repository_owned"])
-        self.assertTrue(tasks["progress_request_path_has_no_ddl"])
-        self.assertTrue(tasks["status_read_application_owned"])
-        self.assertTrue(tasks["status_commands_use_non_mutating_read"])
-        self.assertTrue(tasks["status_read_uses_read_only_uow"])
-        self.assertTrue(tasks["status_read_missing_schema_fails_closed"])
-        self.assertTrue(tasks["progress_migration_registered"])
-        self.assertTrue(tasks["claim_schema_migration_registered"])
-        self.assertTrue(tasks["claim_recovery_migrations_registered"])
-        self.assertTrue(tasks["claim_application_owned"])
-        self.assertTrue(tasks["claim_default_entry_owned"])
-        self.assertTrue(tasks["claim_task_definition_compatibility"])
-        self.assertTrue(tasks["claim_started_operation_recoverable"])
-        self.assertTrue(tasks["claim_request_path_has_no_ddl"])
-        self.assertTrue(tasks["claim_request_path_avoids_attached_transaction"])
-        self.assertTrue(tasks["claim_schema_migrations_owned"])
-        self.assertTrue(tasks["reward_claim_legacy_boundary"])
-        self.assertTrue(tasks["legacy_progress_implementation_retained"])
-        self.assertTrue(tasks["legacy_transaction_reexports_explicit"])
-        tower = slices["tower"]
-        self.assertTrue(tower["state_application_owned"])
-        self.assertTrue(tower["legacy_state_owner_disabled"])
-        self.assertTrue(tower["global_reset_application_owned"])
-        self.assertTrue(tower["global_reset_repository_atomic"])
-        self.assertTrue(tower["global_reset_request_path_has_no_ddl"])
-        self.assertTrue(tower["global_reset_replay_protected"])
-        self.assertTrue(tower["global_reset_schema_migration_owned"])
-        self.assertTrue(tower["global_reset_scheduler_uses_stable_week_id"])
-        self.assertTrue(tower["global_reset_admin_uses_event_id"])
-        self.assertTrue(tower["ranking_application_owned"])
-        self.assertTrue(tower["ranking_query_bounded_and_stable"])
-        self.assertTrue(tower["ranking_legacy_full_scan_removed"])
-        training = slices["training"]
-        self.assertTrue(training["state_application_owned"])
-        self.assertTrue(training["legacy_state_owner_disabled"])
-        self.assertTrue(training["event_application_owned"])
-        self.assertTrue(training["event_default_entry_owned"])
-        self.assertTrue(training["event_repository_atomic"])
-        self.assertTrue(training["event_request_path_has_no_ddl"])
-        self.assertTrue(training["event_migrations_registered"])
-        self.assertTrue(training["purchase_application_owned"])
-        self.assertTrue(training["purchase_default_entry_owned"])
-        self.assertTrue(training["purchase_repository_atomic"])
-        self.assertTrue(training["purchase_request_path_has_no_ddl"])
-        self.assertTrue(training["purchase_migrations_registered"])
-        self.assertTrue(training["reset_application_owned"])
-        self.assertTrue(training["reset_default_entry_owned"])
-        self.assertTrue(training["reset_repository_atomic"])
-        self.assertTrue(training["reset_request_path_has_no_ddl"])
-        self.assertTrue(training["reset_clock_injected"])
-        self.assertTrue(training["reset_migrations_registered"])
-        self.assertTrue(training["item_catalog_is_lazy_and_shared"])
-        self.assertTrue(training["purchase_reset_compatibility_retained"])
-        work = slices["work"]
-        self.assertTrue(work["daily_refresh_application_owned"])
-        self.assertTrue(work["legacy_daily_refresh_disabled"])
-        self.assertTrue(work["admin_global_reset_application_owned"])
-        self.assertTrue(work["admin_global_reset_reuses_platform_ledger"])
-        self.assertTrue(work["admin_global_reset_atomic_without_ddl_or_user_cache"])
-        self.assertTrue(work["admin_global_reset_replay_conflict_and_rollback_covered"])
-        self.assertTrue(work["item_accelerate_application_owned"])
-        self.assertTrue(work["legacy_item_accelerate_disabled"])
-        self.assertTrue(work["capture_application_owned"])
-        self.assertTrue(work["legacy_item_capture_disabled"])
-        self.assertTrue(work["capture_json_projection_application_owned"])
-        self.assertTrue(work["offer_generation_reuses_profile_snapshot"])
-        self.assertTrue(work["offer_generation_has_no_legacy_handle_import"])
-        self.assertTrue(work["unused_item_cache_not_constructed"])
-        self.assertTrue(work["refresh_application_owned"])
-        self.assertTrue(work["legacy_refresh_default_path_disabled"])
-        self.assertTrue(work["refresh_repository_has_no_request_ddl"])
-        self.assertTrue(work["offer_projection_has_no_request_ddl"])
-        self.assertTrue(work["refresh_migration_registered"])
-        self.assertTrue(work["legacy_refresh_isolated_with_compatibility_export"])
-        self.assertTrue(work["abort_cleanup_application_owned"])
-        self.assertTrue(work["legacy_abort_cleanup_default_path_disabled"])
-        self.assertTrue(work["abort_cleanup_repository_has_no_request_ddl"])
-        self.assertTrue(work["abort_cleanup_migration_registered"])
-        self.assertTrue(work["legacy_abort_cleanup_isolated_with_compatibility_export"])
-        self.assertTrue(work["claim_default_entry_owned"])
-        self.assertTrue(work["claim_runtime_default_has_no_legacy_repository"])
-        self.assertTrue(work["claim_repository_has_no_request_ddl"])
-        self.assertTrue(work["claim_migration_registered"])
-        self.assertTrue(work["settlement_repository_has_no_request_ddl"])
-        self.assertTrue(work["settlement_migration_registered"])
-        self.assertTrue(work["settlement_application_owned"])
-        self.assertTrue(work["settlement_transaction_owned"])
-        self.assertTrue(work["legacy_settlement_isolated_with_compatibility_export"])
-        self.assertTrue(work["legacy_item_use_isolated_with_compatibility_export"])
-        self.assertTrue(work["legacy_daily_refresh_isolated_with_compatibility_export"])
-        self.assertTrue(work["item_use_migrations_registered"])
-        activity = slices["activity_reward"]
-        self.assertTrue(activity["claim_all_application_owned"])
-        self.assertTrue(activity["legacy_claim_all_disabled"])
-        self.assertTrue(activity["claim_all_startup_schema_owned"])
-        self.assertTrue(activity["claim_all_legacy_receipts_imported"])
-        self.assertTrue(activity["claim_all_game_db_default"])
-        self.assertTrue(activity["claim_all_web_default_owned"])
-        self.assertTrue(activity["claim_all_command_default_owned"])
-        self.assertTrue(activity["tasks_game_reward_application_owned"])
-        self.assertTrue(activity["tasks_started_operation_recoverable"])
-        self.assertTrue(activity["tasks_startup_schema_and_receipt_backfill"])
-        self.assertTrue(activity["tasks_legacy_state_projection_retryable"])
-        self.assertTrue(activity["task_claim_matcher_operation_id_owned"])
-        self.assertTrue(activity["pass_game_reward_application_owned"])
-        self.assertTrue(activity["pass_started_operation_recoverable"])
-        self.assertTrue(activity["pass_startup_schema_and_receipt_backfill"])
-        self.assertTrue(activity["pass_legacy_state_projection_retryable"])
-        self.assertTrue(activity["pass_claim_matcher_operation_id_owned"])
-        self.assertTrue(activity["pass_compatibility_facade_isolated"])
-        self.assertTrue(activity["pass_claim_all_child_operation_id_stable"])
-        self.assertTrue(activity["boss_milestone_game_reward_application_owned"])
-        self.assertTrue(activity["boss_milestone_started_operation_recoverable"])
-        self.assertTrue(activity["boss_milestone_startup_schema_and_receipt_backfill"])
-        self.assertTrue(activity["boss_milestone_legacy_state_projection_retryable"])
-        self.assertTrue(activity["boss_milestone_compatibility_facade_isolated"])
-        self.assertTrue(activity["boss_milestone_claim_all_child_operation_id_stable"])
-        self.assertTrue(activity["boss_claim_matcher_operation_id_owned"])
-        self.assertTrue(activity["boss_rank_game_reward_application_owned"])
-        self.assertTrue(activity["boss_rank_started_operation_recoverable"])
-        self.assertTrue(activity["boss_rank_startup_schema_and_receipt_backfill"])
-        self.assertTrue(activity["boss_rank_legacy_state_projection_retryable"])
-        self.assertTrue(activity["boss_rank_compatibility_facade_isolated"])
-        self.assertTrue(activity["boss_rank_claim_all_child_operation_id_stable"])
-        self.assertTrue(activity["state_migrations_registered_game_only"])
-        self.assertTrue(activity["state_legacy_backfill_read_only_bounded_conflict_checked"])
-        self.assertTrue(activity["state_migration_disk_preflight"])
-        self.assertTrue(activity["state_default_storage_is_game_db"])
-        self.assertTrue(activity["state_transaction_services_use_migrated_schema"])
-        self.assertTrue(activity["state_default_reward_and_boss_paths_use_game_db"])
-        self.assertTrue(activity["state_web_management_targets_game_db_and_keeps_config_separate"])
-        self.assertTrue(activity["state_legacy_projection_cutover_complete_but_source_retained"])
-        read_model = slices["activity_read_model"]
-        self.assertTrue(read_model["task_and_pass_matchers_use_feature_application"])
-        self.assertTrue(read_model["activity_application_composes_read_model"])
-        self.assertTrue(read_model["read_model_repository_is_read_only_and_has_no_ddl"])
-        self.assertTrue(read_model["read_model_rendering_matches_legacy_contract"])
-        config_owner = slices["activity_config_owner"]
-        self.assertTrue(config_owner["activity_overview_reward_gameplay_matchers_use_feature_read_model"])
-        self.assertTrue(config_owner["activity_overview_uses_one_read_only_game_snapshot"])
-        self.assertTrue(config_owner["config_toggle_matchers_use_separate_config_application"])
-        self.assertTrue(config_owner["config_owner_uses_activity_event_store_and_repairs_projection_replay"])
-        self.assertTrue(config_owner["config_owner_target_replay_conflict_and_revision_contracts_tested"])
-        activity_web_config = slices["activity_web_config_owner"]
-        self.assertTrue(activity_web_config["management_and_config_routes_use_feature_config_application"])
-        self.assertTrue(activity_web_config["configuration_http_contracts_are_exercised_through_flask_client"])
-        self.assertTrue(activity_web_config["static_template_routes_are_explicit_read_only_compatibility"])
-        activity_web_admin_data = slices["activity_web_admin_data_owner"]
-        self.assertTrue(activity_web_admin_data["data_routes_use_feature_owned_admin_data_application"])
-        self.assertTrue(activity_web_admin_data["admin_data_uses_read_only_snapshot_and_atomic_existing_schema_writes"])
-        self.assertTrue(activity_web_admin_data["admin_data_http_and_legacy_response_contracts_are_tested"])
-        web_pages = slices["web_pages_presentation_owner"]
-        self.assertTrue(web_pages["page_handlers_remain_session_template_or_static_adapters"])
-        self.assertTrue(web_pages["page_permissions_and_global_csrf_remain_declared"])
-        self.assertTrue(web_pages["browser_session_and_static_http_contracts_are_tested"])
-        updater = slices["updater_owner"]
-        self.assertTrue(updater["status_commands_use_updater_application"])
-        self.assertTrue(updater["web_update_routes_use_updater_application"])
-        self.assertTrue(updater["application_preflights_asset_and_orders_backups_before_update"])
-        self.assertTrue(updater["remote_release_metadata_is_rendered_as_text"])
-        self.assertTrue(updater["updater_application_manager_and_http_contracts_are_tested"])
-        backup_catalog = slices["plugin_backup_catalog_owner"]
-        self.assertTrue(backup_catalog["legacy_route_uses_catalog_application"])
-        self.assertTrue(backup_catalog["catalog_preserves_list_contract_without_path_disclosure"])
-        self.assertTrue(backup_catalog["catalog_is_read_only_and_handles_missing_entries"])
-        self.assertTrue(backup_catalog["catalog_application_and_http_contracts_are_tested"])
-        backup_files = slices["plugin_backup_local_file_owner"]
-        self.assertTrue(backup_files["legacy_file_routes_use_feature_application"])
-        self.assertTrue(backup_files["file_operations_share_catalog_filename_policy_and_reject_symlinks"])
-        self.assertTrue(backup_files["batch_delete_preserves_partial_result_contract"])
-        self.assertTrue(backup_files["file_repository_and_http_contracts_are_tested"])
-        backup_restore = slices["plugin_backup_restore_owner"]
-        self.assertTrue(backup_restore["both_legacy_restore_routes_share_feature_application"])
-        self.assertTrue(backup_restore["application_owns_restore_order_and_runtime_boundary"])
-        self.assertTrue(backup_restore["repository_bounds_and_validates_zip_before_overlay"])
-        self.assertTrue(backup_restore["restore_behavior_and_failure_boundaries_are_tested"])
-        backup_cloud = slices["plugin_backup_cloud_owner"]
-        self.assertTrue(backup_cloud["legacy_cloud_routes_use_feature_application"])
-        self.assertTrue(backup_cloud["cloud_restore_fetch_and_restore_share_feature_owners"])
-        self.assertTrue(backup_cloud["application_bounds_batches_and_preserves_partial_results"])
-        self.assertTrue(backup_cloud["repository_bounds_webdav_and_atomically_installs_archives"])
-        self.assertTrue(backup_cloud["manager_compatibility_methods_and_cloud_contracts_are_tested"])
-        database_backup = slices["database_backup_owner"]
-        self.assertTrue(database_backup["database_routes_use_feature_application"])
-        self.assertTrue(database_backup["manager_methods_are_compatibility_forwarders"])
-        self.assertTrue(database_backup["repository_bounds_zip_restore_and_cloud_io"])
-        self.assertTrue(database_backup["restore_cloud_fallback_batch_bounds_and_behavior_tested"])
-        self.assertTrue(database_backup["database_routes_keep_admin_csrf_and_legacy_contracts_tested"])
-        config_backup = slices["config_backup_owner"]
-        self.assertTrue(config_backup["config_routes_use_feature_application"])
-        self.assertTrue(config_backup["manager_methods_are_compatibility_forwarders"])
-        self.assertTrue(config_backup["repository_bounds_json_and_cloud_io"])
-        self.assertTrue(config_backup["import_restore_and_manual_cloud_behavior_are_tested"])
-        self.assertTrue(config_backup["routes_keep_admin_csrf_and_legacy_contracts_tested"])
-        plugin_backup_creation = slices["plugin_backup_creation_owner"]
-        self.assertTrue(plugin_backup_creation["manager_compatibility_entrypoint_delegates_to_feature_owner"])
-        self.assertTrue(plugin_backup_creation["archive_creation_preserves_exclusions_and_installs_atomically"])
-        self.assertTrue(plugin_backup_creation["cloud_and_local_retention_failures_do_not_invalidate_local_archive"])
-        manual_backup = slices["manual_backup_owner"]
-        self.assertTrue(manual_backup["legacy_route_uses_cross_type_application"])
-        self.assertTrue(manual_backup["application_runs_both_types_and_cleans_shared_cloud_once"])
-        self.assertTrue(manual_backup["legacy_page_is_preserved_as_a_login_gated_template_compatibility_route"])
-        self.assertTrue(manual_backup["manual_route_auth_csrf_and_partial_result_contracts_are_tested"])
-        activity_static_help = slices["activity_static_help"]
-        self.assertTrue(activity_static_help["help_and_manage_remain_static_compatibility_handlers"])
-        boss = slices["activity_boss"]
-        self.assertTrue(boss["boss_status_matcher_uses_feature_read_model"])
-        self.assertTrue(boss["boss_rank_matcher_uses_feature_read_model"])
-        self.assertTrue(boss["boss_read_repository_is_read_only_bounded_no_hp_init"])
-        self.assertTrue(boss["boss_attack_application_owned"])
-        self.assertTrue(boss["boss_settlement_atomic_replay_conflict_cas_and_rollback"])
-        self.assertTrue(boss["boss_settlement_uses_existing_state_schema"])
-        self.assertTrue(boss["boss_operation_id_and_item_damage_stable"])
-        self.assertTrue(boss["boss_legacy_settlement_default_path_isolated"])
-        points_shop = slices["activity_points_shop"]
-        self.assertTrue(points_shop["default_read_matchers_use_feature_read_model"])
-        self.assertTrue(points_shop["default_purchase_uses_feature_owned_repository"])
-        self.assertTrue(points_shop["purchase_assets_and_receipt_share_atomic_startup_schema"])
-        self.assertTrue(points_shop["historical_receipts_and_interrupted_requests_replay_safely"])
-        dungeon_team = slices["dungeon_team"]
-        self.assertTrue(dungeon_team["team_commands_application_owned"])
-        self.assertTrue(dungeon_team["legacy_team_service_factories_removed"])
-        self.assertTrue(dungeon_team["team_reads_application_owned"])
-        self.assertTrue(dungeon_team["legacy_team_read_helpers_disabled"])
-        self.assertTrue(dungeon_team["invite_expiry_application_owned"])
-        self.assertTrue(dungeon_team["invite_mapping_isolated"])
-        self.assertTrue(dungeon_team["legacy_team_transaction_service_isolated"])
-        self.assertTrue(dungeon_team["legacy_team_transaction_imports_explicit"])
-        self.assertTrue(dungeon_team["team_presentation_feature_owned"])
-        self.assertTrue(dungeon_team["team_presentation_legacy_identity_preserved"])
-        self.assertTrue(dungeon_team["team_schema_startup_migrated"])
-        self.assertTrue(dungeon_team["team_members_projection_migrated"])
-        self.assertTrue(dungeon_team["team_member_lookup_bounded"])
-        self.assertTrue(dungeon_team["explore_team_lookup_bounded"])
-        self.assertTrue(dungeon_team["team_user_lookup_game_owner"])
-        self.assertTrue(dungeon_team["team_membership_projection_sync"])
-        self.assertTrue(dungeon_team["team_reads_use_read_only_uow"])
-        self.assertTrue(dungeon_team["team_request_path_has_no_ddl"])
-        self.assertTrue(dungeon_team["team_schema_missing_fails_closed"])
-        self.assertTrue(dungeon_team["session_schema_missing_fails_closed"])
-        self.assertTrue(dungeon_team["session_aba_schema_required"])
-        self.assertTrue(dungeon_team["explore_settlement_schema_startup_migrated"])
-        self.assertTrue(dungeon_team["explore_settlement_request_path_has_no_ddl"])
-        self.assertTrue(dungeon_team["explore_settlement_missing_schema_retryable"])
-        self.assertTrue(dungeon_team["dungeon_reset_request_path_has_no_ddl"])
-        self.assertTrue(dungeon_team["dungeon_global_state_read_feature_owned"])
-        self.assertTrue(dungeon_team["reset_clock_injected"])
-        self.assertTrue(dungeon_team["reset_business_date_uses_scheduler_timezone"])
-        self.assertTrue(dungeon_team["reset_crossday_business_date_frozen"])
-        self.assertTrue(dungeon_team["reset_progress_uses_published_snapshot"])
-        self.assertTrue(dungeon_team["reset_manual_crossday_replay_covered"])
-        self.assertTrue(dungeon_team["explore_random_sources_operation_scoped"])
-        self.assertTrue(dungeon_team["explore_resolution_intent_frozen_inputs"])
-        bank = slices["bank"]
-        self.assertTrue(bank["deposit_application_owned"])
-        self.assertTrue(bank["v1_web_game_db_owned"])
-        self.assertTrue(bank["v1_web_started_operation_recoverable"])
-        self.assertTrue(bank["v1_web_snapshots_checked"])
-        self.assertTrue(bank["request_time_legacy_bootstrap_removed"])
-        self.assertTrue(bank["withdrawal_application_owned"])
-        self.assertTrue(bank["upgrade_application_owned"])
-        self.assertTrue(bank["interest_application_owned"])
-        self.assertTrue(bank["legacy_deposit_disabled"])
-        self.assertTrue(bank["legacy_withdrawal_disabled"])
-        self.assertTrue(bank["legacy_upgrade_disabled"])
-        self.assertTrue(bank["legacy_interest_disabled"])
-        self.assertTrue(bank["legacy_operation_receipts_read_only"])
-        self.assertTrue(bank["legacy_account_reads_removed_from_matcher"])
-        self.assertTrue(bank["legacy_account_reader_is_explicit_read_only_compatibility"])
-        self.assertTrue(bank["legacy_account_write_compatibility_isolated"])
-        self.assertTrue(bank["legacy_account_writer_has_no_production_callers"])
-        self.assertTrue(bank["legacy_account_reader_has_no_production_callers"])
-        self.assertTrue(bank["bank_interest_scheduler_absent"])
-        self.assertTrue(bank["legacy_bank_rollback_not_default_composed"])
-        self.assertTrue(bank["account_schema_migration_required"])
-        self.assertTrue(bank["account_writes_require_startup_schema"])
-        self.assertTrue(bank["legacy_account_request_fallbacks_removed"])
-        self.assertTrue(bank["legacy_account_backfill_is_bounded_conflict_checked_and_space_preflighted"])
-        self.assertTrue(bank["first_upgrade_and_interest_bootstrap_owned"])
-        self.assertTrue(bank["upgrade_preserves_interest_clock"])
-        map_slice = slices["map"]
-        self.assertTrue(map_slice["interactive_application_owned"])
-        self.assertTrue(map_slice["resource_application_owned"])
-        self.assertTrue(map_slice["combat_engine_injected"])
-        self.assertTrue(map_slice["reward_resolver_feature_owned"])
-        self.assertTrue(map_slice["map_item_catalog_lazy"])
-        self.assertTrue(map_slice["static_json_provider_owned"])
-        self.assertTrue(map_slice["legacy_interactive_disabled"])
-        self.assertTrue(map_slice["legacy_resource_disabled"])
-        self.assertTrue(map_slice["legacy_transactions_isolated"])
-        self.assertTrue(map_slice["legacy_transaction_compatibility_explicit"])
-        self.assertTrue(map_slice["map_dtos_feature_owned"])
-        sect = slices["sect"]
-        self.assertTrue(sect["membership_application_owned"])
-        self.assertTrue(sect["membership_service_isolated"])
-        self.assertTrue(sect["membership_compatibility_import_isolated"])
-        self.assertTrue(sect["economy_application_owned"])
-        self.assertTrue(sect["daily_maintenance_application_owned"])
-        self.assertTrue(sect["daily_maintenance_service_isolated"])
-        self.assertTrue(sect["daily_maintenance_rollback_import_isolated"])
-        self.assertTrue(sect["legacy_membership_disabled"])
-        self.assertTrue(sect["legacy_membership_getter_removed"])
-        self.assertTrue(sect["legacy_transaction_service_import_removed"])
-        self.assertTrue(sect["stale_legacy_service_getters_removed"])
-        self.assertTrue(sect["owner_inherit_application_owned"])
-        self.assertTrue(sect["owner_inherit_service_isolated"])
-        self.assertTrue(sect["close_mountain_application_owned"])
-        self.assertTrue(sect["close_mountain_service_isolated"])
-        self.assertTrue(sect["join_state_application_owned"])
-        self.assertTrue(sect["join_state_services_isolated"])
-        self.assertTrue(sect["disband_application_owned"])
-        self.assertTrue(sect["disband_services_isolated"])
-        self.assertTrue(sect["disband_rollback_import_isolated"])
-        self.assertTrue(sect["weekly_claim_application_owned"])
-        self.assertTrue(sect["weekly_claim_legacy_service_isolated"])
-        self.assertTrue(sect["weekly_claim_rollback_import_isolated"])
-        self.assertTrue(sect["weekly_status_sect_info_application_owned"])
-        self.assertTrue(sect["weekly_claim_repository_owned"])
-        self.assertTrue(sect["weekly_claim_request_path_has_no_ddl"])
-        self.assertTrue(sect["weekly_claim_migrations_registered"])
-        self.assertTrue(sect["weekly_claim_player_migration_routed"])
-        self.assertTrue(sect["weekly_claim_default_has_no_legacy_service"])
-        self.assertTrue(sect["scheduled_grant_application_owned"])
-        self.assertTrue(sect["scheduled_grant_target_query_application_owned"])
-        self.assertTrue(sect["scheduled_grant_repository_owned"])
-        self.assertTrue(sect["scheduled_grant_request_path_has_no_ddl"])
-        self.assertTrue(sect["scheduled_grant_success_result_owned"])
-        self.assertTrue(sect["scheduled_grant_migration_registered"])
-        self.assertTrue(sect["scheduled_grant_migration_game_only"])
-        self.assertTrue(sect["fairyland_claim_status_application_owned"])
-        self.assertTrue(sect["fairyland_claim_status_repository_owned"])
-        self.assertTrue(sect["fairyland_claim_status_read_only"])
-        self.assertTrue(sect["fairyland_claim_status_no_player_manager"])
-        self.assertTrue(sect["fairyland_claim_service_isolated"])
-        self.assertTrue(sect["fairyland_claim_rollback_import_isolated"])
-        self.assertTrue(sect["elixir_claim_application_owned"])
-        self.assertTrue(sect["elixir_claim_service_isolated"])
-        self.assertTrue(sect["elixir_claim_rollback_import_isolated"])
-        self.assertTrue(sect["member_join_service_isolated"])
-        self.assertTrue(sect["member_join_rollback_import_isolated"])
-        self.assertTrue(sect["shop_purchase_application_owned"])
-        self.assertTrue(sect["shop_purchase_service_isolated"])
-        self.assertTrue(sect["shop_purchase_rollback_import_isolated"])
-        self.assertTrue(sect["main_buff_learn_application_owned"])
-        self.assertTrue(sect["main_buff_learn_service_isolated"])
-        self.assertTrue(sect["main_buff_learn_rollback_import_isolated"])
-        self.assertTrue(sect["secondary_buff_learn_application_owned"])
-        self.assertTrue(sect["secondary_buff_learn_service_isolated"])
-        self.assertTrue(sect["secondary_buff_learn_rollback_import_isolated"])
-        self.assertTrue(sect["sect_default_repository_has_no_legacy_fallback"])
-        self.assertTrue(sect["sect_task_claim_application_owned"])
-        self.assertTrue(sect["sect_task_claim_repository_owned"])
-        self.assertTrue(sect["sect_task_claim_request_path_has_no_ddl"])
-        self.assertTrue(sect["sect_task_claim_migration_registered"])
-        self.assertTrue(sect["sect_task_claim_migration_game_only"])
-        self.assertTrue(sect["task_settlement_repository_owned"])
-        self.assertTrue(sect["task_settlement_request_path_has_no_ddl"])
-        self.assertTrue(sect["task_settlement_clock_injected"])
-        self.assertTrue(sect["task_settlement_migration_registered"])
-        self.assertTrue(sect["task_settlement_migration_game_only"])
-        self.assertTrue(sect["sect_directory_application_owned"])
-        self.assertTrue(sect["sect_directory_repository_owned"])
-        self.assertTrue(sect["sect_directory_query_read_only"])
-        self.assertTrue(sect["sect_active_names_repository_owned"])
-        self.assertTrue(sect["sect_active_names_application_owned"])
-        self.assertTrue(sect["sect_info_application_owned"])
-        self.assertTrue(sect["sect_info_repository_owned"])
-        self.assertTrue(sect["sect_info_repository_read_only"])
-        self.assertTrue(sect["sect_id_by_name_repository_owned"])
-        self.assertTrue(sect["sect_id_by_name_application_owned"])
-        self.assertTrue(sect["inactive_owner_sect_state_application_owned"])
-        self.assertTrue(sect["inactive_owner_sect_state_repository_owned"])
-        self.assertTrue(sect["inactive_owner_sect_state_read_only"])
-        self.assertTrue(sect["inactive_owner_profile_application_owned"])
-        self.assertTrue(sect["inactive_owner_profile_repository_owned"])
-        self.assertTrue(sect["inactive_owner_reads_fully_feature_owned"])
-        self.assertTrue(sect["sect_member_list_application_owned"])
-        self.assertTrue(sect["sect_member_list_repository_owned"])
-        self.assertTrue(sect["sect_member_list_read_only"])
-        self.assertTrue(sect["sect_member_utils_application_injected"])
-        self.assertTrue(sect["sect_member_utils_no_legacy_manager"])
-        self.assertTrue(sect["sect_member_utils_info_reads_feature_owned"])
-        self.assertTrue(sect["sect_member_utils_join_count_feature_owned"])
-        self.assertTrue(sect["sect_user_profile_repository_owned"])
-        self.assertTrue(sect["sect_user_profile_facade_owned"])
-        self.assertTrue(sect["sect_user_profile_helper_default_owned"])
-        self.assertTrue(sect["sect_user_name_profile_repository_owned"])
-        self.assertTrue(sect["sect_user_name_profile_facade_owned"])
-        self.assertTrue(sect["sect_weekly_progress_profile_application_owned"])
-        self.assertTrue(sect["sect_weekly_progress_manager_no_legacy_manager"])
-        self.assertTrue(sect["activity_timestamp_application_owned"])
-        self.assertTrue(sect["activity_timestamp_repository_owned"])
-        self.assertTrue(sect["activity_timestamp_clock_injected"])
-        self.assertTrue(sect["activity_timestamp_legacy_format_preserved"])
-        self.assertTrue(sect["activity_timestamp_order_preserved"])
-        self.assertTrue(sect["activity_timestamp_read_application_owned"])
-        self.assertTrue(sect["activity_timestamp_read_repository_owned"])
-        self.assertTrue(sect["activity_timestamp_legacy_timezone_safe"])
-        natal = slices["natal_treasure"]
-        self.assertTrue(natal["awaken_application_owned"])
-        self.assertTrue(natal["legacy_awaken_disabled"])
-        world_events = slices["world_events"]
-        self.assertTrue(world_events["claim_application_owned"])
-        self.assertTrue(world_events["attack_application_owned"])
-        self.assertTrue(world_events["attack_legacy_settlement_disconnected"])
-        self.assertTrue(world_events["legacy_attack_settlement_isolated"])
-        self.assertTrue(world_events["attack_request_path_has_no_ddl"])
-        self.assertTrue(world_events["attack_player_migration_registered"])
-        self.assertTrue(world_events["attack_player_migration_routed"])
-        self.assertTrue(world_events["lifecycle_application_owned"])
-        self.assertTrue(world_events["lifecycle_default_has_no_legacy_service"])
-        self.assertTrue(world_events["legacy_lifecycle_service_isolated"])
-        self.assertTrue(world_events["lifecycle_request_path_has_no_ddl"])
-        self.assertTrue(world_events["lifecycle_player_migration_registered"])
-        self.assertTrue(world_events["lifecycle_player_migration_routed"])
-        self.assertTrue(world_events["wave_refresh_application_owned"])
-        self.assertTrue(world_events["wave_refresh_default_has_no_legacy_service"])
-        self.assertTrue(world_events["legacy_wave_refresh_service_isolated"])
-        self.assertTrue(world_events["wave_refresh_request_path_has_no_ddl"])
-        self.assertTrue(world_events["wave_refresh_player_migration_registered"])
-        self.assertTrue(world_events["wave_refresh_player_migration_routed"])
-        self.assertTrue(world_events["spirit_vein_application_owned"])
-        self.assertTrue(world_events["spirit_vein_default_has_no_legacy_service"])
-        self.assertTrue(world_events["legacy_spirit_vein_service_isolated"])
-        self.assertTrue(world_events["spirit_vein_request_path_has_no_ddl"])
-        self.assertTrue(world_events["spirit_vein_player_migration_registered"])
-        self.assertTrue(world_events["spirit_vein_player_migration_routed"])
-        self.assertTrue(world_events["claim_repository_owned"])
-        self.assertTrue(world_events["claim_request_path_has_no_ddl"])
-        self.assertTrue(world_events["claim_game_migration_registered"])
-        self.assertTrue(world_events["claim_game_migration_routed"])
-        self.assertTrue(world_events["legacy_claim_service_isolated"])
-        self.assertTrue(world_events["legacy_claim_disabled"])
-        rift = slices["rift"]
-        self.assertTrue(rift["entry_application_owned"])
-        self.assertTrue(rift["legacy_entry_disabled"])
-        self.assertTrue(rift["demon_token_application_owned"])
-        self.assertTrue(rift["legacy_demon_token_disabled"])
-        self.assertTrue(rift["demon_token_migrations_registered"])
-        self.assertTrue(rift["speedup_default_repository_owned"])
-        self.assertTrue(rift["speedup_migrations_registered"])
-        self.assertTrue(rift["speedup_request_path_has_no_ddl"])
-        self.assertTrue(rift["legacy_speedup_getter_disabled"])
-        self.assertTrue(rift["generation_application_owned"])
-        self.assertTrue(rift["legacy_generation_disabled"])
-        self.assertTrue(rift["generation_migrations_registered"])
-        self.assertTrue(rift["generation_request_path_has_no_ddl"])
-        self.assertTrue(rift["termination_application_owned"])
-        self.assertTrue(rift["legacy_termination_disabled"])
-        self.assertTrue(rift["termination_migrations_registered"])
-        self.assertTrue(rift["termination_request_path_has_no_ddl"])
-        self.assertTrue(rift["key_event_default_repository_owned"])
-        self.assertTrue(rift["legacy_key_event_disabled"])
-        self.assertTrue(rift["key_event_migrations_registered"])
-        self.assertTrue(rift["key_event_request_path_has_no_ddl"])
-        self.assertTrue(rift["settlement_default_repository_owned"])
-        self.assertTrue(rift["legacy_settlement_disabled"])
-        self.assertTrue(rift["settlement_migrations_registered"])
-        self.assertTrue(rift["settlement_request_path_has_no_ddl"])
-        self.assertTrue(rift["entry_default_repository_owned"])
-        self.assertTrue(rift["entry_migrations_registered"])
-        self.assertTrue(rift["entry_request_path_has_no_ddl"])
-        self.assertTrue(rift["entry_read_projection_repository_owned"])
-        self.assertTrue(rift["entry_read_projection_has_no_ddl"])
-        self.assertTrue(rift["legacy_entry_read_disabled"])
-        self.assertTrue(rift["cooldown_read_projection_repository_owned"])
-        self.assertTrue(rift["cooldown_read_request_path_has_no_ddl"])
-        self.assertTrue(rift["legacy_cooldown_read_disabled"])
-        self.assertTrue(rift["boss_battle_engine_provider_wired"])
-        self.assertTrue(rift["boss_battle_buff_random_source_wired"])
-        self.assertTrue(rift["boss_battle_status_writeback_isolated"])
-        self.assertTrue(rift["boss_battle_skill_provider_read_only"])
-        self.assertTrue(rift["boss_battle_item_provider_read_only"])
-        self.assertTrue(rift["boss_battle_items_lazy"])
-        back = slices["back"]
-        self.assertTrue(back["daily_pill_usage_reset_application_owned"])
-        self.assertTrue(back["daily_pill_usage_reset_atomic_no_request_ddl"])
-        self.assertTrue(back["cultivation_item_application_owned"])
-        self.assertTrue(back["legacy_cultivation_item_disabled"])
-        self.assertTrue(back["skill_learning_application_owned"])
-        self.assertTrue(back["legacy_skill_learning_disabled"])
-        self.assertTrue(back["lottery_talisman_application_owned"])
-        self.assertTrue(back["legacy_lottery_talisman_disabled"])
-        self.assertTrue(back["stone_reward_application_owned"])
-        self.assertTrue(back["legacy_stone_reward_disabled"])
-        self.assertTrue(back["three_cultivation_pill_application_owned"])
-        self.assertTrue(back["legacy_three_cultivation_pill_disabled"])
-        self.assertTrue(back["breakthrough_rate_item_application_owned"])
-        self.assertTrue(back["legacy_breakthrough_rate_item_disabled"])
-        self.assertTrue(back["recovery_item_application_owned"])
-        self.assertTrue(back["legacy_recovery_item_disabled"])
-        self.assertTrue(back["permanent_atk_item_application_owned"])
-        self.assertTrue(back["legacy_permanent_atk_item_disabled"])
-        self.assertTrue(back["alchemy_application_owned"])
-        self.assertTrue(back["legacy_alchemy_disabled"])
-        self.assertTrue(back["unbind_application_owned"])
-        self.assertTrue(back["legacy_unbind_disabled"])
-        self.assertTrue(back["repair_application_owned"])
-        self.assertTrue(back["legacy_repair_disabled"])
-        partner_cultivation = slices["partner_cultivation"]
-        self.assertTrue(partner_cultivation["application_owned"])
-        self.assertTrue(partner_cultivation["repository_owned"])
-        self.assertTrue(partner_cultivation["legacy_default_disabled"])
-        self.assertTrue(partner_cultivation["usage_settled_atomically"])
-        self.assertTrue(partner_cultivation["migration_owned"])
-        self.assertTrue(partner_cultivation["request_path_has_no_ddl"])
-        past_life = slices["past_life"]
-        self.assertTrue(past_life["item_catalog_lazy"])
-        self.assertTrue(past_life["reset_one_application_owned"])
-        self.assertTrue(past_life["legacy_reset_one_disabled"])
-        self.assertTrue(past_life["reset_all_application_owned"])
-        self.assertTrue(past_life["legacy_reset_all_disabled"])
-        dufang = slices["dufang"]
-        self.assertTrue(dufang["share_application_owned"])
-        self.assertTrue(dufang["legacy_share_disabled"])
-        fusion = slices["fusion"]
-        self.assertTrue(fusion["single_application_owned"])
-        self.assertTrue(fusion["legacy_single_disabled"])
-        self.assertTrue(fusion["batch_application_owned"])
-        self.assertTrue(fusion["legacy_batch_disabled"])
-        self.assertTrue(fusion["item_catalog_lazy"])
-        self.assertTrue(fusion["legacy_service_factory_removed"])
-        self.assertTrue(fusion["repository_transaction_owned"])
-        self.assertTrue(fusion["request_path_has_no_ddl"])
-        self.assertTrue(fusion["operation_schema_migration_owned"])
-        self.assertTrue(fusion["legacy_import_identity_preserved"])
-        title = slices["title"]
-        self.assertTrue(title["equip_replay_application_owned"])
-        self.assertTrue(title["legacy_equip_replay_disabled"])
-        self.assertTrue(title["legacy_unequip_replay_disabled"])
-        self.assertTrue(title["unlock_batch_application_owned"])
-        self.assertTrue(title["legacy_unlock_batch_disabled"])
-        self.assertTrue(title["title_state_read_application_owned"])
-        self.assertTrue(title["title_state_read_legacy_disabled"])
-        self.assertTrue(title["title_state_read_has_no_ddl"])
-        self.assertTrue(title["title_state_and_replay_reads_use_read_only_uow"])
-        self.assertTrue(title["title_condition_read_application_owned"])
-        self.assertTrue(title["title_condition_reads_batch_one_snapshot_per_projection"])
-        self.assertTrue(title["title_condition_reads_are_read_only_and_legacy_manager_free"])
-        self.assertTrue(title["title_check_commands_reuse_condition_snapshot"])
-        self.assertTrue(title["mentor_title_grant_application_owned"])
-        self.assertTrue(title["mentor_title_state_read_application_owned"])
-        self.assertTrue(title["legacy_mentor_title_writer_disabled"])
-        boss = slices["boss"]
-        self.assertTrue(boss["reward_integral_application_owned"])
-        self.assertTrue(boss["reward_integral_legacy_writer_disabled"])
-        base = slices["base"]
-        self.assertTrue(base["reward_service_legacy_connection_lazy"])
-        self.assertTrue(base["reward_service_item_catalog_lazy"])
-        self.assertTrue(base["rename_application_owned"])
-        self.assertTrue(base["legacy_rename_disabled"])
-        self.assertTrue(base["rename_service_isolated"])
-        self.assertTrue(base["stone_contest_service_isolated"])
-        self.assertTrue(base["stone_contest_default_application_owned"])
-        self.assertTrue(base["stone_contest_web_route_application_owned"])
-        self.assertTrue(base["stone_contest_request_path_has_no_ddl"])
-        self.assertTrue(base["stone_contest_startup_migration_registered"])
-        self.assertTrue(base["stone_theft_default_application_owned"])
-        self.assertTrue(base["stone_theft_request_path_has_no_ddl"])
-        self.assertTrue(base["stone_theft_startup_migration_registered"])
-        self.assertTrue(base["stone_theft_migration_game_only"])
-        self.assertTrue(base["stone_robbery_default_application_owned"])
-        self.assertTrue(base["stone_robbery_request_path_has_no_ddl"])
-        self.assertTrue(base["stone_robbery_startup_migrations_registered"])
-        self.assertTrue(base["stone_robbery_migrations_routed_game_and_player"])
-        self.assertTrue(base["stone_robbery_service_isolated"])
-        self.assertTrue(base["root_reroll_default_application_owned"])
-        self.assertTrue(base["root_reroll_repository_has_no_request_ddl"])
-        self.assertTrue(base["root_reroll_startup_migration_registered"])
-        self.assertTrue(base["root_reroll_migration_game_only"])
-        self.assertTrue(base["xiangyuan_service_isolated"])
-        self.assertTrue(base["breakthrough_service_isolated"])
-        self.assertTrue(base["ordinary_tribulation_service_isolated"])
-        self.assertTrue(base["destiny_tribulation_service_isolated"])
-        self.assertTrue(base["heart_devil_tribulation_service_isolated"])
-        self.assertTrue(base["pill_fusion_service_isolated"])
-        self.assertTrue(base["tribulation_state_migration_service_isolated"])
-        puppet = slices["puppet"]
-        self.assertTrue(puppet["purchase_application_owned"])
-        self.assertTrue(puppet["upgrade_application_owned"])
-        self.assertTrue(puppet["harvest_application_owned"])
-        self.assertTrue(puppet["legacy_harvest_disabled"])
-        self.assertTrue(puppet["default_application_has_no_legacy_repository"])
-        self.assertTrue(puppet["status_application_owned"])
-        self.assertTrue(puppet["legacy_status_io_disabled"])
-        self.assertTrue(puppet["scheduler_enabled_users_bounded"])
-        self.assertTrue(puppet["status_schema_startup_migration_registered"])
-        self.assertTrue(puppet["status_repository_has_no_request_ddl_and_uses_ledger"])
-        self.assertTrue(puppet["status_replay_conflict_and_rollback_covered"])
-        pet = slices["pet"]
-        self.assertTrue(pet["active_switch_application_owned"])
-        self.assertTrue(pet["skill_replace_application_owned"])
-        self.assertTrue(pet["legacy_skill_replace_disabled"])
-        self.assertTrue(pet["legacy_active_switch_disabled"])
-        trade = slices["trade"]
-        self.assertTrue(trade["xianshi_listing_application_owned"])
-        self.assertTrue(trade["xianshi_auto_listing_application_owned"])
-        self.assertTrue(trade["legacy_xianshi_auto_listing_disabled"])
-        self.assertTrue(trade["xianshi_fast_listing_application_owned"])
-        self.assertTrue(trade["legacy_xianshi_fast_listing_disabled"])
-        self.assertTrue(trade["xianshi_system_listing_application_owned"])
-        self.assertTrue(trade["legacy_xianshi_system_listing_disabled"])
-        self.assertTrue(trade["xianshi_name_removal_application_owned"])
-        self.assertTrue(trade["legacy_xianshi_name_removal_disabled"])
-        self.assertTrue(trade["xianshi_admin_removal_application_owned"])
-        self.assertTrue(trade["legacy_xianshi_admin_removal_disabled"])
-        self.assertTrue(trade["xianshi_clear_application_owned"])
-        self.assertTrue(trade["legacy_xianshi_clear_disabled"])
-        self.assertTrue(trade["purchase_application_owned"])
-        self.assertTrue(trade["purchase_compatibility_repository_direct"])
-        self.assertTrue(trade["legacy_purchase_disabled"])
-        self.assertTrue(trade["guishi_compatibility_repository_direct"])
-        self.assertTrue(trade["guishi_legacy_service_isolated"])
-        self.assertTrue(trade["guishi_legacy_getter_removed"])
-        self.assertTrue(trade["guishi_deposit_application_owned"])
-        self.assertTrue(trade["legacy_guishi_deposit_disabled"])
-        self.assertTrue(trade["guishi_withdraw_application_owned"])
-        self.assertTrue(trade["legacy_guishi_withdraw_disabled"])
-        self.assertTrue(trade["guishi_qiugou_application_owned"])
-        self.assertTrue(trade["legacy_guishi_qiugou_disabled"])
-        self.assertTrue(trade["guishi_baitan_application_owned"])
-        self.assertTrue(trade["legacy_guishi_baitan_disabled"])
-        self.assertTrue(trade["guishi_cancel_qiugou_application_owned"])
-        self.assertTrue(trade["legacy_guishi_cancel_qiugou_disabled"])
-        self.assertTrue(trade["guishi_cancel_baitan_application_owned"])
-        self.assertTrue(trade["legacy_guishi_cancel_baitan_disabled"])
-        self.assertTrue(trade["guishi_matching_application_owned"])
-        self.assertTrue(trade["legacy_guishi_matching_disabled"])
-        self.assertTrue(trade["guishi_expired_cleanup_application_owned"])
-        self.assertTrue(trade["legacy_guishi_expired_cleanup_disabled"])
-        self.assertTrue(trade["guishi_take_application_owned"])
-        self.assertTrue(trade["legacy_guishi_take_disabled"])
-        auction = slices["auction"]
-        self.assertTrue(auction["bid_application_owned"])
-        self.assertTrue(auction["bid_effects_owned"])
-        self.assertTrue(auction["bid_outbox_reconcile_owned"])
-        self.assertTrue(auction["bid_started_operation_recoverable"])
-        self.assertTrue(auction["queue_application_owned"])
-        self.assertTrue(auction["queue_display_queries_application_owned"])
-        self.assertTrue(auction["legacy_queue_disabled"])
-        self.assertTrue(auction["session_start_application_owned"])
-        self.assertTrue(auction["session_start_uses_settlement_application"])
-        self.assertTrue(auction["settlement_application_owned"])
-        self.assertTrue(auction["settlement_effects_owned"])
-        self.assertTrue(auction["settlement_outbox_reconcile_owned"])
-        self.assertTrue(auction["settlement_projection_ids_idempotent"])
-        self.assertTrue(auction["settlement_started_operation_recoverable"])
-        self.assertTrue(auction["settlement_compat_effects_disabled"])
-        self.assertTrue(auction["legacy_settlement_disabled"])
-        self.assertTrue(auction["trade_web_actions_application_owned"])
-        self.assertTrue(auction["trade_web_finish_uses_settlement_ledger_directly"])
-        self.assertTrue(auction["trade_web_session_routes_admin"])
-        self.assertTrue(auction["trade_web_real_route_replay_and_effects_covered"])
-        self.assertTrue(auction["legacy_trade_auction_session_isolated"])
-        self.assertTrue(auction["legacy_trade_auction_session_feature_owned"])
-        self.assertTrue(auction["legacy_settlement_adapter_feature_owned"])
-        self.assertTrue(auction["display_queries_application_owned"])
-        self.assertTrue(auction["display_query_repository_does_not_own_ddl"])
-        self.assertTrue(auction["scheduler_query_application_owned"])
-        boss = slices["boss"]
-        self.assertTrue(boss["manual_spawn_application_owned"])
-        self.assertTrue(boss["legacy_manual_spawn_disabled"])
-        self.assertTrue(boss["manual_spawn_repository_owned"])
-        self.assertTrue(boss["daily_limit_repository_owned"])
-        self.assertTrue(boss["world_boss_request_path_has_no_ddl"])
-        self.assertTrue(boss["world_boss_player_migration_registered"])
-        self.assertTrue(boss["full_refresh_application_owned"])
-        self.assertTrue(boss["full_refresh_repository_owned"])
-        self.assertTrue(boss["full_refresh_migration_registered"])
-        self.assertTrue(boss["full_refresh_request_path_has_no_ddl"])
-        self.assertTrue(boss["full_refresh_replay_cas_and_rollback"])
-        self.assertTrue(boss["full_refresh_legacy_service_not_default"])
-        self.assertTrue(boss["battle_application_owned"])
-        self.assertTrue(boss["legacy_battle_settlement_disabled"])
-        self.assertTrue(boss["player_state_composition_owner"])
-        self.assertTrue(boss["player_state_default_fails_closed_without_legacy_fallback"])
-        buff = slices["buff"]
-        self.assertTrue(buff["blessed_open_application_owned"])
-        self.assertTrue(buff["legacy_blessed_open_disabled"])
-        self.assertTrue(buff["blessed_rename_application_owned"])
-        self.assertTrue(buff["legacy_blessed_rename_disabled"])
-        self.assertTrue(buff["blessed_upgrade_application_owned"])
-        self.assertTrue(buff["legacy_blessed_upgrade_disabled"])
-        impart = slices["impart"]
-        self.assertTrue(impart["love_sand_application_owned"])
-        self.assertTrue(impart["card_compose_application_owned"])
-        self.assertTrue(impart["card_disassemble_application_owned"])
-        self.assertTrue(impart["prayer_stats_transaction_owned"])
-        self.assertTrue(impart["prayer_request_path_has_no_ddl"])
-        self.assertTrue(impart["prayer_schema_migrations_owned"])
-        mixelixir = slices["mixelixir"]
-        self.assertTrue(mixelixir["harvest_level_application_owned"])
-        self.assertTrue(mixelixir["legacy_harvest_level_disabled"])
-        self.assertTrue(mixelixir["daily_reset_application_owned"])
-        self.assertTrue(mixelixir["daily_reset_atomic_and_no_request_ddl"])
-        self.assertTrue(mixelixir["runtime_default_has_no_legacy_repository"])
-        self.assertTrue(slices["dongfu"]["plant_application_owned"])
-        self.assertTrue(slices["dongfu"]["harvest_application_owned"])
-        self.assertTrue(slices["dongfu"]["harvest_snapshot_application_owned"])
-        self.assertTrue(slices["dongfu"]["harvest_effects_outbox_atomic"])
-        self.assertTrue(slices["dongfu"]["visit_reward_payload_is_stable_and_replay_preserves_gain"])
-        self.assertTrue(slices["dongfu"]["infiltration_plan_freezes_branch_and_operation_id"])
-        self.assertTrue(slices["dongfu"]["legacy_infiltration_receipts_replayed_before_checks"])
-        self.assertTrue(slices["dongfu"]["static_map_and_visit_profile_reads_are_feature_owned"])
-        self.assertTrue(slices["dongfu"]["fertilize_application_owned"])
-        self.assertTrue(slices["dongfu"]["accelerate_application_owned"])
-        self.assertTrue(slices["dongfu"]["patrol_application_owned"])
-        self.assertTrue(slices["dongfu"]["inventory_facade_has_no_direct_mutator"])
-        self.assertTrue(slices["dongfu"]["infiltrate_success_application_owned"])
-        self.assertTrue(slices["dongfu"]["legacy_infiltrate_success_disabled"])
-        self.assertTrue(slices["dongfu"]["infiltrate_failure_application_owned"])
-        self.assertTrue(slices["dongfu"]["legacy_infiltrate_failure_disabled"])
-        self.assertTrue(slices["dongfu"]["legacy_transactions_isolated"])
-        self.assertTrue(slices["dongfu"]["legacy_transaction_compatibility_preserved"])
-        self.assertTrue(slices["dongfu"]["operation_request_paths_have_no_ddl"])
-        self.assertTrue(slices["dongfu"]["operation_schema_startup_migration_owned"])
-        self.assertTrue(slices["impart_pk"]["training_replay_application_owned"])
-        self.assertTrue(slices["impart_pk"]["legacy_training_replay_disabled"])
-        self.assertTrue(slices["impart_pk"]["closing_enter_replay_application_owned"])
-        self.assertTrue(slices["impart_pk"]["legacy_closing_enter_replay_disabled"])
-        self.assertTrue(slices["impart_pk"]["closing_settlement_replay_application_owned"])
-        self.assertTrue(slices["impart_pk"]["legacy_closing_settlement_replay_disabled"])
-        self.assertTrue(slices["impart_pk"]["explore_replay_application_owned"])
-        self.assertTrue(slices["impart_pk"]["legacy_explore_replay_disabled"])
-        self.assertTrue(slices["impart_pk"]["battle_replay_application_owned"])
-        self.assertTrue(slices["impart_pk"]["legacy_battle_replay_disabled"])
-        self.assertTrue(slices["admin"]["item_destroy_application_owned"])
-        self.assertTrue(slices["admin"]["rename_application_owned"])
-        self.assertTrue(slices["admin"]["exp_adjust_application_owned"])
-        self.assertTrue(slices["admin"]["level_change_application_owned"])
-        self.assertTrue(slices["admin"]["novice_reset_application_owned"])
-        self.assertTrue(slices["admin"]["novice_reset_repository_uses_existing_ledger"])
-        self.assertTrue(slices["admin"]["novice_reset_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["novice_reset_replay_and_rollback_covered"])
-        self.assertTrue(slices["admin"]["root_change_application_owned"])
-        self.assertTrue(slices["admin"]["impart_stone_application_owned"])
-        self.assertTrue(slices["admin"]["accessory_application_owned"])
-        self.assertTrue(slices["admin"]["player_status_batch_application_owned"])
-        self.assertTrue(slices["admin"]["item_batch_application_owned"])
-        self.assertTrue(slices["admin"]["accessory_batch_application_owned"])
-        self.assertTrue(slices["admin"]["impart_stone_batch_application_owned"])
-        self.assertTrue(slices["admin"]["impart_stone_batch_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["impart_stone_batch_disk_preflight_and_bounded_roster"])
-        self.assertTrue(slices["admin"]["impart_stone_batch_startup_migration_registered"])
-        self.assertTrue(slices["admin"]["impart_stone_batch_migration_game_only"])
-        self.assertTrue(slices["admin"]["blackhouse_application_owned"])
-        self.assertTrue(slices["admin"]["player_status_application_owned"])
-        self.assertTrue(slices["admin"]["stone_default_application_owned"])
-        self.assertTrue(slices["admin"]["stone_legacy_repository_not_default_composed"])
-        self.assertTrue(slices["admin"]["stone_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["stone_replay_payload_and_audit_atomic"])
-        self.assertTrue(slices["admin"]["stone_startup_migration_registered"])
-        self.assertTrue(slices["admin"]["stone_started_operation_recoverable"])
-        self.assertTrue(slices["admin"]["global_stone_batch_application_owned"])
-        self.assertTrue(slices["admin"]["global_stone_batch_legacy_update_removed"])
-        self.assertTrue(slices["admin"]["global_stone_batch_async_and_resumable"])
-        self.assertTrue(slices["admin"]["global_stone_batch_duplicate_request_guarded"])
-        self.assertTrue(slices["admin"]["global_stone_batch_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["global_stone_batch_disk_preflight"])
-        self.assertTrue(slices["admin"]["global_stone_batch_startup_migration_registered"])
-        self.assertTrue(slices["admin"]["exp_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["exp_startup_migration_registered"])
-        self.assertTrue(slices["admin"]["item_destroy_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["item_destroy_startup_migration_registered"])
-        self.assertTrue(slices["admin"]["item_destroy_missing_schema_reported"])
-        self.assertTrue(slices["admin"]["item_destroy_migration_game_only"])
-        self.assertTrue(slices["admin"]["item_grant_request_path_has_no_ddl"])
-        self.assertTrue(slices["admin"]["item_grant_startup_migration_registered"])
-        self.assertTrue(slices["admin"]["item_grant_schema_missing_reported"])
-        self.assertTrue(slices["admin"]["item_grant_migration_game_only"])
-        self.assertTrue(slices["impart"]["prayer_application_owned"])
-        self.assertTrue(slices["rift"]["speedup_application_owned"])
-        self.assertTrue(slices["rift"]["settlement_application_owned"])
-        self.assertTrue(slices["boss"]["daily_limit_application_owned"])
-        self.assertTrue(slices["boss"]["punishment_application_owned"])
-        self.assertTrue(slices["boss"]["item_catalog_lazy"])
-        self.assertTrue(slices["buff"]["stone_training_application_owned"])
-        self.assertTrue(slices["buff"]["player_experience_normalization_owned"])
-        self.assertTrue(slices["buff"]["training_lifecycle_application_owned"])
-        self.assertTrue(slices["buff"]["training_lifecycle_request_path_has_no_ddl"])
-        self.assertTrue(slices["buff"]["training_lifecycle_startup_migrations_registered"])
-        self.assertTrue(slices["buff"]["training_lifecycle_stats_and_weekly_task_owned"])
-        self.assertTrue(slices["buff"]["closing_settlement_application_owned"])
-        self.assertTrue(slices["buff"]["pvp_application_owned"])
-        self.assertTrue(slices["buff"]["partner_token_application_owned"])
-        self.assertTrue(slices["buff"]["legacy_partner_token_disabled"])
-        self.assertTrue(slices["back"]["equipment_unequip_application_owned"])
-        self.assertTrue(slices["back"]["equipment_equip_application_owned"])
-        self.assertTrue(slices["back"]["pet_egg_application_owned"])
-        self.assertTrue(slices["back"]["package_application_owned"])
-        self.assertTrue(slices["back"]["accessory_package_application_owned"])
-        self.assertTrue(slices["natal_treasure"]["effect_upgrade_application_owned"])
-        self.assertTrue(slices["world_events"]["attack_application_owned"])
-        self.assertTrue(slices["sect"]["daily_maintenance_application_owned"])
-        self.assertTrue(slices["rift"]["key_event_application_owned"])
-        self.assertTrue(slices["dongfu"]["array_upgrade_application_owned"])
-        self.assertTrue(slices["dongfu"]["expansion_slots_persisted_with_assets"])
-        self.assertTrue(slices["dongfu"]["expansion_handler_has_no_legacy_writeback"])
-        self.assertTrue(slices["dongfu"]["harvest_snapshot_application_owned"])
-        self.assertTrue(slices["dongfu"]["harvest_snapshot_handler_has_no_legacy_writeback"])
-        self.assertTrue(slices["dongfu"]["status_read_application_owned"])
-        self.assertTrue(slices["dongfu"]["status_read_has_no_legacy_writeback"])
-        self.assertTrue(slices["dongfu"]["infiltration_eligibility_has_no_legacy_writeback"])
-        self.assertTrue(slices["dongfu"]["status_display_has_no_legacy_writeback"])
-        self.assertTrue(slices["dongfu"]["status_schema_startup_migration_owned"])
-        self.assertTrue(slices["base"]["refund_stamina_application_owned"])
-        self.assertTrue(slices["tower"]["stamina_refund_application_owned"])
-        self.assertTrue(slices["player_state"]["battle_vital_write_application_owned"])
-        self.assertTrue(slices["player_state"]["battle_vital_legacy_writer_disabled"])
-        self.assertTrue(slices["player_state"]["battle_vital_repository_is_bounded_and_no_ddl"])
-        self.assertTrue(slices["player_state"]["battle_vital_schema_failure_is_observable"])
+        # Static required keys preserve migration contracts independently.
+        # Repeated identical keys are checked once; no failed gate is skipped.
+        required = {
+            'arena': """
+                state_application_owned legacy_state_owner_disabled legacy_transaction_service_isolated
+                legacy_transaction_imports_explicit weekly_rank_application_owned legacy_scheduler_disabled
+                daily_reward_application_owned legacy_daily_reward_disabled
+            """.split(),
+            'sign_in': """
+                legacy_fallback_explicit_only task_application_owned lottery_application_owned
+                effects_outbox_reconcile_owned
+            """.split(),
+            'tasks': """
+                progress_application_owned progress_repository_owned progress_request_path_has_no_ddl
+                status_read_application_owned status_commands_use_non_mutating_read status_read_uses_read_only_uow
+                status_read_missing_schema_fails_closed progress_migration_registered claim_schema_migration_registered
+                claim_recovery_migrations_registered claim_application_owned claim_default_entry_owned
+                claim_task_definition_compatibility claim_started_operation_recoverable claim_request_path_has_no_ddl
+                claim_request_path_avoids_attached_transaction claim_schema_migrations_owned reward_claim_legacy_boundary
+                legacy_progress_implementation_retained legacy_transaction_reexports_explicit
+            """.split(),
+            'tower': """
+                state_application_owned legacy_state_owner_disabled global_reset_application_owned
+                global_reset_repository_atomic global_reset_request_path_has_no_ddl global_reset_replay_protected
+                global_reset_schema_migration_owned global_reset_scheduler_uses_stable_week_id global_reset_admin_uses_event_id
+                ranking_application_owned ranking_query_bounded_and_stable ranking_legacy_full_scan_removed
+                stamina_refund_application_owned
+            """.split(),
+            'training': """
+                state_application_owned legacy_state_owner_disabled event_application_owned
+                event_default_entry_owned event_repository_atomic event_request_path_has_no_ddl
+                event_migrations_registered purchase_application_owned purchase_default_entry_owned
+                purchase_repository_atomic purchase_request_path_has_no_ddl purchase_migrations_registered
+                reset_application_owned reset_default_entry_owned reset_repository_atomic
+                reset_request_path_has_no_ddl reset_clock_injected reset_migrations_registered
+                item_catalog_is_lazy_and_shared purchase_reset_compatibility_retained
+            """.split(),
+            'work': """
+                daily_refresh_application_owned legacy_daily_refresh_disabled admin_global_reset_application_owned
+                admin_global_reset_reuses_platform_ledger admin_global_reset_atomic_without_ddl_or_user_cache admin_global_reset_replay_conflict_and_rollback_covered
+                item_accelerate_application_owned legacy_item_accelerate_disabled capture_application_owned
+                legacy_item_capture_disabled capture_json_projection_application_owned offer_generation_reuses_profile_snapshot
+                offer_generation_has_no_legacy_handle_import unused_item_cache_not_constructed refresh_application_owned
+                legacy_refresh_default_path_disabled refresh_repository_has_no_request_ddl offer_projection_has_no_request_ddl
+                refresh_migration_registered legacy_refresh_isolated_with_compatibility_export abort_cleanup_application_owned
+                legacy_abort_cleanup_default_path_disabled abort_cleanup_repository_has_no_request_ddl abort_cleanup_migration_registered
+                legacy_abort_cleanup_isolated_with_compatibility_export claim_default_entry_owned claim_runtime_default_has_no_legacy_repository
+                claim_repository_has_no_request_ddl claim_migration_registered settlement_repository_has_no_request_ddl
+                settlement_migration_registered settlement_application_owned settlement_transaction_owned
+                legacy_settlement_isolated_with_compatibility_export legacy_item_use_isolated_with_compatibility_export legacy_daily_refresh_isolated_with_compatibility_export
+                item_use_migrations_registered
+            """.split(),
+            'activity_reward': """
+                claim_all_application_owned legacy_claim_all_disabled claim_all_startup_schema_owned
+                claim_all_legacy_receipts_imported claim_all_game_db_default claim_all_web_default_owned
+                claim_all_command_default_owned tasks_game_reward_application_owned tasks_started_operation_recoverable
+                tasks_startup_schema_and_receipt_backfill tasks_legacy_state_projection_retryable task_claim_matcher_operation_id_owned
+                pass_game_reward_application_owned pass_started_operation_recoverable pass_startup_schema_and_receipt_backfill
+                pass_legacy_state_projection_retryable pass_claim_matcher_operation_id_owned pass_compatibility_facade_isolated
+                pass_claim_all_child_operation_id_stable boss_milestone_game_reward_application_owned boss_milestone_started_operation_recoverable
+                boss_milestone_startup_schema_and_receipt_backfill boss_milestone_legacy_state_projection_retryable boss_milestone_compatibility_facade_isolated
+                boss_milestone_claim_all_child_operation_id_stable boss_claim_matcher_operation_id_owned boss_rank_game_reward_application_owned
+                boss_rank_started_operation_recoverable boss_rank_startup_schema_and_receipt_backfill boss_rank_legacy_state_projection_retryable
+                boss_rank_compatibility_facade_isolated boss_rank_claim_all_child_operation_id_stable state_migrations_registered_game_only
+                state_legacy_backfill_read_only_bounded_conflict_checked state_migration_disk_preflight state_default_storage_is_game_db
+                state_transaction_services_use_migrated_schema state_default_reward_and_boss_paths_use_game_db state_web_management_targets_game_db_and_keeps_config_separate
+                state_legacy_projection_cutover_complete_but_source_retained
+            """.split(),
+            'activity_read_model': """
+                task_and_pass_matchers_use_feature_application activity_application_composes_read_model read_model_repository_is_read_only_and_has_no_ddl
+                read_model_rendering_matches_legacy_contract
+            """.split(),
+            'activity_config_owner': """
+                activity_overview_reward_gameplay_matchers_use_feature_read_model activity_overview_uses_one_read_only_game_snapshot config_toggle_matchers_use_separate_config_application
+                config_owner_uses_activity_event_store_and_repairs_projection_replay config_owner_target_replay_conflict_and_revision_contracts_tested
+            """.split(),
+            'activity_web_config_owner': """
+                management_and_config_routes_use_feature_config_application configuration_http_contracts_are_exercised_through_flask_client static_template_routes_are_explicit_read_only_compatibility
+            """.split(),
+            'activity_web_admin_data_owner': """
+                data_routes_use_feature_owned_admin_data_application admin_data_uses_read_only_snapshot_and_atomic_existing_schema_writes admin_data_http_and_legacy_response_contracts_are_tested
+            """.split(),
+            'web_pages_presentation_owner': """
+                page_handlers_remain_session_template_or_static_adapters page_permissions_and_global_csrf_remain_declared browser_session_and_static_http_contracts_are_tested
+            """.split(),
+            'updater_owner': """
+                status_commands_use_updater_application web_update_routes_use_updater_application application_preflights_asset_and_orders_backups_before_update
+                remote_release_metadata_is_rendered_as_text updater_application_manager_and_http_contracts_are_tested
+            """.split(),
+            'plugin_backup_catalog_owner': """
+                legacy_route_uses_catalog_application catalog_preserves_list_contract_without_path_disclosure catalog_is_read_only_and_handles_missing_entries
+                catalog_application_and_http_contracts_are_tested
+            """.split(),
+            'plugin_backup_local_file_owner': """
+                legacy_file_routes_use_feature_application file_operations_share_catalog_filename_policy_and_reject_symlinks batch_delete_preserves_partial_result_contract
+                file_repository_and_http_contracts_are_tested
+            """.split(),
+            'plugin_backup_restore_owner': """
+                both_legacy_restore_routes_share_feature_application application_owns_restore_order_and_runtime_boundary repository_bounds_and_validates_zip_before_overlay
+                restore_behavior_and_failure_boundaries_are_tested
+            """.split(),
+            'plugin_backup_cloud_owner': """
+                legacy_cloud_routes_use_feature_application cloud_restore_fetch_and_restore_share_feature_owners application_bounds_batches_and_preserves_partial_results
+                repository_bounds_webdav_and_atomically_installs_archives manager_compatibility_methods_and_cloud_contracts_are_tested
+            """.split(),
+            'database_backup_owner': """
+                database_routes_use_feature_application manager_methods_are_compatibility_forwarders repository_bounds_zip_restore_and_cloud_io
+                restore_cloud_fallback_batch_bounds_and_behavior_tested database_routes_keep_admin_csrf_and_legacy_contracts_tested
+            """.split(),
+            'config_backup_owner': """
+                config_routes_use_feature_application manager_methods_are_compatibility_forwarders repository_bounds_json_and_cloud_io
+                import_restore_and_manual_cloud_behavior_are_tested routes_keep_admin_csrf_and_legacy_contracts_tested
+            """.split(),
+            'plugin_backup_creation_owner': """
+                manager_compatibility_entrypoint_delegates_to_feature_owner archive_creation_preserves_exclusions_and_installs_atomically cloud_and_local_retention_failures_do_not_invalidate_local_archive
+            """.split(),
+            'manual_backup_owner': """
+                legacy_route_uses_cross_type_application application_runs_both_types_and_cleans_shared_cloud_once legacy_page_is_preserved_as_a_login_gated_template_compatibility_route
+                manual_route_auth_csrf_and_partial_result_contracts_are_tested
+            """.split(),
+            'activity_static_help': """
+                help_and_manage_remain_static_compatibility_handlers
+            """.split(),
+            'activity_boss': """
+                boss_status_matcher_uses_feature_read_model boss_rank_matcher_uses_feature_read_model boss_read_repository_is_read_only_bounded_no_hp_init
+                boss_attack_application_owned boss_settlement_atomic_replay_conflict_cas_and_rollback boss_settlement_uses_existing_state_schema
+                boss_operation_id_and_item_damage_stable boss_legacy_settlement_default_path_isolated
+            """.split(),
+            'activity_points_shop': """
+                default_read_matchers_use_feature_read_model default_purchase_uses_feature_owned_repository purchase_assets_and_receipt_share_atomic_startup_schema
+                historical_receipts_and_interrupted_requests_replay_safely
+            """.split(),
+            'dungeon_team': """
+                team_commands_application_owned legacy_team_service_factories_removed team_reads_application_owned
+                legacy_team_read_helpers_disabled invite_expiry_application_owned invite_mapping_isolated
+                legacy_team_transaction_service_isolated legacy_team_transaction_imports_explicit team_presentation_feature_owned
+                team_presentation_legacy_identity_preserved team_schema_startup_migrated team_members_projection_migrated
+                team_member_lookup_bounded explore_team_lookup_bounded team_user_lookup_game_owner
+                team_membership_projection_sync team_reads_use_read_only_uow team_request_path_has_no_ddl
+                team_schema_missing_fails_closed session_schema_missing_fails_closed session_aba_schema_required
+                explore_settlement_schema_startup_migrated explore_settlement_request_path_has_no_ddl explore_settlement_missing_schema_retryable
+                dungeon_reset_request_path_has_no_ddl dungeon_global_state_read_feature_owned reset_clock_injected
+                reset_business_date_uses_scheduler_timezone reset_crossday_business_date_frozen reset_progress_uses_published_snapshot
+                reset_manual_crossday_replay_covered explore_random_sources_operation_scoped explore_resolution_intent_frozen_inputs
+            """.split(),
+            'bank': """
+                deposit_application_owned v1_web_game_db_owned v1_web_started_operation_recoverable
+                v1_web_snapshots_checked request_time_legacy_bootstrap_removed withdrawal_application_owned
+                upgrade_application_owned interest_application_owned legacy_deposit_disabled
+                legacy_withdrawal_disabled legacy_upgrade_disabled legacy_interest_disabled
+                legacy_operation_receipts_read_only legacy_account_reads_removed_from_matcher legacy_account_reader_is_explicit_read_only_compatibility
+                legacy_account_write_compatibility_isolated legacy_account_writer_has_no_production_callers legacy_account_reader_has_no_production_callers
+                bank_interest_scheduler_absent legacy_bank_rollback_not_default_composed account_schema_migration_required
+                account_writes_require_startup_schema legacy_account_request_fallbacks_removed legacy_account_backfill_is_bounded_conflict_checked_and_space_preflighted
+                first_upgrade_and_interest_bootstrap_owned upgrade_preserves_interest_clock
+            """.split(),
+            'map': """
+                interactive_application_owned resource_application_owned combat_engine_injected
+                reward_resolver_feature_owned map_item_catalog_lazy static_json_provider_owned
+                legacy_interactive_disabled legacy_resource_disabled legacy_transactions_isolated
+                legacy_transaction_compatibility_explicit map_dtos_feature_owned
+            """.split(),
+            'sect': """
+                membership_application_owned membership_service_isolated membership_compatibility_import_isolated
+                economy_application_owned daily_maintenance_application_owned daily_maintenance_service_isolated
+                daily_maintenance_rollback_import_isolated legacy_membership_disabled legacy_membership_getter_removed
+                legacy_transaction_service_import_removed stale_legacy_service_getters_removed owner_inherit_application_owned
+                owner_inherit_service_isolated close_mountain_application_owned close_mountain_service_isolated
+                join_state_application_owned join_state_services_isolated disband_application_owned
+                disband_services_isolated disband_rollback_import_isolated weekly_claim_application_owned
+                weekly_claim_legacy_service_isolated weekly_claim_rollback_import_isolated weekly_status_sect_info_application_owned
+                weekly_claim_repository_owned weekly_claim_request_path_has_no_ddl weekly_claim_migrations_registered
+                weekly_claim_player_migration_routed weekly_claim_default_has_no_legacy_service scheduled_grant_application_owned
+                scheduled_grant_target_query_application_owned scheduled_grant_repository_owned scheduled_grant_request_path_has_no_ddl
+                scheduled_grant_success_result_owned scheduled_grant_migration_registered scheduled_grant_migration_game_only
+                fairyland_claim_status_application_owned fairyland_claim_status_repository_owned fairyland_claim_status_read_only
+                fairyland_claim_status_no_player_manager fairyland_claim_service_isolated fairyland_claim_rollback_import_isolated
+                elixir_claim_application_owned elixir_claim_service_isolated elixir_claim_rollback_import_isolated
+                member_join_service_isolated member_join_rollback_import_isolated shop_purchase_application_owned
+                shop_purchase_service_isolated shop_purchase_rollback_import_isolated main_buff_learn_application_owned
+                main_buff_learn_service_isolated main_buff_learn_rollback_import_isolated secondary_buff_learn_application_owned
+                secondary_buff_learn_service_isolated secondary_buff_learn_rollback_import_isolated sect_default_repository_has_no_legacy_fallback
+                sect_task_claim_application_owned sect_task_claim_repository_owned sect_task_claim_request_path_has_no_ddl
+                sect_task_claim_migration_registered sect_task_claim_migration_game_only task_settlement_repository_owned
+                task_settlement_request_path_has_no_ddl task_settlement_clock_injected task_settlement_migration_registered
+                task_settlement_migration_game_only sect_directory_application_owned sect_directory_repository_owned
+                sect_directory_query_read_only sect_active_names_repository_owned sect_active_names_application_owned
+                sect_info_application_owned sect_info_repository_owned sect_info_repository_read_only
+                sect_id_by_name_repository_owned sect_id_by_name_application_owned inactive_owner_sect_state_application_owned
+                inactive_owner_sect_state_repository_owned inactive_owner_sect_state_read_only inactive_owner_profile_application_owned
+                inactive_owner_profile_repository_owned inactive_owner_reads_fully_feature_owned sect_member_list_application_owned
+                sect_member_list_repository_owned sect_member_list_read_only sect_member_utils_application_injected
+                sect_member_utils_no_legacy_manager sect_member_utils_info_reads_feature_owned sect_member_utils_join_count_feature_owned
+                sect_user_profile_repository_owned sect_user_profile_facade_owned sect_user_profile_helper_default_owned
+                sect_user_name_profile_repository_owned sect_user_name_profile_facade_owned sect_weekly_progress_profile_application_owned
+                sect_weekly_progress_manager_no_legacy_manager activity_timestamp_application_owned activity_timestamp_repository_owned
+                activity_timestamp_clock_injected activity_timestamp_legacy_format_preserved activity_timestamp_order_preserved
+                activity_timestamp_read_application_owned activity_timestamp_read_repository_owned activity_timestamp_legacy_timezone_safe
+            """.split(),
+            'natal_treasure': """
+                awaken_application_owned legacy_awaken_disabled effect_upgrade_application_owned
+            """.split(),
+            'world_events': """
+                claim_application_owned attack_application_owned attack_legacy_settlement_disconnected
+                legacy_attack_settlement_isolated attack_request_path_has_no_ddl attack_player_migration_registered
+                attack_player_migration_routed lifecycle_application_owned lifecycle_default_has_no_legacy_service
+                legacy_lifecycle_service_isolated lifecycle_request_path_has_no_ddl lifecycle_player_migration_registered
+                lifecycle_player_migration_routed wave_refresh_application_owned wave_refresh_default_has_no_legacy_service
+                legacy_wave_refresh_service_isolated wave_refresh_request_path_has_no_ddl wave_refresh_player_migration_registered
+                wave_refresh_player_migration_routed spirit_vein_application_owned spirit_vein_default_has_no_legacy_service
+                legacy_spirit_vein_service_isolated spirit_vein_request_path_has_no_ddl spirit_vein_player_migration_registered
+                spirit_vein_player_migration_routed claim_repository_owned claim_request_path_has_no_ddl
+                claim_game_migration_registered claim_game_migration_routed legacy_claim_service_isolated
+                legacy_claim_disabled
+            """.split(),
+            'rift': """
+                entry_application_owned legacy_entry_disabled demon_token_application_owned
+                legacy_demon_token_disabled demon_token_migrations_registered speedup_default_repository_owned
+                speedup_migrations_registered speedup_request_path_has_no_ddl legacy_speedup_getter_disabled
+                generation_application_owned legacy_generation_disabled generation_migrations_registered
+                generation_request_path_has_no_ddl termination_application_owned legacy_termination_disabled
+                termination_migrations_registered termination_request_path_has_no_ddl key_event_default_repository_owned
+                legacy_key_event_disabled key_event_migrations_registered key_event_request_path_has_no_ddl
+                settlement_default_repository_owned legacy_settlement_disabled settlement_migrations_registered
+                settlement_request_path_has_no_ddl entry_default_repository_owned entry_migrations_registered
+                entry_request_path_has_no_ddl entry_read_projection_repository_owned entry_read_projection_has_no_ddl
+                legacy_entry_read_disabled cooldown_read_projection_repository_owned cooldown_read_request_path_has_no_ddl
+                legacy_cooldown_read_disabled boss_battle_engine_provider_wired boss_battle_buff_random_source_wired
+                boss_battle_status_writeback_isolated boss_battle_skill_provider_read_only boss_battle_item_provider_read_only
+                boss_battle_items_lazy speedup_application_owned settlement_application_owned
+                key_event_application_owned
+            """.split(),
+            'back': """
+                daily_pill_usage_reset_application_owned daily_pill_usage_reset_atomic_no_request_ddl cultivation_item_application_owned
+                legacy_cultivation_item_disabled skill_learning_application_owned legacy_skill_learning_disabled
+                lottery_talisman_application_owned legacy_lottery_talisman_disabled stone_reward_application_owned
+                legacy_stone_reward_disabled three_cultivation_pill_application_owned legacy_three_cultivation_pill_disabled
+                breakthrough_rate_item_application_owned legacy_breakthrough_rate_item_disabled recovery_item_application_owned
+                legacy_recovery_item_disabled permanent_atk_item_application_owned legacy_permanent_atk_item_disabled
+                alchemy_application_owned legacy_alchemy_disabled unbind_application_owned
+                legacy_unbind_disabled repair_application_owned legacy_repair_disabled
+                equipment_unequip_application_owned equipment_equip_application_owned pet_egg_application_owned
+                package_application_owned accessory_package_application_owned
+            """.split(),
+            'partner_cultivation': """
+                application_owned repository_owned legacy_default_disabled
+                usage_settled_atomically migration_owned request_path_has_no_ddl
+            """.split(),
+            'past_life': """
+                item_catalog_lazy reset_one_application_owned legacy_reset_one_disabled
+                reset_all_application_owned legacy_reset_all_disabled
+            """.split(),
+            'dufang': """
+                share_application_owned legacy_share_disabled
+            """.split(),
+            'fusion': """
+                single_application_owned legacy_single_disabled batch_application_owned
+                legacy_batch_disabled item_catalog_lazy legacy_service_factory_removed
+                repository_transaction_owned request_path_has_no_ddl operation_schema_migration_owned
+                legacy_import_identity_preserved
+            """.split(),
+            'title': """
+                equip_replay_application_owned legacy_equip_replay_disabled legacy_unequip_replay_disabled
+                unlock_batch_application_owned legacy_unlock_batch_disabled title_state_read_application_owned
+                title_state_read_legacy_disabled title_state_read_has_no_ddl title_state_and_replay_reads_use_read_only_uow
+                title_condition_read_application_owned title_condition_reads_batch_one_snapshot_per_projection title_condition_reads_are_read_only_and_legacy_manager_free
+                title_check_commands_reuse_condition_snapshot mentor_title_grant_application_owned mentor_title_state_read_application_owned
+                legacy_mentor_title_writer_disabled
+            """.split(),
+            'boss': """
+                reward_integral_application_owned reward_integral_legacy_writer_disabled manual_spawn_application_owned
+                legacy_manual_spawn_disabled manual_spawn_repository_owned daily_limit_repository_owned
+                world_boss_request_path_has_no_ddl world_boss_player_migration_registered full_refresh_application_owned
+                full_refresh_repository_owned full_refresh_migration_registered full_refresh_request_path_has_no_ddl
+                full_refresh_replay_cas_and_rollback full_refresh_legacy_service_not_default battle_application_owned
+                legacy_battle_settlement_disabled player_state_composition_owner player_state_default_fails_closed_without_legacy_fallback
+                daily_limit_application_owned punishment_application_owned item_catalog_lazy
+            """.split(),
+            'base': """
+                reward_service_legacy_connection_lazy reward_service_item_catalog_lazy rename_application_owned
+                legacy_rename_disabled rename_service_isolated stone_contest_service_isolated
+                stone_contest_default_application_owned stone_contest_web_route_application_owned stone_contest_request_path_has_no_ddl
+                stone_contest_startup_migration_registered stone_theft_default_application_owned stone_theft_request_path_has_no_ddl
+                stone_theft_startup_migration_registered stone_theft_migration_game_only stone_robbery_default_application_owned
+                stone_robbery_request_path_has_no_ddl stone_robbery_startup_migrations_registered stone_robbery_migrations_routed_game_and_player
+                stone_robbery_service_isolated root_reroll_default_application_owned root_reroll_repository_has_no_request_ddl
+                root_reroll_startup_migration_registered root_reroll_migration_game_only xiangyuan_service_isolated
+                breakthrough_service_isolated ordinary_tribulation_service_isolated destiny_tribulation_service_isolated
+                heart_devil_tribulation_service_isolated pill_fusion_service_isolated tribulation_state_migration_service_isolated
+                refund_stamina_application_owned
+            """.split(),
+            'puppet': """
+                purchase_application_owned upgrade_application_owned harvest_application_owned
+                legacy_harvest_disabled default_application_has_no_legacy_repository status_application_owned
+                legacy_status_io_disabled scheduler_enabled_users_bounded status_schema_startup_migration_registered
+                status_repository_has_no_request_ddl_and_uses_ledger status_replay_conflict_and_rollback_covered
+            """.split(),
+            'pet': """
+                active_switch_application_owned skill_replace_application_owned legacy_skill_replace_disabled
+                legacy_active_switch_disabled
+            """.split(),
+            'trade': """
+                xianshi_listing_application_owned xianshi_auto_listing_application_owned legacy_xianshi_auto_listing_disabled
+                xianshi_fast_listing_application_owned legacy_xianshi_fast_listing_disabled xianshi_system_listing_application_owned
+                legacy_xianshi_system_listing_disabled xianshi_name_removal_application_owned legacy_xianshi_name_removal_disabled
+                xianshi_admin_removal_application_owned legacy_xianshi_admin_removal_disabled xianshi_clear_application_owned
+                legacy_xianshi_clear_disabled purchase_application_owned purchase_compatibility_repository_direct
+                legacy_purchase_disabled guishi_compatibility_repository_direct guishi_legacy_service_isolated
+                guishi_legacy_getter_removed guishi_deposit_application_owned legacy_guishi_deposit_disabled
+                guishi_withdraw_application_owned legacy_guishi_withdraw_disabled guishi_qiugou_application_owned
+                legacy_guishi_qiugou_disabled guishi_baitan_application_owned legacy_guishi_baitan_disabled
+                guishi_cancel_qiugou_application_owned legacy_guishi_cancel_qiugou_disabled guishi_cancel_baitan_application_owned
+                legacy_guishi_cancel_baitan_disabled guishi_matching_application_owned legacy_guishi_matching_disabled
+                guishi_expired_cleanup_application_owned legacy_guishi_expired_cleanup_disabled guishi_take_application_owned
+                legacy_guishi_take_disabled
+            """.split(),
+            'auction': """
+                bid_application_owned bid_effects_owned bid_outbox_reconcile_owned
+                bid_started_operation_recoverable queue_application_owned queue_display_queries_application_owned
+                legacy_queue_disabled session_start_application_owned session_start_uses_settlement_application
+                settlement_application_owned settlement_effects_owned settlement_outbox_reconcile_owned
+                settlement_projection_ids_idempotent settlement_started_operation_recoverable settlement_compat_effects_disabled
+                legacy_settlement_disabled trade_web_actions_application_owned trade_web_finish_uses_settlement_ledger_directly
+                trade_web_session_routes_admin trade_web_real_route_replay_and_effects_covered legacy_trade_auction_session_isolated
+                legacy_trade_auction_session_feature_owned legacy_settlement_adapter_feature_owned display_queries_application_owned
+                display_query_repository_does_not_own_ddl scheduler_query_application_owned
+            """.split(),
+            'buff': """
+                blessed_open_application_owned legacy_blessed_open_disabled blessed_rename_application_owned
+                legacy_blessed_rename_disabled blessed_upgrade_application_owned legacy_blessed_upgrade_disabled
+                stone_training_application_owned player_experience_normalization_owned training_lifecycle_application_owned
+                training_lifecycle_request_path_has_no_ddl training_lifecycle_startup_migrations_registered training_lifecycle_stats_and_weekly_task_owned
+                closing_settlement_application_owned pvp_application_owned partner_token_application_owned
+                legacy_partner_token_disabled
+            """.split(),
+            'impart': """
+                love_sand_application_owned card_compose_application_owned card_disassemble_application_owned
+                prayer_stats_transaction_owned prayer_request_path_has_no_ddl prayer_schema_migrations_owned
+                prayer_application_owned
+            """.split(),
+            'mixelixir': """
+                harvest_level_application_owned legacy_harvest_level_disabled daily_reset_application_owned
+                daily_reset_atomic_and_no_request_ddl runtime_default_has_no_legacy_repository
+            """.split(),
+            'dongfu': """
+                plant_application_owned harvest_application_owned harvest_snapshot_application_owned
+                harvest_effects_outbox_atomic visit_reward_payload_is_stable_and_replay_preserves_gain infiltration_plan_freezes_branch_and_operation_id
+                legacy_infiltration_receipts_replayed_before_checks static_map_and_visit_profile_reads_are_feature_owned fertilize_application_owned
+                accelerate_application_owned patrol_application_owned inventory_facade_has_no_direct_mutator
+                infiltrate_success_application_owned legacy_infiltrate_success_disabled infiltrate_failure_application_owned
+                legacy_infiltrate_failure_disabled legacy_transactions_isolated legacy_transaction_compatibility_preserved
+                operation_request_paths_have_no_ddl operation_schema_startup_migration_owned array_upgrade_application_owned
+                expansion_slots_persisted_with_assets expansion_handler_has_no_legacy_writeback harvest_snapshot_handler_has_no_legacy_writeback
+                status_read_application_owned status_read_has_no_legacy_writeback infiltration_eligibility_has_no_legacy_writeback
+                status_display_has_no_legacy_writeback status_schema_startup_migration_owned
+            """.split(),
+            'impart_pk': """
+                training_replay_application_owned legacy_training_replay_disabled closing_enter_replay_application_owned
+                legacy_closing_enter_replay_disabled closing_settlement_replay_application_owned legacy_closing_settlement_replay_disabled
+                explore_replay_application_owned legacy_explore_replay_disabled battle_replay_application_owned
+                legacy_battle_replay_disabled
+            """.split(),
+            'admin': """
+                item_destroy_application_owned rename_application_owned exp_adjust_application_owned
+                level_change_application_owned novice_reset_application_owned novice_reset_repository_uses_existing_ledger
+                novice_reset_request_path_has_no_ddl novice_reset_replay_and_rollback_covered root_change_application_owned
+                impart_stone_application_owned accessory_application_owned player_status_batch_application_owned
+                item_batch_application_owned accessory_batch_application_owned impart_stone_batch_application_owned
+                impart_stone_batch_request_path_has_no_ddl impart_stone_batch_disk_preflight_and_bounded_roster impart_stone_batch_startup_migration_registered
+                impart_stone_batch_migration_game_only blackhouse_application_owned player_status_application_owned
+                stone_default_application_owned stone_legacy_repository_not_default_composed stone_request_path_has_no_ddl
+                stone_replay_payload_and_audit_atomic stone_startup_migration_registered stone_started_operation_recoverable
+                global_stone_batch_application_owned global_stone_batch_legacy_update_removed global_stone_batch_async_and_resumable
+                global_stone_batch_duplicate_request_guarded global_stone_batch_request_path_has_no_ddl global_stone_batch_disk_preflight
+                global_stone_batch_startup_migration_registered exp_request_path_has_no_ddl exp_startup_migration_registered
+                item_destroy_request_path_has_no_ddl item_destroy_startup_migration_registered item_destroy_missing_schema_reported
+                item_destroy_migration_game_only item_grant_request_path_has_no_ddl item_grant_startup_migration_registered
+                item_grant_schema_missing_reported item_grant_migration_game_only
+            """.split(),
+            'player_state': """
+                battle_vital_write_application_owned battle_vital_legacy_writer_disabled battle_vital_repository_is_bounded_and_no_ddl
+                battle_vital_schema_failure_is_observable
+            """.split(),
+        }
+        for feature, keys in required.items():
+            for key in keys:
+                with self.subTest(feature=feature, key=key):
+                    self.assertTrue(slices[feature][key])
 
     def test_progress_report_tracks_daily_sign_reset_ownership(self) -> None:
         sign_in = _slice_status()["sign_in"]

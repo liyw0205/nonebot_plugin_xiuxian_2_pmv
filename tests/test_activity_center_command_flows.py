@@ -44,6 +44,8 @@ def _registered_commands() -> set[str]:
     """Command names and aliases registered by the activity module."""
     source = ACTIVITY_MODULE.read_text(encoding="utf-8") + (
         ROOT / "nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py"
+    ).read_text(encoding="utf-8") + (
+        ROOT / "nonebot_plugin_xiuxian_2/adapters/nonebot/activity_mutations.py"
     ).read_text(encoding="utf-8")
     names: set[str] = set()
     for match in re.finditer(

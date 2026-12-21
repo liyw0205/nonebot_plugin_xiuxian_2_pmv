@@ -183,8 +183,12 @@ async def prepare(*, seed: bool = True, minimal_map: bool = False,
     trade = TradeDataManager()
     impart = XIUXIAN_IMPART_BUFF()
     from nonebot_plugin_xiuxian_2.adapters.nonebot.gateway import NoneBotMessageGateway
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import configure_default_delivery_transport
     from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import delivery_service
 
+    # Minimal probes bypass install_driver_hooks; retain the real transport
+    # composition before any command attempts to send a reply.
+    configure_default_delivery_transport()
     context = build_runtime_context(
         data_dir=tests._data_dir, legacy_startup=False,
         message_gateway=NoneBotMessageGateway(delivery_service),
