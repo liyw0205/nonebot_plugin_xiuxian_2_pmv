@@ -364,15 +364,21 @@ def check_migrated_command_inventory() -> list[str]:
 def check_legacy_command_manifest_alignment() -> list[str]:
     """Compare primary ``on_command`` names with each migrated manifest."""
     _ensure_nonebot_initialized()
-    from nonebot_plugin_xiuxian_2.compatibility.command_inventory import legacy_command_names
+    from nonebot_plugin_xiuxian_2.compatibility.command_inventory import (
+        legacy_command_names,
+        legacy_migrated_command_names,
+    )
 
     errors: list[str] = []
     for feature in _legacy_migrated_features():
         expected = set(legacy_command_names(feature.key))
+        migrated = set(legacy_migrated_command_names(feature.key))
         declared = {command.name for command in feature.commands}
-        if expected != declared:
-            missing = sorted(expected - declared)
-            extra = sorted(declared - expected)
+        # Adapter-owned commands remain in their owning feature manifest even
+        # though ``legacy_command_names`` excludes them from the legacy view.
+        missing = sorted(expected - declared)
+        extra = sorted(declared - expected - migrated)
+        if missing or extra:
             errors.append(
                 f"{feature.key} command inventory mismatch: missing={missing}, extra={extra}"
             )

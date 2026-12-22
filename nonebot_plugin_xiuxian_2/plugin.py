@@ -1021,12 +1021,10 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(BUFF_FEATURE)
     if COMBAT_SETTLEMENT_FEATURE.key not in disabled:
         registry.register(COMBAT_SETTLEMENT_FEATURE)
-    if DAILY_FORTUNE_FEATURE.key not in disabled:
-        registry.register(DAILY_FORTUNE_FEATURE)
     if DAILY_FEATURE.key not in disabled:
         registry.register(DAILY_FEATURE)
-    if GROWTH_FEATURE.key not in disabled:
-        registry.register(GROWTH_FEATURE)
+    if DAILY_FORTUNE_FEATURE.key not in disabled:
+        registry.register(DAILY_FORTUNE_FEATURE)
     if DUNGEON_FEATURE.key not in disabled:
         registry.register(DUNGEON_FEATURE)
     registry.register(ECONOMY_LEDGER_FEATURE)
@@ -1034,6 +1032,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(VOID_REALM_FEATURE)
     if GAME_EVENTS_FEATURE.key not in disabled:
         registry.register(GAME_EVENTS_FEATURE)
+    if GROWTH_FEATURE.key not in disabled:
+        registry.register(GROWTH_FEATURE)
     if ILLUSION_FEATURE.key not in disabled:
         registry.register(ILLUSION_FEATURE)
     if INTERACTIVE_FEATURE.key not in disabled:
