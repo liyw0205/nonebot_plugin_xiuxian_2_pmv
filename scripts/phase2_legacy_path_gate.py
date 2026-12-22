@@ -39,7 +39,7 @@ _PLUGIN_MODULE_EXCLUSIONS = frozenset(
         "xiuxian_config",
     }
 )
-_COMMAND_INDEX_CACHE_VERSION = "feature-command-index-v4"
+_COMMAND_INDEX_CACHE_VERSION = "feature-command-index-v5"
 
 
 @lru_cache(maxsize=None)
@@ -134,6 +134,31 @@ def _parse_ast(path: Path) -> ast.Module | None:
 
 
 @lru_cache(maxsize=1)
+def _adapter_command_features() -> dict[str, str]:
+    """Read the explicit adapter-to-feature command ownership table."""
+    tree = _parse_ast(PACKAGE / "bootstrap" / "entrypoints.py")
+    if tree is None:
+        return {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        if not any(isinstance(target, ast.Name) and target.id == "ADAPTER_COMMAND_FEATURES"
+                   for target in node.targets):
+            continue
+        try:
+            value = ast.literal_eval(node.value)
+        except (ValueError, TypeError, SyntaxError):
+            return {}
+        if isinstance(value, dict):
+            return {
+                str(module): str(feature)
+                for module, feature in value.items()
+                if isinstance(module, str) and isinstance(feature, str)
+            }
+    return {}
+
+
+@lru_cache(maxsize=1)
 def _feature_entrypoints_from_source() -> frozenset[str] | None:
     path = PACKAGE / "bootstrap" / "entrypoints.py"
     tree = _parse_ast(path)
@@ -167,9 +192,9 @@ def _command_index_cache_path() -> Path:
     return Path(tempfile.gettempdir()) / f"xiuxian-phase2-command-index-{root_key}.json"
 
 
-def _command_index_fingerprint(candidates: list[tuple[Path, str]]) -> str:
+def _command_index_fingerprint(candidates: list[tuple[Path, str, str]]) -> str:
     digest = hashlib.sha256(_COMMAND_INDEX_CACHE_VERSION.encode("ascii"))
-    for path, source in candidates:
+    for path, source, _feature in candidates:
         digest.update(path.relative_to(ROOT).as_posix().encode("utf-8"))
         digest.update(b"\0")
         digest.update(source.encode("utf-8"))
@@ -231,7 +256,9 @@ def _save_command_index_cache(
 
 
 @lru_cache(maxsize=1)
-def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str, Any], ...]]:
+def _default_legacy_command_inventory(
+    *, include_adapters: bool = False
+) -> dict[tuple[str, str], tuple[dict[str, Any], ...]]:
     """Index default legacy commands without compiling unrelated modules.
 
     The production loader imports explicit feature presentation entrypoints.
@@ -241,7 +268,7 @@ def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str,
     of hundreds of helper modules that cannot contribute a command record.
     """
     feature_root = PACKAGE / "features"
-    candidates: list[tuple[Path, str]] = []
+    candidates: list[tuple[Path, str, str]] = []
     for path in sorted(feature_root.glob("*/presentation/**/*.py")):
         if "__pycache__" in path.parts or "tests" in path.parts:
             continue
@@ -256,7 +283,15 @@ def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str,
         # within one parsed file.  Skip helper-only files accordingly.
         if "on_command" not in source:
             continue
-        candidates.append((path, source))
+        candidates.append((path, source, relative_parts[0]))
+    if include_adapters:
+        adapter_root = PACKAGE / "adapters" / "nonebot"
+        for module, feature in _adapter_command_features().items():
+            path = adapter_root / f"{module}.py"
+            source = _read_source(path)
+            if source is None or "on_command" not in source:
+                continue
+            candidates.append((path, source, feature))
 
     fingerprint = _command_index_fingerprint(candidates)
     cached = _load_command_index_cache(fingerprint)
@@ -264,11 +299,10 @@ def _default_legacy_command_inventory() -> dict[tuple[str, str], tuple[dict[str,
         return cached
 
     result: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for path, source in candidates:
+    for path, source, feature in candidates:
         tree = _parse_ast(path)
         if tree is None:
             continue
-        feature = path.relative_to(feature_root).parts[0]
         matchers: list[tuple[str, ast.Call, tuple[str, ...], tuple[str, ...], bool]] = []
         handlers: dict[str, list[dict[str, Any]]] = {}
         # Carry the direct parent and import-time context in one explicit
@@ -445,32 +479,90 @@ def _refreshed_command_graph(
 def _refresh_frozen_command_bindings(
     item: dict[str, Any], records: tuple[dict[str, Any], ...]
 ) -> None:
-    call_graph, evidence = _refreshed_command_graph(
-        [str(edge) for edge in item.get("call_graph", [])], records
-    )
-    record_evidence = evidence[3:]
+    """Refresh source locations without discarding reviewed downstream ownership."""
+    existing = [str(edge) for edge in item.get("call_graph", [])]
+    bindings: list[tuple[str, str, str, str]] = []
+    retained_graph: list[str] = []
     stale_binding_locations: set[str] = set()
-    for edge in item.get("call_graph", []):
-        edge = str(edge)
-        is_declaration = "= on_command(" in edge
-        is_handler = any(
-            str(edge).partition(" ")[2].startswith(f"{handler['name']} ")
-            and "->" in str(edge)
-            for record in records
-            for handler in record.get("handlers", [])
+    for edge in existing:
+        location, _, rest = edge.partition(" ")
+        is_declaration = "= on_command(" in edge and location.startswith("nonebot_plugin_xiuxian_2/")
+        is_handler = (
+            location.startswith("nonebot_plugin_xiuxian_2/")
+            and ":" in location
+            and " -> " in rest
+            and not is_declaration
         )
-        if not (is_declaration or is_handler):
+        if is_declaration or is_handler:
+            if is_declaration and ":" in location and location.rsplit(":", 1)[-1].isdigit():
+                stale_binding_locations.add(location)
+            if is_handler:
+                handler_name = rest.split(" ", 1)[0]
+                descriptor = rest[len(handler_name):]
+                bindings.append(
+                    (handler_name, descriptor, location, edge)
+                )
             continue
-        location = edge.split(" ", 1)[0]
-        if ":" in location and location.rsplit(":", 1)[-1].isdigit():
-            stale_binding_locations.add(location)
-    item["call_graph"] = call_graph
+        if (
+            "legacy downstream effect not closed in this frozen item" not in edge
+            and "reviewed downstream call-graph edges" not in edge
+        ):
+            retained_graph.append(edge)
+
+    declarations: list[str] = []
+    new_evidence: list[str] = []
+    consumed: set[int] = set()
+    handler_edges: list[str] = []
+    for record in records:
+        file = str(record["file"])
+        line = int(record["line"])
+        matcher_names = record.get("matcher_names") or []
+        aliases = record.get("aliases") or []
+        alias_note = f" aliases={','.join(aliases)}" if aliases else ""
+        matcher_note = f" {','.join(matcher_names)}" if matcher_names else ""
+        declarations.append(
+            f"{file}:{line}{matcher_note} = on_command({record['name']!r})"
+            f"{alias_note} -> compatibility matcher"
+        )
+        new_evidence.append(f"{file}:{line}")
+        for handler in record.get("handlers", []):
+            name = str(handler["name"])
+            handler_line = int(handler["line"])
+            matches = [
+                index for index, (old_name, _suffix, _location, _edge) in enumerate(bindings)
+                if index not in consumed and old_name == name
+            ]
+            if not matches and len(record.get("handlers", [])) == 1:
+                matches = [
+                    index for index, (old_name, _suffix, _location, _edge) in enumerate(bindings)
+                    if index not in consumed and old_name in {"_", "handler", "<lambda>"}
+                ]
+            if not matches:
+                suffix = " -> reviewed downstream call-graph edges remain in the frozen item"
+                handler_edges.append(f"{file}:{handler_line} {name}{suffix}")
+                new_evidence.append(f"{file}:{handler_line}")
+            else:
+                consumed.update(matches)
+                for match in matches:
+                    stale_binding_locations.add(bindings[match][2])
+                    handler_edges.append(
+                        f"{file}:{handler_line} {name}{bindings[match][1]}"
+                    )
+                new_evidence.extend(f"{file}:{handler_line}" for _ in matches)
+    for index, (_name, _suffix, _location, edge) in enumerate(bindings):
+        if index not in consumed:
+            retained_graph.append(edge)
+
+    base = [edge for edge in retained_graph
+            if edge.startswith(("initialized NoneBot", "feature on_command registration",
+                                "XiuxianOnCompatProvider"))]
+    additional = [edge for edge in retained_graph if edge not in base]
+    item["call_graph"] = [*base, *declarations, *handler_edges, *additional]
     retained_evidence = [
-        value
-        for value in item.get("evidence", [])
+        value for value in item.get("evidence", [])
         if str(value) not in stale_binding_locations
     ]
-    item["evidence"] = list(dict.fromkeys([*retained_evidence, *record_evidence]))
+    item["evidence"] = list(dict.fromkeys([*retained_evidence, *new_evidence]))
 
 
 @lru_cache(maxsize=1)
@@ -540,6 +632,32 @@ def _legacy_route_location(item: dict[str, Any]) -> str | None:
     return _legacy_route_locations(relative).get((function_name, route_path))
 
 
+def _refresh_frozen_route_bindings(item: dict[str, Any]) -> None:
+    """Refresh a route handler's source location while retaining reviewed owners."""
+    location = _legacy_route_location(item.get("source") or {})
+    source = item.get("source") or {}
+    if not location:
+        return
+    function = str(source.get("function", ""))
+    stale_locations: set[str] = set()
+    graph: list[str] = []
+    for edge in item.get("call_graph", []):
+        edge = str(edge)
+        first, separator, rest = edge.partition(" ")
+        if separator and ":" in first and rest.startswith(f"{function} ") and "->" in rest:
+            stale_locations.add(first)
+            graph.append(f"{location} {rest}")
+        else:
+            graph.append(edge)
+    if graph:
+        item["call_graph"] = graph
+        evidence = [
+            str(value) for value in item.get("evidence", [])
+            if str(value) not in stale_locations
+        ]
+        item["evidence"] = list(dict.fromkeys([*evidence, location]))
+
+
 def _inventory_entry_key(field: str, item: Any) -> str:
     if field == "commands":
         return f"{item.get('feature', '')}:{item.get('name', '')}"
@@ -565,6 +683,7 @@ def evaluate_phase2_scope(
     frozen_scope_id: str | None = None,
     frozen_source_projection: dict[str, Any] | None = None,
     default_legacy_commands: dict[tuple[str, str], tuple[dict[str, Any], ...]] | None = None,
+    default_command_bindings: dict[tuple[str, str], tuple[dict[str, Any], ...]] | None = None,
     include_items: bool = False,
 ) -> dict[str, Any]:
     """Compute readiness from the frozen entries; inventory drift never adds paths."""
@@ -621,7 +740,7 @@ def evaluate_phase2_scope(
                 integrity_errors.append(f"Suppressed legacy command is no longer suppressed: {item.get('entry')}")
         elif item.get("kind") == "commands":
             feature, name = str(source.get("feature", "")), str(source.get("name", ""))
-            records = (default_legacy_commands or {}).get((feature, name), ())
+            records = (default_command_bindings or default_legacy_commands or {}).get((feature, name), ())
             if not records:
                 integrity_errors.append(f"Frozen legacy command is not in the AST-derived default startup closure: {feature}:{name}")
             elif all(record.get("suppressed") for record in records):
@@ -829,22 +948,32 @@ def load_phase2_scope_report(*, include_items: bool = False) -> dict[str, Any]:
     if not items_path.is_file():
         return evaluate_phase2_scope(scope, inventory, include_items=include_items)
     frozen = json.loads(items_path.read_text(encoding="utf-8"))
-    command_index = _default_legacy_command_inventory()
+    legacy_command_index = _default_legacy_command_inventory()
+    command_index = _default_legacy_command_inventory(include_adapters=True)
+    refreshed_routes: dict[str, dict[str, Any]] = {}
     for item in frozen.get("items", []):
-        if item.get("kind") != "commands":
-            continue
-        source = item.get("source") or {}
-        key = (str(source.get("feature", "")), str(source.get("name", "")))
-        records = command_index.get(key, ())
-        if records:
-            _refresh_frozen_command_bindings(item, records)
+        if item.get("kind") == "commands":
+            source = item.get("source") or {}
+            key = (str(source.get("feature", "")), str(source.get("name", "")))
+            records = command_index.get(key, ())
+            if records:
+                _refresh_frozen_command_bindings(item, records)
+        elif item.get("kind") == "legacy_routes":
+            _refresh_frozen_route_bindings(item)
+            refreshed_routes[str(item.get("id", ""))] = item
+    for summary in scope.get("explicit_paths", []):
+        refreshed = refreshed_routes.get(str(summary.get("id", "")))
+        if refreshed is not None:
+            for field in ("call_graph", "evidence"):
+                summary[field] = refreshed.get(field, [])
     return evaluate_phase2_scope(
         scope,
         inventory,
         frozen_items=frozen.get("items"),
         frozen_scope_id=frozen.get("scope_id"),
         frozen_source_projection=frozen.get("source_projection"),
-        default_legacy_commands=command_index,
+        default_legacy_commands=legacy_command_index,
+        default_command_bindings=command_index,
         include_items=include_items,
     )
 
@@ -888,7 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
         items_path = ROOT / str(scope.get("frozen_entries_file", ITEMS_PATH.relative_to(ROOT)))
         frozen = json.loads(items_path.read_text(encoding="utf-8"))
         before_membership = _membership_digest(frozen["items"])
-        command_index = _default_legacy_command_inventory()
+        command_index = _default_legacy_command_inventory(include_adapters=True)
         refreshed = 0
         for item in frozen["items"]:
             if item.get("kind") != "commands" or item.get("status") != "受阻":
@@ -952,7 +1081,7 @@ def main(argv: list[str] | None = None) -> int:
         items_path = ROOT / str(scope.get("frozen_entries_file", ITEMS_PATH.relative_to(ROOT)))
         frozen = json.loads(items_path.read_text(encoding="utf-8"))
         before_membership = _membership_digest(frozen["items"])
-        command_index = _default_legacy_command_inventory()
+        command_index = _default_legacy_command_inventory(include_adapters=True)
         refreshed = 0
         for item in frozen["items"]:
             if item.get("kind") != "commands":
@@ -965,32 +1094,7 @@ def main(argv: list[str] | None = None) -> int:
             if not records:
                 print(f"cannot resolve default command route for {item.get('id')}", file=sys.stderr)
                 return 1
-            call_graph, evidence = _refreshed_command_graph(
-                [str(edge) for edge in item.get("call_graph", [])], records
-            )
-            record_evidence = evidence[3:]
-            stale_binding_locations = set()
-            for edge in item.get("call_graph", []):
-                edge = str(edge)
-                is_declaration = "= on_command(" in edge
-                is_handler = any(
-                    str(edge).partition(" ")[2].startswith(f"{handler['name']} ")
-                    and "->" in str(edge)
-                    for record in records
-                    for handler in record.get("handlers", [])
-                )
-                if not (is_declaration or is_handler):
-                    continue
-                location = edge.split(" ", 1)[0]
-                if ":" in location and location.rsplit(":", 1)[-1].isdigit():
-                    stale_binding_locations.add(location)
-            item["call_graph"] = call_graph
-            retained_evidence = [
-                value
-                for value in item.get("evidence", [])
-                if str(value) not in stale_binding_locations
-            ]
-            item["evidence"] = list(dict.fromkeys([*retained_evidence, *record_evidence]))
+            _refresh_frozen_command_bindings(item, records)
             refreshed += 1
         if _membership_digest(frozen["items"]) != before_membership:
             print("refusing command binding refresh because frozen membership changed", file=sys.stderr)

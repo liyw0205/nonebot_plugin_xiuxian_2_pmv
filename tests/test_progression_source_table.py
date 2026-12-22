@@ -28,10 +28,7 @@ EXPECTED: dict[str, list[tuple[str, bool, str]]] = {
         ("gap", False, "False"),
     ],
     'features/past_life/past_life_events.py': [("gap", True, "default")],
-    'features/sect/presentation/sect_commands.py': [
-        ("gap", True, "default"),
-        ("gap", True, "default"),
-    ],
+    'features/sect/task_completion_plan.py': [("gap", True, "default")],
     'features/tower/presentation/tower_battle.py': [
         ("gap", True, "default"),
         ("gap", True, "default"),
@@ -55,7 +52,7 @@ REQUIRE_DIV3: dict[str, tuple[int, ...]] = {
     "features/training/event_resolver.py": (0, 1),
     'features/illusion/presentation/illusion_commands.py': (0,),
     'features/past_life/past_life_events.py': (0,),
-    'features/sect/presentation/sect_commands.py': (0, 1),
+    'features/sect/task_completion_plan.py': (0,),
     'features/tower/presentation/tower_battle.py': (0, 1, 2, 3),
 }
 

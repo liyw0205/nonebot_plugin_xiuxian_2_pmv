@@ -270,12 +270,13 @@ def test_historical_receipt_replay_does_not_invent_participation(season):
 
 def test_real_outbox_projection_uses_all_original_reward_event_types(season, monkeypatch):
     from nonebot_plugin_xiuxian_2.compatibility.game_event_effects import LegacyGameEventEffects
+    from nonebot_plugin_xiuxian_2.infrastructure.observability import economy_log
     from nonebot_plugin_xiuxian_2.features.world_events import game_events
 
     effects = LegacyGameEventEffects(season.game, season.player)
     monkeypatch.setattr(game_events, "_record_task_progress", lambda *args: [])
     monkeypatch.setattr(game_events, "_record_sect_weekly_progress", lambda *args: [])
-    monkeypatch.setattr(game_events, "safe_log_economy_change", lambda **kwargs: 1)
+    monkeypatch.setattr(economy_log, "safe_log_economy_change", lambda **kwargs: 1)
     for kind in ("boss_attack", "world_event_attack", "dungeon_clear", "sect_task_complete", "sect_donate"):
         for day in range(1, 6):
             record = {"event_id": f"{kind}:{day}", "event_type": "game_event.projection",

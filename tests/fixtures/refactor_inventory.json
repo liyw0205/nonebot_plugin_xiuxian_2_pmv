@@ -224,6 +224,12 @@
       "permission": "user"
     },
     {
+      "aliases": [],
+      "feature": "daily",
+      "name": "今日修行",
+      "permission": "user"
+    },
+    {
       "aliases": [
         "每日番剧",
         "番剧日历"
@@ -270,6 +276,22 @@
       ],
       "feature": "trade",
       "name": "仙肆行情",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "协作试炼"
+      ],
+      "feature": "dungeon",
+      "name": "仙途共闯",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "协作试炼帮助"
+      ],
+      "feature": "dungeon",
+      "name": "仙途共闯帮助",
       "permission": "user"
     },
     {
@@ -443,8 +465,46 @@
     },
     {
       "aliases": [],
+      "feature": "daily",
+      "name": "修行帮助",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "新手引导"
+      ],
+      "feature": "growth",
+      "name": "修行目标",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "growth",
+      "name": "修行目标帮助",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "base",
       "name": "修行记录帮助",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "daily",
+      "name": "修行追回",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "daily",
+      "name": "修行领取",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "daily",
+      "name": "修行领取记录",
       "permission": "user"
     },
     {
@@ -481,6 +541,12 @@
       "aliases": [],
       "feature": "admin",
       "name": "全量申请",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "activity",
+      "name": "共建领奖",
       "permission": "user"
     },
     {
@@ -592,9 +658,31 @@
       "permission": "user"
     },
     {
+      "aliases": [
+        "今日副本"
+      ],
+      "feature": "dungeon",
+      "name": "副本信息",
+      "permission": "user"
+    },
+    {
       "aliases": [],
       "feature": "dungeon",
       "name": "副本兑换",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "dungeon",
+      "name": "副本商店",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "副本指令"
+      ],
+      "feature": "dungeon",
+      "name": "副本帮助",
       "permission": "user"
     },
     {
@@ -726,6 +814,12 @@
       "feature": "admin",
       "name": "取reply",
       "permission": "superuser"
+    },
+    {
+      "aliases": [],
+      "feature": "daily",
+      "name": "取消修行追回",
+      "permission": "user"
     },
     {
       "aliases": [],
@@ -1192,6 +1286,15 @@
     },
     {
       "aliases": [
+        "副本状态",
+        "我的副本信息"
+      ],
+      "feature": "dungeon",
+      "name": "我的副本状态",
+      "permission": "user"
+    },
+    {
+      "aliases": [
         "副本探索记录",
         "副本记录"
       ],
@@ -1601,6 +1704,15 @@
       "permission": "superuser"
     },
     {
+      "aliases": [
+        "我的队伍",
+        "队伍信息"
+      ],
+      "feature": "dungeon",
+      "name": "查看队伍",
+      "permission": "user"
+    },
+    {
       "aliases": [],
       "feature": "entertainment",
       "name": "标记",
@@ -1766,6 +1878,12 @@
       "permission": "user"
     },
     {
+      "aliases": [],
+      "feature": "activity",
+      "name": "活动共建",
+      "permission": "user"
+    },
+    {
       "aliases": [
         "积分商店"
       ],
@@ -1801,6 +1919,12 @@
       ],
       "feature": "activity",
       "name": "活动战令领取",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "activity",
+      "name": "活动抽奖",
       "permission": "user"
     },
     {
@@ -2220,6 +2344,12 @@
     },
     {
       "aliases": [],
+      "feature": "daily",
+      "name": "确认修行追回",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "lunhui",
       "name": "确认轮回",
       "permission": "user"
@@ -2607,6 +2737,24 @@
     },
     {
       "aliases": [],
+      "feature": "base",
+      "name": "赛季历史",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "base",
+      "name": "赛季奖励",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "base",
+      "name": "赛季记录",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "title",
       "name": "赠送称号",
       "permission": "superuser"
@@ -2661,6 +2809,14 @@
       "aliases": [],
       "feature": "entertainment",
       "name": "退出五子棋",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "退出协作"
+      ],
+      "feature": "dungeon",
+      "name": "退出共闯",
       "permission": "user"
     },
     {
@@ -2846,6 +3002,15 @@
       "permission": "user"
     },
     {
+      "aliases": [
+        "组队帮助",
+        "组队指令"
+      ],
+      "feature": "dungeon",
+      "name": "队伍帮助",
+      "permission": "user"
+    },
+    {
       "aliases": [],
       "feature": "map",
       "name": "附近道友",
@@ -2932,6 +3097,12 @@
     },
     {
       "aliases": [],
+      "feature": "growth",
+      "name": "领取成长奖励",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "compensation",
       "name": "领取礼包",
       "permission": "user"
@@ -2940,6 +3111,12 @@
       "aliases": [],
       "feature": "compensation",
       "name": "领取补偿",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "base",
+      "name": "领取赛季奖励",
       "permission": "user"
     },
     {
@@ -2959,6 +3136,7 @@
   "database_tables": [
     "accessory_package_operations",
     "accessory_transaction_operations",
+    "activity_",
     "activity_boss_damage",
     "activity_boss_fight_log",
     "activity_boss_milestone",
@@ -2979,11 +3157,19 @@
     "activity_collect_inventory",
     "activity_collect_pity_state",
     "activity_collect_synthesis_operations",
+    "activity_community_claim",
+    "activity_community_progress",
     "activity_config_operations",
     "activity_config_state",
     "activity_event_operations",
     "activity_feature_migrations",
+    "activity_festival_daily",
+    "activity_festival_operations",
+    "activity_festival_progress",
+    "activity_fixed_claim_plans",
+    "activity_fixed_claim_requests",
     "activity_item_inventory",
+    "activity_lottery_daily",
     "activity_pass_balance",
     "activity_pass_claim_operations",
     "activity_pass_event_log",
@@ -3120,14 +3306,31 @@
     "compensation_reward_definitions",
     "continuous_breakthrough_operations",
     "continuous_tribulation_operations",
+    "cooperative_daily_entries",
+    "cooperative_members",
+    "cooperative_operations",
+    "cooperative_settlements",
+    "cooperative_stage_results",
+    "cooperative_trials",
+    "cooperative_votes",
     "cultivation_item_operations",
     "cultivation_reset_operations",
+    "daily_claim_batches",
+    "daily_claim_steps",
     "daily_fortune_claims",
+    "daily_history_projection_receipts",
+    "daily_recovery_operations",
+    "daily_recovery_previews",
+    "daily_task_entitlements",
+    "daily_task_history",
     "dao_record",
     "dbstat",
+    "defs",
     "demon_attack_settlement_operations",
     "demon_claim_operations",
     "demon_event_lifecycle_operations",
+    "demon_reward_claim_instances",
+    "demon_reward_plans",
     "demon_wave_refresh_operations",
     "destiny_tribulation_operations",
     "direct_breakthrough_operations",
@@ -3177,12 +3380,19 @@
     "entertainment_game_rooms",
     "entertainment_guess_sessions",
     "entertainment_newapi_migrations",
+    "entries",
     "equipment_operations",
     "fusion_batch_operations",
     "fusion_feature_migrations",
     "fusion_operations",
     "game_event_statistics_events",
     "global",
+    "growth_claim_plans",
+    "growth_claims",
+    "growth_events",
+    "growth_profiles",
+    "growth_progress",
+    "growth_source_events",
     "guishi_expired_order_operations",
     "guishi_immediate_match_requests",
     "guishi_info",
@@ -3331,9 +3541,12 @@
     "pet_release_operations",
     "pet_skill_replace_operations",
     "pet_skill_reroll_operations",
+    "pet_travel_claim_instances",
     "pet_travel_claim_operations",
+    "pet_travel_reward_plans",
     "pet_travel_start_operations",
     "pill_fusion_operations",
+    "plan",
     "player_accessory",
     "player_dungeon_status",
     "player_pet",
@@ -3365,8 +3578,15 @@
     "rift_termination_operations",
     "rift_world_state",
     "schema_migrations",
+    "season_late_events",
+    "season_participation_days",
     "season_rank",
     "season_rank_event_receipts",
+    "season_rank_snapshots",
+    "season_reward_claims",
+    "season_reward_cycles",
+    "season_reward_requests",
+    "season_title_sources",
     "sect_",
     "sect_buff_search_operations",
     "sect_close_join_operations",
@@ -3428,6 +3648,7 @@
     "stone_robbery_operations",
     "stone_training_operations",
     "target",
+    "task_period_history",
     "task_progress_event_operations",
     "task_reward_claim_operations",
     "task_reward_claim_player_operations",
@@ -3476,6 +3697,9 @@
     "user_xiuxian",
     "void_realm_builds",
     "void_realm_catalog",
+    "void_realm_challenge_entries",
+    "void_realm_challenge_results",
+    "void_realm_challenges",
     "void_realm_invites",
     "void_realm_matches",
     "void_realm_operations",
@@ -3543,6 +3767,7 @@
     "combat_settlement",
     "compensation",
     "config_backups",
+    "daily",
     "daily_fortune",
     "database_backups",
     "database_console",
@@ -3555,6 +3780,7 @@
     "fusion",
     "game_events",
     "group_lifecycle",
+    "growth",
     "illusion",
     "impart",
     "impart_pk",
@@ -3674,6 +3900,12 @@
       "schedule": "legacy"
     },
     {
+      "feature": "base",
+      "id": "base.season_rewards",
+      "owner": "base",
+      "schedule": "interval:60s"
+    },
+    {
       "feature": "legacy_scheduler",
       "id": "check_auction_end",
       "owner": "compatibility",
@@ -3690,6 +3922,18 @@
       "id": "clear_expired_baitan_orders",
       "owner": "compatibility",
       "schedule": "legacy"
+    },
+    {
+      "feature": "daily",
+      "id": "daily.cleanup",
+      "owner": "daily",
+      "schedule": "interval:300s"
+    },
+    {
+      "feature": "daily",
+      "id": "daily.recover",
+      "owner": "daily",
+      "schedule": "interval:30s"
     },
     {
       "feature": "legacy_scheduler",
@@ -3812,6 +4056,12 @@
       "schedule": "legacy"
     },
     {
+      "feature": "dungeon",
+      "id": "dungeon.cooperative",
+      "owner": "dungeon",
+      "schedule": "interval:60s"
+    },
+    {
       "feature": "legacy_scheduler",
       "id": "dungeon_team_invite_expiry",
       "owner": "compatibility",
@@ -3822,6 +4072,12 @@
       "id": "generate_all_bosses",
       "owner": "compatibility",
       "schedule": "legacy"
+    },
+    {
+      "feature": "growth",
+      "id": "growth.project",
+      "owner": "growth",
+      "schedule": "interval:60s"
     },
     {
       "feature": "legacy_scheduler",
@@ -3864,6 +4120,12 @@
       "id": "spirit_vein_schedule",
       "owner": "compatibility",
       "schedule": "legacy"
+    },
+    {
+      "feature": "void_realm",
+      "id": "void_realm.daily",
+      "owner": "void_realm",
+      "schedule": "interval:60s"
     },
     {
       "feature": "void_realm",
@@ -4043,6 +4305,14 @@
         "GET"
       ],
       "path": "/api/activity/gameplay-template/<template_key>"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
+      "function": "api_activity_holiday_preview",
+      "methods": [
+        "POST"
+      ],
+      "path": "/api/activity/holiday/preview"
     },
     {
       "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
@@ -4355,6 +4625,14 @@
         "POST"
       ],
       "path": "/api/reward-center/records/<kind>/clear"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
+      "function": "api_reward_items",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/rewards/items"
     },
     {
       "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",

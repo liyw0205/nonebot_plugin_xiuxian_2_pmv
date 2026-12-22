@@ -3157,7 +3157,11 @@ with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
         self.assertIn("title_application.execute(", source)
         self.assertNotIn("title_transaction_service.get_result(", source)
         self.assertIn("from .presentation.title_commands import title_application", data_source)
-        self.assertIn("title_application.execute(", data_source)
+        self.assertIn(
+            "title_application=title_application, formatter=format_new_title_message",
+            data_source,
+        )
+        self.assertIn("result = application.unlock(", data_source)
 
     def test_tower_purchase_uses_cross_database_transaction(self) -> None:
         tower_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import nonebot
 
-nonebot.init()
+nonebot.init(command_start={"", "/"})
 
 from nonebot_plugin_xiuxian_2.features.arena.season_reward_application import (
     ArenaSeasonRewardApplication,

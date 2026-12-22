@@ -200,7 +200,7 @@ class PrivateEvent:
 
 
 def run_handler(application, handler_name, message, *, welcome=False, private=False, allowed=True):
-    source = ADMIN / ("group_welcome.py" if welcome else "__init__.py")
+    source = ADMIN / "presentation" / ("group_welcome.py" if welcome else "admin_commands.py")
     tree = ast.parse(source.read_text(encoding="utf-8"))
     handler = next(node for node in tree.body if isinstance(node, ast.AsyncFunctionDef) and node.name == handler_name)
     handler.decorator_list = []

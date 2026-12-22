@@ -290,8 +290,11 @@ class StartupLayoutRecoveryTests(unittest.TestCase):
             "__init__.py", "paths.py", "infrastructure/filesystem/__init__.py",
             "infrastructure/filesystem/atomic.py", "infrastructure/filesystem/layout_upgrade.py",
             "infrastructure/filesystem/startup_upgrade.py", "infrastructure/config/upgrade.py",
+            "infrastructure/config/runtime_settings.py",
             "infrastructure/config/main.py", "features/admin/config_application.py",
             "features/admin/config_repository.py",
+            "adapters/nonebot/settings.py",
+            "compatibility/__init__.py", "compatibility/framework.py",
         )
         for relative in files:
             destination = package / relative

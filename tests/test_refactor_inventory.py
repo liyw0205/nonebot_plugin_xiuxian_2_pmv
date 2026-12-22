@@ -147,7 +147,10 @@ class RefactorInventoryTests(unittest.TestCase):
             self.assertEqual(payload["counts"]["dynamic_mapping_keys"], 2)
             self.assertEqual(payload["counts"]["external_static_attributes"], 1)
             self.assertTrue(payload["legacy_fields"]["legacy_value"]["editable_in_plugin_config"])
-            self.assertEqual(payload["reads"]["legacy"]["legacy_value"][0]["file"], "reader.py")
+            self.assertEqual(
+                payload["reads"]["legacy"]["legacy_value"][0]["file"],
+                "features/sample/reader.py",
+            )
             self.assertEqual(payload["reads"]["neutral"]["neutral_value"][0]["accessor"], "get")
             dynamic_kinds = {item["kind"] for item in payload["reads"]["dynamic"]}
             self.assertIn("dynamic_config_attribute", dynamic_kinds)

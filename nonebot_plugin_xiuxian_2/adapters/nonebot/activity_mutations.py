@@ -10,6 +10,7 @@ from nonebot.permission import SUPERUSER
 
 from ...features.activity.application import ActivityApplication
 from ...features.activity.mutation_command_service import ActivityMutationCommandService
+from ...core.player_reasons import reason_text
 from ...paths import get_paths
 from .command_guard import guard_command, result_failure
 from .context import context_from_event
@@ -97,7 +98,7 @@ async def send(bot, event, reply, action: str):
             text = result_failure(
                 label,
                 {"reason": content.reason, "subject": content.subject},
-                messages={content.reason: "\n".join(content.lines)},
+                messages=({} if reason_text(content.reason) else {content.reason: "\n".join(content.lines)}),
             )
     if action == "collect_synthesis":
         return await handle_send(bot, event, text, k1="背包", v1="活动背包")

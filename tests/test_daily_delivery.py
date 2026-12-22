@@ -191,6 +191,9 @@ def daily_commands():
 def test_real_command_journey_and_disabled_write_guard(overview_context, recovery, daily_commands, transport):
     commands, routing, events, driver = daily_commands
     runtime = overview_context.runtime
+    from nonebot_plugin_xiuxian_2.infrastructure.database.game_storage import XiuxianDateManage
+
+    XiuxianDateManage().close()
     from nonebot.message import handle_event
     from nonebot_plugin_xiuxian_2.features.daily.presentation.binding import configure_daily_application
     from nonebot_plugin_xiuxian_2.adapters.nonebot.command_control import apply_disable_targets, known_commands

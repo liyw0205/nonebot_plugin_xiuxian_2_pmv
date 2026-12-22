@@ -1,3 +1,7 @@
+import nonebot
+
+nonebot.init()
+
 from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.guess_number_puzzle import (
     _encourage,
     _make_answer,

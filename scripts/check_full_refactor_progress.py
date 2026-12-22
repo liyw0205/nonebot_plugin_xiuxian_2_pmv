@@ -5831,7 +5831,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "direct_breakthrough_startup_migration_registered": (
                 'Migration("base.009", "direct_breakthrough_operations", apply_base_direct_breakthrough_operations)' in plugin
                 and "def apply_base_direct_breakthrough_operations(" in base_migrations
-                and 'migration_version="base.012"' in base_manifest
+                and 'migration_version="base.013"' in base_manifest
                 and 'configure_direct_breakthrough_application(context.services["base"])' in plugin_source
             ),
             "direct_breakthrough_request_path_has_no_ddl": (

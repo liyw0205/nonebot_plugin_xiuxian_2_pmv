@@ -289,8 +289,13 @@ class RemainingBoundaryReasonTests(unittest.TestCase):
                 replay = application._from_outcome(outcome.replay())
                 self.assertEqual((decoded.status, replay.status), ("state_changed", "state_changed"))
                 self.assertEqual((decoded.reason, replay.reason), (reason, reason))
-                fake = type("Application", (), {"resume_pending": lambda *args: replay})()
-                with patch.object(activity_boss, "_boss_" + kind + "_claim_application", return_value=fake):
+                fake = type("Application", (), {
+                    "game_database": database,
+                    "resume_pending": lambda *args: replay,
+                    "get_result": lambda *args: replay,
+                })()
+                with patch.object(activity_boss, "_boss_" + kind + "_claim_application", return_value=fake), \
+                        patch.object(activity_boss, "read_manual_claim_request", return_value=[]):
                     claim = getattr(activity_boss, "claim_boss_" + kind + "_reward")
                     ok, message = claim("u", operation_id="claim")
                 self.assertFalse(ok)

@@ -486,7 +486,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             replay = await self.command("活动换字", text="活动换字 福 运")
             self.assertIn("换字成功", "\n".join(replay["replies"]))
             denied = await self.command("活动换字", text="集字换字 福 运", number=900101)
-            self.assertIn("源字【福】不足", "\n".join(denied["replies"]))
+        self.assertIn("指定源字不足以换字", "\n".join(denied["replies"]))
         with sqlite3.connect(self.context.paths.game_db) as conn:
             tokens = dict(conn.execute(
                 "SELECT word_char,count FROM activity_collect_inventory WHERE activity_key=? AND user_id='900001'",

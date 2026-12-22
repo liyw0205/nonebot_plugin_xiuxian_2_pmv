@@ -881,8 +881,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         # the derived counts 661->662 and 347->348 without changing membership.
         # Six completed one-time migration commands were explicitly retired;
         # one stays in the frozen membership as a checked exclusion.
-        self.assertEqual(report["default_legacy_command_count"], 655)
-        self.assertEqual(report["default_legacy_command_backlog_count"], 343)
+        # Adapter-owned commands (activity, info, growth, daily, bank, and
+        # dungeon slices) are no longer legacy presentation declarations. They
+        # stay in the frozen scope and are validated through the expanded
+        # command-binding index; the legacy discovery counters exclude them.
+        self.assertEqual(report["default_legacy_command_count"], 607)
+        self.assertEqual(report["default_legacy_command_backlog_count"], 322)
         scope_path = Path(__file__).resolve().parents[1] / "tests/fixtures/refactor_phase2_legacy_paths.json"
         scope = json.loads(scope_path.read_text(encoding="utf-8"))
         inventory_drift_count = sum(len(entries) for entries in report["source_inventory_added"].values())

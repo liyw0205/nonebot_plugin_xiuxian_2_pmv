@@ -6,7 +6,7 @@ from pathlib import Path
 
 import nonebot
 
-nonebot.init()
+nonebot.init(command_start={"", "/"})
 
 from nonebot_plugin_xiuxian_2.features.fusion.fusion_service import FusionService
 from nonebot_plugin_xiuxian_2.core.errors import DomainError

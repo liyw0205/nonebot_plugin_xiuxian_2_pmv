@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -102,9 +103,13 @@ def test_demon_jobs_are_declared_and_registered_on_live_scheduler() -> None:
 def test_runtime_startup_activates_world_event_jobs() -> None:
     async def run() -> None:
         with tempfile.TemporaryDirectory(prefix="world-event-startup-") as directory:
+            from tests.bootstrap import copy_static_data
+
+            data_dir = Path(directory) / "data"
+            copy_static_data(Path(__file__).resolve().parents[1] / "data/xiuxian", data_dir)
             state, _readiness, context, lifecycle = await startup(
                 build_runtime_context(
-                    data_dir=directory, legacy_startup=False,
+                    data_dir=data_dir, legacy_startup=False,
                     activate_scheduler=activate_scheduler_bridge,
                 )
             )

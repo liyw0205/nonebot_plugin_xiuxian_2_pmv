@@ -102,7 +102,9 @@ class OverviewStageFixtureTests(unittest.TestCase):
         root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
         command_names = []
         for path in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py',
-                     (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'):
+                     (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py',
+                     (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py',
+                     (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_mutations.py'):
             for node in ast.walk(ast.parse(path.read_text())):
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "on_command" and node.args:
                     command_names.append(ast.literal_eval(node.args[0]))

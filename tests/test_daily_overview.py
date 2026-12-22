@@ -15,13 +15,17 @@ from nonebot_plugin_xiuxian_2.features.daily.domain import DailyActor
 from nonebot_plugin_xiuxian_2.features.daily.messages import overview_message
 from nonebot_plugin_xiuxian_2.features.daily.overview_domain import CATEGORIES, ENTRY_STATES, OVERVIEW_SOURCES
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+from nonebot_plugin_xiuxian_2.paths import configure_paths, get_paths
 from tests.test_daily_bootstrap import runtime, seed_runtime
 
 
 @pytest.fixture
 def overview_context(runtime):
+    previous_paths = get_paths().data
+    configure_paths(runtime.paths.data)
     actor = seed_runtime(runtime)
     with DatabaseUnitOfWork(runtime.database.path("game_db"), immediate=True) as unit:
+        unit.execute("CREATE TABLE IF NOT EXISTS buffinfo(user_id TEXT)")
         unit.execute("CREATE TABLE IF NOT EXISTS user_cd(user_id TEXT PRIMARY KEY,type INTEGER,create_time TEXT,scheduled_time TEXT)")
         unit.execute("INSERT INTO user_cd(user_id,type,create_time,scheduled_time) VALUES('u',2,'2026-12-09 03:00:00','寻药')")
         unit.execute("INSERT INTO work_active_snapshots(user_id,snapshot,updated_at) VALUES('u',?,0)", (json.dumps({"tasks": {"寻药": {"time": 30}}}),))
@@ -34,7 +38,10 @@ def overview_context(runtime):
         unit.execute("INSERT INTO dongfu_status(user_id,built,plant_slots,planting,plant_seed_id,plant_finish) VALUES('u',1,?,0,0,'')",
                      (json.dumps([{"seed_id": 21001, "plant_finish": "2026-12-09 11:00:00"}]),))
     app = build_daily_overview_application(runtime, item_reader=lambda item_id: {"name": "青灵草种"})
-    return SimpleNamespace(runtime=runtime, actor=actor, app=app)
+    try:
+        yield SimpleNamespace(runtime=runtime, actor=actor, app=app)
+    finally:
+        configure_paths(previous_paths)
 
 
 def test_eight_sources_read_only_and_global_pagination(overview_context):

@@ -447,7 +447,7 @@ def config_readers(root: Path, field_names: set[str], setting_names: set[str]) -
             tree = ast.parse(source, filename=str(path))
         except (OSError, SyntaxError):
             continue
-        relative = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
+        relative = path.relative_to(root).as_posix()
         config_names = {"XiuConfig"}
         settings_names: set[str] = set()
         for node in ast.walk(tree):

@@ -99,10 +99,16 @@ def test_compatibility_entry_reuses_adapter_matchers_without_registration(growth
     commands, _, _, _ = growth_commands
     before = sum(len(group) for group in matchers.values())
     shim = importlib.import_module("nonebot_plugin_xiuxian_2.features.growth.presentation.growth_commands")
-    importlib.reload(shim)
+    namespace = {
+        "__name__": shim.__name__,
+        "__package__": shim.__package__,
+        "__file__": shim.__file__,
+        "__spec__": shim.__spec__,
+    }
+    exec(compile(Path(shim.__file__).read_text(encoding="utf-8"), shim.__file__, "exec"), namespace)
     assert sum(len(group) for group in matchers.values()) == before
     for name in ("status", "claim", "help_command", "status_", "claim_", "help_"):
-        assert getattr(shim, name) is getattr(commands, name)
+        assert namespace[name] is getattr(commands, name)
     for matcher in (commands.status, commands.claim, commands.help_command):
         assert matcher.priority == 6 and matcher.block is True
         assert sum(group.count(matcher) for group in matchers.values()) == 1

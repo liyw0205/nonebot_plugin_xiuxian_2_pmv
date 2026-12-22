@@ -26,6 +26,12 @@
 
 `修行记录帮助`：集中列出个人修为、资产、往来流水与近期玩法记录，可从 `修仙帮助` 进入。
 
+`赛季奖励`、`领取赛季奖励`、`赛季记录`、`赛季历史`：查看并领取月榜称号奖励，
+查询本人赛季记录与历史结算。赛季奖励由 `base.season_rewards` 定时任务按配置封榜；
+`season_rewards_enabled` 控制是否开放，`season_reward_mode` 仅支持 `monthly`，
+`season_reward_min_active_days`、`season_reward_close_grace_minutes` 和
+`season_reward_claim_days` 分别控制有效参与天数、封榜宽限和领奖期限。
+
 `修仙帮助 关键词`（例如 `修仙帮助 签到`）：对已登记命令做关键词检索。
 
 匹配强度为「完全相等 → 前缀 → 包含」，命令名与别名都参与匹配，大小写与首尾空白归一化。
@@ -55,7 +61,9 @@
 
 ## 配置项
 
-`base_enabled`。
+`base_enabled`、`season_rewards_enabled`、`season_reward_mode`、
+`season_reward_min_active_days`、`season_reward_close_grace_minutes`、
+`season_reward_claim_days`。
 
 ## 灰度开关、回滚和已知限制
 

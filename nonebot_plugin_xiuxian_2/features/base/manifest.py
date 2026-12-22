@@ -29,7 +29,7 @@ FEATURE = FeatureManifest(
             ConfigSpec("season_reward_min_active_days", "int", default=5, reloadable=True, description="每榜有效参与天数，1至5"),
             ConfigSpec("season_reward_close_grace_minutes", "int", default=15, reloadable=True, description="封榜宽限分钟，0至1440"),
             ConfigSpec("season_reward_claim_days", "int", default=30, reloadable=True, description="封榜后领奖天数，1至90")),
-    migration_version="base.012", test_tag="base",
+    migration_version="base.013", test_tag="base",
 )
 
 __all__ = ["FEATURE"]

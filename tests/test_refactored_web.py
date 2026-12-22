@@ -4,6 +4,13 @@ import re
 import tempfile
 import unittest
 
+import nonebot
+
+try:
+    nonebot.get_driver()
+except ValueError:
+    nonebot.init(command_start={"", "/"}, log_level="ERROR")
+
 from nonebot_plugin_xiuxian_2.adapters.web.app import create_app
 from nonebot_plugin_xiuxian_2.adapters.web.auth import HostPolicy
 from nonebot_plugin_xiuxian_2.adapters.web.blueprints.legacy_feature import create_blueprint

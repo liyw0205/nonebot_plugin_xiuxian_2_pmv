@@ -1,7 +1,7 @@
 """Real ordinary cultivation and closing command paths."""
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -11,6 +11,17 @@ STONE = "\u7075\u77f3\u4fee\u70bc"
 ENTER = "\u95ed\u5173"
 EXIT = "\u51fa\u5173"
 RESET = "\u91cd\u7f6e\u4fee\u70bc\u72b6\u6001"
+
+
+class MutableClock:
+    def __init__(self, moment):
+        self.moment = moment
+
+    def now(self):
+        return self.moment
+
+    def advance(self, seconds):
+        self.moment += timedelta(seconds=seconds)
 
 
 def load_cultivation(context):
@@ -36,7 +47,13 @@ def load_cultivation(context):
         for migration in (migrations.apply_normal_training_player, migrations.apply_closing_enter_player,
                           migrations.apply_closing_effects_player, apply_task_progress):
             migration(uow)
-    clock = SimpleNamespace(now=lambda: MOMENT)
+    clock = MutableClock(MOMENT)
+
+    class AdvancingWait(ImmediateTrainingWait):
+        async def sleep(self, seconds):
+            await super().sleep(seconds)
+            buff_commands.runtime_clock.advance(seconds)
+
     application = BuffApplication(context.paths.game_db, context.paths.player_db, clock=clock,
         closing_effects=ClosingEffectsApplication(context.paths.player_db))
     context.services = dict(context.services or {}, buff=application)
@@ -44,9 +61,10 @@ def load_cultivation(context):
     buff_commands.runtime_clock = clock
     buff_commands.runtime_random = SimpleNamespace(uniform=lambda lower, upper: 1.0,
                                                   randint=lambda lower, upper: lower)
-    buff_commands.asyncio = ImmediateTrainingWait()
+    buff_commands.asyncio = AdvancingWait()
     for uid in ("900001", "900002", "900003"):
         buff_commands._sql_message().get_user_cd(uid)
+    buff_commands._sql_message().initialize_user_buff_info("900001")
 
 
 def clear_cooldown(probe):
@@ -234,6 +252,7 @@ def register(case):
                         async def sleep(self, seconds):
                             before_complete.append(state(probe))
                             probe.seed(database, f"CREATE TRIGGER refuse_completion BEFORE {event} ON {table} BEGIN SELECT RAISE(IGNORE); END")
+                            buff_commands.runtime_clock.advance(seconds)
 
                     try:
                         with patch.object(buff_commands, "asyncio", RefuseAfterStart()):
@@ -333,7 +352,7 @@ def register(case):
         from nonebot_plugin_xiuxian_2.features.buff.presentation import buff_commands
 
         with settings(probe):
-            aware = SimpleNamespace(now=lambda: MOMENT.astimezone(timezone.utc))
+            aware = MutableClock(MOMENT.astimezone(timezone.utc))
             application = probe.context.services["buff"]
             with patch.object(buff_commands, "runtime_clock", aware), patch.object(application, "clock", aware):
                 await probe.command(ENTER)

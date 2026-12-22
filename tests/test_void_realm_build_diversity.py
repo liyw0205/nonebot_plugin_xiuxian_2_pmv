@@ -467,9 +467,19 @@ class DiversityPersistenceTests(unittest.TestCase):
                 validate_build(build, catalog)
         for item in ("vr_it_disrupt", "vr_it_shield_sunder"):
             battle = TacticalItemTests().prepared(item.removeprefix("vr_it_"), mode="pvp")
-            configs = [{"skill_order": list(actor.skills), "item_order": list(actor.items), "strategy": "balanced"} for actor in battle.actors]
+            configs = [
+                {
+                    "identity": "vr_id_thorn", "special_level": 1,
+                    "extras": [{"skill": skill, "level": 1} for skill in actor.skills],
+                    "equipment": [], "items": list(actor.items),
+                    "skill_order": list(actor.skills), "item_order": list(actor.items),
+                    "strategy": "balanced",
+                }
+                for actor in battle.actors
+            ]
             state = {"initial_battle": battle.to_dict(), "battle": battle.to_dict(),
-                     "builds": [{"skill_order": p["skill_order"], "item_order": p["item_order"], "strategy": p["strategy"]} for p in configs]}
+                     "content_version": c.CONTENT_VERSION, "rules_version": c.RULES_VERSION,
+                     "builds": configs}
             decisions = [automatic_action(battle, i) for i in (0, 1)]
             for i, decision in enumerate(decisions):
                 battle.log(battle.actors[i], "automatic_decision", action=decision)

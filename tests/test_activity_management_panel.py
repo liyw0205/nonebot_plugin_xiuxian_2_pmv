@@ -11,7 +11,7 @@ import nonebot
 import pytest
 
 nonebot.init()
-from nonebot_plugin_xiuxian_2.adapters.web import activity, core, pages
+from nonebot_plugin_xiuxian_2.adapters.web import activity, core, pages, server as _web_server
 from nonebot_plugin_xiuxian_2.features.activity.config_application import ActivityConfigApplication
 from nonebot_plugin_xiuxian_2.features.activity.config_repository import ActivityConfigSqlRepository
 from nonebot_plugin_xiuxian_2.features.activity.presentation.activity_config import (

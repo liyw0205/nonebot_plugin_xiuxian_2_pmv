@@ -43,14 +43,14 @@ def build_inventory(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _repository_path(path: Path) -> str | None:
-    if path.is_relative_to(ROOT):
-        return path.relative_to(ROOT).as_posix()
     for package_root in path.parents:
         if package_root.name != "nonebot_plugin_xiuxian_2":
             continue
         candidate = ROOT / package_root.name / path.relative_to(package_root)
         if candidate.is_file():
             return candidate.relative_to(ROOT).as_posix()
+    if path.is_relative_to(ROOT):
+        return path.relative_to(ROOT).as_posix()
     return None
 
 

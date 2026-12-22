@@ -8,7 +8,10 @@ from pathlib import Path
 import nonebot
 from apscheduler.schedulers.background import BackgroundScheduler
 
-nonebot.init()
+# This module is imported before command tests in the same isolated batch.
+# The package loader builds matcher prefixes immediately, so initialize with
+# the project's normal no-prefix command start for every later matcher.
+nonebot.init(command_start={"", "/"})
 
 from nonebot_plugin_xiuxian_2.features.scheduler.job_manager import (
     SchedulerJobManager,
