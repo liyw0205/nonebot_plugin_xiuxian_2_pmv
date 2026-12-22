@@ -177,7 +177,11 @@ def test_second_member_entry_failure_rolls_back_entire_team_and_receipt(trial, f
         if failure == "insufficient":
             uow.execute("UPDATE user_xiuxian SET stone=0 WHERE user_id='b'")
         else:
-            uow.execute(f"CREATE TRIGGER reject_money BEFORE UPDATE OF stone ON user_xiuxian WHEN OLD.user_id='b' BEGIN SELECT RAISE({ 'IGNORE' if failure == 'ignore' else 'ABORT,\'fixture rejection\'' }); END")
+            rejection = "IGNORE" if failure == "ignore" else "ABORT, 'fixture rejection'"
+            uow.execute(
+                "CREATE TRIGGER reject_money BEFORE UPDATE OF stone ON user_xiuxian "
+                f"WHEN OLD.user_id='b' BEGIN SELECT RAISE({rejection}); END"
+            )
     before = rows(trial, "user_xiuxian")
     with pytest.raises(Exception):
         trial.act("enter")
@@ -323,6 +327,7 @@ def test_custom_and_legacy_rewards_remain_frozen_for_the_whole_run(trial, reward
 @pytest.mark.parametrize("state", ("preparing", "ready", "voting", "battling", "settling", "cleared", "failed", "aborted"))
 def test_cultivation_copy_and_new_commands_cover_every_state(trial, commands, state):
     from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.text_replies import render_text_reply
     from nonebot_plugin_xiuxian_2.features.dungeon.cooperative_messages import help_message, report_message, withdrawal_message
 
     entered(trial)
@@ -340,14 +345,14 @@ def test_cultivation_copy_and_new_commands_cover_every_state(trial, commands, st
     if state == "voting":
         assert "叩山门" in value.plain and "【破关之法】" in value.plain
         command = f"仙途共闯 选择 猛攻 凭证 {current['trial_id']} {current['version']} 1"
-        assert build_md_command_link("猛攻", command) in value.markdown
+        assert build_md_command_link("猛攻", command) in render_text_reply(value)
         action, options = commands[0].parse(command.removeprefix("仙途共闯 "))
         assert action == "vote" and options["trial_id"] == current["trial_id"]
     elif state == "cleared":
         assert "300万灵石，已到账" in value.plain
     help_value = help_message()
     assert "【三职同心】" in help_value.plain
-    assert build_md_command_link("破阵·自身攻击增加15%", "仙途共闯 职责 破阵") in help_value.markdown
+    assert build_md_command_link("破阵·自身攻击增加15%", "仙途共闯 职责 破阵") in render_text_reply(help_value)
     assert "退出共闯 确认" in withdrawal_message(current).buttons[0][1]
     report = report_message({"stage": 2, "decision": "绕行", "result": {"report": ["道友合力破阵"], "winner": 0}})
     assert "穿灵阵" in report.plain and "此关已破" in report.plain
@@ -622,7 +627,7 @@ def commands():
         nonebot.init(command_start={""})
         driver = nonebot.get_driver()
     with patch.object(driver.config, "command_start", {""}):
-        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import cooperative_commands
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import cooperative as cooperative_commands
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers
         matchers.rebuild_on_compat_index()
         yield cooperative_commands, driver

@@ -1,6 +1,6 @@
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from types import SimpleNamespace
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.command_guard import guard_command, result_failure
 from ....infrastructure.config.main import XiuConfig

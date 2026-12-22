@@ -2,6 +2,7 @@ from typing import Any
 from urllib.parse import quote
 
 from ..base.keyword_page import next_page_command
+from .backpack_query import paginate_backpack_sections as _paginate_sections
 from ...infrastructure.config.main import convert_rank, added_ranks as _added_ranks
 
 
@@ -130,41 +131,6 @@ def _build_backpack_fallback_with_sections(
     if current_page < total_pages and next_cmd:
         lines.append(f"下一页：{next_cmd}")
     return "\n".join(lines).strip()
-
-
-def _paginate_sections(
-    sections: list[tuple[str, list[dict]]],
-    current_page: int,
-    per_page: int = 15
-):
-    """
-    按“物品条目数”分页，保留分类结构
-    """
-    flat = []
-    for sec_title, rows in sections:
-        for r in rows:
-            flat.append((sec_title, r))
-
-    if not flat:
-        return [], 1, 1
-
-    total_pages = (len(flat) + per_page - 1) // per_page
-    current_page = max(1, min(current_page, total_pages))
-
-    start = (current_page - 1) * per_page
-    end = start + per_page
-    page_flat = flat[start:end]
-
-    grouped = {}
-    order = []
-    for sec_title, row in page_flat:
-        if sec_title not in grouped:
-            grouped[sec_title] = []
-            order.append(sec_title)
-        grouped[sec_title].append(row)
-
-    page_sections = [(k, grouped[k]) for k in order]
-    return page_sections, current_page, total_pages
 
 
 def get_skill_type(skill_type: int) -> str:

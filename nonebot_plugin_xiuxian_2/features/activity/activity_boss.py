@@ -628,11 +628,24 @@ def configure_activity_boss_rank_claim_application(application) -> None:
     _activity_boss_rank_claim_application_instance = application
 
 
+def _boss_claim_reply(ok, message, reason="", subject="", *, detailed_result=False):
+    if not detailed_result:
+        return ok, message
+    if reason == "operation_conflict" and not subject:
+        subject = "operation"
+    return {"status": "applied" if ok else "rejected", "message": message,
+            "reason": reason, "subject": subject}
+
+
 def claim_boss_milestone_reward(
     user_id: str,
     query: str = "",
     operation_id: str | None = None,
-) -> tuple[bool, str]:
+    *, detailed_result: bool = False,
+) -> tuple[bool, str] | dict:
+    def reply(ok, message, reason="", subject=""):
+        return _boss_claim_reply(ok, message, reason, subject, detailed_result=detailed_result)
+
     application = _boss_milestone_claim_application()
     query = _clean_text(query)
     plans = None
@@ -641,10 +654,12 @@ def claim_boss_milestone_reward(
             plans = read_manual_claim_request(application, "boss_milestone", operation_id, user_id, query)
             previous = resume_manual_claim(application, "boss_milestone", operation_id, user_id)
         except DomainError as exc:
-            return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
+            return reply(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                         "operation_conflict" if isinstance(exc, OperationConflictError) else exc.details.get("reason") or exc.code,
+                         exc.details.get("subject") or "operation")
         if previous is not None:
             if previous.succeeded:
-                return True, "已领取：" + "、".join(previous.names)
+                return reply(True, "已领取：" + "、".join(previous.names))
             messages = {
                 "not_unlocked": "全服进度奖励尚未解锁",
                 "already_claimed": "没有可领取的全服进度奖励（可能已领过）",
@@ -654,15 +669,16 @@ def claim_boss_milestone_reward(
                 "state_changed": "首领进度领奖状态已变化，请重新查询",
                 "operation_conflict": "领取请求冲突，请重新发送",
             }
-            return False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）")
+            return reply(False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）"),
+                         getattr(previous, "reason", "") or previous.status, getattr(previous, "subject", ""))
     config = load_config()
     now = activity_business_now(application.clock)
     runtime = activity_runtime_state(config, at_time=now)
     if not runtime.get("ok") or "claim" not in set(runtime.get("features") or []):
-        return False, runtime.get("reason") or "当前活动阶段未开放领奖"
+        return reply(False, runtime.get("reason") or "当前活动阶段未开放领奖", "activity_unavailable", "activity")
     activity = _find_boss_activity(query, config=config)
     if not activity:
-        return False, "未找到活动首领"
+        return reply(False, "未找到活动首领", "boss_not_found", "boss")
     limit = XiuConfig().max_goods_num
     try:
         if plans is None:
@@ -673,7 +689,8 @@ def claim_boss_milestone_reward(
                 with DatabaseUnitOfWork(DB_PATH, read_only=True) as uow:
                     unlocked = uow.query_one("SELECT 1 FROM activity_boss_milestone WHERE activity_key=?",
                                              (activity["key"],))
-                return False, "全服进度奖励尚未解锁" if unlocked is None else "已解锁的全服进度奖励已领取"
+                return reply(False, "全服进度奖励尚未解锁" if unlocked is None else "已解锁的全服进度奖励已领取",
+                             "not_unlocked" if unlocked is None else "already_claimed", activity["key"])
             plans = freeze_manual_claim_candidates(
                 DB_PATH, str(user_id), "boss_milestone", config, now, parse_reward, limit,
                 [(row["activity_key"], row["keys"]) for row in candidates], candidates=candidates,
@@ -684,12 +701,14 @@ def claim_boss_milestone_reward(
         milestones = [row["request"]["milestones"][0] for row in plans]
         limit = min(row["max_goods_num"] for row in plans)
     except DomainError as exc:
-        return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
+        return reply(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                     "operation_conflict" if isinstance(exc, OperationConflictError) else exc.details.get("reason") or exc.code,
+                     exc.details.get("subject") or "operation")
     result = application.claim(
         str(user_id), activity["key"], milestones, limit, operation_id=operation_id
     )
     if result.succeeded:
-        return True, "已领取：" + "、".join(result.names)
+        return reply(True, "已领取：" + "、".join(result.names))
     messages = {
         "not_unlocked": "全服进度奖励尚未解锁",
         "already_claimed": "没有可领取的全服进度奖励（可能已领过）",
@@ -699,14 +718,19 @@ def claim_boss_milestone_reward(
         "state_changed": "首领进度领奖状态已变化，请重新查询",
         "operation_conflict": "领取请求冲突，请重新发送",
     }
-    return False, reason_text(getattr(result, "reason", "")) or messages.get(result.status, f"领取失败（{result.status}）")
+    return reply(False, reason_text(getattr(result, "reason", "")) or messages.get(result.status, f"领取失败（{result.status}）"),
+                 getattr(result, "reason", "") or result.status, getattr(result, "subject", ""))
 
 
 def claim_boss_rank_reward(
     user_id: str,
     query: str = "",
     operation_id: str | None = None,
-) -> tuple[bool, str]:
+    *, detailed_result: bool = False,
+) -> tuple[bool, str] | dict:
+    def reply(ok, message, reason="", subject=""):
+        return _boss_claim_reply(ok, message, reason, subject, detailed_result=detailed_result)
+
     application = _boss_rank_claim_application()
     query = _clean_text(query)
     plans = None
@@ -715,10 +739,12 @@ def claim_boss_rank_reward(
             plans = read_manual_claim_request(application, "boss_rank", operation_id, user_id, query)
             previous = resume_manual_claim(application, "boss_rank", operation_id, user_id)
         except DomainError as exc:
-            return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
+            return reply(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                         "operation_conflict" if isinstance(exc, OperationConflictError) else exc.details.get("reason") or exc.code,
+                         exc.details.get("subject") or "operation")
         if previous is not None:
             if previous.succeeded:
-                return True, f"{resolve_daohao(user_id)} 第{previous.rank}名，已领取【{previous.name}】"
+                return reply(True, f"{resolve_daohao(user_id)} 第{previous.rank}名，已领取【{previous.name}】")
             messages = {
                 "not_participant": "你尚未参与该首领讨伐，无法领取排行奖励",
                 "not_eligible": f"你的排名为第{previous.rank}名，不在奖励档位内",
@@ -729,15 +755,16 @@ def claim_boss_rank_reward(
                 "user_missing": "角色不存在",
                 "operation_conflict": "领取请求冲突，请重新发送",
             }
-            return False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）")
+            return reply(False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）"),
+                         getattr(previous, "reason", "") or previous.status, getattr(previous, "subject", ""))
     config = load_config()
     now = activity_business_now(application.clock)
     runtime = activity_runtime_state(config, at_time=now)
     if not runtime.get("ok") or "claim" not in set(runtime.get("features") or []):
-        return False, runtime.get("reason") or "当前活动阶段未开放领奖"
+        return reply(False, runtime.get("reason") or "当前活动阶段未开放领奖", "activity_unavailable", "activity")
     activity = _find_boss_activity(query, config=config)
     if not activity:
-        return False, "未找到活动首领"
+        return reply(False, "未找到活动首领", "boss_not_found", "boss")
     limit = XiuConfig().max_goods_num
     try:
         if plans is None:
@@ -757,10 +784,10 @@ def claim_boss_rank_reward(
                         (activity["key"], str(user_id), snapshot["tier_key"]),
                     )
                 if claimed:
-                    return False, "该档排行奖励已领取"
+                    return reply(False, "该档排行奖励已领取", "already_claimed", activity["key"])
                 if reason == "not_participant":
-                    return False, "你尚未参与该首领讨伐，无法领取排行奖励"
-                return False, f"你的排名为第{rank}名，不在奖励档位内"
+                    return reply(False, "你尚未参与该首领讨伐，无法领取排行奖励", "not_participant", "actor")
+                return reply(False, f"你的排名为第{rank}名，不在奖励档位内", reason or "not_eligible", "actor")
             plans = freeze_manual_claim_candidates(
                 DB_PATH, str(user_id), "boss_rank", config, now, parse_reward, limit,
                 [(row["activity_key"], row["keys"]) for row in candidates], candidates=candidates,
@@ -771,16 +798,18 @@ def claim_boss_rank_reward(
         tiers = plans[0]["request"]["tiers"]
         limit = plans[0]["max_goods_num"]
     except DomainError as exc:
-        return False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message
+        return reply(False, "领取请求冲突，请重新发送" if isinstance(exc, OperationConflictError) else exc.message,
+                     "operation_conflict" if isinstance(exc, OperationConflictError) else exc.details.get("reason") or exc.code,
+                     exc.details.get("subject") or "operation")
     result = application.claim(
         str(user_id), activity["key"], tiers, limit, operation_id=operation_id
     )
     if result.succeeded:
-        return True, f"{resolve_daohao(user_id)} 第{result.rank}名，已领取【{result.name}】"
+        return reply(True, f"{resolve_daohao(user_id)} 第{result.rank}名，已领取【{result.name}】")
     if result.status == "not_participant":
-        return False, "你尚未参与该首领讨伐，无法领取排行奖励"
+        return reply(False, "你尚未参与该首领讨伐，无法领取排行奖励", getattr(result, "reason", "") or result.status, getattr(result, "subject", ""))
     if result.status == "not_eligible":
-        return False, f"你的排名为第{result.rank}名，不在奖励档位内"
+        return reply(False, f"你的排名为第{result.rank}名，不在奖励档位内", getattr(result, "reason", "") or result.status, getattr(result, "subject", ""))
     messages = {
         "already_claimed": "该档排行奖励已领取",
         "claim_in_progress": "首领排行奖励正在处理中，请稍后重试",
@@ -789,26 +818,37 @@ def claim_boss_rank_reward(
         "user_missing": "角色不存在",
         "operation_conflict": "领取请求冲突，请重新发送",
     }
-    return False, reason_text(getattr(result, "reason", "")) or messages.get(result.status, f"领取失败（{result.status}）")
+    return reply(False, reason_text(getattr(result, "reason", "")) or messages.get(result.status, f"领取失败（{result.status}）"),
+                 getattr(result, "reason", "") or result.status, getattr(result, "subject", ""))
 
 
 def claim_boss_rewards(
     user_id: str,
     query: str = "",
     operation_id: str | None = None,
-) -> tuple[bool, str]:
+    *, detailed_result: bool = False,
+) -> tuple[bool, str] | dict:
+    options = {"detailed_result": True} if detailed_result else {}
     text = _clean_text(query)
     if text in {"排行", "排名", "伤害榜"}:
         child_id = f"{operation_id}:rank" if operation_id else None
-        return claim_boss_rank_reward(user_id, "", child_id)
+        return claim_boss_rank_reward(user_id, "", child_id, **options)
     if text in {"进度", "全服", "里程碑", "宝箱"}:
         child_id = f"{operation_id}:milestone" if operation_id else None
-        return claim_boss_milestone_reward(user_id, "", child_id)
+        return claim_boss_milestone_reward(user_id, "", child_id, **options)
     if not text:
         milestone_id = f"{operation_id}:milestone" if operation_id else None
         rank_id = f"{operation_id}:rank" if operation_id else None
-        ok1, m1 = claim_boss_milestone_reward(user_id, "", milestone_id)
-        ok2, m2 = claim_boss_rank_reward(user_id, "", rank_id)
+        first = claim_boss_milestone_reward(user_id, "", milestone_id, **options)
+        second = claim_boss_rank_reward(user_id, "", rank_id, **options)
+        if detailed_result:
+            successful = [result["message"] for result in (first, second) if result["status"] == "applied"]
+            if successful:
+                return _boss_claim_reply(True, "\n".join(successful), detailed_result=True)
+            return {"status": "rejected", "message": f"{first['message']}；{second['message']}",
+                    "reason": first["reason"], "subject": first["subject"], "failures": [first, second]}
+        ok1, m1 = first
+        ok2, m2 = second
         parts = []
         if ok1:
             parts.append(m1)
@@ -823,9 +863,10 @@ def claim_boss_rewards(
             user_id,
             text.replace("排行", "").replace("排名", "").strip(),
             child_id,
+            **options,
         )
     if "进度" in text or "全服" in text:
         child_id = f"{operation_id}:milestone" if operation_id else None
-        return claim_boss_milestone_reward(user_id, text, child_id)
+        return claim_boss_milestone_reward(user_id, text, child_id, **options)
     child_id = f"{operation_id}:rank" if operation_id else None
-    return claim_boss_rank_reward(user_id, text, child_id)
+    return claim_boss_rank_reward(user_id, text, child_id, **options)

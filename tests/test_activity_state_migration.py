@@ -37,15 +37,16 @@ class ActivityStateMigrationTests(unittest.TestCase):
         catalog = build_migrations()
         activity = tuple(migration for migration in migrations_for_database(catalog, "game_db")
                          if migration.version.startswith("activity_state."))
-        self.assertEqual([f"activity_state.{index:03d}" for index in range(1, 6)],
+        self.assertEqual([f"activity_state.{index:03d}" for index in range(1, 8)],
                          [migration.version for migration in activity])
+        legacy_activity = activity[:5]
         for key in ("player_db", "trade_db", "impart_db", "message_db"):
             self.assertNotIn("activity_state.005",
                              [migration.version for migration in migrations_for_database(catalog, key)])
-        runner = MigrationRunner(activity)
+        runner = MigrationRunner(legacy_activity)
         with DatabaseUnitOfWork(self.database) as uow:
-            self.assertEqual([migration.version for migration in activity[:-1]],
-                             MigrationRunner(activity[:-1]).apply(uow))
+            self.assertEqual([migration.version for migration in activity[:4]],
+                             MigrationRunner(activity[:4]).apply(uow))
             uow.execute("INSERT INTO activity_user(user_id,sign_days) VALUES('u1',7)")
             uow.execute("INSERT INTO activity_boss_damage(activity_key,user_id,total_damage) "
                         "VALUES('festival','u1',123)")

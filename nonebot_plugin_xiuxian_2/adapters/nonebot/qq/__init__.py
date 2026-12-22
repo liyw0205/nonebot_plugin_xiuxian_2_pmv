@@ -1,6 +1,7 @@
 from .capabilities import QQCapabilities, QQCapabilityRegistry
 from .bot_selector import BotSelector, bot_selector
 from .context import from_nonebot_event, get_qq_scene, is_qq_event
+from .dedup import QQEventDeduplicator
 from .interaction import (
     InteractionAckRuntime,
     InteractionAcknowledger,
@@ -38,6 +39,7 @@ __all__ = [
     "LifecycleStateRegistry",
     "QQCapabilities",
     "QQCapabilityRegistry",
+    "QQEventDeduplicator",
     "QQAttachment",
     "QQEventContext",
     "QQInteractionContext",

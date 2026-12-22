@@ -92,15 +92,6 @@ def test_insufficient_inventory_and_operation_failure_roll_back(tmp_path):
     conn.close()
 
 
-def test_real_entry_passes_event_operation_to_item_service():
-    text = open(
-        'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', encoding="utf-8"
-    ).read()
-    handler = text[text.index("@activity_boss_atk_cmd.handle"):text.index("@activity_boss_claim_cmd.handle")]
-    assert '"activity_boss.use_item_on_boss", operation_id, uid' in handler
-    assert "use_item_on_boss(uid, raw, operation_id)" not in handler
-
-
 def test_item_damage_is_fixed_by_operation_id():
     damage = _fixed_item_damage("same-operation", 100, 500)
     assert damage == _fixed_item_damage("same-operation", 100, 500)

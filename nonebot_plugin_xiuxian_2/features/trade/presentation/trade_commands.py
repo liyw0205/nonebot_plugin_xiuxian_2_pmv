@@ -4,7 +4,7 @@ import time
 from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
-from nonebot import require
+from ....compatibility.framework import require
 from ....adapters.nonebot.events import DRIVER
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import (
@@ -17,12 +17,12 @@ from ....adapters.nonebot.event_bridge import (
     command_message_id,
 )
 from ....adapters.nonebot.cooldown import assign_bot, assign_bot_group, Cooldown, CooldownIsolateLevel
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import result_failure, guard_command, report_exception, failure_reply
 from ....core.errors import DomainError
-from nonebot.params import CommandArg
-from nonebot.exception import MatcherException, ProcessException
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import MatcherException, ProcessException
+from ....compatibility.framework import SUPERUSER
 from ....infrastructure.config.item_catalog import Items
 from ....adapters.nonebot.player_checks import check_user
 from ....infrastructure.messaging.text_image import get_msg_pic

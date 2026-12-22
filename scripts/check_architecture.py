@@ -43,6 +43,26 @@ def check_no_flask_or_nonebot_import_in_core() -> list[str]:
     return check_core_imports()
 
 
+def check_framework_import_boundaries() -> list[str]:
+    """Keep concrete bot-framework imports out of gameplay and infrastructure layers."""
+    errors: list[str] = []
+    for layer in ("core", "features", "infrastructure", "bootstrap"):
+        for path in (PACKAGE / layer).rglob("*.py"):
+            if "tests" in path.parts:
+                continue
+            forbidden = {
+                name
+                for name in _imports(path)
+                if name.split(".", 1)[0] in {"nonebot", "flask"}
+            }
+            if forbidden:
+                errors.append(
+                    f"{path.relative_to(ROOT)} imports framework APIs outside adapters/compatibility: "
+                    f"{sorted(forbidden)}"
+                )
+    return errors
+
+
 _FRAMEWORK_ROOTS = {"nonebot", "flask"}
 # Repositories consume UOW handles or backend-managed connection contexts.
 # Their existing explicit transactions keep their own commit/rollback order;
@@ -344,15 +364,21 @@ def check_migrated_command_inventory() -> list[str]:
 def check_legacy_command_manifest_alignment() -> list[str]:
     """Compare primary ``on_command`` names with each migrated manifest."""
     _ensure_nonebot_initialized()
-    from nonebot_plugin_xiuxian_2.compatibility.command_inventory import legacy_command_names
+    from nonebot_plugin_xiuxian_2.compatibility.command_inventory import (
+        legacy_command_names,
+        legacy_migrated_command_names,
+    )
 
     errors: list[str] = []
     for feature in _legacy_migrated_features():
         expected = set(legacy_command_names(feature.key))
+        migrated = set(legacy_migrated_command_names(feature.key))
         declared = {command.name for command in feature.commands}
-        if expected != declared:
-            missing = sorted(expected - declared)
-            extra = sorted(declared - expected)
+        # Adapter-owned commands remain in their owning feature manifest even
+        # though ``legacy_command_names`` excludes them from the legacy view.
+        missing = sorted(expected - declared)
+        extra = sorted(declared - expected - migrated)
+        if missing or extra:
             errors.append(
                 f"{feature.key} command inventory mismatch: missing={missing}, extra={extra}"
             )
@@ -443,6 +469,24 @@ def check_migrated_legacy_entrypoints() -> list[str]:
         # TaskManager owns the claim facade; presentation only parses messages.
         if feature == "tasks":
             source_paths.append(package_path.parent / "task_data.py")
+        if feature == "activity":
+            adapter = PACKAGE / "adapters" / "nonebot" / "activity_mutations.py"
+            service = package_path.parent / "mutation_command_service.py"
+            for candidate, dispatch in (
+                (path, "adapters.nonebot.activity_mutations"),
+                (adapter, "ActivityMutationCommandService(activity_application)"),
+                (service, "self.application.execute"),
+            ):
+                nodes = ast.walk(ast.parse(candidate.read_text(encoding="utf-8"))) if candidate.is_file() else ()
+                if candidate == path:
+                    linked = any(isinstance(node, ast.ImportFrom) and node.module == dispatch for node in nodes)
+                elif candidate == adapter:
+                    linked = any(isinstance(node, ast.Call) and ast.unparse(node) == dispatch for node in nodes)
+                else:
+                    linked = any(isinstance(node, ast.Call) and ast.unparse(node.func) == dispatch for node in nodes)
+                if not linked:
+                    errors.append(f"{candidate.relative_to(ROOT)} is missing activity mutation dispatch: {dispatch}")
+            source_paths.extend(candidate for candidate in (adapter, service) if candidate.is_file())
         for candidate in source_paths:
             source = candidate.read_text(encoding="utf-8")
             sources.append(source)
@@ -889,6 +933,7 @@ def main() -> int:
     with redirect_stdout(sys.stderr):
         checks = {
             "core_imports": check_core_imports(),
+            "framework_import_boundaries": check_framework_import_boundaries(),
             "feature_connections": check_feature_connections(),
             "feature_lifecycle_hooks": check_feature_lifecycle_hooks(),
             "lifecycle_hooks": check_no_lifecycle_hooks_outside_bootstrap(),

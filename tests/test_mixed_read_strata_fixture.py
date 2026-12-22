@@ -73,7 +73,11 @@ class ReadStrataPlanTests(unittest.TestCase):
         request = rejected[0]
         result = {"replies": ["我的修仙信息处理提示：发起方，灵石余额的历史 REAL 记录已无法确定精确整数，未结算；请管理员核查。"]}
         self.assertEqual({"outcome": "business_rejection", "reason": "stone_precision_lost_real"},
-                         fixture.classify_result(request, result))
+                          fixture.classify_result(request, result))
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        current = {"replies": [reason_text("stone_precision_lost_real")]}
+        self.assertEqual({"outcome": "business_rejection", "reason": "stone_precision_lost_real"},
+                         fixture.classify_result(request, current))
         self.assertEqual("exception", fixture.classify_result(request, {**result, "errors": ["failure"]})["outcome"])
         self.assertEqual("unclassified", fixture.classify_result(request, {"replies": ["道号"]})["outcome"])
 

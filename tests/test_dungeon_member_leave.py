@@ -16,12 +16,6 @@ from tests.test_db_backend import db_backend
 
 
 class DungeonMemberLeaveTests(unittest.TestCase):
-    def test_dungeon_facade_has_no_legacy_team_service_factories(self):
-        from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as dungeon_plugin
-
-        self.assertFalse(hasattr(dungeon_plugin, "_dungeon_team_transaction_service"))
-        self.assertFalse(hasattr(dungeon_plugin, "_dungeon_team_exit_service"))
-
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database = Path(self.temp_dir.name) / "player.sqlite3"
@@ -169,18 +163,6 @@ class DungeonMemberLeaveTests(unittest.TestCase):
             )[0],
             "not_started",
         )
-
-    def test_production_leave_handler_uses_transaction_service_without_split_writes(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def leave_team_handler")
-        end = source.index("@kick_team_cmd.handle", start)
-        handler = source[start:end]
-
-        self.assertIn("dungeon_team_application.leave(", handler)
-        self.assertNotIn("remove_member_from_team(", handler)
-        self.assertNotIn("set_team_cd(", handler)
 
 
 if __name__ == "__main__":

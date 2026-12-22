@@ -257,7 +257,7 @@ class ContributionFlowTests(unittest.TestCase):
             self.assertEqual((payload["records"], payload["sources"], payload["uses"], payload["recent"]),
                              (0, [], [], []))
 
-    def test_group_read_failure_retains_unavailable_notice(self) -> None:
+    def test_database_failures_preserve_unavailable_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             app = self.app(temp)
             query_all = DatabaseUnitOfWork.query_all
@@ -267,11 +267,29 @@ class ContributionFlowTests(unittest.TestCase):
                     raise sqlite3.OperationalError("fixture read failure")
                 return query_all(uow, sql, params)
 
-            with patch.object(DatabaseUnitOfWork, "query_all", fail_groups):
-                payload = app.summary("u1")
-            self.assertFalse(payload["ok"])
-            self.assertEqual(payload["notice"], "暂时无法读取宗门贡献流水，请稍后再试。")
-            self.assertEqual(payload["records"], 0)
+            # A regular file cannot be the parent directory of another database.
+            unopenable = ContributionFlowApplication(Path(temp) / "game.db" / "xiuxian.db")
+            for stage, application in (("connect", unopenable), ("group_read", app)):
+                with self.subTest(stage=stage), patch.object(
+                    DatabaseUnitOfWork, "query_all", fail_groups
+                ), self.assertLogs(
+                    "nonebot_plugin_xiuxian_2.features.economy_ledger.contribution_flow",
+                    level="ERROR",
+                ) as captured:
+                    payload = application.summary("u1")
+                self.assertFalse(payload["ok"])
+                self.assertEqual(payload["notice"], "暂时无法读取宗门贡献流水，请稍后再试。")
+                self.assertEqual(payload["records"], 0)
+                self.assertEqual(payload["reason"], "sect_contribution_flow_unavailable")
+                self.assertEqual(payload["subject"], "database")
+                reference = payload["diagnostic_id"]
+                self.assertRegex(reference, r"^[0-9a-f]{12}$")
+                self.assertIn(reference, captured.records[0].getMessage())
+                self.assertIsNotNone(captured.records[0].exc_info)
+                text = format_contribution_flow(payload)
+                self.assertIn(payload["notice"], text)
+                self.assertIn(reference, text)
+                self.assertNotIn("fixture read failure", text)
 
     def test_legacy_empty_ledger_without_group_columns_keeps_balance(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -285,6 +303,8 @@ class ContributionFlowTests(unittest.TestCase):
             payload = app.summary("u1")
             self.assertTrue(payload["ok"])
             self.assertEqual((payload["records"], payload["balance"]), (0, 42))
+            self.assertIsNone(payload.get("reason"))
+            self.assertIsNone(payload.get("diagnostic_id"))
             with DatabaseUnitOfWork(game) as uow:
                 uow.execute("INSERT INTO economy_log VALUES('u1',1,'2026-10-30')")
             self.assertFalse(app.summary("u1")["ok"])
@@ -377,6 +397,8 @@ class ContributionFlowTests(unittest.TestCase):
             payload = self.app(temp, with_economy_log=False).summary("u1")
             self.assertFalse(payload["ok"])
             self.assertIn("暂无宗门贡献流水记录", format_contribution_flow(payload, format_number=fmt))
+            self.assertIsNone(payload.get("reason"))
+            self.assertIsNone(payload.get("diagnostic_id"))
 
     def test_missing_contribution_column_degrades(self) -> None:
         # 极旧库 user_xiuxian 没有 sect_contribution：流水照常渲染，只是不显示余额。
@@ -426,6 +448,8 @@ class ContributionFlowTests(unittest.TestCase):
             payload = ContributionFlowApplication(str(game), clock=_Clock(NOW)).summary("u1")
             self.assertFalse(payload["ok"])
             self.assertEqual(payload["balance"], 42)
+            self.assertIsNone(payload.get("reason"))
+            self.assertIsNone(payload.get("diagnostic_id"))
             with sqlite3.connect(game) as conn:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(economy_log)")}
             self.assertNotIn("sect_contribution_delta", cols)

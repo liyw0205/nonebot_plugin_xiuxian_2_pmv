@@ -7,6 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot import event_bridge, message_helpers
+from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
+    configure_default_delivery_transport,
+)
 from nonebot_plugin_xiuxian_2.features.entertainment import music_sources
 from nonebot_plugin_xiuxian_2.features.entertainment.music_sources import (
     GD, NET_DETAIL, NET_SEARCH, NET_URL, MusicSourceRouter, _Budget,
@@ -16,6 +19,8 @@ from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.music_util
 )
 from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import MessageDeliveryService
 from tests.test_entertainment_music_sources import Response, audio, net_row, setup
+
+configure_default_delivery_transport()
 
 
 def _rows(count):
@@ -224,7 +229,7 @@ class MusicListCoverTests(unittest.TestCase):
               patch.object(message_helpers, "get_real_id_async", new=AsyncMock(return_value="fixture-open")),
               patch.object(message_helpers, "delivery_service", delivery),
               patch.object(delivery, "reply", captured),
-              patch("nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery.is_qq_bot", return_value=True),
+              patch("nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.is_qq_bot", return_value=True),
               patch.object(event_bridge.CompatMessageSegment, "_is_qq_bot", return_value=True)):
             result = asyncio.run(message_helpers.handle_send(bot, event, markdown, native_markdown=True,
                 fallback_msg=plain, keyboard_rows=[[("选歌12", "选歌 12"), ("点歌帮助", "点歌帮助")]]))

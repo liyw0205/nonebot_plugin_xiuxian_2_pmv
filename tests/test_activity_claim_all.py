@@ -178,10 +178,14 @@ class ActivityClaimAllTests(unittest.TestCase):
         activity_root = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity'
         )
-        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py').read_text(encoding="utf-8")
+        command_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_mutations.py').read_text(encoding="utf-8")
         start = command_source.index("@activity_claim_cmd.handle")
-        handler = command_source[start:command_source.index("@activity_tasks_cmd.handle", start)]
-        self.assertIn('_activity_operation_id(event, "claim-all", user_id)', handler)
+        handler = command_source[start:command_source.index("@activity_task_claim_cmd.handle", start)]
+        self.assertIn('await _execute_player(bot, event, "claim_all")', handler)
+
+        command_service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/mutation_command_service.py').read_text(encoding="utf-8")
+        self.assertIn('"claim_all": ("claim_activity_rewards", "claim-all")', command_service_source)
+        self.assertIn('operation_id = self._operation_id(context, operation_action, user_id)', command_service_source)
 
         service_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
         start = service_source.index("def claim_activity_rewards")

@@ -4,19 +4,22 @@
 `灵石`（base）、`灵庄`（bank）、`我的宗门`（sect）、`我的背包`（back）、
 `我的竞技场`（arena）。本模块给出一次调用的合计视图。
 
-只读：复用上述既有表与索引，不建表、不补列、不写请求期 DDL。任何一段数据缺失
-（旧库缺表、缺列、缺行）都只让该段消失，绝不让整条命令失败。
+只读：复用上述既有表与索引，不建表、不补列、不写请求期 DDL。可选段的旧库缺表、
+缺列、缺行只省略该段；角色主表结构缺失或读取故障与真实未注册分别报告。
 """
 
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
-
+import logging
 from pathlib import Path
 from threading import RLock
 from typing import Any, Mapping
+from uuid import uuid4
 
+from ...core.numeric import as_int_like
 from ...infrastructure.database import DatabaseUnitOfWork
+
+logger = logging.getLogger(__name__)
 
 
 def _int(value: Any) -> int:
@@ -102,9 +105,12 @@ class PlayerAssetsOverviewApplication:
             "bag_kinds": None,
             "bag_items": None,
         }
-        # 角色主表：缺失/缺行即「未找到角色」。
         columns = schema.get("user_xiuxian", frozenset())
         if "user_id" not in columns or "stone" not in columns:
+            result.update(
+                reason="schema_missing", subject="user_xiuxian",
+                notice="角色数据结构不完整，请联系管理员检查。",
+            )
             return result
         use_profile = (
             profile is not None
@@ -131,6 +137,7 @@ class PlayerAssetsOverviewApplication:
                 (user_id,),
             )
         if row is None:
+            result.update(reason="user_missing", subject="actor")
             return result
         result["found"] = True
         result["stone"] = _int(row["stone"])
@@ -164,12 +171,9 @@ class PlayerAssetsOverviewApplication:
 
         # 背包规模
         back_columns = schema.get("back", frozenset())
-        if {"user_id", "goods_id"} <= back_columns:
-            quantity = (
-                "COALESCE(SUM(goods_num),0)" if "goods_num" in back_columns else "0"
-            )
+        if {"user_id", "goods_id", "goods_num"} <= back_columns:
             bag = uow.query_one(
-                f"SELECT COUNT(*) AS kinds,{quantity} AS items FROM back "
+                "SELECT COUNT(*) AS kinds,COALESCE(SUM(goods_num),0) AS items FROM back "
                 "WHERE user_id=? AND COALESCE(goods_num,0)>0",
                 (user_id,),
             )
@@ -206,12 +210,33 @@ class PlayerAssetsOverviewApplication:
         return result
 
     # -- public -----------------------------------------------------------
+    @staticmethod
+    def _read_failure(subject: str) -> dict[str, Any]:
+        reference = uuid4().hex[:12]
+        logger.error(
+            "assets overview read failed reason=assets_read_failed subject=%s reference=%s",
+            subject, reference, exc_info=True,
+        )
+        return {
+            "reason": "assets_read_failed",
+            "subject": subject,
+            "diagnostic_id": reference,
+            "notice": (
+                "竞技场资产暂时无法读取，请稍后再试。"
+                if subject == "arena" else "暂时无法读取资产总览，请稍后再试。"
+            ),
+        }
+
     def overview(
         self, user_id: str, *, profile: Mapping[str, Any] | None = None
     ) -> dict[str, Any]:
         user_id = str(user_id or "").strip()
         payload: dict[str, Any] = {
             "found": False,
+            "reason": None,
+            "subject": None,
+            "diagnostic_id": None,
+            "notice": None,
             "stone": None,
             "sect_name": None,
             "sect_contribution": None,
@@ -224,26 +249,22 @@ class PlayerAssetsOverviewApplication:
             "arena_honor": None,
         }
         if not user_id:
+            payload.update(reason="user_missing", subject="actor")
             return payload
         try:
             with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
-                try:
-                    uow.attach_database(self.player_database, "player_data")
-                    attached = True
-                except Exception:
-                    attached = False
                 game_schema = self._schema(uow, "main", self.game_database)
                 payload.update(self._read_game(uow, user_id, game_schema, profile))
-                if attached and payload["found"]:
+                if payload["found"]:
                     try:
+                        uow.attach_database(self.player_database, "player_data", read_only=True)
                         player_schema = self._schema(uow, "player_data", self.player_database)
                         payload.update(self._read_player(uow, user_id, player_schema))
                     except Exception:
-                        # 竞技场段不可读时只省略该段。
-                        pass
+                        payload.update(self._read_failure("arena"))
         except Exception:
-            # 主库不可读时保持未找到，由渲染层给出引导文案。
             payload["found"] = False
+            payload.update(self._read_failure("assets"))
         return payload
 
 
@@ -253,7 +274,12 @@ def _line(label: str, value: str) -> str:
 
 def format_assets_overview(payload: Mapping[str, Any], *, format_number=None) -> str:
     """Render the personal asset overview. Pure: no I/O, no NoneBot."""
+    notice = str(payload.get("notice") or "")
+    if payload.get("diagnostic_id"):
+        notice += f"（定位号：{payload['diagnostic_id']}）"
     if not payload.get("found"):
+        if payload.get("reason") not in (None, "user_missing"):
+            return notice or "暂时无法读取资产总览，请稍后再试。"
         return "未找到角色数据，请先发送【我要修仙】。"
 
     fmt = format_number or (lambda value: f"{int(value):,}")
@@ -291,6 +317,8 @@ def format_assets_overview(payload: Mapping[str, Any], *, format_number=None) ->
             parts.append(f"荣誉 {fmt(int(payload['arena_honor']))}")
         if parts:
             lines.append(_line("竞技场", " · ".join(parts)))
+    if notice:
+        lines.append(notice)
     return "\n".join(lines)
 
 

@@ -1,9 +1,10 @@
 import json
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
+from nonebot_plugin_xiuxian_2.core.errors import OperationConflictError
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.features.tasks.migrations import apply_task_progress
 from nonebot_plugin_xiuxian_2.features.buff.application import BuffApplication
@@ -15,7 +16,10 @@ from tests.test_db_backend import db_backend
 
 class FixedClock:
     def now(self):
-        return datetime(2026, 1, 4, 12, 0)
+        return self.current
+
+    def __init__(self):
+        self.current = datetime(2026, 1, 4, 12, 0)
 
 
 class NormalTrainingLifecycleApplicationTests(unittest.TestCase):
@@ -45,9 +49,8 @@ class NormalTrainingLifecycleApplicationTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.player) as uow:
             apply_normal_training_player(uow)
             apply_task_progress(uow)
-        self.application = BuffApplication(
-            self.game, self.player, clock=FixedClock()
-        )
+        self.clock = FixedClock()
+        self.application = BuffApplication(self.game, self.player, clock=self.clock)
 
     def tearDown(self):
         self.temp.cleanup()
@@ -60,6 +63,7 @@ class NormalTrainingLifecycleApplicationTests(unittest.TestCase):
         )
         self.assertTrue(started.ok)
         self.assertEqual("started", started.data["status"])
+        self.clock.current += timedelta(seconds=60)
 
         completed = self.application.training_complete(
             operation_id="cultivation-op", user_id="cultivator", task_period="2026-W01"
@@ -95,7 +99,128 @@ class NormalTrainingLifecycleApplicationTests(unittest.TestCase):
                 ("cultivator",),
             ).fetchone()
             self.assertEqual("2026-W01", task[0])
-            self.assertEqual(1, json.loads(task[1])["weekly_out_closing"])
+        self.assertEqual(1, json.loads(task[1])["weekly_out_closing"])
+
+    def test_early_completion_is_retryable_with_the_same_operation(self):
+        started = self.application.training_start(
+            operation_id="early-complete", user_id="cultivator", kind="cultivation",
+            expected_exp=100, expected_stone=50, reward=30, exp_cap=120,
+            power_multiplier=2,
+        )
+        self.assertTrue(started.ok)
+
+        early = self.application.training_complete(
+            operation_id="early-complete", user_id="cultivator", task_period="2026-W01"
+        )
+        self.assertFalse(early.ok)
+        self.assertEqual("not_due", early.code)
+        self.assertEqual("training_not_due", early.data["reason"])
+        self.assertEqual("early-complete", early.data["subject"])
+        with DatabaseUnitOfWork(self.game, read_only=True) as uow:
+            self.assertIsNone(uow.query_one(
+                "SELECT 1 FROM operation_ledger WHERE operation_id='early-complete' "
+                "AND action='buff.training_complete'"
+            ))
+            self.assertEqual("pending", uow.query_one(
+                "SELECT status FROM normal_training_operations WHERE operation_id='early-complete'"
+            )["status"])
+
+        self.clock.current += timedelta(seconds=60)
+        due = self.application.training_complete(
+            operation_id="early-complete", user_id="cultivator", task_period="2026-W01"
+        )
+        self.assertTrue(due.ok)
+        self.assertEqual(20, due.data["exp_gain"])
+
+    def test_completion_rejects_a_changed_scheduled_time(self):
+        self.application.training_start(
+            operation_id="changed-schedule", user_id="cultivator", kind="cultivation",
+            expected_exp=100, expected_stone=50, reward=20, exp_cap=500,
+            power_multiplier=2,
+        )
+        with db_backend.transaction(self.game) as conn:
+            conn.execute(
+                "UPDATE user_cd SET scheduled_time='2026-01-04 12:02:00' "
+                "WHERE user_id='cultivator'"
+            )
+        self.clock.current += timedelta(seconds=60)
+
+        rejected = self.application.training_complete(
+            operation_id="changed-schedule", user_id="cultivator", task_period="2026-W01"
+        )
+
+        self.assertFalse(rejected.ok)
+        self.assertEqual("training_schedule_changed", rejected.data["reason"])
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(100, conn.execute(
+                "SELECT exp FROM user_xiuxian WHERE user_id='cultivator'"
+            ).fetchone()[0])
+            self.assertEqual("pending", conn.execute(
+                "SELECT status FROM normal_training_operations WHERE operation_id='changed-schedule'"
+            ).fetchone()[0])
+
+    def test_rejected_start_receipt_replays_before_replanning(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE user_cd SET type=1 WHERE user_id='cultivator'")
+        rejected = self.application.training_start(
+            operation_id="rejected-start", user_id="cultivator", kind="cultivation",
+            expected_exp=100, expected_stone=50, reward=30, exp_cap=120,
+            power_multiplier=2,
+        )
+        self.assertFalse(rejected.ok)
+        self.assertEqual("state_changed", rejected.code)
+
+        replay = self.application.training_replay(
+            operation_id="rejected-start", user_id="cultivator"
+        )
+        self.assertEqual("rejected", replay.status)
+        self.assertTrue(replay.replayed)
+        self.assertEqual("state_changed", replay.code)
+        self.assertEqual("cultivator", replay.data["user_id"])
+
+        with self.assertRaises(OperationConflictError):
+            self.application.training_replay(
+                operation_id="rejected-start", user_id="another-player"
+            )
+
+    def test_legacy_rejected_start_receipt_replays_from_historical_operation_id(self):
+        operation_id = "training:real-message:normal:cultivator"
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE user_cd SET type=1 WHERE user_id='cultivator'")
+        self.application.training_start(
+            operation_id=operation_id, user_id="cultivator", kind="cultivation",
+            expected_exp=100, expected_stone=50, reward=30, exp_cap=120,
+            power_multiplier=2,
+        )
+        with DatabaseUnitOfWork(self.game) as uow:
+            receipt = json.loads(uow.query_one(
+                "SELECT result_json FROM operation_ledger WHERE operation_id=? "
+                "AND action='buff.training_start'", (operation_id,),
+            )["result_json"])
+            receipt["data"].pop("user_id")
+            uow.execute(
+                "UPDATE operation_ledger SET result_json=? WHERE operation_id=? "
+                "AND action='buff.training_start'",
+                (json.dumps(receipt, ensure_ascii=False, sort_keys=True), operation_id),
+            )
+
+        replay = self.application.training_replay(
+            operation_id=operation_id, user_id="cultivator"
+        )
+        self.assertEqual("rejected", replay.status)
+        self.assertTrue(replay.replayed)
+        self.assertEqual("state_changed", replay.code)
+
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute(
+                "UPDATE operation_ledger SET result_json=NULL WHERE operation_id=? "
+                "AND action='buff.training_start'",
+                (operation_id,),
+            )
+        with self.assertRaises(OperationConflictError):
+            self.application.training_replay(
+                operation_id=operation_id, user_id="cultivator"
+            )
 
     def test_mining_completion_projects_legacy_stats_without_weekly_task(self):
         started = self.application.training_start(
@@ -103,6 +228,7 @@ class NormalTrainingLifecycleApplicationTests(unittest.TestCase):
             expected_exp=0, expected_stone=20, reward=500, exp_cap=0,
             power_multiplier=1,
         )
+        self.clock.current += timedelta(seconds=60)
         completed = self.application.training_complete(
             operation_id="mining-op", user_id="miner", task_period="2026-W01"
         )
@@ -131,6 +257,7 @@ class NormalTrainingLifecycleApplicationTests(unittest.TestCase):
             expected_exp=100, expected_stone=50, reward=10, exp_cap=200,
             power_multiplier=2,
         )
+        self.clock.current += timedelta(seconds=60)
         with db_backend.transaction(self.game) as conn:
             conn.execute(
                 "CREATE TRIGGER fail_training_receipt "
@@ -217,6 +344,7 @@ class NormalTrainingLifecycleSchemaTests(unittest.TestCase):
                 power_multiplier=2,
             )
             self.assertTrue(started.ok)
+            application.clock.current += timedelta(seconds=60)
             rejected = application.training_complete(
                 operation_id="schema-retry", user_id="u", task_period="2026-W01"
             )

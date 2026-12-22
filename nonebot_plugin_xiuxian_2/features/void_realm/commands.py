@@ -23,13 +23,13 @@ from .strategy import STRATEGIES
 _RECEIPT_UNSET = object()
 
 HELP = {
-    "每日": ["每日挑战与漫游共用战斗，今日全服身份和三轮路线相同，选择不同会走向不同结果。", "普通与困难每天共用一次机会，成功进入后不能重开刷成绩；困难需先完整通关一次普通局。", "当天可开始，次日02:00前可结束；主动结束或到期不入榜，称号只在幻境展示。", "虚空幻境 每日；虚空幻境 每日开始 普通；虚空幻境 每日榜 普通/困难。", "虚空幻境 每日记录；虚空幻境 周挑战：一周通关三个或五个不同日期可获得称号。"],
-    "路线": ["每局随机身份，三轮连续探索，生命与物品跨轮保留。", "新局每轮从十个主题中抽三条路线，同轮不重复；上轮主题仍可再出现。", "每路十层、两处分叉；左右二选一后回本线，第十层为主题首领，击败后才可跨轮。", "主题影响节点与候选概率，不保证指定技能或装备；旧局继续已保存的原路线。", "虚空幻境 路线图：查看当前轮完整地图；虚空幻境 路线：文字路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
-    "战斗": ["每回合一个行动：普攻、防守、技能、药品或凝神。战后不自动回血。", "防守减伤35%；盾先承伤，盾上限为最大生命的一半。", "毒火与控制按回合结算；技能冷却、能量和目标条件决定能否施放。", "撤退率随本场回合为10/30/50/70/90/100%，与尝试次数无关。", "普通遭遇撤退会跳过，轮末首领保存原遭遇供续战；结束本局不掷概率。", "虚空幻境 攻击/防守/凝神/撤退；虚空幻境 施放 S01；虚空幻境 续战"],
-    "技能": ["攻击常驻，身份专属固定，额外技能最多三个；学会后不能遗忘或换技。", "技能有五阶段，强化会改名；任一阶段名称或稳定编号均可识别，以当前已学阶段施放。", "奇遇中强化费用8/14/24/36币，三轮最高阶段3/4/5。选择后先预览再确认。", "虚空幻境 技能：已学列表；虚空幻境 技能 棘毒刺：只读详情；虚空幻境 施放 棘毒刺：行动。", "虚空幻境 学习 1；虚空幻境 卖书 1：选择当前技能书列表第一本，预览后确认。", "虚空幻境 强化 棘毒刺：预览下一阶段；历史编号与书的原有名称格式仍可使用。"],
-    "装备": ["武器1、防具1、饰品3；同一饰品不能重复佩戴。", "五品阶为凡、灵、法、宝、仙；非战斗可以整理、换装、用道具，战斗中装备与技能不能更换。", "六种药恢复最大生命或能量的25/35/50%，向下取整且至少1；战中喝药占一个行动。", "虚空幻境 背包：当前装备与技能书；虚空幻境 装备选择 1：查看第一件装备。", "虚空幻境 装备 1 1：第一件背包装入武器槽；虚空幻境 卸下 1：卸下武器。", "虚空幻境 用物 小还生露：直接使用，不额外确认；虚空幻境 丢弃 道具 小还生露：先预览。", "出售、丢弃、购买和重开需确认当前对象；虚空幻境 取消确认：取消后可选择另一项。"],
-    "PVP": ["只可选本人真实获得的身份、技能阶段、装备品阶和道具；未选奖励不解锁。", "全自动友谊战：标准装备、满生命、初始能量3，不消耗漫游实物、幻境币或当前血蓝。", "专属加最多三个额外技能，五装备槽，最多三种道具各一件一次；没有手动攻击或撤退。", "邀请→对方应战→邀请者确认，邀请15分钟过期。后台继续对战，断线或重启不会重抽。", "虚空幻境 PVP 编辑：分组选择本人已获得的内容；虚空幻境 PVP 保存：保存配置。", "虚空幻境 PVP 邀请 <用户编号或@>；虚空幻境 PVP 应战 1（或确认、拒绝）：当前邀请第一项。", "虚空幻境 PVP 战况；虚空幻境 PVP 战报 当前；虚空幻境 PVP 认输 当前：先预览再确认。", "历史配置格式继续支持名称或编号，例如 PVP 技能 1 棘毒刺 1；PVP 装备 1 朴素剑 凡。"],
-    "战绩": ["有效节点优先计分，再计轮末、险路首领、精英与完整通关，剩余药币不加分。", "按规则版本、地图、难度、身份和进入险路轮数分榜，同分并列；弃局不入榜。", "称号只展示，不改变主游戏属性；PVP是独立友谊战记录，不提供修仙资源或排位积分。", "虚空幻境 榜 <普通/困难> <身份名称> <险路轮数0..3>；虚空幻境 称号 <称号名称/空>"],
+    "每日": ["每日挑战和漫游的战斗方式相同，今天同服玩家的身份和三轮路线都相同，你的选择会影响结局。", "普通和困难每天共用一次机会，进局后不能重开刷成绩；想打困难要先完整通关一次普通。", "当天可以开始，默认次日02:00截止，实际时间请看每日菜单；中途放弃或到点没打完都不上榜，称号只在幻境里展示。", "虚空幻境 每日；虚空幻境 每日开始 普通；虚空幻境 每日榜 普通/困难。", "虚空幻境 每日记录；虚空幻境 周挑战：一周里在三个或五个不同日期完整通关可得称号。"],
+    "路线": ["每局随机一个身份，三轮连着闯，生命和物品跨轮保留。", "新局每轮从十种主题里抽三条路线，同一轮不会重复，上一轮的主题后面还能再遇到。", "每条路十关、两处分叉；左或右二选一后回到主线，第十关是本轮首领，打败后才能进下一轮。", "主题只决定会遇到什么样的关卡、奖励和敌人，不保证出指定的技能或装备；旧局继续走原来的路线。", "虚空幻境 路线图：看本轮完整地图；虚空幻境 路线：用文字看路线。", "虚空幻境 选线 A（或B、C）；虚空幻境 分叉 左（或右）；虚空幻境 进入"],
+    "战斗": ["每回合只能做一件事：攻击、防守、放技能、用道具、凝神或撤退，打完不会自动回血。", "防守减少35%的直接攻击伤害，不减少毒火的持续伤害；有护盾时先扣护盾，护盾最多等于生命上限的一半。", "毒和火按回合造成持续伤害，被控住会跳过行动；技能还在冷却、能量不够或目标条件不符时放不出来。", "撤退成功率按本场回合数依次为10/30/50/70/90/100%，跟试过几次没关系。", "普通、精英及支线战斗撤退会跳过这一关；轮末首领撤退后保存战斗进度，可以接着打。主动结束本局会直接结束，不用尝试撤退。", "虚空幻境 攻击/防守/凝神/撤退；虚空幻境 施放 S01；虚空幻境 续战"],
+    "技能": ["攻击一直能用，身份专属技能固定，另外最多再学三个；学会后不能忘掉或换掉。", "技能分五段，强化后会改名；用旧名、新名或技能编号都能认出当前学到的版本。", "只能在奇遇里花币强化，费用是8/14/24/36币，三轮里最高能升到第3/4/5段，选了会先给你看效果再确认。", "虚空幻境 技能：看已学技能；虚空幻境 技能 棘毒刺：看详情；虚空幻境 施放 棘毒刺：出手。", "虚空幻境 学习 1；虚空幻境 卖书 1：选当前书单第一本，先看预览再确认。", "虚空幻境 强化 棘毒刺：预览下一段；以前用过的技能编号和技能书原名也还能用。"],
+    "装备": ["武器1件、防具1件、饰品3件；同一种饰品不能戴两件。", "装备分凡、灵、法、宝、仙五档；不在战斗时随时能整理、换装、用道具，打起来就不能换装备和技能了。", "六种药能回生命或能量的25/35/50%，算出来不足1点按1点；战斗中喝药要占一次行动。", "虚空幻境 背包：看当前装备和技能书；虚空幻境 装备选择 1：看第一件背包里的装备。", "虚空幻境 装备 1 1：把第一件背包装到武器栏；虚空幻境 卸下 1：卸下武器。", "虚空幻境 用物 小还生露：直接用，不再确认；虚空幻境 丢弃 道具 小还生露：先预览。", "出售、丢弃、购买和重开都会先确认对象；虚空幻境 取消确认：取消后再选别的。"],
+    "PVP": ["只能用自己拿到过的身份、技能阶段、装备品阶和道具，没领取的奖励不会解锁。", "全自动友谊赛：装备使用标准属性，不带漫游里的随机属性；满血开打、开局3点能量，不消耗漫游物品和幻境币，也不改变漫游的生命与能量。", "专属技能外加最多三个技能、五个装备位、最多三种道具各用一次；全程自动，不能手动攻击或撤退。", "你邀请→对方应战→你确认开打，邀请15分钟过期；关闭聊天后仍继续战斗，重启后会从保存的进度继续。", "虚空幻境 PVP 编辑：按分类选自己已获得的内容；虚空幻境 PVP 保存：保存搭配。", "虚空幻境 PVP 邀请 <对方用户编号或@>；虚空幻境 PVP 应战 1（或确认、拒绝）：处理当前第一份邀请。", "虚空幻境 PVP 战况；虚空幻境 PVP 战报 当前；虚空幻境 PVP 认输 当前：认输前会再确认。", "以前的写法也能用，例如 PVP 技能 1 棘毒刺 1；PVP 装备 1 朴素剑 凡。"],
+    "战绩": ["成绩先比较真正完成的关卡数，再看打败首领、精英和完整通关；跳过的关不计入完成数，剩下的药和币不加分。", "相同玩法规则和地图下，按难度、身份和走险路的轮数分榜，分数一样就并列；中途放弃不上榜。", "称号仅供展示，不改变主游戏属性；PVP 是单独的友谊赛记录，不给修仙资源和排位分。", "虚空幻境 榜 <普通/困难> <身份名称> <走险路的轮数0..3>；虚空幻境 称号 <称号名称/空>"],
 }
 
 
@@ -111,10 +111,10 @@ class VoidRealmCommands:
             buttons = [("继续本局", command("局面")), ("结束并重开", command("重开")), ("PVP", command("PVP")), ("战绩", command("战绩"))]
         else:
             lines.append("暂无进行中的幻境")
-            buttons = [("开始漫游", command("开始", token("new", 0, self.pve.clock()))), ("PVP构筑", command("PVP")), ("战绩", command("战绩")), ("分组帮助", command("帮助"))]
+            buttons = [("开始漫游", command("开始", token("new", 0, self.pve.clock()))), ("PVP搭配", command("PVP")), ("战绩", command("战绩")), ("分组帮助", command("帮助"))]
         lines.append("已获得 " + " · ".join(f"{label}{sum(r['kind'] == kind for r in catalog)}/{count}" for kind, label, count in
                       (("identity", "身份", len(IDENTITIES)), ("skill", "技能", len(SKILLS)), ("equipment", "装备", len(EQUIPMENT)), ("item", "道具", len(ITEMS)))))
-        links = [("解锁目录", command("目录")), ("构筑建议", command("构筑建议"))]
+        links = [("解锁目录", command("目录")), ("搭配推荐", command("构筑建议"))]
         if self.daily is not None:
             links.append(("每日挑战", command("每日")))
         return Screen(lines, buttons, links)
@@ -368,7 +368,7 @@ class VoidRealmCommands:
             else:
                 lines.append("今日身份与路线在首次开启时确定，同服玩家相同。")
             finish = datetime.fromtimestamp(state["finish_deadline"], BUSINESS_ZONE).strftime("%m月%d日 %H:%M")
-            lines.append("当天可开始，结算截止 " + finish)
+            lines.append("当天可开始，结束时间 " + finish)
             buttons = []
             if state["result"]:
                 result = state["result"]
@@ -413,7 +413,7 @@ class VoidRealmCommands:
                 raise Rejection("challenge_page_invalid", args[0])
             history = self.daily.history(owner, int(args[0]) if args else 1)
             lines = [f"每日记录 · 第{history['page']}页 · 最近七天"]
-            lines.extend(row["day_key"] + (" · 普通 · " if row["difficulty"] == "normal" else " · 困难 · ") + RESULTS.get(row["result"], row["result"]) + f" · 有效{row['resolved_nodes']}/30 · " + (str(row["score"]) if row["eligible_score"] else "不入榜") for row in history["rows"])
+            lines.extend(row["day_key"] + (" · 普通 · " if row["difficulty"] == "normal" else " · 困难 · ") + RESULTS.get(row["result"], row["result"]) + f" · 已完成{row['resolved_nodes']}/30关 · " + (str(row["score"]) if row["eligible_score"] else "不入榜") for row in history["rows"])
             if not history["rows"]:
                 lines.append("暂无记录。")
             buttons = [("返回每日", command("每日"))]
@@ -567,7 +567,7 @@ class VoidRealmCommands:
                 number = str(bag.index(item) + 1)
                 from .descriptions import STAT_NAMES
                 count = (0, 1, 1, 2, 2)[GRADES.index(item["grade"])]
-                lines.append("词条：" + ("、".join(STAT_NAMES[k] + (f"+{v / 100:g}%" if k == "crit_bp" else f"+{v}") for k, v in item["affixes"][:count]) or "无"))
+                lines.append("属性：" + ("、".join(STAT_NAMES[k] + (f"+{v / 100:g}%" if k == "crit_bp" else f"+{v}") for k, v in item["affixes"][:count]) or "无"))
                 lines.extend(SLOTS[i] + "当前：" + equipment_name(run.actor.equipment[i]) for i in slots)
                 buttons = [("装入" + SLOTS[i], command(f"装备 {number} {i + 1}")) for i in slots] if run.phase != "battle" else []
                 if run.phase == "shop":
@@ -734,7 +734,7 @@ class VoidRealmCommands:
         if action == "战绩":
             arity(args, 0)
             records = self.repository.records(owner, 6)
-            return Screen(["幻境战绩"] + [f"{RESULTS.get(r['result'], r['result'])} · {IDENTITIES[r['identity']].name} · 有效{r['counts']['resolved']}/30 · {r['score'] if r['score'] is not None else '不计榜'}" for r in records],
+            return Screen(["幻境战绩"] + [f"{RESULTS.get(r['result'], r['result'])} · {IDENTITIES[r['identity']].name} · 已完成{r['counts']['resolved']}/30关 · {r['score'] if r['score'] is not None else '不计榜'}" for r in records],
                           [("查看战绩" + str(i), command("战绩详情 " + str(i))) for i, r in enumerate(records, 1)], [("分榜", command("榜")), ("展示称号", command("称号")), ("PVP战绩", command("PVP 战绩"))])
         if action == "榜":
             arity(args, 0, 3)
@@ -775,7 +775,7 @@ class VoidRealmCommands:
             return self.pvp_screen(owner)
         if action == "邀请列表":
             arity(args, 0)
-            lines, buttons = ["PVP邀请", "标准装备词条 · 全自动友谊战 · 邀请15分钟内有效"], []
+            lines, buttons = ["PVP邀请", "统一装备属性 · 全自动友谊赛 · 邀请15分钟内有效"], []
             invitations = self.pvp.invitations(owner)[:3]
             names = self._names(participant for invite in invitations for participant in invite["state"]["owners"])
             for number, invite in enumerate(invitations, 1):
@@ -789,7 +789,7 @@ class VoidRealmCommands:
                     buttons.extend([("应战" + str(number), command("PVP 应战 " + str(number))), ("拒绝" + str(number), command("PVP 拒绝 " + str(number)))])
                 elif owner == state["owners"][0] and state["phase"] == "accepted":
                     buttons.append(("确认开战" + str(number), command("PVP 确认 " + str(number))))
-            return Screen(lines, buttons, [("PVP配置", command("PVP"))])
+            return Screen(lines, buttons, [("PVP搭配", command("PVP"))])
         if action in ("战况", "战报", "重放", "观战", "观战战报"):
             spectator = action in ("观战", "观战战报")
             report = action in ("战报", "观战战报")
@@ -831,7 +831,7 @@ class VoidRealmCommands:
                 buttons.append(("回看对局", command("PVP 重放 " + reference)))
                 if not state["result"]:
                     buttons.append(("认输", command("PVP 认输 当前")))
-            return Screen(lines, buttons, [("PVP构筑", command("PVP"))])
+            return Screen(lines, buttons, [("PVP搭配", command("PVP"))])
         if action == "战绩":
             arity(args, 0)
             rows = self.pvp.records(owner, 6)
@@ -847,7 +847,7 @@ class VoidRealmCommands:
             arity(args, 0)
             rows = self.pvp.leaderboard(namespace)
             names = self._names(r["owner"] for r in rows)
-            return Screen(["PVP友谊战 · 胜场记录"] + [f"{r['rank']}. {names[r['owner']]} · {r['wins']}胜 {r['draws']}平 / {r['games']}场" for r in rows], [("PVP构筑", command("PVP"))])
+            return Screen(["PVP友谊战 · 胜场记录"] + [f"{r['rank']}. {names[r['owner']]} · {r['wins']}胜 {r['draws']}平 / {r['games']}场" for r in rows], [("PVP搭配", command("PVP"))])
         previous = self._require_operation(owner, operation, raw)
         if previous:
             screen = self.pvp_screen(owner)
@@ -878,7 +878,7 @@ class VoidRealmCommands:
                 raise Rejection("button_content_version_expired", mark[3])
             if len(args) == 1:
                 self.repository.open_surrender_preview(owner, operation, scene, match_id, version, int(self.pvp.clock()), raw)
-                return Screen(["确认认输？", f"当前自动对局 · 第{state['battle']['turn']}回合", "确认后本场记负，幻境漫游存档不受影响。"], [("确认认输", command("PVP 认输 当前 确认")), ("取消确认", command("取消确认"))])
+                return Screen(["确认认输？", f"当前自动对局 · 第{state['battle']['turn']}回合", "确认后本场算输，不影响你的漫游进度。"], [("确认认输", command("PVP 认输 当前 确认")), ("取消确认", command("取消确认"))])
             if args[1] != "确认":
                 raise Rejection("parameters_invalid")
             scope, version, issued = self._scope(mark, match_id, version)
@@ -975,8 +975,8 @@ class VoidRealmCommands:
             if exc.reason != "pvp_no_identity_unlocked":
                 raise
             return Screen(["PVP · 尚未解锁身份"], [("开始漫游", command("开始"))], [("PVP与解锁", command("帮助 PVP"))])
-        lines = ["PVP构筑" + (" · 已保存" if current else " · 尚未保存")] + self.build_lines(build)
-        buttons = [("自定义", command("PVP 编辑")), ("保存构筑", command("PVP 保存", token("build", version, self.pvp.clock()))),
+        lines = ["PVP搭配" + (" · 已保存" if current else " · 尚未保存")] + self.build_lines(build)
+        buttons = [("自定义", command("PVP 编辑")), ("保存搭配", command("PVP 保存", token("build", version, self.pvp.clock()))),
                    ("邀请道友", command("PVP 道友")), ("邀请列表", command("PVP 邀请列表")), ("自动战况", command("PVP 战况")), ("战绩", command("PVP 战绩"))]
         return Screen(lines, buttons, [("PVP与解锁", command("帮助 PVP")), ("解锁目录", command("目录"))])
 
@@ -1003,9 +1003,9 @@ class VoidRealmCommands:
                     buttons.append((kind + "首项移到末尾", command("PVP " + kind + "顺序 " + ",".join(rotated), mark)))
                 if reversed_order != order and reversed_order != rotated:
                     buttons.append(("反转" + kind + "顺序", command("PVP " + kind + "顺序 " + ",".join(reversed_order), mark)))
-            return Screen(["调整自动使用顺序", "每回合取首个合法技能，不是依次轮流施放；CD0专属在前可能压住后续技能。",
-                           "不自动等待毒火满层或预判未发生意图；断势符只在本人先手且敌已蓄力时选，裂盾砂只在敌盾至少6时选。",
-                           "急救/固定净化/缺能药优先于战术符砂；三策略主要改生命药阈值50%/25%/65%，净化固定解厄→澄心→明目。"] + self.build_lines(build), buttons + [("返回构筑", command("PVP"))], [("构筑参考", command("构筑建议 1 PVP"))])
+            return Screen(["调整自动使用顺序", "每回合从前往后选第一个当前能用的技能，不是轮流施放；没有冷却的专属技能放前面，可能让后面的技能一直用不上。",
+                           "不会自动等毒火叠满，也不会猜敌人下一步；只有你先出手且敌人正在蓄力时才用断势符，敌方护盾至少6时才用裂盾砂。",
+                           "急救、净化、回能药优先于战术道具；均衡、进攻、防守分别在生命不高于50%/25%/65%时喝生命药，净化顺序固定为解厄→澄心→明目。"] + self.build_lines(build), buttons + [("返回搭配", command("PVP"))], [("搭配参考", command("构筑建议 1 PVP"))])
         if category == "专属":
             arity(values, 0)
             special = IDENTITIES[build["identity"]].special

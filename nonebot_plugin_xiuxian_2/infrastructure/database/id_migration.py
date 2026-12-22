@@ -1,4 +1,4 @@
-from nonebot.log import logger
+from ...compatibility.framework import logger
 
 from ...paths import get_paths
 

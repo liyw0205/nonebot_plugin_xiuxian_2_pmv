@@ -76,7 +76,7 @@ def register(case):
         probe.seed(probe.context.paths.game_db, "CREATE TRIGGER refuse_work_item BEFORE INSERT ON work_item_use_operations BEGIN SELECT RAISE(IGNORE); END")
         reply = await use(probe, 20014, number=1003004, allow_exception=True)
         probe.evidence.update(before=before, after=state(probe), reply=reply)
-        assert "悬赏道具回执保存失败" in reply and state(probe) == before, reply
+        assert "操作记录保存失败" in reply and "已撤销" in reply and state(probe) == before, reply
         probe.seed(probe.context.paths.game_db, "DROP TRIGGER refuse_work_item")
         restored = await use(probe, 20014, number=1003004)
         assert "获得修为" in restored, restored

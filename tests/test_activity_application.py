@@ -72,7 +72,7 @@ class ActivityApplicationTest(unittest.TestCase):
 
             tasks.assert_called_once_with("u", "", "activity:task-claim:u:1", detailed_result=True)
             pass_claim.assert_called_once_with("u", "", "activity:pass-claim:u:2", detailed_result=True)
-            boss.assert_called_once_with("u", "进度", "activity:boss-claim:u:3")
+            boss.assert_called_once_with("u", "进度", "activity:boss-claim:u:3", detailed_result=True)
             sign.assert_called_once()
             self.assertEqual("u", sign.call_args.args[0])
             self.assertEqual("activity:sign:u:4", sign.call_args.args[1])

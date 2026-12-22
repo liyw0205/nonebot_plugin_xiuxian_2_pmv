@@ -25,7 +25,7 @@ from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.features.activity.transaction_service import ActivityCollectExchangeService, ActivityPointShopPurchaseService
 from nonebot_plugin_xiuxian_2.features.activity import service
-from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_mutations as commands
 from nonebot.exception import FinishedException
 
 
@@ -235,6 +235,7 @@ class ActivityRedemptionDeliveryTests(unittest.TestCase):
                 event = SimpleNamespace(message_id="delivery")
                 with (
                     patch.object(commands, "activity_application", application),
+                    patch.object(application, "execute", wraps=application.execute) as execute,
                     patch.object(commands, "assign_bot", AsyncMock()),
                     patch.object(commands, "_ensure_user", AsyncMock(return_value=(True, {"user_id": "u"}, ""))),
                     patch.object(commands, "handle_send", AsyncMock(side_effect=RuntimeError("delivery down"))),
@@ -244,6 +245,13 @@ class ActivityRedemptionDeliveryTests(unittest.TestCase):
                     self.assertIn("处理或回复", fallback.call_args.args[2])
                     self.assertNotIn("未扣", fallback.call_args.args[2])
                     committed = self.snapshot(database)
+                    with patch.object(service, "load_config", side_effect=AssertionError("replay must precede config")):
+                        with patch.object(commands, "handle_send", AsyncMock()) as delivered:
+                            asyncio.run(handler("bot", event, SimpleNamespace(extract_plain_text=lambda: query)))
+                        self.assertIn("兑换成功", delivered.call_args.args[2])
+                    self.assertEqual(2, execute.call_count)
+                    self.assertEqual(execute.call_args_list[0], execute.call_args_list[1])
+                    self.assertEqual(committed, self.snapshot(database))
                     with patch.object(commands, "handle_send", AsyncMock(side_effect=FinishedException)):
                         with self.assertRaises(FinishedException):
                             asyncio.run(handler("bot", event, SimpleNamespace(extract_plain_text=lambda: query)))

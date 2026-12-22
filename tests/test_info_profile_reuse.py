@@ -121,11 +121,14 @@ class InfoProfileReuseTests(unittest.IsolatedAsyncioTestCase):
 class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
     def boundaries(self, stack, *, named=True, custom=False):
         from nonebot.exception import FinishedException
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import user_info as adapter
+        from nonebot_plugin_xiuxian_2.core.ports import CommandContext
 
         module = _user_info_module()
         profile = {"user_id": "u-1"}
         detail = {"称号": "Live title" if named else "无", "修为排行": "第2位"}
         mocks = {}
+        host_names = {"assign_bot", "check_user", "handle_pic_msg_send", "handle_pic_send"}
         for name, replacement in {
             "assign_bot": AsyncMock(return_value=("bot", "group")),
             "check_user": Mock(return_value=(True, profile, "")),
@@ -137,7 +140,10 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
             "handle_pic_msg_send": AsyncMock(),
             "handle_pic_send": AsyncMock(),
         }.items():
-            mocks[name] = stack.enter_context(patch.object(module, name, replacement))
+            owner = adapter if name in host_names else module
+            mocks[name] = stack.enter_context(patch.object(owner, name, replacement))
+        stack.enter_context(patch.object(adapter, "_context", return_value=CommandContext(
+            "fake", "group", user_id="u-1", group_id="group", message_id="fixture-message")))
         for matcher in (module.xiuxian_message, module.xiuxian_message_img):
             stack.enter_context(patch.object(matcher, "finish", side_effect=FinishedException))
         return module, mocks, profile, detail
@@ -193,8 +199,9 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
             mocks["handle_pic_send"].assert_awaited_once_with("bot", "event", b"default")
 
     async def test_configured_image_keeps_strict_impart_failure_and_sends_no_image(self):
+        from nonebot.exception import FinishedException
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
-        from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import user_info as adapter
 
         with ExitStack() as stack:
             module, mocks, _, _ = self.boundaries(stack)
@@ -204,8 +211,9 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
             provider = stack.enter_context(patch.object(module, "_profile_impart_data", side_effect=DomainError(
                 "profile_impart_read_failed", "failed",
                 {"reason": "profile_impart_read_failed", "subject": "player_impart"})))
-            reply = stack.enter_context(patch.object(utils, "handle_send", new=AsyncMock()))
-            await module.xiuxian_message_("bot", "event")
+            reply = stack.enter_context(patch.object(adapter, "handle_send", new=AsyncMock()))
+            with self.assertRaises(FinishedException):
+                await module.xiuxian_message_("bot", "event")
             provider.assert_called_once_with("u-1")
             reply.assert_awaited_once()
             self.assertIn("传承", reply.call_args.args[2])

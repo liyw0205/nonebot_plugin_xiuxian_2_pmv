@@ -167,9 +167,9 @@ class IllusionApplication:
                     else:
                         messages = {
                             "already_chosen": "今日已经参与过幻境寻心，请明日再来！",
-                            "inventory_full": "背包物品已达上限，本次选择尚未提交。",
+                            "inventory_full": "背包已满，这次选择还没有生效；请先整理背包再选。",
                             "user_missing": "幻境寻心失败：未找到角色数据。",
-                            "state_changed": "幻境寻心未结算：当前状态已更新。",
+                            "state_changed": "幻境进度已变化，这次选择没有生效；请重新查看后再选。",
                         }
                         outcome = OperationOutcome.rejected(
                             operation_id,

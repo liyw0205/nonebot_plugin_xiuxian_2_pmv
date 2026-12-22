@@ -696,8 +696,12 @@ class RankingViewWiringTests(unittest.TestCase):
 
         partner_source = _read('features/buff/presentation/partner.py')
         mentor = _handler_body(partner_source, "mentor_rank_")
-        self.assertIn('get_all_fields(\n            "statistics"', mentor)
-        self.assertIn('get_all_fields(\n            "mentor"', mentor)
+        self.assertIn("load_mentor_rank_display(", mentor)
+        self.assertIn(
+            "_sql_message().get_user_display_profiles_by_ids",
+            mentor,
+        )
+        self.assertIn("player_data, _sql_message().get_user_display_profiles_by_ids", mentor)
         self.assertIn("get_user_display_profiles_by_ids", mentor)
         self.assertIn("process_read_cache.get_or_load", mentor)
         self.assertIn('"mentor-rank-display-v1"', mentor)
@@ -707,13 +711,16 @@ class RankingViewWiringTests(unittest.TestCase):
         self.assertIn("ttl=60 * 60", mentor)
         self.assertNotIn("get_valid_apprentices(", mentor)
         self.assertNotIn("get_user_profile(", mentor)
-        self.assertLess(mentor.index("rank_rows.sort("), mentor.index("get_user_display_profiles_by_ids"))
-        self.assertIn("rank_rows[offset : offset + 400]", mentor)
-        self.assertIn("len(display_rows) == 20", mentor)
+        self.assertLess(
+            mentor.index("load_mentor_rank_display("),
+            mentor.index("process_read_cache.get_or_load("),
+        )
+        mentor_repository = _read("features/buff/mentor_rank_repository.py")
+        self.assertIn("islice(rows, 400)", mentor_repository)
+        self.assertIn("if len(result) == 20:", mentor_repository)
 
         partner = _handler_body(partner_source, "partner_rank_")
-        self.assertIn('get_all_field_data(', partner)
-        self.assertIn('"affection", cache_ttl=0', partner)
+        self.assertIn("player_data.get_partner_affection_rank(50)", partner)
         self.assertIn("get_fields_by_ids(", partner)
         self.assertIn('"partner", [user_id', partner)
         self.assertIn("get_user_display_profiles_by_ids", partner)

@@ -1,4 +1,4 @@
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from .command import *
 from ....adapters.nonebot.message_helpers import (

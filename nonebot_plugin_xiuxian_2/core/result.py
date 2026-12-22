@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Generic, Mapping, Protocol, TypeVar
+from typing import Any, Generic, Literal, Mapping, Protocol, TypeVar
 
 
 T = TypeVar("T")
@@ -42,6 +42,55 @@ class ReplyPlan:
     revoke_after: float | None = None
     audit_timeout: float = 0
     intent: str = INTENT_PLAIN
+    buttons: tuple[tuple[str, str], ...] = ()
+
+
+@dataclass(frozen=True)
+class DeliveryResult:
+    """Transport-neutral result of a message delivery attempt."""
+
+    status: Literal["sent", "pending_audit", "rejected", "failed"]
+    message_id: str | None = None
+    reference_id: str | None = None
+    audit_id: str | None = None
+    reason: str | None = None
+    subject: str | None = None
+    error_code: str | None = None
+    elapsed_ms: int = 0
+    request_id: str = ""
+    operation_id: str = ""
+    job_id: str = ""
+    user_scope: str = ""
+    diagnostic_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.status not in {"sent", "pending_audit", "rejected", "failed"}:
+            raise ValueError(f"unsupported delivery status: {self.status}")
+        if self.status == "rejected" and not str(self.reason or "").strip():
+            raise ValueError("rejected delivery results require a reason")
+        object.__setattr__(self, "elapsed_ms", max(0, int(self.elapsed_ms)))
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "sent"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "ok": self.ok,
+            "message_id": self.message_id,
+            "reference_id": self.reference_id,
+            "audit_id": self.audit_id,
+            "reason": self.reason,
+            "subject": self.subject,
+            "error_code": self.error_code,
+            "elapsed_ms": self.elapsed_ms,
+            "request_id": self.request_id,
+            "operation_id": self.operation_id,
+            "job_id": self.job_id,
+            "user_scope": self.user_scope,
+            "diagnostic_id": self.diagnostic_id,
+        }
 
 
 def is_markdown_intent(intent: Any) -> bool:
@@ -154,6 +203,7 @@ class OperationOutcome(Generic[T]):
 
 
 __all__ = [
+    "DeliveryResult",
     "INTENT_MARKDOWN",
     "INTENT_PLAIN",
     "OperationOutcome",

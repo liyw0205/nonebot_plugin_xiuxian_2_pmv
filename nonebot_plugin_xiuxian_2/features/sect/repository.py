@@ -6,7 +6,8 @@ from ...core.numeric import as_int_like, bind_sqlite_param, require_exact_intege
 from pathlib import Path
 from typing import Any, Mapping, Protocol
 
-from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
+from ...infrastructure.database.economy import schema_ready as economy_schema_ready
 from ...infrastructure.database.inventory import read_inventory_rows
 from ...infrastructure.clock import SystemClock
 from .schema import SCHEMA_MISSING, table_ready
@@ -530,7 +531,7 @@ class SectRenameSqlRepository:
                     "contribution": before_contribution, "materials": before_materials, "purchased": purchased - quantity,
                 }
             return {"status":"applied","quantity":quantity,"cost":cost,"contribution":contribution,"materials":materials,"purchased":purchased}
-    def donate(self, operation_id, user_id, sect_id, stone, materials):
+    def donate(self, operation_id, user_id, sect_id, stone, materials, *, durable_effects=False):
         operation_id, user_id = str(operation_id).strip(), str(user_id)
         sect_id, stone, materials = int(sect_id), int(stone), int(materials)
         data = {"user_id": user_id, "sect_id": sect_id, "stone": stone, "materials": materials}
@@ -539,23 +540,43 @@ class SectRenameSqlRepository:
         if materials < 0:
             return {"status": "invalid_materials", **data}
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-            old = uow.query_one("SELECT user_id,sect_id,stone,materials FROM sect_donation_operations WHERE operation_id=?", (operation_id,))
+            old = uow.query_one(
+                "SELECT user_id,sect_id,stone,materials FROM sect_donation_operations WHERE operation_id=?",
+                (operation_id,),
+            )
             if old:
-                if (str(old["user_id"]), int(old["sect_id"]), as_int_like(old["stone"]), as_int_like(old["materials"])) != (user_id, sect_id, stone, materials):
+                old_stone = require_exact_integer(old["stone"], field="stone", subject=operation_id)
+                old_materials = require_exact_integer(old["materials"], field="materials", subject=operation_id)
+                if (str(old["user_id"]), int(old["sect_id"]), old_stone, old_materials) != (user_id, sect_id, stone, materials):
                     return {"status": "operation_conflict", "reason": "operation_conflict", **data}
+                if durable_effects and table_ready(uow, "domain_outbox", frozenset({"event_id"})):
+                    event_id = f"sect.donation.effects:{operation_id}"
+                    if OutboxStore(clock=self.clock).get(uow, event_id) is not None:
+                        data["effects_event_id"] = event_id
                 return {"status": "duplicate", **data}
+            if durable_effects:
+                if not economy_schema_ready(uow):
+                    return {"status": "schema_missing", "reason": "schema_missing", "subject": "economy_log", **data}
+                if not table_ready(uow, "domain_outbox", frozenset({
+                    "event_id", "aggregate_type", "aggregate_id", "event_type", "payload_json",
+                    "status", "attempts", "next_attempt_at", "created_at", "updated_at",
+                })):
+                    return {"status": "schema_missing", "reason": "schema_missing", "subject": "domain_outbox", **data}
             user = uow.query_one("SELECT sect_id,stone,COALESCE(sect_contribution,0) AS contribution FROM user_xiuxian WHERE user_id=?", (user_id,))
             sect = uow.query_one("SELECT COALESCE(sect_used_stone,0) AS reserve,COALESCE(sect_scale,0) AS scale,COALESCE(sect_materials,0) AS materials FROM sects WHERE sect_id=?", (sect_id,))
             if user is None:
                 return {"status": "user_missing", **data}
             if user["sect_id"] is None or int(user["sect_id"]) != sect_id:
                 return {"status": "sect_changed", **data}
-            wallet, contribution = as_int_like(user["stone"]), as_int_like(user["contribution"])
+            wallet = require_exact_integer(user["stone"], field="stone", subject=user_id)
+            contribution = require_exact_integer(user["contribution"], field="sect_contribution", subject=user_id)
             if wallet < stone:
                 return {"status": "stone_insufficient", **data}
             if sect is None:
                 return {"status": "sect_missing", **data}
-            reserve, scale, supply = (as_int_like(sect[key]) for key in ("reserve", "scale", "materials"))
+            reserve = require_exact_integer(sect["reserve"], field="sect_used_stone", subject=sect_id)
+            scale = require_exact_integer(sect["scale"], field="sect_scale", subject=sect_id)
+            supply = require_exact_integer(sect["materials"], field="sect_materials", subject=sect_id)
             try:
                 with uow.savepoint("sect_donation_complete"):
                     updated = uow.execute(
@@ -563,21 +584,85 @@ class SectRenameSqlRepository:
                         (wallet - stone, contribution + stone, user_id, sect_id, wallet, contribution),
                     )
                     saved = uow.query_one("SELECT stone,sect_contribution FROM user_xiuxian WHERE user_id=?", (user_id,))
-                    if updated.rowcount != 1 or saved is None or tuple(as_int_like(saved[key]) for key in ("stone", "sect_contribution")) != (wallet - stone, contribution + stone):
+                    if updated.rowcount != 1 or saved is None or (
+                        require_exact_integer(saved["stone"], field="stone", subject=user_id),
+                        require_exact_integer(saved["sect_contribution"], field="sect_contribution", subject=user_id),
+                    ) != (wallet - stone, contribution + stone):
                         raise _DonationRejected("sect_donation_member_write_rejected", "actor")
                     updated = uow.execute(
-                        "UPDATE sects SET sect_used_stone=xiuxian_int_store(?,'sect_used_stone','actor'),sect_scale=?,sect_materials=xiuxian_int_store(?,'sect_materials','actor') WHERE sect_id=? AND xiuxian_int_cmp(COALESCE(sect_used_stone,0),?,1,'sect_used_stone','actor')=0 AND xiuxian_int_cmp(COALESCE(sect_scale,0),?)=0 AND xiuxian_int_cmp(COALESCE(sect_materials,0),?,1,'sect_materials','actor')=0",
+                        "UPDATE sects SET sect_used_stone=xiuxian_int_store(?,'sect_used_stone','actor'),sect_scale=xiuxian_int_store(?,'sect_scale','actor'),sect_materials=xiuxian_int_store(?,'sect_materials','actor') WHERE sect_id=? AND xiuxian_int_cmp(COALESCE(sect_used_stone,0),?,1,'sect_used_stone','actor')=0 AND xiuxian_int_cmp(COALESCE(sect_scale,0),?,1,'sect_scale','actor')=0 AND xiuxian_int_cmp(COALESCE(sect_materials,0),?,1,'sect_materials','actor')=0",
                         (reserve + stone, scale + stone, supply + materials, sect_id, reserve, scale, supply),
                     )
                     saved = uow.query_one("SELECT sect_used_stone,sect_scale,sect_materials FROM sects WHERE sect_id=?", (sect_id,))
-                    if updated.rowcount != 1 or saved is None or tuple(as_int_like(saved[key]) for key in ("sect_used_stone", "sect_scale", "sect_materials")) != (reserve + stone, scale + stone, supply + materials):
+                    if updated.rowcount != 1 or saved is None or (
+                        require_exact_integer(saved["sect_used_stone"], field="sect_used_stone", subject=sect_id),
+                        require_exact_integer(saved["sect_scale"], field="sect_scale", subject=sect_id),
+                        require_exact_integer(saved["sect_materials"], field="sect_materials", subject=sect_id),
+                    ) != (reserve + stone, scale + stone, supply + materials):
                         raise _DonationRejected("sect_donation_assets_write_rejected", "sect")
-                    receipt = uow.execute("INSERT INTO sect_donation_operations(operation_id,user_id,sect_id,stone,materials) VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),?)", (operation_id, user_id, sect_id, stone, materials))
+                    receipt = uow.execute(
+                        "INSERT INTO sect_donation_operations(operation_id,user_id,sect_id,stone,materials) "
+                        "VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),xiuxian_int_store(?,'materials','actor'))",
+                        (operation_id, user_id, sect_id, stone, materials),
+                    )
                     if receipt.rowcount != 1:
                         raise _DonationRejected("sect_donation_receipt_write_rejected", "actor")
+                    if durable_effects:
+                        data["effects_event_id"] = self._record_donation_effects(
+                            uow, operation_id, user_id, sect_id, stone, materials
+                        )
             except _DonationRejected as exc:
                 return {"status": "write_rejected", "reason": exc.reason, "subject": exc.subject, **data}
             return {"status": "donated", **data}
+
+    def _record_donation_effects(self, uow, operation_id, user_id, sect_id, stone, materials):
+        event_id = f"sect.donation.effects:{operation_id}"
+        moment = self.clock.now()
+        occurred_at = moment.isoformat()
+        detail = json.dumps({"donate_stone": stone, "materials": materials}, ensure_ascii=True)
+        # sect_donate is not an economy projection event; the ledger row is already atomic here.
+        recorded = uow.execute(
+            "INSERT INTO economy_log(user_id,sect_id,source,action,stone_delta,"
+            "sect_contribution_delta,sect_scale_delta,sect_materials_delta,detail,trace_id,event_id,created_at) "
+            "VALUES(?,?,'sect','donate',?,?,?,?,?,?,?,?)",
+            (user_id, sect_id, bind_sqlite_param(-stone, exact=True), bind_sqlite_param(stone, exact=True),
+             bind_sqlite_param(stone, exact=True), bind_sqlite_param(materials, exact=True),
+             detail, operation_id, event_id, moment.strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        saved = uow.query_one(
+            "SELECT user_id,sect_id,source,action,stone_delta,sect_contribution_delta,"
+            "sect_scale_delta,sect_materials_delta,detail,trace_id FROM economy_log WHERE event_id=?",
+            (event_id,),
+        )
+        expected = (user_id, sect_id, "sect", "donate", -stone, stone, stone, materials, detail, operation_id)
+        actual = None if saved is None else (
+            saved["user_id"], saved["sect_id"], saved["source"], saved["action"],
+            *(require_exact_integer(saved[key], field=key, subject="economy_log") for key in (
+                "stone_delta", "sect_contribution_delta", "sect_scale_delta", "sect_materials_delta")),
+            saved["detail"], saved["trace_id"],
+        )
+        if recorded.rowcount != 1 or actual != expected:
+            raise _DonationRejected("sect_donation_economy_write_rejected", "economy_log")
+        from ..daily.source_events import append_source_event
+
+        try:
+            append_source_event(
+                uow, OutboxStore(clock=self.clock), event_id=event_id, aggregate_type="player",
+                aggregate_id=user_id, event_type="game_event.projection",
+                payload={"operation_id": operation_id, "user_id": user_id, "event_key": "sect_donate",
+                         "amount": stone, "occurred_at": occurred_at,
+                         "meta": {"source": "sect", "action": "donate", "trace_id": operation_id,
+                                  "skip_statistics": True, "sect_id": sect_id,
+                                  "stone_delta": -stone, "sect_contribution_delta": stone,
+                                  "sect_scale_delta": stone, "sect_materials_delta": materials,
+                                  "detail": json.loads(detail)}},
+            )
+        except DomainError as exc:
+            if exc.code != "source_outbox_write_rejected":
+                raise
+            raise _DonationRejected("sect_donation_outbox_write_rejected", "domain_outbox") from exc
+        return event_id
+
     def change_position(self, operation_id, actor_id, target_id, requested_position, position_limits, *, manager_max_position):
         operation_id, actor_id, target_id = str(operation_id).strip(), str(actor_id), str(target_id);requested_position=int(requested_position);manager_max_position=int(manager_max_position);limits={int(k):max(0,int(v)) for k,v in position_limits.items()}
         if requested_position not in limits:return {"status":"invalid_position","actor_id":actor_id,"target_id":target_id}
@@ -619,7 +704,7 @@ class SectRenameSqlRepository:
     def kick(self, operation_id, actor_id, target_id, *, manager_max_position):
         operation_id, actor_id, target_id = str(operation_id).strip(), str(actor_id), str(target_id)
         manager_max_position = int(manager_max_position)
-        if actor_id == target_id: return {"status": "self_target", "actor_id": actor_id, "target_id": target_id}
+        if actor_id == target_id: return {"status": "self_target", "actor_id": actor_id, "target_id": target_id, "reason": "self_target", "subject": "target"}
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             old = uow.query_one("SELECT operation_type,actor_id,target_id,sect_id,sect_name,actor_name,target_name,actor_position,target_position FROM sect_member_removal_operations WHERE operation_id=?", (operation_id,))
             if old:
@@ -627,14 +712,14 @@ class SectRenameSqlRepository:
                     return {"status": "operation_conflict", "actor_id": actor_id, "target_id": target_id, "sect_id": old["sect_id"], "reason": "operation_conflict", "subject": "actor"}
                 return {"status": "duplicate", "actor_id": actor_id, "target_id": target_id, "sect_id": old["sect_id"], "sect_name": str(old["sect_name"] or ""), "actor_name": str(old["actor_name"] or ""), "target_name": str(old["target_name"] or ""), "actor_position": old["actor_position"], "target_position": old["target_position"]}
             actor=uow.query_one("SELECT sect_id,sect_position,user_name FROM user_xiuxian WHERE user_id=?",(actor_id,));target=uow.query_one("SELECT sect_id,sect_position,user_name FROM user_xiuxian WHERE user_id=?",(target_id,))
-            if actor is None:return {"status":"actor_not_found","actor_id":actor_id,"target_id":target_id}
-            if actor["sect_id"] is None:return {"status":"actor_not_in_sect","actor_id":actor_id,"target_id":target_id}
-            if target is None:return {"status":"target_not_found","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"]}
-            if int(actor["sect_position"] or 0)>manager_max_position:return {"status":"insufficient_rank","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"]}
-            if target["sect_id"]!=actor["sect_id"]:return {"status":"different_sect","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"]}
-            if int(target["sect_position"] or 0)<=int(actor["sect_position"] or 0):return {"status":"target_not_lower","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"]}
+            if actor is None:return {"status":"actor_not_found","actor_id":actor_id,"target_id":target_id,"reason":"actor_not_found","subject":"actor"}
+            if actor["sect_id"] is None:return {"status":"actor_not_in_sect","actor_id":actor_id,"target_id":target_id,"reason":"actor_not_in_sect","subject":"actor"}
+            if target is None:return {"status":"target_not_found","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"],"reason":"target_not_found","subject":"target"}
+            if int(actor["sect_position"] or 0)>manager_max_position:return {"status":"insufficient_rank","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"],"reason":"insufficient_rank","subject":"actor"}
+            if target["sect_id"]!=actor["sect_id"]:return {"status":"different_sect","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"],"reason":"different_sect","subject":"target"}
+            if int(target["sect_position"] or 0)<=int(actor["sect_position"] or 0):return {"status":"target_not_lower","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"],"reason":"target_not_lower","subject":"target"}
             sect=uow.query_one("SELECT sect_name FROM sects WHERE sect_id=?",(actor["sect_id"],));
-            if sect is None:return {"status":"sect_not_found","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"]}
+            if sect is None:return {"status":"sect_not_found","actor_id":actor_id,"target_id":target_id,"sect_id":actor["sect_id"],"reason":"sect_not_found","subject":"sect"}
             try:
                 with uow.savepoint("sect_kick"):
                     changed=uow.execute("UPDATE user_xiuxian SET sect_id=NULL,sect_position=NULL,sect_contribution=0 WHERE user_id=? AND sect_id=? AND sect_position=?",(target_id,target["sect_id"],target["sect_position"]))
@@ -661,11 +746,11 @@ class SectRenameSqlRepository:
                     return {"status": "operation_conflict", "user_id": user_id, "target_id": user_id, "sect_id": old["sect_id"], "reason": "operation_conflict", "subject": "actor"}
                 return {"status": "duplicate", "user_id": user_id, "sect_id": old["sect_id"], "sect_name": str(old["sect_name"] or ""), "actor_name": str(old["actor_name"] or ""), "target_name": str(old["target_name"] or ""), "actor_position": old["actor_position"], "target_position": old["target_position"]}
             actor = uow.query_one("SELECT sect_id,sect_position,user_name FROM user_xiuxian WHERE user_id=?", (user_id,))
-            if actor is None: return {"status": "user_not_found", "user_id": user_id, "target_id": user_id}
-            if actor["sect_id"] is None: return {"status": "not_in_sect", "user_id": user_id, "target_id": user_id}
-            if int(actor["sect_position"] or 0) == int(owner_position): return {"status": "owner_cannot_leave", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"], "actor_name": str(actor["user_name"] or ""), "target_name": str(actor["user_name"] or ""), "actor_position": actor["sect_position"], "target_position": actor["sect_position"]}
+            if actor is None: return {"status": "user_not_found", "user_id": user_id, "target_id": user_id, "reason": "user_not_found", "subject": "actor"}
+            if actor["sect_id"] is None: return {"status": "not_in_sect", "user_id": user_id, "target_id": user_id, "reason": "not_in_sect", "subject": "actor"}
+            if int(actor["sect_position"] or 0) == int(owner_position): return {"status": "owner_cannot_leave", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"], "actor_name": str(actor["user_name"] or ""), "target_name": str(actor["user_name"] or ""), "actor_position": actor["sect_position"], "target_position": actor["sect_position"], "reason": "owner_cannot_leave", "subject": "actor"}
             sect = uow.query_one("SELECT sect_name FROM sects WHERE sect_id=?", (actor["sect_id"],))
-            if sect is None: return {"status": "sect_not_found", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"]}
+            if sect is None: return {"status": "sect_not_found", "user_id": user_id, "target_id": user_id, "sect_id": actor["sect_id"], "reason": "sect_not_found", "subject": "sect"}
             try:
                 with uow.savepoint("sect_leave"):
                     changed = uow.execute("UPDATE user_xiuxian SET sect_id=NULL,sect_position=NULL,sect_contribution=0 WHERE user_id=? AND sect_id=? AND sect_position=?", (user_id,actor["sect_id"],actor["sect_position"]))
@@ -704,7 +789,7 @@ class SectRenameSqlRepository:
                 return {"status": "duplicate", "user_id": user_id, "sect_id": sect_id, "sect_name": str(old["sect_name"] or ""), "member_count": int(old["member_count"]), "member_limit": int(old["member_limit"])}
             user = uow.query_one("SELECT sect_id FROM user_xiuxian WHERE user_id=?", (user_id,))
             if user is None: return {"status": "user_missing", "user_id": user_id, "sect_id": sect_id}
-            if user["sect_id"] is not None: return {"status": "already_in_sect", "user_id": user_id, "sect_id": sect_id}
+            if user["sect_id"] not in (None, 0, "0"): return {"status": "already_in_sect", "user_id": user_id, "sect_id": sect_id}
             sect = uow.query_one("SELECT sect_name,sect_scale,join_open,closed FROM sects WHERE sect_id=?", (sect_id,))
             if sect is None: return {"status": "sect_missing", "user_id": user_id, "sect_id": sect_id}
             if int(sect["closed"] or 0) == 1: return {"status": "sect_closed", "user_id": user_id, "sect_id": sect_id, "sect_name": str(sect["sect_name"] or "")}
@@ -713,7 +798,7 @@ class SectRenameSqlRepository:
             if count >= limit: return {"status": "sect_full", "user_id": user_id, "sect_id": sect_id, "sect_name": str(sect["sect_name"] or ""), "member_count": count, "member_limit": limit}
             try:
                 with uow.savepoint("sect_member_join"):
-                    changed = uow.execute("UPDATE user_xiuxian SET sect_id=?,sect_position=? WHERE user_id=? AND sect_id IS NULL", (sect_id,member_position,user_id))
+                    changed = uow.execute("UPDATE user_xiuxian SET sect_id=?,sect_position=? WHERE user_id=? AND CAST(COALESCE(sect_id,0) AS TEXT)='0'", (sect_id,member_position,user_id))
                     expected_count = count + 1
                     saved_user = uow.query_one("SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id=?", (user_id,))
                     saved_sect = uow.query_one("SELECT join_open,closed FROM sects WHERE sect_id=?", (sect_id,))
@@ -764,8 +849,11 @@ class SectRenameSqlRepository:
                     return {"status": "sect_missing"}
                 if str(sect["sect_owner"]) != actor_id:
                     return {"status": "not_owner"}
-                if str(sect["sect_name"]) == new_name or uow.query_one("SELECT 1 AS ok FROM sects WHERE sect_name=? AND sect_id<>?", (new_name, sect_id)):
-                    return {"status": "name_exists"}
+                if str(sect["sect_name"]) == new_name or uow.query_one(
+                    "SELECT 1 AS ok FROM sects WHERE sect_name=? AND sect_id<>?",
+                    (new_name, sect_id),
+                ):
+                    return {"status": "name_exists", "reason": "name_exists", "subject": "sect_name"}
                 card = uow.query_one("SELECT goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?", (actor_id, card_id))
                 if as_int_like(sect["sect_used_stone"] or 0) < cost:
                     return {"status": "stone_insufficient"}

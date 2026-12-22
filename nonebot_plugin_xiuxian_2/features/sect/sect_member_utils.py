@@ -2,9 +2,10 @@ import random
 from typing import List
 from urllib.parse import quote
 
-from ...infrastructure.config.item_catalog import Items
 from .sectconfig import get_config
-from ..base.keyword_page import matches_keyword
+from .member_view import count_sect_positions, filter_sect_member_rows
+from .directory_view import get_sect_member_limit, sect_join_display_status
+from ...infrastructure.config.item_catalog import Items
 
 items = Items()
 sect_application = None
@@ -31,37 +32,6 @@ def bind_sect_member_dependencies(
 def _md_cmd_link(text: str, cmd: str) -> str:
     """生成 QQ 原生 Markdown 快捷指令链接"""
     return f"[{text}](mqqapi://aio/inlinecmd?command={quote(cmd)}&enter=false&reply=false)"
-
-
-def filter_sect_member_rows(rows, keyword, position_titles=None):
-    """按道号/职位名/境界/UID 过滤宗门成员行；空关键词保持原顺序。"""
-    query = str(keyword or "").strip()
-    if not query:
-        return list(rows)
-    titles = position_titles or {}
-    kept = []
-    for row in rows:
-        position = row.get("sect_position")
-        if matches_keyword(
-            [
-                row.get("user_name"),
-                titles.get(str(position), ""),
-                row.get("level"),
-                row.get("user_id"),
-            ],
-            query,
-        ):
-            kept.append(row)
-    return kept
-
-
-def count_sect_positions(rows):
-    """首页职位人数统计：{职位编号: 人数}。"""
-    counts = {}
-    for row in rows:
-        position = row.get("sect_position")
-        counts[position] = counts.get(position, 0) + 1
-    return counts
 
 
 def create_user_sect_task(user_id, sect_id=None, operation_id=None, replace_existing=False, *, return_failure=False):
@@ -425,35 +395,9 @@ def generate_random_sect_name(count: int = 1) -> List[str]:
     return options if count > 1 else options[0]
 
 
-def get_sect_member_limit(sect_scale):
-    """获取宗门人数上限"""
-    base_member_limit = 20
-    additional_members = sect_scale // 50000000
-    return min(base_member_limit + additional_members, 100)
-
-
 def can_join_sect(sect_id):
     """检查宗门是否可以加入"""
     sect_info = sect_application.get_sect_info(sect_id)
     count = (sect_application.count_sect_members(sect_id)
              if sect_info and not sect_info['closed'] and sect_info['join_open'] else 0)
     return sect_join_display_status(sect_info, count)
-
-
-def sect_join_display_status(sect_info, current_members):
-    if not sect_info:
-        return False, "宗门不存在"
-
-    if sect_info['closed']:
-        return False, "宗门已封闭"
-
-    if not sect_info['join_open']:
-        return False, "宗门关闭加入"
-
-    # 检查人数上限
-    max_members = get_sect_member_limit(sect_info['sect_scale'])
-
-    if current_members >= max_members:
-        return False, f"人数已满 ({current_members}/{max_members})"
-
-    return True, f"可加入 ({current_members}/{max_members})"

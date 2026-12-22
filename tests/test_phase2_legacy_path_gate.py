@@ -142,9 +142,10 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         for field in ("status", "reason", "call_graph", "evidence"):
             self.assertEqual(family[field], declared[field])
         graph = " ".join(family["call_graph"])
-        for owner in ("bank_ -> BankCommandApplication.execute", "BankCommandReceiptRepository.find",
+        for owner in ("bank_ -> execute -> BankCommandService.execute -> BankCommandApplication.execute",
+                      "BankCommandReceiptRepository.find",
                       "BankDepositApplication", "BankWithdrawalApplication", "BankUpgradeApplication",
-                      "BankInterestApplication", "BankAccountInfoApplication.get_info", "render_bank_reply",
+                      "BankInterestApplication", "BankAccountInfoApplication.get_info", "ReplyPlan",
                       "expected_saved_stone", "original expected_saved_at", "calculate_interest"):
             self.assertIn(owner, graph)
         self.assertIn("validates user/action/original amount before current account/configuration", graph)
@@ -169,6 +170,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         self.assertIn("GroupLifecycleNoticeApplication.handle", graph)
         self.assertIn("media_parse_link", graph)
         for evidence in ("nonebot_plugin_xiuxian_2/features/bank/command_application.py",
+                         "nonebot_plugin_xiuxian_2/features/bank/command_service.py",
+                         "nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py",
                          "nonebot_plugin_xiuxian_2/features/bank/command_receipt_repository.py",
                          "nonebot_plugin_xiuxian_2/features/bank/command_replies.py",
                          "tests/test_bank_command_ingress.py"):
@@ -878,8 +881,12 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         # the derived counts 661->662 and 347->348 without changing membership.
         # Six completed one-time migration commands were explicitly retired;
         # one stays in the frozen membership as a checked exclusion.
-        self.assertEqual(report["default_legacy_command_count"], 655)
-        self.assertEqual(report["default_legacy_command_backlog_count"], 343)
+        # Adapter-owned commands (activity, info, growth, daily, bank, and
+        # dungeon slices) are no longer legacy presentation declarations. They
+        # stay in the frozen scope and are validated through the expanded
+        # command-binding index; the legacy discovery counters exclude them.
+        self.assertEqual(report["default_legacy_command_count"], 607)
+        self.assertEqual(report["default_legacy_command_backlog_count"], 322)
         scope_path = Path(__file__).resolve().parents[1] / "tests/fixtures/refactor_phase2_legacy_paths.json"
         scope = json.loads(scope_path.read_text(encoding="utf-8"))
         inventory_drift_count = sum(len(entries) for entries in report["source_inventory_added"].values())

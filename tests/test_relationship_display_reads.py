@@ -17,9 +17,16 @@ def modules():
     return partner, partner_storage, user_info
 
 
+# Import command modules while the process-wide test data directory is still
+# active.  Some compatibility modules capture data paths at import time, so
+# deferring this import until after a test that swaps the global path would
+# leave a deleted fixture path cached for every later display test.
+_MODULES = modules()
+
+
 class DisplayBacklinkTests(unittest.TestCase):
     def test_backlinks_preserve_duplicates_order_and_historical_fanout(self):
-        _, storage, _ = modules()
+        _, storage, _ = _MODULES
         manager = Mock()
         rows = {str(i): {"mentor_id": "m"} for i in range(7)}
         rows.update(wrong={"mentor_id": "other"}, unbound={"mentor_id": " None "})

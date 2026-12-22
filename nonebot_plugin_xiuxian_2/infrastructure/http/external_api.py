@@ -5,7 +5,7 @@ from threading import RLock
 from io import BytesIO
 from pathlib import Path
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 
 from ..config.main import XiuConfig
 from .proxy import http_client

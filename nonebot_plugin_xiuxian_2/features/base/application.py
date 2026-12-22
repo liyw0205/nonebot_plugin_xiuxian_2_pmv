@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import json
+import logging
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
+from ...core.errors import DomainError
+from ...core.player_reasons import reason_text
 from ...infrastructure.database import DatabaseUnitOfWork
 
 from .._legacy_application import LegacyApplication
@@ -17,6 +21,9 @@ from .root_reroll_repository import BaseRootRerollSqlRepository
 from .robbery_repository import BaseStoneRobberySqlRepository
 from .theft_repository import BaseStoneTheftSqlRepository
 from .xiangyuan_application import XiangyuanApplication
+
+
+logger = logging.getLogger(__name__)
 
 
 class BaseApplication(LegacyApplication):
@@ -91,14 +98,17 @@ class BaseApplication(LegacyApplication):
                 raise RuntimeError("direct breakthrough effects are not configured")
             message = self.direct_breakthrough_effects.on_settled(payload=payload, event_id=event_id)
             with DatabaseUnitOfWork(repo.database, immediate=True) as uow:
-                uow.execute(
-                    "UPDATE direct_breakthrough_plans SET effects_message=? WHERE operation_id=?",
-                    (message, payload["operation_id"]),
-                )
-                repo.outbox.mark_sent(uow, event_id)
+                self._complete_direct_breakthrough_effects(uow, payload["operation_id"], message, event_id)
             return replace(result, message=payload["message"] + message)
-        except Exception:
+        except Exception as exc:
             # Keep the committed core and durable reservation available to reconcile.
+            reference = uuid4().hex[:12]
+            reason = str(exc.details.get("reason") or exc.code) if isinstance(exc, DomainError) else "breakthrough_effects_pending"
+            subject = str(exc.details.get("subject") or event_id) if isinstance(exc, DomainError) else event_id
+            logger.error(
+                "direct breakthrough effects failed event_id=%s reason=%s subject=%s reference=%s",
+                event_id, reason, subject, reference, exc_info=True,
+            )
             try:
                 if repo.database.is_file():
                     with DatabaseUnitOfWork(repo.database, immediate=True) as uow:
@@ -110,8 +120,33 @@ class BaseApplication(LegacyApplication):
                                 next_attempt_at=self._direct_breakthrough_next_attempt_at(current),
                             )
             except Exception:
-                pass
-            return replace(result, message=result.message + "\n统计或关系奖励尚未完成，已保留恢复记录。")
+                logger.error("direct breakthrough retry marker failed event_id=%s reference=%s",
+                             event_id, reference, exc_info=True)
+            detail = reason_text(reason) if isinstance(exc, DomainError) else ""
+            message = result.message + "\n突破已结算，统计或关系奖励尚未完成，请稍后查询结果或凭定位号联系管理员核对。"
+            if detail:
+                message += "\n" + detail
+            return replace(result, message=message + f"（定位号：{reference}）",
+                           reason=reason, subject=subject, diagnostic_id=reference)
+
+    def _complete_direct_breakthrough_effects(self, uow, operation_id, message, event_id):
+        changed = uow.execute(
+            "UPDATE direct_breakthrough_plans SET effects_message=? WHERE operation_id=?",
+            (message, operation_id),
+        )
+        if changed.rowcount != 1:
+            raise DomainError(
+                "breakthrough_effects_write_rejected", "effects receipt was not saved",
+                {"reason": "breakthrough_effects_write_rejected", "subject": "direct_breakthrough_plans"},
+            )
+        repo = self._direct_breakthrough_repository
+        repo.outbox.mark_sent(uow, event_id)
+        completed = repo.outbox.get(uow, event_id)
+        if completed is None or completed["status"] != "sent":
+            raise DomainError(
+                "breakthrough_effects_write_rejected", "effects completion was not saved",
+                {"reason": "breakthrough_effects_write_rejected", "subject": "domain_outbox"},
+            )
 
     def _direct_breakthrough_next_attempt_at(self, outbox_row) -> str:
         """Back off failed projections so a capped scan can rotate to newer events."""
@@ -152,6 +187,7 @@ class BaseApplication(LegacyApplication):
                 if result is None or result.effects_event_id != event_id:
                     raise ValueError("direct breakthrough receipt does not match outbox event")
             except Exception:
+                logger.exception("direct breakthrough recovery failed event_id=%s", event_id)
                 self._defer_direct_breakthrough_outbox(row)
 
     def _defer_direct_breakthrough_outbox(self, outbox_row) -> None:
@@ -166,18 +202,21 @@ class BaseApplication(LegacyApplication):
                         next_attempt_at=self._direct_breakthrough_next_attempt_at(current),
                     )
         except Exception:
-            pass
+            logger.exception("direct breakthrough recovery retry marker failed event_id=%s", outbox_row["event_id"])
 
     def reconcile_direct_breakthrough_event(self, record):
         if self.direct_breakthrough_effects is None:
             raise RuntimeError("direct breakthrough effects are not configured")
-        payload = record["payload"]
-        message = self.direct_breakthrough_effects.on_settled(payload=payload, event_id=str(record["event_id"]))
-        with DatabaseUnitOfWork(self._direct_breakthrough_repository.database, immediate=True) as uow:
-            uow.execute(
-                "UPDATE direct_breakthrough_plans SET effects_message=? WHERE operation_id=?",
-                (message, payload["operation_id"]),
-            )
+        repo = self._direct_breakthrough_repository
+        event_id = str(record["event_id"])
+        payload = self._direct_breakthrough_outbox_payload(record, event_id)
+        result = repo.get_result(payload["operation_id"], payload["user_id"])
+        if result is None or result.effects_event_id != event_id:
+            raise ValueError("direct breakthrough receipt does not match outbox event")
+        message = self.direct_breakthrough_effects.on_settled(payload=payload, event_id=event_id)
+        with DatabaseUnitOfWork(repo.database, immediate=True) as uow:
+            self._complete_direct_breakthrough_effects(uow, payload["operation_id"], message, event_id)
+
     def tribulation(self, *, operation_id: str, user_id: str, **kwargs: Any): return self._action("tribulation", operation_id=operation_id, user_id=user_id, **kwargs)
     def get_rename_result(self, operation_id: str):
         return BaseRenameSqlRepository(self.database).get_result(operation_id)

@@ -24,6 +24,10 @@ class EquipmentApplication:
         item_type: str,
         *,
         equip: bool,
+        user_rank: int | None = None,
+        item_rank: int | None = None,
+        root_type: str = "",
+        added_ranks: int | None = None,
     ) -> EquipmentChange:
         return self.repository.change(
             operation_id,
@@ -31,6 +35,10 @@ class EquipmentApplication:
             goods_id,
             item_type,
             equip=equip,
+            user_rank=user_rank,
+            item_rank=item_rank,
+            root_type=root_type,
+            added_ranks=added_ranks,
         )
 
 

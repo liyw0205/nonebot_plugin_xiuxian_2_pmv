@@ -9,6 +9,7 @@ import nonebot
 
 nonebot.init()
 
+from nonebot_plugin_xiuxian_2.features.trade.presentation import trade_commands
 from nonebot_plugin_xiuxian_2.features.trade.presentation.transaction_service import (
     AuctionQueueService,
 )

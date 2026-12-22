@@ -25,6 +25,7 @@ from nonebot_plugin_xiuxian_2.features.activity.read_model_application import (
     ActivityReadModelApplication,
 )
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from nonebot_plugin_xiuxian_2.adapters.nonebot.activity_messages import render_activity_message
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     strip_md_command_links,
 )
@@ -51,7 +52,7 @@ def _center_text() -> str:
         config_loader=lambda: CONFIG,
         clock=SimpleNamespace(now=lambda: datetime(2026, 10, 15, 12)),
     )
-    return app.activity_center_text()
+    return render_activity_message(app.activity_center_message())
 
 
 def _event() -> SimpleNamespace:
@@ -166,7 +167,7 @@ class ActivityCenterDeliveryContractTests(unittest.TestCase):
             config_loader=lambda: config,
             clock=SimpleNamespace(now=lambda: datetime(2026, 10, 15, 12)),
         )
-        text = app.activity_center_text()
+        text = render_activity_message(app.activity_center_message())
         assert "mqqapi://aio/inlinecmd" in text and "集字背包" in text
 
         plain_sent, md_sent = _send_through_entry(_bot(onebot=True), text, markdown=True)
@@ -182,12 +183,13 @@ class ActivityCenterDeliveryContractTests(unittest.TestCase):
 
     def test_center_handler_wires_shared_entry_with_fallback(self) -> None:
         source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
+            ROOT / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py'
         ).read_text(encoding="utf-8")
         start = source.index("@activity_center_cmd.handle")
-        block = source[start : source.index("@", start + 1)]
-        assert "native_markdown=True" in block
-        assert "fallback_msg=strip_md_command_links(text)" in block
+        block = source[start : source.index("@activity_stage_cmd", start + 1)]
+        assert 'await execute(bot, event, "center"' in block
+        assert "native_markdown=True, fallback_msg=fallback" in source
+        assert "else strip_md_command_links(text)" in source
 
 if __name__ == "__main__":
     unittest.main()

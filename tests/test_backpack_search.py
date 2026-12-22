@@ -67,8 +67,7 @@ class ParseBackpackArgTests(unittest.TestCase):
 class FilterTests(unittest.TestCase):
     def test_matches_name_and_type(self) -> None:
         self.assertTrue(matches_keyword({"name": "破境丹", "goods_type": "丹药"}, "破境"))
-        self.assertTrue(matches_keyword({"name": "破境丹", "goods_type": "丹药"}, "丹"))
-        self.assertTrue(matches_keyword({"name": "破境丹", "goods_type": "丹药"}, "丹"))
+        self.assertTrue(matches_keyword({"name": "青锋剑", "goods_type": "装备"}, "装备"))
 
     def test_case_insensitive(self) -> None:
         self.assertTrue(matches_keyword({"name": "MySword", "goods_type": "装备"}, "mysword"))

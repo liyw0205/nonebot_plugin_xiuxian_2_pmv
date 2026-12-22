@@ -3,6 +3,7 @@ from __future__ import annotations
 import __future__
 import ast
 import asyncio
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -102,6 +103,7 @@ def test_real_boss_reset_loop_logs_failure_instead_of_completion():
     reset = _function("set_boss_limits_reset", {
         "boss_application": SimpleNamespace(reset_daily_limit=lambda *args, **kwargs: result),
         "logger": logger,
+        "DatabaseUnitOfWork": SimpleNamespace(connection_scope=lambda: nullcontext()),
     }, source=(Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py')
     assert asyncio.run(reset("2026-10-07")) is result
     logger.error.assert_called_once()

@@ -3,11 +3,13 @@ import random
 import asyncio
 import time
 import os
+import hashlib
+import json
 from types import SimpleNamespace
 from datetime import datetime
 from typing import Any
 
-from nonebot.typing import T_State
+from ....compatibility.framework import T_State
 from ....paths import get_paths
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
 from ..application import BaseApplication
@@ -16,7 +18,7 @@ from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.database import DatabaseUnitOfWork
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
-from nonebot import get_bot
+from ....compatibility.framework import get_bot
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -27,8 +29,8 @@ from ....adapters.nonebot.event_bridge import (
     PrivateMessageEvent,
     get_at_user_id,
 )
-from nonebot.log import logger
-from nonebot.params import CommandArg
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
 from ....infrastructure.config.game_catalog import jsondata
 from ...combat_settlement.engine import Boss_fight
 from ....infrastructure.database.game_storage import (
@@ -91,7 +93,10 @@ from ...sign_in.statistics_view import (
 from ...sign_in.lottery_application import LotteryApplication
 from ...sign_in.effects import NullSignInEffects
 from ...player_state.application import PlayerStateApplication
-from ..registration_batch import RegistrationBatcher, RegistrationRequest
+from ..registration_application import (
+    RegistrationApplication,
+    RegistrationProfile,
+)
 from .breakthrough_tribulation import *  # noqa: F401,F403
 from .xiangyuan import clear_all_xiangyuan, reset_xiangyuan_daily  # noqa: F401
 
@@ -184,7 +189,77 @@ def _stone_gift_service():
     return _stone_gift_service_instance
 
 
-registration_batcher = RegistrationBatcher(_sql_message)
+def _registration_profile(role_id: str) -> RegistrationProfile:
+    root, root_type = XiuxianJsonDate().linggen_get()
+    rate = _sql_message().get_root_rate(root_type, role_id)
+    return RegistrationProfile(
+        root=root,
+        root_type=root_type,
+        power=int(100 * float(rate)),
+        create_time=str(runtime_clock.now()),
+        user_stamina=XiuConfig().max_stamina,
+    )
+
+
+_registration_application_instance: RegistrationApplication | None = None
+
+
+def _registration_application() -> RegistrationApplication:
+    global _registration_application_instance
+    if _registration_application_instance is None:
+        _registration_application_instance = RegistrationApplication(
+            get_paths().game_db,
+            profile_factory=_registration_profile,
+            name_factory=generate_daohao,
+            clock=runtime_clock,
+        )
+    return _registration_application_instance
+
+
+def _registration_role_id(real_user_id: str) -> str:
+    user_id = get_active_user_id(real_user_id)
+    try:
+        from ...admin.impersonation_state import get_impersonating_target
+
+        imp_id = get_impersonating_target(real_user_id)
+        if imp_id:
+            user_id = str(imp_id)
+            logger.warning(f"管理员 {real_user_id} 正在伪装 {user_id} 执行【我要修仙】")
+    except Exception:
+        pass
+    return str(user_id)
+
+
+def _registration_operation_id(bot: Bot, event: MessageEvent, actor_id: str, role_id: str) -> str:
+    message_id = getattr(event, "message_id", None)
+    if message_id is None or not str(message_id).strip():
+        return ""
+    adapter = getattr(bot, "adapter", None)
+    get_adapter_name = getattr(adapter, "get_name", None)
+    adapter_name = str(get_adapter_name()) if callable(get_adapter_name) else ""
+    event_type = event.get_type() if callable(getattr(event, "get_type", None)) else ""
+    session_id = event.get_session_id() if callable(getattr(event, "get_session_id", None)) else ""
+    source = json.dumps(
+        [adapter_name, str(bot.self_id), str(event_type), str(session_id), str(message_id), actor_id, role_id],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    return "nonebot-registration:" + hashlib.sha256(source.encode("utf-8")).hexdigest()
+
+
+def _registration_reply(outcome) -> str:
+    if not outcome.ok:
+        return outcome.message
+    data = outcome.data or {}
+    return (
+        f"{data['create_message']}\n"
+        f"你获得了随机道号：{data['user_name']}\n"
+        "耳边响起一个神秘人的声音：不要忘记仙途奇缘！\n"
+        "基础指令：修仙帮助"
+        "\n初入仙途可查看修行目标，开启后按自己的节奏完成引导、领取成长奖励。"
+    )
+
+
 _player_data_manager_instance = None
 
 
@@ -852,9 +927,35 @@ async def run_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
 
     # 先查当前激活身份是否已注册（内部已兼容：伪装ID > active_id > 本号）
     isUser, user_info, msg = check_user(event)
+    real_user_id = str(event.get_user_id())
+    user_id = str(user_info["user_id"]) if isUser and user_info else _registration_role_id(real_user_id)
+    operation_id = _registration_operation_id(bot, event, real_user_id, user_id)
+
+    # A persisted registration result takes precedence over the profile-exists shortcut.
+    if isUser and operation_id:
+        previous = await asyncio.to_thread(
+            _registration_application().replay,
+            operation_id,
+            actor_id=real_user_id,
+            role_id=user_id,
+        )
+        if previous is not None:
+            await handle_send(
+                bot,
+                event,
+                _registration_reply(previous),
+                md_type="修仙",
+                k1="帮助",
+                v1="修仙帮助",
+                k2="存档",
+                v2="我的修仙信息",
+                k3="修行目标",
+                v3="修行目标",
+            )
+            await run_xiuxian.finish()
 
     # 已注册直接返回
-    if isUser:
+    if isUser or user_info is not None:
         await handle_send(
             bot,
             event,
@@ -869,73 +970,22 @@ async def run_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         )
         await run_xiuxian.finish()
 
-    # 未注册时，按统一生效ID规则计算：伪装ID > active_id > 本号
-    real_user_id = str(event.get_user_id())
-
-    # 先本号/化身
-    user_id = get_active_user_id(real_user_id)
-
-    # 再伪装（优先级最高）
-    try:
-        from ...admin.impersonation_state import get_impersonating_target
-        imp_id = get_impersonating_target(real_user_id)
-        if imp_id:
-            user_id = str(imp_id)
-            logger.warning(f"管理员 {real_user_id} 正在伪装 {user_id} 执行【我要修仙】")
-    except Exception:
-        # 防御式处理，避免导入异常影响注册
-        pass
-
-    # 再查一次目标 ID：避免 check_user 读到重复行/缓存竞态时重复建档
-    if get_user_profile(user_id):
-        await handle_send(
-            bot,
-            event,
-            "您已踏入修仙世界，输入【我的修仙信息】查看数据吧！",
-            md_type="修仙",
-            k1="存档",
-            v1="我的修仙信息",
-            k2="帮助",
-            v2="修仙帮助",
-            k3="签到",
-            v3="修仙签到",
-        )
-        await run_xiuxian.finish()
-
-    root, root_type = XiuxianJsonDate().linggen_get()
-    rate = _sql_message().get_root_rate(root_type, user_id)
-    power = 100 * float(rate)
-    create_time = str(runtime_clock.now())
-
-    # 并发注册直接尝试插入；道号冲突时只重试当前用户，不先做全表查重。
-    for _ in range(20):
-        user_name = generate_daohao()
-        is_new_user, create_msg = await registration_batcher.submit(
-            RegistrationRequest(user_id, root, root_type, int(power), create_time, user_name)
-        )
-        if is_new_user is not None:
-            break
-    else:
-        await handle_send(bot, event, "当前注册人数较多，道号生成冲突，请稍后重试。")
-        await run_xiuxian.finish()
-
-    if is_new_user:
+    outcome = await asyncio.to_thread(
+        _registration_application().register,
+        operation_id,
+        actor_id=real_user_id,
+        role_id=user_id,
+    )
+    if outcome.ok and not outcome.replayed:
         # 补全初始气血
         new_user_info = get_user_profile(user_id)
         if new_user_info and (new_user_info.get('hp') is None or new_user_info.get('hp') == 0):
             _initialize_player_state(user_id, new_user_info)
 
-    final_msg = (
-        f"{create_msg}\n"
-        f"你获得了随机道号：{user_name}\n"
-        f"耳边响起一个神秘人的声音：不要忘记仙途奇缘！\n"
-        f"基础指令：修仙帮助"
-        f"\n初入仙途可查看修行目标，开启后按自己的节奏完成引导、领取成长奖励。"
-    )
     await handle_send(
         bot,
         event,
-        final_msg,
+        _registration_reply(outcome),
         md_type="修仙",
         k1="帮助",
         v1="修仙帮助",

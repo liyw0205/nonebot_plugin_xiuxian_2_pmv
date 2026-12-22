@@ -32,7 +32,7 @@ class VoidRealmApplication:
                    "issued_at": issued_at, "content_version": content_version}
         expectations, deadlines = [], []
 
-        def settle_daily(unit, run, gains):
+        def _settle_daily(unit, run, gains):
             if run.mode == "daily" and run.phase == "terminal":
                 from .challenge_repository import ChallengeRepository
                 gains.extend(ChallengeRepository(self.repository).settle(unit, run, int(self.clock()), expectations))
@@ -66,7 +66,7 @@ class VoidRealmApplication:
                 entry = ChallengeRepository(self.repository).active_entry(uow, run)
                 if int(self.clock()) >= entry["finish_deadline"]:
                     expired, gains = expire_run(run), []
-                    settle_daily(uow, expired, gains)
+                    _settle_daily(uow, expired, gains)
                     uow.execute("DELETE FROM void_realm_previews WHERE owner=?", (owner,))
                     return [(expired, actual_version)], gains, {"status": "success", "run_id": run.id, "command": command, "summary": expired.summary}
                 deadlines.append((entry["finish_deadline"], run.challenge_day))
@@ -74,12 +74,12 @@ class VoidRealmApplication:
                 self.repository.confirm_preview(uow, owner, args.get("_scene", owner), run, actual_version, command, args, now)
             if command == "restart":
                 old, old_gains = transition(run, "end", {"confirmed": args.get("confirmed")})
-                settle_daily(uow, old, old_gains)
+                _settle_daily(uow, old, old_gains)
                 new_id = uuid.uuid5(uuid.NAMESPACE_URL, owner + "/" + operation).hex
                 new, gains = new_run(new_id, owner, self.seed_factory(), display_name, args.get("difficulty", "normal"))
                 return [(old, actual_version), (new, 0)], old_gains + gains, {"status": "success", "run_id": new.id, "ended_run_id": old.id, "command": command}
             updated, gains = transition(run, command, args)
-            settle_daily(uow, updated, gains)
+            _settle_daily(uow, updated, gains)
             result = {"status": "success", "run_id": updated.id, "command": command}
             if updated.stage != run.stage:
                 result["map_stage_changed"] = True

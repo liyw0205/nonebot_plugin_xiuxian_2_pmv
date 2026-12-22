@@ -2,16 +2,30 @@ import copy
 import random
 import time
 from . import cooperative_commands
+from ....adapters.nonebot.dungeon_team_mutations import (
+    create_team_cmd, invite_team_cmd, agree_team_cmd, reject_team_cmd,
+    leave_team_cmd, kick_team_cmd, disband_team_cmd, transfer_team_cmd,
+    create_team_handler, invite_team_handler, agree_team_handler, reject_team_handler,
+    leave_team_handler, kick_team_handler, disband_team_handler, transfer_team_handler,
+)
+from ..team_mutation_presenter import TeamMutationPresenter
+from ....adapters.nonebot.dungeon_queries import (
+    view_team_cmd, help_team_cmd, help_dungeon_cmd, dungeon_info, dungeon_shop,
+    dungeon_status, dungeon_explore_history, view_team_handler, help_team_cmd_,
+    help_dungeon_cmd_, handle_dungeon_info, handle_dungeon_shop, handle_dungeon_status,
+    dungeon_explore_history_,
+)
+from ..query_command_service import DUNGEON_SHOP, __dungeon_help__, __team_help__
 from datetime import datetime, timedelta
 from typing import Union, Any
 
-from nonebot import get_bot, require
+from ....compatibility.framework import get_bot, require
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
-from nonebot.permission import SUPERUSER
-from nonebot.log import logger
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import MatcherException, ProcessException
 
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -31,7 +45,6 @@ from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....core.number_format import number_to
 from ....adapters.nonebot.player_checks import check_user_type
 from ...admin.impersonation_state import _impersonating_users
-from ....adapters.nonebot.message_helpers import send_help_message
 from ...combat_settlement.engine import (
     get_players_attributes,
     pve_fight,
@@ -43,16 +56,6 @@ from ....infrastructure.config.main import XiuConfig, convert_rank
 from ....infrastructure.config.game_catalog import jsondata
 
 from .dungeon_manager import DungeonManager
-from ..team_presentation import (
-    TeamInviteResponseResult,
-    build_invite_response_message,
-    build_team_view,
-    build_team_view_message,
-    build_transfer_team_not_member_message,
-    build_transfer_team_self_message,
-    build_transfer_team_success_message,
-    build_team_invite_private_message,
-)
 from ..application import (
     DungeonApplication,
     DungeonExploreExecutionApplication,
@@ -74,7 +77,6 @@ from ..explore_rewards import (
 from ....paths import get_paths
 from ..explore_history import (
     DungeonExploreHistoryApplication,
-    format_dungeon_explore_history,
 )
 from ..explore_snapshot import (
     DungeonExploreSnapshotApplication,
@@ -107,12 +109,6 @@ def _sql_message():
         _sql_message_instance = XiuxianDateManage()
     return _sql_message_instance
 
-
-DUNGEON_SHOP = {
-    1999: {"name": "渡厄丹", "cost": 100000},
-    20012: {"name": "秘境加速券", "cost": 500000},
-    20004: {"name": "蕴灵石", "cost": 1000000},
-}
 
 _dungeon_manager_instance = None
 
@@ -147,12 +143,6 @@ def _now_dt():
 def _team_cooldown_until(hours: int = TEAM_JOIN_CD_HOURS) -> str:
     return (_now_dt() + timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
 
-
-def _team_operation_id(event, action: str, user_id: str) -> str:
-    event_id = getattr(event, "message_id", None)
-    if event_id:
-        return f"dungeon-team-{action}:{event_id}:{user_id}"
-    return f"dungeon-team-{action}:{dungeon_ids.new_id()}:{user_id}"
 
 
 def _freeze_json(value: Any) -> Any:
@@ -194,591 +184,30 @@ def _missing_team_snapshot(team_id: str = "") -> TeamStateSnapshot:
 
 
 def _team_mutation_message(action: str, result: TeamMutationResult) -> str:
-    if result.status not in {"applied", "duplicate"} and getattr(result, "reason", ""):
-        subjects = {}
-        if action == "create" and getattr(result, "subject", ""):
-            subjects[result.subject] = f"队伍【{result.team_name or result.team_id}】"
-        if action == "invite" and getattr(result, "subject", ""):
-            if result.reason.startswith("dungeon_team_invite_expiry_"):
-                subjects[result.subject] = f"旧邀请【{result.subject}】"
-            else:
-                target = _sql_message().get_user_info_with_id(result.target_id) or {}
-                subjects[result.subject] = f"被邀请者【{target.get('user_name', result.target_id)}】"
-        if action == "join" and getattr(result, "subject", ""):
-            if result.reason.startswith("dungeon_team_join_invite_"):
-                subjects[result.subject] = f"邀请【{result.subject}】"
-            elif result.reason.startswith("dungeon_team_join_cooldown_"):
-                target = _sql_message().get_user_info_with_id(result.target_id) or {}
-                subjects[result.subject] = f"入队玩家【{target.get('user_name', result.target_id)}】"
-            else:
-                subjects[result.subject] = f"队伍【{result.team_name or result.team_id}】"
-        if action == "reject" and getattr(result, "subject", ""):
-            subjects[result.subject] = f"邀请【{result.subject}】"
-        if action == "transfer" and getattr(result, "subject", ""):
-            subjects[result.subject] = f"队伍【{result.team_name or result.team_id}】"
-        return result_failure({"create": "创建队伍", "invite": "邀请组队", "join": "同意组队", "reject": "拒绝组队", "transfer": "转移队长"}.get(action, "队伍操作"), result, subjects=subjects)
-    target_info = _sql_message().get_user_info_with_id(result.target_id) or {}
-    target_name = target_info.get("user_name", result.target_id or "指定用户")
-    if action == "create":
-        if result.status in {"applied", "duplicate"}:
-            return (
-                f"🎉 队伍【{result.team_name}】创建成功！\n队伍ID：{result.team_id}\n"
-                f"📢 使用【邀请组队 道号】来邀请其他人加入！"
-            )
-        messages = {
-            "group_required": "组队功能只能在群聊中使用！",
-            "user_missing": "未找到道友数据，创建队伍失败！",
-            "user_has_team": "你已经在一个队伍中了，请先退出当前队伍！",
-            "session_active": "副本探索会话进行中，无法创建队伍！",
-        }
-        if result.status == "cooldown_active":
-            return f"你当前处于组队冷却中，剩余：{format_seconds(result.cooldown_seconds)}，不可创建队伍。"
-        return messages.get(result.status) or result_failure("创建队伍", result)
-    if action == "invite":
-        if result.status in {"applied", "duplicate"}:
-            return f"📨 已向{target_name}发送组队邀请，等待对方回应..."
-        messages = {
-            "group_required": "组队功能只能在群聊中使用！",
-            "target_missing": "未找到指定的用户，请检查道号或艾特是否正确！",
-            "user_missing": "目标用户信息异常，无法发送邀请！",
-            "team_disbanded": "你还没有创建或加入任何队伍！",
-            "actor_not_leader": "只有队长才能邀请成员！",
-            "team_full": "队伍已满，无法邀请新成员！",
-            "user_has_team": f"{target_name}已有队伍！",
-            "invite_pending": "对方已有待处理的组队邀请，请稍后再试！",
-            "session_active": "副本探索会话进行中，无法变更队伍！",
-        }
-        if result.status == "cooldown_active":
-            return f"{target_name}当前处于组队冷却中（剩余{format_seconds(result.cooldown_seconds)}），不可被邀请。"
-        return messages.get(result.status) or result_failure("邀请组队", result)
-    if action == "join":
-        if result.status in {"applied", "duplicate"}:
-            leader = _sql_message().get_user_info_with_id(result.leader_id) or {}
-            return build_invite_response_message(
-                TeamInviteResponseResult(
-                    "joined",
-                    team_name=result.team_name,
-                    leader_name=leader.get("user_name", result.leader_id),
-                    member_count=result.member_count,
-                    max_members=result.max_members,
-                )
-            )
-        messages = {
-            "invite_invalid": "没有有效的待处理组队邀请！",
-            "wrong_group": f"此邀请是在群{result.group_id}发出的，请在该群或私聊中进行操作。",
-            "team_disbanded": "该队伍已解散！",
-            "user_has_team": "你已经在一个队伍中了，无法接受邀请！",
-            "team_full": "该队伍已满员！",
-            "session_active": "副本探索会话进行中，无法变更队伍！",
-        }
-        if result.status == "cooldown_active":
-            return "你当前处于组队冷却中，无法加入队伍！"
-        return messages.get(result.status) or result_failure("加入队伍", result)
-    if action == "reject":
-        if result.status in {"applied", "duplicate"}:
-            return build_invite_response_message(TeamInviteResponseResult("rejected"))
-        if result.status == "wrong_group":
-            return f"此邀请是在群{result.group_id}发出的，请在该群或私聊中进行操作。"
-        return result_failure("拒绝组队", result, messages={"invite_invalid": "没有有效的待处理组队邀请。"})
-    if action == "transfer":
-        if result.status in {"applied", "duplicate"}:
-            return build_transfer_team_success_message(target_name)
-        return {
-            "team_missing": "你不在任何队伍中！",
-            "actor_not_leader": "只有队长才能转移队长职位！",
-            "self_target": build_transfer_team_self_message(),
-            "target_not_member": build_transfer_team_not_member_message(),
-            "session_active": "副本探索会话进行中，无法变更队伍！",
-        }.get(result.status) or result_failure("转移队长", result)
-    return report_exception("队伍操作", ValueError("unsupported team action"))
+    return TeamMutationPresenter(_sql_message(), failure=result_failure).mutation(action, result)
 
 
 def _team_exit_message(action: str, result: TeamExitResult) -> str:
-    if result.status not in {"applied", "duplicate"} and getattr(result, "reason", ""):
-        if action == "disband" and getattr(result, "subject", ""):
-            if result.reason.startswith("dungeon_team_disband_cooldown_"):
-                subjects = {result.subject: f"队伍成员【{result.subject}】"}
-            elif result.reason.startswith("dungeon_team_disband_invite_"):
-                subjects = {result.subject: f"邀请【{result.subject}】"}
-            else:
-                subjects = {result.subject: f"队伍【{result.team_name or result.team_id}】"}
-            return result_failure("解散队伍", result, subjects=subjects)
-        if action == "kick" and getattr(result, "subject", ""):
-            if result.reason.startswith("dungeon_team_kick_cooldown_"):
-                subjects = {result.subject: "被移除队员"}
-            elif result.reason.startswith("dungeon_team_kick_invite_"):
-                subjects = {result.subject: f"邀请【{result.subject}】"}
-            else:
-                subjects = {result.subject: f"队伍【{result.team_name or result.team_id}】"}
-            return result_failure("踢出队伍", result, subjects=subjects)
-        if action == "leave" and getattr(result, "subject", ""):
-            if result.reason.startswith("dungeon_team_leave_cooldown_"):
-                subjects = {result.subject: "离队玩家"}
-            elif result.reason.startswith("dungeon_team_leave_invite_"):
-                subjects = {result.subject: f"邀请【{result.subject}】"}
-            else:
-                subjects = {result.subject: f"队伍【{result.team_name or result.team_id}】"}
-            return result_failure("离开队伍", result, subjects=subjects)
-        return result_failure("退出队伍", result)
-    if result.status not in {"applied", "duplicate"}:
-        return {
-            "team_missing": "你不在任何队伍中！",
-            "actor_not_member": "你不在任何队伍中！",
-            "actor_not_leader": "只有队长才能执行此操作！",
-            "target_not_member": "该成员不在你的队伍中！",
-            "self_target": "不能踢出自己！",
-            "session_active": "副本探索会话进行中，无法变更队伍！",
-        }.get(result.status) or result_failure("退出队伍", result)
-    if action == "leave":
-        cooldown_message = f"\n组队冷却至{result.cooldown_until}。" if result.target_id in result.cooldown_members else ""
-        if result.disbanded:
-            return f"你已离开队伍【{result.team_name}】，队伍已解散。" + cooldown_message
-        if result.new_leader_id:
-            leader = _sql_message().get_user_info_with_id(result.new_leader_id) or {}
-            return f"你已离开队伍【{result.team_name}】，当前队长为{leader.get('user_name', result.new_leader_id)}。" + cooldown_message
-        return f"你已离开队伍【{result.team_name}】。" + cooldown_message
-    if action == "kick":
-        target = _sql_message().get_user_info_with_id(result.target_id) or {}
-        cooldown_message = f"\n对方组队冷却至{result.cooldown_until}。" if result.target_id in result.cooldown_members else ""
-        return f"已将成员{target.get('user_name', result.target_id)}踢出队伍。" + cooldown_message
-    cooldown_message = (
-        f"\n{len(result.cooldown_members)}名符合冷却条件的队员组队冷却至{result.cooldown_until}。"
-        if result.cooldown_members else ""
-    )
-    return f"队伍【{result.team_name}】已解散。" + cooldown_message
+    return TeamMutationPresenter(_sql_message(), failure=result_failure).exit(action, result)
 
 
 # =========================
 # 指令注册
 # =========================
-create_team_cmd = on_command("创建队伍", aliases={"新建队伍"}, priority=5, block=True)
-invite_team_cmd = on_command("邀请组队", aliases={"邀请入队", "组队邀请"}, priority=5, block=True)
-agree_team_cmd = on_command("同意组队", aliases={"加入队伍", "接受组队", "组队同意"}, priority=5, block=True)
-reject_team_cmd = on_command("拒绝组队", aliases={"拒绝入队"}, priority=5, block=True)
-leave_team_cmd = on_command("离开队伍", aliases={"退出队伍"}, priority=5, block=True)
-kick_team_cmd = on_command("踢出队伍", aliases={"移除队员"}, priority=5, block=True)
-disband_team_cmd = on_command("解散队伍", aliases={"解散组队"}, priority=5, block=True)
-view_team_cmd = on_command("查看队伍", aliases={"队伍信息", "我的队伍"}, priority=5, block=True)
-help_team_cmd = on_command("队伍帮助", aliases={"组队帮助", "组队指令"}, priority=5, block=True)
-transfer_team_cmd = on_command("转移队长", aliases={"队长转让", "转让队长"}, priority=5, block=True)
-
-dungeon_info = on_command("副本信息", aliases={"今日副本"}, priority=5, block=True)
 explore_dungeon = on_command("探索副本", aliases={"副本探索", "挑战副本"}, priority=5, block=True)
 dungeon_exit = on_command("退出副本", aliases={"离开副本"}, priority=5, block=True)
-dungeon_shop = on_command("副本商店", priority=5, block=True)
 dungeon_purchase = on_command("副本兑换", aliases={"副本购买"}, priority=5, block=True)
-dungeon_status = on_command("我的副本状态", aliases={"副本状态", "我的副本信息"}, priority=5, block=True)
-dungeon_explore_history = on_command(
-    "我的副本记录", aliases={"副本记录", "副本探索记录"}, priority=5, block=True
-)
 reset_command = on_command("重置副本", aliases={"手动重置"}, priority=5, block=True, permission=SUPERUSER)
-help_dungeon_cmd = on_command("副本帮助", aliases={"副本指令"}, priority=5, block=True)
 
 scheduler = require("nonebot_plugin_apscheduler").scheduler
 
 cache_team_help = {}
 cache_dungeon_help = {}
 
-__dungeon_help__ = """
-**副本帮助**
----
-**指令**
-- 副本信息
-> 查看今日开放的副本
-- 探索副本
-> 开始挑战副本
-- 我的副本状态
-> 查看个人副本进度
-- 我的副本记录
-> 查看近7天探索结果与奖励摘要
-- 副本帮助
-> 查看本帮助
-""".strip()
-
-__team_help__ = """
-**组队帮助**
----
-**指令**
-- 创建队伍 [队伍名]
-> 创建新队伍
-- 邀请组队 道号
-> 邀请其他道友入队
-- 同意组队
-> 同意组队邀请
-- 拒绝组队
-> 拒绝组队邀请
-- 离开队伍
-> 离开当前队伍
-- 踢出队伍 道号
-> 踢出队员（队长）
-- 解散队伍
-> 解散队伍（队长）
-- 查看队伍
-> 查看队伍信息
-- 转让队长 道号
-> 把队长转让给队员
-- 组队帮助
-> 查看本帮助
-""".strip()
-
-
-# =========================
-# 帮助
-# =========================
-@help_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def help_team_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    msg = __team_help__
-    await send_help_message(bot, event, msg, k1="创建队伍", v1="创建队伍", k2="查看队伍", v2="查看队伍", k3="队伍帮助", v3="队伍帮助")
-    await help_team_cmd.finish()
-
-
-@help_dungeon_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def help_dungeon_cmd_(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    msg = __dungeon_help__
-    await send_help_message(bot, event, msg, k1="副本信息", v1="副本信息", k2="探索副本", v2="探索副本", k3="副本状态", v3="我的副本状态")
-    await help_dungeon_cmd.finish()
-
 
 # =========================
 # 组队逻辑
 # =========================
-@create_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("创建队伍")
-async def create_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent], args: Message = CommandArg()):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await create_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "create", user_id)
-    group_id = event.group_id if isinstance(event, GroupMessageEvent) else None
-
-    team_name = args.extract_plain_text().strip()
-    if not team_name:
-        team_name = f"{user_info['user_name']}的队伍"
-
-    team_id = f"{group_id or 'private'}_{operation_id.rsplit(':', 2)[-2]}"
-    now = runtime_clock.now()
-    result = dungeon_team_application.create(
-        operation_id, team_id, team_name, user_id, group_id,
-        now.strftime("%Y-%m-%d %H:%M:%S"), now.timestamp(),
-    )
-    await handle_send(bot, event, _team_mutation_message("create", result), md_type="team", k1="邀请组队", v1="邀请组队", k2="查看队伍", v2="查看队伍", k3="队伍帮助", v3="队伍帮助")
-    await create_team_cmd.finish()
-
-
-@invite_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("邀请组队")
-async def invite_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent], args: Message = CommandArg()):
-    notification_bot_id = str(bot.self_id)
-    notification_scene = get_chat_scene(event)
-    source_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "")
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await invite_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "invite", user_id)
-    arg = args.extract_plain_text().strip()
-    target_user_id = get_at_user_id(args)
-    if not target_user_id and arg:
-        target_db_info = _sql_message().get_user_info_with_name(arg)
-        if target_db_info:
-            target_user_id = str(target_db_info['user_id'])
-    target_user_id = str(target_user_id or "")
-    group_id = str(getattr(event, "group_id", "") or "")
-    replay = dungeon_team_application.operation_result(operation_id, "invite")
-    if replay is not None:
-        if replay.target_id != target_user_id or replay.group_id != group_id:
-            replay = TeamMutationResult("state_changed", reason="operation_conflict", target_id=target_user_id, group_id=group_id)
-        await handle_send(bot, event, _team_mutation_message("invite", replay), md_type="team", k1="查看队伍", v1="查看队伍", k2="队伍帮助", v2="队伍帮助")
-        await invite_team_cmd.finish()
-
-    team_id = dungeon_team_application.team_id_for_user(user_id) or ""
-    now = runtime_clock.now().timestamp()
-    invite_id = f"{operation_id}:{target_user_id or 'missing'}"
-    result = dungeon_team_application.invite(
-        operation_id,
-        invite_id,
-        team_id,
-        user_id,
-        target_user_id,
-        group_id,
-        now + 60,
-        now,
-        bot_id=notification_bot_id,
-        source_message_id=source_message_id,
-        notification_scene=notification_scene,
-    )
-    await handle_send(bot, event, _team_mutation_message("invite", result), md_type="team", k1="查看队伍", v1="查看队伍", k2="队伍帮助", v2="队伍帮助")
-
-    try:
-        if result.status == "applied" and isinstance(event, GroupMessageEvent):
-            await delivery_service.send_to_user(
-                bot,
-                str(target_user_id),
-                build_team_invite_private_message(
-                    group_id=str(event.group_id),
-                    inviter_name=user_info['user_name'],
-                ),
-            )
-    except Exception as e:
-        logger.warning(f"私聊通知被邀请者失败: {e}")
-
-    await invite_team_cmd.finish()
-
-
-@agree_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("同意组队")
-async def agree_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await agree_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "join", user_id)
-    replay = dungeon_team_application.operation_result(operation_id, "join")
-    if replay is not None:
-        if isinstance(event, GroupMessageEvent) and replay.group_id and replay.group_id != str(event.group_id):
-            replay = TeamMutationResult("state_changed", reason="operation_conflict")
-        await handle_send(bot, event, _team_mutation_message("join", replay), md_type="team", k1="查看队伍", v1="查看队伍", k2="队伍帮助", v2="队伍帮助")
-        await agree_team_cmd.finish()
-
-    now = runtime_clock.now().timestamp()
-    invite = dungeon_team_application.pending_invite(user_id, now)
-    invite_id = invite.invite_id if invite else ""
-    team_id = invite.team_id if invite else ""
-    inviter_id = invite.inviter_id if invite else ""
-    invite_group_id = invite.group_id if invite else ""
-    request_group_id = (
-        str(event.group_id) if isinstance(event, GroupMessageEvent) else invite_group_id
-    )
-    join_result = dungeon_team_application.join(
-        operation_id,
-        invite_id,
-        team_id,
-        inviter_id,
-        user_id,
-        request_group_id,
-        now,
-    )
-    await handle_send(bot, event, _team_mutation_message("join", join_result), md_type="team", k1="查看队伍", v1="查看队伍", k2="副本信息", v2="副本信息", k3="队伍帮助", v3="队伍帮助")
-
-    await agree_team_cmd.finish()
-
-
-@reject_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("拒绝组队")
-async def reject_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await reject_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "reject", user_id)
-    replay = dungeon_team_application.operation_result(operation_id, "reject")
-    if replay is not None:
-        if replay.status in {"applied", "duplicate"} and isinstance(event, GroupMessageEvent) and replay.group_id and replay.group_id != str(event.group_id):
-            replay = TeamMutationResult("state_changed", reason="operation_conflict")
-        await handle_send(bot, event, _team_mutation_message("reject", replay), md_type="team", k1="队伍帮助", v1="队伍帮助")
-        await reject_team_cmd.finish()
-
-    now = runtime_clock.now().timestamp()
-    invite = dungeon_team_application.pending_invite(user_id, now)
-    group_id = str(event.group_id) if isinstance(event, GroupMessageEvent) else ""
-    result = dungeon_team_application.reject(
-        operation_id,
-        invite.invite_id if invite else "",
-        user_id,
-        group_id,
-        now,
-    )
-    await handle_send(bot, event, _team_mutation_message("reject", result), md_type="team", k1="队伍帮助", v1="队伍帮助")
-    await reject_team_cmd.finish()
-
-
-@leave_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("离开队伍")
-async def leave_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await leave_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "leave", user_id)
-    replay = dungeon_team_application.exit_operation_result(
-        operation_id, "leave", user_id
-    )
-    if replay is not None:
-        await handle_send(bot, event, _team_exit_message("leave", replay), md_type="team", k1="创建队伍", v1="创建队伍", k2="队伍帮助", v2="队伍帮助")
-        await leave_team_cmd.finish()
-
-    team_id = dungeon_team_application.team_id_for_user(user_id) or f"missing:{user_id}"
-    team_snapshot = dungeon_team_application.snapshot(team_id)
-    exit_result = dungeon_team_application.leave(
-        operation_id,
-        user_id,
-        team_snapshot or _missing_team_snapshot(team_id),
-        _team_cooldown_until(),
-    )
-    await handle_send(bot, event, _team_exit_message("leave", exit_result), md_type="team", k1="创建队伍", v1="创建队伍", k2="队伍帮助", v2="队伍帮助")
-    await leave_team_cmd.finish()
-
-
-@kick_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("踢出队伍")
-async def kick_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent], args: Message = CommandArg()):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await kick_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "kick", user_id)
-    arg = args.extract_plain_text().strip()
-    target_user_id = get_at_user_id(args)
-    if not target_user_id and arg:
-        target_db_info = _sql_message().get_user_info_with_name(arg)
-        if target_db_info:
-            target_user_id = str(target_db_info['user_id'])
-    target_user_id = str(target_user_id or "")
-    replay = dungeon_team_application.exit_operation_result(
-        operation_id, "kick", user_id, target_user_id
-    )
-    if replay is not None:
-        await handle_send(bot, event, _team_exit_message("kick", replay), md_type="team", k1="查看队伍", v1="查看队伍", k2="队伍帮助", v2="队伍帮助")
-        await kick_team_cmd.finish()
-
-    team_id = dungeon_team_application.team_id_for_user(user_id) or f"missing:{user_id}"
-    team_snapshot = dungeon_team_application.snapshot(team_id)
-    exit_result = dungeon_team_application.kick(
-        operation_id,
-        user_id,
-        target_user_id,
-        team_snapshot or _missing_team_snapshot(team_id),
-        _team_cooldown_until(),
-    )
-    await handle_send(bot, event, _team_exit_message("kick", exit_result), md_type="team", k1="查看队伍", v1="查看队伍", k2="队伍帮助", v2="队伍帮助")
-    await kick_team_cmd.finish()
-
-
-@disband_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("解散队伍")
-async def disband_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await disband_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "disband", user_id)
-    replay = dungeon_team_application.exit_operation_result(
-        operation_id, "disband", user_id
-    )
-    if replay is not None:
-        await handle_send(bot, event, _team_exit_message("disband", replay), md_type="team", k1="创建队伍", v1="创建队伍", k2="队伍帮助", v2="队伍帮助")
-        await disband_team_cmd.finish()
-
-    team_id = dungeon_team_application.team_id_for_user(user_id) or f"missing:{user_id}"
-    team_snapshot = dungeon_team_application.snapshot(team_id)
-    exit_result = dungeon_team_application.disband(
-        operation_id,
-        user_id,
-        team_snapshot or _missing_team_snapshot(team_id),
-        _team_cooldown_until(),
-    )
-    await handle_send(bot, event, _team_exit_message("disband", exit_result), md_type="team", k1="创建队伍", v1="创建队伍", k2="队伍帮助", v2="队伍帮助")
-    await disband_team_cmd.finish()
-
-
-@view_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-async def view_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await view_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-
-    team_id = dungeon_team_application.team_id_for_user(user_id)
-    if not team_id:
-        msg, k1, v1, k2, v2 = _team_invite_or_no_team_view(user_id)
-        await handle_send(bot, event, msg, md_type="team", k1=k1, v1=v1, k2=k2, v2=v2)
-        await view_team_cmd.finish()
-
-    team_info = dungeon_team_application.team_info(team_id)
-    if not team_info:
-        msg = "队伍信息异常！"
-        await handle_send(bot, event, msg, md_type="team", k1="队伍帮助", v1="队伍帮助")
-        await view_team_cmd.finish()
-
-    view_result = build_team_view(
-        team_info,
-        lambda member_id: (
-            _sql_message().get_user_info_with_id(member_id) or {}
-        ).get("user_name", f"未知用户({member_id})"),
-    )
-    msg = build_team_view_message(view_result)
-
-    await handle_send(bot, event, msg, md_type="team", k1="探索副本", v1="探索副本", k2="离开队伍", v2="离开队伍", k3="队伍帮助", v3="队伍帮助")
-    await view_team_cmd.finish()
-
-
-@transfer_team_cmd.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("转移队长")
-async def transfer_team_handler(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent], args: Message = CommandArg()):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await transfer_team_cmd.finish()
-
-    user_id = str(user_info['user_id'])
-    operation_id = _team_operation_id(event, "transfer", user_id)
-    arg = args.extract_plain_text().strip()
-    target_user_id = get_at_user_id(args)
-    if not target_user_id and arg:
-        target_db_info = _sql_message().get_user_info_with_name(arg)
-        if target_db_info:
-            target_user_id = str(target_db_info['user_id'])
-    target_user_id = str(target_user_id or "")
-    replay = dungeon_team_application.operation_result(
-        operation_id, "transfer"
-    )
-    if replay is not None:
-        if replay.target_id and replay.target_id != target_user_id:
-            replay = TeamMutationResult("state_changed", team_id=replay.team_id, team_name=replay.team_name,
-                                         target_id=target_user_id, reason="operation_conflict")
-        await handle_send(bot, event, _team_mutation_message("transfer", replay), md_type="team", k1="查看队伍", v1="查看队伍", k2="队伍帮助", v2="队伍帮助")
-        await transfer_team_cmd.finish()
-
-    team_id = dungeon_team_application.team_id_for_user(user_id) or f"missing:{user_id}"
-    snapshot = dungeon_team_application.snapshot(team_id)
-    result = dungeon_team_application.transfer(
-        operation_id,
-        user_id,
-        target_user_id,
-        snapshot or _missing_team_snapshot(team_id),
-    )
-    await handle_send(bot, event, _team_mutation_message("transfer", result), md_type="team", k1="查看队伍", v1="查看队伍", k2="探索副本", v2="探索副本", k3="队伍帮助", v3="队伍帮助")
-    await transfer_team_cmd.finish()
-
-
 # Reward calculation lives in the dungeon feature. Keep this facade for callers
 # that still import the legacy command module.
 def _get_level_initial_exp(user_level: str) -> int:
@@ -983,40 +412,6 @@ async def handle_manual_reset(bot: Bot, event: GroupMessageEvent | PrivateMessag
 
     await handle_send(bot, event, msg, md_type="副本", k1="副本信息", v1="副本信息", k2="副本状态", v2="我的副本状态", k3="副本帮助", v3="副本帮助")
     await reset_command.finish()
-
-
-# =========================
-# 副本信息
-# =========================
-@dungeon_info.handle(parameterless=[Cooldown(cd_time=0)])
-async def handle_dungeon_info(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-
-    dungeon_data = dungeon_manager.get_dungeon_progress()
-
-    msg = (
-        "【今日副本】\n"
-        f"名称：{dungeon_data['name']}\n"
-        f"简介：{dungeon_data['description']}\n"
-        f"副本类型：{dungeon_data.get('type', 'explore')}\n"
-        f"总层数：{dungeon_data['total_layers']}层\n"
-        f"副本日期：{dungeon_data['date']}\n"
-        "操作：使用「探索副本」开始冒险。"
-    )
-
-    await handle_send(bot, event, msg, md_type="副本", k1="探索副本", v1="探索副本", k2="副本状态", v2="我的副本状态", k3="副本帮助", v3="副本帮助")
-    await dungeon_info.finish()
-
-
-@dungeon_shop.handle(parameterless=[Cooldown(cd_time=0)])
-async def handle_dungeon_shop(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    lines = ["【副本商店】"]
-    for item_id, item in DUNGEON_SHOP.items():
-        lines.append(f"{item_id} | {item['name']} | {number_to(item['cost'])}灵石")
-    lines.append("使用：副本兑换 物品ID 数量")
-    await handle_send(bot, event, "\n".join(lines), md_type="副本", k1="兑换", v1="副本兑换", k2="探索", v2="探索副本", k3="状态", v3="我的副本状态")
-    await dungeon_shop.finish()
 
 
 @dungeon_purchase.handle(parameterless=[Cooldown(cd_time=0)])
@@ -1390,79 +785,9 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
     await complete_intent(intent)
     await explore_dungeon.finish()
 
-# =========================
-# 我的副本状态
-# =========================
-@dungeon_status.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("我的副本状态", known_rejections=("dungeon_status_initialization_write_rejected", "dungeon_status_initialization_projection_mismatch"))
-async def handle_dungeon_status(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await dungeon_status.finish()
-
-    user_id = user_info["user_id"]
-    player_status = dungeon_manager.get_player_status(user_id)
-
-    name = player_status.get('dungeon_name', '未知')
-    status_text = {
-        'not_started': '未开始',
-        'exploring': '探索中',
-        'completed': '已完成',
-        'exited': '已退出',
-    }.get(player_status.get('dungeon_status', 'not_started'), '未知')
-    total = player_status.get('total_layers', 0)
-    current = player_status.get('current_layer', 0)
-
-    msg = (
-        f"【副本信息】\n"
-        f"副本：{name}\n"
-        f"状态：{status_text}\n"
-        f"层数：{current}/{total}层\n"
-        f"进度：{(current / total * 100) if total > 0 else 0:.1f}%"
-    )
-
-    await handle_send(bot, event, msg, md_type="副本", k1="探索副本", v1="探索副本", k2="副本信息", v2="副本信息", k3="副本帮助", v3="副本帮助")
-    await dungeon_status.finish()
-
-
-@dungeon_explore_history.handle(parameterless=[Cooldown(cd_time=0)])
-async def dungeon_explore_history_(bot: Bot, event: Union[GroupMessageEvent, PrivateMessageEvent]):
-    """我的副本记录：近7天探索结果与奖励摘要（只读）"""
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        await dungeon_explore_history.finish()
-
-    summary = dungeon_explore_history_application.summary(str(user_info["user_id"]))
-    await handle_send(bot, event, format_dungeon_explore_history(summary), md_type="副本")
-    await dungeon_explore_history.finish()
-
 
 def _team_invite_or_no_team_view(user_id: str) -> tuple[str, str, str, str, str]:
-    from ..team_presentation import render_pending_invite
+    from ....adapters.nonebot.dungeon_queries import query_service
 
-    now = time.time()
-    invite = dungeon_team_application.pending_invite(user_id, now)
-    if invite is None:
-        return (
-            "你不在任何队伍中！\n📢 使用【创建队伍 队伍名】来创建队伍！",
-            "创建队伍",
-            "创建队伍",
-            "队伍帮助",
-            "队伍帮助",
-        )
-    team = dungeon_team_application.team_info(invite.team_id) or {}
-    inviter = (_sql_message().get_user_info_with_id(invite.inviter_id) or {}).get(
-        "user_name", f"未知用户({invite.inviter_id})"
-    )
-    view = render_pending_invite(
-        team_name=str(team.get("team_name") or invite.team_id),
-        inviter_name=inviter,
-        group_id=invite.group_id,
-        remaining_seconds=invite.expires_at - now,
-    )
-    return (view.message, "同意组队", "同意组队", "拒绝组队", "拒绝组队")
+    content = query_service("team").invite_or_no_team(user_id).content
+    return ("\n".join(content.lines), *content.buttons[0], *content.buttons[1])

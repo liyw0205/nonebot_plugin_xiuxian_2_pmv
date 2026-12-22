@@ -491,12 +491,70 @@ def normalize_sect_row(row: Any) -> Any:
     )
 
 
+FATE_ROOT_MIN_STEP = 0.5
+FATE_ROOT_STEP_LEVELS = 5
+FATE_ROOT_STEP_DECAY = 0.3
+
+
+def compute_fate_root_rate(
+    root_level: Any,
+    eternal_rate: Any,
+    fate_step: Any,
+    *,
+    soft_cap_ratio: Any = None,
+    min_step: float = FATE_ROOT_MIN_STEP,
+    step_levels: int = FATE_ROOT_STEP_LEVELS,
+    step_decay: float = FATE_ROOT_STEP_DECAY,
+) -> float:
+    """Preserve the fate-root ladder, with an optional explicit soft cap."""
+    try:
+        base = float(eternal_rate or 0.0)
+    except (TypeError, ValueError):
+        base = 0.0
+    try:
+        step = float(fate_step or 0.0)
+    except (TypeError, ValueError):
+        step = 0.0
+    try:
+        lv = int(root_level or 0)
+    except (TypeError, ValueError):
+        lv = 0
+    lv = max(0, lv)
+
+    total_bonus = 0.0
+    remaining = lv
+    current = step
+    levels_per = max(1, int(step_levels or 5))
+    floor_step = float(min_step if min_step is not None else 0.5)
+    decay = float(step_decay if step_decay is not None else 0.3)
+
+    while remaining > 0:
+        n = min(remaining, levels_per)
+        total_bonus += n * current
+        remaining -= n
+        current = round(max(floor_step, current - decay), 2)
+        if current <= floor_step:
+            total_bonus += remaining * floor_step
+            break
+
+    rate = base + total_bonus
+    if soft_cap_ratio is not None:
+        try:
+            ratio = float(soft_cap_ratio)
+        except (TypeError, ValueError):
+            ratio = 0.0
+        if ratio > 0 and base > 0:
+            rate = min(rate, base * ratio)
+    return float(rate)
+
+
 __all__ = [
     "OVERFLOW_NUM_FIELDS",
     "SQLITE_MAX_INT",
     "SQLITE_MIN_INT",
     "adapt_sqlite_params",
     "as_int_like",
+    "compute_fate_root_rate",
     "bind_sqlite_param",
     "normalize_numeric_row",
     "normalize_sect_row",

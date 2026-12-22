@@ -154,6 +154,17 @@ class ActivityBossLiveReaderTests(unittest.TestCase):
         self.assertEqual((450,), self.row("SELECT hp_left FROM activity_boss_state"))
         self.assert_idle_reader(reader, 3)
 
+    def test_detailed_boss_refusal_keeps_decision_reason_without_changing_state(self):
+        self.write_external(("UPDATE activity_item_inventory SET count=0 WHERE user_id='u'", ()))
+        result = self.repository._use_boss_item(
+            user_id="u", query="Boss Flare", operation_id="detailed-item-empty", detailed_result=True,
+        )
+        self.assertEqual("rejected", result["status"])
+        self.assertEqual("item_insufficient", result["reason"])
+        self.assertEqual("flare", result["subject"])
+        self.assertIsNone(self.receipt("detailed-item-empty"))
+        self.assertEqual((1000,), self.row("SELECT hp_left FROM activity_boss_state"))
+
     def test_item_inventory_depletion_and_replenishment_are_live_between_operations(self):
         action = self.repository._use_boss_item
         self.assertTrue(action(user_id="u", query="Boss Flare", operation_id="item-first")[0])

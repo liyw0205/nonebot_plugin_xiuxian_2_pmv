@@ -12,8 +12,8 @@ from ....adapters.nonebot.command_guard import guard_command, result_failure
 from ....infrastructure.random_source import SystemRandom
 
 from ....adapters.nonebot.matchers import on_command
-from nonebot.log import logger
-from nonebot.params import Command, CommandArg
+from ....compatibility.framework import logger
+from ....compatibility.framework import Command, CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent, MessageSegment, get_at_user_id
 from ....infrastructure.config.main import XiuConfig, convert_rank

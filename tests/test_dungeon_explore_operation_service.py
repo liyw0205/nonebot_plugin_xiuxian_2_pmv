@@ -44,8 +44,8 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("_sql_message_instance = None", source)
         self.assertIn("def _sql_message(", source)
-        self.assertIn("_sql_message().get_user_info_with_id(", source)
-        self.assertIn("_sql_message().get_user_info_with_name(", source)
+        self.assertIn("dungeon_explore_snapshot_application", source)
+        self.assertIn("inventory_snapshot is None", source)
         self.assertIn("inventory_snapshot is None", source)
         self.assertNotIn("_sql_message().goods_num(", source)
         self.assertNotIn("sql_message = XiuxianDateManage()", source)
@@ -485,11 +485,7 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
         source = (
             (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
-        handler = source[
-            source.index("async def handle_explore_dungeon") : source.index(
-                "async def handle_dungeon_status"
-            )
-        ]
+        handler = source[source.index("async def handle_explore_dungeon") : source.index("def _team_invite_or_no_team_view")]
         self.assertLess(
             handler.index("dungeon_application.replay"),
             handler.index("_dungeon_explore_execution_application(bot).resolve"),

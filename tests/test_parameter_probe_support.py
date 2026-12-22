@@ -56,6 +56,16 @@ class ParameterNumberDisplayTests(unittest.TestCase):
 
 
 class ParameterProbeEntrypointTests(unittest.TestCase):
+    def test_command_probe_actor_override_is_parseable(self):
+        from tests.command_probe import parse_args
+
+        args = parse_args([
+            "--report", "/tmp/report.json", "--command", "小黑屋",
+            "--scenario", "missing", "--actor", "900099",
+        ])
+        self.assertEqual(args.actor, "900099")
+        self.assertEqual(args.command, ["小黑屋"])
+
     def test_direct_script_entrypoint_bootstraps_repository_root(self):
         root = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as directory:

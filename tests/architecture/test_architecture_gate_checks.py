@@ -132,10 +132,46 @@ class FeatureConnectionRuleTests(unittest.TestCase):
 
     def test_feature_layer_does_not_import_the_message_framework(self) -> None:
         for path in (PACKAGE / "features").rglob("*.py"):
-            if "tests" in path.parts or "presentation" in path.parts:
+            if "tests" in path.parts:
                 continue
             roots = {name.split(".", 1)[0] for name in gates._imports(path)}
             self.assertNotIn("nonebot", roots, str(path.relative_to(ROOT)))
+        self.assertEqual(gates.check_framework_import_boundaries(), [])
+
+    def test_framework_boundary_rejects_direct_imports_in_presentation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-framework-boundary-") as directory:
+            root = Path(directory)
+            presentation = root / "features" / "demo" / "presentation"
+            presentation.mkdir(parents=True)
+            commands = presentation / "commands.py"
+            commands.write_text("from nonebot.params import CommandArg\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                self.assertEqual(len(gates.check_framework_import_boundaries()), 1)
+                commands.write_text(
+                    "from ...compatibility.framework import CommandArg\n",
+                    encoding="utf-8",
+                )
+                self.assertEqual(gates.check_framework_import_boundaries(), [])
+
+    def test_framework_boundary_covers_core_infrastructure_and_bootstrap(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-framework-layers-") as directory:
+            root = Path(directory)
+            core = root / "core"
+            infrastructure = root / "infrastructure"
+            bootstrap = root / "bootstrap"
+            for layer in (core, infrastructure, bootstrap):
+                layer.mkdir()
+                (layer / "module.py").write_text("import nonebot\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                errors = gates.check_framework_import_boundaries()
+            self.assertEqual(len(errors), 3)
+            for layer in (core, infrastructure, bootstrap):
+                (layer / "module.py").write_text(
+                    "from compatibility.framework import logger\n",
+                    encoding="utf-8",
+                )
+            with patch.object(gates, "PACKAGE", root), patch.object(gates, "ROOT", root):
+                self.assertEqual(gates.check_framework_import_boundaries(), [])
 
     def test_presentation_owns_framework_imports_but_cannot_open_raw_connections(self) -> None:
         with tempfile.TemporaryDirectory(prefix="arch-presentation-") as directory:
@@ -188,6 +224,44 @@ class FacadeContractTests(unittest.TestCase):
 
     def test_legacy_entrypoints_still_dispatch_through_applications(self) -> None:
         self.assertEqual(gates.check_migrated_legacy_entrypoints(), [])
+
+    def test_activity_dispatch_gate_checks_each_migrated_boundary(self) -> None:
+        read_text = Path.read_text
+        for relative, dispatch in (
+            ("features/activity/presentation/activity_commands.py", "adapters.nonebot.activity_mutations"),
+            ("adapters/nonebot/activity_mutations.py", "ActivityMutationCommandService(activity_application)"),
+            ("features/activity/mutation_command_service.py", "self.application.execute("),
+        ):
+            with self.subTest(relative=relative):
+                target = PACKAGE / relative
+
+                def changed_source(path, *args, **kwargs):
+                    source = read_text(path, *args, **kwargs)
+                    replacement = "missing_dispatch(" if dispatch.endswith("(") else "missing_dispatch"
+                    return source.replace(dispatch, replacement) + f"\n# {dispatch}\n" if path == target else source
+
+                with patch.object(Path, "read_text", changed_source):
+                    errors = gates.check_migrated_legacy_entrypoints()
+                self.assertTrue(any(relative in error and "missing activity mutation dispatch" in error for error in errors))
+
+    def test_activity_dispatch_gate_accepts_equivalent_call_formatting(self) -> None:
+        read_text = Path.read_text
+        replacements = {
+            PACKAGE / "adapters/nonebot/activity_mutations.py": (
+                "ActivityMutationCommandService(activity_application)",
+                "ActivityMutationCommandService(\n        activity_application,\n    )",
+            ),
+            PACKAGE / "features/activity/mutation_command_service.py": (
+                "self.application.execute(", "self.application.execute (",
+            ),
+        }
+
+        def formatted_source(path, *args, **kwargs):
+            source = read_text(path, *args, **kwargs)
+            return source.replace(*replacements[path]) if path in replacements else source
+
+        with patch.object(Path, "read_text", formatted_source):
+            self.assertEqual(gates.check_migrated_legacy_entrypoints(), [])
 
 
 class ActivityImportCycleTests(unittest.TestCase):

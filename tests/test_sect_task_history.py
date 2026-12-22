@@ -127,15 +127,47 @@ class SectTaskHistoryTests(unittest.TestCase):
             ).summary("x")
             self.assertEqual((summary["total"], summary["total_exp"]), (1, 500))
 
-    def test_missing_table_degrades_without_creating_it(self) -> None:
+    def test_missing_table_reports_unavailable_without_creating_it(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             fixture = HistoryFixture(Path(temp), migrate=False)
+            with db_backend.connection(fixture.database):
+                pass
+            summary = SectTaskHistoryApplication(
+                fixture.database, clock=FixedClock()
+            ).summary("u")
+            self.assertFalse(summary["ok"])
+            self.assertEqual(summary["reason"], "sect_task_history_unavailable")
+            self.assertEqual(
+                summary["subject"], "sect_task_settlement_operations"
+            )
+            self.assertNotEqual(summary["notice"], EMPTY_TEXT)
+            self.assertNotIn("sect_task_settlement_operations", fixture.tables())
+
+    def test_valid_empty_history_keeps_empty_notice(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            fixture = HistoryFixture(Path(temp))
             summary = SectTaskHistoryApplication(
                 fixture.database, clock=FixedClock()
             ).summary("u")
             self.assertFalse(summary["ok"])
             self.assertEqual(summary["notice"], EMPTY_TEXT)
-            self.assertNotIn("sect_task_settlement_operations", fixture.tables())
+            self.assertIsNone(summary["reason"])
+
+    def test_database_read_failure_returns_logged_diagnostic(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "unreadable.db"
+            database.mkdir()
+            with self.assertLogs(
+                "nonebot_plugin_xiuxian_2.features.sect.task_history", level="ERROR"
+            ) as captured:
+                summary = SectTaskHistoryApplication(
+                    database, clock=FixedClock()
+                ).summary("u")
+            self.assertEqual(summary["reason"], "sect_task_history_unavailable")
+            self.assertEqual(summary["subject"], "database")
+            self.assertRegex(summary["diagnostic_id"], r"^[0-9a-f]{12}$")
+            self.assertIn(summary["diagnostic_id"], summary["notice"])
+            self.assertIn(summary["diagnostic_id"], captured.output[0])
 
     def test_renderer_full_and_empty(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

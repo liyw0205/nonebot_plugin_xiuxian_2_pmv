@@ -36,6 +36,7 @@ def test_history_handler_content_survives_adapter_routes(has_history):
     from nonebot.exception import FinishedException
     from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
     from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_queries as adapter
 
     summary = {"ok": has_history, "notice": "近7天没有副本探索记录。", "total": 1, "cleared": 1,
                "best_layer": 5, "battles": 2, "recent": [{"updated_at": "2026-11-19 12:00:00",
@@ -48,9 +49,9 @@ def test_history_handler_content_survives_adapter_routes(has_history):
                              message_optimization=False, img=False, at_sender=False)
     sent = AsyncMock()
     with (patch.object(module, "dungeon_explore_history_application", application),
-          patch.object(module, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
-          patch.object(module, "check_user", return_value=(True, {"user_id": "900001"}, "")),
-          patch.object(module, "handle_send", sent)):
+          patch.object(adapter, "assign_bot", AsyncMock(return_value=(qq, "900100"))),
+          patch.object(adapter, "check_user", return_value=(True, {"user_id": "900001"}, "")),
+          patch.object(adapter, "handle_send", sent)):
         with pytest.raises(FinishedException):
             asyncio.run(module.dungeon_explore_history_(qq, event))
     application.summary.assert_called_once_with("900001")

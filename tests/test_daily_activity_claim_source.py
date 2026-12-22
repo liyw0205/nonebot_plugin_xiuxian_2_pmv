@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import nonebot
 import pytest
 
-nonebot.init()
+nonebot.init(command_start={"", "/"})
 
 from .activity_claim_fixture import claim_balance, seed_claim_assets
 from nonebot_plugin_xiuxian_2.features.activity.migrations import apply_activity_state_schema

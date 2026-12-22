@@ -1,6 +1,6 @@
 from ....adapters.nonebot.matchers import on_command
 from types import SimpleNamespace
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,
@@ -28,7 +28,7 @@ from ....paths import get_paths
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....infrastructure.database.number_binding import as_int_like
 from ....infrastructure.config.game_catalog import jsondata
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from datetime import datetime
 from ....adapters.nonebot.player_checks import check_user
 from ....infrastructure.messaging.text_image import get_msg_pic

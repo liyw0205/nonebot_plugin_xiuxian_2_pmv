@@ -1,8 +1,8 @@
 """NewAPI 每日自动签到。"""
 from __future__ import annotations
 
-from nonebot import require
-from nonebot.log import logger
+from .....compatibility.framework import require
+from .....compatibility.framework import logger
 
 from .newapi_commands import run_scheduled_auto_checkins
 

@@ -50,7 +50,7 @@ class BuildChoicesTests(unittest.TestCase):
                     self.assertEqual(len(screen.links), 4)
                     self.assertIn("不能替换", " ".join(screen.lines))
                     if section == "成长":
-                        self.assertEqual(sum(line.startswith("L") for line in screen.lines), 25)
+                        self.assertEqual(sum(line.startswith("第") and "阶段" in line for line in screen.lines), 25)
                         self.assertLess(len("\n".join(screen.lines)), 5000)
                     self.assertEqual(self.dump(), before)
         for text in ("构筑建议 0", "构筑建议 13", "构筑建议 1 未知", "构筑建议 1 成长 extra"):
@@ -100,8 +100,9 @@ class BuildChoicesTests(unittest.TestCase):
         self.assertIn("受有效", MECHANICS["interrupt_energy"])
         self.f.call("开始")
         text = " ".join(self.f.call("PVP 编辑 顺序").lines)
-        self.assertIn("首个合法", text)
-        self.assertIn("CD0", text)
+        self.assertIn("第一个当前能用的技能", text)
+        self.assertIn("没有冷却", text)
+        self.assertNotIn("CD0", text)
         self.assertIn("50%/25%/65%", text)
 
     def test_build_choice_at_unselected_branch_is_read_only_and_menu_count_current(self):

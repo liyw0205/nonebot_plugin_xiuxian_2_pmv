@@ -1,7 +1,7 @@
 """Read feature command declarations without importing matcher modules.
 
 Compatibility manifests retain their historical command identities while the
-unique implementations live in each feature's presentation package.
+implementations move from feature presentation packages to adapter entrypoints.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..bootstrap.registry import CommandSpec
+from ..bootstrap.entrypoints import ADAPTER_COMMAND_FEATURES
 
 
 _ROOT = Path(__file__).resolve().parents[1] / "features"
@@ -32,6 +33,35 @@ _MIGRATED_NAMES = {
     "冲窍",
     "神秘力量",
     "管理员灵石",
+    "今日修行",
+    "修行领取",
+    "修行追回",
+    "确认修行追回",
+    "取消修行追回",
+    "修行领取记录",
+    "修行帮助",
+    "赛季奖励",
+    "领取赛季奖励",
+    "赛季记录",
+    "赛季历史",
+    "仙途共闯",
+    "退出共闯",
+    "仙途共闯帮助",
+    "查看队伍",
+    "队伍帮助",
+    "副本信息",
+    "副本商店",
+    "我的副本状态",
+    "我的副本记录",
+    "副本帮助",
+    "我的ID",
+    "身外化身",
+    "我的修仙信息",
+    "我的修仙信息图片版",
+    "更新日志",
+    "活动帮助", "活动管理", "活动", "活动中心", "活动奖励", "活动任务", "活动战令",
+    "活动玩法", "活动排行", "活动背包", "活动积分", "活动商店", "活动首领", "活动首领排行",
+    "活动阶段", "活动共建",
 }
 
 
@@ -73,7 +103,13 @@ def legacy_command_candidates(
     if not root.is_dir():
         return ()
     candidates: list[tuple[str, tuple[str, ...], str]] = []
-    for path in sorted(root.rglob("*.py")):
+    paths = sorted(root.rglob("*.py"))
+    paths.extend(
+        _ROOT.parent / "adapters" / "nonebot" / f"{module}.py"
+        for module, owner in ADAPTER_COMMAND_FEATURES.items()
+        if owner == feature
+    )
+    for path in paths:
         source = _read_source(path)
         if source is None or "on_command" not in source:
             continue

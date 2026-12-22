@@ -21,6 +21,7 @@ class _SqlMessage:
     def __init__(self, database: Path):
         self.conn = db_backend.connect(database, check_same_thread=False)
         self.lock = threading.RLock()
+        self.database_path = str(database)
 
     def _commit_write(self):
         self.conn.commit()

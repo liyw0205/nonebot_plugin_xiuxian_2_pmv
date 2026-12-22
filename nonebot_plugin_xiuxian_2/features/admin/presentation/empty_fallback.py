@@ -1,7 +1,7 @@
-from nonebot.adapters import Event as BaseEvent
-from nonebot.matcher import Matcher
-from nonebot.params import EventPlainText
-from nonebot.rule import Rule
+from ....compatibility.framework import Event as BaseEvent
+from ....compatibility.framework import Matcher
+from ....compatibility.framework import EventPlainText
+from ....compatibility.framework import Rule
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_message

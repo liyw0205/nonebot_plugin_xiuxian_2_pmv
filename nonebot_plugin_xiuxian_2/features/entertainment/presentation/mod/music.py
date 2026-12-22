@@ -1,5 +1,5 @@
 from ..command import *
-from nonebot.params import Command
+from .....compatibility.framework import Command
 from ...music_sources import MusicSourceError
 from .music_utils import (
     build_song_list_page_text,

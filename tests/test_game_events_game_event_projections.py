@@ -1,11 +1,11 @@
 import tempfile
 import sys
 import unittest
-from importlib import import_module
 from types import ModuleType
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.compatibility.game_event_effects import LegacyGameEventEffects
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, Migration, MigrationRunner, OutboxStore
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
@@ -68,6 +68,45 @@ class GameEventProjectionTests(unittest.TestCase):
         self.assertNotIn(DAILY_SOURCE_STATISTICS_MIGRATION_VERSION, game)
         self.assertIn("pet.004", game)
         self.assertNotIn("pet.004", player)
+
+    def test_missing_statistics_schema_is_explicit_and_not_created_on_write(self) -> None:
+        repository = GameEventStatisticsRepository(self.player)
+        for table in ("statistics", "game_event_statistics_events"):
+            with self.subTest(table=table):
+                with DatabaseUnitOfWork(self.player, immediate=True) as uow:
+                    definition = uow.query_one("SELECT sql FROM sqlite_master WHERE name=?", (table,))["sql"]
+                    uow.execute(f'DROP TABLE "{table}"')
+                with self.assertRaises(DomainError) as error:
+                    repository.record(event_id="missing-schema", user_id="u",
+                                      increments={"宠物游历次数": 1}, occurred_at="2026-12-14")
+                self.assertEqual(error.exception.details, {"reason": "schema_missing", "subject": table})
+                with DatabaseUnitOfWork(self.player, immediate=True) as uow:
+                    self.assertIsNone(uow.query_one("SELECT name FROM sqlite_master WHERE name=?", (table,)))
+                    uow.execute(definition)
+
+    def test_ignored_statistics_writes_roll_back_whole_event_and_recover_once(self) -> None:
+        repository = GameEventStatisticsRepository(self.player)
+        for table in ("game_event_statistics_events", "statistics"):
+            with self.subTest(table=table):
+                with DatabaseUnitOfWork(self.player, immediate=True) as uow:
+                    uow.execute("DELETE FROM statistics")
+                    uow.execute("DELETE FROM game_event_statistics_events")
+                    uow.execute("DROP TRIGGER IF EXISTS ignore_statistics")
+                    when = " WHEN NEW.event_key='宠物游历次数'" if table.endswith("events") else " WHEN NEW.\"宠物游历次数\"=1"
+                    uow.execute(f"CREATE TRIGGER ignore_statistics BEFORE INSERT ON {table}{when} BEGIN SELECT RAISE(IGNORE); END")
+                kwargs = dict(event_id="ignored", user_id="u", increments={"宠物游历领取": 1, "宠物游历次数": 1}, occurred_at="2026-12-14")
+                with self.assertRaises(DomainError) as error:
+                    repository.record(**kwargs)
+                self.assertEqual(error.exception.details, {"reason": "game_event_statistics_write_rejected", "subject": table})
+                with DatabaseUnitOfWork(self.player, immediate=True) as uow:
+                    self.assertIsNone(uow.query_one("SELECT * FROM statistics"))
+                    self.assertIsNone(uow.query_one("SELECT * FROM game_event_statistics_events"))
+                    uow.execute("DROP TRIGGER ignore_statistics")
+                self.assertTrue(repository.record(**kwargs))
+                self.assertFalse(repository.record(**kwargs))
+                with DatabaseUnitOfWork(self.player, read_only=True) as uow:
+                    row = uow.query_one('SELECT "宠物游历领取","宠物游历次数" FROM statistics WHERE user_id=?', ("u",))
+                self.assertEqual(tuple(row.values()), (1, 1))
 
     def test_daily_source_migration_preserves_existing_counts(self) -> None:
         with DatabaseUnitOfWork(self.player, immediate=True) as uow:
@@ -200,14 +239,10 @@ class GameEventProjectionTests(unittest.TestCase):
             "nonebot_plugin_xiuxian_2.features.activity.presentation.activity_commands": activity,
             "nonebot_plugin_xiuxian_2.features.activity.service": activity_service,
         }
-        game_events_name = "nonebot_plugin_xiuxian_2.features.world_events.game_events"
         with patch.dict(sys.modules, task_modules):
-            game_events = import_module(game_events_name)
-            # The event module may already hold its import-time economy binding.
-            with patch.object(game_events, "safe_log_economy_change", economy_log.safe_log_economy_change):
-                with self.assertRaisesRegex(RuntimeError, "simulate interruption"):
-                    effects.on_outbox_event(record)
+            with self.assertRaisesRegex(RuntimeError, "simulate interruption"):
                 effects.on_outbox_event(record)
+            effects.on_outbox_event(record)
 
         with DatabaseUnitOfWork(self.player, read_only=True) as uow:
             row = uow.query_one(

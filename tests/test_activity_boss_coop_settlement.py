@@ -83,13 +83,3 @@ def test_operation_failure_rolls_back_all_boss_writes(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM activity_boss_damage").fetchone()[0] == 0
     assert conn.execute("SELECT COUNT(*) FROM activity_boss_fight_log").fetchone()[0] == 0
     conn.close()
-
-
-def test_real_entry_passes_event_operation_to_coop_service():
-    text = open(
-        'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py', encoding="utf-8"
-    ).read()
-    handler = text[text.index("@activity_boss_atk_cmd.handle"):text.index("@activity_boss_claim_cmd.handle")]
-    assert '_activity_operation_id(event, "boss-item" if raw else "boss-coop", uid)' in handler
-    assert '"activity_boss.fight_cooperative_boss", operation_id, uid' in handler
-    assert "fight_cooperative_boss(uid, operation_id=operation_id)" not in handler

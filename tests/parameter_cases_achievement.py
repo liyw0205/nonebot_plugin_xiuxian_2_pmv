@@ -81,11 +81,13 @@ def register(case):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
         from nonebot_plugin_xiuxian_2.features.title import title_data
+        from nonebot_plugin_xiuxian_2.features.base.season_reward_domain import TITLE_DEFINITIONS
         from tests import command_probe
 
         eligible_player(probe, module, count=9)
         probe.seed(probe.context.paths.player_db, "UPDATE title SET unlocked='[\"30001\"]' WHERE user_id='900001'")
         definitions = json.loads(title_data.TITLE_JSONPATH.read_text(encoding="utf-8"))
+        definitions.update(TITLE_DEFINITIONS)
         total = sum(bool(value["condition"]) for value in definitions.values())
         before = database_projection(probe)
         keyword_pages = [["30002", "30003", "30004", "30005", "30112", "30051"], ["30052", "30053", "30001"]]

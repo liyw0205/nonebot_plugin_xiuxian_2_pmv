@@ -3,10 +3,10 @@ import asyncio
 import os
 import time
 from datetime import datetime, timezone, timedelta
-from nonebot import __version__ as nb_version
+from ....compatibility.framework import __version__ as nb_version
 from ....adapters.nonebot.matchers import on_command
-from nonebot.permission import SUPERUSER
-from nonebot.params import CommandArg
+from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,

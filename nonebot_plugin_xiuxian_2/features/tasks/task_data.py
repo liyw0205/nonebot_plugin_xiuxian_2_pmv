@@ -1,7 +1,6 @@
 from datetime import datetime
 from typing import Any
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 from loguru import logger
 
@@ -17,19 +16,11 @@ from .progress import TaskProgressEventResult
 
 from .definitions import TaskDefinition, TASKS, TASKS_BY_CYCLE
 from .claim_plan import build_task_claim_snapshots
-
-
-def _normalize_progress_events(events) -> tuple[tuple[str, int], ...]:
-    normalized = []
-    seen = set()
-    for raw_key, raw_amount in events:
-        key = str(raw_key).strip()
-        amount = max(0, int(raw_amount))
-        if not key or amount <= 0 or key in seen:
-            continue
-        seen.add(key)
-        normalized.append((key, amount))
-    return tuple(normalized)
+from .progress_plan import (
+    normalize_progress_events as _normalize_progress_events,
+    build_task_progress_updates,
+    task_progress_periods,
+)
 
 
 class XiuxianTaskManager:
@@ -78,27 +69,7 @@ class XiuxianTaskManager:
         parts.extend(self._legacy_reward_text(rewards))
         return "、".join(parts) if parts else "无"
 
-    @staticmethod
-    def _task_updates(events: tuple[tuple[str, int], ...]) -> tuple[dict[str, Any], ...]:
-        updates = []
-        for cycle in ("daily", "weekly"):
-            for task in TASKS_BY_CYCLE[cycle]:
-                amount = sum(
-                    event_amount
-                    for event_key, event_amount in events
-                    if event_key in task.events
-                )
-                if amount > 0:
-                    updates.append(
-                        {
-                            "key": task.key,
-                            "cycle": task.cycle,
-                            "name": task.name,
-                            "target": task.target,
-                            "amount": amount,
-                        }
-                    )
-        return tuple(updates)
+    _task_updates = staticmethod(build_task_progress_updates)
 
     def record_progress_event(
         self,
@@ -118,8 +89,8 @@ class XiuxianTaskManager:
             operation_id = f"task-progress:untracked:{uuid4().hex}"
         task_updates = self._task_updates(normalized_events)
         cycles = {task["cycle"] for task in task_updates}
-        period_time = datetime.fromisoformat(str(occurred_at)).astimezone(ZoneInfo("Asia/Shanghai")) if occurred_at else None
-        periods = {cycle: self._period_key(cycle, period_time) for cycle in cycles}
+        periods = (task_progress_periods(task_updates, str(occurred_at)) if occurred_at
+                   else {cycle: self._period_key(cycle) for cycle in cycles})
         options = {"daily_evidence": daily_evidence} if daily_evidence is not None else {}
         return (application or self.progress_application).record(
             operation_id,

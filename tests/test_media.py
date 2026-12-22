@@ -6,7 +6,6 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -20,6 +19,10 @@ from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery_exports import (
     MediaResolver,
     ResolvedMedia,
 )
+from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
+    NoneBotMessageTransport,
+)
+from nonebot_plugin_xiuxian_2.adapters.nonebot.qq.capabilities import QQCapabilityRegistry
 
 
 class MediaResolverTests(unittest.IsolatedAsyncioTestCase):
@@ -49,12 +52,11 @@ class MediaResolverTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 await resolver.resolve(MediaInput(path, "file"))
 
-    async def test_private_url_is_rejected_before_adapter_segment_build(self) -> None:
+    async def test_private_url_is_rejected_during_resolution(self) -> None:
         resolver = MediaResolver(allow_private_urls=False)
         with patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", ("127.0.0.1", 80))]):
             with self.assertRaisesRegex(ValueError, "非公网地址"):
-                await resolver.build_segment(
-                    SimpleNamespace(),
+                await resolver.resolve(
                     MediaInput("http://example.invalid/image.png", "image"),
                 )
 
@@ -69,18 +71,39 @@ class MediaResolverTests(unittest.IsolatedAsyncioTestCase):
             cache_key="key",
         )
         with (
-            patch.object(resolver, "resolve", new=AsyncMock(return_value=resolved)),
             patch(
-                "nonebot_plugin_xiuxian_2.infrastructure.messaging.media.MessageSegment.image",
+                "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.MessageSegment.image",
                 return_value="segment",
             ) as image,
         ):
-            result = await resolver.build_segment(
-                bot,
-                MediaInput("https://example.invalid/image.png", "image"),
+            result = NoneBotMessageTransport(QQCapabilityRegistry()).build_media_segment(
+                bot, resolved
             )
         self.assertEqual(result, "segment")
         image.assert_called_once_with(bot, b"image-data")
+
+    async def test_adapter_media_builder_forwards_supported_filename(self) -> None:
+        class _Segments:
+            @staticmethod
+            def image(bot, content, filename=None):
+                return bot, content, filename
+
+        bot = object()
+        resolved = ResolvedMedia(
+            media_type="image",
+            content=b"image-data",
+            filename="portrait.png",
+            content_type="image/png",
+            cache_key="key",
+        )
+        transport = NoneBotMessageTransport(QQCapabilityRegistry())
+        with patch(
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport.MessageSegment",
+            _Segments,
+        ):
+            result = transport.build_media_segment(bot, resolved)
+
+        self.assertEqual(result, (bot, b"image-data", "portrait.png"))
 
     async def test_transient_download_failure_is_retried(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

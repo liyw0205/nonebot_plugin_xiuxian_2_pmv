@@ -7,10 +7,10 @@
 - 超管赠送称号
 """
 from ....adapters.nonebot.matchers import on_command
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import guard_command, result_failure
-from nonebot.params import CommandArg
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -628,7 +628,7 @@ async def title_grant_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
                             + f"（reason={batch_error['reason']}）")
             return summary
 
-        from ....infrastructure.scheduler.background_jobs import spawn_admin_job
+        from ....adapters.nonebot.background_jobs import spawn_admin_job
 
         started = False
         try:

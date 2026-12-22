@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....paths import get_paths
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom

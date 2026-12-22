@@ -2,8 +2,8 @@ import random
 import asyncio
 import re
 from types import SimpleNamespace
-from nonebot.log import logger
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import logger
+from ....compatibility.framework import MatcherException, ProcessException
 from ....paths import get_paths
 from ..application import BuffApplication
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
@@ -29,12 +29,12 @@ from ....infrastructure.database.game_storage import (
     XiuxianDateManage, OtherSet, get_player_info, 
     UserBuffDate, get_main_info_msg,
     get_user_buff, get_sec_msg, get_sub_info_msg, get_effect_info_msg,
-    XIUXIAN_IMPART_BUFF, leave_harm_time,
+    XIUXIAN_IMPART_BUFF, leave_harm_time, items,
     get_base_attributes
 )
 from ....infrastructure.config.main import XiuConfig, convert_rank
 from ....infrastructure.config.game_catalog import jsondata
-from nonebot.params import Command, CommandArg
+from ....compatibility.framework import Command, CommandArg
 from ....core.errors import DomainError
 from ....core.number_format import number_to
 from ....adapters.nonebot.player_checks import check_user
@@ -47,7 +47,9 @@ from ....infrastructure.observability.player_logs import log_message
 from ...info.statistics_service import update_statistics_value
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.player_checks import update_last_check_info_time
-from ...map.spirit_vein import apply_spirit_vein_exp_bonus as _apply_spirit_vein_exp_bonus
+from ...map.spirit_vein import spirit_vein_exp_effect as _spirit_vein_exp_effect
+from ..normal_training_planner import plan_normal_training
+from ..normal_training_inputs import NormalTrainingInputsReader
 from ...tasks.task_data import record_task_progress
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ...work.presentation.work_commands import count
@@ -233,6 +235,12 @@ def _normal_training_operation_id(event, user_id):
     if event_id:
         return f"training:{event_id}:normal:{user_id}"
     return f"training:normal:{user_id}:{runtime_ids.new_id()}"
+
+
+def _normal_training_inputs(user_id):
+    return NormalTrainingInputsReader(
+        get_paths().game_db, items.get_data_by_item_id
+    ).read(str(user_id))
 
 
 def _stone_training_operation_id(event, user_id):
@@ -659,45 +667,43 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     user_mes = dict(user_info)
     level = user_mes['level']
     use_exp = user_mes['exp']
-
-    max_exp = (
-            int(OtherSet().set_closing_type(level)) * XiuConfig().closing_exp_upper_limit
-    )  # 获取下个境界需要的修为 * 1.5为闭关上限
-    user_get_exp_max = int(max_exp) - use_exp
-
-    if user_get_exp_max < 0:
-        # 校验当当前修为超出上限的问题，不可为负数
-        user_get_exp_max = 0
-
     is_type, msg = check_user_type(user_id, 0)
     if not is_type:
         await handle_send(bot, event, msg, md_type="0", k2="修仙帮助", v2="修仙帮助", k3="重置修炼", v3="重置修炼状态")
         await up_exp.finish()
     else:
-        level_rate = _sql_message().get_root_rate(
-            user_mes['root_type'], user_id, root_level=user_mes.get('root_level', 0)
+        training_inputs = _normal_training_inputs(user_id)
+        if not training_inputs.ok:
+            await handle_send(bot, event, result_failure("修炼输入", training_inputs))
+            await up_exp.finish()
+
+        is_mining = user_mes['root_type'] == '伪灵根'
+        spirit_vein_multiplier, spirit_vein_message = (
+            (1.0, "") if is_mining else _spirit_vein_exp_effect()
         )
-        realm_rate = jsondata.level_data()[level]["spend"]  # 境界倍率
-        user_buff_data = UserBuffDate(user_id)
-        user_blessed_spot_data = user_buff_data.BuffInfo['blessed_spot'] * 0.5
-        mainbuffdata = user_buff_data.get_user_main_buff_data()
-        mainbuffratebuff = mainbuffdata['ratebuff'] if mainbuffdata != None else 0  # 功法修炼倍率
-        mainbuffcloexp = mainbuffdata['clo_exp'] if mainbuffdata != None else 0  # 功法闭关经验
-        mainbuffclors = mainbuffdata['clo_rs'] if mainbuffdata != None else 0  # 功法闭关回复
-        
-        exp = int(
-            XiuConfig().closing_exp * ((level_rate * realm_rate * (1 + mainbuffratebuff) * (1 + mainbuffcloexp) * (1 + user_blessed_spot_data)))
-            # 洞天福地为加法
-        )  # 本次闭关获取的修为
-        exp_rate = runtime_random.uniform(0.9, 1.3)
-        exp = int(exp * exp_rate)
+        plan = plan_normal_training(
+            level=level,
+            current_exp=use_exp,
+            root_type=user_mes['root_type'],
+            root_level=user_mes.get('root_level', 0),
+            realm_order=XiuConfig().level,
+            realm_data=jsondata.level_data(),
+            root_data=jsondata.root_data(),
+            closing_exp=XiuConfig().closing_exp,
+            closing_exp_upper_limit=XiuConfig().closing_exp_upper_limit,
+            main_rate=training_inputs.main_rate,
+            closing_rate=training_inputs.closing_rate,
+            blessed_rate=training_inputs.blessed_rate,
+            spirit_vein_multiplier=spirit_vein_multiplier,
+            spirit_vein_message=spirit_vein_message,
+            random_source=runtime_random,
+        )
         operation_id = _normal_training_operation_id(event, user_id)
-        if user_info['root_type'] == '伪灵根':
-            give_stone_num = int(runtime_random.randint(10000, 300000) * exp_rate)
+        if plan.kind == "mining":
             start_result = buff_application.training_start(
                 operation_id=operation_id, user_id=str(user_id), kind="mining",
-                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=give_stone_num,
-                exp_cap=max_exp, power_multiplier=level_rate * realm_rate,
+                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=plan.reward,
+                exp_cap=plan.exp_cap, power_multiplier=plan.power_multiplier,
             )
             if not start_result.ok:
                 await handle_send(bot, event, result_failure("挖矿", start_result))
@@ -718,11 +724,10 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             await handle_send(bot, event, msg, button_id=XiuConfig().button_id, md_type="buff", k1="修炼", v1="修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
             await up_exp.finish()
         else:
-            exp, spirit_vein_msg = _apply_spirit_vein_exp_bonus(exp, user_get_exp_max)
             start_result = buff_application.training_start(
                 operation_id=operation_id, user_id=str(user_id), kind="cultivation",
-                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=exp,
-                exp_cap=max_exp, power_multiplier=level_rate * realm_rate,
+                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=plan.reward,
+                exp_cap=plan.exp_cap, power_multiplier=plan.power_multiplier,
             )
             if not start_result.ok:
                 await handle_send(bot, event, result_failure("修炼", start_result))
@@ -747,9 +752,9 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             recovery_msg += f",回复气血：{number_to(hp_gain)}"
         if mp_gain:
             recovery_msg += f",回复真元：{number_to(mp_gain)}"
-        capped = exp_gain >= user_get_exp_max
+        capped = exp_gain >= plan.exp_cap - int(use_exp)
         prefix = "修炼结束，本次修炼到达上限，共增加修为：" if capped else "修炼结束，增加修为："
-        msg = f"{prefix}{number_to(exp_gain)}{recovery_msg}{spirit_vein_msg}"
+        msg = f"{prefix}{number_to(exp_gain)}{recovery_msg}{plan.spirit_vein_message}"
         log_message(user_id, f"[修炼] 修炼60秒，获得修为{number_to(exp_gain)}")
         await handle_send(bot, event, msg, button_id=XiuConfig().button_id, md_type="buff", k1="修炼", v1="修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
         await up_exp.finish()

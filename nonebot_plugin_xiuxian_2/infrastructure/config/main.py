@@ -4,7 +4,7 @@ except ImportError:
     import json
 import random
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 
 from ...paths import get_paths
 from ...features.admin.config_application import AdminConfigApplication

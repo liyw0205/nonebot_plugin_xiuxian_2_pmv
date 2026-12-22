@@ -1,6 +1,5 @@
 from .delivery import MessageDeliveryService, delivery_service
-from ...adapters.nonebot.keyboards import ButtonSpec, KeyboardSpec, build_qq_keyboard, keyboard_plain_text
-from .models import DeliveryScene, DeliveryStatus, SendRequest, SendResult
+from ...core.messaging import DeliveryScene, DeliveryStatus, SendRequest, SendResult
 from .media import MediaInput, MediaResolver, ResolvedMedia, media_resolver
 from .reliability import DeliveryError, DeliveryErrorKind
 from .templates import (
@@ -10,12 +9,10 @@ from .templates import (
 )
 
 __all__ = [
-    "ButtonSpec",
     "DeliveryScene",
     "DeliveryError",
     "DeliveryErrorKind",
     "DeliveryStatus",
-    "KeyboardSpec",
     "MarkdownTemplateRegistry",
     "MediaInput",
     "MediaResolver",
@@ -23,10 +20,8 @@ __all__ = [
     "SendRequest",
     "SendResult",
     "ResolvedMedia",
-    "build_qq_keyboard",
     "delivery_service",
     "escape_qq_markdown",
-    "keyboard_plain_text",
     "media_resolver",
     "render_markdown_template",
 ]

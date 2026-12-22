@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 import ast
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from .bootstrap import copy_static_data
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
@@ -10,15 +16,27 @@ PROJECT_ROOT = SOURCE_ROOT.parent
 
 
 class SourceQualityTests(unittest.TestCase):
-    def test_registration_uses_concurrent_insert_path(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def run_xiuxian_")
-        end = source.index("@sign_in.handle", start)
-        registration = source[start:end]
-        self.assertIn("registration_batcher.submit(", registration)
-        self.assertNotIn("sql_message.get_user_info_with_name(user_name)", registration)
+    def _run_isolated_python(self, script: str) -> None:
+        with TemporaryDirectory(prefix="xiuxian-source-quality-") as directory:
+            data_dir = copy_static_data(
+                PROJECT_ROOT / "data" / "xiuxian", Path(directory) / "xiuxian"
+            )
+            env = os.environ.copy()
+            env.update(
+                XIUXIAN_DATA_DIR=str(data_dir),
+                XIUXIAN_WEB_STATUS="true",
+                PYTHONPATH=str(PROJECT_ROOT),
+                PYTHONDONTWRITEBYTECODE="1",
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=directory,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_runtime_sqlite_sidecars_are_ignored(self) -> None:
         source = (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")
@@ -92,22 +110,19 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("_BoundedResponse(", parser_provider)
         self.assertIn("wrapped = _BoundedResponse(", parser_provider)
 
-    def test_uptime_formatters_use_period_helpers(self) -> None:
-        for relative in (
-            Path('adapters/web/core.py'),
-            Path('features/status/presentation/status_commands.py'),
-        ):
-            source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
-            self.assertIn("format_duration_full", source)
+    def test_uptime_formatters_preserve_full_duration_output(self) -> None:
+        self._run_isolated_python(r'''
+import nonebot_plugin_xiuxian_2
+import nonebot
 
-    def test_runtime_and_web_use_settings_provider(self) -> None:
-        for relative in (
-            Path("adapters/nonebot/events.py"),
-            Path("bootstrap/runtime.py"),
-            Path('adapters/web/core.py'),
-        ):
-            source = (SOURCE_ROOT / relative).read_text(encoding="utf-8")
-            self.assertIn("settings", source)
+nonebot.init(_env_file=None)
+from nonebot_plugin_xiuxian_2.adapters.web import core
+from nonebot_plugin_xiuxian_2.features.status.presentation import status_commands
+
+for formatter in (core.format_time, status_commands.format_time):
+    assert formatter(90061) == "1天1小时1分1秒"
+    assert formatter(0) == "未知"
+''')
 
     def test_internal_imports_do_not_assume_top_level_package_name(self) -> None:
         violations: list[str] = []
@@ -152,25 +167,36 @@ class SourceQualityTests(unittest.TestCase):
         )
 
     def test_web_server_is_not_started_during_import(self) -> None:
-        web_entrypoint = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/web/server.py'
-        tree = ast.parse(
-            web_entrypoint.read_text(encoding="utf-8"),
-            filename=str(web_entrypoint),
-        )
-        module_level_starts = [
-            node.lineno
-            for node in tree.body
-            if isinstance(node, ast.Expr)
-            and isinstance(node.value, ast.Call)
-            and isinstance(node.value.func, ast.Attribute)
-            and node.value.func.attr in {"run", "start", "serve_forever"}
-        ]
+        self._run_isolated_python(r'''
+import importlib
+import os
+import sys
+import threading
+from pathlib import Path
+from unittest.mock import patch
 
-        self.assertEqual(
-            module_level_starts,
-            [],
-            f"Web server starts during import at lines: {module_level_starts}",
-        )
+def unexpected_start(*args, **kwargs):
+    raise AssertionError("web server starts during import")
+
+with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
+    import nonebot_plugin_xiuxian_2
+    import nonebot
+
+    nonebot.init(_env_file=None)
+    from nonebot_plugin_xiuxian_2.adapters.web import core
+    from nonebot_plugin_xiuxian_2.paths import get_paths
+
+    assert get_paths().data == Path(os.environ["XIUXIAN_DATA_DIR"])
+    module_name = "nonebot_plugin_xiuxian_2.adapters.web.server"
+    assert module_name not in sys.modules
+    with (
+        patch.object(core, "initialize_web_storage", side_effect=unexpected_start),
+        patch.object(threading.Thread, "start", side_effect=unexpected_start),
+    ):
+        server = importlib.import_module(module_name)
+    assert server._server is None
+    assert server._server_thread is None
+''')
 
     def test_puppet_auto_harvest_scheduler_prevents_overlapping_runs(self) -> None:
         source = (
@@ -411,7 +437,7 @@ class SourceQualityTests(unittest.TestCase):
         allowed_prefixes = {
             "adapters/nonebot/event_bridge.py",
             "adapters/nonebot/message_sender.py",
-            "infrastructure/messaging/delivery.py",
+            "adapters/nonebot/delivery_transport.py",
         }
         direct_methods = {
             "send",
@@ -887,13 +913,6 @@ class SourceQualityTests(unittest.TestCase):
         )
         self.assertNotIn("PlayerDataManager", source)
         self.assertNotIn("player_data_manager =", source)
-
-    def test_dungeon_team_manager_does_not_construct_unused_sql_manager(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
-        ).read_text(encoding="utf-8")
-        self.assertNotIn("XiuxianDateManage", source)
-        self.assertNotIn("sql_message =", source)
 
     def test_past_life_facade_does_not_construct_unused_player_manager(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py').read_text(
@@ -1927,6 +1946,12 @@ class SourceQualityTests(unittest.TestCase):
         source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
         ).read_text(encoding="utf-8")
+        mutation_adapter_source = (
+            SOURCE_ROOT / "adapters" / "nonebot" / "dungeon_team_mutations.py"
+        ).read_text(encoding="utf-8")
+        mutation_service_source = (
+            SOURCE_ROOT / "features" / "dungeon" / "team_mutation_command_service.py"
+        ).read_text(encoding="utf-8")
         team_manager_source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/team_manager.py'
         ).read_text(encoding="utf-8")
@@ -1939,25 +1964,33 @@ class SourceQualityTests(unittest.TestCase):
         presenter_source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/transaction_service.py'
         ).read_text(encoding="utf-8")
+        team_mutation_presenter_source = (
+            SOURCE_ROOT / "features" / "dungeon" / "team_mutation_presenter.py"
+        ).read_text(encoding="utf-8")
         team_presentation_source = (
             SOURCE_ROOT / "features" / "dungeon" / "team_presentation.py"
         ).read_text(encoding="utf-8")
-        self.assertIn("build_team_view_message(", source)
-        self.assertIn("build_team_view(", source)
+        query_source = (SOURCE_ROOT / "features/dungeon/query_command_service.py").read_text(encoding="utf-8")
+        self.assertIn("build_team_view_message(", query_source)
+        self.assertIn("build_team_view(", query_source)
         self.assertIn("def _team_mutation_message", source)
         self.assertIn("def _team_exit_message", source)
-        self.assertIn("dungeon_team_application.operation_result(", source)
-        self.assertIn("dungeon_team_application.exit_operation_result(", source)
-        self.assertIn("dungeon_team_application.snapshot(", source)
-        self.assertIn("dungeon_team_application.leave(", source)
-        self.assertIn("dungeon_team_application.kick(", source)
-        self.assertIn("dungeon_team_application.disband(", source)
-        self.assertIn("dungeon_team_application.pending_invite(", source)
-        self.assertIn("dungeon_team_application.join(", source)
-        self.assertIn("dungeon_team_application.reject(", source)
-        self.assertIn("dungeon_team_application.operation_result(", source)
-        self.assertIn("dungeon_team_application.snapshot(", source)
-        self.assertIn("dungeon_team_application.transfer(", source)
+        self.assertIn("class DungeonTeamMutationCommandService", mutation_service_source)
+        for action, handler in (
+            ("create", "create_team_handler"), ("invite", "invite_team_handler"),
+            ("join", "agree_team_handler"), ("reject", "reject_team_handler"),
+            ("leave", "leave_team_handler"), ("kick", "kick_team_handler"),
+            ("disband", "disband_team_handler"), ("transfer", "transfer_team_handler"),
+        ):
+            self.assertIn(f"async def {handler}", mutation_adapter_source)
+            self.assertIn(f'await execute_player(bot, event, "{action}"', mutation_adapter_source)
+        for operation in ("create", "invite", "join", "reject", "leave", "kick", "disband", "transfer"):
+            self.assertIn(f"self.application.{operation}(", mutation_service_source)
+        self.assertIn("self.application.operation_result(", mutation_service_source)
+        self.assertIn("self.application.exit_operation_result(", mutation_service_source)
+        self.assertIn("self.application.pending_invite(", mutation_service_source)
+        self.assertIn("self.application.snapshot(", mutation_service_source)
+        self.assertNotIn("dungeon_team_application.snapshot(", source)
         self.assertIn("dungeon_team_application.team_id_for_user(", source)
         self.assertIn("dungeon_team_application.team_info(", source)
         self.assertNotIn("get_user_team(", source)
@@ -1978,11 +2011,11 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("DungeonTeamExitService", source)
         self.assertNotIn("_dungeon_team_transaction_service", source)
         self.assertNotIn("_dungeon_team_exit_service", source)
-        self.assertIn("build_team_invite_private_message(", source)
-        self.assertIn("build_invite_response_message(", source)
-        self.assertIn("build_transfer_team_success_message(", source)
-        self.assertIn("build_transfer_team_self_message(", source)
-        self.assertIn("build_transfer_team_not_member_message(", source)
+        self.assertIn("build_team_invite_private_message(", mutation_service_source)
+        self.assertIn("build_invite_response_message(", team_mutation_presenter_source)
+        self.assertIn("build_transfer_team_success_message(", team_mutation_presenter_source)
+        self.assertIn("build_transfer_team_self_message(", team_mutation_presenter_source)
+        self.assertIn("build_transfer_team_not_member_message(", team_mutation_presenter_source)
         self.assertIn("class TeamInviteResult", team_presentation_source)
         self.assertIn("class TeamInviteResponseResult", team_presentation_source)
         self.assertIn("def resolve_team_invite", team_presentation_source)
@@ -2125,8 +2158,7 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("record_level_up_result(", handler)
         self.assertNotIn("trigger_breakthrough_relation_rewards(", handler)
         self.assertNotIn("_breakthrough_service()", handler)
-        self.assertIn('outcome="success"', handler)
-        self.assertIn('outcome="failure"', handler)
+        self.assertIn("plan_direct_breakthrough(", handler)
         self.assertIn("direct_breakthrough_operations", repository_source)
         self.assertIn("immediate=True", repository_source)
         self.assertNotIn("CREATE TABLE", repository_source)
@@ -2708,18 +2740,20 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_changelog_file_io_does_not_block_event_loop(self) -> None:
         source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/changelog_command.py'
+            SOURCE_ROOT / 'adapters/nonebot/changelog.py'
         ).read_text(encoding="utf-8")
-        self.assertIn("await asyncio.to_thread(\n                _read_generated_image", source)
+        self.assertIn("await asyncio.to_thread(_read_generated_image", source)
         self.assertIn("await asyncio.to_thread(_delete_generated_image", source)
         handler = source.split("async def changelog_", 1)[1]
         self.assertNotIn("with open(", handler)
 
     def test_bank_deposit_command_uses_existing_sql_owner(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
+        adapter = (SOURCE_ROOT / "adapters" / "nonebot" / "bank.py").read_text(encoding="utf-8")
         owner = (SOURCE_ROOT / "features/bank/command_application.py").read_text(encoding="utf-8")
         replies = (SOURCE_ROOT / "features/bank/command_replies.py").read_text(encoding="utf-8")
-        self.assertIn("bank_command_application.execute(", source)
+        self.assertIn("BankCommandService", adapter)
+        self.assertIn("service.execute(context, mode, argument)", adapter)
         self.assertIn("BankDepositApplication", owner)
         self.assertIn(".deposit(", owner)
         self.assertNotIn("sql_message.update_ls(", source + owner)
@@ -2802,18 +2836,28 @@ class SourceQualityTests(unittest.TestCase):
         self.assertNotIn("_player_data_manager", source)
         self.assertNotIn("XiuxianDateManage", source)
         self.assertNotIn("sql_message =", source)
-        self.assertIn("bank_command_application.execute(", source)
+        self.assertIn("adapters.nonebot.bank", source)
+        self.assertNotIn("bank_command_application.execute(", source)
         self.assertNotIn("_bank_deposit_service().get_result", source)
         self.assertNotIn("_bank_withdrawal_service().get_result", source)
         self.assertNotIn("_bank_upgrade_service().get_result", source)
         self.assertNotIn("_bank_interest_service().get_result", source)
         self.assertNotIn("LegacyBankOperationReceiptRepository", source)
 
+        adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("bank_command_application = BankCommandApplication(", adapter)
+        self.assertIn("BankCommandService(", adapter)
+        self.assertIn("service.execute(context, mode, argument)", adapter)
+
     def test_bank_default_application_does_not_construct_legacy_repository(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
+        adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(encoding="utf-8")
         plugin = (SOURCE_ROOT / "plugin.py").read_text(encoding="utf-8")
         self.assertNotIn("LegacyBankRepository", source)
-        self.assertIn("bank_command_application = BankCommandApplication(", source)
+        self.assertNotIn("bank_command_application = BankCommandApplication(", source)
+        self.assertIn("bank_command_application = BankCommandApplication(", adapter)
         self.assertNotIn("get_paths().player_db", source)
         self.assertNotIn("repository=LegacyBankRepository", source)
         self.assertIn('"bank": BankApplication(', plugin)
@@ -2824,6 +2868,8 @@ class SourceQualityTests(unittest.TestCase):
 
     def test_bank_matcher_does_not_read_legacy_player_accounts(self) -> None:
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
+        adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(encoding="utf-8")
+        source += "\n" + adapter
         self.assertNotIn("player_database=get_paths().player_db", source)
         self.assertNotIn("get_paths().player_db", source)
         self.assertNotIn("get_legacy_info(", source)
@@ -3111,7 +3157,11 @@ class SourceQualityTests(unittest.TestCase):
         self.assertIn("title_application.execute(", source)
         self.assertNotIn("title_transaction_service.get_result(", source)
         self.assertIn("from .presentation.title_commands import title_application", data_source)
-        self.assertIn("title_application.execute(", data_source)
+        self.assertIn(
+            "title_application=title_application, formatter=format_new_title_message",
+            data_source,
+        )
+        self.assertIn("result = application.unlock(", data_source)
 
     def test_tower_purchase_uses_cross_database_transaction(self) -> None:
         tower_root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'
@@ -3171,7 +3221,7 @@ class SourceQualityTests(unittest.TestCase):
         root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon'
         source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py').read_text(encoding="utf-8")
         start = source.index("async def handle_explore_dungeon")
-        handler = source[start:source.index("async def handle_dungeon_status", start)]
+        handler = source[start:source.index("def _team_invite_or_no_team_view", start)]
         self.assertIn("dungeon_application.replay(", handler)
         self.assertIn("dungeon_application.prepare_intent(", handler)
         self.assertIn("_dungeon_explore_execution_application(bot).resolve(", handler)

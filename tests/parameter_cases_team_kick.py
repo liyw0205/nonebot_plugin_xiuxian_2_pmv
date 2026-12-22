@@ -175,13 +175,14 @@ def register(case):
           "隔离实际业务已提交，mock 发送异常", "定位号/原异常保留、实际已移除且原消息重放零写",
           group="dungeon-team-kick-parameters")
     async def kick_reply_failure(probe):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
         from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 移除回复队", number=976400)
             await probe.command("邀请组队", "邀请组队 诊断对手", number=976401)
             await probe.command("同意组队", actor="900002", number=976402)
-            with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed removal reply failure"))):
+            with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed removal reply failure"))):
                 failed = await probe.command("踢出队伍", "踢出队伍 诊断对手", number=976403, allow_exception=True)
         assert "定位号：" in failed and "内部异常" in failed, failed
         assert any("isolated committed removal reply failure" in row["exception"] for row in probe.calls[-1]["logs"])

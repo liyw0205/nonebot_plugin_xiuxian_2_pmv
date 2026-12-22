@@ -3,12 +3,12 @@ import json
 from pathlib import Path
 from datetime import datetime, timedelta
 from ....adapters.nonebot.matchers import on_command, on_regex
-from nonebot.log import logger
-from nonebot.params import CommandArg, RegexGroup
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg, RegexGroup
+from ....compatibility.framework import MatcherException, ProcessException
 from ....adapters.nonebot.command_guard import guard_command, report_exception, result_failure
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import SUPERUSER
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type

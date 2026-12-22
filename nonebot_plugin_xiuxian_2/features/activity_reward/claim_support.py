@@ -76,6 +76,20 @@ def decode_claim_request(row: Mapping[str, Any], kind: str, normalize: Any) -> d
         ):
             raise ValueError("invalid stored identity")
         if kind == "task":
+            if request.get("legacy_import") is True and request.get("tasks") == []:
+                payload = json.loads(str(row["payload"]))
+                if (
+                    not isinstance(payload, list)
+                    or len(payload) != 6
+                    or payload[0] != request["user_id"]
+                    or payload[1] != request["activity_key"]
+                    or not isinstance(payload[2], list)
+                    or type(request.get("max_goods_num")) is not int
+                    or request["max_goods_num"] < 0
+                    or payload[5] != request["max_goods_num"]
+                ):
+                    raise ValueError("invalid legacy imported activity task request")
+                return request
             tasks = [(task["key"], task["scope_type"], task["scope_key"], task["target"],
                       task["reward_text"], task["rewards"], task["name"]) for task in request["tasks"]]
             payload, expected = normalize("stored", request["user_id"], request["activity_key"],

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
+import logging
+from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 from zoneinfo import ZoneInfo
 
 from ...core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
+from ...core.player_reasons import reason_text
 from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.clock import SystemClock
@@ -362,9 +364,21 @@ class SectApplication:
         payload = {"user_id": str(user_id), "target_id": str(target_id), "requested_position": int(requested_position), "position_limits": dict(position_limits), "manager_max_position": int(manager_max_position)}
         return self._execute(operation_id=str(operation_id), user_id=str(user_id), action="sect.position_change", payload=payload, call=lambda: self._repository().change_position(operation_id, user_id, target_id, requested_position, position_limits, manager_max_position=manager_max_position), retry_started=True)
 
-    def donate(self, *, operation_id: str, user_id: str, sect_id: int, stone: int, materials: int) -> OperationOutcome[dict[str, Any]]:
+    def donate(self, *, operation_id: str, user_id: str, sect_id: int, stone: int, materials: int, durable_effects: bool = False) -> OperationOutcome[dict[str, Any]]:
+        """Opt in to atomic ledger/outbox writes when the host has no legacy post-writes."""
         payload = {"user_id": str(user_id), "sect_id": int(sect_id), "stone": int(stone), "materials": int(materials)}
-        return self._execute(operation_id=str(operation_id), user_id=str(user_id), action="sect.donate", payload=payload, call=lambda: self._repository().donate(operation_id, user_id, sect_id, stone, materials), retry_started=True)
+        options = {"durable_effects": True} if durable_effects else {}
+        outcome = self._execute(operation_id=str(operation_id), user_id=str(user_id), action="sect.donate", payload=payload, call=lambda: self._repository().donate(operation_id, user_id, sect_id, stone, materials, **options), retry_started=True)
+        event_id = (outcome.data or {}).get("effects_event_id")
+        if durable_effects and outcome.ok and event_id:
+            try:
+                completed = self.game_event_effects is not None and self.game_event_effects.dispatch(event_id)
+            except Exception:
+                logging.getLogger(__name__).exception("sect donation effects failed; event_id=%s", event_id)
+                completed = False
+            if not completed:
+                outcome = replace(outcome, data={**outcome.data, "effects_pending": True})
+        return outcome
 
     def reset_daily_maintenance(self, business_date: str, maintenance_costs: Mapping[int, int]):
         return SectDailyMaintenanceSqlRepository(self.database).settle(business_date, dict(maintenance_costs))
@@ -470,7 +484,15 @@ class SectApplication:
                     outcome = OperationOutcome.failed(operation_id, action, message,
                                                        code=data["reason"], data=data, audit_category="sect")
                 else:
-                    outcome = OperationOutcome.rejected(operation_id, action, "宗门操作未完成。", code=status, data=data, audit_category="sect")
+                    message = None
+                    if action == "sect.rename" and status == "name_exists" and data.get("reason"):
+                        message = reason_text(str(data["reason"]))
+                    message = message or (
+                        "宗主无法直接退出宗门，如确有需要，请完成宗主传位后另行尝试。"
+                        if action == "sect.leave" and data.get("reason") == "owner_cannot_leave"
+                        else "宗门操作未完成。"
+                    )
+                    outcome = OperationOutcome.rejected(operation_id, action, message, code=status, data=data, audit_category="sect")
                 try:
                     with DatabaseUnitOfWork(self.database, immediate=True) as uow:
                         self.ledger.finish(uow, outcome)

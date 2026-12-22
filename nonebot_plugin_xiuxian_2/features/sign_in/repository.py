@@ -24,11 +24,20 @@ class SignInRepository:
         )
 
     def operation(self, uow: DatabaseUnitOfWork, operation_id: str) -> SignInRecord | None:
+        columns = {
+            str(row["name"])
+            for row in uow.query_all("PRAGMA table_info(sign_in_operations)")
+        }
+        created_at = "created_at" if "created_at" in columns else "NULL AS created_at"
         row = uow.query_one(
-            "SELECT operation_id, user_id, stone FROM sign_in_operations WHERE operation_id = ?",
+            f"SELECT operation_id, user_id, stone, {created_at} "
+            "FROM sign_in_operations WHERE operation_id = ?",
             (operation_id,),
         )
-        return SignInRecord(str(row["user_id"]), str(row["operation_id"]), as_int_like(row["stone"])) if row else None
+        return SignInRecord(
+            str(row["user_id"]), str(row["operation_id"]), as_int_like(row["stone"]),
+            str(row["created_at"]) if row["created_at"] is not None else None,
+        ) if row else None
 
     def user_sign_states(self, uow: DatabaseUnitOfWork, user_id: str) -> list[int]:
         rows = uow.query_all(

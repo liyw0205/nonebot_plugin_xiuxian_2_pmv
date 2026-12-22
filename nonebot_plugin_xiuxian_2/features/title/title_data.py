@@ -8,7 +8,6 @@ try:
     import ujson as json
 except ImportError:
     import json
-import re
 from pathlib import Path
 from typing import Optional, List, Dict, Tuple, Set
 from loguru import logger
@@ -17,6 +16,18 @@ from ...core.errors import DomainError
 from ..base.season_reward_domain import TITLE_DEFINITIONS
 
 from ...infrastructure.config.main import XiuConfig, convert_rank
+from .auto_unlock import (
+    TitleAutoUnlockApplication,
+    compare_realm,
+    compare_values as _compare,
+    condition_keys,
+    condition_matches,
+    find_unlockable_titles as _find_unlockable_titles,
+    format_new_title_message,
+    normalize_realm_target,
+    parse_condition,
+    title_conditions,
+)
 
 READPATH = get_paths().data
 TITLE_JSONPATH = READPATH / "修炼物品" / "称号.json"
@@ -73,39 +84,13 @@ def find_title_id_by_name_or_id(name_or_id: str) -> Optional[str]:
     return None
 
 
-def parse_condition(condition_str: str) -> List[Tuple[str, str, str]]:
-    """
-    解析条件字符串
-    支持格式: "修仙签到>=100" 或 "修仙签到>=100;历练次数>=50"
-    返回: [(key, operator, value), ...]
-    """
-    conditions = []
-    for part in condition_str.split(';'):
-        part = part.strip()
-        if not part:
-            continue
-        match = re.match(r'(.+?)(>=|<=|!=|>|<|==)(.+)', part)
-        if match:
-            key = match.group(1).strip()
-            op = match.group(2)
-            value = match.group(3).strip()
-            conditions.append((key, op, value))
-    return conditions
-
-
 def get_title_condition_keys() -> Set[str]:
     """获取称号配置中声明过的所有条件键。"""
     global _TITLE_CONDITION_KEY_CACHE
     if _TITLE_CONDITION_KEY_CACHE:
         return _TITLE_CONDITION_KEY_CACHE
 
-    keys = set()
-    for title_data in load_title_data().values():
-        condition = str(title_data.get("condition", "")).strip()
-        for key, _, _ in parse_condition(condition):
-            if key:
-                keys.add(key)
-    _TITLE_CONDITION_KEY_CACHE = keys
+    _TITLE_CONDITION_KEY_CACHE = condition_keys(load_title_data())
     return _TITLE_CONDITION_KEY_CACHE
 
 
@@ -114,37 +99,6 @@ def _log_unknown_condition_key_once(key: str) -> None:
         return
     _UNKNOWN_CONDITION_KEYS_LOGGED.add(key)
     logger.debug(f"称号条件未知键: {key}")
-
-
-def _compare(actual, operator: str, expected) -> bool:
-    """通用比较函数"""
-    try:
-        # 尝试数值比较
-        actual_num = float(actual) if actual is not None else 0
-        expected_num = float(expected)
-        if operator == '>=':
-            return actual_num >= expected_num
-        elif operator == '<=':
-            return actual_num <= expected_num
-        elif operator == '>':
-            return actual_num > expected_num
-        elif operator == '<':
-            return actual_num < expected_num
-        elif operator == '==':
-            return actual_num == expected_num
-        elif operator == '!=':
-            return actual_num != expected_num
-    except (TypeError, ValueError):
-        pass
-
-    # 字符串比较
-    actual_str = str(actual) if actual is not None else ""
-    expected_str = str(expected)
-    if operator == '==':
-        return actual_str == expected_str
-    elif operator == '!=':
-        return actual_str != expected_str
-    return False
 
 
 def check_condition_for_user(user_id: str, condition_str: str) -> bool:
@@ -177,19 +131,11 @@ def _format_progress_number(value) -> str:
 
 
 def _normalize_realm_target(value: str) -> str:
-    target_level = str(value).strip()
-    all_levels = convert_rank("江湖好手")[1]
-    if target_level not in all_levels and not target_level.endswith(("初期", "中期", "圆满")):
-        target_level = target_level + "圆满"
-    return target_level
+    return normalize_realm_target(value, levels=convert_rank("江湖好手")[1])
 
 
 def _compare_realm(user_level: str, operator: str, target_level: str) -> bool:
-    all_levels = convert_rank("江湖好手")[1]
-    if user_level not in all_levels or target_level not in all_levels:
-        return False
-    # convert_rank 的数值越大境界越低；列表索引越大境界越高，更适合直观比较。
-    return _compare(all_levels.index(user_level), operator, all_levels.index(target_level))
+    return compare_realm(user_level, operator, target_level, levels=convert_rank("江湖好手")[1])
 
 
 def _read_condition_snapshot(user_id: str, conditions: List[Tuple[str, str, str]]):
@@ -218,50 +164,12 @@ def get_title_condition_snapshot(user_id: str):
 
 
 def _condition_matches(conditions: List[Tuple[str, str, str]], snapshot) -> bool:
-    for key, op, value in conditions:
-        stats_val = snapshot.statistics.get(key)
-        if stats_val not in (None, {}):
-            if not _compare(stats_val, op, value):
-                return False
-            continue
-
-        if key in {"通天塔最高层", "通天塔积分"}:
-            field = "max_floor" if key == "通天塔最高层" else "score"
-            tower_val = snapshot.tower.get(field)
-            if tower_val is not None:
-                if not _compare(tower_val, op, value):
-                    return False
-                continue
-
-        if key == "境界":
-            user_info = snapshot.profile
-            if not user_info or not user_info.get("level"):
-                return False
-            user_level = user_info["level"]
-            target_level = _normalize_realm_target(value)
-            all_levels = convert_rank("江湖好手")[1]
-            if user_level not in all_levels or target_level not in all_levels:
-                logger.warning(f"境界条件无法识别: user={user_level}, target={value}")
-                return False
-            if not _compare_realm(user_level, op, target_level):
-                return False
-            continue
-
-        if snapshot.profile:
-            field_val = snapshot.profile.get(key)
-            if field_val is not None:
-                if not _compare(field_val, op, value):
-                    return False
-                continue
-
-        if key in get_title_condition_keys():
-            if not _compare(0, op, value):
-                return False
-            continue
-
-        _log_unknown_condition_key_once(key)
-        return False
-    return bool(conditions)
+    return condition_matches(
+        conditions, snapshot, levels=convert_rank("江湖好手")[1],
+        declared_keys=get_title_condition_keys(),
+        on_unknown_key=_log_unknown_condition_key_once,
+        on_unknown_realm=lambda user, target: logger.warning(f"境界条件无法识别: user={user}, target={target}"),
+    )
 
 
 def _get_condition_actual_value(key: str, snapshot):
@@ -400,7 +308,7 @@ def get_title_achievement_records(
 
     def sort_key(item):
         title_id = str(item[0])
-        return int(title_id) if title_id.isdigit() else title_id
+        return (0, int(title_id)) if title_id.isdigit() else (1, title_id)
 
     for title_id, title_data in sorted(titles.items(), key=sort_key):
         condition = str(title_data.get("condition", "")).strip()
@@ -432,15 +340,6 @@ def get_title_achievement_records(
     return records
 
 
-def format_new_title_message(newly_unlocked: List[dict]) -> str:
-    if not newly_unlocked:
-        return ""
-    lines = ["", "【新称号解锁】"]
-    for title in newly_unlocked:
-        lines.append(f"【{title.get('name', '未知称号')}】{title.get('desc', '')}")
-    return "\n".join(lines)
-
-
 def find_unlockable_titles(
     user_id: str,
     *,
@@ -451,54 +350,37 @@ def find_unlockable_titles(
     检查用户是否有新的可解锁称号
     返回: 新解锁的称号列表
     """
-    newly_unlocked = []
     if unlocked_title_ids is None:
         unlocked_title_ids = get_user_unlocked_titles(user_id)
-    unlocked_ids = set(str(tid) for tid in unlocked_title_ids)
     all_titles = load_title_data()
-    conditions_by_title = {
-        str(title_id): parse_condition(str(title_data.get("condition", "")).strip())
-        for title_id, title_data in all_titles.items()
-        if str(title_data.get("condition", "")).strip()
-    }
+    conditions_by_title = title_conditions(all_titles)
     if snapshot is None and conditions_by_title:
         all_conditions = [
             condition for values in conditions_by_title.values() for condition in values
         ]
         if all_conditions:
             snapshot = _read_condition_snapshot(str(user_id), all_conditions)
-    for title_id, title_data in all_titles.items():
-        if str(title_id) in unlocked_ids:
-            continue
-        conditions = conditions_by_title.get(str(title_id))
-        if not conditions:
-            continue
-        if _condition_matches(conditions, snapshot):
-            # title_data 来自 JSON value，id 在 key 上；补齐 id 供解锁事务使用
-            entry = dict(title_data)
-            entry["id"] = str(title_id)
-            newly_unlocked.append(entry)
-            unlocked_ids.add(str(title_id))
-
-    return newly_unlocked
+    return _find_unlockable_titles(
+        title_catalog=all_titles, snapshot=snapshot,
+        unlocked_title_ids=unlocked_title_ids, levels=convert_rank("江湖好手")[1],
+    )
 
 
 def check_and_unlock_titles(user_id: str) -> List[dict]:
     """Compatibility wrapper for non-command callers."""
-    from .presentation.title_commands import title_application
+    from ..admin.impersonation_state import get_impersonating_target
+    from .presentation.title_commands import title_application, title_eligibility_application
 
-    expected = get_user_unlocked_titles(user_id)
-    unlockable = find_unlockable_titles(user_id)
-    if not unlockable:
-        return []
-    title_ids = [str(title["id"]) for title in unlockable]
-    operation_id = "title-auto-unlock:" + str(user_id) + ":" + ",".join(sorted(title_ids))
-    outcome = title_application.execute(
-        operation_id=operation_id,
-        user_id=str(user_id),
-        payload={"action": "unlock_batch", "expected_unlocked": expected, "title_ids": title_ids},
+    application = TitleAutoUnlockApplication(
+        title_catalog=load_title_data(), levels=convert_rank("江湖好手")[1],
+        eligibility_application=title_eligibility_application,
+        title_application=title_application, formatter=format_new_title_message,
     )
-    return unlockable if outcome.ok else []
+    result = application.unlock(
+        str(user_id), statistics_user_id=get_impersonating_target(str(user_id)) or str(user_id),
+    )
+    result.require_success()
+    return list(result.newly_unlocked)
 
 
 def get_user_unlocked_titles(user_id: str) -> List[str]:

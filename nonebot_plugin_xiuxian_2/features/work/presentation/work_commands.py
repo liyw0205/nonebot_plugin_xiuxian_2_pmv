@@ -2,8 +2,8 @@ import asyncio
 from datetime import timezone
 from typing import Tuple, Any
 from ....adapters.nonebot.matchers import on_regex
-from nonebot.params import RegexGroup
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import RegexGroup
+from ....compatibility.framework import MatcherException, ProcessException
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from . import refresh_count_line, settlement_exp_note
 from ....adapters.nonebot.event_bridge import (
@@ -22,7 +22,7 @@ from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.player_checks import update_last_check_info_time
 from ...info.status_card import nav_kwargs, result_card
 from ....core.player_reasons import reason_text
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import convert_rank, XiuConfig
 from pathlib import Path

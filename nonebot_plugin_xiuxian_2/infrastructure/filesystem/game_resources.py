@@ -13,7 +13,7 @@ import tempfile
 import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ...paths import get_paths
 from ...features.updater.application import UpdateApplication, is_valid_release_tag
 from ...core.numeric import register_numeric_functions

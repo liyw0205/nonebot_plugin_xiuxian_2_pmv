@@ -257,15 +257,18 @@ class DungeonExploreHistoryTests(unittest.TestCase):
 
     def test_handler_manifest_and_help_contract(self) -> None:
         source = DUNGEON.read_text(encoding="utf-8")
+        adapter = (DUNGEON.parents[3] / "adapters/nonebot/dungeon_queries.py").read_text(encoding="utf-8")
+        service = (DUNGEON.parents[1] / "query_command_service.py").read_text(encoding="utf-8")
         self.assertIn(
             'on_command(\n    "我的副本记录", aliases={"副本记录", "副本探索记录"}',
-            source,
+            adapter,
         )
-        self.assertIn("dungeon_explore_history_application.summary", source)
-        self.assertIn("format_dungeon_explore_history", source)
+        self.assertIn("format_dungeon_explore_history(self.history.summary(user_id))", service)
+        self.assertIn("legacy.dungeon_explore_history_application", adapter)
         self.assertIn("我的副本记录", [spec.name for spec in FEATURE.commands])
-        self.assertIn("- 我的副本记录", source)
-        self.assertIn("查看近7天探索结果与奖励摘要", source)
+        self.assertIn("__dungeon_help__", source)
+        self.assertIn("- 我的副本记录", service)
+        self.assertIn("查看近7天探索结果与奖励摘要", service)
         help_text = HELP.read_text(encoding="utf-8")
         self.assertIn("- 我的副本记录", help_text)
         self.assertIn("近7天副本探索层数与结果摘要", help_text)

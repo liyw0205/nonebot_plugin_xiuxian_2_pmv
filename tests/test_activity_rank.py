@@ -54,6 +54,9 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
 NOW = datetime(2026, 10, 15, 12)
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVITY_MODULE = (
+    (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py'
+)
+ACTIVITY_COMPAT_MODULE = (
     (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
 )
 
@@ -705,19 +708,21 @@ class ActivityRankTests(unittest.TestCase):
         self.assertNotIn("**", plain)
 
     def test_help_and_command_wiring_document_rank_commands(self) -> None:
-        source = ACTIVITY_MODULE.read_text(encoding="utf-8")
+        source = ACTIVITY_COMPAT_MODULE.read_text(encoding="utf-8")
         start = source.index('ACTIVITY_HELP = """') + len('ACTIVITY_HELP = """')
         help_text = source[start : source.index('"""', start)]
         self.assertIn("活动排行", help_text)
         self.assertIn("活动排行领取", help_text)
         self.assertIn("领取排行奖励", help_text)
 
-        self.assertIn(
-            'on_command("活动排行领取", aliases={"领取排行奖励"}', source
-        )
-        self.assertIn('"claim_rank_rewards"', source)
-        self.assertIn("rank_board_text", source)
-        self.assertIn("rank_overview_text", source)
+        mutation_adapter = ACTIVITY_MODULE.with_name("activity_mutations.py").read_text(encoding="utf-8")
+        self.assertIn('on_command("活动排行领取", aliases={"领取排行奖励"}', mutation_adapter)
+        self.assertIn('"rank_claim"', mutation_adapter)
+        adapter = ACTIVITY_MODULE.read_text(encoding="utf-8")
+        service = (ACTIVITY_MODULE.parents[2] / "features/activity/query_command_service.py").read_text(encoding="utf-8")
+        self.assertIn('await execute(bot, event, "rank", args.extract_plain_text()', adapter)
+        self.assertIn("rank_board_text(uid, query)", service)
+        self.assertIn("rank_overview_text(uid)", service)
 
 
 if __name__ == "__main__":

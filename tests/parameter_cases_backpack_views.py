@@ -7,9 +7,13 @@ from tests.parameter_cases_buff_display import clear_cooldown, deny_read
 
 
 def load_backpack_views(context):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
+        configure_default_delivery_transport,
+    )
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
     from nonebot_plugin_xiuxian_2.infrastructure.database.economy import apply_economy_log
 
+    configure_default_delivery_transport()
     with DatabaseUnitOfWork(context.paths.game_db) as uow:
         apply_economy_log(uow)
     from nonebot_plugin_xiuxian_2.features.back.presentation import back_commands  # noqa: F401
@@ -118,6 +122,23 @@ def register(case):
                     reply = await command(probe, name, kind)
                     assert any(target in reply for _, target in items[kind]), (markdown, name, reply)
                     assert "没有包含" not in reply, reply
+        game = probe.context.paths.game_db
+        item_id = items["法器"][0][0]
+        for field, value, fragment in (("goods_num", 1.5, "物品数量不是有效整数"),
+                                       ("bind_num", float(2**63), "绑定数量的历史浮点记录")):
+            probe.seed(game, f"UPDATE back SET {field}=? WHERE user_id='900001' AND goods_id=?", (value, item_id))
+            before = state(probe)
+            with patch.object(module, "XiuConfig", return_value=SimpleNamespace(markdown_status=True)):
+                reply = await command(probe, "我的背包", allow_exception=True)
+            assert fragment in reply and "管理员" in reply and "空空如也" not in reply, reply
+            assert state(probe) == before
+            probe.seed(game, f"UPDATE back SET {field}=? WHERE user_id='900001' AND goods_id=?",
+                       (5 if field == "goods_num" else 2, item_id))
+        before = state(probe)
+        with patch.object(module, "XiuConfig", return_value=SimpleNamespace(markdown_status=True)):
+            reply = await command(probe, "我的背包", items["法器"][0][1])
+        assert items["法器"][0][1] in reply and "数量:5 绑定:2" in reply, reply
+        assert state(probe) == before
 
     @case("backpack-flow-owner", "我的物品流水", "all aliases with positive/negative JSON and another id",
           "owner gain/spend and unrelated player's ledger", "accurate owner-only aggregate and no writes",
@@ -154,6 +175,8 @@ def register(case):
                 clear_cooldown(probe)
                 reply = await probe.command("背包容量", spelling + " 900002")
                 assert name in reply and "5/100" in reply and "99/100" not in reply, reply
+        reply = await command(probe, "背包帮助")
+        assert "背包容量" in reply and "单件物品上限占用与快满的条目" in reply, reply
         assert state(probe) == before
 
     @case("backpack-stones-live", "灵石", "next request after wallet update and private/slash",
@@ -215,7 +238,20 @@ def register(case):
             application = module.backpack_capacity_application if name == "背包容量" else module.item_flow_application
             with deny_read(owner, table):
                 payload = application.capacity("900001") if name == "背包容量" else application.summary("900001")
-                reply = await command(probe, name, allow_exception=True)
+                if name == "背包容量":
+                    captured = []
+                    original = application.capacity
+
+                    def capacity(actor):
+                        result = original(actor)
+                        captured.append(result)
+                        return result
+
+                    with patch.object(application, "capacity", side_effect=capacity):
+                        reply = await command(probe, name, allow_exception=True)
+                    assert captured[-1]["diagnostic_id"] in reply, reply
+                else:
+                    reply = await command(probe, name, allow_exception=True)
             assert payload.get("reason") == reason and payload.get("subject"), payload
             assert "无法读取" in reply and "空空如也" not in reply and "没有物品收支" not in reply, reply
         assert state(probe) == before

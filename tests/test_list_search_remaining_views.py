@@ -246,7 +246,7 @@ class TrainingShopSearchTests(unittest.TestCase):
         rows, shop = _shop(range(1, 16))
         handler = module.training_shop.handlers[0].call
         with (
-            patch.object(module, "check_user", lambda event: (True, {"user_id": "u1"}, "")),
+            patch.object(module, "check_user", lambda event, *, raise_profile_errors=False: (True, {"user_id": "u1"}, "")),
             patch.object(module, "assign_bot", AsyncMock(return_value=(BOT, None))),
             patch.object(module.training_data, "config", {"商店商品": shop}),
             patch.object(

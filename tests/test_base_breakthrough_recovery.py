@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from threading import RLock
 from unittest.mock import Mock, patch
 
+from nonebot_plugin_xiuxian_2.core.errors import DomainError
 from nonebot_plugin_xiuxian_2.compatibility.base_breakthrough_effects import LegacyDirectBreakthroughEffects, _power_for, _cap_for
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OutboxStore
 from nonebot_plugin_xiuxian_2.features.game_events.migrations import apply_game_event_statistics_player
@@ -117,6 +118,70 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.assertEqual(sorted(result.status for result in results), ["applied", "duplicate"])
         self.factory.assert_called_once()
 
+    def test_state_changed_rejection_is_replayed_after_snapshot_changes(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            uow.execute("UPDATE user_xiuxian SET exp=exp+1 WHERE user_id='a'")
+
+        first = self.resolve(operation="stale-snapshot")
+        self.assertEqual((first.status, first.reason), ("state_changed", "exp_changed"))
+        receipt = self.row(
+            self.game, "direct_breakthrough_operations", "operation_id='stale-snapshot'"
+        )
+        self.assertEqual(receipt["outcome"], "rejected")
+
+        self.expected = self.row(self.game, "user_xiuxian", "user_id='a'")
+        replay = self.resolve(operation="stale-snapshot")
+
+        self.assertEqual((replay.status, replay.outcome), ("duplicate", "rejected"))
+        self.assertEqual((replay.reason, replay.subject), ("exp_changed", ""))
+        self.factory.assert_not_called()
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "before")
+        self.assertEqual(
+            self.row(self.game, "direct_breakthrough_operations", "operation_id='stale-snapshot'")["outcome"],
+            "rejected",
+        )
+
+    def test_rejected_snapshot_receipts_roll_back_together(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            uow.execute("UPDATE user_xiuxian SET exp=exp+1 WHERE user_id='a'")
+            uow.execute(
+                "CREATE TRIGGER ignore_rejection_plan BEFORE INSERT ON direct_breakthrough_plans "
+                "BEGIN SELECT RAISE(IGNORE); END"
+            )
+
+        with self.assertRaises(DomainError) as error:
+            self.resolve(operation="rejection-plan-ignored")
+
+        self.assertEqual(error.exception.details, {
+            "reason": "breakthrough_write_rejected", "subject": "operation",
+        })
+        self.assertIsNone(self.row(
+            self.game, "direct_breakthrough_operations", "operation_id='rejection-plan-ignored'"
+        ))
+        self.assertIsNone(self.row(
+            self.game, "direct_breakthrough_plans", "operation_id='rejection-plan-ignored'"
+        ))
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["exp"], 10001)
+        self.factory.assert_not_called()
+
+    def test_historical_rejection_without_reason_keeps_legacy_fallback(self):
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            uow.execute(
+                "INSERT INTO direct_breakthrough_operations "
+                "(operation_id,user_id,outcome,from_level,to_level,exp_loss,payload) "
+                "VALUES('legacy-rejection','a','rejected','before','before','0','{}')"
+            )
+            uow.execute(
+                "INSERT INTO direct_breakthrough_plans(operation_id,payload) "
+                "VALUES('legacy-rejection','{\"status\":\"rejected\",\"message\":\"old\"}')"
+            )
+
+        result = self.app.direct_breakthrough_replay("legacy-rejection", "a")
+
+        self.assertEqual((result.status, result.reason, result.subject), (
+            "duplicate", "legacy_rejection", "operation",
+        ))
+
     def test_outbox_failure_rolls_back_plan_and_core(self):
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
             uow.execute("CREATE TRIGGER fail BEFORE INSERT ON domain_outbox BEGIN SELECT RAISE(ABORT,'outbox failed'); END")
@@ -124,6 +189,114 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
             self.resolve(repository_only=True)
         self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "before")
         self.assertIsNone(self.row(self.game, "direct_breakthrough_plans"))
+
+    def test_ignored_settlement_receipts_roll_back_core_and_all_records(self):
+        for table in ("direct_breakthrough_operations", "direct_breakthrough_plans", "domain_outbox"):
+            with self.subTest(table=table):
+                with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                    uow.execute(
+                        f"CREATE TRIGGER ignore_receipt BEFORE INSERT ON {table} "
+                        "BEGIN SELECT RAISE(IGNORE); END"
+                    )
+                with self.assertRaises(DomainError) as error:
+                    self.resolve(repository_only=True)
+                self.assertEqual(error.exception.details["reason"], "breakthrough_write_rejected")
+                self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "before")
+                for receipt in ("direct_breakthrough_operations", "direct_breakthrough_plans", "domain_outbox"):
+                    self.assertIsNone(self.row(self.game, receipt))
+                with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                    uow.execute("DROP TRIGGER ignore_receipt")
+
+    def test_known_projection_failure_preserves_committed_status_and_player_reason(self):
+        failure = DomainError("relation_denied", "fixture", {
+            "reason": "mentor_relation_changed", "subject": "m",
+        })
+        with patch.object(self.effects, "on_settled", side_effect=failure), self.assertLogs(
+            "nonebot_plugin_xiuxian_2.features.base.application", level="ERROR",
+        ) as logs:
+            result = self.resolve()
+        self.assertEqual((result.status, result.outcome), ("applied", "success"))
+        self.assertEqual((result.reason, result.subject), ("mentor_relation_changed", "m"))
+        self.assertRegex(result.diagnostic_id, r"^[0-9a-f]{12}$")
+        self.assertIn(result.diagnostic_id, "\n".join(logs.output))
+        self.assertIn("双方师徒关系不再匹配", result.message)
+        self.assertIn("突破已结算", result.message)
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "after")
+        self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
+        replay = self.app.direct_breakthrough_replay("root", "a")
+        self.assertEqual((replay.status, replay.reason, replay.diagnostic_id), ("duplicate", "", ""))
+        self.assertEqual(self.row(self.player, "statistics", "user_id='a'")["突破次数"], 1)
+
+    def test_orphan_effects_event_is_never_adopted_by_a_new_settlement(self):
+        for status in ("pending", "sent", "dead"):
+            with self.subTest(status=status):
+                with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                    self.repo.outbox.append(
+                        uow, event_id=self.repo.event_id("root"), aggregate_type="base", aggregate_id="a",
+                        event_type=self.repo.EVENT_TYPE, payload={"operation_id": "root", "user_id": "a"},
+                    )
+                    uow.execute("UPDATE domain_outbox SET status=?", (status,))
+                with self.assertRaises(DomainError) as error:
+                    self.resolve(repository_only=True)
+                self.assertEqual(error.exception.details, {
+                    "reason": "breakthrough_write_rejected", "subject": "domain_outbox",
+                })
+                self.factory.assert_not_called()
+                self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "before")
+                self.assertIsNone(self.row(self.game, "direct_breakthrough_operations"))
+                with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                    uow.execute("DELETE FROM domain_outbox")
+
+    def test_ignored_effects_completion_keeps_retryable_receipt_without_duplicate_statistics(self):
+        from nonebot_plugin_xiuxian_2.infrastructure.database import OperationLedger, ReconcileService
+
+        cases = [(table, background) for table in ("direct_breakthrough_plans", "domain_outbox")
+                 for background in (False, True)]
+        for index, (table, background) in enumerate(cases):
+            operation = f"completion-{index}"
+            with self.subTest(table=table, background=background):
+                with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                    uow.execute("UPDATE user_xiuxian SET level='before',level_up_cd=NULL,level_up_rate=5 WHERE user_id='a'")
+                    OperationLedger().ensure_schema(uow)
+                    when = " WHEN NEW.status='sent'" if table == "domain_outbox" else ""
+                    uow.execute(
+                        f"CREATE TRIGGER ignore_completion BEFORE UPDATE ON {table}{when} "
+                        "BEGIN SELECT RAISE(IGNORE); END"
+                    )
+                if background:
+                    self.resolve(repository_only=True, operation=operation)
+                    with DatabaseUnitOfWork(self.game) as uow:
+                        report = ReconcileService().run(uow, handlers={self.repo.EVENT_TYPE: self.app.reconcile_direct_breakthrough_event})
+                    self.assertEqual(report.outbox_events, 1)
+                else:
+                    with self.assertLogs("nonebot_plugin_xiuxian_2.features.base.application", level="ERROR"):
+                        result = self.resolve(operation=operation)
+                    self.assertEqual((result.status, result.reason, result.subject), (
+                        "applied", "breakthrough_effects_write_rejected", table,
+                    ))
+                event = f"event_id='{self.repo.event_id(operation)}'"
+                self.assertEqual(self.row(self.game, "domain_outbox", event)["status"], "pending")
+                self.assertEqual(self.row(self.game, "direct_breakthrough_plans", f"operation_id='{operation}'")["effects_message"], "")
+                with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                    uow.execute("DROP TRIGGER ignore_completion")
+                replay = self.app.direct_breakthrough_replay(operation, "a")
+                self.assertEqual((replay.status, replay.diagnostic_id), ("duplicate", ""))
+                self.assertEqual(self.row(self.game, "domain_outbox", event)["status"], "sent")
+                self.assertEqual(self.row(self.player, "statistics", "user_id='a'")["突破次数"], index + 1)
+
+    def test_reconcile_rejects_mismatched_identity_or_missing_receipt_before_projection(self):
+        self.resolve(repository_only=True)
+        record = dict(self.row(self.game, "domain_outbox"))
+        record["payload"] = json.loads(record["payload_json"])
+        with patch.object(self.effects, "on_settled") as project:
+            with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                self.app.reconcile_direct_breakthrough_event({**record, "aggregate_id": "other"})
+            with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+                uow.execute("DELETE FROM direct_breakthrough_operations")
+            with self.assertRaisesRegex(ValueError, "receipt does not match"):
+                self.app.reconcile_direct_breakthrough_event(record)
+        project.assert_not_called()
+        self.assertIsNone(self.row(self.player, "statistics"))
 
     def test_missing_outbox_schema_prevents_random_draw(self):
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
@@ -182,8 +355,15 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
             if event_id.endswith(":mentor:target:log"):
                 raise OSError("log unavailable")
             original(user_id, message, event_id, occurred_at)
-        with patch.object(self.effects, "_log", side_effect=fail_target):
-            self.resolve()
+        with patch.object(self.effects, "_log", side_effect=fail_target), self.assertLogs(
+            "nonebot_plugin_xiuxian_2.features.base.application", level="ERROR",
+        ) as logs:
+            result = self.resolve()
+        self.assertEqual((result.status, result.reason, result.subject), (
+            "applied", "breakthrough_effects_pending", self.repo.event_id("root"),
+        ))
+        self.assertIn(result.diagnostic_id, "\n".join(logs.output))
+        self.assertIn(result.diagnostic_id, result.message)
         self.assertEqual(self.row(self.player, "direct_breakthrough_relation_receipts")["status"], "applied")
         self.app.direct_breakthrough_replay("root", "a")
         self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='m'")["exp"], 10100)
@@ -206,7 +386,8 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.resolve(repository_only=True)
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
             uow.execute("UPDATE user_xiuxian SET exp=20000 WHERE user_id='m'")
-        self.app.direct_breakthrough_replay("root", "a")
+        deferred = self.app.direct_breakthrough_replay("root", "a")
+        self.assertEqual((deferred.reason, deferred.subject), ("breakthrough_reward_cap_reached", "m"))
         self.assertEqual(self.row(self.player, "direct_breakthrough_relation_receipts")["status"], "prepared")
         self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
         with DatabaseUnitOfWork(self.game, immediate=True) as uow:
@@ -226,6 +407,71 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
             uow.execute("DROP TRIGGER fail")
         self.app.direct_breakthrough_replay("root", "a")
         self.assertEqual(self.row(self.player, "statistics", "user_id='m'")["师父突破返修"], 100)
+
+    def _assert_ignored_relation_write_recovers_once(self, database, trigger, phase, subject):
+        self.relation_plans = [self.relation()]
+        with DatabaseUnitOfWork(database, immediate=True) as uow:
+            uow.execute(f"CREATE TRIGGER ignore_relation {trigger} BEGIN SELECT RAISE(IGNORE); END")
+        result = self.resolve()
+        self.assertEqual((result.status, result.reason, result.subject), (
+            "applied", "breakthrough_relation_write_rejected", subject,
+        ))
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='a'")["level"], "after")
+        self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
+        receipt = self.row(self.player, "direct_breakthrough_relation_receipts")
+        if phase == "prepare":
+            self.assertIsNone(receipt)
+            self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["breakthrough_reward_count"], 26)
+        else:
+            self.assertEqual(receipt["status"], "prepared")
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='m'")["exp"],
+                         10100 if phase == "finalize" else 10000)
+        self.assertIsNone(self.row(self.player, "statistics", "user_id='m'"))
+        self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["mentor_history"], "[]")
+        with DatabaseUnitOfWork(database, immediate=True) as uow:
+            uow.execute("DROP TRIGGER ignore_relation")
+        self.app.direct_breakthrough_replay("root", "a")
+        self.app.direct_breakthrough_replay("root", "a")
+        self.assertEqual(self.row(self.game, "user_xiuxian", "user_id='m'")["exp"], 10100)
+        self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["breakthrough_reward_count"], 27)
+        self.assertEqual(self.row(self.player, "statistics", "user_id='m'")["师父突破返修"], 100)
+        self.assertEqual(len(json.loads(self.row(self.player, "mentor", "user_id='a'")["mentor_history"])), 1)
+        self.assertEqual(self.row(self.game, "domain_outbox")["status"], "sent")
+
+    def test_ignored_reservation_receipt_rolls_back_reward_count(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE INSERT ON direct_breakthrough_relation_receipts", "prepare", "relation_receipt",
+        )
+
+    def test_ignored_reservation_count_does_not_create_entitlement(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE UPDATE OF breakthrough_reward_count ON mentor", "prepare", "mentor_count",
+        )
+
+    def test_ignored_reward_receipt_rolls_back_recipient_assets(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.game, "BEFORE INSERT ON direct_breakthrough_relation_rewards", "grant", "reward_receipt",
+        )
+
+    def test_ignored_reward_assets_do_not_create_paid_receipt(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.game, "BEFORE UPDATE OF exp ON user_xiuxian WHEN NEW.user_id='m'", "grant", "reward_recipient",
+        )
+
+    def test_ignored_relation_statistics_roll_back_finalize(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE INSERT ON statistics WHEN NEW.user_id='m'", "finalize", "relation_statistics",
+        )
+
+    def test_ignored_relation_history_rolls_back_finalize(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE UPDATE OF mentor_history ON mentor", "finalize", "mentor_history",
+        )
+
+    def test_ignored_relation_completion_does_not_repeat_statistics(self):
+        self._assert_ignored_relation_write_recovers_once(
+            self.player, "BEFORE UPDATE OF status ON direct_breakthrough_relation_receipts", "finalize", "relation_receipt",
+        )
 
     def test_partner_and_mentor_same_recipient_partial_replay(self):
         self.relation_plans = [self.relation("partner"), {**self.relation(), "depends_on_partner": True}]
@@ -438,7 +684,8 @@ class DirectBreakthroughRecoveryTests(unittest.TestCase):
         self.relation_plans = [self.relation()]
         with DatabaseUnitOfWork(self.player, immediate=True) as uow:
             uow.execute("DROP TABLE direct_breakthrough_relation_receipts")
-        self.resolve()
+        result = self.resolve()
+        self.assertEqual((result.reason, result.subject), ("schema_missing", "direct_breakthrough_relation_receipts"))
         self.assertEqual(self.row(self.game, "domain_outbox")["status"], "pending")
         self.assertEqual(self.row(self.player, "mentor", "user_id='a'")["breakthrough_reward_count"], 26)
         with DatabaseUnitOfWork(self.player, read_only=True) as uow:

@@ -1,8 +1,11 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.repository import SectRenameSqlRepository
+from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from tests.test_db_backend import db_backend
 
 
@@ -72,6 +75,117 @@ class SectMemberRemovalRepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(db_backend.Error, "removal receipt boom"):
             self.repository.leave("leave-abort", "member", owner_position=0)
         self.assertEqual((self._member(), self._receipts()), ((1, 5, 88), 0))
+
+    def test_kick_known_refusals_include_reason_and_subject(self):
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO user_xiuxian VALUES('elder',1,2,'长老',0)")
+
+        cases = (
+            ("self", "owner", "owner", "self_target", "self_target", "target"),
+            ("actor-missing", "missing", "member", "actor_not_found", "actor_not_found", "actor"),
+            ("target-missing", "elder", "missing", "target_not_found", "target_not_found", "target"),
+            ("rank", "member", "owner", "insufficient_rank", "insufficient_rank", "actor"),
+        )
+        for operation_id, actor_id, target_id, status, reason, subject in cases:
+            with self.subTest(status=status):
+                result = self.repository.kick(
+                    operation_id, actor_id, target_id, manager_max_position=2,
+                )
+                self.assertEqual(
+                    (result["status"], result["reason"], result["subject"]),
+                    (status, reason, subject),
+                )
+
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("UPDATE user_xiuxian SET sect_id=2 WHERE user_id='member'")
+        different_sect = self.repository.kick(
+            "different-sect", "owner", "member", manager_max_position=2,
+        )
+        self.assertEqual(
+            (different_sect["status"], different_sect["reason"], different_sect["subject"]),
+            ("different_sect", "different_sect", "target"),
+        )
+
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("UPDATE user_xiuxian SET sect_id=1,sect_position=0 WHERE user_id='member'")
+        target_not_lower = self.repository.kick(
+            "target-not-lower", "elder", "member", manager_max_position=2,
+        )
+        self.assertEqual(
+            (target_not_lower["status"], target_not_lower["reason"], target_not_lower["subject"]),
+            ("target_not_lower", "target_not_lower", "target"),
+        )
+
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("UPDATE user_xiuxian SET sect_id=NULL WHERE user_id='member'")
+        actor_not_in_sect = self.repository.kick(
+            "actor-not-in-sect", "member", "owner", manager_max_position=2,
+        )
+        self.assertEqual(
+            (actor_not_in_sect["status"], actor_not_in_sect["reason"], actor_not_in_sect["subject"]),
+            ("actor_not_in_sect", "actor_not_in_sect", "actor"),
+        )
+
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("UPDATE user_xiuxian SET sect_id=1,sect_position=5 WHERE user_id='member'")
+            conn.execute("DELETE FROM sects WHERE sect_id=1")
+        sect_not_found = self.repository.kick(
+            "sect-missing", "elder", "member", manager_max_position=2,
+        )
+        self.assertEqual(
+            (sect_not_found["status"], sect_not_found["reason"], sect_not_found["subject"]),
+            ("sect_not_found", "sect_not_found", "sect"),
+        )
+
+    def test_kick_rejection_reason_survives_application_and_ledger_replay(self):
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("INSERT INTO user_xiuxian VALUES('elder',1,2,'长老',0)")
+        with DatabaseUnitOfWork(self.database) as uow:
+            OperationLedger().ensure_schema(uow)
+
+        application = SectApplication(self.database)
+        args = {
+            "operation_id": "kick-reason-receipt",
+            "user_id": "elder",
+            "target_id": "owner",
+            "manager_max_position": 2,
+        }
+        outcome = application.kick(**args)
+        self.assertEqual((outcome.status, outcome.code), ("rejected", "target_not_lower"))
+        self.assertEqual(
+            (outcome.data["reason"], outcome.data["subject"]),
+            ("target_not_lower", "target"),
+        )
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            row = uow.query_one(
+                "SELECT result_json FROM operation_ledger WHERE operation_id=? AND action=?",
+                (args["operation_id"], "sect.kick"),
+            )
+        saved = json.loads(row["result_json"])
+        self.assertEqual(
+            (saved["data"]["reason"], saved["data"]["subject"]),
+            ("target_not_lower", "target"),
+        )
+
+        replay = application.kick(**args)
+        self.assertTrue(replay.replayed)
+        self.assertEqual(
+            (replay.data["reason"], replay.data["subject"]),
+            ("target_not_lower", "target"),
+        )
+
+        with DatabaseUnitOfWork(self.database) as uow:
+            saved["data"].pop("reason")
+            saved["data"].pop("subject")
+            uow.execute(
+                "UPDATE operation_ledger SET result_json=? WHERE operation_id=? AND action=?",
+                (json.dumps(saved), args["operation_id"], "sect.kick"),
+            )
+        legacy_replay = application.kick(**args)
+        self.assertTrue(legacy_replay.replayed)
+        self.assertEqual(legacy_replay.code, "target_not_lower")
+        self.assertNotIn("reason", legacy_replay.data)
+        self.assertNotIn("subject", legacy_replay.data)
 
 
 if __name__ == "__main__":

@@ -85,11 +85,20 @@ async def _help_entry(probe, module_name, command):
     from tests.parameter_cases_map_help import _database_projection
 
     module = importlib.import_module("nonebot_plugin_xiuxian_2.features." + module_name)
+    # These public queries retain their legacy text/provider but dispatch and
+    # send from the migrated adapter. Observe that receiver, not a dead binding.
+    owner = {
+        "队伍帮助": "adapters.nonebot.dungeon_queries",
+        "副本帮助": "adapters.nonebot.dungeon_queries",
+        "活动帮助": "adapters.nonebot.activity_queries",
+        "活动管理": "adapters.nonebot.activity_queries",
+    }.get(command)
+    receiver = importlib.import_module("nonebot_plugin_xiuxian_2." + owner) if owner else module
     entry, = [entry for entry in probe.entries if entry["command"] == command]
-    assert entry["module"] == module.__name__, entry
+    assert entry["module"] == receiver.__name__, entry
     actor = "900003" if command.endswith("管理") or command in {"修仙手册", "广播帮助", "插件帮助"} else "900001"
     before = _database_projection(probe)
-    original_send = module.send_help_message
+    original_send = receiver.send_help_message
     captured = []
 
     async def observe(bot, event, msg, **kwargs):
@@ -108,7 +117,7 @@ async def _help_entry(probe, module_name, command):
     clock = (patch.object(module.beg_command_application, "clock",
                           SimpleNamespace(now=lambda: datetime(2026, 12, 1, 0, 0)))
              if command == "仙途奇缘帮助" else nullcontext())
-    with patch.object(module, "send_help_message", observe), clock:
+    with patch.object(receiver, "send_help_message", observe), clock:
         first = await request(command)
         assert await request(command, event_type="private") == first
         for alias in entry["aliases"]:

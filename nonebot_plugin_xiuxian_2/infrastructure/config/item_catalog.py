@@ -5,7 +5,7 @@ except ImportError:
 from pathlib import Path
 from typing import List
 
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ...features.admin.item_catalog_application import AdminItemCatalogApplication
 from ...features.admin.item_catalog_repository import get_item_catalog_repository
 from ...paths import get_paths

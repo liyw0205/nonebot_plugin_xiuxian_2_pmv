@@ -72,7 +72,11 @@ def _start_and_stop(context):
 
 
 def test_closeout_five_database_migration_backup_restore_and_reconcile(tmp_path: Path, record_property):
-    context = build_runtime_context(data_dir=tmp_path / "data", legacy_startup=False)
+    from tests.bootstrap import copy_static_data
+
+    data_dir = tmp_path / "data"
+    copy_static_data(Path(__file__).resolve().parents[1] / "data/xiuxian", data_dir)
+    context = build_runtime_context(data_dir=data_dir, legacy_startup=False)
     atomic_write(context.paths.config_file, b'{"closeout_fixture": "original"}\n')
     specs = context.database.specs()
     keys = {spec.key for spec in specs}

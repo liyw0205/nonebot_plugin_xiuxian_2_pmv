@@ -45,7 +45,7 @@ def emit(level: str, message: str, *, logger: Any | None = None, **fields: Any) 
     target = logger
     if target is None:
         try:
-            from nonebot.log import logger as target
+            from ...compatibility.framework import logger as target
         except Exception:
             target = None
     try:

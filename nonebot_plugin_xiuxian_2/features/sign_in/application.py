@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ...core.numeric import as_int_like
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timezone
 from dataclasses import replace
 from calendar import monthrange
 from pathlib import Path
@@ -63,6 +63,21 @@ class SignInApplication:
             return value
         raise TypeError("clock.now() must return a datetime")
 
+    def _legacy_operation_time(self, value: str | None) -> datetime | None:
+        if not value:
+            return None
+        try:
+            occurred_at = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
+            # SQLite CURRENT_TIMESTAMP stores UTC without an offset.
+            occurred_at = occurred_at.replace(tzinfo=timezone.utc)
+        current = self._now()
+        if current.tzinfo is not None and current.utcoffset() is not None:
+            occurred_at = occurred_at.astimezone(current.tzinfo)
+        return occurred_at
+
     def _append_effect_event(
         self,
         uow: DatabaseUnitOfWork,
@@ -97,22 +112,37 @@ class SignInApplication:
 
         evidence = validate_source_event(record, namespace=self.history_capture.namespace if self.history_capture else None)
         kwargs = {}
+        occurred_at = payload.get("occurred_at")
+        if isinstance(occurred_at, str):
+            try:
+                occurred_at = datetime.fromisoformat(occurred_at)
+                if self.history_capture is not None:
+                    from ..daily.history_evidence import business_moment
+
+                    occurred_at = business_moment(occurred_at)
+            except ValueError as exc:
+                raise DomainError("sign_in_effect_time_invalid", "invalid sign-in effect time",
+                                  {"reason": "sign_in_effect_time_invalid", "subject": "source_evidence"}) from exc
+            kwargs["occurred_at"] = occurred_at
         if evidence is not None:
             if self.history_capture is None:
                 raise RuntimeError("sign-in daily history projection is not configured")
-            from ..daily.history_evidence import business_moment
             from ..tasks.history import DailyTaskHistoryRepository
 
             with DatabaseUnitOfWork(self.history_capture.player_database, immediate=True) as player:
                 DailyTaskHistoryRepository().project(player, evidence, user_id=payload["user_id"])
-            kwargs["occurred_at"] = business_moment(payload["occurred_at"])
-        return self.effects.on_signed(
-            user_id=str(payload["user_id"]),
-            operation_id=str(payload["operation_id"]),
-            stone=int(payload["stone"]),
-            replayed=bool(record.get("replayed", True)),
+        effect_args = {
+            "user_id": str(payload["user_id"]),
+            "operation_id": str(payload["operation_id"]),
+            "stone": int(payload["stone"]),
+            "replayed": bool(record.get("replayed", True)),
             **kwargs,
-        )
+        }
+        if callable(getattr(type(self.effects), "on_signed_from_outbox", None)):
+            return self.effects.on_signed_from_outbox(  # type: ignore[attr-defined]
+                **effect_args, has_daily_evidence=evidence is not None
+            )
+        return self.effects.on_signed(**effect_args)
 
     def _apply_effects(self, outcome: OperationOutcome[dict[str, Any]], *, user_id: str, operation_id: str, stone: int, replayed: bool) -> OperationOutcome[dict[str, Any]]:
         if (isinstance(self.effects, NullSignInEffects) and self.history_capture is None) or not outcome.ok:
@@ -210,6 +240,15 @@ class SignInApplication:
                         raise ConflictError("操作正在处理中", reason="operation_pending")
                     legacy_operation = self.repository.operation(uow, request.operation_id)
                     if legacy_operation is not None:
+                        if legacy_operation.user_id != request.user_id:
+                            raise ConflictError(
+                                "历史签到回执与当前角色不一致",
+                                reason="operation_conflict",
+                                subject="operation",
+                            )
+                        legacy_occurred_at = self._legacy_operation_time(
+                            legacy_operation.created_at
+                        )
                         snapshot = self.repository.user_snapshot(uow, request.user_id)
                         outcome = OperationOutcome.applied(
                             request.operation_id,
@@ -218,9 +257,37 @@ class SignInApplication:
                             before=snapshot,
                             after=snapshot,
                             audit_category="sign_in",
+                            occurred_at=(
+                                legacy_occurred_at.isoformat()
+                                if legacy_occurred_at is not None else None
+                            ),
                         )
+                        if legacy_occurred_at is None and (
+                            not isinstance(self.effects, NullSignInEffects)
+                            or self.history_capture is not None
+                        ):
+                            outcome = replace(
+                                outcome,
+                                data={
+                                    **(outcome.data or {}),
+                                    "effects_pending": {
+                                        "reason": "sign_in_effect_time_unavailable",
+                                        "subject": "legacy_receipt",
+                                    },
+                                },
+                                message=(
+                                    "历史签到回执缺少可核实的发生时间，"
+                                    "未重放日期相关附加效果。"
+                                ),
+                            )
                         self.ledger.finish(uow, outcome)
-                        self._append_effect_event(uow, outcome, user_id=request.user_id, stone=legacy_operation.stone)
+                        if legacy_occurred_at is not None:
+                            self._append_effect_event(
+                                uow,
+                                outcome,
+                                user_id=request.user_id,
+                                stone=legacy_operation.stone,
+                            )
                         uow.commit()
                         replayed = outcome.replay()
                         return self._apply_effects(replayed, user_id=request.user_id, operation_id=request.operation_id, stone=legacy_operation.stone, replayed=True)
@@ -545,7 +612,10 @@ class SignInApplication:
             calendar_text = self.calendar_text(user_id)
             if calendar_text:
                 content = f"{content}\n{calendar_text}"
-        return ReplyPlan(content, reference=True, intent=INTENT_MARKDOWN)
+        return ReplyPlan(
+            content, reference=True, intent=INTENT_MARKDOWN,
+            buttons=(("修仙签到", "修仙签到"), ("鸿运", "鸿运"), ("帮助", "修仙帮助")),
+        )
 
 
 __all__ = ["SignInApplication"]

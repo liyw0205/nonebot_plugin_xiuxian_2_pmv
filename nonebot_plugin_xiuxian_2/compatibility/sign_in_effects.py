@@ -61,6 +61,44 @@ class LegacySignInEffects(SignInEffects):
             return cursor.rowcount == 1
 
     def on_signed(self, *, user_id: str, operation_id: str, stone: int, replayed: bool, occurred_at: datetime | None = None) -> str | None:
+        return self._on_signed(
+            user_id=user_id,
+            operation_id=operation_id,
+            stone=stone,
+            replayed=replayed,
+            occurred_at=occurred_at,
+            require_replay_safe=occurred_at is not None,
+        )
+
+    def on_signed_from_outbox(
+        self,
+        *,
+        user_id: str,
+        operation_id: str,
+        stone: int,
+        replayed: bool,
+        has_daily_evidence: bool,
+        occurred_at: datetime | None = None,
+    ) -> str | None:
+        return self._on_signed(
+            user_id=user_id,
+            operation_id=operation_id,
+            stone=stone,
+            replayed=replayed,
+            occurred_at=occurred_at,
+            require_replay_safe=has_daily_evidence,
+        )
+
+    def _on_signed(
+        self,
+        *,
+        user_id: str,
+        operation_id: str,
+        stone: int,
+        replayed: bool,
+        occurred_at: datetime | None,
+        require_replay_safe: bool,
+    ) -> str | None:
         now = occurred_at if occurred_at is not None else (self.clock.now() if hasattr(self.clock, "now") else self.clock())
         business_date = now.date().isoformat() if isinstance(now, datetime) else str(now)[:10]
         settled = self.lottery_service.settle(
@@ -88,7 +126,7 @@ class LegacySignInEffects(SignInEffects):
                 message = f"🎉恭喜道友获得{prize_names[settled.prize_tier]}！\n中奖号码：{settled.lottery_number}\n获得奖池的{settled.prize}灵石！🎉"
             else:
                 message = "本次签到未中奖，奖池继续累积~"
-        if occurred_at is not None:
+        if require_replay_safe:
             if self.statistics_repository is None or self.task_effects is None:
                 raise DomainError("sign_effects_not_configured", "replay-safe sign-in projections are not configured")
             self.statistics_repository.record(

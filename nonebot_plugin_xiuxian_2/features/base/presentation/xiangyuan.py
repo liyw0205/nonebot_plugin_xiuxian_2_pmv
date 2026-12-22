@@ -6,9 +6,9 @@ from ....paths import get_paths
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.ids import UUIDGenerator
 from ....adapters.nonebot.matchers import on_command
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import result_failure
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent, Message
 from ....infrastructure.config.item_catalog import Items

@@ -16,7 +16,7 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot import event_bridge as adapter_compat
-from nonebot_plugin_xiuxian_2.infrastructure.messaging import delivery as delivery_module
+from nonebot_plugin_xiuxian_2.adapters.nonebot import delivery_transport as delivery_module
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import (
     build_md_command_link,

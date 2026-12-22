@@ -9,12 +9,12 @@ import random
 import os
 import asyncio
 import time as time_module
-from nonebot.rule import Rule
-from nonebot import get_bots, get_bot, require
+from ....compatibility.framework import Rule
+from ....compatibility.framework import get_bots, get_bot, require
 from ....adapters.nonebot.matchers import on_command
 from ....infrastructure.messaging.delivery import delivery_service
-from nonebot.params import CommandArg
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import MatcherException, ProcessException
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,
@@ -25,8 +25,8 @@ from ....adapters.nonebot.event_bridge import (
 )
 from ....adapters.nonebot.cooldown import assign_bot, put_bot, layout_bot_dict, Cooldown
 from ....infrastructure.config.game_catalog import jsondata
-from nonebot.permission import SUPERUSER
-from nonebot.log import logger
+from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import logger
 from ....core.errors import ConflictError
 from ....paths import get_paths
 from ....adapters.nonebot.command_guard import result_failure, report_exception

@@ -4,9 +4,9 @@ from threading import RLock
 import time
 from zoneinfo import ZoneInfo
 
-from nonebot import require
-from nonebot.log import logger
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import require
+from ....compatibility.framework import logger
+from ....compatibility.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command
@@ -43,6 +43,7 @@ from ..contribution_view import (
 )
 from ..application import DemonEventLifecycleApplication
 from ..repository import WorldEventClaimSqlRepository
+from ..spirit_vein_effect import SPIRIT_VEIN_EXP_BONUS_RATE
 from ..reward_rules import (
     DEMON_EXP_REWARD_CAP_RATE,
     DEMON_STONE_REWARD_CAP,
@@ -149,7 +150,6 @@ DEMON_CHIEF_REWARD_MULTIPLIER = 1.5
 SPIRIT_VEIN_TRIGGER_CHANCE = 0.10
 SPIRIT_VEIN_MIN_DURATION = 30
 SPIRIT_VEIN_MAX_DURATION = 180
-SPIRIT_VEIN_EXP_BONUS_RATE = 0.20
 SPIRIT_VEIN_TIANTI_BONUS_RATE = 0.20
 
 REALM_LIST = [
@@ -550,8 +550,18 @@ def _is_spirit_vein_active(now: datetime | None = None) -> bool:
     return state.get("status") == "active" and bool(ends_at) and now < ends_at
 
 
+def get_spirit_vein_exp_effect(now: datetime | None = None) -> tuple[float, str]:
+    """Return one coherent training event snapshot for reward planning."""
+    if not _is_spirit_vein_active(now):
+        return 1.0, ""
+    return (
+        1 + SPIRIT_VEIN_EXP_BONUS_RATE,
+        f"\n天降灵脉加成：修为+{int(SPIRIT_VEIN_EXP_BONUS_RATE * 100)}%",
+    )
+
+
 def get_spirit_vein_exp_multiplier() -> float:
-    return 1 + SPIRIT_VEIN_EXP_BONUS_RATE if _is_spirit_vein_active() else 1.0
+    return get_spirit_vein_exp_effect()[0]
 
 
 def get_spirit_vein_tianti_multiplier() -> float:
@@ -559,9 +569,7 @@ def get_spirit_vein_tianti_multiplier() -> float:
 
 
 def get_spirit_vein_exp_bonus_msg() -> str:
-    if not _is_spirit_vein_active():
-        return ""
-    return f"\n天降灵脉加成：修为+{int(SPIRIT_VEIN_EXP_BONUS_RATE * 100)}%"
+    return get_spirit_vein_exp_effect()[1]
 
 
 def get_spirit_vein_tianti_bonus_msg() -> str:

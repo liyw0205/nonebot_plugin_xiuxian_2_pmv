@@ -22,7 +22,7 @@ from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.clock import SystemClock
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.command_guard import guard_command, result_failure
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown

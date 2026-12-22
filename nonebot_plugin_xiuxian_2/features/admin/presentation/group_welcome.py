@@ -11,8 +11,8 @@ Markdown 开关与其它指令一致：
 from __future__ import annotations
 
 
-from nonebot.log import logger
-from nonebot.matcher import Matcher
+from ....compatibility.framework import logger
+from ....compatibility.framework import Matcher
 from ..config_application import AdminConfigApplication
 from ...group_lifecycle.notice_application import GroupLifecycleNoticeApplication
 
@@ -41,7 +41,7 @@ async def handle_group_lifecycle(bot: Bot, event, matcher: Matcher):
         if decision.finish_matcher:
             await matcher.finish()
     except Exception as e:
-        from nonebot.exception import FinishedException
+        from ....compatibility.framework import FinishedException
 
         if isinstance(e, FinishedException):
             raise

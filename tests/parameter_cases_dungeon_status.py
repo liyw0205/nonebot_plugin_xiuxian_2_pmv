@@ -90,6 +90,8 @@ def register(case):
           "隔离双库真实指令，mock发送故障", "ABORT原异常/定位号、完整回滚和恢复；发送失败保持初始化已提交",
           group="dungeon-status-parameters")
     async def abort_reply_failure(probe):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_queries as adapter
+
         player = probe.context.paths.player_db
         with live_manager() as (module, manager):
             initial = manager.get_player_status("900001")
@@ -113,7 +115,7 @@ def register(case):
                 assert "状态：未开始" in recovered, recovered
                 assert manager.get_player_status("900001") == initial
             probe.seed(player, "DELETE FROM player_dungeon_status WHERE user_id='900001'")
-            with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed status query reply failure"))):
+            with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed status query reply failure"))):
                 failed = await probe.command("我的副本状态", number=979590, allow_exception=True)
             assert "定位号：" in failed and "内部异常" in failed, failed
             assert any("isolated committed status query reply failure" in row["exception"] for row in probe.calls[-1]["logs"])

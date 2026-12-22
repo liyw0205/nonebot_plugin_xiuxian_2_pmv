@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ...adapters.nonebot import CommandContext
+from ...core.ports import CommandContext
 from ...core.result import ReplyPlan
 from .application import DailyFortuneApplication
 

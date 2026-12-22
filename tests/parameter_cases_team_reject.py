@@ -157,12 +157,13 @@ def register(case):
           "隔离库已提交，再注入发送失败", "回复错误可定位，拒绝仍已提交并能零写重放",
           group="dungeon-team-reject-parameters")
     async def reject_reply_failure(probe):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
         from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 拒绝回复队", number=974160)
             await probe.command("邀请组队", "邀请组队 诊断对手", number=974161)
-            with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed refusal reply failure"))):
+            with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed refusal reply failure"))):
                 failed = await probe.command("拒绝组队", actor="900002", number=974162, allow_exception=True)
         assert "定位号：" in failed and "内部异常" in failed, failed
         assert any("isolated committed refusal reply failure" in row["exception"] for row in probe.calls[-1]["logs"])

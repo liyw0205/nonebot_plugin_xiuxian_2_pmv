@@ -188,12 +188,13 @@ def register(case):
           "隔离库已提交，再注入发送异常", "回复错误有定位号，业务仍已提交且同消息重放零写",
           group="dungeon-team-join-parameters")
     async def join_reply_failure(probe):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
         from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
         with patch.object(module, "runtime_clock", clock()):
             await probe.command("创建队伍", "创建队伍 回复核验队", number=973400)
             await probe.command("邀请组队", "邀请组队 诊断对手", number=973401)
-            with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed join reply failure"))):
+            with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed join reply failure"))):
                 failed = await probe.command("同意组队", actor="900002", number=973402, allow_exception=True)
         assert "定位号：" in failed and "内部异常" in failed, failed
         assert any("isolated committed join reply failure" in row["exception"] for row in probe.calls[-1]["logs"])

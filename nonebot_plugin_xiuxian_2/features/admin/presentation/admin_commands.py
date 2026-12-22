@@ -22,14 +22,14 @@ from ..qqid_candidate_repository import AdminQqidCandidateRepository
 from ..qqid_batch_repository import AdminQqidBatchRepository
 from ...base.application import BaseApplication
 from ...work.admin_refresh_reset_application import WorkAdminRefreshResetApplication
-from nonebot.typing import T_State
-from nonebot.permission import SUPERUSER
-from nonebot.exception import MatcherException, ProcessException
-from nonebot.log import logger
+from ....compatibility.framework import T_State
+from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import MatcherException, ProcessException
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import result_failure, report_exception, guard_command
 from ....bootstrap.legacy import register_legacy_startup
-from nonebot.params import CommandArg
-from nonebot import require, get_bot
+from ....compatibility.framework import CommandArg
+from ....compatibility.framework import require, get_bot
 from ....adapters.nonebot.matchers import on_command
 
 from ....adapters.nonebot.event_bridge import (
@@ -76,7 +76,8 @@ from ....adapters.nonebot.message_helpers import parse_page_arg
 from ....adapters.nonebot.message_helpers import paginate_text_blocks
 from ....adapters.nonebot.message_helpers import build_pagination_buttons
 from ....infrastructure.database.player_data_access import invalidate_player_data_cache
-from ....infrastructure.scheduler.background_jobs import spawn_admin_job, run_chunked_until_done
+from ....adapters.nonebot.background_jobs import spawn_admin_job
+from ....infrastructure.scheduler.background_jobs import run_chunked_until_done
 from ....infrastructure.config.item_catalog import Items
 from ...back.presentation.back_commands import ACCESSORY_BAG_LIMIT, create_accessory_instance
 from .admin_helpers import (

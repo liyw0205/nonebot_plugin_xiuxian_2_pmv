@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ast
 import contextlib
 import io
 import json
@@ -36,6 +37,116 @@ from nonebot_plugin_xiuxian_2.cli import main as cli_main
 
 
 class RefactorArchitectureTests(unittest.TestCase):
+    def test_runtime_and_deferred_scheduler_do_not_import_a_framework_boundary(self) -> None:
+        root = Path(__file__).resolve().parents[2] / "nonebot_plugin_xiuxian_2"
+        forbidden = {"nonebot", "flask", "astrbot", "adapters", "compatibility"}
+        for relative in (
+            "bootstrap/runtime.py", "infrastructure/scheduler/deferred.py",
+            "infrastructure/scheduler/job_queue.py",
+        ):
+            with self.subTest(path=relative):
+                tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom):
+                        self.assertFalse(set((node.module or "").split(".")) & forbidden)
+                    elif isinstance(node, ast.Import):
+                        for alias in node.names:
+                            self.assertFalse(set(alias.name.split(".")) & forbidden)
+
+    def test_messaging_models_and_background_jobs_do_not_import_adapters(self) -> None:
+        root = Path(__file__).resolve().parents[2] / "nonebot_plugin_xiuxian_2"
+        for relative in (
+            "infrastructure/messaging/models.py",
+            "infrastructure/scheduler/background_jobs.py",
+        ):
+            with self.subTest(path=relative):
+                tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+                package = ["nonebot_plugin_xiuxian_2", *relative.split("/")[:-1]]
+                imported_modules: set[str] = set()
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ImportFrom):
+                        base = package[: len(package) - node.level + 1] if node.level else []
+                        if node.module:
+                            imported_modules.add(".".join((*base, node.module)))
+                        else:
+                            imported_modules.update(
+                                ".".join((*base, alias.name)) for alias in node.names
+                            )
+                    elif isinstance(node, ast.Import):
+                        imported_modules.update(alias.name for alias in node.names)
+                for module in imported_modules:
+                    self.assertNotIn("adapters", module.split("."), module)
+
+    def test_messaging_delivery_and_resolution_do_not_construct_nonebot_segments(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for relative in (
+            "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py",
+            "nonebot_plugin_xiuxian_2/infrastructure/messaging/media.py",
+        ):
+            with self.subTest(path=relative):
+                path = root / relative
+                source = path.read_text(encoding="utf-8")
+                tree = ast.parse(source)
+                imported_modules = {
+                    node.module
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.ImportFrom) and node.module
+                }
+                self.assertFalse(
+                    any(
+                        module.startswith("nonebot_plugin_xiuxian_2.adapters.nonebot")
+                        for module in imported_modules
+                    ),
+                    sorted(imported_modules),
+                )
+                self.assertNotIn("MessageSegment", source)
+                for platform_marker in ("QQ", "OneBot", "mqqapi", "40054005", "40034128", "11293"):
+                    self.assertNotIn(platform_marker, source)
+
+    def test_messaging_port_is_owned_by_core(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        path = root / "nonebot_plugin_xiuxian_2/core/ports/contracts.py"
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = {
+            node.name
+            for node in tree.body
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        self.assertIn("MessageTransport", names)
+
+    def test_core_messaging_contracts_do_not_import_platform_adapters(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for relative in (
+            "nonebot_plugin_xiuxian_2/core/messaging.py",
+            "nonebot_plugin_xiuxian_2/core/ports/contracts.py",
+        ):
+            with self.subTest(path=relative):
+                tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+                imported_modules = {
+                    node.module
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.ImportFrom) and node.module
+                }
+                self.assertFalse(
+                    any("adapters" in module.split(".") for module in imported_modules),
+                    sorted(imported_modules),
+                )
+
+    def test_runtime_settings_do_not_read_a_host_or_persisted_sources_at_import(self) -> None:
+        path = (
+            Path(__file__).resolve().parents[2]
+            / "nonebot_plugin_xiuxian_2/infrastructure/config/runtime_settings.py"
+        )
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                self.assertFalse(set((node.module or "").split(".")) & {"nonebot", "adapters", "compatibility", "main"})
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertFalse(set(alias.name.split(".")) & {"nonebot", "adapters", "compatibility"})
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                self.assertNotIn(node.func.id, {"get_driver", "XiuConfig"})
+
     def test_operation_outcome_uses_injected_clock(self) -> None:
         class FixedClock:
             def now(self):
@@ -56,6 +167,19 @@ class RefactorArchitectureTests(unittest.TestCase):
 
         context = context_from_event(Event())
         self.assertEqual((context.platform, context.scene, context.group_id, context.user_id), ("qq", "group", "g", "u"))
+
+    def test_framework_compatibility_preserves_nonebot_injection_markers(self) -> None:
+        from nonebot.params import CommandArg as NoneBotCommandArg
+
+        from nonebot_plugin_xiuxian_2.compatibility.framework import CommandArg
+
+        self.assertIs(CommandArg, NoneBotCommandArg)
+
+    def test_compatibility_package_exports_remain_lazy_and_stable(self) -> None:
+        from nonebot_plugin_xiuxian_2.compatibility import SignInService as PackageSignInService
+        from nonebot_plugin_xiuxian_2.compatibility.sign_in import SignInService
+
+        self.assertIs(PackageSignInService, SignInService)
 
     def test_manifest_rejects_duplicate_commands_and_requires_permissions(self) -> None:
         registry = FeatureRegistry()

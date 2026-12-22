@@ -164,7 +164,7 @@ def register(case):
                     with sqlite3.connect(db) as conn:
                         before = list(conn.iterdump())
                     text = await probe.command(command, raw, number=991010)
-                    assert "REAL" in text and "精确整数" in text, text
+                    assert "丢失精度" in text and "无法确认准确数量" in text, text
                     with sqlite3.connect(db) as conn:
                         after = list(conn.iterdump())
                         import difflib

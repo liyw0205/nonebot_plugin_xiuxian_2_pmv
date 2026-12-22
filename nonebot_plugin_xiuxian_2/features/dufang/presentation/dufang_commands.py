@@ -2,7 +2,7 @@ import random
 from types import SimpleNamespace
 from datetime import datetime
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,

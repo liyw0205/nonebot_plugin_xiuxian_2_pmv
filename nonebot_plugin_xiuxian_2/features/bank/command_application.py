@@ -61,7 +61,8 @@ class BankCommandApplication:
         mode = str(mode).strip() if mode is not None else None
         action = "help" if not mode else self._ACTIONS.get(mode, "invalid")
         invalid = {"action": action, "status": "invalid_argument"}
-        if not operation_id or not user_id or len(operation_id) > 255 or len(user_id) > 255:
+        if (action in {"deposit", "withdrawal", "upgrade", "interest"} and not operation_id) \
+                or not user_id or len(operation_id) > 255 or len(user_id) > 255:
             return invalid
         raw = "" if argument is None else str(argument)
         if len(raw) > 128:

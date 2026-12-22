@@ -4,7 +4,7 @@ import random
 import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....adapters.nonebot.event_bridge import Bot
 from ...world_events.game_events import safe_record_game_event
 from ....core.number_format import number_to

@@ -14,7 +14,9 @@ import nonebot
 
 nonebot.init()
 
-from nonebot_plugin_xiuxian_2.features.activity.presentation import activity_commands as commands
+from nonebot_plugin_xiuxian_2.adapters.nonebot import activity_mutations as commands
+from nonebot_plugin_xiuxian_2.core.messaging import TextReply
+from nonebot_plugin_xiuxian_2.core.result import ReplyPlan
 from nonebot_plugin_xiuxian_2.features.activity.application import ActivityApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.features.activity import service
@@ -26,23 +28,15 @@ class ActivityFailureReplyContractTests(unittest.TestCase):
         event = SimpleNamespace(message_id="failure-reason")
         send = AsyncMock()
         args = SimpleNamespace(extract_plain_text=lambda: "不存在的目标")
+        reply = ReplyPlan(TextReply(
+            ("活动回执保存失败，本次奖励已撤销",),
+            reason="activity_receipt_write_rejected",
+            subject="actor",
+        ))
         with (
             patch.object(commands, "assign_bot", AsyncMock()),
             patch.object(commands, "_ensure_user", AsyncMock(return_value=(True, {"user_id": "u"}, ""))),
-            patch.object(
-                commands,
-                "_run_activity_action",
-                return_value=(
-                    False,
-                    "活动回执保存失败，本次奖励已撤销",
-                    {
-                        "status": "rejected",
-                        "reason": "activity_receipt_write_rejected",
-                        "subject": "actor",
-                        "message": "活动回执保存失败，本次奖励已撤销",
-                    },
-                ),
-            ),
+            patch.object(commands, "_mutation_service", return_value=SimpleNamespace(execute=lambda *args: reply)),
             patch.object(commands, "handle_send", send),
         ):
             if has_args:
@@ -53,6 +47,8 @@ class ActivityFailureReplyContractTests(unittest.TestCase):
 
     def test_all_mutating_activity_claim_matchers_keep_reason_and_subject(self):
         for matcher, has_args in (
+            (commands.activity_lottery_cmd, True),
+            (commands.activity_community_claim_cmd, True),
             (commands.activity_claim_cmd, False),
             (commands.activity_task_claim_cmd, True),
             (commands.activity_pass_claim_cmd, True),
@@ -67,6 +63,34 @@ class ActivityFailureReplyContractTests(unittest.TestCase):
                 self.assertIn("发起方", text)
                 self.assertIn("活动回执保存失败，本次奖励已撤销", text)
                 self.assertNotIn("未知错误", text)
+
+    def test_community_rejection_uses_chinese_action_label(self):
+        event = SimpleNamespace(message_id="community-rejection")
+        send = AsyncMock()
+        reply = ReplyPlan(TextReply(
+            ("活动期次已变更。",),
+            reason="activity_instance_expired",
+            subject="activity",
+        ))
+        with (
+            patch.object(commands, "handle_send", send),
+        ):
+            asyncio.run(commands.send("bot", event, reply, "community"))
+        self.assertIn("共建领奖失败：活动期次已变更。", send.call_args.args[2])
+
+    def test_community_matcher_keeps_guarded_exception_reply(self):
+        event = SimpleNamespace(message_id="community-guard")
+        send = AsyncMock()
+        args = SimpleNamespace(extract_plain_text=lambda: "")
+        with (
+            patch.object(commands, "assign_bot", AsyncMock()),
+            patch.object(commands, "_ensure_user", AsyncMock(side_effect=RuntimeError("/private/path/db.sqlite"))),
+            patch("nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers.handle_send", send),
+        ):
+            asyncio.run(commands.activity_community_claim_cmd.handlers[0].call("bot", event, args))
+        text = send.call_args.args[2]
+        self.assertIn("共建领奖处理提示", text)
+        self.assertNotIn("/private/path", text)
 
     def test_detailed_service_result_keeps_activity_gate_reason(self):
         with (

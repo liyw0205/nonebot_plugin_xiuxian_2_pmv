@@ -6,10 +6,10 @@ import asyncio
 import hashlib
 from types import SimpleNamespace
 from ....adapters.nonebot.matchers import on_command
-from nonebot.permission import SUPERUSER
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import MatcherException, ProcessException
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent, get_at_user_id
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send

@@ -46,6 +46,11 @@ class SignInAdapterTests(unittest.TestCase):
 
     def test_runtime_app_accepts_csrf_protected_claim(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
+            import nonebot
+            try:
+                nonebot.get_driver()
+            except ValueError:
+                nonebot.init()
             context = build_runtime_context(data_dir=directory)
             with DatabaseUnitOfWork(context.database.path("game_db")) as uow:
                 uow.execute("CREATE TABLE user_xiuxian (user_id TEXT, is_sign INTEGER DEFAULT 0, stone INTEGER DEFAULT 0)")

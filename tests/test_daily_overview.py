@@ -15,13 +15,17 @@ from nonebot_plugin_xiuxian_2.features.daily.domain import DailyActor
 from nonebot_plugin_xiuxian_2.features.daily.messages import overview_message
 from nonebot_plugin_xiuxian_2.features.daily.overview_domain import CATEGORIES, ENTRY_STATES, OVERVIEW_SOURCES
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
+from nonebot_plugin_xiuxian_2.paths import configure_paths, get_paths
 from tests.test_daily_bootstrap import runtime, seed_runtime
 
 
 @pytest.fixture
 def overview_context(runtime):
+    previous_paths = get_paths().data
+    configure_paths(runtime.paths.data)
     actor = seed_runtime(runtime)
     with DatabaseUnitOfWork(runtime.database.path("game_db"), immediate=True) as unit:
+        unit.execute("CREATE TABLE IF NOT EXISTS buffinfo(user_id TEXT)")
         unit.execute("CREATE TABLE IF NOT EXISTS user_cd(user_id TEXT PRIMARY KEY,type INTEGER,create_time TEXT,scheduled_time TEXT)")
         unit.execute("INSERT INTO user_cd(user_id,type,create_time,scheduled_time) VALUES('u',2,'2026-12-09 03:00:00','寻药')")
         unit.execute("INSERT INTO work_active_snapshots(user_id,snapshot,updated_at) VALUES('u',?,0)", (json.dumps({"tasks": {"寻药": {"time": 30}}}),))
@@ -34,7 +38,10 @@ def overview_context(runtime):
         unit.execute("INSERT INTO dongfu_status(user_id,built,plant_slots,planting,plant_seed_id,plant_finish) VALUES('u',1,?,0,0,'')",
                      (json.dumps([{"seed_id": 21001, "plant_finish": "2026-12-09 11:00:00"}]),))
     app = build_daily_overview_application(runtime, item_reader=lambda item_id: {"name": "青灵草种"})
-    return SimpleNamespace(runtime=runtime, actor=actor, app=app)
+    try:
+        yield SimpleNamespace(runtime=runtime, actor=actor, app=app)
+    finally:
+        configure_paths(previous_paths)
 
 
 def test_eight_sources_read_only_and_global_pagination(overview_context):
@@ -158,14 +165,17 @@ def test_messages_preserve_facts_and_do_not_duplicate_controls(overview_context)
     context = overview_context
     view = context.app.read(context.actor, "活动", 2)
     reply = overview_message(view)
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.text_replies import render_text_reply
+
+    markdown = render_text_reply(reply)
     assert len(reply.buttons) == 3
-    assert "第2页" in reply.plain and "第2页" in reply.markdown
-    assert reply.markdown.count("活动详情](") <= 1
-    assert "command=" in reply.markdown
+    assert "第2页" in reply.plain and "第2页" in markdown
+    assert markdown.count("活动详情](") <= 1
+    assert "command=" in markdown
     assert not any(word in reply.plain for word in ("mqqapi", "lease", "seed", "instance_key", "scope_key"))
     for item in view.entries:
         assert item.title in reply.plain
-    assert "修行领取" not in reply.markdown
+    assert "修行领取" not in markdown
 
 
 @pytest.mark.parametrize("text,expected", (("", (None, 1)), ("2", (None, 2)), ("活动", ("活动", 1)),

@@ -290,7 +290,8 @@ class BuffApplication(LegacyApplication):
                 lambda uow: NormalTrainingCompleteSqlRepository(
                     self.game_database, self.player_database
                 ).complete_in_uow(
-                    uow, operation_id, kwargs["task_period"], user_id
+                    uow, operation_id, kwargs["task_period"], user_id,
+                    kwargs.get("now") or self.clock.now(),
                 ),
                 (self.game_database, self.player_database),
             )
@@ -304,6 +305,19 @@ class BuffApplication(LegacyApplication):
                 (operation_id,),
             )
             if row is None:
+                rejected_start = self.ledger.get(uow, operation_id, "buff.training_start")
+                if rejected_start is not None and rejected_start.status in {"applied", "rejected"}:
+                    previous = rejected_start.outcome()
+                    if previous is None:
+                        raise OperationConflictError(operation_id, "buff.training_start")
+                    data = previous.data
+                    receipt_user = str(data.get("user_id", "")) if isinstance(data, dict) else ""
+                    legacy_identity_matches = operation_id.endswith(f":{user_id}")
+                    if receipt_user and receipt_user != str(user_id):
+                        raise OperationConflictError(operation_id, "buff.training_start")
+                    if not receipt_user and not legacy_identity_matches:
+                        raise OperationConflictError(operation_id, "buff.training_start")
+                    return previous.replay()
                 return None
             if str(row["user_id"]) != str(user_id):
                 raise OperationConflictError(operation_id, "buff.training_start")
@@ -368,8 +382,20 @@ class BuffApplication(LegacyApplication):
                     raise ConflictError("修炼操作正在处理中", reason="operation_pending")
                 result = call(uow)
                 data = self._training_result_data(result)
+                if action == "buff.training_start":
+                    data.setdefault("user_id", user_id)
                 if str(data.get("status")) == "schema_missing":
                     raise _TrainingSchemaMissing("normal training schema is not ready")
+                if str(data.get("status")) == "not_due":
+                    reservation = self.ledger.get(uow, operation_id, action)
+                    if reservation is None or reservation.status != "started" or reservation.result_json is not None:
+                        raise ConflictError("修炼操作状态已变化", reason="training_reservation_changed")
+                    self.ledger.release_unsettled(uow, reservation)
+                    return OperationOutcome.rejected(
+                        operation_id, action, "修炼时间尚未结束。",
+                        code="not_due", data=data,
+                        audit_category="buff", clock=self.clock,
+                    )
                 if str(data.get("status")) in {"started", "applied", "duplicate"}:
                     outcome = OperationOutcome.applied(
                         operation_id, action, data=data, audit_category="buff",

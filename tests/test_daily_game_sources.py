@@ -20,6 +20,7 @@ from nonebot_plugin_xiuxian_2.features.game_events.migrations import (
 from nonebot_plugin_xiuxian_2.features.map.application import MapApplication
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.eligibility import sect_task_eligibility
+from nonebot_plugin_xiuxian_2.features.sect.task_completion_plan import plan_sect_task_completion
 from nonebot_plugin_xiuxian_2.features.sect.migrations import (
     apply_sect_task_settlement_operations, apply_sect_task_state,
     apply_sect_task_weekly_event_status, apply_sect_weekly,
@@ -73,11 +74,12 @@ def game_context(history_context, monkeypatch):
     context.effects.sect_application = SectApplication(context.game, clock=context.clock)
     from nonebot_plugin_xiuxian_2.features.world_events import game_events
     from nonebot_plugin_xiuxian_2.features.activity import service as activity_service
+    from nonebot_plugin_xiuxian_2.infrastructure.observability import economy_log
 
     monkeypatch.setattr(activity_service, "record_activity_event", lambda *args, **kwargs: [])
     monkeypatch.setattr(game_events, "_check_titles", lambda *args: [])
     monkeypatch.setattr(game_events, "_record_season_rank_progress", lambda *args: [])
-    monkeypatch.setattr(game_events, "safe_log_economy_change", lambda **kwargs: 1)
+    monkeypatch.setattr(economy_log, "safe_log_economy_change", lambda **kwargs: 1)
     return context
 
 
@@ -305,7 +307,7 @@ def test_sect_success_presentation_does_not_repeat_statistics_or_events(cost_typ
     class Finished(Exception):
         pass
 
-    user = dict(user_id="u", sect_id=1, exp=1000, hp=1000, stone=1000, level="level", sect_position=None)
+    user = dict(user_id="u", sect_id=1, exp=1000, hp=1000, stone=1000, level="mid", sect_position=None)
     app = SimpleNamespace(task_settlement_receipt=Mock(return_value=None), get_sect_info=lambda sect: dict(sect_scale=100),
                           settle_task=Mock(return_value=SimpleNamespace()))
     from nonebot_plugin_xiuxian_2.features.sect.application import SectMutationResult
@@ -318,9 +320,11 @@ def test_sect_success_presentation_does_not_repeat_statistics_or_events(cost_typ
         _daily_sect_task=lambda uid: {"任务名称": "trial", "period": DAY,
             "任务内容": dict(type=cost_type, cost=0.1 if cost_type == 1 else 100, give=0.1, sect=5)},
         sect_task_eligibility=sect_task_eligibility, percent_exp_reward=lambda *args, **kwargs: 10,
-        jsondata=SimpleNamespace(sect_config_data=lambda: {"4": {"speeds": 1}}),
+        plan_sect_task_completion=plan_sect_task_completion,
+        jsondata=SimpleNamespace(sect_config_data=lambda: {"4": {"speeds": 1}},
+                                 level_data=lambda: {"low": {"power": 0}, "mid": {"power": 1000}, "top": {"power": 2000}}),
         OtherSet=lambda: SimpleNamespace(set_closing_type=lambda level: 10000),
-        XiuConfig=lambda: SimpleNamespace(closing_exp_upper_limit=1.5), number_to=str,
+        XiuConfig=lambda: SimpleNamespace(closing_exp_upper_limit=1.5, level=("low", "mid", "top")), number_to=str,
         update_statistics_value=statistics, safe_record_game_event=events, handle_send=send,
         sect_task_complete=SimpleNamespace(finish=AsyncMock(side_effect=Finished)),
     ))

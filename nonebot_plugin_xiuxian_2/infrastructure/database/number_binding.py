@@ -138,89 +138,47 @@ def sql_num_nonneg(value: Any):
 
 # 命运道果：阶梯衰减（与历史 get_root_rate 一致）；默认无软顶。
 # 「每5次降约30%、单次加成最低约0.5」；soft_cap_ratio 仅可选审计/实验。
-FATE_ROOT_MIN_STEP = 0.5
-FATE_ROOT_STEP_LEVELS = 5
-FATE_ROOT_STEP_DECAY = 0.3
+FATE_ROOT_MIN_STEP = _core_numeric.FATE_ROOT_MIN_STEP
+FATE_ROOT_STEP_LEVELS = _core_numeric.FATE_ROOT_STEP_LEVELS
+FATE_ROOT_STEP_DECAY = _core_numeric.FATE_ROOT_STEP_DECAY
+compute_fate_root_rate = _core_numeric.compute_fate_root_rate
 
 
-def compute_fate_root_rate(
-    root_level: Any,
-    eternal_rate: Any,
-    fate_step: Any,
-    *,
-    soft_cap_ratio: Any = None,
-    min_step: float = FATE_ROOT_MIN_STEP,
-    step_levels: int = FATE_ROOT_STEP_LEVELS,
-    step_decay: float = FATE_ROOT_STEP_DECAY,
-) -> float:
-    """命运道果倍率：base(永恒) + 阶梯 bonus。
+_reward_rules_module = None
 
-    与 ``XiuxianDateManage.get_root_rate`` / Web 面板共用。
-    默认无软顶（恢复无限轮回高 root_level 的旧效率）；
-    soft_cap_ratio 若传入正数，则可选 min(rate, base×ratio)。
-    """
-    try:
-        base = float(eternal_rate or 0.0)
-    except (TypeError, ValueError):
-        base = 0.0
-    try:
-        step = float(fate_step or 0.0)
-    except (TypeError, ValueError):
-        step = 0.0
-    try:
-        lv = int(root_level or 0)
-    except (TypeError, ValueError):
-        lv = 0
-    lv = max(0, lv)
 
-    total_bonus = 0.0
-    remaining = lv
-    current = step
-    levels_per = max(1, int(step_levels or 5))
-    floor_step = float(min_step if min_step is not None else 0.5)
-    decay = float(step_decay if step_decay is not None else 0.3)
-
-    while remaining > 0:
-        n = min(remaining, levels_per)
-        total_bonus += n * current
-        remaining -= n
-        current = round(max(floor_step, current - decay), 2)
-        if current <= floor_step:
-            total_bonus += remaining * floor_step
-            break
-
-    rate = base + total_bonus
-    if soft_cap_ratio is not None:
+def _reward_rules():
+    global _reward_rules_module
+    if _reward_rules_module is None:
         try:
-            ratio = float(soft_cap_ratio)
-        except (TypeError, ValueError):
-            ratio = 0.0
-        if ratio > 0 and base > 0:
-            rate = min(rate, base * ratio)
-    return float(rate)
+            from ...features.base import direct_breakthrough_rewards
+
+            _reward_rules_module = direct_breakthrough_rewards
+        except ImportError:  # source-file loading has no package context
+            import importlib.util
+            from pathlib import Path
+
+            source = Path(__file__).resolve().parents[2] / "features" / "base" / "direct_breakthrough_rewards.py"
+            spec = importlib.util.spec_from_file_location("_xiuxian_reward_rules", source)
+            if spec is None or spec.loader is None:
+                raise ImportError(f"Cannot load reward rules: {source}")
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            _reward_rules_module = module
+    return _reward_rules_module
+
+
+def _reward_rank(level_name):
+    from ..config.main import convert_rank
+
+    return convert_rank(level_name)[0]
 
 
 def rank_suppress_factor(level_or_rank: Any, *, divide_by_three: bool = False) -> float:
-    """双修同款境界压制：min(0.1 * rank_slot, 1)。
-
-    - 传入境界名：用 convert_rank(level)[0]
-    - 传入 int：视为已算好的 rank 值
-    - divide_by_three=True：与 BOSS/历练完成轮等「rank//3」口径一致
-    """
-    try:
-        if isinstance(level_or_rank, (int, float)) and not isinstance(level_or_rank, bool):
-            rank_val = int(level_or_rank)
-        else:
-            from ..config.main import convert_rank
-
-            rank_val = int(convert_rank(str(level_or_rank or ""))[0])
-    except Exception:
-        rank_val = 1
-    if divide_by_three:
-        rank_val = max(rank_val // 3, 1)
-    else:
-        rank_val = max(rank_val, 1)
-    return float(min(0.1 * rank_val, 1.0))
+    """双修同款境界压制；境界名继续使用 convert_rank 的运行时配置。"""
+    return _reward_rules().rank_suppress_factor(
+        level_or_rank, rank_resolver=_reward_rank, divide_by_three=divide_by_three,
+    )
 
 
 def _level_power_table() -> dict:
@@ -236,12 +194,7 @@ GAP_JUMP_SOFT_MULT = 8
 
 
 def _raw_adjacent_gap(levels: dict, keys: list, index: int) -> int:
-    """keys[index] → keys[index+1] 的 raw power 差；无下一境返回 0。"""
-    if index < 0 or index + 1 >= len(keys):
-        return 0
-    cur = as_int_like(levels[keys[index]].get("power"), 0)
-    nxt = as_int_like(levels[keys[index + 1]].get("power"), 0)
-    return max(0, nxt - cur)
+    return _reward_rules().raw_adjacent_gap(levels, keys, index)
 
 
 def stage_power_gap(level_name: Any) -> int:
@@ -253,34 +206,9 @@ def stage_power_gap(level_name: Any) -> int:
     - 已是最后一境：不用 full power；沿用上一境的 **有效** gap
     - 仅一境/未知：0
     """
-    try:
-        name = str(level_name or "").strip()
-        if not name:
-            return 0
-        levels = _level_power_table()
-        if not isinstance(levels, dict) or name not in levels:
-            return 0
-        keys = list(levels.keys())
-        i = keys.index(name)
-        mult = max(1, int(GAP_JUMP_SOFT_MULT))
-
-        if i + 1 >= len(keys):
-            # 末境：沿用上一境有效 gap（已含断层 soft cap）
-            if i <= 0:
-                return 0
-            return stage_power_gap(keys[i - 1])
-
-        raw = _raw_adjacent_gap(levels, keys, i)
-        if raw <= 0:
-            return 0
-        if i <= 0:
-            return raw
-        prev_raw = _raw_adjacent_gap(levels, keys, i - 1)
-        if prev_raw > 0 and raw > prev_raw * mult:
-            return int(prev_raw * mult)
-        return raw
-    except Exception:
-        return 0
+    return _reward_rules().stage_power_gap(
+        level_name, level_data=_reward_level_data(), gap_jump_soft_mult=GAP_JUMP_SOFT_MULT,
+    )
 
 
 def stage_next_power(level_name: Any) -> int:
@@ -289,21 +217,14 @@ def stage_next_power(level_name: Any) -> int:
     注意：``anchor=next_power`` 仍用表值。超大顶境百分比请优先 ``anchor=gap``
    （gap 已对断层/末境做有效进度）。
     """
+    return _reward_rules().stage_next_power(level_name, level_data=_reward_level_data())
+
+
+def _reward_level_data():
     try:
-        name = str(level_name or "").strip()
-        if not name:
-            return 0
-        levels = _level_power_table()
-        if not isinstance(levels, dict) or name not in levels:
-            return 0
-        keys = list(levels.keys())
-        i = keys.index(name)
-        cur = as_int_like(levels[name].get("power"), 0)
-        if i + 1 >= len(keys):
-            return max(0, cur)
-        return max(0, as_int_like(levels[keys[i + 1]].get("power"), 0))
+        return _level_power_table()
     except Exception:
-        return 0
+        return {}
 
 
 def percent_exp_reward(
@@ -326,45 +247,16 @@ def percent_exp_reward(
     once_cap: 可选单次上限（与 anchor 结果取 min）；None 表示不封顶。
     gap/next_power 需要境界名字符串；若只有 rank int 则回退 current。
     """
-    try:
-        rate = float(percent or 0.0)
-    except (TypeError, ValueError):
-        rate = 0.0
-    if rate <= 0:
-        return 0
-
     mode = str(anchor or "current").strip().lower()
-    base = 0
-    if mode in ("gap", "next_power") and level_or_rank is not None and not (
+    needs_catalog = mode in ("gap", "next_power") and level_or_rank is not None and not (
         isinstance(level_or_rank, (int, float)) and not isinstance(level_or_rank, bool)
-    ):
-        if mode == "gap":
-            base = stage_power_gap(level_or_rank)
-        else:
-            base = stage_next_power(level_or_rank)
-        # 未知境界名 fail-closed：gap/next_power 取不到基准时**不得**回退到
-        # current 锚定，否则单次奖励会随累计修为一起膨胀（后期崩塌源）。
-        # 只有 int/float 境界序号与 None 保留 current 锚定的历史语义。
-        if base <= 0:
-            return 0
-    else:
-        base = max(0, as_int_like(current_exp, 0))
-
-    if base <= 0:
-        return 0
-
-    factor = 1.0
-    if apply_rank_suppress and level_or_rank is not None:
-        factor = rank_suppress_factor(level_or_rank, divide_by_three=divide_by_three)
-    reward = int(base * rate * factor)
-    if once_cap is not None:
-        try:
-            cap = as_int_like(once_cap, 0)
-            if cap > 0:
-                reward = min(reward, cap)
-        except Exception:
-            pass
-    return max(0, reward)
+    )
+    return _reward_rules().percent_exp_reward(
+        current_exp, percent, level_or_rank,
+        level_data=_reward_level_data() if needs_catalog else {}, rank_resolver=_reward_rank,
+        divide_by_three=divide_by_three, apply_rank_suppress=apply_rank_suppress,
+        anchor=anchor, once_cap=once_cap, gap_jump_soft_mult=GAP_JUMP_SOFT_MULT,
+    )
 
 
 def format_plain_number(value: Any) -> str:

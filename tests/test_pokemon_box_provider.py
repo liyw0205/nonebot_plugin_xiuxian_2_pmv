@@ -1,3 +1,7 @@
+import nonebot
+
+nonebot.init()
+
 from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.pokemon_box import (
     _normalize_pokemon_query,
 )

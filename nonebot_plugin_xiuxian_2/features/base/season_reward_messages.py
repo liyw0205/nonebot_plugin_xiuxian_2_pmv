@@ -1,5 +1,5 @@
+from ...core.messaging import TextReply
 from .season_reward_domain import TITLE_DEFINITIONS, local_time
-from ..daily.messages import message
 
 
 REASONS = {
@@ -29,7 +29,7 @@ def failure(reason, subject=""):
     text = REASONS.get(reason, "该项赛季记录无法核对，请联系管理员并提供本次指令。")
     if subject:
         text = f"{subject}：{text}"
-    return message((text,), buttons=(("奖励", "赛季奖励"),))
+    return TextReply((text,), buttons=(("奖励", "赛季奖励"),), reason=reason, subject=subject)
 
 
 def title_name(key):
@@ -72,13 +72,13 @@ def status_message(view):
         lines.append("本月结算尚未完成，管理员可在任务日志中核对原因。")
     if view["state"] == "sealed":
         links.extend((f"{name}历史", f"赛季历史 {key} {name}") for name in ("讨伐", "试炼", "宗门贡献"))
-    return message(lines, links=links, buttons=(("记录", "赛季记录"), ("刷新", f"赛季奖励 {key}")))
+    return TextReply(lines, links=links, buttons=(("记录", "赛季记录"), ("刷新", f"赛季奖励 {key}")))
 
 
 def claim_message(result):
     if result["status"] != "completed":
         return failure(result["reason"], result.get("subject", ""))
-    return message((f"{result['period_key']} · {result['rank_type']}第{result['rank']}名",
+    return TextReply((f"{result['period_key']} · {result['rank_type']}第{result['rank']}名",
                     f"已领取称号【{title_name(result['title_id'])}】。",
                     "这项领取已经处理，不会重复授予。" if result.get("replayed") else "可在我的称号中查看或装备。"),
                    links=(("我的称号", "我的称号"),), buttons=(("奖励", f"赛季奖励 {result['period_key']}"),))
@@ -96,7 +96,7 @@ def history_message(view):
         links.append(("上一页", f"赛季记录 {view['page'] - 1}"))
     if view["has_more"]:
         links.append(("下一页", f"赛季记录 {view['page'] + 1}"))
-    return message(lines, links=links, buttons=(("奖励", "赛季奖励"),))
+    return TextReply(lines, links=links, buttons=(("奖励", "赛季奖励"),))
 
 
 def snapshot_message(view):
@@ -107,4 +107,4 @@ def snapshot_message(view):
     if not view["entries"]:
         lines.append("该榜没有参赛积分。")
     lines.append("我的名次：" + (line(view["self"]) if view["self"] else "本月未入榜"))
-    return message(lines, buttons=(("奖励", f"赛季奖励 {view['period_key']}"),))
+    return TextReply(lines, buttons=(("奖励", f"赛季奖励 {view['period_key']}"),))

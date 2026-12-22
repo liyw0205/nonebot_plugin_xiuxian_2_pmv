@@ -17,9 +17,11 @@ def register(case):
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from nonebot_plugin_xiuxian_2.features.title.presentation import title_commands as module
         from nonebot_plugin_xiuxian_2.features.title import title_data
+        from nonebot_plugin_xiuxian_2.features.base.season_reward_domain import TITLE_DEFINITIONS
         from tests import command_probe
 
         definitions = json.loads(title_data.TITLE_JSONPATH.read_text(encoding="utf-8"))
+        definitions.update(TITLE_DEFINITIONS)
         total = sum(bool(value["condition"]) for value in definitions.values())
         eligible_player(probe, module, count=9)
         player = probe.context.paths.player_db

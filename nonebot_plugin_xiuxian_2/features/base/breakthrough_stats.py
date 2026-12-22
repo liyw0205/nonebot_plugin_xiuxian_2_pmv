@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Mapping
+from uuid import uuid4
 
 from ...infrastructure.database import DatabaseUnitOfWork
 
@@ -12,6 +14,7 @@ SUCCESS_FIELD = "突破成功"
 FAILURE_FIELD = "突破失败"
 EXP_LOST_FIELD = "突破损失修为"
 FIELDS = (TOTAL_FIELD, SUCCESS_FIELD, FAILURE_FIELD, EXP_LOST_FIELD)
+logger = logging.getLogger(__name__)
 
 
 def _int(value: Any) -> int:
@@ -44,10 +47,16 @@ class BreakthroughStatsApplication:
     def _columns(uow: DatabaseUnitOfWork, table: str) -> set[str]:
         return {str(row["name"]) for row in uow.query_all(f'PRAGMA table_info("{table}")')}
 
-    def _empty(self, notice: str | None = None) -> dict[str, Any]:
+    def _empty(
+        self, notice: str | None = None, *, reason: str | None = None,
+        subject: str | None = None, diagnostic_id: str | None = None,
+    ) -> dict[str, Any]:
         return {
             "ok": notice is None,
             "notice": notice,
+            "reason": reason,
+            "subject": subject,
+            "diagnostic_id": diagnostic_id,
             "total": None,
             "success": None,
             "failure": None,
@@ -59,21 +68,15 @@ class BreakthroughStatsApplication:
     def summary(self, user_id: str) -> dict[str, Any]:
         user_id = str(user_id or "").strip()
         if not user_id:
-            return self._empty("缺少玩家身份，无法查询突破统计。")
+            return self._empty("缺少玩家身份，无法查询突破统计。", reason="user_missing", subject="actor")
         try:
             with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
                 if not self._table_exists(uow, "statistics"):
-                    return self._empty("暂无突破统计数据。")
+                    return self._empty("暂无突破统计数据，请联系管理员检查。", reason="schema_missing", subject="statistics")
                 columns = self._columns(uow, "statistics")
-                if "user_id" not in columns:
-                    return self._empty("暂无突破统计数据。")
-                present = [field for field in FIELDS if field in columns]
-                if not present:
-                    return self._empty("暂无突破统计数据。")
-                selected = ",".join(
-                    f'"{field}"' if field in columns else f"NULL AS \"{field}\""
-                    for field in FIELDS
-                )
+                if not {"user_id", *FIELDS} <= columns:
+                    return self._empty("暂无突破统计数据，请联系管理员检查。", reason="schema_missing", subject="statistics")
+                selected = ",".join(f'"{field}"' for field in FIELDS)
                 row = uow.query_one(
                     f'SELECT {selected} FROM statistics WHERE user_id=?', (user_id,)
                 )
@@ -95,15 +98,25 @@ class BreakthroughStatsApplication:
                     payload["inconsistent"] = success + failure != total
                 return payload
         except Exception:
-            # 只读视图绝不向玩家抛异常。
-            return self._empty("暂时无法读取突破统计，请稍后再试。")
+            reference = uuid4().hex[:12]
+            logger.error(
+                "breakthrough statistics read failed reason=statistics_read_failed subject=statistics reference=%s",
+                reference, exc_info=True,
+            )
+            return self._empty(
+                "暂时无法读取突破统计，请稍后再试。", reason="statistics_read_failed",
+                subject="statistics", diagnostic_id=reference,
+            )
 
 
 def format_breakthrough_stats(payload: Mapping[str, Any], *, format_number=None) -> str:
     """渲染突破统计。纯函数：无 I/O、无 NoneBot。"""
     fmt = format_number or (lambda value: f"{int(value):,}")
     if not payload.get("ok"):
-        return str(payload.get("notice") or "暂无突破统计数据。")
+        notice = str(payload.get("notice") or "暂无突破统计数据。")
+        if payload.get("diagnostic_id"):
+            notice += f"（定位号：{payload['diagnostic_id']}）"
+        return notice
 
     total = int(payload.get("total") or 0)
     if total <= 0:

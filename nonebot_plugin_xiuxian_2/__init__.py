@@ -65,19 +65,25 @@ def _load_feature_plugins_if_initialized() -> None:
     try:
         driver = get_driver()
     except ValueError:
-        configure_paths_from_nonebot(type("Config", (), {})())
-        return
+        driver = None
 
-    configure_paths_from_nonebot(driver.config)
-    if getattr(driver, "_xiuxian_feature_plugins_loaded", False):
+    configure_paths_from_nonebot(driver.config if driver is not None else type("Config", (), {})())
+    if driver is not None and getattr(driver, "_xiuxian_feature_plugins_loaded", False):
         return
+    from .adapters.nonebot.settings import configure_nonebot_settings
+
+    configure_nonebot_settings(driver)
+    if driver is None:
+        return
+    from .adapters.nonebot.runtime import configure_nonebot_runtime
+    from .adapters.nonebot.scheduler import install_nonebot_scheduler
+
+    configure_nonebot_runtime()
     from .bootstrap.entrypoints import feature_plugin_modules
 
     plugin_modules = feature_plugin_modules(__name__)
     apscheduler = require("nonebot_plugin_apscheduler")
-    from .compatibility.scheduler import install_scheduler_bridge
-
-    install_scheduler_bridge(apscheduler)
+    install_nonebot_scheduler(apscheduler)
     from .adapters.nonebot import events  # noqa: F401
 
     loaded = load_all_plugins(plugin_modules, [])

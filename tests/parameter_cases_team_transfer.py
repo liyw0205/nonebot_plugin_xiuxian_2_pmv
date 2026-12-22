@@ -198,6 +198,7 @@ def register(case):
           group="dungeon-team-transfer-parameters")
     async def transfer_reply_failure(probe):
         from unittest.mock import AsyncMock
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
         from tests.parameter_cases_team_invite import projection
         from nonebot_plugin_xiuxian_2.features.dungeon.presentation import dungeon_commands as module
 
@@ -205,7 +206,7 @@ def register(case):
             await probe.command("创建队伍", "创建队伍 转移回复队", number=974520)
             await probe.command("邀请组队", "邀请组队 诊断对手", number=974521)
             await probe.command("同意组队", actor="900002", number=974522)
-            with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed transfer reply failure"))):
+            with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed transfer reply failure"))):
                 failed = await probe.command("转移队长", "转移队长 诊断对手", number=974523, allow_exception=True)
         assert "定位号：" in failed and "内部异常" in failed, failed
         assert any("isolated committed transfer reply failure" in row["exception"] for row in probe.calls[-1]["logs"])

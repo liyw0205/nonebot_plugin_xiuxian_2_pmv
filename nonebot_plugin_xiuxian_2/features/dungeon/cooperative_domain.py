@@ -32,10 +32,10 @@ REASONS = {
     "inactive_member": "你已离队或在本局倒下，不能参与本关议策。", "settling_fixed": "通关获赏名单已定，不能再退出本局。",
     "report_missing": "本关尚无战报，交战结束后再来查看。", "arguments_invalid": "指令参数不正确，请查看仙途共闯帮助。",
     "operation_conflict": "这条消息已用于另一项操作，请重新发送。", "request_missing": "缺少消息标识，请重新发送指令。",
-    "battle_state_invalid": "本关气血或战果记录异常，闯关暂缓；请联系管理员核对。", "rule_unsupported": "这场闯关记录的规则版本暂不兼容，请联系管理员。",
+    "battle_state_invalid": "本关气血或战果记录异常，闯关暂缓；请联系管理员核对。", "rule_unsupported": "当前无法按这场闯关原有的规则继续，请联系管理员处理。",
     "cooperative_write_rejected": "闯关记录保存失败，本次操作已撤销，请联系管理员。",
     "cooperative_projection_mismatch": "闯关记录与本次操作不一致，本次操作已撤销，请联系管理员。",
-    "cooperative_receipt_mismatch": "操作回执校验失败，本次操作已回滚，请联系管理员。",
+    "cooperative_receipt_mismatch": "这次操作的记录与结果对不上，本次操作已撤销，请联系管理员核对。",
 }
 
 

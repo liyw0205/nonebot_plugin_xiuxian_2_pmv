@@ -94,6 +94,561 @@ def _sect_shop_checked_profile_reuse(source: str) -> int:
     return len(matched)
 
 
+def _scope_nodes(function: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[ast.AST, ...]:
+    """Walk executable owner scope, excluding uncalled nested definitions."""
+    nodes = []
+    pending = list(reversed(function.body))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        nodes.append(node)
+        pending.extend(reversed(list(ast.iter_child_nodes(node))))
+    return tuple(nodes)
+
+
+def _reachable_nodes(statements: list[ast.stmt]) -> tuple[ast.AST, ...]:
+    """Walk one statement list while excluding statically untaken branches."""
+    nodes = []
+    pending = list(reversed(statements))
+    while pending:
+        node = pending.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        nodes.append(node)
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Constant):
+            pending.extend(reversed(node.body if bool(node.test.value) else node.orelse))
+            continue
+        pending.extend(reversed(list(ast.iter_child_nodes(node))))
+    return tuple(nodes)
+
+
+def _value_call_nodes(statements: list[ast.stmt]) -> tuple[ast.Call, ...]:
+    """Return calls whose results are assigned or returned by executable code."""
+    calls = []
+    for node in _reachable_nodes(statements):
+        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign, ast.Return)) else None
+        if value is not None:
+            calls.extend(call for call in ast.walk(value) if isinstance(call, ast.Call))
+    return tuple(calls)
+
+
+def _receiver_not_rebound(function: ast.FunctionDef | ast.AsyncFunctionDef, *targets: str) -> bool:
+    return not any(isinstance(node, (ast.Name, ast.Attribute))
+                   and isinstance(node.ctx, (ast.Store, ast.Del)) and ast.unparse(node) in targets
+                   for node in _scope_nodes(function))
+
+
+def _owner_has(source: str, name: str, *expressions: str, owner: str | None = None) -> bool:
+    """Match actual AST expressions inside one named owner, never comments/tokens."""
+    function = _owner_function(source, name, owner=owner)
+    if function is None:
+        return False
+    nodes = {ast.dump(node, include_attributes=False) for node in _scope_nodes(function)}
+    return all(ast.dump(ast.parse(value).body[0].value, include_attributes=False) in nodes
+               for value in expressions)
+
+
+def _owner_assignment_owned(source: str, name: str, target: str, value: str, *, owner: str | None = None) -> bool:
+    """The selected owner must bind the receiver once to the expected value."""
+    function = _owner_function(source, name, owner=owner)
+    if function is None:
+        return False
+    stores = [n for n in _scope_nodes(function) if isinstance(n, (ast.Name, ast.Attribute))
+              and isinstance(n.ctx, ast.Store) and ast.unparse(n) == target]
+    return bool(len(stores) == 1 and any(isinstance(n, ast.Assign)
+                and [ast.unparse(t) for t in n.targets] == [target]
+                and ast.dump(n.value) == ast.dump(ast.parse(value).body[0].value)
+                 for n in _scope_nodes(function)))
+
+
+def _activity_query_owned(adapter: str, service: str, routes: dict[str, tuple[str, ...]]) -> bool:
+    """Follow registered adapter handlers through the injected feature read model."""
+    if not (_owner_has(adapter, 'query_service',
+                       'ActivityQueryCommandService(legacy.activity_application.read_model, '
+                       'help_text=legacy.ACTIVITY_HELP, manage_text=legacy.ACTIVITY_MANAGE_HELP)')
+            and _owner_has(adapter, 'execute', 'query_service().execute(context, action, text)',
+                           'await send(bot, event, reply, action)')
+            and _owner_assignment_owned(service, '__init__', 'self.read_model', 'read_model',
+                                        owner='ActivityQueryCommandService')):
+        return False
+    execute = _owner_function(service, 'execute', owner='ActivityQueryCommandService')
+    if not execute or 'model = self.read_model' not in [ast.unparse(n) for n in execute.body]:
+        return False
+    dispatch = _owner_function(adapter, 'execute')
+    if dispatch is None or [ast.unparse(n) for n in dispatch.body[-3:]] != [
+        'reply = query_service().execute(context, action, text)',
+        'await send(bot, event, reply, action)', 'return reply',
+    ] or not _receiver_not_rebound(dispatch, 'action', 'text'):
+        return False
+    if not _receiver_not_rebound(execute, 'self.read_model', 'action'):
+        return False
+    stores = [n for n in _scope_nodes(execute) if isinstance(n, ast.Name)
+              and isinstance(n.ctx, ast.Store) and n.id == 'model']
+    if len(stores) != 1:
+        return False
+    for action, calls in routes.items():
+        handler = _owner_function(adapter, action + '_')
+        if not handler or not any(ast.unparse(d).startswith('activity_' +
+                {'shop': 'shop', 'boss_rank': 'boss_rank'}.get(action, action) + '_cmd.handle(')
+                for d in handler.decorator_list):
+            return False
+        if not any(isinstance(n, ast.Await) and isinstance(n.value, ast.Call)
+                   and ast.unparse(n.value.func) == 'execute'
+                   and len(n.value.args) >= 3 and isinstance(n.value.args[2], ast.Constant)
+                    and n.value.args[2].value == action for n in _scope_nodes(handler)):
+            return False
+        branch = next((n for n in _scope_nodes(execute) if isinstance(n, ast.If)
+                       and ast.unparse(n.test) == f'action == {action!r}'), None)
+        if branch is None:
+            return False
+        expressions = {ast.unparse(call) for call in _value_call_nodes(branch.body)}
+        if not set(calls) <= expressions:
+            return False
+    return True
+
+
+def _manual_claim_owned(source: str, function: str, factory: str) -> bool:
+    handler = _owner_function(source, function)
+    if handler is None:
+        return False
+    assignments = [n for n in _scope_nodes(handler) if isinstance(n, ast.Assign)
+                   and any(ast.unparse(t) == 'claim_application' for t in n.targets)]
+    return bool(len(assignments) == 1 and ast.unparse(assignments[0].value) == factory + '()'
+                and any(isinstance(n, ast.Call) and ast.unparse(n.func) == 'claim_application.claim'
+                        and n.args and ast.unparse(n.args[0]).startswith("operation_id or f'activity-task:")
+                        for n in _scope_nodes(handler)))
+
+
+def _manual_resume_owned(source: str, function: str, receiver: str, kind: str, support: str) -> bool:
+    return (_owner_has(source, function,
+                       f'resume_manual_claim({receiver}, {kind!r}, operation_id, ' +
+                       ('uid)' if kind == 'pass' else 'user_id)'))
+            and _owner_has(support, 'resume_manual_claim',
+                           'application.resume_pending(operation_id, str(user_id))',
+                           'application.get_result(operation_id, str(user_id))')
+            and any(isinstance(n, ast.If) and ast.unparse(n.test) ==
+                    "row is not None and row['status'] == 'granted'"
+                    and [ast.unparse(s) for s in n.body] ==
+                    ['return application.resume_pending(operation_id, str(user_id))']
+                    for n in _walk(_owner_function(support, 'resume_manual_claim'))))
+
+
+def _title_snapshot_owned(source: str, auto: str) -> bool:
+    for name in ('get_title_achievement_records', 'find_unlockable_titles'):
+        function = _owner_function(source, name)
+        calls = [n for n in _walk(function) if isinstance(n, ast.Call)
+                 and ast.unparse(n.func) == '_read_condition_snapshot'] if function else []
+        if len(calls) != 1 or ast.unparse(calls[0]) != '_read_condition_snapshot(str(user_id), all_conditions)':
+            return False
+        # Snapshot construction must remain outside the per-title projection loop.
+        if any(calls[0] in _walk(n) for n in _walk(function) if isinstance(n, (ast.For, ast.AsyncFor))):
+            return False
+    return (_owner_has(source, 'get_title_achievement_records',
+                       '_condition_progress(conditions_by_title[str(title_id)], snapshot)')
+            and _owner_has(source, 'find_unlockable_titles',
+                           '_find_unlockable_titles(title_catalog=all_titles, snapshot=snapshot, '
+                           'unlocked_title_ids=unlocked_title_ids, levels=convert_rank("江湖好手")[1])')
+            and _owner_has(auto, 'find_unlockable_titles', 'condition_matches(conditions, snapshot, levels=levels, declared_keys=declared)'))
+
+
+def _title_read_only_owned(source: str) -> bool:
+    for method, database, owner in (('_read_profile', 'game_database', 'LIVE_PROJECTION_READ_OWNER'),
+                                    ('read_snapshot', 'player_database', 'PLAYER_PROJECTION_READ_OWNER')):
+        if not _owner_has(source, method,
+                f'DatabaseUnitOfWork(self.{database}, read_only=True, read_owner={owner}.when_unscoped())',
+                owner='TitleEligibilitySqlRepository'):
+            return False
+    return not any(token in source for token in ('CREATE TABLE', 'ALTER TABLE', 'INSERT INTO', 'UPDATE '))
+
+
+def _boss_rank_projection_owned(repository: str, support: str) -> bool:
+    owner = 'ActivityBossRankClaimRepository'
+    claim = _owner_function(repository, 'claim', owner=owner)
+    branch = next((node for node in claim.body if isinstance(node, ast.If)
+                   and ast.unparse(node.test) == "status == 'granted'"), None) if claim else None
+    return bool(branch and [ast.unparse(n) for n in branch.body[:2]] == [
+        'self._decode(operation)', 'self._finalize_legacy_state(request)']
+        and _owner_has(repository, 'claim', 'confirm_boss_receipt(game, "boss_rank", operation_id)', owner=owner)
+        and _owner_has(repository, '_apply_started_operation',
+            'write_boss_receipt(game, "boss_rank", operation_id, "started", "granted", "applied", _json({"name": request["name"], "rank": request["rank"]}))', owner=owner)
+        and _owner_has(support, 'confirm_boss_receipt',
+            'write_boss_receipt(uow, kind, operation_id, "granted", "applied", row["result_status"], row["result_json"])'))
+
+
+def _activity_config_toggle_owned(adapter: str, service: str, application: str) -> bool:
+    return bool(_owner_assignment_owned(service, '__init__', 'self.application', 'application',
+                                       owner='ActivityMutationCommandService')
+        and _owner_has(adapter, '_mutation_service', 'ActivityMutationCommandService(activity_application)')
+        and _owner_has(adapter, 'execute', '_mutation_service().execute(_command_context(event, bot, user_id), action, query)')
+        and _owner_has(adapter, 'activity_open',
+            'await execute(bot, event, "config_open", args.extract_plain_text(), user_id=event.get_user_id())')
+        and _owner_has(adapter, 'activity_close',
+            'await execute(bot, event, "config_close", args.extract_plain_text(), user_id=event.get_user_id())')
+        and _owner_has(service, '_execute',
+            'self.application.config.set_enabled_result(operation_id=operation_id, enabled=action == "config_open", target=query, operator_id=operator_id)',
+            owner='ActivityMutationCommandService')
+        and _owner_has(application, '__init__', 'ActivityConfigApplication()', owner='ActivityApplication'))
+
+
+def _activity_web_config_owned(source: str) -> bool:
+    return bool(_owner_has(source, '_activity_config_application',
+                           'ActivityApplication(get_paths().game_db)', '_activity_application_instance.config')
+        and _owner_has(source, 'activity_management', '_activity_config_application().read()')
+        and _owner_has(source, 'api_activity_config', '_activity_config_application().read()',
+            '_activity_config_application().replace(config=config, operation_id=operation_id, expected_revision=expected_revision, operator_id=str(session.get("admin_id") or ""), result_text="活动配置已保存")'))
+
+
+def _dungeon_mutations_owned(adapter: str, service: str) -> bool:
+    if not (_owner_has(adapter, 'mutation_service',
+            'DungeonTeamMutationCommandService(legacy.dungeon_team_application, legacy.runtime_clock, Profiles())')
+            and _owner_assignment_owned(service, '__init__', 'self.application', 'application',
+                                        owner='DungeonTeamMutationCommandService')):
+        return False
+    execute = _owner_function(service, 'execute', owner='DungeonTeamMutationCommandService')
+    if execute is None or not _receiver_not_rebound(execute, 'self.application', 'action'):
+        return False
+    dispatch = _owner_function(adapter, 'execute_player')
+    if dispatch is None or not _receiver_not_rebound(dispatch, 'action', 'args'):
+        return False
+    actions = ('create', 'invite', 'join', 'reject', 'leave', 'kick', 'disband', 'transfer')
+    for action in actions:
+        handler = _owner_function(adapter, {'join': 'agree'}.get(action, action) + '_team_handler')
+        if not handler or not any(isinstance(n, ast.Await) and isinstance(n.value, ast.Call)
+                and ast.unparse(n.value.func) == 'execute_player' and len(n.value.args) >= 3
+                 and ast.unparse(n.value.args[2]) == repr(action) for n in _scope_nodes(handler)):
+            return False
+        calls = [n for n in _value_call_nodes(execute.body)
+                 if ast.unparse(n.func) == 'self.application.' + action]
+        if len(calls) != 1 or not calls[0].args or ast.unparse(calls[0].args[0]) != 'operation_id':
+            return False
+    return _owner_has(adapter, 'execute_player',
+        'mutation_service().execute(context, action, args.extract_plain_text() if args is not None else "", target_id=get_at_user_id(args) if args is not None and action in {"invite", "kick", "transfer"} else "", actor_name=profile.get("user_name", ""), notification_bot_id=origin_bot_id, notification_scene=origin_scene)')
+
+
+def _dungeon_presentation_owned(adapter: str, service: str) -> bool:
+    imported = any(isinstance(n, ast.ImportFrom) and n.module == 'team_presentation'
+                   and n.level == 1 and {'build_team_view', 'build_team_view_message'} <= {a.name for a in n.names}
+                   for n in _parse_source(service).body)
+    return bool(imported and _owner_has(adapter, 'query_service',
+        'DungeonQueryCommandService(manager=legacy.dungeon_manager, team=legacy.dungeon_team_application, history=legacy.dungeon_explore_history_application, profile_lookup=lambda user_id: legacy._sql_message().get_user_info_with_id(user_id), timestamp=legacy.time.time, shop=legacy.DUNGEON_SHOP)')
+        and _owner_has(service, 'execute', 'build_team_view(team_info, self._name)',
+                       'build_team_view_message(view)', owner='DungeonQueryCommandService'))
+
+
+def _activity_static_help_owned(source: str) -> bool:
+    """Check the explicit adapter delegation shape, including awaited arguments."""
+    functions = {
+        node.name: node for node in _parse_source(source).body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    for name, matcher, action in (
+        ("help_", "activity_help_cmd", "help"),
+        ("manage_", "activity_manage_cmd", "manage"),
+    ):
+        handler = functions.get(name)
+        if handler is None:
+            return False
+        decorators = [ast.unparse(node) for node in handler.decorator_list]
+        if f"{matcher}.handle(parameterless=[Cooldown(cd_time=0)])" not in decorators:
+            return False
+        if [ast.unparse(node) for node in handler.body] != [
+            "await assign_bot(bot=bot, event=event)",
+            f"await execute(bot, event, {action!r})",
+        ]:
+            return False
+    execute = functions.get("execute")
+    sender = functions.get("send")
+    if execute is None or sender is None:
+        return False
+    # These are deliberately narrow migration contracts, not a general data-flow
+    # proof: unexpected rebinding or control flow must fail closed for review.
+    if [ast.unparse(node) for node in execute.body[-3:]] != [
+        "reply = query_service().execute(context, action, text)",
+        "await send(bot, event, reply, action)",
+        "return reply",
+    ]:
+        return False
+    if any(isinstance(node, (ast.If, ast.For, ast.While, ast.Try,
+                             ast.FunctionDef, ast.AsyncFunctionDef))
+           or any(isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store)
+                  and child.id in {"action", "text", "reply"} for child in _walk(node))
+           for node in execute.body[:-3]):
+        return False
+    help_branches = [
+        node for node in sender.body if isinstance(node, ast.If)
+        and ast.unparse(node.test) == "action in {'help', 'manage'}"
+    ]
+    if len(help_branches) != 1:
+        return False
+    branch = help_branches[0]
+    if ast.unparse(branch.body[-1]) != "return await send_help_message(bot, event, text, **options)":
+        return False
+    prefix = sender.body[:sender.body.index(branch)]
+    return bool(
+        len(prefix) == 3
+        and [ast.unparse(node) for node in prefix[:2]] == [
+            "content = reply.content", "text = render_message(content)"]
+        and isinstance(prefix[2], ast.If)
+        and ast.unparse(prefix[2].test) == "isinstance(content, TextReply) and content.reason"
+        and not prefix[2].orelse
+        and len(prefix[2].body) == 2
+        and ast.unparse(prefix[2].body[-1]) == "return await handle_send(bot, event, text, md_type='我要修仙')"
+        and not any(isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+                    and node.id in {"action", "text", "content"}
+                    for statement in prefix[2:] + branch.body for node in _walk(statement))
+        and [ast.unparse(node) for node in branch.body[:-1]] == [
+            "options = {}",
+            "for index, (label, command) in enumerate(content.buttons, 1):\n"
+            "    options[f'k{index}'], options[f'v{index}'] = (label, command)",
+        ]
+    )
+
+
+def _sect_weekly_application_calls(source: str) -> set[str]:
+    """Recognize direct calls and the two explicit record_event binding paths."""
+    tree = _parse_source(source)
+    manager = next((node for node in tree.body if isinstance(node, ast.ClassDef)
+                    and node.name == "SectWeeklyGoalManager"), None)
+    if manager is None:
+        return set()
+    methods = {node.name: node for node in manager.body if isinstance(node, ast.FunctionDef)}
+    owned = set()
+    for name, method in methods.items():
+        for statement in method.body:
+            node = statement.value if isinstance(statement, (ast.Expr, ast.Return, ast.Assign)) else None
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and ast.unparse(node.func.value) == "_sect_application()"):
+                owned.add(node.func.attr)
+        if name != "record_event":
+            continue
+        assignments = [node for node in _walk(method) if isinstance(node, ast.Assign)
+                       and any(isinstance(target, ast.Name) and target.id == "application"
+                               for target in node.targets)]
+        stores = [node for node in _walk(method) if isinstance(node, ast.Name)
+                  and isinstance(node.ctx, ast.Store) and node.id == "application"]
+        if len(stores) != 3 or len(assignments) != 3:
+            continue
+        initial = next((node for node in method.body if ast.unparse(node) ==
+                        "application = meta.get('_sect_application')"), None)
+        profile_branch = next((node for node in method.body if isinstance(node, ast.If)
+                               and ast.unparse(node.test) == "not sect_id"), None)
+        if initial is None or profile_branch is None:
+            continue
+        initial_index = method.body.index(initial)
+        if (method.body.index(profile_branch) != initial_index + 2
+                or ast.unparse(method.body[initial_index + 1]) != "sect_id = meta.get('sect_id')"):
+            continue
+        if [ast.unparse(node) for node in profile_branch.body] != [
+            "application = application or _sect_application()",
+            "user_info = application.get_user_profile(str(user_id)) or {}",
+            "sect_id = user_info.get('sect_id')",
+        ] or profile_branch.orelse:
+            continue
+        owned.add("get_user_profile")
+        for index, statement in enumerate(method.body):
+            if (isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Call)
+                    and ast.unparse(statement.value.func) == "application.record_weekly_progress"
+                    and index > method.body.index(profile_branch)
+                    and ast.unparse(method.body[index - 1]) ==
+                    "application = application or _sect_application()"):
+                owned.add("record_weekly_progress")
+    return owned
+
+
+def _registered_manifest_version(manifest: str, plugin: str, *, prefix: str, minimum: int) -> bool:
+    """Allow later manifest revisions only when the declared version is registered."""
+    declarations = [keyword.value.value
+                    for node in _walk(_parse_source(manifest))
+                    if isinstance(node, ast.Call) and ast.unparse(node.func) == "FeatureManifest"
+                    for keyword in node.keywords if keyword.arg == "migration_version"
+                    and isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str)]
+    if len(declarations) != 1:
+        return False
+    declared = declarations[0]
+    match = re.fullmatch(re.escape(prefix) + r"\.(\d+)", declared)
+    catalog = _owner_function(plugin, "build_migrations")
+    returns = [node for node in catalog.body if isinstance(node, ast.Return)] if catalog else []
+    if len(returns) != 1 or not isinstance(returns[0].value, ast.Tuple):
+        return False
+    registered = {node.args[0].value for node in returns[0].value.elts
+                  if isinstance(node, ast.Call) and ast.unparse(node.func) == "Migration"
+                  and node.args and isinstance(node.args[0], ast.Constant)}
+    return bool(match and int(match.group(1)) >= minimum and declared in registered)
+
+
+def _owner_function(source: str, name: str, *, owner: str | None = None) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
+    body = _parse_source(source).body
+
+    def bindings(statements: list[ast.stmt], target: str) -> list[ast.AST]:
+        result = []
+        for statement in statements:
+            if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if statement.name == target:
+                    result.append(statement)
+                continue
+            for node in ast.walk(statement):
+                if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)) and node.id == target:
+                    result.append(node)
+                elif isinstance(node, ast.alias) and (node.asname or node.name.split('.')[0]) == target:
+                    result.append(node)
+        return result
+
+    if owner is not None:
+        owners = bindings(body, owner)
+        if len(owners) != 1 or not isinstance(owners[0], ast.ClassDef):
+            return None
+        body = owners[0].body
+    matches = bindings(body, name)
+    return matches[0] if len(matches) == 1 and isinstance(matches[0], (ast.FunctionDef, ast.AsyncFunctionDef)) else None
+
+
+def _tower_ranking_order_owned(source: str) -> bool:
+    cls = next((node for node in _parse_source(source).body if isinstance(node, ast.ClassDef)
+                and any(isinstance(item, ast.FunctionDef) and item.name == "_top_in_uow" for item in node.body)), None)
+    if cls is None:
+        return False
+    methods = {node.name: node for node in cls.body if isinstance(node, ast.FunctionDef)}
+    ranking, top = methods.get("ranking"), methods.get("_top_in_uow")
+    if ranking is None or top is None:
+        return False
+    ranking_text = ast.unparse(ranking)
+    limit_stores = [node for node in _walk(ranking) if isinstance(node, ast.Name)
+                    and node.id == "limit" and isinstance(node.ctx, ast.Store)]
+    expected_top = _parse_source('''
+def _top_in_uow(self, uow, field, limit):
+    spec = TOWER_ORDER_INDEXES[field]
+    if rank_index_available(uow, self.player_database, spec):
+        order = f"{spec.key} DESC,user_id ASC"
+    else:
+        order = f'xiuxian_int_text(COALESCE("{field}",0)) COLLATE xiuxian_integer DESC,user_id ASC'
+    return uow.query_all(
+        f'SELECT user_id,COALESCE("{field}",0) AS value FROM tower ORDER BY {order} LIMIT ?',
+        (limit,),
+    )
+''').body[0]
+    return bool(
+        "if field not in {'current_floor', 'score'}:" in ranking_text
+        and "limit = min(50, max(0, int(limit)))" in ranking_text
+        and len(limit_stores) == 1
+        and "rows = self._top_in_uow(uow, field, limit)" in ranking_text
+        and [ast.dump(node, include_attributes=False) for node in top.body]
+        == [ast.dump(node, include_attributes=False) for node in expected_top.body]
+    )
+
+
+def _direct_effects_feature_owned(feature: str, compatibility: str, plugin: str) -> bool:
+    method = _owner_function(feature, "on_settled", owner="DirectBreakthroughEffects")
+    if method is None:
+        return False
+    calls = {ast.unparse(node.func) for node in _walk(method) if isinstance(node, ast.Call)}
+    compat_tree = _parse_source(compatibility)
+    imported = any(isinstance(node, ast.ImportFrom)
+                   and node.module == "features.base.direct_breakthrough_effects" and node.level == 2
+                   and any(alias.name == "DirectBreakthroughEffects" and alias.asname is None for alias in node.names)
+                   for node in compat_tree.body)
+    cls = next((node for node in compat_tree.body if isinstance(node, ast.ClassDef)
+                and node.name == "LegacyDirectBreakthroughEffects"), None)
+    return bool(
+        {'self.statistics.record', 'self.relations.settle'} <= calls
+        and imported and cls is not None
+        and [ast.unparse(base) for base in cls.bases] == ["DirectBreakthroughEffects"]
+        and not any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name == "on_settled" for node in cls.body)
+        and any(isinstance(node, ast.keyword) and node.arg == "direct_breakthrough_effects"
+                and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == "LegacyDirectBreakthroughEffects"
+                for node in _walk(_parse_source(plugin)))
+    )
+
+
+def _closing_adapter_contracts(source: str) -> dict[str, bool]:
+    local = _owner_function(source, "_local_runtime_now")
+    enter = _owner_function(source, "in_closing_")
+    leave = _owner_function(source, "out_closing_")
+    local_ok = local is not None and [ast.unparse(node) for node in local.body] == [
+        "current = runtime_clock.now()",
+        "return current.astimezone().replace(tzinfo=None) if current.tzinfo is not None else current",
+    ]
+    enter_calls = [node for node in _walk(enter) if isinstance(node, ast.Call)] if enter else []
+    enter_ok = any(ast.unparse(node.func) == "buff_application.closing_enter"
+                   and any(keyword.arg == "started_at" and ast.unparse(keyword.value) ==
+                           "_local_runtime_now().strftime('%Y-%m-%d %H:%M:%S.%f')"
+                           for keyword in node.keywords) for node in enter_calls)
+    alias_registered = any(isinstance(node, ast.Assign)
+                           and any(isinstance(target, ast.Name) and target.id == "out_closing" for target in node.targets)
+                           and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == "on_command"
+                           and any(keyword.arg == "aliases" and isinstance(keyword.value, ast.Set)
+                                   and any(isinstance(item, ast.Constant) and item.value == "灵石出关"
+                                           for item in keyword.value.elts) for keyword in node.value.keywords)
+                           for node in _parse_source(source).body)
+    leave_calls = [node for node in _walk(leave) if isinstance(node, ast.Call)] if leave else []
+    command_injected = leave is not None and any(
+        argument.arg == "command" and isinstance(default, ast.Call) and ast.unparse(default.func) == "Command"
+        for argument, default in zip(leave.args.args[-len(leave.args.defaults):], leave.args.defaults))
+    stone_calculation = any(ast.unparse(node.func) == "buff_application.calculate_closing_reward"
+                            and any(keyword.arg == "stone_exit" and ast.unparse(keyword.value) ==
+                                    "command == ('灵石出关',)" for keyword in node.keywords)
+                            for node in leave_calls)
+    settlement = any(ast.unparse(node.func) == "buff_application.closing_settle"
+                     and any(keyword.arg == "stone_cost" and ast.unparse(keyword.value) == "reward.stone_cost"
+                             for keyword in node.keywords) for node in leave_calls)
+    return {"local_clock": bool(local_ok and enter_ok),
+            "stone_alias": bool(alias_registered and command_injected and stone_calculation and settlement)}
+
+
+def _work_daily_reset_owned(source: str) -> bool:
+    handler = _owner_function(source, "resetrefreshnum")
+    if handler is None:
+        return False
+    return any(isinstance(node, ast.Await) and isinstance(node.value, ast.Call)
+               and ast.unparse(node.value) ==
+               "asyncio.to_thread(work_daily_refresh_application.reset, business_date, count)"
+               for node in _walk(handler))
+
+
+def _closing_enter_write_rejections_owned(source: str) -> bool:
+    method = _owner_function(source, "enter_in_uow", owner="ClosingEnterSqlRepository")
+    if method is None:
+        return False
+    # Bind each refusal reason to its own immediately preceding SQL write;
+    # both session and statistics writes reuse the local name 'changed'.
+    expected = {
+        "UPDATE user_cd SET type=1": ("changed", "closing_enter_session_write_rejected"),
+        "INSERT INTO player_data.statistics": ("changed", "closing_enter_statistics_write_rejected"),
+        "INSERT INTO closing_enter_operations": ("receipt", "closing_enter_receipt_write_rejected"),
+    }
+    matched = set()
+    for index, statement in enumerate(method.body[:-1]):
+        if not (isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Call)
+                and ast.unparse(statement.value.func) == "uow.execute" and statement.value.args
+                and isinstance(statement.value.args[0], ast.Constant)):
+            continue
+        sql = statement.value.args[0].value
+        if not isinstance(sql, str):
+            continue
+        for prefix, (result, reason) in expected.items():
+            if (sql.startswith(prefix) and [ast.unparse(target) for target in statement.targets] == [result]
+                    and ast.unparse(method.body[index + 1]) == f"require_cultivation_write({result}, '{reason}')"):
+                matched.add(prefix)
+    return matched == set(expected)
+
+
+def _work_admin_reset_atomic(source: str) -> bool:
+    method = _owner_function(source, "reset_all", owner="WorkAdminRefreshResetSqlRepository")
+    if method is None:
+        return False
+    calls = [node for node in _walk(method) if isinstance(node, ast.Call)]
+    update_sql = "UPDATE user_xiuxian SET work_num=? WHERE work_num<? OR work_num>? OR work_num IS NULL"
+    return bool(
+        any(ast.unparse(node) == "DatabaseUnitOfWork(self.database, immediate=True)" for node in calls)
+        and any(ast.unparse(node.func) == "uow.execute" and len(node.args) == 2
+                and isinstance(node.args[0], ast.Constant) and node.args[0].value == update_sql
+                and ast.unparse(node.args[1]) == "(reset_count, reset_count, reset_count)" for node in calls)
+        and {"self.ledger.begin", "self.ledger.finish"} <= {ast.unparse(node.func) for node in calls}
+        and not any(token in source for token in ("CREATE TABLE", "ALTER TABLE", "SELECT user_id"))
+    )
+
+
 _FOLDED_OPERATORS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -804,7 +1359,7 @@ def _arena_owner_status(sources: dict[str, str]) -> dict[str, bool]:
 
 
 def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
-    """Follow the real regex handler through the command owner to existing writers."""
+    """Follow the real regex adapter through the neutral service to existing writers."""
     trees = {name: _parse_source(source) for name, source in sources.items()}
     functions = {
         name: {node.name: node for node in _walk(tree)
@@ -845,20 +1400,50 @@ def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
             call for function in reachable for call in calls("command", function, f"{binding}.{method}")
         ]
 
-    dispatch = calls("handlers", "bank_", "bank_command_application.execute")
-    keywords = {item.arg: ast.unparse(item.value) for item in dispatch[0].keywords} if dispatch else {}
-    handler_calls = [node for node in nodes("handlers", "bank_") if isinstance(node, ast.Call)]
-    facade_owned = bool(
+    # The presentation module is a compatibility facade only.  The matcher
+    # and transport orchestration live in the NoneBot adapter; the neutral
+    # service is the sole boundary that invokes the existing application.
+    adapter_dispatch = calls("handlers", "execute", "service.execute")
+    service_dispatch = calls("service", "execute", "self.application.execute") if "service" in trees else []
+    entry_dispatch = calls("handlers", "bank_", "execute")
+    facade_exports = any(
+        isinstance(node, ast.ImportFrom)
+        and (node.module or "").endswith("adapters.nonebot.bank")
+        and {alias.name for alias in node.names} >= {"bank_", "execute"}
+        for node in nodes("facade")
+    ) if "facade" in trees else False
+    regex_registration = any(
+        isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "on_regex"
+        and node.value.args and ast.unparse(node.value.args[0]) == "BANK_COMMAND_PATTERN"
+        and any(isinstance(target, ast.Name) and target.id == "bank" for target in node.targets)
+        for node in nodes("handlers")
+    )
+    decorators = [node for node in nodes("handlers", "bank_")
+                  if isinstance(node, ast.Call) and ast.unparse(node.func) == "bank.handle"]
+    adapter_calls = [node for node in nodes("handlers") if isinstance(node, ast.Call)]
+    service_binding = any(
+        isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "service" for target in node.targets)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) == "BankCommandService"
+        and node.value.args
+        and isinstance(node.value.args[0], ast.Name)
+        and node.value.args[0].id == "bank_command_application"
+        for node in nodes("handlers")
+    )
+    service_path_owned = bool(
         any(isinstance(node, ast.Assign) and isinstance(node.value, ast.Call)
             and ast.unparse(node.value.func) == "BankCommandApplication"
             and any(isinstance(target, ast.Name) and target.id == "bank_command_application"
                     for target in node.targets) for node in trees["handlers"].body)
-        and calls("handlers", "bank_", "bank.handle") and dispatch
-        and keywords == {name: name for name in ("operation_id", "user_id", "mode", "argument")}
-        and calls("handlers", "bank_", "render_bank_reply")
+        and facade_exports and regex_registration and decorators and entry_dispatch
+        and adapter_dispatch and service_dispatch and service_binding
+        and calls("service", "execute", "render_bank_reply")
+        and not calls("handlers", None, "bank_command_application.execute")
         and not any(ast.unparse(node.func).startswith(("bank_application.", "bank_account_", "bank_deposit_",
                                                        "bank_withdrawal_", "bank_upgrade_", "bank_interest_"))
-                    for node in handler_calls)
+                    for node in adapter_calls)
     )
     app_methods = {
         "deposit": ("BankDepositApplication", "deposit", "save_deposit"),
@@ -868,7 +1453,7 @@ def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
     }
     report = {
         f"{action}_application_owned": bool(
-            facade_owned and owned_calls(class_name, method)
+            service_path_owned and owned_calls(class_name, method)
             and calls(action, method, f"self.repository.{writer}")
         )
         for action, (class_name, method, writer) in app_methods.items()
@@ -926,7 +1511,10 @@ def _bank_command_owner_status(sources: dict[str, str]) -> dict[str, bool]:
     success_indexes = [node for node in reply_nodes if isinstance(node, ast.Subscript)
                        and ast.unparse(node.value) == "result"]
     report.update({
-        "command_facade_orchestration_feature_owned": facade_owned and all(report.values()),
+        "command_adapter_service_application_owned": service_path_owned and all(report.values()),
+        # Keep the historical report key for downstream dashboards while the
+        # value now verifies the adapter -> service -> application chain.
+        "command_facade_orchestration_feature_owned": service_path_owned and all(report.values()),
         "command_receipts_precede_live_account_reads": receipt_first and reader_read_only,
         "command_receipts_validate_original_identity": bool(
             calls("receipts", "find", "self._unified") and calls("receipts", "find", "self._legacy")
@@ -1170,6 +1758,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     base_direct_breakthrough_repository = (PACKAGE / "features" / "base" / "breakthrough_repository.py").read_text(encoding="utf-8")
     base_direct_breakthrough_relations = (PACKAGE / "features" / "base" / "breakthrough_relations.py").read_text(encoding="utf-8")
     base_direct_breakthrough_effects = (PACKAGE / "compatibility" / "base_breakthrough_effects.py").read_text(encoding="utf-8")
+    base_direct_breakthrough_feature_effects = (PACKAGE / "features/base/direct_breakthrough_effects.py").read_text(encoding="utf-8")
     base_xiangyuan_repository = (PACKAGE / "features" / "base" / "xiangyuan_repository.py").read_text(encoding="utf-8")
     base_xiangyuan_application = (PACKAGE / "features" / "base" / "xiangyuan_application.py").read_text(encoding="utf-8")
     base_stamina_application = (PACKAGE / "features" / "base" / "stamina_application.py").read_text(encoding="utf-8")
@@ -1396,6 +1985,17 @@ def _slice_status() -> dict[str, dict[str, object]]:
     ]
     activity_service = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/service.py').read_text(encoding="utf-8")
     activity_commands = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py').read_text(encoding="utf-8")
+    activity_query_commands = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py').read_text(encoding="utf-8")
+    activity_query_service = (PACKAGE / 'features/activity/query_command_service.py').read_text(encoding='utf-8')
+    activity_claim_candidates = (PACKAGE / 'features/activity/claim_candidates.py').read_text(encoding='utf-8')
+    activity_mutation_adapter = (PACKAGE / 'adapters/nonebot/activity_mutations.py').read_text(encoding='utf-8')
+    activity_mutation_service = (PACKAGE / 'features/activity/mutation_command_service.py').read_text(encoding='utf-8')
+    activity_claim_support = (PACKAGE / 'features/activity_reward/claim_support.py').read_text(encoding='utf-8')
+    dungeon_mutation_adapter = (PACKAGE / 'adapters/nonebot/dungeon_team_mutations.py').read_text(encoding='utf-8')
+    dungeon_mutation_service = (PACKAGE / 'features/dungeon/team_mutation_command_service.py').read_text(encoding='utf-8')
+    dungeon_query_adapter = (PACKAGE / 'adapters/nonebot/dungeon_queries.py').read_text(encoding='utf-8')
+    dungeon_query_service = (PACKAGE / 'features/dungeon/query_command_service.py').read_text(encoding='utf-8')
+    title_auto_unlock = (PACKAGE / 'features/title/auto_unlock.py').read_text(encoding='utf-8')
     activity_application = (PACKAGE / "features" / "activity" / "application.py").read_text(encoding="utf-8")
     activity_read_model_application = (PACKAGE / "features" / "activity" / "read_model_application.py").read_text(encoding="utf-8")
     activity_read_model_repository = (PACKAGE / "features" / "activity" / "read_model_repository.py").read_text(encoding="utf-8")
@@ -1456,22 +2056,6 @@ def _slice_status() -> dict[str, dict[str, object]]:
         for test_name in ("test_config_backups_application.py", "test_config_backups_repository.py")
     )
     plugin_backup_web_tests = (ROOT / "tests" / "test_updater_web.py").read_text(encoding="utf-8")
-    activity_help_handler = activity_commands[
-        activity_commands.index("@activity_help_cmd.handle"):
-        activity_commands.index("@activity_manage_cmd.handle")
-    ]
-    activity_manage_handler = activity_commands[
-        activity_commands.index("@activity_manage_cmd.handle"):
-        activity_commands.index("@activity_info_cmd.handle")
-    ]
-    activity_open_handler = activity_commands[
-        activity_commands.index("@activity_open_cmd.handle"):
-        activity_commands.index("@activity_close_cmd.handle")
-    ]
-    activity_close_handler = activity_commands[
-        activity_commands.index("@activity_close_cmd.handle"):
-        activity_commands.index("ACTIVITY_HELP =")
-    ]
     activity_boss_settlement_repository = (PACKAGE / "features" / "activity" / "boss_settlement_repository.py").read_text(encoding="utf-8")
     activity_boss_feature_tests = "\n".join(
         (
@@ -1573,11 +2157,13 @@ def _slice_status() -> dict[str, dict[str, object]]:
     dungeon_reset_clock_tests = (ROOT / "tests" / "test_dungeon_reset_clock_boundary.py").read_text(encoding="utf-8")
     dungeon_player_fight = (PACKAGE / "features" / "combat_settlement" / "engine.py").read_text(encoding="utf-8")
     bank_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/presentation/bank_commands.py').read_text(encoding="utf-8")
-    bank_handler = bank_facade[bank_facade.index("async def bank_") : bank_facade.index("def savef")]
+    bank_adapter = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/adapters/nonebot/bank.py').read_text(encoding="utf-8")
+    bank_service = (PACKAGE / "features" / "bank" / "command_service.py").read_text(encoding="utf-8")
+    bank_handler = bank_adapter[bank_adapter.index("async def bank_") :]
     bank_web_application = (PACKAGE / "features" / "bank" / "application.py").read_text(encoding="utf-8")
     bank_account_info_application = (PACKAGE / "features" / "bank" / "account_info_application.py").read_text(encoding="utf-8")
     bank_account_repository = (PACKAGE / "features" / "bank" / "account_repository.py").read_text(encoding="utf-8")
-    bank_command_sources = {"handlers": bank_facade, **{
+    bank_command_sources = {"facade": bank_facade, "handlers": bank_adapter, "service": bank_service, **{
         name: (PACKAGE / "features" / "bank" / filename).read_text(encoding="utf-8")
         for name, filename in {
             "command": "command_application.py", "receipts": "command_receipt_repository.py",
@@ -1772,6 +2358,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
     backup_service_source = (PACKAGE / "infrastructure" / "database" / "backup.py").read_text(encoding="utf-8")
     backup_web_source = (PACKAGE / "adapters" / "web" / "blueprints" / "backups.py").read_text(encoding="utf-8")
     avatar_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/info/presentation/avatar.py').read_text(encoding="utf-8")
+    avatar_command_service = (PACKAGE / "features/info/avatar_identity_service.py").read_text(encoding="utf-8")
     avatar_utils = (PACKAGE / "adapters" / "nonebot" / "player_checks.py").read_text(encoding="utf-8")
     avatar_base_facade = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
     avatar_repository = (PACKAGE / "features" / "info" / "avatar_repository.py").read_text(encoding="utf-8")
@@ -2535,9 +3122,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 in tower_limit
             ),
             "ranking_query_bounded_and_stable": (
-                'field not in {"current_floor", "score"}' in tower_state_repository
-                and "limit = min(50, max(0, int(limit)))" in tower_state_repository
-                and 'ORDER BY xiuxian_int_text(COALESCE("{field}",0)) COLLATE xiuxian_integer DESC,user_id ASC LIMIT ?' in tower_state_repository
+                _tower_ranking_order_owned(tower_state_repository)
             ),
             "ranking_legacy_full_scan_removed": (
                 "get_all_field_data" not in tower_facade
@@ -2631,7 +3216,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "status": "event_resolution_freeze_bounded_leaderboard_state_purchase_and_reset_feature_owned",
         },
         "work": {
-            "daily_refresh_application_owned": "work_daily_refresh_application.reset(" in work_facade,
+            "daily_refresh_application_owned": _work_daily_reset_owned(work_facade),
             "legacy_daily_refresh_disabled": "_work_daily_refresh_reset_service" not in work_facade,
             "admin_global_reset_application_owned": (
                 "asyncio.to_thread(" in admin_work_reset_handler
@@ -2644,11 +3229,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "operation_audit" in work_admin_reset_repository
             ),
             "admin_global_reset_atomic_without_ddl_or_user_cache": (
-                "DatabaseUnitOfWork(self.database, immediate=True)" in work_admin_reset_repository
-                and "UPDATE user_xiuxian SET work_num=? WHERE work_num IS NOT ?" in work_admin_reset_repository
-                and "CREATE TABLE" not in work_admin_reset_repository
-                and "ALTER TABLE" not in work_admin_reset_repository
-                and "SELECT user_id" not in work_admin_reset_repository
+                _work_admin_reset_atomic(work_admin_reset_repository)
             ),
             "admin_global_reset_replay_conflict_and_rollback_covered": (
                 "operation_conflict" in work_admin_reset_repository
@@ -2741,7 +3322,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "settlement_application_owned": "work_settlement_application.settle(" in work_facade,
             "settlement_transaction_owned": (
                 "class WorkSettlementSqlRepository" in work_settlement_repository
-                and "with DatabaseUnitOfWork(self.database, immediate=True)" in work_settlement_repository
+                and "with (nullcontext(uow) if uow is not None else DatabaseUnitOfWork(self.database, immediate=True)) as uow:" in work_settlement_repository
                 and "UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL" in work_settlement_repository
             ),
             "legacy_settlement_isolated_with_compatibility_export": (
@@ -2788,7 +3369,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "service import claim_activity_rewards" not in activity_command_repository
             ),
             "tasks_game_reward_application_owned": (
-                "_activity_task_claim_application().claim(" in activity_service
+                _manual_claim_owned(activity_service, 'claim_activity_tasks', '_activity_task_claim_application')
                 and "ActivityTaskClaimRepository" in activity_task_claim_repository
                 and "ATTACH DATABASE" not in activity_task_claim_compatibility
             ),
@@ -2812,7 +3393,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                     activity_command_repository.index("    def _claim_tasks("):
                     activity_command_repository.index("    def _claim_pass(")
                 ]
-                and "_activity_task_claim_application().claim(" in activity_service
+                and _manual_claim_owned(activity_service, 'claim_activity_tasks', '_activity_task_claim_application')
                 and "operation_id or f\"activity-task:" in activity_service
             ),
             "pass_game_reward_application_owned": (
@@ -2826,7 +3407,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "self.repository.prepare_operation(" in activity_pass_claim_application
                 and '"activity_reward.pass.claim": context.services["activity_pass_claim"].reconcile' in plugin
                 and '"activity_reward.pass.claim": activity_pass_claim.reconcile' in activity_cli
-                and "claim_application.resume_pending(operation_id, uid)" in activity_service
+                and _manual_resume_owned(activity_service, 'claim_activity_pass_rewards', 'claim_application', 'pass', activity_claim_candidates)
             ),
             "pass_startup_schema_and_receipt_backfill": (
                 'Migration("activity_reward.006", "activity_pass_reward_claims"' in plugin
@@ -2864,7 +3445,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "self.repository.prepare_operation(" in activity_boss_milestone_claim_application
                 and '"activity_reward.boss_milestone.claim": context.services["activity_boss_milestone_claim"].reconcile' in plugin
                 and '"activity_reward.boss_milestone.claim": activity_boss_milestone_claim.reconcile' in activity_cli
-                and "application.resume_pending(operation_id, user_id)" in activity_boss_milestone_claim_entry
+                and _manual_resume_owned(activity_boss_source, 'claim_boss_milestone_reward', 'application', 'boss_milestone', activity_claim_candidates)
             ),
             "boss_milestone_startup_schema_and_receipt_backfill": (
                 'Migration("activity_reward.008", "activity_boss_milestone_reward_claims"' in plugin
@@ -2903,7 +3484,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "self.repository.prepare_operation(" in activity_boss_rank_claim_application
                 and '"activity_reward.boss_rank.claim": context.services["activity_boss_rank_claim"].reconcile' in plugin
                 and '"activity_reward.boss_rank.claim": activity_boss_rank_claim.reconcile' in activity_cli
-                and "application.resume_pending(operation_id, user_id)" in activity_boss_rank_claim_entry
+                and _manual_resume_owned(activity_boss_source, 'claim_boss_rank_reward', 'application', 'boss_rank', activity_claim_candidates)
             ),
             "boss_rank_startup_schema_and_receipt_backfill": (
                 'Migration("activity_reward.010", "activity_boss_rank_reward_claims"' in plugin
@@ -2913,7 +3494,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "boss_rank_legacy_state_projection_retryable": (
                 "_finalize_legacy_state" in activity_boss_rank_claim_repository
                 and "activity_boss_rank_claim_reservations" in activity_boss_rank_claim_repository
-                and "status='granted'" in activity_boss_rank_claim_repository
+                and _boss_rank_projection_owned(activity_boss_rank_claim_repository, activity_claim_support)
             ),
             "boss_rank_compatibility_facade_isolated": (
                 "self._get_rank_application().claim(" in boss_rank_claim_compatibility
@@ -2976,9 +3557,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
         },
         "activity_read_model": {
             "task_and_pass_matchers_use_feature_application": (
-                "activity_application.read_model.task_progress_text(" in activity_commands
-                and "activity_application.read_model.task_catalog_text()" in activity_commands
-                and "activity_application.read_model.pass_text(" in activity_commands
+                _activity_query_owned(activity_query_commands, activity_query_service, {
+                    'tasks': ('model.task_progress_text(uid)', 'model.task_catalog_text()'),
+                    'pass': ('model.pass_text(uid)',),
+                })
                 and "build_activity_task_progress_text(" not in activity_commands
                 and "build_activity_pass_text(" not in activity_commands
             ),
@@ -3023,9 +3605,11 @@ def _slice_status() -> dict[str, dict[str, object]]:
         },
         "activity_config_owner": {
             "activity_overview_reward_gameplay_matchers_use_feature_read_model": (
-                "activity_application.read_model.activity_info_text(" in activity_commands
-                and "activity_application.read_model.rewards_text()" in activity_commands
-                and "activity_application.read_model.gameplay_text()" in activity_commands
+                _activity_query_owned(activity_query_commands, activity_query_service, {
+                    'info': ('model.activity_info_text(uid)',),
+                    'rewards': ('model.rewards_text()',),
+                    'gameplay': ('model.gameplay_text()',),
+                })
                 and "build_activity_info(" not in activity_commands
                 and "build_activity_rewards_text(" not in activity_commands
                 and "build_activity_gameplay_text(" not in activity_commands
@@ -3038,7 +3622,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "def test_overview_rewards_and_gameplay_match_legacy_text" in activity_read_model_tests
             ),
             "config_toggle_matchers_use_separate_config_application": (
-                activity_commands.count("activity_application.config.set_enabled(") == 2
+                _activity_config_toggle_owned(activity_mutation_adapter, activity_mutation_service, activity_application)
                 and "self.config = ActivityConfigApplication()" in activity_application
                 and "ActivityConfigApplication" in activity_application
                 and "service.set_enabled(" not in activity_commands
@@ -3063,7 +3647,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 "def _activity_config_application():" in activity_web
                 and "ActivityApplication(get_paths().game_db)" in activity_web
                 and "_activity_application_instance.config" in activity_web
-                and activity_web.count("_activity_config_application().read()") == 2
+                and _activity_web_config_owned(activity_web)
                 and "_activity_config_application().replace(" in activity_web
                 and "save_activity_config" not in activity_web
                 and "def read(self) -> ActivityConfigState:" in activity_config_application
@@ -3463,25 +4047,18 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "status": "manual_plugin_and_config_backup_orchestration_is_feature_owned",
         },
         "activity_static_help": {
-            "help_and_manage_remain_static_compatibility_handlers": (
-                "send_help_message(" in activity_help_handler
-                and "send_help_message(" in activity_manage_handler
-                and "Cooldown(cd_time=0)" in activity_help_handler
-                and "Cooldown(cd_time=0)" in activity_manage_handler
-                and "activity_application." not in activity_help_handler
-                and "activity_application." not in activity_manage_handler
-            ),
+            "help_and_manage_remain_static_compatibility_handlers": _activity_static_help_owned(activity_query_commands),
             "status": "static_activity_help_and_manage_handlers_are_explicit_compatibility_paths",
         },
         "activity_boss": {
             "boss_status_matcher_uses_feature_read_model": (
-                "activity_application.read_model.boss_status_text(" in activity_commands
+                _activity_query_owned(activity_query_commands, activity_query_service, {'boss': ('model.boss_status_text(uid)',)})
                 and "build_boss_status_text" not in activity_commands
                 and "def boss_status_text(" in activity_read_model_application
                 and "def boss_snapshot(" in activity_read_model_repository
             ),
             "boss_rank_matcher_uses_feature_read_model": (
-                "activity_application.read_model.boss_rank_text(" in activity_commands
+                _activity_query_owned(activity_query_commands, activity_query_service, {'boss_rank': ("model.boss_rank_text('', 15)",)})
                 and "build_boss_rank_text" not in activity_commands
                 and "def boss_rank_text(" in activity_read_model_application
                 and "def boss_rank(" in activity_read_model_repository
@@ -3580,8 +4157,9 @@ def _slice_status() -> dict[str, dict[str, object]]:
         },
         "activity_points_shop": {
             "default_read_matchers_use_feature_read_model": (
-                "activity_application.read_model.points_text(" in activity_commands
-                and "activity_application.read_model.point_shop_text(" in activity_commands
+                _activity_query_owned(activity_query_commands, activity_query_service, {
+                    'points': ('model.points_text(uid)',), 'shop': ('model.point_shop_text(uid)',),
+                })
                 and "def points_text(" in activity_read_model_application
                 and "def point_shop_text(" in activity_read_model_application
                 and "def point_balances(" in activity_read_model_repository
@@ -3627,10 +4205,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "status": "activity_points_shop_reads_and_purchase_owned_by_feature_repositories",
         },
         "dungeon_team": {
-            "team_commands_application_owned": all(
-                f"dungeon_team_application.{action}(" in dungeon_facade
-                for action in ("create", "invite", "join", "reject", "leave", "kick", "disband", "transfer")
-            ),
+            "team_commands_application_owned": _dungeon_mutations_owned(dungeon_mutation_adapter, dungeon_mutation_service),
             "legacy_team_service_factories_removed": all(
                 name not in dungeon_facade
                 for name in (
@@ -3670,7 +4245,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "xiuxian_dungeon.transaction_service import" not in dungeon_invite_compatibility
             ),
             "team_presentation_feature_owned": (
-                "from ..team_presentation import" in dungeon_facade
+                _dungeon_presentation_owned(dungeon_query_adapter, dungeon_query_service)
                 and "class TeamViewResult" in dungeon_team_presentation
                 and "def build_team_view_message" in dungeon_team_presentation
                 and "class TeamViewResult" not in dungeon_transaction_shim
@@ -4406,14 +4981,11 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "sect_user_profile_helper_default_owned": "sect_application.get_user_profile(user_id)" in sect_member_utils and "_sql_message().get_user_info_with_id(user_id)" not in sect_member_utils,
             "sect_user_name_profile_repository_owned": "def get_user_profile_by_name(" in sect_member_repository and "WHERE user_name=?" in sect_member_repository and "ORDER BY rowid ASC LIMIT 1" in sect_member_repository and "normalize_user_row(row)" in sect_member_repository,
             "sect_user_name_profile_facade_owned": sect_facade.count("sect_application.get_user_profile_by_name(") == 2 and "_sql_message().get_user_info_with_name(" not in sect_facade,
-            "sect_weekly_progress_profile_application_owned": "_sect_application().get_user_profile(str(user_id))" in sect_weekly_manager and "self._sql_message().get_user_info_with_id(" not in sect_weekly_manager,
+            "sect_weekly_progress_profile_application_owned": "get_user_profile" in _sect_weekly_application_calls(sect_weekly_manager) and "self._sql_message().get_user_info_with_id(" not in sect_weekly_manager,
             "sect_weekly_progress_application_owned": all(
                 f"def {name}(" in sect_application
                 for name in ("ensure_weekly_goals", "list_weekly_goal_rows", "record_weekly_progress", "weekly_rank")
-            ) and all(
-                f"_sect_application().{name}(" in sect_weekly_manager
-                for name in ("ensure_weekly_goals", "list_weekly_goal_rows", "record_weekly_progress", "weekly_rank")
-            ),
+            ) and {"ensure_weekly_goals", "list_weekly_goal_rows", "record_weekly_progress", "weekly_rank"} <= _sect_weekly_application_calls(sect_weekly_manager),
             "sect_weekly_progress_repository_owned": "class SectWeeklyProgressSqlRepository" in sect_weekly_progress_repository and "DatabaseUnitOfWork" in sect_weekly_progress_repository and "def record_progress(" in sect_weekly_progress_repository,
             "sect_weekly_progress_request_path_has_no_ddl": all(
                 token not in source
@@ -4788,7 +5360,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "active_id_writes_are_player_owned_and_atomic": (
                 "_player_avatar_application().toggle_active(" in avatar_facade
-                and "_player_avatar_application().restore_active(" in avatar_facade
+                and "self.application.restore_active(" in avatar_command_service
                 and "_player_data_manager().update_or_write_data(main_id, \"avatar\", \"active_id\"" not in avatar_facade
                 and "DatabaseUnitOfWork(self.database, immediate=True)" in avatar_repository
                 and "UPDATE avatar SET active_id=?" in avatar_repository
@@ -4960,7 +5532,14 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "equip_replay_application_owned": "title_application.get_result(" in title_facade,
             "legacy_equip_replay_disabled": "# 先回放：成功后 equipped 变化会挡住同事件幂等。\n    prior = _title_transaction_service().get_result(" not in title_facade,
             "legacy_unequip_replay_disabled": "operation_id = _title_operation_id(event, \"unequip\", str(user_id))\n    prior = _title_transaction_service().get_result(" not in title_facade,
-            "unlock_batch_application_owned": "title_application.execute(" in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/title_data.py').read_text(encoding="utf-8"),
+            "unlock_batch_application_owned": (
+                _owner_has(title_data_source, 'check_and_unlock_titles',
+                           'TitleAutoUnlockApplication(title_catalog=load_title_data(), levels=convert_rank("江湖好手")[1], eligibility_application=title_eligibility_application, title_application=title_application, formatter=format_new_title_message)',
+                           'application.unlock(str(user_id), statistics_user_id=get_impersonating_target(str(user_id)) or str(user_id))')
+                and _owner_has(title_auto_unlock, 'unlock',
+                    'self.title_application.execute(operation_id="title-auto-unlock:" + user_id + ":" + ",".join(sorted(title_ids)), user_id=user_id, payload={"action": "unlock_batch", "expected_unlocked": expected, "title_ids": title_ids})',
+                    owner='TitleAutoUnlockApplication')
+            ),
             "legacy_unlock_batch_disabled": "_title_transaction_service().unlock_batch(" not in ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/title/title_data.py').read_text(encoding="utf-8"),
             "title_state_read_application_owned": (
                 "title_application.get_state(" in title_state_readers
@@ -4980,15 +5559,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "title_eligibility_application = TitleEligibilityApplication(" in title_handler_facade_source
             ),
             "title_condition_reads_batch_one_snapshot_per_projection": (
-                title_condition_readers.count(
-                    "snapshot = _read_condition_snapshot(str(user_id), all_conditions)"
-                ) == 2
-                and "_condition_progress(conditions_by_title[str(title_id)], snapshot)" in title_condition_readers
-                and "_condition_matches(conditions, snapshot)" in title_condition_readers
+                _title_snapshot_owned(title_data_source, title_auto_unlock)
             ),
             "title_condition_reads_are_read_only_and_legacy_manager_free": (
-                "DatabaseUnitOfWork(self.game_database, read_only=True)" in title_eligibility_source
-                and "DatabaseUnitOfWork(self.player_database, read_only=True)" in title_eligibility_source
+                _title_read_only_owned(title_eligibility_source)
                 and "CREATE TABLE" not in title_eligibility_source
                 and "ALTER TABLE" not in title_eligibility_source
                 and all(token not in title_condition_readers for token in (
@@ -5257,7 +5831,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "direct_breakthrough_startup_migration_registered": (
                 'Migration("base.009", "direct_breakthrough_operations", apply_base_direct_breakthrough_operations)' in plugin
                 and "def apply_base_direct_breakthrough_operations(" in base_migrations
-                and 'migration_version="base.012"' in base_manifest
+                and 'migration_version="base.013"' in base_manifest
                 and 'configure_direct_breakthrough_application(context.services["base"])' in plugin_source
             ),
             "direct_breakthrough_request_path_has_no_ddl": (
@@ -5276,7 +5850,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and "trigger_breakthrough_relation_rewards(" not in breakthrough_facade[
                     breakthrough_facade.index("@level_up_zj.handle"):breakthrough_facade.index("@level_up_lx.handle")
                 ]
-                and "self.statistics.record(" in base_direct_breakthrough_effects
+                and _direct_effects_feature_owned(base_direct_breakthrough_feature_effects, base_direct_breakthrough_effects, plugin)
                 and "direct_breakthrough_relation_receipts" in base_direct_breakthrough_relations
                 and "self._finalize(event_id, payload)" in base_direct_breakthrough_relations
                 and "ATTACH" not in base_direct_breakthrough_relations
@@ -5645,7 +6219,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             "closing_enter_handler_application_owned": (
                 "buff_application.closing_enter(" in buff_closing_enter_handler
                 and "operation_id=_closing_enter_operation_id(event, user_id)" in buff_closing_enter_handler
-                and "started_at=runtime_clock.now().strftime" in buff_closing_enter_handler
+                and _closing_adapter_contracts(buff_facade)["local_clock"]
                 and "_sql_message().in_closing(" not in buff_closing_enter_handler
                 and "check_user_type(" not in buff_closing_enter_handler
                 and "update_statistics_value(" not in buff_closing_enter_handler
@@ -5675,9 +6249,10 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 all(
                     f'ClosingEnterResult("{status}")' in buff_closing_enter_repository
                     for status in (
-                        "schema_missing", "user_missing", "ineligible", "busy", "state_changed",
+                        "schema_missing", "user_missing", "ineligible", "busy",
                     )
                 )
+                and _closing_enter_write_rejections_owned(buff_closing_enter_repository)
                 and "operation_conflict" in buff_application_source
                 and "previous.replay()" in buff_application_source
                 and 'result_status == "ineligible"' in buff_closing_enter_handler
@@ -5724,7 +6299,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and 'return f"buff-closing-settle:{user_id}:{runtime_ids.new_id()}"' in buff_facade
             ),
             "closing_reward_stone_alias_uses_same_application_path": (
-                'str(event.message) == "灵石出关"' in buff_closing_handler
+                _closing_adapter_contracts(buff_facade)["stone_alias"]
                 and "stone_exit=" in buff_closing_handler
                 and "buff_application.calculate_closing_reward(" in buff_closing_handler
             ),
@@ -6354,7 +6929,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "stone_startup_migration_registered": (
                 'Migration("admin_asset.002", "admin_stone_adjustment_operations", apply_admin_stone_adjustment)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
             ),
             "stone_started_operation_recoverable": (
                 "The repository receipt can recover a commit whose" in admin_asset_stone_application
@@ -6389,12 +6964,12 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "global_stone_batch_startup_migration_registered": (
                 'Migration("admin_asset.003", "admin_stone_batch_adjustment_operations", apply_admin_stone_batch)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
             ),
             "exp_request_path_has_no_ddl": "CREATE TABLE" not in admin_exp_repository,
             "exp_startup_migration_registered": (
                 'Migration("admin_asset.004", "admin_exp_adjustment_operations", apply_admin_exp_adjustment)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_exp_adjustment(" in admin_asset_migrations
             ),
             "item_destroy_request_path_has_no_ddl": (
@@ -6404,7 +6979,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "item_destroy_startup_migration_registered": (
                 'Migration("admin_asset.005", "admin_item_destroy_operations", apply_admin_item_destroy)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_item_destroy(" in admin_asset_migrations
             ),
             "item_destroy_missing_schema_reported": (
@@ -6431,7 +7006,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "item_grant_startup_migration_registered": (
                 'Migration("admin_asset.006", "admin_item_grant_operations", apply_admin_item_grant)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_item_grant(" in admin_asset_migrations
             ),
             "item_grant_schema_missing_reported": (
@@ -6460,7 +7035,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "realm_change_startup_migration_registered": (
                 'Migration("admin_asset.007", "admin_level_root_change_operations", apply_admin_realm_changes)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_realm_changes(" in admin_asset_migrations
             ),
             "realm_change_schema_missing_reported": (
@@ -6503,7 +7078,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "impart_stone_startup_migration_registered": (
                 'Migration("admin_asset.008", "admin_impart_stone_operations", apply_admin_impart_stone_operations)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_impart_stone_operations(" in admin_asset_migrations
             ),
             "impart_stone_schema_missing_reported": (
@@ -6537,7 +7112,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "accessory_single_startup_migration_registered": (
                 'Migration("admin_asset.009", "admin_accessory_operations", apply_admin_accessory_operations)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_accessory_operations(" in admin_asset_migrations
                 and "apply_attached_player_accessory_operations" in plugin
             ),
@@ -6577,7 +7152,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "accessory_batch_startup_migration_registered": (
                 'Migration("admin_asset.010", "admin_accessory_batch_operations", apply_admin_accessory_batch)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_accessory_batch(" in admin_asset_migrations
             ),
             "accessory_batch_migration_game_only": (
@@ -6611,7 +7186,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "impart_stone_batch_startup_migration_registered": (
                 'Migration("admin_asset.011", "admin_impart_stone_batch_operations", apply_admin_impart_stone_batch)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_impart_stone_batch(" in admin_asset_migrations
             ),
             "impart_stone_batch_migration_game_only": (
@@ -6648,7 +7223,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "item_batch_startup_migration_registered": (
                 'Migration("admin_asset.012", "admin_item_batch_operations", apply_admin_item_batch)' in plugin
-                and 'migration_version="admin_asset.013"' in admin_asset_manifest
+                and _registered_manifest_version(admin_asset_manifest, plugin, prefix="admin_asset", minimum=13)
                 and "def apply_admin_item_batch(" in admin_asset_migrations
             ),
             "item_batch_migration_game_only": (

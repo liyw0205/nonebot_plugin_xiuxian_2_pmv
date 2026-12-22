@@ -21,7 +21,7 @@ except ImportError:  # Source-file loading has no package context.
     register_numeric_functions = _numeric_module.register_numeric_functions
 
 try:
-    from nonebot.log import logger
+    from ...compatibility.framework import logger
 except Exception:  # pragma: no cover
     logger = None
 

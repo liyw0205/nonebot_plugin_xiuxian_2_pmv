@@ -50,6 +50,7 @@ class _SqlMessage:
     """Minimal stand-in for the shared message-DB manager used by the service."""
 
     def __init__(self, database: Path) -> None:
+        self.database_path = str(database)
         self.conn = db_backend.connect(database, check_same_thread=False)
         self.lock = threading.RLock()
 

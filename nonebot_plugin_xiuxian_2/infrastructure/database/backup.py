@@ -180,6 +180,9 @@ class BackupService:
                 try:
                     shutil.copy2(candidate, temporary)
                     temporary.replace(destination)
+                    if restored_key in self.catalog.keys():
+                        for suffix in ("-wal", "-shm", "-journal"):
+                            Path(str(destination) + suffix).unlink(missing_ok=True)
                 except Exception:
                     temporary.unlink(missing_ok=True)
                     raise

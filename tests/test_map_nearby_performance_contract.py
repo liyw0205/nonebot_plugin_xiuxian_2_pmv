@@ -116,7 +116,7 @@ def test_nearby_index_explain_uses_both_expression_indexes(tmp_path):
             "CREATE INDEX map_nearby_position_text_uid ON map_status "
             "(realm, heaven, node_id, CAST(user_id AS TEXT))"
         )
-        uow.attach_database(f"{game.resolve().as_uri()}?mode=ro", "game_data")
+        uow.attach_database(game, "game_data")
         rows = uow.query_all(
             "EXPLAIN QUERY PLAN SELECT CAST(map.user_id AS TEXT), profile.rowid "
             "FROM map_status AS map JOIN game_data.user_xiuxian AS profile "

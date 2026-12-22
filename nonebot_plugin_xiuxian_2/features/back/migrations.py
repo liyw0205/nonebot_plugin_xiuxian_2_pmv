@@ -175,4 +175,23 @@ def apply_equipment(uow: DatabaseUnitOfWork) -> None:
         uow.execute("ALTER TABLE equipment_operations ADD COLUMN payload TEXT NOT NULL DEFAULT ''")
 
 
-__all__ = ["apply_accessory_affix_operations", "apply_alchemy", "apply_back", "apply_backpack_repair", "apply_backpack_repair_targets", "apply_blessed_flag_replace", "apply_breakthrough_rate_item", "apply_cultivation_item", "apply_equipment", "apply_item_use", "apply_lottery_talisman", "apply_permanent_atk_item", "apply_pet_egg_use", "apply_recovery_item", "apply_skill_learning", "apply_stone_reward", "apply_three_cultivation_pill", "apply_unbind"]
+def apply_equipment_receipts(uow: DatabaseUnitOfWork) -> None:
+    """Add replayable outcomes without changing the checksum of back.013."""
+    table = uow.query_one(
+        "SELECT 1 AS present FROM sqlite_master "
+        "WHERE type='table' AND name='equipment_operations'"
+    )
+    if table is None:
+        return
+    columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(equipment_operations)")}
+    if "outcome_status" not in columns:
+        uow.execute("ALTER TABLE equipment_operations ADD COLUMN outcome_status TEXT NOT NULL DEFAULT 'applied'")
+    if "result_status" not in columns:
+        uow.execute("ALTER TABLE equipment_operations ADD COLUMN result_status TEXT NOT NULL DEFAULT ''")
+    if "reason" not in columns:
+        uow.execute("ALTER TABLE equipment_operations ADD COLUMN reason TEXT NOT NULL DEFAULT ''")
+    if "subject" not in columns:
+        uow.execute("ALTER TABLE equipment_operations ADD COLUMN subject TEXT NOT NULL DEFAULT ''")
+
+
+__all__ = ["apply_accessory_affix_operations", "apply_alchemy", "apply_back", "apply_backpack_repair", "apply_backpack_repair_targets", "apply_blessed_flag_replace", "apply_breakthrough_rate_item", "apply_cultivation_item", "apply_equipment", "apply_equipment_receipts", "apply_item_use", "apply_lottery_talisman", "apply_permanent_atk_item", "apply_pet_egg_use", "apply_recovery_item", "apply_skill_learning", "apply_stone_reward", "apply_three_cultivation_pill", "apply_unbind"]

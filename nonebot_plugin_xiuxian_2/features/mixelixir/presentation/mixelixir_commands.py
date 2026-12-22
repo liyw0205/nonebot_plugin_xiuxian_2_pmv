@@ -5,7 +5,7 @@ import json
 import time
 from types import SimpleNamespace
 from ....adapters.nonebot.matchers import on_command
-from nonebot.params import EventPlainText, CommandArg
+from ....compatibility.framework import EventPlainText, CommandArg
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,

@@ -3,33 +3,33 @@
 STAT_NAMES = {"attack": "攻击", "defense": "防御", "max_hp": "生命上限", "speed": "速度", "crit_bp": "暴击率", "max_energy": "能量上限"}
 PARAM_NAMES = {
     "coefficient": "攻击倍率", "poison": "施加毒层", "fire": "施加火层", "slow": "降低速度", "slow_turns": "迟缓回合",
-    "poison_ticks": "毒结算次数", "pierce": "穿甲", "poison_pierce_threshold": "条件穿甲所需毒层", "conditional_pierce": "条件穿甲",
+    "poison_ticks": "毒造成伤害的次数", "pierce": "忽略敌人防御的比例", "poison_pierce_threshold": "额外穿甲所需毒层", "conditional_pierce": "毒层足够时额外穿甲",
     "burning_bonus": "燃烧目标增伤", "slow_shield": "迟缓成功获得盾", "mirage": "施加迷", "miss_weakness": "落空后虚弱",
-    "shield": "护盾", "defense": "防御增量", "turns": "持续回合", "start_shield": "蓄力起手盾", "execute_hp_bp": "斩杀生命阈值",
+    "shield": "护盾", "defense": "增加防御", "turns": "持续回合", "start_shield": "开始蓄力时获得护盾", "execute_hp_bp": "敌人生命不高于此比例时触发斩杀加成",
     "execute_coefficient": "斩杀额外攻击倍率", "defense_down": "降低目标防御", "segments": "攻击段数", "both_hit_slow": "双段命中降低速度",
     "control": "施加控制", "immune_shield": "控制被阻挡获得盾", "stone_defense": "石化目标防御增量", "ice_break_damage": "破冰追伤",
     "consume": "最多消耗层数", "per_layer": "每层伤害", "consume_shield": "消耗达标获得盾", "shield_threshold": "护盾所需消耗层数",
     "poison_shield": "加毒获得盾", "weakness": "降低攻击", "consume_heal": "消耗达标恢复生命", "heal_threshold": "治疗所需消耗层数",
     "attack_bp": "攻击增幅", "speed": "速度增量", "extra_shield": "额外护盾", "clean_slow": "清除迟缓", "clean_weakness": "清除虚弱",
     "clean_count": "最多净化种数", "success_shield": "净化成功获得盾", "heal": "恢复生命", "clean_dot_count": "最多净化毒火种数",
-    "reaction_shield": "该技能反应后获得盾", "remove_shield": "移除目标护盾", "dispel": "驱散目标增益种数", "dispel_shield": "驱散成功获得盾",
-    "crit_bp": "暴击增幅", "siphon_bp": "按实际直伤治疗比例", "siphon_cap": "单次汲生上限", "interrupt": "打断蓄力",
+    "reaction_shield": "该技能反击或反伤后获得盾", "remove_shield": "移除目标护盾", "dispel": "移除敌人增益的种数", "dispel_shield": "移除增益成功获得盾",
+    "crit_bp": "暴击增幅", "siphon_bp": "按本次攻击实际扣血恢复生命的比例", "siphon_cap": "单次汲生上限", "interrupt": "打断蓄力",
     "interrupt_shield": "打断成功获得盾", "energy": "恢复能量", "discount": "技能能量减免", "break_defense": "盾破后防御增量",
     "reflect_bp": "实际受伤反伤比例", "reflect_cap": "单次反伤上限",
     "mixed_shield": "敌同时带毒火时获得盾", "convert_fire_cap": "按真实耗毒层数转火上限",
     "consume_weakness": "真实消耗层数后降低攻击", "consume_slow": "真实消耗层数后降低速度",
-    "consume_control": "真实消耗层数后积累控制破韧", "slow_control": "攻击前已迟缓时积累控制破韧",
+    "consume_control": "消耗层数后积累控制", "slow_control": "攻击前已迟缓时积累控制",
     "mirage_convert_weakness": "将本人已施加的迷转为攻击降低", "mirage_convert_energy": "成功转迷自动回能",
-    "control_chase": "硬控未成时追伤", "both_hit_energy": "双段均命中自动回能",
+    "control_chase": "控制未成功时追伤", "both_hit_energy": "双段均命中自动回能",
     "shield_spend": "攻击前最多消耗自身盾", "shield_coefficient": "每点耗盾增加攻击倍率",
     "spend_defense": "真实耗盾后获得2回合防御", "eye_hit_shield": "强化攻击命中获得盾",
     "release_energy": "蓄力释放命中自动回能", "interrupt_energy": "主动打断成功自动回能",
-    "interrupt_control": "主动打断成功积累控制破韧", "reduction": "直接伤害减免",
+    "interrupt_control": "主动打断成功积累控制", "reduction": "所受直接攻击伤害减免",
     "reaction_slow": "反击后降低敌速度2回合", "reaction_fire": "反伤后施加火层",
     "heal_per_clean": "每净化一种负面恢复生命", "success_energy": "净化成功自动回能",
     "clean_on_hit": "攻击命中净化自身种数", "dispel_energy": "实际驱散成功自动回能",
     "heal_energy": "实际技能治疗后自动回能", "mark": "命中留下本人标记",
-    "mark_turns": "标记最长回合", "mark_chase": "后续本人直伤扣血消印追伤",
+    "mark_turns": "标记最长回合", "mark_chase": "后续本人攻击扣血消印追伤",
     "mark_energy": "消印自动回能", "mark_requires_dot": "消印要求攻击前目标带毒或火",
     "mark_slow": "消印降低速度2回合", "mark_shield": "消印获得盾",
 }
@@ -45,41 +45,41 @@ MECHANICS = {
     "second_hit_damage": "双击第二段扣血时追伤3", "charge_pierce": "蓄力释放穿甲增加20%", "slow_damage": "攻击迟缓目标增伤10%",
     "poison_shield": "加毒成功获得3盾", "ignite_shield": "消耗火层获得4盾", "riposte": "受敌主动命中时以自身50%攻击反击，与反戈取高一次；荆甲反伤比例增加5个百分点",
     "charge_shield": "蓄力起手获得8盾，每战最多2次", "slow_shield": "施加迟缓获得4盾", "start_shield": "每战开场获得2盾",
-    "poison_damage": "目标至少4毒时毒结算额外伤害2", "ignite_damage": "引爆火层每层额外伤害1，最多4",
+    "poison_damage": "敌人至少带4层毒时，每次毒伤害额外增加2", "ignite_damage": "引爆火层每层额外伤害1，最多4",
     "both_hit_energy": "双段命中恢复1能量", "clarity_shield": "清明净化成功获得6盾", "interrupt_energy": "本人每战首次受有效蓄力打断恢复1能量；主动取消不触发",
     "clarity_energy": "清明净化成功恢复1能量", "heal_extra": "技能有效治疗额外恢复3生命", "ember_shield": "火层消耗或反伤触发获得2盾",
     "crit_damage": "暴击扣血时追伤3", "miss_shield": "敌攻击落空获得3盾", "release_energy": "蓄力释放命中恢复1能量",
     "mixed_dot_energy": "真实消耗火层且敌仍带毒，或消耗毒层且敌仍带火，双方存活时回能1；共用每回合自动回能1上限",
-    "slow_double_chase": "攻击前敌已迟缓，双段均命中且第二段扣血时追伤3；本次新迟缓不算前置，共用追伤6上限",
-    "charge_riposte": "蓄力起手获得至下一回合末的一次50%攻击反击；与反戈、回锋甲取高一次，共用反应伤害20上限；不返蓄力费",
+    "slow_double_chase": "出手前敌人已迟缓，两段均命中且第二段扣血时追加3伤害；本次刚施加的迟缓不算，各种追伤合计最多6",
+    "charge_riposte": "开始蓄力时获得一次反击机会，持续至下一回合末，反击按自身攻击的50%计算；与反戈、回锋甲取较强的一次，反击与反伤合计最多20伤害；不返还蓄力消耗的能量",
     "poison_consume_chase": "真实耗毒后追伤3", "fire_consume_chase": "真实耗火后追伤3",
-    "slow_control_chase": "攻击前敌已迟缓，本次控制积韧或成控后追伤3；被免疫或定神阻挡不触发",
+    "slow_control_chase": "出手前敌人已迟缓，本次成功积累控制或控住敌人后追加3伤害；被免疫或定神挡住不触发",
     "interrupt_chase": "主动打断敌蓄力成功后追伤3；主动取消不触发",
     "dispel_chase": "主动攻击实际驱散敌增益后追伤3",
-    "shield_hit_chase": "攻击前自身有盾，主动直伤扣血后追伤3；耗盾攻击也可触发",
+    "shield_hit_chase": "攻击前自身有盾，主动攻击扣血后追伤3；耗盾攻击也可触发",
     "miss_mark_poison": "攻击前敌已带迷且主动攻击命中，额外施加1毒；本次新迷不算前置",
     "marked_double_chase": "攻击前敌带本人标记，双段均命中且第二段扣血后追伤3；不要求成功消印",
     "dot_cleanse_shield": "战内技能、道具或延迟清明实际净化毒火后获得4盾；战外或醒梦衣的自动净化不触发",
     "shield_break_guard": "受敌主动攻击耗尽原有盾后获得10%直接减伤，持续至下一回合末；不追溯已受伤害",
-    "control_block_shield": "敌硬控被免疫、定神或已有硬控阻挡时获得4盾；积韧未满不触发",
+    "control_block_shield": "敌方控制被免疫、定神或已有控制阻挡时获得4盾；控制未攒满不触发",
     "charge_release_shield": "蓄力释放命中后获得4盾；取消或被打断不触发",
     "miss_cleanse": "敌主动攻击落空后自动净化自身一种负面；不触发其他净化装备",
-    "low_hp_guard": "每战首次受主动直伤扣血后生命不高于35%时获得15%直接减伤，持续至下一回合末；致命受击不触发",
+    "low_hp_guard": "每战首次被主动攻击扣血后，生命不高于35%时，所受直接攻击伤害减少15%，持续至下一回合末；本次攻击致命则不触发",
     "cleanse_energy": "战内技能、道具或延迟清明净化成功回能1；战外或醒梦衣的自动净化不触发",
     "cleanse_chase": "战内技能、道具或延迟清明净化成功追伤3；战外或醒梦衣的自动净化不触发",
     "heal_shield": "技能有效治疗后获得3盾；药品和纯溢出治疗不触发",
     "heal_overflow_energy": "技能有效治疗且有溢出时回能1；满血无实际治疗不触发",
     "mark_energy": "主动攻击留下本人标记后回能1；标记消耗不触发",
-    "mark_consume_shield": "后续本人主动直伤扣血成功消印后获得4盾",
-    "control_energy": "硬控积韧达标实际成控后回能1；免疫、定神和未满破韧不触发",
+    "mark_consume_shield": "后续本人主动攻击扣血成功消印后获得4盾",
+    "control_energy": "控制攒满并实际控住敌人后回能1；免疫、定神和控制未满时不触发",
     "interrupt_fire": "主动打断敌蓄力成功后施加1火；被打断者及主动取消不触发",
-    "mixed_hit_chase": "攻击前敌同时带毒火，主动直伤扣血后追伤3；本次新毒火不算前置",
+    "mixed_hit_chase": "攻击前敌同时带毒火，主动攻击扣血后追伤3；本次新毒火不算前置",
     "item_recover_shield": "战内生命或能量药实际恢复后获得4盾；战外用药不触发",
     "shield_consume_energy": "主动技能实际消耗自身盾后回能1；被敌打破、自然到期和拆敌盾不触发，共用自动回能1上限",
 }
 PASSIVES = {"first_poison": "每战首次加毒额外1层", "first_ignite": "每战首次引燃少消耗1层，伤害按原层数",
             "first_speed": "每战首回合速度+2", "first_miss": "每战首次使敌攻击落空恢复1能量",
-            "first_shield": "每战首次获得盾额外5盾", "first_release": "每战首次蓄力释放攻击倍率额外10%"}
+            "first_shield": "每战首次获得盾额外5盾", "first_release": "每战首次释放蓄力技能，攻击倍率额外增加10个百分点"}
 
 
 def skill_description(stage):
@@ -98,17 +98,17 @@ def skill_description(stage):
 
 def equipment_description(equipment):
     stats = "、".join(STAT_NAMES[k] + f"+{v / 100:g}%" if k == "crit_bp" else STAT_NAMES[k] + f"+{v}" for k, v in equipment.stats.items())
-    return stats + "；" + MECHANICS[equipment.mechanic] + "。每定义每回合至多一次；自动盾12、自动回能1、追伤6、反应伤害20共用上限；不触发递归反应，首领适用但遵循抗性与破韧。"
+    return stats + "；" + MECHANICS[equipment.mechanic] + "。同一种装备效果每回合最多触发一次；所有效果每回合合计最多自动获得12护盾、恢复1能量、追加6伤害，反击与反伤合计最多20伤害；这些额外效果不会再触发新一轮反击或反伤。对首领也有效，但仍受其抗性和控制积累要求限制。"
 
 
 def skill_summary(stage):
     parts = []
     if stage.params.get("mark"):
-        parts.append("命中留印，后续本人直伤扣血消印" + ("（须已有毒火之一）" if stage.params.get("mark_requires_dot") else ""))
+        parts.append("命中留印，后续本人攻击扣血消印" + ("（须已有毒火之一）" if stage.params.get("mark_requires_dot") else ""))
     if stage.params.get("shield_spend"):
         parts.append(f"最多耗自身{stage.params['shield_spend']}盾增伤")
     if stage.params.get("slow_control"):
-        parts.append("攻击前已迟缓才积冰控破韧")
+        parts.append("敌人已迟缓时才积累冰冻控制")
     if stage.params.get("mirage_convert_weakness"):
         parts.append("本人旧迷转虚弱，否则施加迷")
     for key in ("coefficient", "poison", "fire", "shield", "heal", "control", "consume", "per_layer", "energy", "discount", "attack_bp", "weakness", "mirage", "slow", "clean_count", "mark", "reflect_bp", "crit_bp"):
@@ -184,7 +184,7 @@ def item_description(item):
     if item.op == "clear_eye":
         return f"清除迷并免疫迷{p['turns']}回合。"
     if item.op == "interrupt":
-        return "战内占一次主动行动；仅敌已蓄力时可用，无固有伤害、无命中检定，成功触发主动打断装备。先手可阻止释放；敌先释放则窗口失效，不消耗道具。非战斗及首领整理不可预置。"
+        return "战斗中占一次行动；只有敌人正在蓄力时能用，本身不造成伤害、不需要命中，成功后能触发打断类装备。先出手可阻止释放；敌人先释放就失效且不消耗道具。战斗外和首领整理时不能提前用。"
     if item.op == "shield_sunder":
         return f"战内占一次主动行动；最多拆除敌{p['remove_shield']}盾，不扣生命，不算攻击或镜盾受击，不触发反伤/反击/消印。无盾拒绝；非战斗及首领整理不可预置。"
     return f"后续技能能量消耗减少{p['discount']}，持续{p['turns']}回合，使用技能后消耗此效果。"

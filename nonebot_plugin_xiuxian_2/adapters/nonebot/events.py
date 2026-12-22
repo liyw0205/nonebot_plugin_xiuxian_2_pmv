@@ -23,7 +23,7 @@ from nonebot import get_driver
 from ...infrastructure.config.main import XiuConfig
 from .broadcast import auto_patch_broadcast_for_event
 from ...bootstrap import runtime as _runtime  # noqa: F401
-from ...infrastructure.runtime_services import QQEventDeduplicator, settings
+from ...infrastructure.runtime_services import settings
 from ...infrastructure.messaging.delivery import delivery_service
 from .qq import (
     apply_lifecycle_event,
@@ -32,6 +32,7 @@ from .qq import (
     is_interaction_event,
     is_lifecycle_event,
     is_qq_event,
+    QQEventDeduplicator,
 )
 
 try:

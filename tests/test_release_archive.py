@@ -88,7 +88,13 @@ class ReleaseArchiveTests(unittest.TestCase):
             for line in self.files[path].decode().splitlines():
                 if not line.startswith("COPY "):
                     continue
+                if "--from=" in line:
+                    # Multi-stage build inputs are produced by an earlier
+                    # Docker stage, not by the release archive.
+                    continue
                 for source in shlex.split(line)[1:-1]:
+                    if source.startswith("--"):
+                        continue
                     self.assertTrue(
                         source in self.members or any(name.startswith(source + "/") for name in self.files),
                         source,

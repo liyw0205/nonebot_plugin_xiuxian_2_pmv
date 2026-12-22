@@ -5,6 +5,7 @@ from decimal import Decimal
 from ...core.numeric import as_int_like
 from ...core.player_reasons import reason_text
 from .helpers import as_bool
+from .messages import ActivityCommandLink, ActivityMessage
 
 
 def synthesis_cost(activity: dict) -> int:
@@ -23,8 +24,11 @@ def reject(reason: str, message: str = "") -> dict:
 
 
 def synthesis_hints(activity: dict, inventory: dict, claims: dict) -> list[str]:
+    return ActivityMessage.from_lines(synthesis_hint_lines(activity, inventory, claims)).plain.splitlines()
+
+
+def synthesis_hint_lines(activity: dict, inventory: dict, claims: dict) -> list:
     from collections import Counter
-    from ...adapters.nonebot.markdown import build_md_command_link
 
     cost = synthesis_cost(activity)
     if not cost:
@@ -47,7 +51,7 @@ def synthesis_hints(activity: dict, inventory: dict, claims: dict) -> list[str]:
         source = next((char for char in sources if char != target), None)
         if source is not None:
             command = f"活动换字 {source} {target} {activity['key']}"
-            lines.append(build_md_command_link(command, command))
+            lines.append(ActivityCommandLink(command, command))
     if len(lines) == 1:
         lines.append("换字格式：活动换字 源字 目标字 " + activity["key"])
     return lines

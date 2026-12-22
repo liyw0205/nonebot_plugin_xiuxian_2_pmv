@@ -3,7 +3,7 @@ import re
 import time
 from urllib.parse import quote
 
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, Message, MessageSegment, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command

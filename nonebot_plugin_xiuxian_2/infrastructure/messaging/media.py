@@ -8,13 +8,12 @@ import socket
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Literal
+from typing import BinaryIO, Literal
 from urllib.parse import urljoin, urlparse
 
 import httpx
 
 from ...paths import get_paths
-from ...adapters.nonebot.event_bridge import MessageSegment
 from ..runtime_services import runtime_metrics
 
 
@@ -115,21 +114,6 @@ class MediaResolver:
             cache_key=cache_key,
             from_cache=from_cache,
         )
-
-    async def build_segment(self, bot: Any, media: MediaInput):
-        resolved = await self.resolve(media)
-        value = resolved.content
-        builder = getattr(MessageSegment, media.media_type)
-        # QQ 官方适配器：大文件走分片上传需要 file_name；无文件名会退回 base64 直传，易 50015014
-        try:
-            import inspect
-
-            sig = inspect.signature(builder)
-            if "filename" in sig.parameters:
-                return builder(bot, value, filename=resolved.filename)
-        except (TypeError, ValueError):
-            pass
-        return builder(bot, value)
 
     async def cleanup(self) -> int:
         return await asyncio.to_thread(self._cleanup_sync)

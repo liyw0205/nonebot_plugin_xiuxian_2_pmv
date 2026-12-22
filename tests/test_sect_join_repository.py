@@ -7,7 +7,7 @@ class SectJoinRepositoryTests(unittest.TestCase):
  def setUp(self):
   self.t=tempfile.TemporaryDirectory();self.db=Path(self.t.name)/'s.db'
   with db_backend.transaction(self.db) as c:
-   c.execute('CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY,sect_id INTEGER,sect_position INTEGER)');c.execute("INSERT INTO user_xiuxian VALUES('new',NULL,NULL)");c.execute('CREATE TABLE sects(sect_id INTEGER PRIMARY KEY,sect_name TEXT,sect_scale INTEGER,join_open INTEGER,closed INTEGER)');c.execute("INSERT INTO sects VALUES(1,'宗门',0,1,0)");c.execute('CREATE TABLE sect_member_join_operations(operation_id TEXT PRIMARY KEY,user_id TEXT,sect_id INTEGER,member_count INTEGER,member_limit INTEGER)')
+   c.execute('CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY,sect_id,sect_position INTEGER)');c.execute("INSERT INTO user_xiuxian VALUES('new',NULL,NULL)");c.execute('CREATE TABLE sects(sect_id INTEGER PRIMARY KEY,sect_name TEXT,sect_scale INTEGER,join_open INTEGER,closed INTEGER)');c.execute("INSERT INTO sects VALUES(1,'宗门',0,1,0)");c.execute('CREATE TABLE sect_member_join_operations(operation_id TEXT PRIMARY KEY,user_id TEXT,sect_id INTEGER,member_count INTEGER,member_limit INTEGER)')
   self.r=SectRenameSqlRepository(self.db)
  def tearDown(self):self.t.cleanup()
  def row(self, sql):
@@ -16,6 +16,23 @@ class SectJoinRepositoryTests(unittest.TestCase):
    return None if row is None else tuple(row)
  def test_success_duplicate_and_conflict(self):
   a=self.r.join('x','new',1);b=self.r.join('x','new',1);c=self.r.join('x','other',1);self.assertEqual((a['status'],b['status'],c['status']),('joined','duplicate','operation_conflict'));self.assertEqual(b['sect_name'],'宗门')
+
+ def test_null_zero_and_text_zero_are_unaffiliated_but_nonzero_is_not(self):
+  for index, sect_id in enumerate((None, 0, "0")):
+   with self.subTest(sect_id=sect_id):
+    with db_backend.transaction(self.db) as c:
+     c.execute("UPDATE user_xiuxian SET sect_id=?,sect_position=NULL WHERE user_id='new'", (sect_id,))
+     c.execute('DELETE FROM sect_member_join_operations')
+    result=self.r.join(f'empty-{index}','new',1)
+    self.assertEqual(result['status'],'joined')
+    self.assertEqual(self.row("SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id='new'"),(1,12))
+  with db_backend.transaction(self.db) as c:
+   c.execute("UPDATE user_xiuxian SET sect_id=2,sect_position=NULL WHERE user_id='new'")
+   c.execute('DELETE FROM sect_member_join_operations')
+  rejected=self.r.join('already-member','new',1)
+  self.assertEqual(rejected['status'],'already_in_sect')
+  self.assertEqual(self.row("SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id='new'"),(2,None))
+  self.assertEqual(self.row("SELECT COUNT(*) FROM sect_member_join_operations"),(0,))
 
  def test_member_rewrite_rolls_back_and_recovers(self):
   with db_backend.transaction(self.db) as c:

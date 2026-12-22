@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
@@ -145,10 +146,12 @@ class LargeNumericComparisonTests(unittest.TestCase):
                 with DatabaseUnitOfWork(self.database) as uow:
                     uow.execute("INSERT OR REPLACE INTO user_cd VALUES('u',0,'0',NULL)")
                 args = (f'train-{index}', 'u', 'cultivation', as_int_like(value), as_int_like(value), 10**20, 10**32, 2.0)
-                self.assertEqual('started', NormalTrainingStartSqlRepository(self.database).start(*args).status)
+                started_at = datetime(2026, 11, 11, tzinfo=timezone.utc)
+                self.assertEqual('started', NormalTrainingStartSqlRepository(self.database).start(*args, now=started_at).status)
                 repo = NormalTrainingCompleteSqlRepository(self.database, player)
-                self.assertEqual('applied', repo.complete(args[0], '2026-W46', 'u').status)
-                self.assertEqual('duplicate', repo.complete(args[0], '2026-W46', 'u').status)
+                due = started_at + timedelta(seconds=61)
+                self.assertEqual('applied', repo.complete(args[0], '2026-W46', 'u', now=due).status)
+                self.assertEqual('duplicate', repo.complete(args[0], '2026-W46', 'u', now=due).status)
 
     def test_large_bank_balance_threshold_and_replay(self):
         with DatabaseUnitOfWork(self.database) as uow:
@@ -224,13 +227,20 @@ class LargeNumericComparisonTests(unittest.TestCase):
             uow.execute('CREATE TABLE user_cd(user_id TEXT PRIMARY KEY,type INTEGER,create_time TEXT,scheduled_time TEXT)')
             uow.execute("INSERT INTO user_cd VALUES('u',0,'0',NULL)")
         expected = as_int_like(1e29)
-        self.assertEqual('started', NormalTrainingStartSqlRepository(self.database).start('rollback-train', 'u', 'cultivation', expected, expected, 10**20, 10**32, 2.0).status)
+        started_at = datetime(2026, 11, 11, tzinfo=timezone.utc)
+        self.assertEqual('started', NormalTrainingStartSqlRepository(self.database).start(
+            'rollback-train', 'u', 'cultivation', expected, expected,
+            10**20, 10**32, 2.0, now=started_at,
+        ).status)
         def snapshot():
             with sqlite3.connect(self.database) as game, sqlite3.connect(player) as stats:
                 return tuple(game.iterdump()), tuple(stats.iterdump())
         before = snapshot()
         with self.assertRaisesRegex(sqlite3.IntegrityError, 'stat'):
-            NormalTrainingCompleteSqlRepository(self.database, player).complete('rollback-train', '2026-W46', 'u')
+            due = started_at + timedelta(seconds=61)
+            NormalTrainingCompleteSqlRepository(self.database, player).complete(
+                'rollback-train', '2026-W46', 'u', now=due
+            )
         self.assertEqual(before, snapshot())
 
     def test_training_state_numeric_snapshot_is_canonical_and_strict(self):

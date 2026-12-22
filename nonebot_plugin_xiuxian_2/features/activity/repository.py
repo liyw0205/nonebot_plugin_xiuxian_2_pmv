@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 from ...core.numeric import as_int_like
+from ...core.number_format import number_to
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +43,11 @@ class ActivityRepository(ServicePort):
         self.retry_started_actions = frozenset({"claim_collect_phrase", "claim_sign", "claim_point_shop_item", "synthesize_collect_token", "draw_activity_lottery", "claim_community_rewards", "claim_stage_rewards", "claim_rank_rewards"})
         # These consumers refuse before writes or roll back their whole UoW.
         self.precision_atomic_actions = frozenset({"claim_point_shop_item", "draw_activity_lottery", "claim_community_rewards", "claim_stage_rewards", "claim_rank_rewards"})
+
+    def execute(self, operation_id, user_id, action, payload):
+        if action in {"activity_boss.fight_cooperative_boss", "activity_boss.use_item_on_boss"}:
+            payload = {**payload, "detailed_result": True}
+        return super().execute(operation_id, user_id, action, payload)
 
     def _draw_lottery(self, **kwargs: Any):
         return self._settle_festival("draw", kwargs)
@@ -189,19 +195,21 @@ class ActivityRepository(ServicePort):
 
     def _claim_boss(self, **kwargs: Any):
         from .activity_boss import claim_boss_rewards
-        return claim_boss_rewards(
+        return self._call_detailed(claim_boss_rewards,
             str(kwargs.get("user_id", "")),
             str(kwargs.get("query", "")),
             str(kwargs.get("operation_id", "")),
         )
 
     def _fight_boss(self, **kwargs: Any):
-        return self._settle_boss(str(kwargs.get("user_id", "")), "", str(kwargs.get("operation_id", "")))
+        return self._settle_boss(str(kwargs.get("user_id", "")), "", str(kwargs.get("operation_id", "")),
+                                 detailed_result=bool(kwargs.get("detailed_result")))
 
     def _use_boss_item(self, **kwargs: Any):
         return self._settle_boss(
             str(kwargs.get("user_id", "")), str(kwargs.get("query", "")),
             str(kwargs.get("operation_id", "")),
+            detailed_result=bool(kwargs.get("detailed_result")),
         )
 
     @staticmethod
@@ -226,22 +234,27 @@ class ActivityRepository(ServicePort):
         active = [activity for activity in activities if activity_state(activity)[0]]
         return active[0] if len(active) == 1 else None
 
-    def _settle_boss(self, user_id: str, query: str, operation_id: str):
+    def _settle_boss(self, user_id: str, query: str, operation_id: str, *, detailed_result: bool = False):
         from datetime import datetime
 
         from ...infrastructure.database import DatabaseUnitOfWork
         from ...infrastructure.database.uow import LIVE_PROJECTION_READ_OWNER
         from .presentation.activity_config import activity_runtime_state, load_config
         from .activity_views import STAGE_FEATURES
-        from ...adapters.nonebot.message_helpers import number_to
         import hashlib
+
+        def reply(ok, message, reason="", subject=""):
+            if not detailed_result:
+                return ok, message
+            return {"status": "applied" if ok else "rejected", "message": message,
+                    "reason": reason, "subject": subject}
 
         config = load_config()
         runtime = activity_runtime_state(config)
         if not runtime.get("ok"):
-            return False, runtime.get("reason") or "活动未开放"
+            return reply(False, runtime.get("reason") or "活动未开放", "activity_unavailable", "activity")
         if "boss" not in set(runtime.get("features") or ()):
-            return False, f"当前阶段【{runtime.get('stage_name', '活动阶段')}】不开放{STAGE_FEATURES.get('boss', '活动首领')}"
+            return reply(False, f"当前阶段【{runtime.get('stage_name', '活动阶段')}】不开放{STAGE_FEATURES.get('boss', '活动首领')}", "activity_stage_feature_closed", "boss")
         raw = str(query or "").strip()
         item_query = raw.split()[-1] if raw else ""
         boss_query = " ".join(raw.split()[:-1]) if raw else ""
@@ -250,21 +263,21 @@ class ActivityRepository(ServicePort):
         item_mode = bool(raw)
         if item_mode:
             if activity is None:
-                return False, "未找到活动首领"
+                return reply(False, "未找到活动首领", "boss_not_found", "boss")
             for item in activity.get("items") or ():
                 if item_query in {str(item.get("id")), str(item.get("name"))}:
                     item_def = item
                     break
             if item_def is None:
-                return False, f"未找到道具【{item_query}】，请查看活动玩法说明"
+                return reply(False, f"未找到道具【{item_query}】，请查看活动玩法说明", "boss_item_not_found", item_query)
             if activity.get("mode") not in {"item_raid", "both"}:
-                return False, "该首领不支持道具讨伐，请用活动讨伐"
+                return reply(False, "该首领不支持道具讨伐，请用活动讨伐", "boss_mode_unsupported", "boss")
         else:
             activity = self._boss_activity("", config)
             if activity is None:
-                return False, "当前没有可挑战的活动首领，或请指定首领名称"
+                return reply(False, "当前没有可挑战的活动首领，或请指定首领名称", "boss_not_found", "boss")
             if activity.get("mode") not in {"cooperative", "both"}:
-                return False, "该首领请使用活动讨伐 道具名"
+                return reply(False, "该首领请使用活动讨伐 道具名", "boss_mode_unsupported", "boss")
 
         key = str(activity["key"])
         now = datetime.now()
@@ -350,15 +363,15 @@ class ActivityRepository(ServicePort):
                 timestamp=now.strftime("%Y-%m-%d %H:%M:%S"), milestones=activity.get("server_milestones") or (),
             )
         if result.status == "item_insufficient":
-            return False, f"【{item_def['name']}】不足（需要{item_def.get('cost', 1)}，持有{result.inventory or 0}）"
+            return reply(False, f"【{item_def['name']}】不足（需要{item_def.get('cost', 1)}，持有{result.inventory or 0}）", result.status, str(item_def["id"]))
         if result.status == "limit_reached":
-            return False, f"今日挑战次数已用完（{limit}次）"
+            return reply(False, f"今日挑战次数已用完（{limit}次）", result.status, "actor")
         if result.status == "boss_defeated":
-            return False, "首领已被击退" if item_mode else "首领已被全服击破"
+            return reply(False, "首领已被击退" if item_mode else "首领已被全服击破", result.status, key)
         if result.status in {"state_changed", "operation_conflict"}:
-            return False, "讨伐未计入：首领状态已更新，请重新讨伐"
+            return reply(False, "讨伐未计入：首领状态已更新，请重新讨伐", result.status, "operation" if result.status == "operation_conflict" else key)
         if not result.succeeded:
-            return False, "活动首领讨伐失败，请重试"
+            return reply(False, "活动首领讨伐失败，请重试", result.status, key)
         name = str(profile.get("user_name") or "").strip() or (f"修士·{user_id[-4:]}" if len(user_id) > 6 else user_id)
         if item_mode:
             text = f"【{activity['boss_name']}】\n{name} 使用【{item_def['name']}】造成 {number_to(result.damage)} 点伤害\n首领剩余 {number_to(result.hp_left)} / {number_to(result.max_hp)}"
@@ -377,7 +390,7 @@ class ActivityRepository(ServicePort):
                 if item_mode
                 else "\n首领已被全服击破！可领取全服进度奖励与排行奖励。"
             )
-        return True, text
+        return reply(True, text)
 
     def _set_enabled(self, **kwargs: Any):
         from .service import set_enabled

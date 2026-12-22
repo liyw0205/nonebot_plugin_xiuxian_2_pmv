@@ -51,6 +51,8 @@ class LegacySignInEffectsTests(unittest.TestCase):
 
             self.assertTrue(result.ok)
             lottery.settle.assert_called_once()
+            self.assertEqual(lottery.settle.call_args.kwargs["business_date"], "2026-09-13")
+            self.assertEqual(lottery.settle.call_args.kwargs["occurred_at"], FixedClock().now())
             statistics.assert_called_once_with("u1", "修仙签到")
             task_progress.assert_called_once_with("u1", "sign_in", operation_id="task-progress:sign-1")
             logger.assert_called_once()
@@ -74,6 +76,10 @@ class LegacySignInEffectsTests(unittest.TestCase):
 
             self.assertEqual(statistics.call_count, 1)
             self.assertEqual(task_progress.call_count, 1)
+            self.assertEqual(
+                [call.kwargs["occurred_at"] for call in lottery.settle.call_args_list],
+                [FixedClock().now(), FixedClock().now()],
+            )
 
     def test_effects_ledger_blocks_duplicate_direct_replay(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

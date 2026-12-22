@@ -5,7 +5,7 @@ import nonebot
 import tests
 
 nonebot.init()
-from nonebot_plugin_xiuxian_2.adapters.web import core, database
+from nonebot_plugin_xiuxian_2.adapters.web import core, database, server as _web_server
 from nonebot_plugin_xiuxian_2.features.database_console.application import DatabaseConsoleApplication
 from nonebot_plugin_xiuxian_2.features.database_console.repository import DatabaseConsoleRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import backend

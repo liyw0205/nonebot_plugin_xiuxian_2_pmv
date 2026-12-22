@@ -106,7 +106,10 @@ test ! -f "$TEMP_OLD_CONFIG_DATA"
     subprocess.run(
         ["bash", "-c", command, "config-upgrade-test", str(ROOT / "scripts" / installer), str(tmp_path), str(next_config), str(replacement)],
         check=True, capture_output=True, text=True,
-        env=os.environ | {"PATH": str(Path(sys.executable).parent) + ":" + os.environ["PATH"]},
+        env=os.environ | {
+            "PATH": str(Path(sys.executable).parent) + ":" + os.environ["PATH"],
+            "VENV_PATH": str(Path(sys.executable).parents[1]),
+        },
     )
     result = upgrade._assignments(next_config.read_text(encoding="utf-8"))
     assert ast.literal_eval(result["limit"]) == 37

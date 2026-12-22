@@ -446,8 +446,8 @@ class DiversityPersistenceTests(unittest.TestCase):
         run, _ = self.f.save_view_fixture("fortune", content_version="vr_3")
         self.save(run)
         before = self.dump()
-        self.assertIn("本局版本不可取得", " ".join(self.f.call("构筑建议 9 取舍").lines))
-        self.assertIn("本局版本不可取得", " ".join(self.f.call("构筑建议 12 联动").lines))
+        self.assertIn("这局没有此物品或技能", " ".join(self.f.call("构筑建议 9 取舍").lines))
+        self.assertIn("这局没有此物品或技能", " ".join(self.f.call("构筑建议 12 联动").lines))
         for index in range(1, 13):
             self.assertEqual(len(self.f.call(f"构筑建议 {index} 联动").buttons), 6 if 5 <= index <= 8 else 5)
         self.assertEqual(self.dump(), before)
@@ -467,9 +467,19 @@ class DiversityPersistenceTests(unittest.TestCase):
                 validate_build(build, catalog)
         for item in ("vr_it_disrupt", "vr_it_shield_sunder"):
             battle = TacticalItemTests().prepared(item.removeprefix("vr_it_"), mode="pvp")
-            configs = [{"skill_order": list(actor.skills), "item_order": list(actor.items), "strategy": "balanced"} for actor in battle.actors]
+            configs = [
+                {
+                    "identity": "vr_id_thorn", "special_level": 1,
+                    "extras": [{"skill": skill, "level": 1} for skill in actor.skills],
+                    "equipment": [], "items": list(actor.items),
+                    "skill_order": list(actor.skills), "item_order": list(actor.items),
+                    "strategy": "balanced",
+                }
+                for actor in battle.actors
+            ]
             state = {"initial_battle": battle.to_dict(), "battle": battle.to_dict(),
-                     "builds": [{"skill_order": p["skill_order"], "item_order": p["item_order"], "strategy": p["strategy"]} for p in configs]}
+                     "content_version": c.CONTENT_VERSION, "rules_version": c.RULES_VERSION,
+                     "builds": configs}
             decisions = [automatic_action(battle, i) for i in (0, 1)]
             for i, decision in enumerate(decisions):
                 battle.log(battle.actors[i], "automatic_decision", action=decision)

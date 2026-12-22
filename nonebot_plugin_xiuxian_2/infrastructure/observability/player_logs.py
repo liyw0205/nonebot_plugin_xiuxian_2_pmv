@@ -1,7 +1,7 @@
 import datetime
 import json
 import os
-from nonebot.log import logger
+from ...compatibility.framework import logger
 from ...paths import get_paths
 from pathlib import Path
 from datetime import datetime

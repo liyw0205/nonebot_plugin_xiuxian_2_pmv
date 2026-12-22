@@ -3,11 +3,11 @@ import random
 import re
 import time
 from datetime import datetime
-from nonebot.log import logger
-from nonebot.params import CommandArg
+from ....compatibility.framework import logger
+from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent
-from nonebot.permission import SUPERUSER
+from ....compatibility.framework import SUPERUSER
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....infrastructure.observability.player_logs import log_message

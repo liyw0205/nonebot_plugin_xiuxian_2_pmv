@@ -27,12 +27,14 @@ def register(case):
         second_catalog = {
             "990002": {"name": "缓存验收乙", "desc": "替换配置", "condition": "境界突破>=1"},
         }
+        first_complete = {**first_catalog, **title_data.TITLE_DEFINITIONS}
+        second_complete = {**second_catalog, **title_data.TITLE_DEFINITIONS}
         try:
             path.write_text(json.dumps(first_catalog, ensure_ascii=False), encoding="utf-8")
             probe.clear_cooldowns()
             first = await probe.command("刷新称号", "刷新称号", actor="900001", number=999820)
-            assert "当前共有1个称号" in first, first
-            assert title_data.get_all_titles() == first_catalog
+            assert f"当前共有{len(first_complete)}个称号" in first, first
+            assert title_data.get_all_titles() == first_complete
             assert title_data.get_title_condition_keys() == {"修仙签到"}
 
             path.write_text("{invalid json", encoding="utf-8")
@@ -44,7 +46,7 @@ def register(case):
             assert "称号配置JSON格式错误" in invalid and "当前共有0个称号" not in invalid, invalid
             assert any("ujson.JSONDecodeError" in error and "Expected object or value" in error
                        for error in probe.calls[-1]["errors"])
-            assert title_data.get_all_titles() == first_catalog
+            assert title_data.get_all_titles() == first_complete
             assert title_data.get_title_condition_keys() == {"修仙签到"}
 
             path.write_text(json.dumps({"990003": "not-an-object"}), encoding="utf-8")
@@ -54,7 +56,7 @@ def register(case):
                 allow_exception=True,
             )
             assert "称号配置JSON格式错误" in invalid_shape and "当前共有0个称号" not in invalid_shape
-            assert title_data.get_all_titles() == first_catalog
+            assert title_data.get_all_titles() == first_complete
             assert title_data.get_title_condition_keys() == {"修仙签到"}
 
             path.unlink()
@@ -64,7 +66,7 @@ def register(case):
                 allow_exception=True,
             )
             assert "称号配置文件缺失" in missing and "当前共有0个称号" not in missing, missing
-            assert title_data.get_all_titles() == first_catalog
+            assert title_data.get_all_titles() == first_complete
             assert title_data.get_title_condition_keys() == {"修仙签到"}
 
             path.write_text(json.dumps(second_catalog, ensure_ascii=False), encoding="utf-8")
@@ -79,8 +81,8 @@ def register(case):
 
             with patch.object(command_probe, "make_event", side_effect=make_private):
                 recovered = await probe.command("刷新称号", "刷新称号", actor="900001", number=999824)
-            assert "当前共有1个称号" in recovered, recovered
-            assert title_data.get_all_titles() == second_catalog
+            assert f"当前共有{len(second_complete)}个称号" in recovered, recovered
+            assert title_data.get_all_titles() == second_complete
             assert title_data.get_title_condition_keys() == {"境界突破"}
             assert database_projection(probe) == before
             integrity(probe)

@@ -1,17 +1,17 @@
 import re
 import random
 import time
-from nonebot.typing import T_State
+from ....compatibility.framework import T_State
 from ....infrastructure.database.game_storage import (
     OtherSet, BuffJsonDate,
     get_main_info_msg, UserBuffDate, get_sec_msg
 )
-from nonebot import require
+from ....compatibility.framework import require
 from ....adapters.nonebot.matchers import on_command
 from ....infrastructure.messaging.delivery import delivery_service
-from nonebot.log import logger
+from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception, failure_reply
-from nonebot.exception import MatcherException, ProcessException
+from ....compatibility.framework import MatcherException, ProcessException
 from ....core.errors import DomainError
 from ....core.numeric import require_exact_integer
 from ....infrastructure.database import DatabaseUnitOfWork
@@ -26,7 +26,7 @@ from ....adapters.nonebot.event_bridge import (
     get_at_user_id,
 )
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown, assign_bot_group, ADMIN_IDS
-from nonebot.params import CommandArg
+from ....compatibility.framework import CommandArg
 from ....infrastructure.config.game_catalog import jsondata
 from datetime import datetime, timedelta
 from ....infrastructure.config.main import XiuConfig, convert_rank, JsonConfig, added_ranks
@@ -87,11 +87,11 @@ from ..sect_fairyland import (
 from ....adapters.nonebot.event_bridge import is_channel_event
 from ....paths import get_paths
 
-from ....infrastructure.database.number_binding import percent_exp_reward
 from ...sect_fairyland.application import SectFairylandApplication
 
 from ..application import SectApplication
 from ..eligibility import sect_task_eligibility
+from ..task_completion_plan import plan_sect_task_completion
 from ...base.shop_limit import shop_limit_line
 from ...base.keyword_page import (
     empty_notice,
@@ -2308,9 +2308,21 @@ async def _complete_sect_task(bot, event):
         if eligible != "true":
             await handle_send(bot, event, "宗门任务处理提示：未找到所属宗门，请联系管理员核对宗门资料。", md_type="宗门")
             await sect_task_complete.finish()
+        plan = plan_sect_task_completion(
+            profile=user_info, frozen_task=active_task, sect=sect_info,
+            position_catalog=jsondata.sect_config_data(),
+            level_data=jsondata.level_data(), levels=XiuConfig().level,
+            closing_exp_upper_limit=XiuConfig().closing_exp_upper_limit,
+        )
+        if plan.status != "ready" and plan.reason not in {"hp_insufficient", "stone_insufficient"}:
+            await handle_send(bot, event, result_failure(
+                "完成宗门任务", {"status": "rejected", "reason": plan.reason, "subject": plan.subject},
+                messages={"sect_task_config_invalid": "宗门任务配置暂不可用，请联系管理员核对任务、职位及境界配置。"},
+            ), md_type="宗门")
+            await sect_task_complete.finish()
         if active_task['任务内容']['type'] == 1:  # type=1：需要扣气血，type=2：需要扣灵石
-            costhp = int((user_info['exp'] / 2) * active_task['任务内容']['cost'])
-            if user_info['hp'] < user_info['exp'] / 10 or costhp >= user_info['hp']:
+            costhp = plan.cost
+            if plan.status != "ready":
                 msg = (
                     f"道友兴高采烈的出门做任务，结果状态欠佳，没过两招就力不从心，坚持不住了，"
                     f"道友只好原路返回，浪费了一次出门机会，看你这么可怜，就不扣你任务次数了！"
@@ -2318,32 +2330,10 @@ async def _complete_sect_task(bot, event):
                 await handle_send(bot, event, msg, md_type="宗门", k1="刷新", v1="宗门任务刷新", k2="完成", v2="宗门任务完成", k3="接取", v3="宗门任务接取")
                 await sect_task_complete.finish()
 
-            get_exp = percent_exp_reward(
-                user_info['exp'],
-                active_task['任务内容']['give'],
-                user_info['level'],
-                divide_by_three=True,
-                anchor='gap',
-            )
+            get_exp = plan.exp_reward
             msg = ""
-            exp_cap_note = ""
-
-            if user_info['sect_position'] is None:
-                max_exp_limit = 4
-            else:
-                max_exp_limit = user_info['sect_position']
-            speeds = jsondata.sect_config_data()[str(max_exp_limit)]["speeds"]
-            max_exp = int(sect_info['sect_scale'] * 100)
-            if max_exp >= 100000000000000:
-                max_exp = 100000000000000
-            max_exp = max_exp * speeds
-            if get_exp >= max_exp:
-                get_exp = max_exp
-            max_exp_next = int((int(OtherSet().set_closing_type(user_info['level'])) * XiuConfig().closing_exp_upper_limit))  # 获取下个境界需要的修为 * 1.5为闭关上限
-            if int(get_exp + user_info['exp']) > max_exp_next:
-                get_exp = 1
-                exp_cap_note = "⚠️ 修为已近当前境界上限，本次所得修为收束为1点！\n"
-            sect_stone = int(active_task['任务内容']['sect'])
+            exp_cap_note = plan.exp_cap_note
+            sect_stone = plan.sect_reward
             settlement = sect_application.settle_task(
                 task_operation_id,
                 user_id,
@@ -2396,40 +2386,18 @@ async def _complete_sect_task(bot, event):
             await sect_task_complete.finish()
 
         elif active_task['任务内容']['type'] == 2:  # type=1：需要扣气血，type=2：需要扣灵石
-            costls = active_task['任务内容']['cost']
+            costls = plan.cost
 
-            if costls > int(user_info['stone']):
+            if plan.status != "ready":
                 msg = (
                     f"道友兴高采烈的出门做任务，结果发现灵石带少了，当前任务所需灵石：{number_to(costls)},"
                     f"道友只好原路返回，浪费了一次出门机会，看你这么可怜，就不扣你任务次数了！")
                 await handle_send(bot, event, msg, md_type="宗门", k1="刷新", v1="宗门任务刷新", k2="完成", v2="宗门任务完成", k3="接取", v3="宗门任务接取")
                 await sect_task_complete.finish()
 
-            get_exp = percent_exp_reward(
-                user_info['exp'],
-                active_task['任务内容']['give'],
-                user_info['level'],
-                divide_by_three=True,
-                anchor='gap',
-            )
-            exp_cap_note = ""
-
-            if user_info['sect_position'] is None:
-                max_exp_limit = 4
-            else:
-                max_exp_limit = user_info['sect_position']
-            speeds = jsondata.sect_config_data()[str(max_exp_limit)]["speeds"]
-            max_exp = int(sect_info['sect_scale'] * 100)
-            if max_exp >= 100000000000000:
-                max_exp = 100000000000000
-            max_exp = max_exp * speeds
-            if get_exp >= max_exp:
-                get_exp = max_exp
-            max_exp_next = int((int(OtherSet().set_closing_type(user_info['level'])) * XiuConfig().closing_exp_upper_limit))  # 获取下个境界需要的修为 * 1.5为闭关上限
-            if int(get_exp + user_info['exp']) > max_exp_next:
-                get_exp = 1
-                exp_cap_note = "⚠️ 修为已近当前境界上限，本次所得修为收束为1点！\n"
-            sect_stone = int(active_task['任务内容']['sect'])
+            get_exp = plan.exp_reward
+            exp_cap_note = plan.exp_cap_note
+            sect_stone = plan.sect_reward
             settlement = sect_application.settle_task(
                 task_operation_id,
                 user_id,
