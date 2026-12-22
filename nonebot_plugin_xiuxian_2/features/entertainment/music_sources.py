@@ -22,7 +22,7 @@ QQ_SEARCH = "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp"
 QQ_URL = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 NET_SEARCH = "https://music.163.com/api/search/get/web"
 NET_DETAIL = "https://music.163.com/api/song/detail"
-NET_URL = "https://music.163.com/api/song/enhance/player/url"
+NET_URL_V1 = "https://music.163.com/api/song/enhance/player/url/v1"
 MUSIC_BUDGET_SECONDS = 18.0
 _MAX_JSON = 512 * 1024
 _LIST_COVER_TIMEOUT = 1.5
@@ -52,15 +52,18 @@ class _Budget:
         self.deadline = clock() + MUSIC_BUDGET_SECONDS
         self.calls = 0
 
-    def timeout(self, *, max_seconds=None):
+    def timeout(self, *, max_seconds=None, read_cap=10.0):
         remaining = self.deadline - self.clock()
         if max_seconds is not None:
             remaining = min(remaining, max_seconds)
         if remaining < 0.2 or self.calls >= 10:
             raise MusicSourceError("budget")
         self.calls += 1
-        # Connect + read fit inside the remaining phase budget.
-        return (min(1.5, remaining / 4), min(3.5, remaining / 2))
+        # Public fallback APIs can take several seconds before the first byte.
+        # Keep connect bounded, but let a slow-but-working source finish.
+        connect = min(3.0, remaining / 4)
+        read = min(read_cap, max(0.2, remaining - connect - 0.2))
+        return (connect, read)
 
 
 def _url(value: Any) -> str:
@@ -121,6 +124,20 @@ class MusicSourceRouter:
             sources.insert(0, "custom")
         return sources
 
+    def _resolve_sources(self, song, api_base):
+        """Prefer the authoritative URL endpoint before re-searching catalogs."""
+        sources = self._sources(song["platform"], api_base)
+        if sources and sources[0] == "custom":
+            return sources
+        platform = song["platform"]
+        if (platform == "netease" or (platform == "qq" and song.get("mid"))) and "official" in sources:
+            sources.remove("official")
+            sources.insert(0, "official")
+        elif song.get("source") in sources:
+            sources.remove(song["source"])
+            sources.insert(0, song["source"])
+        return sources
+
     def _ready(self, platform, source, stage):
         with self._lock:
             return self._cooldowns.get((platform + ":" + source, stage), 0) <= self.clock()
@@ -141,12 +158,13 @@ class MusicSourceRouter:
         return reason
 
     def _json(self, url, budget, *, params=None, form=None, headers=None,
-              max_bytes=_MAX_JSON, timeout_cap=None):
+              max_bytes=_MAX_JSON, timeout_cap=None, read_cap=10.0):
         deadline = budget.deadline if timeout_cap is None else min(budget.deadline, self.clock() + timeout_cap)
         response = self.queries.http_client.request(
             "POST" if form is not None else "GET", url,
             **({"data": form} if form is not None else {"params": params}),
-            headers=headers or {}, timeout=budget.timeout(max_seconds=timeout_cap), stream=True,
+            headers=headers or {},
+            timeout=budget.timeout(max_seconds=timeout_cap, read_cap=read_cap), stream=True,
             allow_redirects=False, check_status=False,
         )
         try:
@@ -196,7 +214,7 @@ class MusicSourceRouter:
             return songs
         elif source == "gd":
             rows = self._json(GD, budget, params={"types": "search", "source": "netease",
-                              "name": keyword, "count": limit, "pages": 1})
+                              "name": keyword, "count": limit, "pages": 1}, read_cap=5.0)
         elif source == "vkeys":
             payload = self._json(VKEYS + ("tencent" if platform == "qq" else "netease"),
                                  budget, params={"word": keyword})
@@ -392,12 +410,20 @@ class MusicSourceRouter:
                 raise MusicSourceError("invalid")
             return (_url(urljoin(_url(hosts[0]), row["purl"])), candidate.get("duration_seconds"),
                     candidate.get("cover_url", ""))
-        payload = self._json(NET_URL, budget, params={"ids": json.dumps([int(song["song_id"])]), "br": 128000},
+        payload = self._json(NET_URL_V1, budget, params={
+            "ids": json.dumps([int(song["song_id"])]),
+            "level": "standard",
+            "encodeType": "mp3",
+        },
                              headers={"Referer": "https://music.163.com/"})
         row = next((row for row in payload.get("data", []) if str(row.get("id")) == song["song_id"]), None)
         if row is None:
             raise MusicSourceError("identity")
-        _business(row)
+        code = row.get("code")
+        if code in {-110, 404}:
+            raise MusicSourceError("restricted")
+        if code not in (None, 0, 200):
+            raise MusicSourceError("unavailable")
         if row.get("freeTrialInfo") or not row.get("url"):
             raise MusicSourceError("restricted")
         return (_url(row["url"]), source_duration(row, "official", "netease", stage="resolve"),
@@ -449,10 +475,7 @@ class MusicSourceRouter:
         song = dict(song)
         platform = song["platform"]
         budget, errors = _Budget(self.clock), []
-        sources = self._sources(platform, api_base)
-        if song.get("source") in sources:
-            sources.remove(song["source"])
-            sources.insert(0, song["source"])
+        sources = self._resolve_sources(song, api_base)
         for source in sources:
             if not self._ready(platform, source, "resolve"):
                 errors.append("unavailable")

@@ -7,8 +7,8 @@ import unittest
 from nonebot_plugin_xiuxian_2.features.entertainment.external_query import EntertainmentExternalQueryProvider
 from nonebot_plugin_xiuxian_2.features.entertainment.music_application import EntertainmentMusicApplication
 from nonebot_plugin_xiuxian_2.features.entertainment.music_sources import (
-    GD, NET_SEARCH, NET_URL, QQ_SEARCH, QQ_URL, TX, VKEYS,
-    MUSIC_BUDGET_SECONDS, MusicSourceError, MusicSourceRouter,
+    GD, NET_SEARCH, NET_URL_V1, QQ_SEARCH, QQ_URL, TX, VKEYS,
+    MUSIC_BUDGET_SECONDS, MusicSourceError, MusicSourceRouter, _Budget,
 )
 
 
@@ -62,6 +62,10 @@ def net_row(song_id="478507889", *, cover="https://img.invalid/search.jpg"):
     return {"id": song_id, "name": "卡农", "artist": ["原演奏者"], "pic": cover}
 
 
+def net_url_row(song_id="12", *, url="https://cdn.invalid/2.mp3", code=200, trial=None, time=300751):
+    return {"id": int(song_id), "url": url, "code": code, "freeTrialInfo": trial, "time": time}
+
+
 def qq_row(song_id="12", mid="mid12"):
     return {"id": song_id, "mid": mid, "song": "起风了", "singer": "原演唱者"}
 
@@ -73,6 +77,7 @@ class MusicSourceTests(unittest.TestCase):
         self.assertEqual((songs[0]["platform"], songs[0]["source"]), ("netease", "gd"))
         self.assertEqual(songs[0]["audio_url"], "")
         self.assertEqual(http.calls[0][2]["params"]["types"], "search")
+        self.assertLessEqual(http.calls[0][2]["timeout"][1], 5.0)
         self.assertEqual(len(http.calls), 1)
         self.assertEqual(http.retries, 0)
 
@@ -148,10 +153,16 @@ class MusicSourceTests(unittest.TestCase):
             self.assertLessEqual(sum(options["timeout"]), MUSIC_BUDGET_SECONDS)
             self.assertTrue(options["stream"])
 
+    def test_public_source_timeout_allows_slow_read_within_shared_budget(self):
+        connect, read = _Budget(lambda: 0.0).timeout()
+        self.assertLessEqual(connect, 3.0)
+        self.assertGreaterEqual(read, 9.5)
+        self.assertLessEqual(connect + read, MUSIC_BUDGET_SECONDS)
+
     def test_selected_identity_survives_dto_pages_and_ttl_then_only_it_is_resolved(self):
         sample = audio()
         app, http = setup([(GD, Response([net_row("1"), net_row("2")])),
-                           (GD, Response({"url": "https://cdn.invalid/2.mp3"})),
+                           (NET_URL_V1, Response({"data": [net_url_row("2")]})),
                            ("https://cdn.invalid/2.mp3", sample)])
         songs = app.search("卡农")
         app.set_config("page_size", "1")
@@ -163,14 +174,15 @@ class MusicSourceTests(unittest.TestCase):
         resolved = app.resolve_song(selected)
         self.assertEqual((resolved["id"], resolved["name"], resolved["artists"]),
                          (selected["id"], selected["name"], selected["artists"]))
-        self.assertEqual(http.calls[1][2]["params"]["id"], "2")
+        self.assertEqual(http.calls[1][2]["params"]["ids"], "[2]")
+        self.assertEqual(http.calls[1][2]["params"]["level"], "standard")
         self.assertEqual(sample.raw.tell(), 512)
         self.assertTrue(sample.closed)
         self.assertEqual(http.calls[2][2]["headers"]["Range"], "bytes=0-511")
 
     def test_more_than_ten_results_keep_song_limit_and_only_resolve_page_two_selection(self):
         app, http = setup([(GD, Response([net_row(str(i)) for i in range(1, 22)])),
-                           (GD, Response({"url": "https://cdn.invalid/12"})),
+                           (NET_URL_V1, Response({"data": [net_url_row("12", url="https://cdn.invalid/12")]})),
                            ("https://cdn.invalid/12", audio())])
         app.set_config("song_limit", "21")
         songs = app.search("卡农")
@@ -182,7 +194,7 @@ class MusicSourceTests(unittest.TestCase):
         selected = app.select_song("fixture-user", 12)
         self.assertEqual(selected["id"], "12")
         self.assertEqual(app.resolve_song(selected)["id"], "12")
-        self.assertEqual(http.calls[1][2]["params"]["id"], "12")
+        self.assertEqual(http.calls[1][2]["params"]["ids"], "[12]")
         self.assertEqual(len(http.calls), 3)
 
     def test_txqq_paging_preserves_default_thirty_and_deduplicates(self):
@@ -202,6 +214,8 @@ class MusicSourceTests(unittest.TestCase):
     def test_vkeys_backup_matches_twelfth_song_and_rechecks_choose_identity(self):
         catalog = [qq_row(str(i), f"mid{i}") for i in range(1, 26)]
         app, http = setup([(TX, TimeoutError()), (VKEYS + "tencent", Response({"data": catalog})),
+                           (QQ_URL, Response({"req_0": {"data": {"midurlinfo": [{"songmid": "mid12", "purl": ""}]}}})),
+                           (TX, TimeoutError()),
                            (VKEYS + "tencent", Response({"data": catalog})),
                            (VKEYS + "tencent", Response({"data": {**catalog[11], "url": "https://cdn.invalid/12"}})),
                            ("https://cdn.invalid/12", audio())])
@@ -212,8 +226,8 @@ class MusicSourceTests(unittest.TestCase):
         self.assertEqual(app.set_selection_page("fixture-user", 2)["page"], 2)
         result = app.resolve_song(app.select_song("fixture-user", 12))
         self.assertEqual((result["id"], result["mid"]), ("12", "mid12"))
-        self.assertEqual(http.calls[3][2]["params"]["choose"], 12)
-        self.assertEqual(len(http.calls), 5)
+        self.assertEqual(http.calls[5][2]["params"]["choose"], 12)
+        self.assertEqual(len(http.calls), 7)
 
     def test_official_searches_receive_configured_limit_and_fifty_is_respected(self):
         net_catalog = [net_row(str(i)) for i in range(1, 55)]
@@ -275,7 +289,8 @@ class MusicSourceTests(unittest.TestCase):
                     steps = [(QQ_URL, Response({"req_0": {"data": {"midurlinfo": [{"songmid": "mid12", "purl": ""}]}}})),
                              (TX, TimeoutError()), (VKEYS + "tencent", TimeoutError())]
                 else:
-                    steps = [(NET_URL, Response({"data": [{"id": 12, "url": "https://cdn.invalid/trial", "freeTrialInfo": {"start": 0}}]})),
+                    steps = [(NET_URL_V1, Response({"data": [net_url_row("12", url="https://cdn.invalid/trial",
+                                                                       trial={"start": 0})]})),
                              (GD, TimeoutError()), (VKEYS + "netease", TimeoutError())]
                 app, http = setup(steps)
                 with self.assertRaises(MusicSourceError) as raised:
@@ -283,34 +298,50 @@ class MusicSourceTests(unittest.TestCase):
                 self.assertEqual(raised.exception.reason, "restricted")
                 self.assertFalse(any("cdn.invalid" in call[1] for call in http.calls))
 
-    def test_code200_null_vkeys_url_continues_to_official_same_song(self):
-        song = MusicSourceRouter._candidate({"id": "12", "name": "原曲"}, "vkeys", "netease", "原曲", 1)
-        app, http = setup([(VKEYS + "netease", Response({"data": [{"id": 12, "song": "原曲"}]})),
-                           (VKEYS + "netease", Response({"code": 200, "data": {"id": 12, "song": "原曲", "url": None}})),
-                           (GD, Response({"url": ""})),
-                           (NET_URL, Response({"code": 200, "data": [{"id": 12, "code": 200, "url": "https://cdn.invalid/full", "freeTrialInfo": None, "time": 300751}]})),
-                           ("https://cdn.invalid/full", audio())])
+    def test_official_v1_resolves_free_song_before_catalog_fallbacks(self):
+        song = MusicSourceRouter._candidate(net_row("12"), "official", "netease", "卡农", 1)
+        app, http = setup([(NET_URL_V1, Response({"data": [net_url_row("12")]})),
+                           ("https://cdn.invalid/2.mp3", audio())])
         resolved = app.resolve_song(song)
         self.assertEqual(resolved["resolved_source"], "official")
         self.assertEqual(resolved["duration_seconds"], 300)
-        self.assertEqual(len(http.calls), 5)
+        self.assertEqual(http.calls[0][1], NET_URL_V1)
+        self.assertEqual(http.calls[0][2]["params"], {
+            "ids": "[12]", "level": "standard", "encodeType": "mp3",
+        })
+        self.assertEqual(len(http.calls), 2)
+
+    def test_restricted_official_v1_and_null_vkeys_url_never_resolve_wrong_song(self):
+        song = MusicSourceRouter._candidate({"id": "12", "name": "原曲"}, "vkeys", "netease", "原曲", 1)
+        app, http = setup([(NET_URL_V1, Response({"data": [net_url_row("12", url=None, code=404)]})),
+                           (GD, Response({"url": ""})),
+                           (VKEYS + "netease", Response({"data": [{"id": 12, "song": "原曲"}]})),
+                           (VKEYS + "netease", Response({"code": 200, "data": {"id": 12, "song": "原曲", "url": None}}))])
+        with self.assertRaises(MusicSourceError) as raised:
+            app.resolve_song(song)
+        self.assertEqual(raised.exception.reason, "restricted")
+        self.assertEqual(len(http.calls), 4)
 
     def test_audio_html_bad_magic_and_redirect_loop_are_bounded(self):
         cases = [audio(mime="text/html", body=b"<html>error</html>"),
+                 audio(body=b'{"errorcode":-46628,"errormsg":"file not exist"}'),
                  audio(body=b"not audio"), audio(status=404), audio(status=429), audio(status=503)]
         for broken in cases:
             with self.subTest(mime=broken.headers["Content-Type"]):
                 song = MusicSourceRouter._candidate(net_row(), "gd", "netease", "卡农", 1)
-                app, http = setup([(GD, Response({"url": "https://cdn.invalid/bad"})),
-                                   ("https://cdn.invalid/bad", broken), (NET_URL, TimeoutError()),
+                app, http = setup([(NET_URL_V1, Response({"data": [net_url_row(
+                    "478507889", url=None, code=404)]})),
+                                   (GD, Response({"url": "https://cdn.invalid/bad"})),
+                                   ("https://cdn.invalid/bad", broken),
                                    (VKEYS + "netease", TimeoutError())])
                 with self.assertRaises(MusicSourceError):
                     app.resolve_song(song)
                 self.assertTrue(broken.closed)
         song = MusicSourceRouter._candidate(net_row(), "gd", "netease", "卡农", 1)
-        steps = [(GD, Response({"url": "https://cdn.invalid/loop"}))]
+        steps = [(NET_URL_V1, Response({"data": [net_url_row("478507889", url=None, code=404)]})),
+                 (GD, Response({"url": "https://cdn.invalid/loop"}))]
         steps += [("https://cdn.invalid/loop", Response(status=302, headers={"Location": "/loop"}))] * 3
-        steps += [(NET_URL, TimeoutError()), (VKEYS + "netease", TimeoutError())]
+        steps += [(VKEYS + "netease", TimeoutError())]
         app, http = setup(steps)
         with self.assertRaises(MusicSourceError):
             app.resolve_song(song)

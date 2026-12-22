@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 from urllib.parse import quote
 
 from nonebot_plugin_xiuxian_2.features.entertainment.music_sources import MusicSourceError
-from tests.test_entertainment_music_sources import GD, TX, Response, audio, setup
+from tests.test_entertainment_music_sources import NET_URL_V1, QQ_URL, Response, TX, audio, net_url_row, setup
 
 
 class Finished(Exception):
@@ -66,7 +66,9 @@ class MusicHandlerTests(unittest.IsolatedAsyncioTestCase):
     async def test_multiple_search_saves_metadata_and_selection_resolves_only_selected_song(self):
         app, http = setup([(TX, Response({"data": [{"songid": "11", "mid": "mid11", "title": "A", "lrc": "[00:01]A"},
                            {"songid": "12", "mid": "mid12", "title": "B", "lrc": "[00:01]B", "url": "https://cdn.invalid/12"}]})),
-                           ("https://cdn.invalid/12", audio())])
+                           (QQ_URL, Response({"code": 0, "req_0": {"code": 0, "data": {
+                               "sip": ["https://cdn.invalid/"], "midurlinfo": [{"songmid": "mid12", "purl": "12.m4a"}]}}})),
+                           ("https://cdn.invalid/12.m4a", audio())])
         app.set_config("page_size", "1")
         module = handlers(app)
         event = types.SimpleNamespace(get_message=lambda: "/QQ点歌 原曲", get_user_id=lambda: "fixture-user")
@@ -83,7 +85,7 @@ class MusicHandlerTests(unittest.IsolatedAsyncioTestCase):
             await module.music_select_cmd_(None, event)
         sent = module.send_song_rich.await_args.args[2]
         self.assertEqual((sent["id"], sent["name"], sent["lyrics"]), ("12", "B", "[00:01]B"))
-        self.assertEqual(len(http.calls), 2)
+        self.assertEqual(len(http.calls), 3)
 
     async def test_source_failure_prevents_delivery_and_has_specific_reason(self):
         app, _ = setup([])
@@ -95,7 +97,7 @@ class MusicHandlerTests(unittest.IsolatedAsyncioTestCase):
         module.send_song_rich.assert_not_awaited()
 
     async def test_adapter_failure_is_not_retried_against_sources(self):
-        app, http = setup([(GD, Response({"url": "https://cdn.invalid/12"})),
+        app, http = setup([(NET_URL_V1, Response({"data": [net_url_row("12", url="https://cdn.invalid/12")]})),
                            ("https://cdn.invalid/12", audio())])
         module = handlers(app)
         module.send_song_rich.return_value = (False, "音频发送失败，请检查适配器权限")

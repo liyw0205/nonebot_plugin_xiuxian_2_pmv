@@ -8,7 +8,7 @@ from nonebot_plugin_xiuxian_2.features.entertainment.music_duration import (
 from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.music_utils import (
     build_song_markdown_text, build_song_plain_text,
 )
-from tests.test_entertainment_music_sources import GD, NET_SEARCH, NET_URL, Response, audio, setup
+from tests.test_entertainment_music_sources import GD, NET_SEARCH, NET_URL_V1, Response, audio, setup
 
 
 class MusicDurationTests(unittest.TestCase):
@@ -39,7 +39,7 @@ class MusicDurationTests(unittest.TestCase):
         rows = [{"id": i, "name": "卡农", "duration": 300751,
                  "album": {"picUrl": "https://img.invalid/album.jpg"}} for i in range(1, 22)]
         app, http = setup([(GD, TimeoutError()), (NET_SEARCH, Response({"code": 200, "result": {"songs": rows}})),
-                           (NET_URL, Response({"code": 200, "data": [{"id": 12, "code": 200, "url": "https://cdn.invalid/12", "time": 300751, "freeTrialInfo": None}]})),
+                           (NET_URL_V1, Response({"code": 200, "data": [{"id": 12, "code": 200, "url": "https://cdn.invalid/12", "time": 300751, "freeTrialInfo": None}]})),
                            ("https://cdn.invalid/12", audio())])
         app.set_config("song_limit", "21")
         songs = app.search("卡农")

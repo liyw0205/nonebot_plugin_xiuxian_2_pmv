@@ -12,7 +12,7 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import (
 )
 from nonebot_plugin_xiuxian_2.features.entertainment import music_sources
 from nonebot_plugin_xiuxian_2.features.entertainment.music_sources import (
-    GD, NET_DETAIL, NET_SEARCH, NET_URL, MusicSourceRouter, _Budget,
+    GD, NET_DETAIL, NET_SEARCH, NET_URL_V1, MusicSourceRouter, _Budget,
 )
 from nonebot_plugin_xiuxian_2.features.entertainment.presentation.mod.music_utils import (
     build_song_list_page_text, build_song_markdown_text,
@@ -199,7 +199,7 @@ class MusicListCoverTests(unittest.TestCase):
         app, http = setup([(GD, TimeoutError()),
             (NET_SEARCH, Response({"result": {"songs": _rows(2)}})),
             (NET_DETAIL, Response({"songs": [_detail(2), _detail(1)]})),
-            (NET_URL, Response({"data": [{"id": 2, "url": "https://audio.invalid/full"}]})),
+            (NET_URL_V1, Response({"data": [{"id": 2, "url": "https://audio.invalid/full"}]})),
             ("https://audio.invalid/full", audio())])
         songs = app.search("原曲")
         app.save_selection("fixture-list", songs, "netease")
