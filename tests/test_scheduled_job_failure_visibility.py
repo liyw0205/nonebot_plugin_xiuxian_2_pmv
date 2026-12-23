@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -473,3 +474,69 @@ def test_sect_maintenance_rethrows_outer_failure() -> None:
     ):
         with pytest.raises(RuntimeError, match="宗门状态检测失败"):
             asyncio.run(sect.auto_handle_inactive_sect_owners())
+
+
+def test_backup_job_treats_shutdown_cancellation_as_interruption_not_failure() -> None:
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduler
+
+    started = asyncio.Event()
+
+    def slow_backup():
+        started.set()
+        return True, "数据库备份完成"
+
+    async def run() -> None:
+        with patch.object(scheduler.UpdateManager, "backup_db_files", side_effect=slow_backup), patch.object(
+            scheduler, "logger"
+        ) as logger:
+            task = asyncio.create_task(scheduler.backup_database_files())
+            await started.wait()
+            task.cancel()
+            await task
+            assert task.cancelled() is False
+            errors = [str(call) for call in logger.opt.return_value.error.call_args_list]
+            warnings = [str(call) for call in logger.opt.return_value.warning.call_args_list]
+            assert not errors
+            assert any("服务正在重启" in text for text in warnings)
+
+    asyncio.run(run())
+
+
+def test_backup_job_still_reports_real_failure_and_success() -> None:
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduler
+
+    with patch.object(scheduler.UpdateManager, "backup_db_files", return_value=(False, "磁盘已满")):
+        with pytest.raises(RuntimeError, match="磁盘已满"):
+            asyncio.run(scheduler.backup_database_files())
+
+    with patch.object(scheduler.UpdateManager, "backup_db_files", return_value=(True, "数据库备份完成")):
+        asyncio.run(scheduler.backup_database_files())
+
+
+def test_backup_job_scheduler_shutdown_cancellation_is_not_an_error_event() -> None:
+    from nonebot_plugin_xiuxian_2.features.scheduler.presentation import scheduler_commands as scheduler
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow_backup():
+        started.set()
+        release.wait(timeout=5)
+        return True, "数据库备份完成"
+
+    async def run() -> None:
+        real = AsyncIOScheduler(timezone="Asia/Shanghai")
+        outcome = asyncio.get_running_loop().create_future()
+        real.add_listener(outcome.set_result, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
+        with patch.object(scheduler.UpdateManager, "backup_db_files", side_effect=slow_backup), patch.object(
+            scheduler, "logger"
+        ):
+            real.add_job(scheduler.backup_database_files, "date", id="backup-shutdown-probe")
+            real.start()
+            await asyncio.to_thread(started.wait, 2)
+            real.shutdown(wait=False)
+            release.set()
+            event = await asyncio.wait_for(outcome, timeout=2)
+            assert event.code == EVENT_JOB_EXECUTED
+
+    asyncio.run(run())
