@@ -154,7 +154,7 @@ class TiantiSettlementSqlRepository:
         if receipt_rows.rowcount != 1:
             raise DomainError(
                 "tianti_settlement_receipt_write_rejected",
-                "炼体结算回执保存失败，本次结算已撤销。",
+                "炼体结算记录保存失败，本次结算已撤销。",
                 {"reason": "tianti_settlement_receipt_write_rejected", "subject": "receipt"},
             )
         saved_receipt = uow.query_one(
@@ -177,7 +177,7 @@ class TiantiSettlementSqlRepository:
         if not receipt_matches:
             raise DomainError(
                 "tianti_settlement_receipt_projection_mismatch",
-                "炼体结算回执与本次结果不一致，本次结算已撤销。",
+                "炼体结算记录与本次结果不一致，本次结算已撤销。",
                 {"reason": "tianti_settlement_receipt_projection_mismatch", "subject": "receipt"},
             )
 

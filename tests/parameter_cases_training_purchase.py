@@ -161,7 +161,7 @@ def register(case):
             "BEFORE INSERT ON training_purchase_operations "
             "BEGIN SELECT RAISE(IGNORE); END",
             979_101,
-            "回执",
+            "记录",
         )
 
     @case(
@@ -182,7 +182,7 @@ def register(case):
             "BEFORE INSERT ON back WHEN NEW.user_id='900001' AND NEW.goods_id=1999 "
             "BEGIN SELECT RAISE(IGNORE); END",
             979_102,
-            "物品入库失败",
+            "物品发放失败",
         )
 
     @case(
@@ -237,7 +237,7 @@ def register(case):
             module,
             trigger,
             979_104,
-            "背包结果与请求不一致",
+            "背包结果与操作不一致",
         )
 
     @case(
@@ -321,7 +321,7 @@ def register(case):
             "历练兑换", "历练兑换 1999 2", number=979_120,
             allow_exception=True,
         )
-        assert "该操作号已用于不同内容的请求" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert _purchase_projection(probe) == after_first
         integrity_check(probe)
 

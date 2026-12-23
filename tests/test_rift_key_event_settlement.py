@@ -41,7 +41,7 @@ class RiftKeyEventSettlementTests(unittest.TestCase):
             subject="key-operation",
         )
         message = result_failure("秘境钥匙", result)
-        self.assertIn("秘境钥匙结算回执保存失败", message)
+        self.assertIn("秘境钥匙结算记录保存失败", message)
         self.assertNotIn("斩妖令结算", message)
 
     def test_registered_key_command_surfaces_key_reason_after_receipt_rejection(self):
@@ -108,7 +108,7 @@ class RiftKeyEventSettlementTests(unittest.TestCase):
 
         asyncio.run(invoke())
         self.assertEqual(len(replies), 1)
-        self.assertIn("秘境钥匙结算回执保存失败", replies[0][0][2])
+        self.assertIn("秘境钥匙结算记录保存失败", replies[0][0][2])
         self.assertNotIn("斩妖令结算", replies[0][0][2])
 
     def setUp(self):

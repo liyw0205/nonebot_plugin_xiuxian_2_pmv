@@ -101,7 +101,7 @@ def register(case):
                        "BEGIN SELECT RAISE(IGNORE); END")
             try:
                 reply = await probe.command("灵庄", "灵庄" + suffix, number=990410 + index, allow_exception=True)
-                assert "灵庄操作回执保存失败" in reply and "内部异常" not in reply, reply
+                assert "灵庄操作记录保存失败" in reply and "暂时无法确认操作结果" not in reply, reply
                 assert state(probe) == before
             finally:
                 probe.seed(database, "DROP TRIGGER probe_bank_receipt_ignore")

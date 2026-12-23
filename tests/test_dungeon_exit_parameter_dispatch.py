@@ -40,8 +40,8 @@ class DungeonExitParameterDispatchTests(unittest.TestCase):
         for reason, phrase in (
             ("state_write_rejected", "退出副本状态保存失败"),
             ("state_projection_mismatch", "退出副本后的状态与原进度不一致"),
-            ("receipt_write_rejected", "退出副本回执保存失败"),
-            ("receipt_projection_mismatch", "退出副本回执与请求不一致"),
+            ("receipt_write_rejected", "退出副本记录保存失败"),
+            ("receipt_projection_mismatch", "退出副本记录与操作不一致"),
         ):
             with self.subTest(reason=reason):
                 application = SimpleNamespace(

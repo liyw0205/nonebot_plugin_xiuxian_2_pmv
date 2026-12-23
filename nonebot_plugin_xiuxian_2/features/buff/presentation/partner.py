@@ -1377,7 +1377,7 @@ async def agree_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     inviter_id = str(invite_data['inviter'])
     inviter_info = get_user_profile(inviter_id)
     if inviter_info is None:
-        await handle_send(bot, event, "同意道侣：发起人的角色资料不存在，请确认对方已创建角色。")
+        await handle_send(bot, event, "同意道侣：对方的角色资料不存在，请确认对方已创建角色。")
         await agree_bind.finish()
     bind_time = runtime_clock.now().strftime('%Y-%m-%d %H:%M:%S')
     invitee_partner = load_partner(user_id).get("partner_id")
@@ -1968,7 +1968,7 @@ def _mentor_application_result_message(result, requested_mentor_id):
         )
     mentor_info = get_user_profile(requested_mentor_id)
     mentor_name = mentor_info["user_name"] if mentor_info else str(requested_mentor_id)
-    return result_failure(f"向{mentor_name}拜师", result, messages={"protected": "对方已开启拜师保护。", "already_pending": "已有待处理的拜师申请，请先查看申请。", "duplicate": "该拜师申请已有回执，但申请详情缺失，请联系管理员核对申请记录。", "invite_conflict": "该事件已用于其他拜师申请，请发送一条新命令。"})
+    return result_failure(f"向{mentor_name}拜师", result, messages={"protected": "对方已开启拜师保护。", "already_pending": "已有待处理的拜师申请，请先查看申请。", "duplicate": "已找到该拜师申请的处理记录，但申请详情缺失，请联系管理员核对申请记录。", "invite_conflict": "这条消息已用于其他拜师申请，请发送一条新命令。"})
 
 
 @apply_mentor.handle(parameterless=[Cooldown(cd_time=0)])
@@ -2468,7 +2468,7 @@ async def unbind_mentor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             apprentice_desc=f"被师父{mentor_name}逐出师门",
         )
         if settlement.status == "schema_missing":
-            await handle_send(bot, event, "师徒清算数据尚未就绪，请检查启动迁移。", **buttons)
+            await handle_send(bot, event, "解除师徒功能暂不可用，请联系管理员处理。", **buttons)
             await unbind_mentor.finish()
         if settlement.status == "ledger_unavailable":
             await handle_send(
@@ -2565,7 +2565,7 @@ async def unbind_mentor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         apprentice_desc=f"离开师父{mentor_name}门下",
     )
     if settlement.status == "schema_missing":
-        await handle_send(bot, event, "师徒清算数据尚未就绪，请检查启动迁移。", **buttons)
+        await handle_send(bot, event, "解除师徒功能暂不可用，请联系管理员处理。", **buttons)
         await unbind_mentor.finish()
     if settlement.status == "ledger_unavailable":
         await handle_send(

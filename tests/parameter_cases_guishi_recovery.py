@@ -226,7 +226,7 @@ def register(case):
             await probe.command("鬼市存灵石", "鬼市存灵石 20000000")
             before_balance = application.guishi_get_account("900001")[0]
             with patch.object(application.guishi_listing_fill_service, "match", side_effect=RuntimeError("isolated match fault")), \
-                    patch.object(module, "report_exception", return_value="处理提示（定位号：recovery-test）") as reported:
+                    patch.object(module, "report_exception", return_value="：（定位号：recovery-test）") as reported:
                 entry = next(row for row in probe.entries if row['command'] == '鬼市求购')
                 with watch_handler_catches(entry) as caught:
                     result = await run_case(entry, "parameter", 967010,

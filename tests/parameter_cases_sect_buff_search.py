@@ -124,7 +124,7 @@ def register(case):
         randint, choice = _patch_random(module)
         with randint, choice:
             failed = await probe.command("宗门功法搜寻", "宗门功法搜寻", number=989003)
-        assert "回执未保存" in failed and "撤销" in failed, failed
+        assert "记录未能保存" in failed and "撤销" in failed, failed
         assert probe.rows(database, "SELECT mainbuff,sect_used_stone,sect_materials FROM sects WHERE sect_id=?", (sid,)) == before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_buff_search_operations") == [(0,)]
         assert probe.rows(database, "SELECT n FROM isolated_effect") == [(0,)]

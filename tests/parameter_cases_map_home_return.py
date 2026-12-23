@@ -172,7 +172,7 @@ def register(case):
         )
         corrupt = await probe.command("回府", "回府", number=973307)
         assert reason_text("map_home_return_receipt_invalid") in corrupt, corrupt
-        assert "回府回执" in corrupt, corrupt
+        assert "回府记录" in corrupt, corrupt
         assert _projection(probe, 973307)["position"] == before_position
         _assert_integrity(probe)
 
@@ -199,7 +199,7 @@ def register(case):
             "BEFORE INSERT ON map_home_return_operations "
             "BEGIN SELECT RAISE(IGNORE); END",
             "map_home_return_receipt_write_rejected",
-            "回府回执",
+            "回府记录",
         ),
         (
             "receipt-rewrite",
@@ -208,7 +208,7 @@ def register(case):
             "BEGIN UPDATE map_home_return_operations SET node_name='rewritten' "
             "WHERE operation_id=NEW.operation_id; END",
             "map_home_return_receipt_projection_mismatch",
-            "回府回执",
+            "回府记录",
         ),
     )
     for index, (label, database, trigger, reason, subject_label) in enumerate(write_faults):

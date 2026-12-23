@@ -2694,7 +2694,7 @@ def set_enabled(
         if result.status == "state_changed":
             return "活动配置已更新，请重新载入后再操作"
         if not result.succeeded:
-            return "活动配置保存失败：写入冲突"
+            return "活动设置保存失败：内容已变化，请刷新后重试。"
         return result.result_text
 
     if not target_text:

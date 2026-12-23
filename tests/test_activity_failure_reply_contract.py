@@ -29,8 +29,8 @@ class ActivityFailureReplyContractTests(unittest.TestCase):
         send = AsyncMock()
         args = SimpleNamespace(extract_plain_text=lambda: "不存在的目标")
         reply = ReplyPlan(TextReply(
-            ("活动回执保存失败，本次奖励已撤销",),
-            reason="activity_receipt_write_rejected",
+            ("活动记录保存失败，本次奖励已撤销",),
+            reason="activity_redemption_receipt_write_rejected",
             subject="actor",
         ))
         with (
@@ -60,8 +60,8 @@ class ActivityFailureReplyContractTests(unittest.TestCase):
         ):
             with self.subTest(command=matcher):
                 text = self._invoke(matcher, has_args=has_args)
-                self.assertIn("发起方", text)
-                self.assertIn("活动回执保存失败，本次奖励已撤销", text)
+                self.assertIn("活动兑换记录保存失败，本次兑换已撤销", text)
+                self.assertNotIn("发起方", text)
                 self.assertNotIn("未知错误", text)
 
     def test_community_rejection_uses_chinese_action_label(self):
@@ -89,7 +89,7 @@ class ActivityFailureReplyContractTests(unittest.TestCase):
         ):
             asyncio.run(commands.activity_community_claim_cmd.handlers[0].call("bot", event, args))
         text = send.call_args.args[2]
-        self.assertIn("共建领奖处理提示", text)
+        self.assertIn("共建领奖：", text)
         self.assertNotIn("/private/path", text)
 
     def test_detailed_service_result_keeps_activity_gate_reason(self):

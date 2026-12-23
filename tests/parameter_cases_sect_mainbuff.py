@@ -90,7 +90,7 @@ def register(case):
             receipt_count=receipt_count,
             trigger_effects=effects,
         )
-        assert "回执未保存" in reply and "撤销" in reply, reply
+        assert "记录未能保存" in reply and "撤销" in reply, reply
         assert after == before, (before, after)
         assert player_buff == [(0,)], player_buff
         assert receipt_count == [(0,)], receipt_count

@@ -49,7 +49,7 @@ def test_medicine_bath_reply_contract_for_onebot_qq_markdown_and_fallback():
             "药浴前已自动结算炼体气血：100",
         ],
         [
-            "炼体药浴处理提示：药浴操作回执保存失败",
+            "炼体药浴：药浴操作记录保存失败",
             "本次药浴已撤销，故障解除后可重试原指令。",
         ],
     )

@@ -268,7 +268,7 @@ class LotterySettlementServiceTests(unittest.TestCase):
         self.assertNotIn("lottery_pool", sign_handler + lottery_handler)
         self.assertFalse((base_path / "lottery_pool.py").exists())
         self.assertNotIn("_legacy_lottery_service", source)
-        self.assertIn("鸿运功能需要完成数据库迁移后才能使用", source)
+        self.assertIn("鸿运功能暂不可用，请联系管理员处理。", source)
 
         plugin_source = (Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/plugin.py").read_text(encoding="utf-8")
         self.assertNotIn("XIUXIAN_SIGN_IN_LEGACY_LOTTERY", plugin_source)

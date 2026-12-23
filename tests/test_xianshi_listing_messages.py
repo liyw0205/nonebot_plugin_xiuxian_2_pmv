@@ -139,7 +139,7 @@ def test_auto_listing_reason_is_not_raised_as_unknown_status():
         with pytest.raises(FinishedException):
             asyncio.run(trade.xianshi_auto_add_(bot, event, args))
     reply = captured.call_args.args[2]
-    assert "仙肆自动上架回执保存失败" in reply
+    assert "仙肆自动上架记录保存失败" in reply
     assert "auto-op" in reply
 
 

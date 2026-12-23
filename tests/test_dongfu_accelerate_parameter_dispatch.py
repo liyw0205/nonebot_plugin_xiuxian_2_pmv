@@ -44,7 +44,7 @@ def test_accelerate_known_rejections_keep_specific_reasons_in_message_adapters()
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     for part, subject, label in (("inventory", "item:21005", "灵息露"),
-                                 ("state", "plot:1", "1号灵田"), ("receipt", "receipt", "催熟回执")):
+                                 ("state", "plot:1", "1号灵田"), ("receipt", "receipt", "催熟记录")):
         for suffix in ("write_rejected", "projection_mismatch"):
             reason = f"dongfu_accelerate_{part}_{suffix}"
             capture = AsyncMock()

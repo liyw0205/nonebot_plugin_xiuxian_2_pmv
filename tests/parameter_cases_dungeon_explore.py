@@ -58,7 +58,7 @@ def register(case):
                 failed = await probe.command("探索副本", number=number)
                 rows = probe.rows(game, "SELECT phase,result_status,prepared_json FROM dungeon_explore_operations WHERE operation_id=?", (operation,))
                 probe.evidence.update(reply=failed, receipt=rows, assets_unchanged=assets(probe) == before)
-                assert "副本探索结算回执保存失败" in failed and "获得" not in failed, failed
+                assert "副本探索结算记录保存失败" in failed and "获得" not in failed, failed
                 assert assets(probe) == before
                 assert len(rows) == 1 and rows[0][:2] == ("prepared", ""), rows
             finally:
@@ -92,7 +92,7 @@ def register(case):
             (game, "AFTER UPDATE ON user_xiuxian", "NEW.user_id='900001'", "UPDATE user_xiuxian SET hp=1 WHERE user_id=NEW.user_id", "玩家资源与结算计划不一致", "prepared"),
             (player, "BEFORE UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "SELECT RAISE(IGNORE)", "进度保存失败", "prepared"),
             (player, "AFTER UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "进度与结算计划不一致", "prepared"),
-            (game, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE dungeon_explore_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "结算回执与请求不一致", "prepared"),
+            (game, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE dungeon_explore_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "结算记录与操作不一致", "prepared"),
             (game, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE user_xiuxian SET stone=0 WHERE user_id='900001'", "玩家资源与结算计划不一致", "prepared"),
         )
         with live_manager() as (module, manager):
@@ -149,7 +149,7 @@ def register(case):
                     (operation,),
                 )
                 assert row and row[0][0] == "intent", row
-                assert "内部异常" in failed and "获得" not in failed, failed
+                assert "暂时无法确认操作结果" in failed and "获得" not in failed, failed
             finally:
                 probe.seed(game, "DROP TRIGGER exploration_intent_recovery_fault")
 
@@ -229,7 +229,7 @@ def register(case):
                 failed = await probe.command("探索副本", number=number, allow_exception=True)
                 row = probe.rows(game, "SELECT phase,intent_json FROM dungeon_explore_operations WHERE operation_id=?", (operation,))
                 assert row and row[0][0] == "intent", row
-                assert "内部异常" in failed and "当前：第2层" not in failed, failed
+                assert "暂时无法确认操作结果" in failed and "当前：第2层" not in failed, failed
             finally:
                 probe.seed(game, "DROP TRIGGER exploration_intent_inventory_fault")
             frozen = json.loads(row[0][1])
@@ -281,7 +281,7 @@ def register(case):
                 failed = await probe.command("探索副本", number=number, allow_exception=True)
                 row = probe.rows(game, "SELECT phase,intent_json FROM dungeon_explore_operations WHERE operation_id=?", (operation,))
                 assert row and row[0][0] == "intent", row
-                assert "内部异常" in failed and "获得" not in failed, failed
+                assert "暂时无法确认操作结果" in failed and "获得" not in failed, failed
             finally:
                 probe.seed(game, "DROP TRIGGER exploration_intent_team_fault")
             intent = json.loads(row[0][1])
@@ -459,8 +459,8 @@ def register(case):
                 assert database_projection(probe) == committed
 
             for index, (timing, body, phrase) in enumerate((
-                ("BEFORE", "SELECT RAISE(IGNORE)", "结算回执保存失败"),
-                ("AFTER", "UPDATE dungeon_explore_operations SET result_status='applied' WHERE operation_id=NEW.operation_id", "结算回执与请求不一致"),
+                ("BEFORE", "SELECT RAISE(IGNORE)", "结算记录保存失败"),
+                ("AFTER", "UPDATE dungeon_explore_operations SET result_status='applied' WHERE operation_id=NEW.operation_id", "结算记录与操作不一致"),
             )):
                 ready(probe, module, manager)
                 probe.seed(game, "UPDATE user_cd SET type=1 WHERE user_id='900001'")
@@ -525,7 +525,7 @@ def register(case):
                            "BEGIN SELECT RAISE(ABORT,'isolated real exploration abort'); END")
                 try:
                     failed = await probe.command("探索副本", number=number, allow_exception=True)
-                    assert "定位号：" in failed and "内部异常" in failed and "获得" not in failed, failed
+                    assert "定位号：" in failed and "暂时无法确认操作结果" in failed and "获得" not in failed, failed
                     assert any("isolated real exploration abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     assert assets(probe) == before
                     rows = probe.rows(game, "SELECT phase FROM dungeon_explore_operations WHERE operation_id=?", (operation,))
@@ -538,7 +538,7 @@ def register(case):
             number = resource_encounter_number(module, manager, profile["level"], int(profile["exp"]), start=993500)
             with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed exploration reply failure"))):
                 failed = await probe.command("探索副本", number=number, allow_exception=True)
-            assert "定位号：" in failed and "内部异常" in failed, failed
+            assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
             assert any("isolated committed exploration reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
             assert probe.rows(game, "SELECT phase,result_status FROM dungeon_explore_operations WHERE operation_id=?",
                               (f"dungeon-explore:{number}:900001",)) == [("completed", "applied")]

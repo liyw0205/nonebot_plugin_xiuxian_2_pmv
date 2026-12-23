@@ -177,7 +177,7 @@ def register(case):
             caught_exceptions=failed_call.get("caught_exceptions", []),
         )
         assert "尚未建设洞府" not in reply, reply
-        assert "我的洞府处理提示" in reply and "定位号" in reply, reply
+        assert "我的洞府：" in reply and "定位号" in reply, reply
         errors = "\n".join(failed_call.get("errors", []))
         assert "access to dongfu_status.built is prohibited" in errors, failed_call
         assert "仙界·九重天·云宫" in recovered and "1块可收获" in recovered, recovered

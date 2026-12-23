@@ -102,7 +102,7 @@ async def transport_contract(reply):
         else:
             markdown_send.assert_awaited_once()
             rendered = str(markdown_send.call_args.args[2])
-            assert "领取成功" in rendered or "写入未完成" in rendered
+            assert "领取成功" in rendered or "未能领取" in rendered
         if onebot:
             markdown_send.assert_not_awaited()
 
@@ -375,7 +375,7 @@ def register(case):
                     state.database, "SELECT name FROM isolated_weekly_abort_effect"
                 )
                 abort_logs = failure["logs"]
-                assert "内部异常" in failure_reply, failure_reply
+                assert "暂时无法确认操作结果" in failure_reply, failure_reply
                 assert failure["status"] == "exception", failure
                 assert any("isolated weekly goal abort" in error for error in failure["errors"]), failure
                 assert receipt and receipt[0][0] == "hp" and receipt[0][2] == "pending", receipt
@@ -384,7 +384,7 @@ def register(case):
                 assert goal_after_failure and goal_after_failure[0] == (0, "{}"), goal_after_failure
                 assert abort_effects == [], abort_effects
                 assert any("isolated weekly goal abort" in row["exception"] for row in abort_logs), abort_logs
-                await task_message_contract(failure_reply, "内部异常")
+                await task_message_contract(failure_reply, "暂时无法确认操作结果")
 
                 probe.seed(state.database, "DROP TRIGGER abort_hp_weekly_progress")
                 reply = await task_command(probe, "宗门任务完成", number=987012)

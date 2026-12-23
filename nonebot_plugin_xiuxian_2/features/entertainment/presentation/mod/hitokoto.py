@@ -24,7 +24,7 @@ async def hitokoto_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     if not text:
         await handle_send(
             bot, event,
-            "获取随机一言失败：接口返回为空",
+            "获取随机一言失败：未能取得一言内容",
             md_type="娱乐",
             k1="重试", v1="随机一言",
             k2="舔狗日记", v2="舔狗日记",

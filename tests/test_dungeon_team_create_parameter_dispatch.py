@@ -44,11 +44,11 @@ class DungeonTeamCreateParameterDispatchTests(unittest.TestCase):
     def test_failure_reasons_keep_team_subject_through_onebot_qq_and_fallback(self):
         reasons = (
             ("dungeon_team_create_state_write_rejected", "队伍主记录保存失败"),
-            ("dungeon_team_create_state_projection_mismatch", "队伍主记录与创建请求不一致"),
-            ("dungeon_team_create_members_write_rejected", "队伍成员索引保存失败"),
-            ("dungeon_team_create_members_projection_mismatch", "队伍成员索引与创建请求不一致"),
-            ("dungeon_team_create_receipt_write_rejected", "队伍创建回执保存失败"),
-            ("dungeon_team_create_receipt_projection_mismatch", "队伍创建回执与请求不一致"),
+            ("dungeon_team_create_state_projection_mismatch", "队伍主记录与创建操作不一致"),
+            ("dungeon_team_create_members_write_rejected", "队伍成员记录保存失败"),
+            ("dungeon_team_create_members_projection_mismatch", "队伍成员记录与创建操作不一致"),
+            ("dungeon_team_create_receipt_write_rejected", "队伍创建记录保存失败"),
+            ("dungeon_team_create_receipt_projection_mismatch", "队伍创建记录与操作不一致"),
         )
         for reason, phrase in reasons:
             with self.subTest(reason=reason):

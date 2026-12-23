@@ -862,7 +862,7 @@ async def remaname_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, ar
     if result.status == "stone_insufficient":
         msg = f"修改道号需要消耗{XiuConfig().remaname}灵石，你的灵石不足！"
     elif result.status == "schema_missing":
-        msg = "改名服务尚未就绪，请检查启动迁移。"
+        msg = "改名功能暂不可用，请联系管理员处理。"
     elif result.status == "item_missing":
         msg = "修改道号需要消耗1个易名符！"
     elif result.status == "name_conflict":
@@ -1072,7 +1072,7 @@ async def hongyun_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     with DatabaseUnitOfWork(get_paths().game_db) as uow:
         migrated_lottery = LotteryRepository.schema_exists(uow)
     if not migrated_lottery:
-        await handle_send(bot, event, "鸿运功能需要完成数据库迁移后才能使用。")
+        await handle_send(bot, event, "鸿运功能暂不可用，请联系管理员处理。")
         await hongyun.finish()
     snapshot = LotteryApplication(str(get_paths().game_db)).snapshot(business_date)
     from ...sign_in.commands import format_lottery_snapshot
@@ -1342,7 +1342,7 @@ async def restart_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, sta
         elif result.status == "state_changed":
             msg = result_failure("重入仙途", result)
         else:
-            msg = "重入仙途服务暂不可用，请检查数据库迁移后重试。"
+            msg = "重入仙途功能暂不可用，请联系管理员处理。"
         await handle_send(bot, event, msg)
         await restart.finish()
     else:
@@ -1409,7 +1409,7 @@ async def handle_user_choice(bot: Bot, event: GroupMessageEvent | PrivateMessage
     elif result.status == "state_changed":
         msg += result_failure("重入仙途", result)
     else:
-        msg += "重入仙途服务暂不可用，请检查数据库迁移后重试。"
+        msg += "重入仙途功能暂不可用，请联系管理员处理。"
 
     await handle_send(bot, event, msg)
 
@@ -1826,7 +1826,7 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
         stamina_cost=10,
     )
     if settlement.status == "schema_missing":
-        msg = "偷窃服务尚未就绪，请检查启动迁移。"
+        msg = "偷窃功能暂不可用，请联系管理员处理。"
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     elif settlement.status == "stone_insufficient":
@@ -1836,7 +1836,7 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
     elif settlement.status == "user_missing":
         msg = "对方未踏入修仙界，不要对杂修出手！"
     elif not settlement.succeeded:
-        msg = result_failure("偷窃", settlement, subjects={user_id: "偷窃方", steal_qq: "被偷方"})
+        msg = result_failure("偷窃", settlement, subjects={user_id: "你", steal_qq: "对方"})
     else:
         msg, victim_msg = _stone_theft_messages(
             settlement, user_info['user_name'], steal_user['user_name']
@@ -1937,7 +1937,7 @@ async def rob_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Command
         stamina_cost=15,
     )
     if settlement.status == "schema_missing":
-        msg = "抢劫服务尚未就绪，请检查启动迁移。"
+        msg = "抢劫功能暂不可用，请联系管理员处理。"
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     elif settlement.status == "robber_injured":
@@ -1947,7 +1947,7 @@ async def rob_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Command
     elif settlement.status == "user_missing":
         msg = "对方未踏入修仙界，不可抢劫！"
     elif not settlement.succeeded:
-        msg = result_failure("抢劫", settlement, subjects={user_id: "发起方", give_qq: "目标方"})
+        msg = result_failure("抢劫", settlement, subjects={user_id: "你", give_qq: "对方"})
     else:
         await send_msg_handler(bot, event, '决斗场', bot.self_id, settlement.battle_messages)
         msg, victim_msg = _stone_robbery_messages(settlement, user_mes['user_name'])

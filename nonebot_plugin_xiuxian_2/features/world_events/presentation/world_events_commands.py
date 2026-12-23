@@ -1339,7 +1339,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
     prior_attack = demon_attack_application.get_result(operation_id)
     if prior_attack is not None and prior_attack.status in {"applied", "duplicate"}:
         msg = (
-            f"讨伐已结算（重放）。\n"
+            f"讨伐已结算（显示原结果）。\n"
             f"本次贡献：{number_to(prior_attack.real_damage)}\n"
             f"该讨伐请求已经处理，无需重复提交。"
         )
@@ -1374,7 +1374,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         )
     if settlement.status == "duplicate":
         msg = (
-            f"讨伐已结算（重放）。\n"
+            f"讨伐已结算（显示原结果）。\n"
             f"本次贡献：{number_to(settlement.real_damage)}\n"
             f"该讨伐请求已经处理，无需重复提交。"
         )

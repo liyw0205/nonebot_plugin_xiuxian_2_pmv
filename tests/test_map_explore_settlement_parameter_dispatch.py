@@ -44,7 +44,7 @@ def test_explore_settlement_reason_survives_onebot_and_qq_formatters():
     message = result_failure(
         "探索结算",
         {"reason": reason, "subject": "receipt"},
-        subjects={"receipt": "探索结算回执"},
+        subjects={"receipt": "探索结算记录"},
     )
     event = make_event("探索结算", "900001", 974299)
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
@@ -75,4 +75,4 @@ def test_explore_settlement_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         rendered = str(delivered.await_args.args[2]).replace("\r", "")
-        assert "探索结算回执" in rendered and reason_text(reason) in rendered, rendered
+        assert "探索结算记录" in rendered and reason_text(reason) in rendered, rendered

@@ -202,7 +202,7 @@ def register(case):
             assert "已处理" in repeated, repeated
             assert _purchase_projection(probe) == final
             conflict = await probe.command("历练兑换", "历练兑换 1999 2", number=999500 + index, allow_exception=True)
-            assert "该操作号已用于不同内容的请求" in conflict, conflict
+            assert "这条指令已用于另一项内容" in conflict, conflict
             assert _purchase_projection(probe) == final
 
     @case("training-group-purchase-unfinished-ledger", "历练兑换", "business committed before ledger finish; original message resumes",
@@ -229,7 +229,7 @@ def register(case):
             after = _purchase_projection(probe)
             assert all(after[key] == before[key] for key in ("training", "inventory", "receipts"))
             if damaged:
-                assert "回执损坏" in reply and after == before, reply
+                assert "记录无法读取" in reply and after == before, reply
             else:
                 assert "已处理" in reply and after["ledger"][0][2] == "applied" and len(after["audit"]) == 1, (reply, after)
             probe.evidence[str(damaged)] = dict(reply=reply, business_preserved=True)

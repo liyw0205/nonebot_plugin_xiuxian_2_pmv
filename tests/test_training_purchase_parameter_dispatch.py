@@ -93,10 +93,10 @@ def test_training_purchase_reasons_survive_onebot_qq_and_fallback() -> None:
         ("training_purchase_state_write_rejected", "状态保存失败"),
         ("training_points_projection_mismatch", "积分与兑换结果不一致"),
         ("training_weekly_purchases_projection_mismatch", "限购与兑换结果不一致"),
-        ("training_inventory_write_rejected", "物品入库失败"),
-        ("training_inventory_projection_mismatch", "背包结果与请求不一致"),
-        ("training_purchase_receipt_write_rejected", "回执保存失败"),
-        ("training_purchase_receipt_projection_mismatch", "回执与请求不一致"),
+        ("training_inventory_write_rejected", "物品发放失败"),
+        ("training_inventory_projection_mismatch", "历练兑换背包结果与操作不一致"),
+        ("training_purchase_receipt_write_rejected", "记录保存失败"),
+        ("training_purchase_receipt_projection_mismatch", "记录与操作不一致"),
     )
     for reason, phrase in cases:
         outcome = OperationOutcome.failed(

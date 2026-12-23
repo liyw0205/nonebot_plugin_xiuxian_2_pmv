@@ -416,7 +416,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
                 {"create_time": "2026-10-04 10:00:00", "scheduled_time": "采药"},
             )
 
-        self.assertIn("悬赏结算回执保存失败", message)
+        self.assertIn("悬赏结算记录保存失败", message)
         self.assertIn("work_settlement_receipt_write_rejected", message)
         self.assertIn("work-op-1", message)
         send.assert_awaited_once()

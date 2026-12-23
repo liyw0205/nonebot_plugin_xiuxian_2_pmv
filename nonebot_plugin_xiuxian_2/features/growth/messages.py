@@ -8,21 +8,21 @@ from .domain import CATALOG
 REASONS = {
     "growth_not_initialized": "请先开启修行目标。",
     "growth_disabled": "修行目标暂未开放，已领取记录仍可查看。",
-    "growth_prerequisite_missing": "前置目标尚未领取奖励。",
-    "growth_optional_limit": "已领取两项自选奖励，自选奖励额度已用完。",
+    "growth_prerequisite_missing": "请先领取这项目标的奖励，再继续领取后续奖励。",
+    "growth_optional_limit": "已领取两项自选奖励，不能再领取其他自选奖励。",
     "growth_goal_incomplete": "尚未达成这个目标。",
     "growth_graduation_incomplete": "请先领取四项基础和两项自选奖励。",
     "growth_goal_invalid": "目标名称不正确，请查看修行目标选择。",
     "growth_category_invalid": "可查看基础、自选、记录或具体目标。",
     "operation_conflict": "这条请求已用于其他目标，请重新发送指令。",
     "growth_write_rejected": "成长奖励保存失败，请查看领取记录核对后重试。",
-    "growth_receipt_invalid": "成长奖励回执不一致，请联系管理员核对。",
+    "growth_receipt_invalid": "成长奖励领取记录与结果不一致，请联系管理员核对。",
     "user_missing": "没有找到当前角色的修仙存档。",
     "actor_profile_conflict": "当前角色存在重复存档，请联系管理员处理。",
     "operation_invalid": "无法识别这条请求，请重新发送指令。",
     "growth_configuration_invalid": "成长奖励配置无效，请联系管理员检查奖励金额。",
     "stone_negative_balance": "当前角色灵石余额为负数，请联系管理员核对。",
-    "integer_invalid": "灵石记录不是有效整数，请联系管理员核对。",
+    "integer_invalid": "灵石数量记录有误，请联系管理员核对。",
 }
 
 
@@ -35,7 +35,7 @@ def failure(reason, subject=""):
     if reason == "growth_write_rejected":
         text = {"stone": "灵石保存失败，请查看领取记录核对后重试。",
                 "claim": "成长领奖记录保存失败，请查看领取记录核对后重试。",
-                "ledger": "成长奖励回执保存失败，请查看领取记录核对后重试。"}.get(subject, text)
+                "ledger": "成长奖励领取结果保存失败，请查看领取记录核对后重试。"}.get(subject, text)
     if subject in CATALOG:
         text = f"{CATALOG[subject].title}：{text}"
     if reason == "growth_not_initialized":
@@ -79,11 +79,11 @@ def status_message(view, *, step_reward, graduation_reward):
         goal = CATALOG[row.goal_key]
         state = "已领取" if row.claim_state == "applied" else "可领取" if row.claim_state == "available" else "待完成"
         if row.blocked_reason == "growth_optional_limit":
-            state = "额度已用完"
+            state = "自选奖励已领满"
         elif row.blocked_reason == "growth_disabled":
             state = "暂未开放"
         elif row.blocked_reason == "growth_prerequisite_missing" and row.amount >= goal.target:
-            state = "待领取前置"
+            state = "先领取前面的目标奖励"
         unit = "分钟" if goal.key == "cultivate_30" else ""
         lines.append(f"{goal.title} · {state} · {row.amount}/{goal.target}{unit}")
         if len(rows) == 1:
@@ -96,7 +96,7 @@ def status_message(view, *, step_reward, graduation_reward):
                 if row.blocked_reason == "growth_prerequisite_missing" and subject:
                     links.append((subject.title, f"修行目标 {subject.title}"))
             if row.history_state in ("history_unknown", "source_unavailable") and row.amount < goal.target:
-                lines.append("旧历史没有可靠记录，可通过后续实际修行完成。" if row.history_state == "history_unknown" else "旧历史暂不可读取，可通过后续实际修行完成。")
+                lines.append("以前的修行没有可靠记录，可从现在开始继续修行来完成目标。" if row.history_state == "history_unknown" else "以前的修行记录暂时无法读取，可从现在开始继续修行来完成目标。")
             if goal.kind != "graduation":
                 links.append((goal.entry_command, goal.entry_command))
                 links.extend(goal.related_commands)

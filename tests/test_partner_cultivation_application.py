@@ -203,7 +203,7 @@ class PartnerCultivationApplicationTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
 
         self.legacy_affection_storage()
-        for user_id, subject, label in (("a", "actor", "发起方"), ("b", "target", "目标方")):
+        for user_id, subject, label in (("a", "actor", ""), ("b", "target", "对方")):
             with self.subTest(user=user_id):
                 with db_backend.transaction(self.player) as conn:
                     conn.execute(

@@ -1,6 +1,6 @@
 """地图（map）玩家状态表的 schema 归属与 fail-closed 合同。
 
-审计结论：`map_daily_limit`、`map_status`、`map_mission` 此前在仓库里**没有任何启动迁移**
+审计结论：`map_daily_limit`、`map_status`、`map_mission` 此前在仓库里**没有任何管理员处理**
 创建过（只有测试自建），运行期靠仓储的 `ALTER TABLE ... ADD COLUMN` 惰性补列；
 `map_cooldown`、`map_explore_status` 由 `map.003`/`map.005` 建出但只含部分列。
 

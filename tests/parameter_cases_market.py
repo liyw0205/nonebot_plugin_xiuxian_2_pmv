@@ -155,7 +155,7 @@ def register(case):
             assert probe.rows(probe.context.paths.game_db, "SELECT user_stamina FROM user_xiuxian WHERE user_id='900001'") == [(90,)]
             after, stock = balances(probe), backpack(probe)
             text = await probe.command("仙肆快速购买", f"仙肆快速购买 {name} 3", number=950004)
-            assert "请求" in text and "不同内容" in text, text
+            assert "请求" in text and "另一项内容" in text, text
             assert after == balances(probe) and stock == backpack(probe)
         probe.evidence.update(resumed_count=1, total_count=2, total_stamina=10, altered_request_rejected=True)
 
@@ -302,7 +302,7 @@ def register(case):
         "鬼市取消求购",
         "订单ID -> 重复取消",
         "隔离鬼市账户有足够冻结灵石且订单未撮合",
-        "取消只退未成交金额，删除订单并写操作回执，重复请求不重复退款",
+        "取消只退未成交金额，删除订单并写操作记录，重复请求不重复退款",
         group="market-guishi-parameters",
     )
     async def guishi_cancel_refund(probe):
@@ -341,7 +341,7 @@ def register(case):
         "鬼市求购",
         "空白/最低价/非法数字/多余参数",
         "真实物品、背包和足额鬼市账户，所有非法参数必须在订单写入前拒绝",
-        "格式、价格和参数数量拒绝，钱包、背包、订单和操作回执零写",
+        "格式、价格和参数数量拒绝，钱包、背包、订单和操作记录零写",
         group="market-guishi-parameters",
         outcome="rejection",
     )

@@ -69,7 +69,7 @@ def _assert_status_failure_message_survives_onebot_and_qq_formatters():
         asyncio.run(handler(bot=onebot, event=event))
     capture.assert_awaited_once()
     message = capture.await_args.args[2]
-    assert "我的洞府处理提示" in message and "定位号" in message
+    assert "我的洞府：" in message and "定位号" in message
     assert "尚未建设洞府" not in message
 
     for bot, use_markdown, fallback in (
@@ -99,5 +99,5 @@ def _assert_status_failure_message_survives_onebot_and_qq_formatters():
             asyncio.run(utils.send_msg_handler(bot, event, "我的洞府", "900000", [message]))
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
-        assert "我的洞府处理提示" in delivered.await_args.args[2]
+        assert "我的洞府：" in delivered.await_args.args[2]
         assert "定位号" in delivered.await_args.args[2]

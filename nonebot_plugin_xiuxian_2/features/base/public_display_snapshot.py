@@ -100,7 +100,7 @@ def display_snapshot_freshness(snapshot: Mapping[str, Any]) -> str:
     except (TypeError, ValueError, OverflowError):
         stamp = "时间未知"
     return (
-        f"公共榜单快照截至 {stamp}（最长缓存 60 分钟）；"
+        f"公共榜单更新于 {stamp}（最多延迟 60 分钟）；"
         "个人名次与资格按实时数据计算。"
     )
 

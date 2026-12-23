@@ -117,9 +117,9 @@ def register(case):
 
                 module = _seed(probe)
                 subject_label = {
-                    "stone_wallet": "灵石钱包",
+                    "stone_wallet": "灵石",
                     "array": "洞府阵法",
-                    "receipt": "操作回执",
+                    "receipt": "操作记录",
                 }.get(subject, "玄铁阵石")
                 game, player = probe.context.paths.game_db, probe.context.paths.player_db
                 target = game if database == "game" else player
@@ -236,7 +236,7 @@ def register(case):
         )
         before = _business(probe)
         reply = await _command(probe, number=972160)
-        assert reason_text("dongfu_array_receipt_invalid") in reply and "操作回执" in reply, reply
+        assert reason_text("dongfu_array_receipt_invalid") in reply and "操作记录" in reply, reply
         assert _business(probe) == before
         _database_projection(probe)
 

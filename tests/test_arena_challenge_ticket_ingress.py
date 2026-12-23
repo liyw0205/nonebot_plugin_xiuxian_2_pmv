@@ -86,7 +86,7 @@ class ArenaChallengeTicketIngressTests(unittest.TestCase):
             ):
                 with self.assertRaises(FinishedException):
                     await registered.call(bot, event, args="竞技场挑战券")
-                self.assertIn("竞技场挑战券使用回执保存失败", replies[-1][0][2])
+                self.assertIn("竞技场挑战券使用记录保存失败", replies[-1][0][2])
                 with db_backend.transaction(self.game) as conn:
                     conn.execute("DROP TRIGGER refuse_receipt")
                 with self.assertRaises(FinishedException):
@@ -120,10 +120,10 @@ class ArenaChallengeTicketIngressTests(unittest.TestCase):
                     patch.object(utils, "_send_event_message", plain),
                     patch.object(utils, "_send_markdown_or_keyboard", markdown_send),
                 ):
-                    await utils.handle_send(bot, SimpleNamespace(get_user_id=lambda: "u"), "竞技场挑战券使用回执保存失败", md_type="竞技场", k1="竞技场", v1="竞技场查看")
+                    await utils.handle_send(bot, SimpleNamespace(get_user_id=lambda: "u"), "竞技场挑战券使用记录保存失败", md_type="竞技场", k1="竞技场", v1="竞技场查看")
                 if onebot or not markdown or send_fails:
                     plain.assert_awaited_once()
-                    self.assertEqual(plain.call_args.kwargs["message"], "竞技场挑战券使用回执保存失败")
+                    self.assertEqual(plain.call_args.kwargs["message"], "竞技场挑战券使用记录保存失败")
                 else:
                     markdown_send.assert_awaited_once()
 

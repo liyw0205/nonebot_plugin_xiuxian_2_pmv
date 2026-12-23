@@ -201,8 +201,8 @@ def test_purchase_receipt_rejection_replies_specific_reason_and_recovers(tmp_pat
         uow.execute("CREATE TRIGGER refuse_arena_receipt BEFORE INSERT ON arena_purchase_operations BEGIN SELECT RAISE(IGNORE); END")
     handlers = _handlers(context)
     failed = handlers.run("arena_buy_", "1 2", event_id="receipt-failure")
-    assert "回执保存失败" in failed
-    assert "竞技场兑换写入未完成" not in failed
+    assert "记录保存失败" in failed
+    assert "竞技场兑换未能领取" not in failed
     assert _purchase_state(context) == (100, {"_last_reset": "2026-10-07", "1": 1}, [])
     assert _query(context.game, "SELECT status FROM operation_ledger WHERE operation_id='arena-purchase:receipt-failure:u'") == [("failed",)]
     with DatabaseUnitOfWork(context.game) as uow:
@@ -229,10 +229,10 @@ def test_purchase_reason_reply_keeps_onebot_qq_markdown_and_send_failure_contrac
                 patch.object(utils, "_send_event_message", plain),
                 patch.object(utils, "_send_markdown_or_keyboard", markdown_send),
             ):
-                await utils.handle_send(bot, SimpleNamespace(get_user_id=lambda: "u"), "竞技场兑换回执保存失败", md_type="竞技场", k1="竞技场", v1="竞技场查看")
+                await utils.handle_send(bot, SimpleNamespace(get_user_id=lambda: "u"), "竞技场兑换记录保存失败", md_type="竞技场", k1="竞技场", v1="竞技场查看")
             if onebot or not markdown or send_fails:
                 plain.assert_awaited_once()
-                assert plain.call_args.kwargs["message"] == "竞技场兑换回执保存失败"
+                assert plain.call_args.kwargs["message"] == "竞技场兑换记录保存失败"
             else:
                 markdown_send.assert_awaited_once()
 
@@ -267,7 +267,7 @@ def test_purchase_reused_event_with_changed_original_quantity_or_item_is_conflic
     with patch.object(context.opponents, "state", side_effect=AssertionError("conflict must precede state")):
         message = handlers.run("arena_buy_", changed, event_id="conflict")
     assert SUCCESS not in message
-    assert message == "竞技场兑换：该操作号已用于不同内容的请求，请发送一条新命令。"
+    assert message == "竞技场兑换：这条指令已用于另一项内容，请重新发送指令。"
     assert _purchase_state(context) == before
     assert _query(context.game, "SELECT COUNT(*) FROM arena_purchase_operations") == [(1,)]
 
@@ -360,7 +360,7 @@ def test_real_rejected_settlement_receipt_never_becomes_duplicate_success_in_han
             patch.object(context.application, "settle", side_effect=AssertionError("rejected replay settle")):
         message = handlers.run("arena_challenge_", event_id="rejected")
     assert CONSOLATION not in message and VICTORY not in message
-    assert "\u62d2\u7edd" in message or "\u672a\u7ed3\u7b97" in message
+    assert "暂无法确认" in message or "未结算" in message
     assert context.application.settlement_result(operation_id="arena-challenge:rejected:u", challenger_id="u")["status"] == "limit_reached"
     assert _battle_state(context) == before
     handlers.fight.assert_not_called()
@@ -377,7 +377,7 @@ def test_real_challenge_receipt_rejection_keeps_reason_and_same_message_recovers
         )
     before = _battle_state(context)
     rejected = handlers.run("arena_challenge_", "1", event_id="receipt-recovery")
-    assert "竞技场结算回执保存失败" in rejected
+    assert "竞技场结算记录保存失败" in rejected
     ledger = json.loads(_query(context.game,
         "SELECT result_json FROM operation_ledger WHERE action='arena.settle'"
     )[0][0])
@@ -430,7 +430,7 @@ def test_missing_receipt_schema_is_reported_without_request_time_ddl(tmp_path, h
     purchase_before, battle_before = _purchase_state(context), _battle_state(context)
     message = _handlers(context).run(handler, "1 2" if handler == "arena_buy_" else "")
     assert SUCCESS not in message and CONSOLATION not in message and VICTORY not in message
-    assert any(text in message for text in ("\u5f02\u5e38", "\u672a\u5c31\u7eea", "\u672a\u7ed3\u7b97"))
+    assert any(text in message for text in ("异常", "暂不可用", "未结算"))
     assert {path: _query(path, "SELECT name,sql FROM sqlite_master ORDER BY name")
             for path in (context.game, context.player)} == schemas
     assert _purchase_state(context) == purchase_before and _battle_state(context) == battle_before

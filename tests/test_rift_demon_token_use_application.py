@@ -183,7 +183,7 @@ class RiftDemonTokenUseApplicationTests(unittest.TestCase):
 
         asyncio.run(invoke())
         self.assertEqual(len(replies), 2)
-        self.assertIn("斩妖令结算回执保存失败", replies[0][0][2])
+        self.assertIn("斩妖令结算记录保存失败", replies[0][0][2])
         self.assertIn("秘境 boss 已使用斩妖令结算", replies[1][0][2])
         with db_backend.connection(self.game_db) as conn:
             self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=20018").fetchone()[0], 0)

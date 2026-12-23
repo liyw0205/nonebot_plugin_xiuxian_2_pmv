@@ -200,7 +200,7 @@ def _harvest_snapshot_from_receipt(user_id: str, operation_id: str, receipt: dic
 def _harvest_failure_subjects(exc):
     subject = str(exc.details.get("subject", ""))
     label = {"plant_slots": "灵田状态", "harvest_snapshot": "收获方案",
-             "receipt": "收获回执", "outbox": "收获补偿事件"}.get(subject, "")
+             "receipt": "收获记录", "outbox": "收获统计记录"}.get(subject, "")
     if subject.startswith("item:"):
         item_id = subject.removeprefix("item:")
         definition = items.get_data_by_item_id(item_id) or {}
@@ -213,7 +213,7 @@ def _fertilize_failure_subjects(exc):
     if subject.startswith("plot:"):
         label = subject.removeprefix("plot:") + "号灵田"
     else:
-        label = {"item:21006": "五色灵壤", "receipt": "施肥回执"}.get(subject, "")
+        label = {"item:21006": "五色灵壤", "receipt": "施肥记录"}.get(subject, "")
     return {subject: label}
 
 
@@ -222,7 +222,7 @@ def _accelerate_failure_subjects(exc):
     if subject.startswith("plot:"):
         label = subject.removeprefix("plot:") + "号灵田"
     else:
-        label = {"item:21005": "灵息露", "receipt": "催熟回执"}.get(subject, "")
+        label = {"item:21005": "灵息露", "receipt": "催熟记录"}.get(subject, "")
     return {subject: label}
 
 
@@ -235,13 +235,13 @@ def _plant_failure_subjects(exc):
         config = SEED_CONFIG.get(_to_int(subject.removeprefix("item:")), {})
         label = config.get("name", "种子")
     elif subject == "receipt":
-        label = "种植回执"
+        label = "种植记录"
     return {subject: label}
 
 
 def _patrol_failure_subjects(exc):
     subject = str(exc.details.get("subject", ""))
-    label = {"actor": "玩家体力与灵石", "patrol": "巡山记录", "receipt": "巡山回执"}.get(subject, "")
+    label = {"actor": "玩家体力与灵石", "patrol": "巡山记录", "receipt": "巡山记录"}.get(subject, "")
     if subject.startswith("item:"):
         definition = items.get_data_by_item_id(subject.removeprefix("item:")) or {}
         label = definition.get("name", "巡山材料")
@@ -250,8 +250,8 @@ def _patrol_failure_subjects(exc):
 
 def _visit_failure_subjects(exc):
     subject = str(exc.details.get("subject", ""))
-    label = {"visitor": "来访方", "target": "目标方", "stone_wallet": "灵石钱包",
-             "receipt": "拜访奖励回执"}.get(subject, "")
+    label = {"visitor": "来访者", "target": "对方", "stone_wallet": "灵石",
+             "receipt": "拜访奖励记录"}.get(subject, "")
     return {subject: label}
 
 
@@ -731,7 +731,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         if len(parts) != 3 or parts[0] != uid or recorded_slot < 1:
             await handle_send(bot, event, result_failure("洞府种植", {
                 "reason": "dongfu_plant_receipt_invalid", "subject": "receipt",
-            }, subjects={"receipt": "种植回执"}))
+            }, subjects={"receipt": "种植记录"}))
             return
         result = dongfu_application.plant(
             operation_id=operation_id, user_id=uid, expected_slots="[]",
@@ -838,7 +838,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         if receipt is not None:
             snapshot = _harvest_snapshot_from_receipt(uid, operation_id, receipt)
             if snapshot is None:
-                await handle_send(bot, event, "洞府收获回执数据异常，请联系管理员核查收获记录。")
+                await handle_send(bot, event, "洞府收获记录有误，请联系管理员核查收获记录。")
                 return
             result = dongfu_application.harvest(
                 operation_id=operation_id,
@@ -1064,7 +1064,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if day is None:
             await handle_send(bot, event, result_failure("洞府巡山", {
                 "reason": "dongfu_patrol_receipt_invalid", "subject": "receipt",
-            }, subjects={"receipt": "巡山回执"}))
+            }, subjects={"receipt": "巡山记录"}))
             return
         result = dongfu_application.patrol(
             operation_id=operation_id, user_id=uid, day=day,
@@ -1376,7 +1376,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             subjects={
                 "stone_wallet": "灵石钱包",
                 "dongfu_status": "洞府状态",
-                "receipt": "扩建回执",
+                "receipt": "扩建记录",
                 f"item:{DONGFU_ITEM_DEED}": "洞府地契",
             },
         ))
@@ -1429,7 +1429,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     )
     if not result.succeeded:
         await handle_send(bot, event, result_failure(
-            "拜访洞府", result, subjects={"receipt": "拜访奖励回执"}
+            "拜访洞府", result, subjects={"receipt": "拜访奖励记录"}
         ))
         return
     replay = "（该请求已处理）" if result.status == "duplicate" else ""

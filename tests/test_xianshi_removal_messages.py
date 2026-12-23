@@ -99,7 +99,7 @@ def test_admin_and_clear_removal_rejections_are_explicit_replies():
             patch.object(trade, "handle_send", admin_captured):
         with pytest.raises(FinishedException):
             asyncio.run(trade.xian_shop_remove_by_admin_(bot, event, admin_args))
-    assert "仙肆下架回执保存失败" in admin_captured.call_args.args[2]
+    assert "仙肆下架记录保存失败" in admin_captured.call_args.args[2]
     assert "remove-1" in admin_captured.call_args.args[2]
 
     clear_captured = AsyncMock()

@@ -42,7 +42,7 @@ def test_stone_training_rejection_reply_contract_for_onebot_qq_and_fallback():
     event = make_event("灵石炼体", "900001", 980_010)
     replies = (
         [
-            "灵石炼体：灵石钱包，灵石扣除保存失败",
+            "灵石炼体：灵石，灵石扣除保存失败",
             "本次灵石炼体已撤销，故障解除后可重试原指令。",
         ],
         [
@@ -50,7 +50,7 @@ def test_stone_training_rejection_reply_contract_for_onebot_qq_and_fallback():
             "本次灵石炼体已撤销，请联系管理员核对炼体记录。",
         ],
         [
-            "灵石炼体：操作回执，炼体操作回执保存失败",
+            "灵石炼体：操作记录，炼体操作记录保存失败",
             "本次灵石炼体已撤销，故障解除后可重试原指令。",
         ],
     )

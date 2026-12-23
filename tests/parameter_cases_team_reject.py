@@ -29,7 +29,7 @@ def register(case):
         with patch.object(command_probe, "make_event", side_effect=another_group):
             changed = await probe.command("拒绝组队", actor="900002", number=974102)
         probe.evidence["changed_group_reply"] = changed
-        assert "不同内容的请求" in changed and "已拒绝组队邀请" not in changed, changed
+        assert "另一项内容" in changed and "已拒绝组队邀请" not in changed, changed
         with patch.object(module, "runtime_clock", clock(1795177000)):
             replay = await probe.command("拒绝入队", actor="900002", number=974102)
         assert "已拒绝组队邀请" in replay and projection(probe) == committed, replay
@@ -58,10 +58,10 @@ def register(case):
             await probe.command("创建队伍", "创建队伍 拒绝故障队", number=974110)
             faults = (
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "组队拒绝状态保存失败"),
-                ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "组队拒绝状态与请求不一致"),
-                ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='reject'", "SELECT RAISE(IGNORE)", "组队拒绝回执保存失败"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "组队拒绝回执与请求不一致"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_invites SET status='pending'", "组队拒绝状态与请求不一致"),
+                ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "组队拒绝状态与操作不一致"),
+                ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='reject'", "SELECT RAISE(IGNORE)", "组队拒绝记录保存失败"),
+                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "组队拒绝记录与操作不一致"),
+                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_invites SET status='pending'", "组队拒绝状态与操作不一致"),
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(ABORT,'isolated command refusal abort')", None),
                 ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='reject'", "SELECT RAISE(ABORT,'isolated command refusal abort')", None),
             )
@@ -76,7 +76,7 @@ def register(case):
                     probe.evidence[str(index)] = {"reply": failed, "logs": probe.calls[-1]["logs"]}
                     assert "已拒绝组队邀请" not in failed, failed
                     if phrase is None:
-                        assert "定位号：" in failed and "内部异常" in failed, failed
+                        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
                         assert any("isolated command refusal abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     else:
                         assert phrase in failed and f"邀请【{invite_id}】" in failed, failed
@@ -154,7 +154,7 @@ def register(case):
                               exact_deadline=True, rejection_replay_stable=True, assets_unchanged=True)
 
     @case("dungeon-team-reject-reply-failure", "拒绝组队", "拒绝完成后的回复异常",
-          "隔离库已提交，再注入发送失败", "回复错误可定位，拒绝仍已提交并能零写重放",
+          "隔离库已提交，再注入发送失败", "回复失败可定位，拒绝仍已提交并能零写重放",
           group="dungeon-team-reject-parameters")
     async def reject_reply_failure(probe):
         from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
@@ -165,7 +165,7 @@ def register(case):
             await probe.command("邀请组队", "邀请组队 诊断对手", number=974161)
             with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed refusal reply failure"))):
                 failed = await probe.command("拒绝组队", actor="900002", number=974162, allow_exception=True)
-        assert "定位号：" in failed and "内部异常" in failed, failed
+        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
         assert any("isolated committed refusal reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
         assert probe.rows(probe.context.paths.player_db, "SELECT status FROM dungeon_team_invites") == [("rejected",)]
         assert probe.rows(probe.context.paths.player_db, "SELECT result_status FROM dungeon_team_operations WHERE operation_id='dungeon-team-reject:974162:900002'") == [("applied",)]

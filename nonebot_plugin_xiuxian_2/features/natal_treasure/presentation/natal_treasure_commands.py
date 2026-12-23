@@ -187,7 +187,7 @@ async def natal_awaken_handler(bot: Bot, event: GroupMessageEvent | PrivateMessa
         if awakened_status not in {"awakened", "applied"}:
             failure_reasons = {
                 "treasure_missing": "法宝数据结构尚未准备完成",
-                "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+                "schema_missing": "本命法宝数据暂不可用，请稍后重试",
                 "already_awakened": "本命法宝已经觉醒",
             }
             reason = result_failure("觉醒", {**awakened_data, "status":awakened_status}, messages=failure_reasons)
@@ -279,7 +279,7 @@ async def natal_reawaken_handler(bot: Bot, event: GroupMessageEvent | PrivateMes
             "treasure_missing": "尚未觉醒本命法宝或法宝数据不完整",
             "item_insufficient": "神秘经书数量不足",
             "inventory_full": "神秘经书已达到背包上限",
-            "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+            "schema_missing": "本命法宝数据暂不可用，请稍后重试",
         }
         reason = result_failure("重塑", reawakened, messages=failure_reasons)
         await handle_send(
@@ -578,7 +578,7 @@ async def natal_engrave_handler(bot: Bot, event: GroupMessageEvent | PrivateMess
             "slots_full": "效果槽位已满",
             "effect_exhausted": "没有可供铭刻的新道纹",
             "item_insufficient": "神秘经书数量不足",
-            "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+            "schema_missing": "本命法宝数据暂不可用，请稍后重试",
         }
         reason = result_failure("铭刻", engraving, messages=failure_reasons)
         await handle_send(bot, event, reason,
@@ -656,7 +656,7 @@ async def natal_forget_handler(bot: Bot, event: GroupMessageEvent | PrivateMessa
             "last_effect": "本命法宝至少需要保留一个道纹",
             "item_insufficient": "神秘经书数量不足",
             "inventory_full": "神秘经书已达到背包上限",
-            "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+            "schema_missing": "本命法宝数据暂不可用，请稍后重试",
         }
         reason = result_failure("遗忘", forgotten, messages=failure_reasons)
         await handle_send(bot, event, reason,

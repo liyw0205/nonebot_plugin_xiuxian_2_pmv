@@ -65,7 +65,7 @@ def register(case):
                 reply = await probe.command("鬼市存灵石", f"鬼市存灵石 {amount}", number=number)
                 assert "成功存入" in reply and before == transfer_state(probe), reply
             reply = await probe.command("鬼市存灵石", "鬼市存灵石 2", number=968012)
-            assert "该操作号已用于不同内容" in reply and before == transfer_state(probe), reply
+            assert "这条指令已用于另一项内容" in reply and before == transfer_state(probe), reply
             reply = await probe.command("鬼市存灵石", "鬼市存灵石 1", number=968013)
             assert "本次最多还可存0" in reply and before == transfer_state(probe), reply
             assert statistics(probe, "鬼市存入灵石") == [(cap,)]
@@ -95,7 +95,7 @@ def register(case):
                 reply = await probe.command("鬼市取灵石", f"鬼市取灵石 {amount}", number=number)
                 assert "成功取出" in reply and before == transfer_state(probe), reply
             reply = await probe.command("鬼市取灵石", "鬼市取灵石 2", number=968023)
-            assert "该操作号已用于不同内容" in reply and before == transfer_state(probe), reply
+            assert "这条指令已用于另一项内容" in reply and before == transfer_state(probe), reply
             assert statistics(probe, "鬼市取出灵石", "鬼市取灵石手续费") == [(800_000_009, 200_000_001)]
         probe.evidence.update(floor_fees=[0, 1, 0], cap_fee=200_000_000, replay_zero_write=True)
 
@@ -119,7 +119,7 @@ def register(case):
                            "BEGIN SELECT RAISE(IGNORE); END")
                 before = transfer_state(probe)
                 reply = await probe.command(command, f"{command} 100", number=968030 + index)
-                expected = "鬼市余额保存失败" if target == "balance" else "鬼市存取回执保存失败"
+                expected = "鬼市余额保存失败" if target == "balance" else "鬼市存取记录保存失败"
                 assert expected in reply and "本次存取已撤销" in reply and "本人账户" in reply, reply
                 assert before == transfer_state(probe), reply
                 probe.seed(database, "DROP TRIGGER reject_transfer")

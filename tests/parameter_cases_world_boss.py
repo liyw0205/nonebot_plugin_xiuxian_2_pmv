@@ -132,7 +132,7 @@ def purchase_state(probe, state):
 
 def register(case):
     @case('world-boss-purchase-lifecycle', '世界BOSS兑换', '默认数量/别名/限购裁切/拒绝/重放/冲突',
-          '真实玩家matcher/DI；启动迁移隔离三库；世界积分与商店配置可控',
+          '真实玩家matcher/DI；管理员处理隔离三库；世界积分与商店配置可控',
           '回复与积分、周限购、背包、永久回执及ledger一致；拒绝零资产写',
           group='world-boss-purchase')
     async def purchase_lifecycle(probe):
@@ -483,7 +483,7 @@ def register(case):
                                   restart_recovery=True, duplicate_zero_write=True, integrity='ok')
 
     @case('world-boss-refresh-player-lifecycle', '世界BOSS讨伐', '刷新→查询/分页/编号讨伐→重放→下一时间槽',
-          '真实启动迁移库及随包生成配置；战斗伤害固定，发送mock',
+          '真实管理员处理库及随包生成配置；战斗伤害固定，发送mock',
           '任务刷新与玩家读取同一持久化状态，讨伐扣血/体力/奖励/统计一次，重复刷新不复活BOSS',
           group='world-boss-refresh')
     async def player_lifecycle(probe):
@@ -681,7 +681,7 @@ def register(case):
             )
 
     @case('world-boss-daily-reset-lifecycle', '重置世界BOSS', '上海零点重置→读取额度→同日重放→次日',
-          '真实启动迁移三库与可控UTC时钟；管理员和普通玩家真实matcher',
+          '真实管理员处理三库与可控UTC时钟；管理员和普通玩家真实matcher',
           '日期跟随调度时区，三额度归零，永久积分与三库其他资产不变，同日不清零新额度',
           group='world-boss-daily-reset')
     async def daily_reset_lifecycle(probe):

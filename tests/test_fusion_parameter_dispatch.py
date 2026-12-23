@@ -91,5 +91,5 @@ def test_fusion_receipt_failure_reason_reaches_onebot_and_qq_adapters():
         delivered = markdown if markdown_enabled and not fail_markdown else plain
         delivered.assert_awaited_once()
         rendered = str(delivered.await_args.args[2]).replace("\r", "")
-        assert "操作回执" in rendered, rendered
+        assert "记录" in rendered, rendered
         assert reason_text("fusion_receipt_write_rejected") in rendered, rendered

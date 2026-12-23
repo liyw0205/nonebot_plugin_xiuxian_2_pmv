@@ -165,11 +165,11 @@ def test_take_handler_uses_local_weekend_boundary(now, weekend):
 @pytest.mark.parametrize(
     ("reason", "subject", "expected", "label"),
     (("guishi_take_storage_write_rejected", "buyer", "暂存扣除保存失败", "本人账户"),
-     ("guishi_take_inventory_write_rejected", "buyer", "背包写入失败", "本人账户"),
-     ("guishi_take_receipt_write_rejected", "buyer", "取物回执保存失败", "本人账户"),
-     ("guishi_storage_quantity_invalid", "item:1002", "数量不是有效", "暂存物品ID:1002"),
+     ("guishi_take_inventory_write_rejected", "buyer", "取物背包保存失败", "本人账户"),
+     ("guishi_take_receipt_write_rejected", "buyer", "取物记录保存失败", "本人账户"),
+     ("guishi_storage_quantity_invalid", "item:1002", "数量记录有误", "暂存物品ID:1002"),
      ("guishi_storage_duplicate", "buyer", "重复物品编号", "本人账户"),
-     ("guishi_take_receipt_invalid", "buyer", "历史回执的物品编号或数量不合法", "本人账户"),
+     ("guishi_take_receipt_invalid", "buyer", "历史记录的物品编号或数量不合法", "本人账户"),
      ("inventory_invalid", "item:1001", "背包总数或绑定数记录不合法", "herb")),
 )
 @pytest.mark.parametrize(
@@ -353,7 +353,7 @@ def test_info_handler_reports_expiry_rejection_without_showing_a_normal_account(
             asyncio.run(trade.guishi_info_(object(), object(), SimpleNamespace(extract_plain_text=lambda: "")))
     reply = sender.call_args.args[2]
     assert "want" in reply and "到期处理未完成" in reply
-    assert "不同内容的请求" in reply
+    assert "已用于另一项内容" in reply
     account.assert_not_called()
 
 
@@ -466,7 +466,7 @@ def test_transfer_rejection_keeps_reason_subject_and_rollback_reply(action, reas
                 object(), event, SimpleNamespace(extract_plain_text=lambda: "100")))
         recorded.assert_not_called()
     reply = captured.call_args.args[2]
-    expected = "鬼市余额保存失败" if reason == "guishi_balance_write_rejected" else "鬼市存取回执保存失败"
+    expected = "鬼市余额保存失败" if reason == "guishi_balance_write_rejected" else "鬼市存取记录保存失败"
     assert expected in reply and "本人账户" in reply and "本次存取已撤销" in reply
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11" if onebot else "QQ"))
     config = SimpleNamespace(markdown_status=markdown, markdown_id2="", markdown_button_status=False,

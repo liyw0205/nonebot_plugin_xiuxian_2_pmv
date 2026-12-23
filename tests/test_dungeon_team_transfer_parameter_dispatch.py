@@ -35,11 +35,11 @@ class DungeonTeamTransferParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "队长转移状态保存失败"),
-            ("state_projection_mismatch", "队长转移状态与请求不一致"),
-            ("members_write_rejected", "队伍成员索引更新失败"),
-            ("members_projection_mismatch", "队伍成员索引与队长状态不一致"),
-            ("receipt_write_rejected", "队长转移回执保存失败"),
-            ("receipt_projection_mismatch", "队长转移回执与请求不一致"),
+            ("state_projection_mismatch", "队长转移状态与操作不一致"),
+            ("members_write_rejected", "队伍成员记录更新失败"),
+            ("members_projection_mismatch", "队伍成员记录与队长状态不一致"),
+            ("receipt_write_rejected", "队长转移记录保存失败"),
+            ("receipt_projection_mismatch", "队长转移记录与操作不一致"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=974599, get_user_id=lambda: "900001")

@@ -22,9 +22,9 @@ from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     ("accessory_decompose_stone_write_rejected", "分解所得洗练石未能保存"),
     ("accessory_decompose_stone_projection_mismatch", "分解所得洗练石与应得数量不一致"),
     ("accessory_decompose_state_write_rejected", "饰品分解状态保存失败"),
-    ("accessory_decompose_state_projection_mismatch", "饰品分解状态与请求不一致"),
-    ("accessory_decompose_receipt_write_rejected", "饰品分解操作回执保存失败"),
-    ("accessory_decompose_receipt_projection_mismatch", "饰品分解操作回执不一致"),
+    ("accessory_decompose_state_projection_mismatch", "饰品分解状态与操作不一致"),
+    ("accessory_decompose_receipt_write_rejected", "饰品分解操作记录保存失败"),
+    ("accessory_decompose_receipt_projection_mismatch", "饰品分解操作记录不一致"),
 ])
 def test_decompose_handler_keeps_reason_and_uid_across_adapter_delivery(adapter, markdown, fails, reason, phrase):
     uid = "adapter-accessory-1"
@@ -81,9 +81,9 @@ def test_decompose_handler_keeps_reason_and_uid_across_adapter_delivery(adapter,
     ("accessory_batch_decompose_stone_write_rejected", "分解所得洗练石未能保存"),
     ("accessory_batch_decompose_stone_projection_mismatch", "分解所得洗练石与应得数量不一致"),
     ("accessory_batch_decompose_state_write_rejected", "饰品快速分解状态保存失败"),
-    ("accessory_batch_decompose_state_projection_mismatch", "饰品快速分解状态与请求不一致"),
-    ("accessory_batch_decompose_receipt_write_rejected", "饰品快速分解操作回执保存失败"),
-    ("accessory_batch_decompose_receipt_projection_mismatch", "饰品快速分解操作回执不一致"),
+    ("accessory_batch_decompose_state_projection_mismatch", "饰品快速分解状态与操作不一致"),
+    ("accessory_batch_decompose_receipt_write_rejected", "饰品快速分解操作记录保存失败"),
+    ("accessory_batch_decompose_receipt_projection_mismatch", "饰品快速分解操作记录不一致"),
 ])
 def test_batch_decompose_handler_keeps_reason_and_uids_across_adapter_delivery(adapter, markdown, fails, reason, phrase):
     uids = ("adapter-accessory-1", "adapter-accessory-2")

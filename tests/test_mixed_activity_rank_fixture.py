@@ -141,7 +141,7 @@ class ActivityRankReplyOracleTests(unittest.TestCase):
         }}
         reply = ("【节日活动季 · 签到榜】\n"
                  "1. Gamma 累计签到 6天\n2. Alpha 累计签到 5天\n"
-                 "公共榜单快照截至 2026-11-26 00:00:00 UTC（最长缓存 60 分钟）；"
+                 "公共榜单更新于 2026-11-26 00:00:00 UTC（最多延迟 60 分钟）；"
                  "个人名次与资格按实时数据计算。\n"
                  "我的名次：第 2 名 / 共 8192 人（累计签到 5天）\n"
                  "可领取：排行前十（灵石x1）")
@@ -160,10 +160,10 @@ class ActivityRankReplyOracleTests(unittest.TestCase):
             {"rank": 2, "name": "Alpha", "value": 100},
         ]}}
         reply = ("【庆典魔尊伤害排行】\n1. Beta 伤害 200\n2. Alpha 伤害 100\n"
-                 "公共榜单快照截至 2026-11-26 00:00:00 UTC（最长缓存 60 分钟）；"
+                 "公共榜单更新于 2026-11-26 00:00:00 UTC（最多延迟 60 分钟）；"
                  "个人名次与资格按实时数据计算。")
         self.assertEqual("success", fixture.classify_result(request, {"replies": [reply]})["outcome"])
-        stale = reply.replace("公共榜单快照截至", "榜单更新于")
+        stale = reply.replace("公共榜单更新于", "榜单更新于")
         self.assertEqual("activity_display_freshness_missing",
                          fixture.classify_result(request, {"replies": [stale]})["reason"])
 

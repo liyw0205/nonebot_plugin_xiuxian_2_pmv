@@ -71,7 +71,7 @@ def test_grant_failure_reason_and_subject_survive_actual_helper_and_adapters(rea
     assert options == {}
     batch_reply = (
         "全服赠送称号【初入仙途】处理结束：已处理3/3，成功2，重复0，失败1\n"
-        "失败明细：\n玩家900002 / 称号30101：赠送称号操作回执保存失败（reason=title_grant_receipt_write_rejected）"
+        "失败明细：\n玩家900002 / 称号30101：赠送称号操作记录保存失败（reason=title_grant_receipt_write_rejected）"
     )
     config = SimpleNamespace(markdown_status=True, markdown_id="", markdown_id2="", markdown_button_status=False,
                              message_optimization=False, img=False, at_sender=False)

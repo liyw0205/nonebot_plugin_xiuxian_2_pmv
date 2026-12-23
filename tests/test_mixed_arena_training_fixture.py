@@ -38,7 +38,7 @@ def reply(request):
         label, unit = (("历练完成次数", "次") if expected["field"] == "completed" else ("历练积分", "点"))
         return ("\n".join(f"第{index}位 | {row['name']} | {number_to(row['value'])}"
                           for index, row in enumerate(expected["top"], 1))
-                + f"\n公共榜单快照截至 2026-11-27\n你的名次：第{expected['rank']}名 / 共{expected['total']}人"
+                + f"\n公共榜单更新于 2026-11-27\n你的名次：第{expected['rank']}名 / 共{expected['total']}人"
                   f"（{label} {number_to(expected['value'])}{unit}）")
     if key == "arena_info":
         return (f"**竞技场信息**\n当前积分\n> {expected['score']}\n当前段位\n> {expected['rank']}\n"

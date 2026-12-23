@@ -88,7 +88,7 @@ class DaoBattleReasonContractTests(unittest.TestCase):
                 (conflict.code, conflict.data["status"], conflict.data["reason"], conflict.data["subject"]),
                 ("operation_conflict", "state_changed", "operation_conflict", "actor"),
             )
-            self.assertEqual(conflict.message, "该操作号已用于不同内容的请求，请发送一条新命令。")
+            self.assertEqual(conflict.message, "这条指令已用于另一项内容，请重新发送指令。")
             with DatabaseUnitOfWork(Path(directory) / "player.db", read_only=True) as uow:
                 ledger = uow.query_one(
                     "SELECT status,result_json FROM operation_ledger WHERE operation_id=? AND action=?",

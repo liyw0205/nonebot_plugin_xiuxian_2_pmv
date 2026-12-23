@@ -322,7 +322,7 @@ def _ensure_message_db_schema(conn) -> None:
     """Verify the message-database schema; `message.001` owns every DDL here."""
     if message_store.schema_ready(conn):
         return
-    raise RuntimeError("消息库数据尚未就绪，请检查启动迁移。")
+    raise RuntimeError("消息记录暂时无法读取，请联系管理员处理。")
 
 
 def connect_message_db(row_factory: bool = False):

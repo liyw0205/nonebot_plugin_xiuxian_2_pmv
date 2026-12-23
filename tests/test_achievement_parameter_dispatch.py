@@ -67,7 +67,7 @@ def test_actual_achievement_handler_and_helper_survive_adapter_routes(state):
     sent.assert_awaited_once()
     reply, options = sent.await_args.args[2], sent.await_args.kwargs
     if state == "source-failure":
-        assert "内部异常" in reply and "定位号：" in reply
+        assert "暂时无法确认操作结果" in reply and "定位号：" in reply
         assert "【我的成就】" not in reply and "修仙签到：0 / 10" not in reply
         assert options == {}
     else:

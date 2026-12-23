@@ -1,7 +1,7 @@
 """`economy_operations` 转账幂等回执的 schema 归属与 fail-closed 合同。
 
 `EconomyRepository.transfer_stones` 原先在请求事务内 `CREATE TABLE`。本切片把该表
-交给启动迁移 `economy_ledger.003`（game DB），请求路径只校验形状；未迁移时返回
+交给管理员处理 `economy_ledger.003`（game DB），请求路径只校验形状；未迁移时返回
 `False` 且零扣款/零入账/零回执。测试同时覆盖 `repositories.py` 的文件路径独立加载
 路径（`tests/test_repositories.py` 的加载方式），确保 fallback 读取同一契约。
 """

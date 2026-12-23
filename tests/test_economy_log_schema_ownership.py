@@ -55,7 +55,7 @@ class StartupOwnershipTests(unittest.TestCase):
                 self.assertEqual((columns(uow), indexes(uow)), before)
 
     def test_canonical_shape_covers_every_column_the_ledger_writes(self) -> None:
-        """`log_economy_change` 的 INSERT 列必须全部由启动迁移提供。"""
+        """`log_economy_change` 的 INSERT 列必须全部由管理员处理提供。"""
         source = SOURCE.read_text(encoding="utf-8")
         insert_start = source.index("INSERT INTO economy_log")
         insert_block = source[insert_start : source.index("VALUES", insert_start)]

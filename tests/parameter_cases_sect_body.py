@@ -55,7 +55,7 @@ def register(case):
         assert "已经完成" in replay and "继任" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("宗主传位", "宗主传位 [CQ:at,qq=900003]", actor="900001", number=960110)
-        assert "该操作号已用于不同内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -76,7 +76,7 @@ def register(case):
 
     for key, trigger, expected in (
         ("sect-owner-transfer-member-recovery", "CREATE TRIGGER sect_owner_transfer_target_rewrite AFTER UPDATE OF sect_position ON user_xiuxian WHEN NEW.user_id='900002' AND NEW.sect_position=0 BEGIN UPDATE user_xiuxian SET sect_position=4 WHERE user_id='900002'; END", "候选宗主职位保存失败"),
-        ("sect-owner-transfer-receipt-recovery", "CREATE TRIGGER sect_owner_transfer_receipt_ignore BEFORE INSERT ON sect_operations BEGIN SELECT RAISE(IGNORE); END", "宗主传位回执保存失败"),
+        ("sect-owner-transfer-receipt-recovery", "CREATE TRIGGER sect_owner_transfer_receipt_ignore BEFORE INSERT ON sect_operations BEGIN SELECT RAISE(IGNORE); END", "宗主传位记录保存失败"),
     ):
         @case(key, "宗主传位", "艾特目标/故障解除后同消息恢复", "隔离数据库注入一次性写拒绝触发器", "拒绝保留具体原因、owner/职位不变；解除后同操作号成功", group="sect-owner-transfer-recovery", outcome="recovery")
         async def owner_transfer_recovery(probe, trigger=trigger, expected=expected):
@@ -167,7 +167,7 @@ def register(case):
         await probe.command("确认封闭山门", "确认封闭山门", actor="900001", number=960161)
         probe.seed(database, "CREATE TRIGGER sect_inherit_receipt_ignore BEFORE INSERT ON sect_owner_inherit_operations BEGIN SELECT RAISE(IGNORE); END")
         failed = await probe.command("继承宗主", "继承宗主", actor="900001", number=960162)
-        assert "继承宗主回执保存失败" in failed, failed
+        assert "继承宗主记录保存失败" in failed, failed
         assert probe.rows(database, "SELECT sect_owner,closed,join_open FROM sects WHERE sect_id=?", (sid,)) == [(None, 1, 0)]
         probe.seed(database, "DROP TRIGGER sect_inherit_receipt_ignore")
         probe.clear_cooldowns()
@@ -244,7 +244,7 @@ def register(case):
         await probe.command("关闭宗门加入", "关闭宗门加入", actor="900001", number=960183)
         probe.seed(database, "CREATE TRIGGER sect_open_join_receipt_ignore BEFORE INSERT ON sect_open_join_operations BEGIN SELECT RAISE(IGNORE); END")
         failed = await probe.command("开放宗门加入", "开放宗门加入", actor="900001", number=960184)
-        assert "开放宗门加入回执保存失败" in failed, failed
+        assert "开放宗门加入记录保存失败" in failed, failed
         assert probe.rows(database, "SELECT join_open FROM sects WHERE sect_id=?", (sid,)) == [(0,)]
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_open_join_operations") == [(0,)]
         probe.seed(database, "DROP TRIGGER sect_open_join_receipt_ignore")
@@ -326,7 +326,7 @@ def register(case):
         assert "已经完成" in replay and "欢迎" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("加入宗门", "加入宗门 参数测试宗", actor="900001", number=960190)
-        assert "该操作号已用于不同内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -388,7 +388,7 @@ def register(case):
         database = probe.context.paths.game_db
         probe.seed(database, "CREATE TRIGGER sect_member_join_receipt_ignore BEFORE INSERT ON sect_member_join_operations BEGIN SELECT RAISE(IGNORE); END")
         failed = await probe.command("加入宗门", "加入宗门 参数测试宗", actor="900002", number=960192)
-        assert "加入宗门回执保存失败" in failed, failed
+        assert "加入宗门记录保存失败" in failed, failed
         assert probe.rows(database, "SELECT sect_id,sect_position FROM user_xiuxian WHERE user_id='900002'") == [(None, None)]
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_member_join_operations") == [(0,)]
         probe.seed(database, "DROP TRIGGER sect_member_join_receipt_ignore")
@@ -416,7 +416,7 @@ def register(case):
             probe.rows(database, "SELECT goods_num,bind_num FROM back WHERE user_id='900001' AND goods_id=?", (int(item_id),)),
         )
         failed = await probe.command("宗门兑换", f"宗门兑换 {item_id} 2", number=960193)
-        assert "宗门兑换回执保存失败" in failed, failed
+        assert "宗门兑换记录保存失败" in failed, failed
         assert (
             probe.rows(database, "SELECT sect_contribution FROM user_xiuxian WHERE user_id='900001'"),
             probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,)),
@@ -518,7 +518,7 @@ def register(case):
         replay = await probe.command("宗门捐献", "宗门捐献 1000", number=960001)
         assert "已经完成" in replay and "捐献灵石1000枚" not in replay, replay
         conflict = await probe.command("宗门捐献", "宗门捐献 2000", number=960001)
-        assert "该操作号已用于不同内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert balances(probe) == after and probe.rows(database, "SELECT sect_scale,sect_materials FROM sects WHERE sect_id=?", (sid,)) == saved
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
@@ -571,7 +571,7 @@ def register(case):
         assert "已经完成" in replay and "传长老" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("宗门职位变更", "宗门职位变更 诊断对手 外门弟子", number=960040)
-        assert "该操作号已用于不同内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -620,7 +620,7 @@ def register(case):
         database = probe.context.paths.game_db
         probe.seed(database, "CREATE TRIGGER sect_position_receipt_ignore BEFORE INSERT ON sect_position_change_operations BEGIN SELECT RAISE(IGNORE); END")
         first = await probe.command("宗门职位变更", "宗门职位变更 诊断对手 " + target[1], number=960060)
-        assert "职位变更回执保存失败" in first, first
+        assert "职位变更记录保存失败" in first, first
         assert probe.rows(database, "SELECT sect_position FROM user_xiuxian WHERE user_id='900002'") == [(12,)]
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_position_change_operations WHERE operation_id LIKE 'sect:960060:%'") == [(0,)]
         probe.seed(database, "DROP TRIGGER sect_position_receipt_ignore")
@@ -694,7 +694,7 @@ def register(case):
         database = probe.context.paths.game_db
         probe.seed(database, "CREATE TRIGGER sect_leave_receipt_ignore BEFORE INSERT ON sect_member_removal_operations BEGIN SELECT RAISE(IGNORE); END")
         first = await probe.command("退出宗门", "退出宗门", actor="900002", number=960100)
-        assert "退出宗门回执保存失败" in first, first
+        assert "退出宗门记录保存失败" in first, first
         assert probe.rows(database, "SELECT sect_id,sect_position,sect_contribution FROM user_xiuxian WHERE user_id='900002'") == [(sid, 12, 0)]
         probe.seed(database, "DROP TRIGGER sect_leave_receipt_ignore")
         probe.clear_cooldowns()
@@ -733,7 +733,7 @@ def register(case):
         assert "未重复扣除资源" in replay and "传宗门" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("宗门改名", "宗门改名 另一个宗门", number=960010)
-        assert "该操作号已用于不同内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert probe.rows(probe.context.paths.game_db, "SELECT sect_name,sect_used_stone FROM sects WHERE sect_id=?", (sid,)) == before
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
@@ -786,7 +786,7 @@ def register(case):
     for index, (table, verb, reason) in enumerate((
         ("sects", "UPDATE", "宗门名称与储备保存失败"),
         ("back", "UPDATE", "易名符消耗保存失败"),
-        ("sect_rename_operations", "INSERT", "改名回执保存失败"),
+        ("sect_rename_operations", "INSERT", "改名记录保存失败"),
     ), start=1):
         def build(table, verb, reason, index):
             async def run(probe):
@@ -828,7 +828,7 @@ def register(case):
                 text = await probe.command("宗门捐献", "宗门捐献 1000")
                 assert balances(probe) == before and sect_rows(probe) == sect, text
                 assert not probe.rows(database, "SELECT * FROM sect_donation_operations")
-                assert any(token in text for token in ("捐献扣款与个人贡献保存失败", "宗门捐献储备与资材保存失败", "宗门捐献回执保存失败")), text
+                assert any(token in text for token in ("捐献扣款与个人贡献保存失败", "宗门捐献储备与资材保存失败", "宗门捐献记录保存失败")), text
                 probe.seed(database, "DROP TRIGGER refuse_donation")
                 recovered = await probe.command("宗门捐献", "宗门捐献 1000")
                 assert "捐献灵石1000枚" in recovered, recovered

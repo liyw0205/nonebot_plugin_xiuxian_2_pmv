@@ -46,7 +46,7 @@ class DongfuPatrolParameterDispatchTests(unittest.TestCase):
         qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
         cases = (
             ("player", "actor", "玩家体力与灵石"), ("state", "patrol", "巡山记录"),
-            ("inventory", "item:21005", "灵息露"), ("receipt", "receipt", "巡山回执"),
+            ("inventory", "item:21005", "灵息露"), ("receipt", "receipt", "巡山记录"),
         )
         for part, subject, label in cases:
             for suffix in ("write_rejected", "projection_mismatch"):

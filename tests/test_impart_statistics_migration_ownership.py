@@ -2,7 +2,7 @@
 
 `closing_enter_repository` 与 `project_join_repository` 原先经共享 helper 在请求
 事务内建 `statistics` 表并补 `虚神界闭关次数` / `虚神界投影次数`。本切片把两列交给
-player DB 启动迁移 `impart_pk.006`，请求路径只读校验并改用不执行 DDL 的累加函数。
+player DB 管理员处理 `impart_pk.006`，请求路径只读校验并改用不执行 DDL 的累加函数。
 """
 
 from __future__ import annotations

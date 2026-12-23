@@ -42,9 +42,9 @@ class AccessoryPresetParameterDispatchTests(unittest.TestCase):
     def test_failure_reason_and_preset_subject_survive_onebot_qq_and_fallback(self):
         for reason, phrase in (
             ("accessory_preset_state_write_rejected", "预设状态保存失败"),
-            ("accessory_preset_state_projection_mismatch", "预设状态与保存请求不一致"),
-            ("accessory_preset_receipt_write_rejected", "预设操作回执保存失败"),
-            ("accessory_preset_receipt_projection_mismatch", "预设操作回执内容不一致"),
+            ("accessory_preset_state_projection_mismatch", "预设状态与保存操作不一致"),
+            ("accessory_preset_receipt_write_rejected", "预设操作记录保存失败"),
+            ("accessory_preset_receipt_projection_mismatch", "预设操作记录内容不一致"),
         ):
             with self.subTest(reason=reason):
                 self.assert_failure_delivery(reason, phrase)

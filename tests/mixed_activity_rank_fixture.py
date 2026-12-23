@@ -273,7 +273,7 @@ def classify_result(request, result):
             return {"outcome": "unclassified", "reason": "activity_live_reward_eligibility_mismatch"}
     if not _ordered_contains(text, lines):
         return {"outcome": "unclassified", "reason": "activity_public_rank_rows_mismatch"}
-    if "公共榜单快照截至" not in text:
+    if "公共榜单更新于" not in text:
         return {"outcome": "unclassified", "reason": "activity_display_freshness_missing"}
     return {"outcome": "success", "reason": "exact_live_activity_rank_and_snapshot_display"}
 

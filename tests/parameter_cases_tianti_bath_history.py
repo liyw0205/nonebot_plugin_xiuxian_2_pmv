@@ -209,7 +209,7 @@ def register(case):
                 "我的药浴记录", number=979905, allow_exception=True
             )
         failure_call = probe.calls[-1]
-        assert "我的药浴记录处理提示：" in text and "定位号：" in text, text
+        assert "我的药浴记录：" in text and "定位号：" in text, text
         assert "近7天没有药浴记录" not in text, text
         assert any(
             "sqlite3.DatabaseError: access to tianti_medicine_bath_operations.operation_id is prohibited"

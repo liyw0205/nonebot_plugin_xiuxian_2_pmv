@@ -70,7 +70,7 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
             asyncio.run(handler(bot=onebot, event=event))
         capture.assert_awaited_once()
         message = capture.await_args.args[2]
-        assert "洞府地脉处理提示" in message and "定位号" in message
+        assert "洞府地脉：" in message and "定位号" in message
 
         for bot, markdown_enabled, fail_markdown in (
             (onebot, False, False),
@@ -101,5 +101,5 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
                 )
             delivered = markdown if markdown_enabled and not fail_markdown else plain
             delivered.assert_awaited_once()
-            assert "洞府地脉处理提示" in delivered.await_args.args[2]
+            assert "洞府地脉：" in delivered.await_args.args[2]
             assert "定位号" in delivered.await_args.args[2]

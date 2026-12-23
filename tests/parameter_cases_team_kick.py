@@ -19,16 +19,16 @@ def register(case):
         assets = balances(probe), backpack(probe)
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "移除队员状态保存失败", "team"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET description='changed' WHERE user_id=NEW.user_id", "移除队员状态与请求不一致", "team"),
-            ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "移除队员索引保存失败", "team"),
-            ("BEFORE INSERT ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "移除队员索引保存失败", "team"),
-            ("AFTER INSERT ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "移除队员索引与请求不一致", "team"),
+            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET description='changed' WHERE user_id=NEW.user_id", "移除队员状态与操作不一致", "team"),
+            ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "移除队员记录保存失败", "team"),
+            ("BEFORE INSERT ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "移除队员记录保存失败", "team"),
+            ("AFTER INSERT ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "移除队员记录与操作不一致", "team"),
             ("BEFORE INSERT ON team_cd", "NEW.user_id='900002'", "SELECT RAISE(IGNORE)", "被移除队员冷却保存失败", "player"),
             ("AFTER UPDATE ON team_cd", "NEW.user_id='900002'", "UPDATE team_cd SET had_first_join=0 WHERE user_id=NEW.user_id", "被移除队员冷却与原记录不一致", "player"),
             ("BEFORE UPDATE ON dungeon_team_invites", "OLD.status='pending'", "SELECT RAISE(IGNORE)", "移除队员关联邀请保存失败", "invite"),
             ("AFTER UPDATE ON dungeon_team_invites", "NEW.status='team_changed'", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "移除队员关联邀请与原记录不一致", "invite"),
-            ("BEFORE INSERT ON dungeon_team_exit_operations", "1", "SELECT RAISE(IGNORE)", "移除队员操作回执保存失败", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE dungeon_team_exit_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "移除队员操作回执与请求不一致", "team"),
+            ("BEFORE INSERT ON dungeon_team_exit_operations", "1", "SELECT RAISE(IGNORE)", "移除队员操作记录保存失败", "team"),
+            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE dungeon_team_exit_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "移除队员操作记录与操作不一致", "team"),
             ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id='900002'", "被移除队员冷却与原记录不一致", "player"),
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(ABORT,'isolated command removal abort')", None, "team"),
             ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(ABORT,'isolated command removal abort')", None, "team"),
@@ -58,7 +58,7 @@ def register(case):
                         label = {"team": "队伍【移除故障队】", "player": "被移除队员", "invite": f"邀请【{pending_id}】"}[subject]
                         assert phrase in failed and label in failed, failed
                     else:
-                        assert "定位号：" in failed and "内部异常" in failed, failed
+                        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
                         assert any("isolated command removal abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     assert projection(probe) == before
                     probe.evidence[str(index)] = {"reply": failed, "logs": probe.calls[-1]["logs"], "rollback": True}
@@ -113,10 +113,10 @@ def register(case):
                 probe.seed(player, "INSERT INTO player_dungeon_status(user_id,dungeon_status) VALUES(?,'exploring') "
                            "ON CONFLICT(user_id) DO UPDATE SET dungeon_status='exploring'", (actor,))
                 rejected = await probe.command("踢出队伍", "踢出队伍 诊断对手", number=976320 + index)
-                assert "副本探索会话进行中" in rejected, rejected
+                assert "正在探索副本" in rejected, rejected
                 probe.seed(player, "UPDATE player_dungeon_status SET dungeon_status='not_started' WHERE user_id=?", (actor,))
             before = projection(probe)
-            assert "副本探索会话进行中" in await probe.command("踢出队伍", "踢出队伍 诊断对手", number=976320)
+            assert "正在探索副本" in await probe.command("踢出队伍", "踢出队伍 诊断对手", number=976320)
             assert projection(probe) == before
             assert await probe.command("踢出队伍", "踢出队伍 诊断对手", number=976300) == missing
             assert module.dungeon_team_application.snapshot("900100_976301").members == ("900001", "900002")
@@ -158,7 +158,7 @@ def register(case):
             replay = await probe.command("踢出队伍", "移除队员 [CQ:at,qq=900002]", number=976355)
             assert replay == original and projection(probe) == committed, replay
             conflict = await probe.command("踢出队伍", "踢出队伍 诊断管理", number=976355)
-            assert "不同内容的请求" in conflict and "已将成员" not in conflict, conflict
+            assert "另一项内容" in conflict and "已将成员" not in conflict, conflict
             make_group = command_probe.make_event
 
             def another_group(text, actor, number):
@@ -184,7 +184,7 @@ def register(case):
             await probe.command("同意组队", actor="900002", number=976402)
             with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed removal reply failure"))):
                 failed = await probe.command("踢出队伍", "踢出队伍 诊断对手", number=976403, allow_exception=True)
-        assert "定位号：" in failed and "内部异常" in failed, failed
+        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
         assert any("isolated committed removal reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
         assert module.dungeon_team_application.snapshot("900100_976400").members == ("900001",)
         assert module.dungeon_team_application.exit_operation_result("dungeon-team-kick:976403:900001", "kick", "900001", "900002").status == "duplicate"

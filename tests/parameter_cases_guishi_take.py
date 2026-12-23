@@ -75,13 +75,13 @@ def register(case):
             reply = await probe.command('鬼市取物品', f'鬼市取物品 {name}', number=969010)
             assert '成功取出' in reply and state(probe) == before, reply
             reply = await probe.command('鬼市取物品', f'鬼市取物品 {other_name}', number=969010)
-            assert '该操作号已用于不同内容' in reply and state(probe) == before, reply
+            assert '这条指令已用于另一项内容' in reply and state(probe) == before, reply
             probe.seed(probe.context.paths.game_db,
                        'INSERT INTO guishi_take_item_operations(operation_id,user_id,goods_id,item_name,goods_type,quantity) VALUES(?,?,?,?,?,?)',
                        (f'guishi-item-take:969010:900001:{other_id}', '900001', other_id, other_name, '药材', 2))
             before = state(probe)
             reply = await probe.command('鬼市取物品', f'鬼市取物品 {name}', number=969010)
-            assert '该操作号已用于不同内容' in reply and state(probe) == before, reply
+            assert '这条指令已用于另一项内容' in reply and state(probe) == before, reply
         probe.evidence.update(legacy_receipt_unchanged=True, payload_conflict=True, ambiguous_history_rejected=True)
 
     @case('guishi-take-cap-invalid-storage', '鬼市取物品', '空参/多参/未知物品/坏暂存/坏库存/上限相邻',
@@ -157,7 +157,7 @@ def register(case):
                     probe.calls.append({'command': '鬼市取物品', 'expected_injected_fault': caught, **result})
                 else:
                     reply = await probe.command('鬼市取物品', f'鬼市取物品 {name}', number=969030 + index)
-                    expected = {'storage': '暂存扣除保存失败', 'inventory': '背包写入失败', 'receipt': '取物回执保存失败'}[target]
+                    expected = {'storage': '暂存扣除保存失败', 'inventory': '背包写入失败', 'receipt': '取物记录保存失败'}[target]
                     assert expected in reply and '本人账户' in reply and '本次取物已撤销' in reply, reply
                 assert state(probe) == before
                 probe.seed(database, 'DROP TRIGGER reject_take')

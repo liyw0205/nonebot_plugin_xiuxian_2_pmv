@@ -75,7 +75,7 @@ class ActivityTaskClaimRepository:
         items: dict[int, dict[str, Any]] = {}
         for raw in tasks:
             if not isinstance(raw, (list, tuple)) or len(raw) != 7:
-                raise DomainError("activity_reward_request_invalid", "活动任务字段无效。", {"subject": "tasks"})
+                raise DomainError("activity_reward_request_invalid", "活动任务内容有误。", {"subject": "tasks"})
             task_key, scope_type, scope_key, target, reward_text, rewards, name = raw
             target = claim_integer(target, "task.target", 1)
             identity = (str(scope_type), str(scope_key), str(task_key))
@@ -94,7 +94,7 @@ class ActivityTaskClaimRepository:
                 raise DomainError("activity_reward_request_invalid", "任务奖励列表无效。", {"subject": "task.rewards"})
             for raw_reward in rewards:
                 if not isinstance(raw_reward, Mapping):
-                    raise DomainError("activity_reward_request_invalid", "任务奖励字段无效。", {"subject": "task.rewards"})
+                    raise DomainError("activity_reward_request_invalid", "任务奖励内容有误。", {"subject": "task.rewards"})
                 reward = dict(raw_reward)
                 quantity = claim_integer(reward.get("quantity", 0), "reward.quantity", 1)
                 if quantity <= 0:

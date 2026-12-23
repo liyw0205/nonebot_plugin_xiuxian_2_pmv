@@ -55,7 +55,7 @@ def register(case):
         probe.seed(database, "CREATE TRIGGER ignore_secbuff_receipt BEFORE INSERT ON sect_secbuff_learn_operations "
                    "BEGIN INSERT INTO isolated_effect VALUES('receipt'); SELECT RAISE(IGNORE); END")
         reply = await probe.command("学习宗门神通", f"学习宗门神通 {buff['name']}", number=988101)
-        assert "回执未保存" in reply and "撤销" in reply
+        assert "记录未能保存" in reply and "撤销" in reply
         assert probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,)) == before
         assert probe.rows(database, "SELECT sec_buff FROM BuffInfo WHERE user_id='900001'") == [(0,)]
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_secbuff_learn_operations") == [(0,)]

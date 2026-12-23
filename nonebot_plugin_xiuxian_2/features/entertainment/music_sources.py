@@ -31,12 +31,12 @@ _COVER_CACHE_SIZE = 1024
 _COVER_CACHE_TTL = 15 * 60
 _COVER_MISS_TTL = 45
 _REASONS = {
-    "unavailable": "音乐接口暂时不可用，请稍后重试",
-    "budget": "点歌接口响应超时，请稍后重试",
+    "unavailable": "暂时无法取得歌曲，请稍后重试",
+    "budget": "点歌等待超时，请稍后重试",
     "restricted": "该歌曲受付费或版权限制，暂无可用完整音频",
-    "identity": "备用接口未返回所选歌曲，已停止播放以避免选错歌曲",
+    "identity": "未能取得所选歌曲，已停止播放以避免选错歌曲",
     "audio": "所选歌曲的音频链接暂时不可用，请稍后重试",
-    "invalid": "音乐接口返回格式异常，请稍后重试",
+    "invalid": "取得的歌曲信息不完整，请稍后重试",
 }
 
 

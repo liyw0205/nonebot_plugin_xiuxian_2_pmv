@@ -138,7 +138,7 @@ def _recovery_case(
         probe.clear_cooldowns()
         with patch.object(module, "_tianti_choice_seed", return_value=1):
             conflict = await probe.command("冲窍", number=number)
-        assert "该操作号已用于不同内容的请求" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert _projection(probe, operation_id, user_id) == after_recovery
         integrity(probe)
         probe.evidence.update(
@@ -230,7 +230,7 @@ def register(case):
             "ON tianti_qiaoxue_operations BEGIN SELECT RAISE(IGNORE); END"
         ),
         expected_reason="tianti_qiaoxue_receipt_write_rejected",
-        expected_reason_text="冲窍操作回执保存失败",
+        expected_reason_text="冲窍操作记录保存失败",
         expected_subject="receipt",
     )
     _recovery_case(
@@ -257,7 +257,7 @@ def register(case):
             "WHERE operation_id=NEW.operation_id; END"
         ),
         expected_reason="tianti_qiaoxue_receipt_projection_mismatch",
-        expected_reason_text="冲窍操作回执与本次开窍结果不一致",
+        expected_reason_text="冲窍操作记录与本次开窍结果不一致",
         expected_subject="receipt",
     )
     for subject in ("profile", "receipt"):

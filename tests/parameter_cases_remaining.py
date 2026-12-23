@@ -115,9 +115,9 @@ async def check_accessory_affix_writes(probe, *, unlock):
     success = "已解锁：" if unlock else "已锁定："
     phrases = {
         "accessory_affix_state_write_rejected": "饰品词条状态保存失败",
-        "accessory_affix_state_projection_mismatch": "饰品词条状态与请求不一致",
-        "accessory_affix_receipt_write_rejected": "饰品词条操作回执保存失败",
-        "accessory_affix_receipt_projection_mismatch": "饰品词条操作回执不一致",
+        "accessory_affix_state_projection_mismatch": "饰品词条状态与操作不一致",
+        "accessory_affix_receipt_write_rejected": "饰品词条操作记录保存失败",
+        "accessory_affix_receipt_projection_mismatch": "饰品词条操作记录不一致",
     }
     faults = (
         (player, "BEFORE UPDATE OF equipped ON player_accessory",
@@ -205,9 +205,9 @@ async def check_accessory_wash_writes(probe):
         "accessory_wash_stone_write_rejected": "洗练石扣除未能保存",
         "accessory_wash_stone_projection_mismatch": "洗练石数量与扣除请求不一致",
         "accessory_wash_state_write_rejected": "饰品洗练状态保存失败",
-        "accessory_wash_state_projection_mismatch": "饰品洗练状态与请求不一致",
-        "accessory_wash_receipt_write_rejected": "饰品洗练操作回执保存失败",
-        "accessory_wash_receipt_projection_mismatch": "饰品洗练操作回执不一致",
+        "accessory_wash_state_projection_mismatch": "饰品洗练状态与操作不一致",
+        "accessory_wash_receipt_write_rejected": "饰品洗练操作记录保存失败",
+        "accessory_wash_receipt_projection_mismatch": "饰品洗练操作记录不一致",
     }
     faults = (
         (game, "BEFORE UPDATE OF goods_num ON back", "SELECT RAISE(IGNORE)",
@@ -315,9 +315,9 @@ async def check_accessory_decompose_writes(probe, *, batch=False):
         "accessory_decompose_stone_write_rejected": "分解所得洗练石未能保存",
         "accessory_decompose_stone_projection_mismatch": "分解所得洗练石与应得数量不一致",
         "accessory_decompose_state_write_rejected": "饰品分解状态保存失败",
-        "accessory_decompose_state_projection_mismatch": "饰品分解状态与请求不一致",
-        "accessory_decompose_receipt_write_rejected": "饰品分解操作回执保存失败",
-        "accessory_decompose_receipt_projection_mismatch": "饰品分解操作回执不一致",
+        "accessory_decompose_state_projection_mismatch": "饰品分解状态与操作不一致",
+        "accessory_decompose_receipt_write_rejected": "饰品分解操作记录保存失败",
+        "accessory_decompose_receipt_projection_mismatch": "饰品分解操作记录不一致",
     }
     faults = (
         (game, False, "BEFORE INSERT ON back", "SELECT RAISE(IGNORE)",
@@ -454,17 +454,17 @@ def register(case):
         state = "SELECT * FROM title ORDER BY user_id"
         assets = balances(probe), backpack(probe)
         faults = (
-            ("BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)", "称号装备操作回执保存失败"),
+            ("BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)", "称号装备操作记录保存失败"),
             ("BEFORE UPDATE OF equipped ON title", "SELECT RAISE(IGNORE)", "称号佩戴结果保存失败"),
             ("AFTER UPDATE OF equipped ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id",
-             "称号装备状态与请求不一致"),
+             "称号装备状态与操作不一致"),
             ("AFTER INSERT ON title_transaction_operations",
              "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id",
-             "称号装备操作回执内容不一致"),
+             "称号装备操作记录内容不一致"),
             ("AFTER INSERT ON title_transaction_operations", "UPDATE title SET equipped='wrong' WHERE user_id='900001'",
-             "称号装备状态与请求不一致"),
+             "称号装备状态与操作不一致"),
             ("AFTER INSERT ON operation_audit", "UPDATE title SET equipped='wrong' WHERE user_id='900001'",
-             "称号装备状态与请求不一致"),
+             "称号装备状态与操作不一致"),
             ("BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(ABORT,'isolated title equipment abort')", None),
         )
         for action_index, (command, request, initial, target) in enumerate((
@@ -561,7 +561,7 @@ def register(case):
         "accessory-bag-page-real",
         "饰品背包",
         "页码1",
-        "注册玩家和启动迁移",
+        "注册玩家和管理员处理",
         "按指定页读取饰品背包，不改变资产",
         group="remaining-player-parameters",
     )
@@ -717,7 +717,7 @@ def register(case):
         "accessory-affix-lock-write-recovery",
         "饰品锁定",
         "真实UID与可锁定词条序号",
-        "合法饰品、实际词条、player SQLite和永久操作回执",
+        "合法饰品、实际词条、player SQLite和永久操作记录",
         "拒写/改写保留具体原因、整笔回滚，ABORT原异常并可恢复重放",
         group="remaining-player-parameters",
         outcome="rejection",
@@ -729,7 +729,7 @@ def register(case):
         "accessory-affix-unlock-write-recovery",
         "饰品解锁",
         "真实UID与当前锁定词条序号",
-        "合法饰品、既有锁定词条、player SQLite和永久操作回执",
+        "合法饰品、既有锁定词条、player SQLite和永久操作记录",
         "拒写/改写保留具体原因、整笔回滚，ABORT原异常并可恢复重放",
         group="remaining-player-parameters",
         outcome="rejection",
@@ -825,12 +825,12 @@ def register(case):
              "accessory_preset_state_write_rejected", "保存失败", "饰品预设"),
             (player, "AFTER UPDATE OF preset_1 ON player_accessory",
              "UPDATE player_accessory SET preset_1='{}' WHERE user_id=NEW.user_id",
-             "accessory_preset_state_projection_mismatch", "预设状态与保存请求不一致", "饰品预设"),
+             "accessory_preset_state_projection_mismatch", "预设状态与保存操作不一致", "饰品预设"),
             (game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
-             "accessory_preset_receipt_write_rejected", "回执保存失败", "预设饰品"),
+             "accessory_preset_receipt_write_rejected", "记录保存失败", "预设饰品"),
             (game, "AFTER INSERT ON accessory_transaction_operations",
              "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-             "accessory_preset_receipt_projection_mismatch", "预设操作回执内容不一致", "饰品预设"),
+             "accessory_preset_receipt_projection_mismatch", "预设操作记录内容不一致", "饰品预设"),
             (game, "BEFORE INSERT ON accessory_transaction_operations",
              "SELECT RAISE(ABORT,'isolated preset abort')", None, None, "饰品预设"),
         )
@@ -984,14 +984,14 @@ def register(case):
         before_state = probe.rows(player, state_sql)
         faults = (
             (game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
-             "预设换装回执保存失败"),
+             "预设换装记录保存失败"),
             (player, "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
              "预设换装状态保存失败"),
             (player, "AFTER UPDATE OF equipped ON player_accessory",
-             "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id", "预设换装状态与请求不一致"),
+             "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id", "预设换装状态与操作不一致"),
             (game, "AFTER INSERT ON accessory_transaction_operations",
              "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-             "预设换装回执内容不一致"),
+             "预设换装记录内容不一致"),
             (game, "BEFORE INSERT ON accessory_transaction_operations",
              "SELECT RAISE(ABORT,'isolated quick equip abort')", None),
         )
@@ -1108,13 +1108,13 @@ def register(case):
             (player, "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
              "升阶状态保存失败"),
             (game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
-             "升阶操作回执保存失败"),
+             "升阶操作记录保存失败"),
             (player, "AFTER UPDATE OF equipped ON player_accessory",
              "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-             "升阶状态与请求不一致"),
+             "升阶状态与操作不一致"),
             (game, "AFTER INSERT ON accessory_transaction_operations",
              "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-             "升阶回执内容不一致"),
+             "升阶记录内容不一致"),
             (game, "BEFORE INSERT ON accessory_transaction_operations",
              "SELECT RAISE(ABORT,'isolated accessory upgrade abort')", None),
         )
@@ -1386,7 +1386,7 @@ def register(case):
         "cultivation-half-card-count-boundary",
         "双修",
         "剩余上限为半次时拒绝执行",
-        "双方真实角色与隔离数据；发起方有0.5传承次数加成且已用完整数上限",
+        "双方真实角色与隔离数据；你有0.5传承次数加成且已用完整数上限",
         "不得把半次额度当成可执行次数或在range中抛出TypeError；无结算写入",
         group="remaining-player-parameters",
         outcome="rejection",
@@ -1528,7 +1528,7 @@ def register(case):
             "BEGIN SELECT RAISE(IGNORE); END",
         )
         receipt_failed = await probe.command("双修保护", "双修保护 关闭", number=970012)
-        assert "双修保护操作回执保存失败" in receipt_failed, receipt_failed
+        assert "双修保护操作记录保存失败" in receipt_failed, receipt_failed
         assert probe.rows(player, "SELECT two_exp_protect FROM status WHERE user_id='900001'") == [("refusal",)]
         probe.seed(player, "DROP TRIGGER reject_partner_protection_receipt")
         receipt_recovered = await probe.command("双修保护", "双修保护 关闭", number=970012)
@@ -1657,7 +1657,7 @@ def register(case):
         "创建队伍",
         "合法队伍名与同消息恢复",
         "注册玩家、真实组队迁移、群聊上下文和隔离 player SQLite",
-        "队伍主行拒写时不创建成员索引或成功回执，具体原因可见且故障解除后恢复",
+        "队伍主行拒写时不创建成员记录或成功回执，具体原因可见且故障解除后恢复",
         group="remaining-player-parameters",
     )
     async def dungeon_team_create_write_recovery(probe):
@@ -1667,12 +1667,12 @@ def register(case):
         player = probe.context.paths.player_db
         faults = (
             ("team-ignore", "teams", "BEFORE INSERT", "NEW.user_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_state_write_rejected", "队伍主记录保存失败"),
-            ("team-rewrite", "teams", "AFTER INSERT", "NEW.user_id", "UPDATE teams SET team_name='被触发器改写' WHERE user_id=NEW.user_id", "dungeon_team_create_state_projection_mismatch", "队伍主记录与创建请求不一致"),
-            ("members-ignore", "dungeon_team_members", "BEFORE INSERT", "NEW.team_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_members_write_rejected", "队伍成员索引保存失败"),
-            ("members-rewrite", "dungeon_team_members", "AFTER INSERT", "NEW.team_id", "UPDATE dungeon_team_members SET version=9 WHERE team_id=NEW.team_id AND member_id=NEW.member_id", "dungeon_team_create_members_projection_mismatch", "队伍成员索引与创建请求不一致"),
-            ("receipt-ignore", "dungeon_team_operations", "BEFORE INSERT", "NEW.operation_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_receipt_write_rejected", "队伍创建回执保存失败"),
-            ("receipt-rewrite", "dungeon_team_operations", "AFTER INSERT", "NEW.operation_id", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "dungeon_team_create_receipt_projection_mismatch", "队伍创建回执与请求不一致"),
-            ("receipt-side-effect", "dungeon_team_operations", "AFTER INSERT", "NEW.operation_id", "UPDATE teams SET team_name='回执末步改写' WHERE user_id=NEW.team_id", "dungeon_team_create_state_projection_mismatch", "队伍主记录与创建请求不一致"),
+            ("team-rewrite", "teams", "AFTER INSERT", "NEW.user_id", "UPDATE teams SET team_name='被触发器改写' WHERE user_id=NEW.user_id", "dungeon_team_create_state_projection_mismatch", "队伍主记录与创建操作不一致"),
+            ("members-ignore", "dungeon_team_members", "BEFORE INSERT", "NEW.team_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_members_write_rejected", "队伍成员记录保存失败"),
+            ("members-rewrite", "dungeon_team_members", "AFTER INSERT", "NEW.team_id", "UPDATE dungeon_team_members SET version=9 WHERE team_id=NEW.team_id AND member_id=NEW.member_id", "dungeon_team_create_members_projection_mismatch", "队伍成员记录与创建操作不一致"),
+            ("receipt-ignore", "dungeon_team_operations", "BEFORE INSERT", "NEW.operation_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_receipt_write_rejected", "队伍创建记录保存失败"),
+            ("receipt-rewrite", "dungeon_team_operations", "AFTER INSERT", "NEW.operation_id", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "dungeon_team_create_receipt_projection_mismatch", "队伍创建记录与操作不一致"),
+            ("receipt-side-effect", "dungeon_team_operations", "AFTER INSERT", "NEW.operation_id", "UPDATE teams SET team_name='回执末步改写' WHERE user_id=NEW.team_id", "dungeon_team_create_state_projection_mismatch", "队伍主记录与创建操作不一致"),
             ("members-abort", "dungeon_team_members", "BEFORE INSERT", "NEW.team_id", "SELECT RAISE(ABORT,'isolated team membership abort')", "unexpected", ""),
         )
         for index, (label, table, timing, condition_column, body, reason, phrase) in enumerate(faults):
@@ -1698,7 +1698,7 @@ def register(case):
             }
             probe.evidence[label] = evidence
             if reason == "unexpected":
-                assert "定位号：" in text and "内部异常" in text, evidence
+                assert "定位号：" in text and "暂时无法确认操作结果" in text, evidence
                 assert any("isolated team membership abort" in row["exception"] for row in evidence["logs"]), evidence
             else:
                 assert phrase in text and "红测队" in text, evidence
@@ -1716,7 +1716,7 @@ def register(case):
             assert "红测队" in replay and "创建成功" in replay, replay
             assert module.dungeon_team_application.snapshot(team_id) == snapshot
             conflict = await probe.command("创建队伍", "创建队伍 换参队伍", number=number)
-            assert "不同内容的请求" in conflict and "换参队伍" not in conflict, conflict
+            assert "另一项内容" in conflict and "换参队伍" not in conflict, conflict
             assert module.dungeon_team_application.snapshot(team_id) == snapshot
             probe.evidence[label].update(recovered=True, replay_stable=True, changed_payload_conflict=True)
             probe.seed(player, "DELETE FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
@@ -1758,7 +1758,7 @@ def register(case):
         )
         assert session_row == [("900002", "exploring")], session_row
         active = await probe.command("创建队伍", "创建队伍 会话队伍", actor="900002", number=970032)
-        assert "探索会话进行中" in active, active
+        assert "正在探索副本" in active, active
         probe.seed(player, "UPDATE player_dungeon_status SET dungeon_status='not_started' WHERE user_id='900002'")
         alias = await probe.command("新建队伍", "新建队伍 别名队伍", actor="900002", number=970033)
         assert "别名队伍" in alias and "创建成功" in alias, alias
@@ -1862,7 +1862,7 @@ def register(case):
             after_rejection=after_rejection,
             receipt_rows=receipt_rows,
         )
-        assert "回执未能完整保存" in failed, failed
+        assert "记录未能完整保存" in failed, failed
         assert after_rejection == before
         assert receipt_rows == []
         assert_dungeon_purchase_integrity(database)

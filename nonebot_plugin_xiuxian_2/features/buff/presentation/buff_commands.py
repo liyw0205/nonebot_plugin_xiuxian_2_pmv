@@ -448,7 +448,7 @@ async def ling_tian_up_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             result = SimpleNamespace(**dict(outcome.data or {})); result.succeeded = outcome.ok
 
             if outcome.code == "schema_missing":
-                msg = "洞天福地数据尚未就绪，请检查启动迁移。"
+                msg = "洞天福地功能暂不可用，请联系管理员处理。"
             elif result.succeeded:
                 msg = f"道友成功消耗灵石：{result.stone_cost}，灵田数量+1,目前数量:{result.current_level}"
             else:
@@ -489,7 +489,7 @@ async def blessed_spot_rename_(bot: Bot, event: GroupMessageEvent | PrivateMessa
         result = SimpleNamespace(**dict(outcome.data or {})); result.status = (outcome.data or {}).get("status", outcome.code or outcome.status); result.succeeded = outcome.ok
 
         if outcome.code == "schema_missing":
-            msg = "洞天福地数据尚未就绪，请检查启动迁移。"
+            msg = "洞天福地功能暂不可用，请联系管理员处理。"
         elif result.status == "duplicate":
             msg = f"道友的洞天福地成功改名为：{result.name}\n该改名请求已经处理，无需重复提交。"
         elif result.succeeded:
@@ -592,7 +592,7 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     else:
-        msg = result_failure("切磋", settlement, subjects={str(base1["user_id"]):"发起方", str(base2["user_id"]):"应战方"})
+        msg = result_failure("切磋", settlement, subjects={str(base1["user_id"]):"你", str(base2["user_id"]):"对方"})
     await handle_send(bot, event, msg, md_type="buff", k1="切磋", v1="切磋", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
     await qc.finish()
 
@@ -872,7 +872,7 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     try:
         previous = buff_application.closing_replay(closing_operation_id)
     except Exception as exc:
-        await handle_send(bot, event, report_exception("查询出关回执", exc))
+        await handle_send(bot, event, report_exception("查询出关结果", exc))
         await out_closing.finish()
     if previous is not None:
         if previous.ok:
@@ -884,7 +884,7 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             if previous.message:
                 replay_message += f"\n{previous.message}"
         else:
-            replay_message = result_failure("出关回执", previous)
+            replay_message = result_failure("出关结果", previous)
         await handle_send(
             bot,
             event,
@@ -1325,7 +1325,7 @@ async def del_exp_decimal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     exp = user_info['exp']
     result = player_economy_application.normalize_experience(user_id, exp)
     if result.status == "schema_missing":
-        msg = "修为数据尚未就绪，请检查数据库。"
+        msg = "整理修为功能暂不可用，请联系管理员处理。"
     elif result.status == "user_missing":
         msg = "未找到用户数据，请重新查询后操作。"
     elif result.status == "state_changed":

@@ -38,10 +38,10 @@ from ...core.errors import ConflictError, DomainError, OperationConflictError, V
 from ...core.player_reasons import reason_text
 from ...infrastructure.database import is_database_busy
 
-GENERIC_FAILURE_TEXT = "处理或回复时发生内部异常，请查询结果并联系管理员核对。"
-BUSY_FAILURE_TEXT = "数据库繁忙，请稍后查询结果再操作。"
-CONFLICT_FAILURE_TEXT = "请求发生冲突，请查询当前操作结果。"
-VALIDATION_FAILURE_TEXT = "命令参数未通过校验，请检查命令格式。"
+GENERIC_FAILURE_TEXT = "暂时无法确认操作结果，请先查看当前状态，必要时联系管理员。"
+BUSY_FAILURE_TEXT = "系统正在忙，请稍后查看操作结果再试。"
+CONFLICT_FAILURE_TEXT = "操作状态已变化，请先查看当前结果后再试。"
+VALIDATION_FAILURE_TEXT = "指令格式有误，请检查后再试。"
 
 
 def _looks_busy(exc: BaseException) -> bool:
@@ -73,7 +73,7 @@ def failure_text(exc: BaseException) -> str:
         known = reason_text(exc.details.get("reason", "")) or reason_text(exc.code)
         if known:
             label = _subject_label(exc.details.get("subject", ""))
-            return (label + "，" if label else "") + known
+            return (label + "：" if label else "") + known
     if isinstance(exc, ConflictError):
         return CONFLICT_FAILURE_TEXT
     if isinstance(exc, ValidationError):
@@ -90,7 +90,7 @@ def failure_reply(action: str, exc: BaseException, *, reference: str | None = No
 
     text = failure_text(exc)
     suffix = f"（定位号：{reference or uuid4().hex[:12]}）" if text == GENERIC_FAILURE_TEXT else ""
-    return f"{action}处理提示：{text}{suffix}"
+    return f"{action}：{text}{suffix}"
 
 
 def result_failure(action: str, result, *, messages: dict[str, str] | None = None, subjects: dict[str, str] | None = None) -> str:
@@ -107,45 +107,50 @@ def result_failure(action: str, result, *, messages: dict[str, str] | None = Non
         subject = getattr(result, "subject", "")
     text = (messages or {}).get(code) or reason_text(code)
     if text:
-        label = {str(key): value for key, value in (subjects or {}).items()}.get(str(subject), "")
-        if not label:
-            label = _subject_label(subject)
-        if str(subject).startswith("plot:") and str(subject)[5:].isdigit():
-            label = str(subject)[5:] + "号灵田"
-        return f"{action}：{label + '，' if label else ''}{text}"
+        label = _subject_label(subject, subjects)
+        return f"{action}：{label + '：' if label else ''}{text}"
     return report_exception(action, RuntimeError(f"unmapped result status={status!r} reason={code!r}"))
 
 
-def _subject_label(subject) -> str:
+def _subject_label(subject, subjects: dict[str, str] | None = None) -> str:
     subject = str(subject)
+    supplied = {str(key): value for key, value in (subjects or {}).items()}.get(subject, "")
+    if supplied:
+        # Preserve caller-provided roles and resource names, not raw player IDs.
+        supplied = {"发起方": "你", "目标方": "对方", "应战方": "对手",
+                    "发起方战绩": "你的战绩", "偷窃方": "你", "被偷方": "对方",
+                    "本次体力回执": "体力消耗记录"}.get(supplied, supplied)
+        return supplied.replace("永久回执", "记录").replace("回执", "记录")
+    if subject.startswith("plot:") and subject[5:].isdigit():
+        return subject[5:] + "号灵田"
     if subject.startswith("item:"):
-        return f"背包物品（ID {subject[5:]}）"
+        return "背包物品"
     return {
-        "visitor": "来访方",
-        "target": "目标方",
-        "source": "材料",
+        "visitor": "来访者",
+        "target": "对方",
+        "source": "所需材料",
         "destination": "目标",
-        "sender": "赠送方",
-        "recipient": "接收方",
-        "buyer": "购买方",
-        "seller": "出售方",
-        "actor": "发起方",
-        "challenger": "挑战者",
+        "sender": "赠送者",
+        "recipient": "接收者",
+        "buyer": "买家",
+        "seller": "卖家",
+        "actor": "",
+        "challenger": "你",
         "opponent": "对手",
         "sect": "宗门",
         "mentor": "师父",
         "apprentice": "徒弟",
-        "receipt": "操作回执",
-        "domain_outbox": "奖励统计回执",
-        "plan": "潜入结算计划",
+        "receipt": "",
+        "domain_outbox": "",
+        "plan": "",
         "array": "洞府阵法",
-        "map_mission": "地图委托记录",
+        "map_mission": "地图委托",
         "player_profile": "玩家档案",
-        "stone_wallet": "灵石钱包",
-        "player_impart": "玩家传承属性",
+        "stone_wallet": "灵石",
+        "player_impart": "传承属性",
         "player_natal_treasure": "本命法宝",
         "player_mixelixir": "玩家炼丹记录",
-        "player_statistics": "玩家统计记录",
+        "player_statistics": "统计数据",
     }.get(subject, "")
 
 

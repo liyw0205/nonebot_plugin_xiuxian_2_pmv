@@ -35,15 +35,15 @@ class DungeonTeamDisbandParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "解散队伍状态保存失败", "team", "队伍【Trial】"),
-            ("state_projection_mismatch", "解散队伍状态与请求不一致", "team", "队伍【Trial】"),
-            ("members_write_rejected", "解散队伍成员索引保存失败", "team", "队伍【Trial】"),
-            ("members_projection_mismatch", "解散队伍成员索引与请求不一致", "team", "队伍【Trial】"),
+            ("state_projection_mismatch", "解散队伍状态与操作不一致", "team", "队伍【Trial】"),
+            ("members_write_rejected", "解散队伍成员记录保存失败", "team", "队伍【Trial】"),
+            ("members_projection_mismatch", "解散队伍成员记录与操作不一致", "team", "队伍【Trial】"),
             ("cooldown_write_rejected", "解散队伍成员冷却保存失败", "member", "队伍成员【member】"),
             ("cooldown_projection_mismatch", "解散队伍成员冷却与原记录不一致", "member", "队伍成员【member】"),
             ("invite_write_rejected", "解散队伍关联邀请保存失败", "invite", "邀请【invite】"),
             ("invite_projection_mismatch", "解散队伍关联邀请与原记录不一致", "invite", "邀请【invite】"),
-            ("receipt_write_rejected", "解散队伍操作回执保存失败", "team", "队伍【Trial】"),
-            ("receipt_projection_mismatch", "解散队伍操作回执与请求不一致", "team", "队伍【Trial】"),
+            ("receipt_write_rejected", "解散队伍操作记录保存失败", "team", "队伍【Trial】"),
+            ("receipt_projection_mismatch", "解散队伍操作记录与操作不一致", "team", "队伍【Trial】"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=977599, get_user_id=lambda: "900001")

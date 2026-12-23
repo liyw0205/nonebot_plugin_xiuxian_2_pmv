@@ -82,7 +82,7 @@ def test_explore_start_known_write_reason_survives_onebot_and_qq_formatters():
 
     asyncio.run(invoke(onebot))
     message = capture.await_args.args[2]
-    assert "探索永久回执" in message and reason_text("map_explore_start_receipt_write_rejected") in message
+    assert "探索记录" in message and reason_text("map_explore_start_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
         (onebot, False, False),
@@ -108,5 +108,5 @@ def test_explore_start_known_write_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         rendered = re.sub(r"\r", "", str(delivered.await_args.args[2]))
-        assert "探索永久回执" in rendered
+        assert "探索记录" in rendered
         assert reason_text("map_explore_start_receipt_write_rejected") in rendered

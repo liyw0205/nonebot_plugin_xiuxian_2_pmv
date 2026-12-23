@@ -167,7 +167,7 @@ def _format_list_message(qq_id: str) -> str:
             "暂无绑定\n\n"
             "绑定格式：newapi绑定 站点用户ID#令牌#接口地址\n"
             "Cookie 格式：newapi绑定 cookie 站点用户ID#session或Cookie#接口地址\n"
-            "说明：# 用于分隔字段。"
+            "说明：# 用于分隔各项绑定信息。"
         )
     if result.status != "ok":
         messages = {
@@ -374,7 +374,7 @@ __NEWAPI_HELP__ = """NewAPI 帮助
 > 须写序号（如 1、1,3）或写 全部
 
 说明
-> # 用于分隔字段。字段顺序为 站点用户ID#令牌或Cookie#接口地址。密钥中可含 #，接口须为最后一段。"""
+> # 用于分隔各项绑定信息。依次填写 站点用户ID#令牌或Cookie#接口地址。密钥中可含 #，接口须为最后一段。"""
 
 
 @newapi_help_cmd.handle(parameterless=[Cooldown(cd_time=2)])
@@ -393,7 +393,7 @@ async def newapi_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             "【NewAPI 绑定】\n"
             "格式：newapi绑定 站点用户ID#令牌#接口地址\n"
             "或：newapi绑定 cookie 站点用户ID#Cookie#接口地址\n"
-            "说明：# 用于分隔字段；接口地址放在最后一段。\n"
+            "说明：# 用于分隔各项绑定信息；接口地址放在最后一段。\n"
             "详见：newapi帮助",
             **_NEWAPI_FUN_KW,
         )
@@ -434,7 +434,7 @@ async def newapi_checkin_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         messages = {
             "empty": "尚未绑定账号，请使用：newapi绑定 站点用户ID#令牌#接口地址",
             "missing": "尚未绑定账号，请使用：newapi绑定 站点用户ID#令牌#接口地址",
-            "invalid": "绑定数据格式或字段无效，未修改原文件。",
+            "invalid": "绑定信息格式或内容有误，未修改原文件。",
             "too_large": "绑定数据超过 1 MiB 读取上限，未加载凭据。",
             "too_many": "绑定账号超过 48 条处理上限，未加载凭据。",
             "unavailable": "暂时无法读取绑定数据，未修改原文件。",
@@ -484,7 +484,7 @@ async def newapi_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         messages = {
             "empty": "尚未绑定账号，请使用：newapi绑定 站点用户ID#令牌#接口地址",
             "missing": "尚未绑定账号，请使用：newapi绑定 站点用户ID#令牌#接口地址",
-            "invalid": "绑定数据格式或字段无效，未修改原文件。",
+            "invalid": "绑定信息格式或内容有误，未修改原文件。",
             "too_large": "绑定数据超过 1 MiB 读取上限，未加载凭据。",
             "too_many": result.message or "绑定账号数量超过 48 条读取上限。",
             "unavailable": "暂时无法读取绑定数据，未修改原文件。",

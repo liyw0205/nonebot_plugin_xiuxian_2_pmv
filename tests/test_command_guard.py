@@ -85,7 +85,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception") as reporter:
             await handler(None, None)
         reporter.assert_not_called()
-        self.assertIn("不同内容", recorder.calls[-1][2])
+        self.assertIn("另一项内容", recorder.calls[-1][2])
 
     async def test_only_explicit_known_rejection_avoids_exception_reporting(self):
         recorder = _Recorder()
@@ -199,7 +199,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failure_reply_is_short_and_action_scoped(self) -> None:
         text = failure_reply("传承祈愿", sqlite3.OperationalError("no such table: x"))
-        self.assertTrue(text.startswith("传承祈愿处理提示："))
+        self.assertTrue(text.startswith("传承祈愿："))
         self.assertLess(len(text), 80)
 
 

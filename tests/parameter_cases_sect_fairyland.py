@@ -83,7 +83,7 @@ def register(case):
             (sid,),
         )
         failed = await probe.command("宗门炼体堂升级", "宗门炼体堂升级", number=989201)
-        assert "炼体堂升级回执保存失败" in failed and "撤销" in failed, failed
+        assert "炼体堂升级记录保存失败" in failed and "撤销" in failed, failed
         assert probe.rows(database, "SELECT sect_fairyland,sect_used_stone,sect_materials FROM sects WHERE sect_id=?", (sid,)) == before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_fairyland_operations") == [(0,)]
         await transport_contract(failed)

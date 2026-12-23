@@ -520,7 +520,7 @@ def Cooldown(
                     if stamina_result.get('reason'):
                         subject = str(stamina_result.get('subject') or '')
                         msg = result_failure('体力消耗', stamina_result,
-                                             subjects={subject: '本次体力回执' if 'receipt' in stamina_result['reason'] else '本人'} if subject else None)
+                                             subjects={subject: '体力消耗记录' if 'receipt' in stamina_result['reason'] else '本人'} if subject else None)
                     elif stamina_result.get("status") == "stamina_insufficient":
                         msg = "你没有足够的体力，请等待体力恢复后再试！"
                     else:

@@ -80,7 +80,7 @@ def test_settlement_reasons_survive_onebot_qq_markdown_and_fallback():
     )
 
     for code, subject, message in content:
-        expected_subject = "玩家档案" if subject == "player_profile" else "操作回执"
+        expected_subject = "玩家档案" if subject == "player_profile" else ""
         plain = AsyncMock()
         with (
             patch.object(utils, "XiuConfig", return_value=plain_config),

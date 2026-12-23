@@ -45,7 +45,7 @@ def register(case):
             rows = probe.rows(player, "SELECT unlocked,equipped FROM title WHERE user_id='900001'")
             receipts = probe.rows(player, "SELECT * FROM title_transaction_operations WHERE operation_id=?", (operation,))
             probe.evidence.update(reply=failed, state=rows, receipt=receipts, full_database_unchanged=database_projection(probe) == before)
-            assert "称号解锁操作回执保存失败" in failed and "恭喜解锁" not in failed, failed
+            assert "称号解锁操作记录保存失败" in failed and "恭喜解锁" not in failed, failed
             assert database_projection(probe) == before
         finally:
             probe.seed(player, "DROP TRIGGER title_unlock_fault")
@@ -72,12 +72,12 @@ def register(case):
         faults = (
             (False, "BEFORE INSERT ON title", "SELECT RAISE(IGNORE)", "称号解锁结果保存失败"),
             (True, "BEFORE UPDATE ON title", "SELECT RAISE(IGNORE)", "称号解锁结果保存失败"),
-            (False, "AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id", "称号解锁状态与请求不一致"),
-            (True, "AFTER UPDATE ON title", "UPDATE title SET equipped='changed' WHERE user_id=NEW.user_id", "称号解锁状态与请求不一致"),
-            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id", "称号解锁操作回执内容不一致"),
-            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET unlocked='[]' WHERE user_id='900001'", "称号解锁状态与请求不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "称号解锁状态与请求不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "称号解锁操作回执内容不一致"),
+            (False, "AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id", "称号解锁状态与操作不一致"),
+            (True, "AFTER UPDATE ON title", "UPDATE title SET equipped='changed' WHERE user_id=NEW.user_id", "称号解锁状态与操作不一致"),
+            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id", "称号解锁操作记录内容不一致"),
+            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET unlocked='[]' WHERE user_id='900001'", "称号解锁状态与操作不一致"),
+            (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "称号解锁状态与操作不一致"),
+            (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "称号解锁操作记录内容不一致"),
             (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET result_json='{}' WHERE operation_id=NEW.operation_id", "称号解锁账本与结算结果不一致"),
             (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET request_hash='changed' WHERE operation_id=NEW.operation_id", "称号解锁账本与结算结果不一致"),
         )
@@ -135,7 +135,7 @@ def register(case):
             try:
                 probe.clear_cooldowns()
                 failed = await probe.command("检查称号", number=number, allow_exception=True)
-                assert "定位号：" in failed and "内部异常" in failed and "暂无新称号解锁" not in failed, failed
+                assert "定位号：" in failed and "暂时无法确认操作结果" in failed and "暂无新称号解锁" not in failed, failed
                 assert any(phrase in row["exception"] for row in probe.calls[-1]["logs"])
                 assert business_projection(probe) == before
                 assert probe.rows(player, "SELECT status FROM operation_ledger WHERE operation_id=?", (operation,)) == [("failed",)]
@@ -200,7 +200,7 @@ def register(case):
         probe.clear_cooldowns()
         with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed title unlock reply failure"))):
             failed = await probe.command("检查称号", number=998303, allow_exception=True)
-        assert "定位号：" in failed and "内部异常" in failed, failed
+        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
         assert any("isolated committed title unlock reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
         assert set(json.loads(module.title_application.get_state("900001")["unlocked"])) == {"30001", "30002"}
         committed = database_projection(probe)
@@ -226,7 +226,7 @@ def register(case):
             try:
                 probe.clear_cooldowns()
                 failed = await probe.command(command, number=number)
-                assert "称号解锁操作回执保存失败" in failed and "30001,30002" in failed, failed
+                assert "称号解锁操作记录保存失败" in failed and "30001,30002" in failed, failed
                 assert "暂无新" not in failed and "已完成" not in failed and "恭喜解锁" not in failed, failed
                 assert database_projection(probe) == before
             finally:
@@ -277,7 +277,7 @@ def register(case):
         committed = database_projection(probe)
         probe.clear_cooldowns()
         conflict = await probe.command("检查称号", number=998502)
-        assert "不同内容" in conflict and "暂无新" not in conflict, conflict
+        assert "另一项内容" in conflict and "暂无新" not in conflict, conflict
         assert database_projection(probe) == committed
         probe.clear_cooldowns()
         assert "持之以恒" in await probe.command("检测称号", number=998503)

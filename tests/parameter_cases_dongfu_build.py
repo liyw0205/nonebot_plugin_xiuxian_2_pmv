@@ -76,7 +76,7 @@ def register(case):
         after = _projection(probe)
         probe.evidence.update(location=location, before=before, after=after, reply=reply,
                               handler_errors=probe.calls[-1].get("errors", []))
-        assert reason_text("map_dongfu_build_receipt_write_rejected") in reply and "建设回执" in reply, reply
+        assert reason_text("map_dongfu_build_receipt_write_rejected") in reply and "建设记录" in reply, reply
         assert probe.calls[-1].get("errors", []) == [], probe.calls[-1]
         assert after == before, (before, after, reply)
         probe.seed(game, "DROP TRIGGER build_receipt_ignore")
@@ -192,11 +192,11 @@ def register(case):
     write_faults = (
         ("wallet-ignore", "game",
          "BEFORE UPDATE ON user_xiuxian WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END",
-         "map_dongfu_build_stone_write_rejected", "stone_wallet", "灵石钱包"),
+         "map_dongfu_build_stone_write_rejected", "stone_wallet", "灵石"),
         ("wallet-rewrite", "game",
          "AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='900001' BEGIN "
          "UPDATE user_xiuxian SET stone=1 WHERE user_id='900001'; END",
-         "map_dongfu_build_stone_projection_mismatch", "stone_wallet", "灵石钱包"),
+         "map_dongfu_build_stone_projection_mismatch", "stone_wallet", "灵石"),
         ("state-ignore", "player",
          "BEFORE UPDATE OF built ON dongfu_status BEGIN SELECT RAISE(IGNORE); END",
          "map_dongfu_build_state_write_rejected", "dongfu_status", "洞府状态"),
@@ -206,12 +206,12 @@ def register(case):
          "map_dongfu_build_state_projection_mismatch", "dongfu_status", "洞府状态"),
         ("receipt-ignore", "game",
          "BEFORE INSERT ON map_dongfu_build_operations BEGIN SELECT RAISE(IGNORE); END",
-         "map_dongfu_build_receipt_write_rejected", "receipt", "建设回执"),
+         "map_dongfu_build_receipt_write_rejected", "receipt", "建设记录"),
         ("receipt-rewrite", "game",
          "AFTER INSERT ON map_dongfu_build_operations BEGIN "
          "UPDATE map_dongfu_build_operations SET payload='changed' "
          "WHERE operation_id=NEW.operation_id; END",
-         "map_dongfu_build_receipt_projection_mismatch", "receipt", "建设回执"),
+         "map_dongfu_build_receipt_projection_mismatch", "receipt", "建设记录"),
     )
     for index, (label, database, trigger, reason, subject, subject_label) in enumerate(write_faults):
         @case("dongfu-build-recovery-" + label, "建设洞府", "写路径" + label,

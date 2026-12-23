@@ -355,7 +355,7 @@ async def confirm_lunhui_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     prior = lunhui_application.settle_result(operation_id)
     if prior is not None and prior.succeeded:
         msg = (
-            f"轮回已完成（重放）。\n保留灵石至{number_to(prior.stone)}"
+            f"轮回已完成（显示原结果）。\n保留灵石至{number_to(prior.stone)}"
             f"{f'，祈愿石 x{prior.wishing_stones}' if prior.wishing_stones else ''}"
             f"\n该轮回请求已经处理，无需重复提交。"
         )
@@ -390,7 +390,7 @@ async def confirm_lunhui_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     )
     if result.status == "duplicate":
         msg = (
-            f"轮回已完成（重放）。\n保留灵石至{number_to(result.stone)}"
+            f"轮回已完成（显示原结果）。\n保留灵石至{number_to(result.stone)}"
             f"{f'，祈愿石 x{result.wishing_stones}' if result.wishing_stones else ''}"
             f"\n该轮回请求已经处理，无需重复提交。"
         )

@@ -10,25 +10,28 @@ REASONS = {
     "season_request_missing": "无法识别这条领奖请求，请重新发送指令。",
     "season_not_sealed": "该月尚未封榜，暂时不能领取或查看正式结果。",
     "season_claim_expired": "该月领奖期限已结束。",
-    "season_score_zero": "该榜没有正数月积分。",
-    "season_days_insufficient": "该榜有效得分日期未达到本月要求，不符合领奖资格。",
+    "season_score_zero": "你在该榜本月没有积分，不能领奖。",
+    "season_days_insufficient": "你在该榜有得分的天数未达到本月要求，不能领奖。",
     "season_title_source_conflict": "该月称号来源与封榜记录不一致，请联系管理员核对。",
-    "season_title_grant_rejected": "称号授予未完成，原领取计划已保留，请稍后通过赛季记录核对。",
-    "season_score_precision_lost_real": "历史赛季积分为已丢失精度的浮点数，请管理员核对原始积分记录。",
-    "season_score_invalid_numeric_value": "历史赛季积分不是有效整数，请管理员核对该榜积分。",
+    "season_title_grant_rejected": "称号还未发放完成，原领奖安排已保留，请稍后通过赛季记录核对。",
+    "season_score_precision_lost_real": "以前的赛季积分记录已无法确认准确数值，请管理员核对原始积分记录。",
+    "season_score_invalid_numeric_value": "以前的赛季积分数量记录有误，请管理员核对该榜积分。",
     "operation_conflict": "这条消息已用于另一项赛季领奖，请重新发送指令。",
-    "title_unlocked_changed": "当前称号列表与本次读取不一致，原领奖计划已保留，请重试领取。",
-    "title_grant_state_write_rejected": "称号写入被拒绝，原领奖计划已保留，请管理员检查称号表。",
-    "title_grant_state_projection_mismatch": "称号写入后的状态校验失败，原领奖计划已保留，请管理员核对称号表。",
-    "title_grant_receipt_write_rejected": "称号授予回执未保存，原领奖计划已保留，请管理员检查称号回执表。",
-    "title_grant_receipt_projection_mismatch": "称号授予回执校验失败，原领奖计划已保留，请管理员核对授予记录。",
+    "title_unlocked_changed": "你的称号列表已变化，原领奖安排已保留，请重试领取。",
+    "title_grant_state_write_rejected": "称号未能保存，原领奖安排已保留，请管理员检查称号记录。",
+    "title_grant_state_projection_mismatch": "保存的称号与发放结果不一致，原领奖安排已保留，请管理员核对称号记录。",
+    "title_grant_receipt_write_rejected": "称号发放记录未能保存，原领奖安排已保留，请管理员检查发放记录。",
+    "title_grant_receipt_projection_mismatch": "称号发放记录与结果不一致，原领奖安排已保留，请管理员核对发放记录。",
 }
 
 
 def failure(reason, subject=""):
     text = REASONS.get(reason, "该项赛季记录无法核对，请联系管理员并提供本次指令。")
     if subject:
-        text = f"{subject}：{text}"
+        label = f"称号【{title_name(subject)}】" if title_name(subject) else {
+            "actor": "", "receipt": "领奖记录", "operation": "本次领奖",
+        }.get(subject, subject)
+        text = f"{label}：{text}" if label else text
     return TextReply((text,), buttons=(("奖励", "赛季奖励"),), reason=reason, subject=subject)
 
 
@@ -40,7 +43,7 @@ def status_message(view):
     states = {"open": "本月进行中", "closing": "等待得分记录入榜", "freezing": "正在封榜", "sealed": "已封榜", "disabled": "新赛季奖励暂未开放"}
     key = view["period_key"]
     lines = [f"{key}赛季奖励 · {states[view['state']]}",
-             f"讨伐、试炼、宗门贡献分别计榜，每榜至少{view['rules']['min_days']}个有效得分日期。",
+             f"讨伐、试炼、宗门贡献分别排名，每榜至少要有{view['rules']['min_days']}天获得积分。",
              "只奖励展示称号，不增加修为、灵石或属性。"]
     if view["state"] != "sealed":
         lines.append("当前资格为预估，按封榜时已登记的积分结算。")
@@ -59,7 +62,7 @@ def status_message(view):
         if state == "completed":
             lines.append("已领取" + title_name(item["reward_key"]))
         elif state == "prepared":
-            lines.append("原领取计划已保留，正在核对称号结果。")
+            lines.append("原领奖安排已保留，正在核对称号是否已发放。")
         elif state == "expired":
             lines.append("领奖期限已结束。")
         elif state == "claimable":
@@ -88,7 +91,7 @@ def history_message(view):
     lines = [f"赛季领取记录 · 第{view['page']}页"]
     for item in view["entries"]:
         lines.append(f"{item['period_key']} · {item['rank_type']}第{item['rank']}名 · {title_name(item['reward_key'])}")
-        lines.append("已领取" if item["status"] == "completed" else "领取计划已保留，正在核对称号结果。")
+        lines.append("已领取" if item["status"] == "completed" else "领奖安排已保留，正在核对称号是否已发放。")
     if not view["entries"]:
         lines.append("本页没有领取记录。")
     links = []

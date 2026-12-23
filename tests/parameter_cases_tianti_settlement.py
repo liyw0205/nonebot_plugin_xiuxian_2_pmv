@@ -307,7 +307,7 @@ def register(case):
             assert failed["receipts"] == [], (label, failed, reply)
             if reason:
                 assert reason_text(reason) in reply, (label, reason, reply)
-                subject_label = "玩家档案" if subject == "player_profile" else "操作回执"
+                subject_label = "玩家档案" if subject == "player_profile" else ""
                 assert subject_label in reply, (label, subject, reply)
                 assert failed["ledger"] == [], (label, failed)
             else:

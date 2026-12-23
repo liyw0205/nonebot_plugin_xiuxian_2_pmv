@@ -11,6 +11,7 @@ from ....adapters.nonebot.cooldown import Cooldown, assign_bot
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
 from ....core.number_format import number_to
+from ....core.player_reasons import reason_text
 from ..sect_weekly import sect_weekly_goal_manager
 from ..weekly_rewards import prepare_weekly_claim_goals
 
@@ -235,10 +236,15 @@ async def sect_weekly_claim_(
     else:
         status = str(outcome.code or result.get("status", "failed"))
         if status.endswith("_write_rejected"):
-            subject = str(result.get("subject", ""))
-            msg = f"宗门周常奖励写入未完成（原因：{status}；对象：{subject}），请稍后重试。"
+            msg = "宗门周常奖励未能领取：" + (
+                reason_text(status) or "保存失败，请稍后重试；如果一直失败，请联系管理员。"
+            )
         else:
-            msg = status_messages.get(status, f"宗门周常奖励领取失败（{status}）。")
+            msg = status_messages.get(status) or (
+                "宗门周常奖励未能领取：" + (
+                    reason_text(status) or "暂时无法确认领取结果，请稍后重试；如果一直失败，请联系管理员。"
+                )
+            )
     await handle_send(
         bot,
         event,

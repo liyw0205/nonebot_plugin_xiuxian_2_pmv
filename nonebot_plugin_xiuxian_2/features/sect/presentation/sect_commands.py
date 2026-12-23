@@ -1157,7 +1157,7 @@ async def _claim_sect_elixir(bot, event):
                 }
                 subject = str(getattr(result, "subject", ""))
                 reason = getattr(result, "reason", "") or result.status
-                label = "本次领取回执" if "receipt" in reason else "本人" if subject == str(user_id) else f"编号{subject}"
+                label = "本次领取记录" if "receipt" in reason else "本人" if subject == str(user_id) else f"编号{subject}"
                 await handle_send(bot, event, result_failure(
                     "领取宗门丹药", result, messages=failure_messages, subjects={subject: label} if subject else None
                 ))
@@ -1914,7 +1914,7 @@ async def _run_daily_sect_task(action, handler, bot, event):
 def _task_failure(action, result, user_id):
     subject = str(result.get('subject') or '')
     reason = str(result.get('reason') or '')
-    label = '本次任务回执' if 'receipt' in reason else '本人' if subject == str(user_id) else f'宗门编号{subject}'
+    label = '本次任务记录' if 'receipt' in reason else '本人' if subject == str(user_id) else f'宗门编号{subject}'
     return result_failure(action, result, subjects={subject: label} if subject else None)
 
 
@@ -2294,7 +2294,7 @@ async def _complete_sect_task(bot, event):
                 stamina = {**stamina, 'reason': 'stamina_changed', 'subject': str(user_id)}
             subject = str(stamina.get('subject') or '')
             await handle_send(bot, event, result_failure('宗门任务体力消耗', stamina,
-                             subjects={subject: '本次体力回执' if 'receipt' in str(stamina.get('reason')) else '本人'} if subject else None))
+                             subjects={subject: '体力消耗记录' if 'receipt' in str(stamina.get('reason')) else '本人'} if subject else None))
             await sect_task_complete.finish()
     if sect_id:
         active_task = _daily_sect_task(user_id)
@@ -2306,7 +2306,7 @@ async def _complete_sect_task(bot, event):
         sect_info = sect_application.get_sect_info(sect_id)
         eligible, reason, subject = sect_task_eligibility(user_info, True, sect_exists=sect_info is not None)
         if eligible != "true":
-            await handle_send(bot, event, "宗门任务处理提示：未找到所属宗门，请联系管理员核对宗门资料。", md_type="宗门")
+            await handle_send(bot, event, "宗门任务：未找到所属宗门，请联系管理员核对宗门资料。", md_type="宗门")
             await sect_task_complete.finish()
         plan = plan_sect_task_completion(
             profile=user_info, frozen_task=active_task, sect=sect_info,

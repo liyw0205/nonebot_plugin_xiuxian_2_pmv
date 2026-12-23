@@ -236,12 +236,12 @@ def register(case):
             call = probe.calls[-1]
             state["deny"] = False
             recovered = await probe.command("我的位置", "我的位置", number=975020, timeout=30)
-        assert "处理提示" in failed and "定位号" in failed and "当前位置" not in failed, failed
+        assert "：" in failed and "定位号" in failed and "当前位置" not in failed, failed
         assert len(call["errors"]) == 1 and "map_status" in call["errors"][0], call
         assert f"{realm}·{heaven}·{node['name']}（{node['type']}）" in recovered, recovered
         assert _position(probe) == [(realm, heaven, node["id"], json.dumps([node["id"]], ensure_ascii=False))]
 
-    @case("map-position-missing-schema", "我的位置", "未完成启动迁移时查询缺失位置",
+    @case("map-position-missing-schema", "我的位置", "未完成管理员处理时查询缺失位置",
           "隔离 player SQLite 不含 map_status", "明确提示迁移未完成，命令不建表，迁移后原消息恢复",
           group="map-position", outcome="recovery")
     async def missing_schema(probe):

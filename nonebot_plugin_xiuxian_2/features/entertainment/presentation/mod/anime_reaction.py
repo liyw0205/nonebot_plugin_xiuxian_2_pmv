@@ -47,19 +47,19 @@ def _fetch_nekos_sync(category: str) -> tuple[BytesIO, str]:
         max_bytes=2 * 1024 * 1024,
     )
     if not isinstance(result, dict):
-        raise ValueError("接口返回不是JSON对象")
+        raise ValueError("取得的图片信息格式有误")
 
     items = result.get("results")
     if not isinstance(items, list) or not items:
-        raise ValueError("接口未返回图片")
+        raise ValueError("未能取得图片")
 
     item = items[0]
     if not isinstance(item, dict):
-        raise ValueError("接口图片数据异常")
+        raise ValueError("取得的图片信息不完整")
 
     media_url = str(item.get("url") or "").strip()
     if not media_url:
-        raise ValueError("接口未返回图片地址")
+        raise ValueError("未能取得图片地址")
 
     source = str(item.get("anime_name") or item.get("artist_name") or item.get("source_url") or "").strip()
     media_data = entertainment_application.external_bytes(

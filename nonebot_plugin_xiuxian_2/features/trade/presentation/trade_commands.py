@@ -2818,7 +2818,7 @@ async def process_guishi_transactions(user_id: str = None) -> str:
         unfilled_qiugou_quantity = qiugou_order['quantity'] - qiugou_order['filled_quantity']
         
         if unfilled_qiugou_quantity <= 0: # 订单已完成
-            if user_id: transaction_log += f"求购订单 {qiugou_order_id} 已完成，等待事务清理。\n"
+            if user_id: transaction_log += f"求购订单 {qiugou_order_id} 已完成，记录正在整理。\n"
             continue
         
         # 获取所有符合条件的摆摊订单（物品名称相同，价格低于或等于求购价，且非自己的摆摊）
@@ -3354,7 +3354,7 @@ async def auction_remove_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         except (MatcherException, ProcessException):
             raise
         except Exception as exc:
-            await handle_send(bot, event, report_exception("拍卖下架回执读取", exc, event=event), md_type="拍卖")
+            await handle_send(bot, event, report_exception("查询拍卖下架记录", exc, event=event), md_type="拍卖")
             await auction_remove.finish()
         if previous is not None and not previous.succeeded:
             msg = f"拍卖下架未完成。（原因：{previous.reason or previous.status}；主体：{previous.subject}）"

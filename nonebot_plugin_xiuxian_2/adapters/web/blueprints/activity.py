@@ -142,16 +142,16 @@ def create_blueprint(*, context=None, application=None, permission=None) -> Blue
         database_path = Path(database) if database else None
         if database_path is None or not database_path.is_file():
             return api_error(
-                "migrations_required", "活动签到数据库尚未就绪，请先完成启动迁移", status=503
+                "migrations_required", "活动签到暂时不可用，请联系管理员处理", status=503
             )
         try:
             missing = _missing_sign_schema(database_path)
         except sqlite3.Error:
-            return api_error("storage_unavailable", "活动签到数据库暂时不可用", status=503)
+            return api_error("storage_unavailable", "活动签到暂时不可用，请稍后重试", status=503)
         if missing:
             return api_error(
                 "migrations_required",
-                "活动签到数据结构尚未就绪，请先完成启动迁移",
+                "活动签到暂时不可用，请联系管理员处理",
                 details={"missing": list(missing)},
                 status=503,
             )
@@ -167,7 +167,7 @@ def create_blueprint(*, context=None, application=None, permission=None) -> Blue
             if "no such table" in message or "no such column" in message:
                 return api_error(
                     "migrations_required",
-                    "活动签到数据结构尚未就绪，请先完成启动迁移",
+                    "活动签到暂时不可用，请联系管理员处理",
                     status=503,
                 )
             raise

@@ -80,7 +80,7 @@ def test_build_failure_reason_survives_onebot_and_qq_formatters():
     ):
         asyncio.run(handler(bot=onebot, event=event))
     message = capture.await_args.args[2]
-    assert "建设洞府：建设回执" in message
+    assert "建设洞府：建设记录" in message
     assert reason_text("map_dongfu_build_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
@@ -111,4 +111,4 @@ def test_build_failure_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         assert reason_text("map_dongfu_build_receipt_write_rejected") in delivered.await_args.args[2]
-        assert "建设回执" in delivered.await_args.args[2]
+        assert "建设记录" in delivered.await_args.args[2]

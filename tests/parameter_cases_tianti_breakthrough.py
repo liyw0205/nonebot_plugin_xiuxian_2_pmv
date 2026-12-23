@@ -129,7 +129,7 @@ def _recovery_case(
             patch.object(module, "get_tianti_level_index", return_value=1),
         ):
             conflict = await probe.command("炼体突破", number=number)
-        assert "该操作号已用于不同内容的请求" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert _projection(probe, user_id) == after_recovery
         integrity(probe)
         probe.evidence.update(
@@ -179,7 +179,7 @@ def _abort_recovery_case(case, *, key, trigger_name, statement, subject):
         )
         log_text = json.dumps(failure_call.get("logs", []), ensure_ascii=False)
         probe.evidence.update(failed=failed, logs=log_text, before=before, after_failure=after_failure, ledger=ledger)
-        assert "炼体突破处理提示：" in failed and "定位号：" in failed, failed
+        assert "炼体突破：" in failed and "定位号：" in failed, failed
         assert f"isolated tianti breakthrough {subject} abort" in log_text, log_text
         tracebacks = "\n".join(failure_call.get("errors", []))
         assert "Traceback" in tracebacks and f"isolated tianti breakthrough {subject} abort" in tracebacks, tracebacks
@@ -312,7 +312,7 @@ def register(case):
             "ON tianti_breakthrough_operations BEGIN SELECT RAISE(IGNORE); END"
         ),
         expected_reason="tianti_breakthrough_receipt_write_rejected",
-        expected_reason_text="炼体突破回执保存失败",
+        expected_reason_text="炼体突破记录保存失败",
         expected_subject="receipt",
     )
     _recovery_case(
@@ -338,7 +338,7 @@ def register(case):
             "SET new_hp=new_hp+1 WHERE operation_id=NEW.operation_id; END"
         ),
         expected_reason="tianti_breakthrough_receipt_projection_mismatch",
-        expected_reason_text="炼体突破回执与本次结果不一致",
+        expected_reason_text="炼体突破记录与本次结果不一致",
         expected_subject="receipt",
     )
     _abort_recovery_case(

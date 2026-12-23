@@ -21,7 +21,7 @@ class SectPositionParameterDispatchTests(unittest.TestCase):
             self.assertEqual({"pass": 1}, evidence["summary"])
             row = evidence["results"][0]
             self.assertEqual(row["evidence"]["adapter_contracts"], 4)
-            self.assertIn("该操作号已用于不同内容", row["evidence"]["conflict"])
+            self.assertIn("这条指令已用于另一项内容", row["evidence"]["conflict"])
 
     def test_position_write_rejections_roll_back_and_recover(self):
         with tempfile.TemporaryDirectory() as directory:

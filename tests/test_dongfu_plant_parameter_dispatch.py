@@ -45,7 +45,7 @@ class DongfuPlantParameterDispatchTests(unittest.TestCase):
         onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
         qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
         subjects = [("inventory", f"item:{seed_id}", config["name"]) for seed_id, config in module.SEED_CONFIG.items()]
-        subjects.extend((("state", "plot:1", "1号灵田"), ("receipt", "receipt", "种植回执")))
+        subjects.extend((("state", "plot:1", "1号灵田"), ("receipt", "receipt", "种植记录")))
         for part, subject, label in subjects:
             for suffix in ("write_rejected", "projection_mismatch"):
                 reason = f"dongfu_plant_{part}_{suffix}"

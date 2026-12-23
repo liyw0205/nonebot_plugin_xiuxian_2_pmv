@@ -38,7 +38,7 @@ async def random_duanzi_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessage
     if not duanzi:
         await handle_send(
             bot, event,
-            "获取搞笑段子失败：接口未返回段子内容",
+            "获取搞笑段子失败：未能取得段子内容",
             md_type="娱乐",
             k1="重试", v1="搞笑段子",
             k2="肯德基文案", v2="肯德基文案",

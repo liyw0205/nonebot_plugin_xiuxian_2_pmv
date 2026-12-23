@@ -201,10 +201,10 @@ class StoneGiftApplication:
                         messages = {
                             "recipient_missing": ("对方未踏入修仙界，不可赠送！", "recipient_missing"),
                             "stone_insufficient": ("灵石不足", "stone_insufficient"),
-                            "state_changed": ("接收方灵石写入未通过校验，请联系管理员核对账户记录。", "state_changed"),
+                            "state_changed": ("对方灵石余额未能保存，请联系管理员核对账户记录。", "state_changed"),
                             "send_limit_reached": ("今日赠送额度不足", "send_limit_reached"),
                             "receive_limit_reached": ("对方今日可接收额度不足", "receive_limit_reached"),
-                            "schema_missing": ("赠送数据尚未就绪，请检查启动迁移。", "schema_missing"),
+                            "schema_missing": ("赠送功能暂不可用，请联系管理员处理。", "schema_missing"),
                         }
                         message, code = messages.get(status, ("转账失败", "rejected"))
                         reason = getattr(status, "reason", "") or str(status)

@@ -19,7 +19,7 @@ def render_bank_reply(result: Mapping[str, Any], bank_levels: Mapping[str, Any])
             f"存入时间\n> {result.get('updated_at') or '尚未存入'}\n"
             f"会员等级\n> {config.get('level', level)}\n"
             f"当前灵石\n> {as_int_like(result.get('wallet_stone', 0))}\n"
-            f"存储上限\n> {config.get('savemax', '暂不可用')}枚"
+            f"存款上限\n> {config.get('savemax', '暂不可用')}枚"
         )
         if "operations" in result:
             message += render_bank_history(result.get("operations") or ())
@@ -33,19 +33,19 @@ def render_bank_reply(result: Mapping[str, Any], bank_levels: Mapping[str, Any])
             "invalid_mode": "灵庄指令无效，本次未结算。",
             "stone_insufficient": "灵石不足，本次灵庄操作未结算。",
             "saved_stone_insufficient": "灵庄存款不足，取款未结算。",
-            "limit_exceeded": "超过灵庄存储上限，存款未结算。",
-            "state_changed": "灵庄账户当前状态已更新，本次未结算，请重试。",
-            "operation_conflict": "请求冲突，本次灵庄操作未结算。",
+            "limit_exceeded": "超过灵庄存款上限，存款未结算。",
+            "state_changed": "灵庄账户已变化，本次未完成，请查看灵庄后重试。",
+            "operation_conflict": "这条指令已用于另一笔灵庄操作，请重新发送指令。",
             "user_missing": "未找到修仙数据，本次灵庄操作未结算。",
             "account_missing": "灵庄暂无存款，无法取款。",
             "account_invalid": "灵庄账户暂不可用，本次未结算。",
             "schema_missing": "灵庄服务尚未就绪，本次未结算。",
-            "receipt_invalid": "灵庄回执异常，本次未结算，请联系管理员核查。",
+            "receipt_invalid": "灵庄操作记录有误，无法确认原结果，请联系管理员核对。",
             "max_level": "道友已经是本灵庄最大的会员啦！",
-            "needs_reconcile": "灵庄历史回执需要核查，本次未结算。",
+            "needs_reconcile": "以前的灵庄操作记录需要核对，无法确认原结果，请联系管理员处理。",
         }.get(status, "灵庄操作未完成，请稍后重试。")
 
-    replay = "\n该请求已经处理，无需重复提交。" if status == "duplicate" else ""
+    replay = "\n这是已保存的操作结果，不会再次存取或扣费。" if status == "duplicate" else ""
     if action == "deposit":
         message = (
             f"灵庄存款成功：存入 {result['deposited']} 枚，当前存款 {result['saved_stone']} 枚。"

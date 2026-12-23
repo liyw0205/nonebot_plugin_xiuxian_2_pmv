@@ -60,10 +60,10 @@ def test_known_visit_write_rejections_keep_reason_and_subject_in_onebot_qq_messa
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     cases = (
-        ("dongfu_visit_stone_write_rejected", "stone_wallet", "灵石钱包"),
-        ("dongfu_visit_stone_projection_mismatch", "stone_wallet", "灵石钱包"),
-        ("dongfu_visit_receipt_write_rejected", "receipt", "拜访奖励回执"),
-        ("dongfu_visit_receipt_projection_mismatch", "receipt", "拜访奖励回执"),
+        ("dongfu_visit_stone_write_rejected", "stone_wallet", "灵石"),
+        ("dongfu_visit_stone_projection_mismatch", "stone_wallet", "灵石"),
+        ("dongfu_visit_receipt_write_rejected", "receipt", "拜访奖励记录"),
+        ("dongfu_visit_receipt_projection_mismatch", "receipt", "拜访奖励记录"),
     )
     for reason, subject, label in cases:
         capture = AsyncMock()

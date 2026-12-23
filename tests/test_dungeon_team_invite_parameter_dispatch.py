@@ -38,9 +38,9 @@ class DungeonTeamInviteParameterDispatchTests(unittest.TestCase):
             ("expiry_write_rejected", "旧组队邀请过期标记保存失败"),
             ("expiry_projection_mismatch", "旧组队邀请过期记录与预期不一致"),
             ("state_write_rejected", "组队邀请记录保存失败"),
-            ("state_projection_mismatch", "组队邀请记录与请求不一致"),
-            ("receipt_write_rejected", "组队邀请回执保存失败"),
-            ("receipt_projection_mismatch", "组队邀请回执与请求不一致"),
+            ("state_projection_mismatch", "组队邀请记录与操作不一致"),
+            ("receipt_write_rejected", "组队邀请记录保存失败"),
+            ("receipt_projection_mismatch", "组队邀请记录与操作不一致"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=971099, get_user_id=lambda: "900001")

@@ -296,7 +296,7 @@ class EntertainmentRepository(ServicePort):
                         return previous.replay()
                     result = {
                         "status": "rejected",
-                        "message": "此前同一操作的结果无法确认，已停止自动重放，请检查账号状态。",
+                        "message": "此前同一操作的结果无法确认，已停止自动重试，请检查账号状态。",
                     }
                     outcome = OperationOutcome.rejected(
                         operation_id,
@@ -368,7 +368,7 @@ class EntertainmentRepository(ServicePort):
                 or len(url) > MAX_CHECKIN_BASE_URL_CHARS
                 or len(name) > MAX_ACCOUNT_LABEL_CHARS
             ):
-                return {"status": "rejected", "message": "绑定字段无效或超过限制"}
+                return {"status": "rejected", "message": "绑定信息无效或超过限制"}
             rows = self._read_accounts(uow, user_id)
             normalized_url = url.rstrip("/")
             if any(

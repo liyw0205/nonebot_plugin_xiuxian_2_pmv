@@ -140,7 +140,7 @@ def register(case):
             "前往", f"前往 {source['name']}", number=number,
             event_type="private", allow_exception=True,
         )
-        assert "已用于不同内容的请求" in conflict, conflict
+        assert "已用于另一项内容" in conflict, conflict
         assert "前往" not in conflict or "栖霞妖岭" not in conflict, conflict
         assert _projection(probe, number) == committed
         assert _projection(probe, number, "900002") == other
@@ -174,13 +174,13 @@ def register(case):
         ("stamina-rewrite", "game", "AFTER UPDATE OF user_stamina ON user_xiuxian BEGIN UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+1 WHERE user_id=NEW.user_id; END",
          "map_move_stamina_projection_mismatch", "移动体力"),
         ("receipt-ignore", "game", "BEFORE INSERT ON map_movement_operations BEGIN SELECT RAISE(IGNORE); END",
-         "map_move_receipt_write_rejected", "移动回执"),
+         "map_move_receipt_write_rejected", "移动记录"),
         ("receipt-rewrite", "game", "AFTER INSERT ON map_movement_operations BEGIN UPDATE map_movement_operations SET payload='rewritten' WHERE operation_id=NEW.operation_id; END",
-         "map_move_receipt_projection_mismatch", "移动回执"),
+         "map_move_receipt_projection_mismatch", "移动记录"),
         ("stamina-fractional", "game", "AFTER UPDATE OF user_stamina ON user_xiuxian BEGIN UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+0.5 WHERE user_id=NEW.user_id; END",
          "map_move_stamina_projection_mismatch", "移动体力"),
         ("receipt-fractional", "game", "AFTER INSERT ON map_movement_operations BEGIN UPDATE map_movement_operations SET stamina=NEW.stamina+0.5 WHERE operation_id=NEW.operation_id; END",
-         "map_move_receipt_projection_mismatch", "移动回执"),
+         "map_move_receipt_projection_mismatch", "移动记录"),
     )
     for index, (label, database, trigger, reason, subject) in enumerate(faults):
         @case("map-movement-recovery-" + label, "前往", "实际SQLite写路径故障：" + label,
@@ -234,7 +234,7 @@ def register(case):
             after = _projection(probe, number)
             probe.evidence.update(abort=label, before=before, after=after, reply=reply,
                                   errors=probe.calls[-1].get("errors", []), logs=probe.calls[-1].get("logs", []))
-            assert "处理提示" in reply and "定位号" in reply, reply
+            assert "：" in reply and "定位号" in reply, reply
             errors = probe.calls[-1].get("errors", [])
             assert len(errors) == 1 and "sqlite3.IntegrityError" in errors[0], probe.calls[-1]
             assert any("[command] 地图移动" in row.get("message", "") for row in probe.calls[-1].get("logs", [])), probe.calls[-1]

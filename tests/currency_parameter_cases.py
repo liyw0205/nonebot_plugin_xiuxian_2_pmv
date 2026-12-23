@@ -188,7 +188,7 @@ def register(case):
         await probe.command("神秘力量", f"神秘力量 {value} 诊断对手", actor="900003", number=991011)
         assert as_int_like(probe.rows(db, sql)[0][0]) == value * 2
         text = await probe.command("神秘力量", f"神秘力量 {value + 1} 诊断对手", actor="900003", number=991011)
-        assert "不同内容的请求" in text, text
+        assert "另一项内容" in text, text
         assert as_int_like(probe.rows(db, sql)[0][0]) == value * 2
         probe.evidence.update(after=value * 2, exact_ledger=True, replay_unchanged=True, conflict_unchanged=True)
 

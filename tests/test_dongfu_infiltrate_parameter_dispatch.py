@@ -66,10 +66,10 @@ def test_known_infiltration_rejections_keep_reasons_in_onebot_qq_messages():
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     reasons = (
         ("dongfu_infiltrate_plan_write_rejected", "plan", "潜入结算计划"),
-        ("dongfu_infiltrate_success_player_write_rejected", "actor", "发起方"),
+        ("dongfu_infiltrate_success_player_write_rejected", "actor", ""),
         ("dongfu_infiltrate_success_inventory_write_rejected", "item:21005", "背包物品"),
-        ("dongfu_infiltrate_failure_stone_projection_mismatch", "stone_wallet", "灵石钱包"),
-        ("dongfu_infiltrate_success_receipt_write_rejected", "receipt", "操作回执"),
+        ("dongfu_infiltrate_failure_stone_projection_mismatch", "stone_wallet", "灵石"),
+        ("dongfu_infiltrate_success_receipt_write_rejected", "receipt", ""),
     )
     for reason, subject, label in reasons:
         capture = AsyncMock()

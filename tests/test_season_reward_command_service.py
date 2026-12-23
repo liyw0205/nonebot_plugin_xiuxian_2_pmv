@@ -141,7 +141,7 @@ def test_service_keeps_player_grant_atomic_and_frozen_plan_retryable(season, mod
         refused = asyncio.run(service.execute(request, command))
         assert refused.content.reason == "title_grant_receipt_write_rejected"
         assert refused.content.subject == "season_0_0"
-        assert "称号授予回执未保存" in refused.content.plain
+        assert "称号发放记录未能保存" in refused.content.plain
     else:
         with pytest.raises(sqlite3.IntegrityError, match="fixture grant failure"):
             asyncio.run(service.execute(request, command))

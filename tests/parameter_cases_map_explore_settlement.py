@@ -83,8 +83,8 @@ def register(case):
             reply = await _command(probe, "探索结算", number=974201)
         failed = _projection(probe, operation_id)
         probe.evidence.update(reply=reply, before=before, failed=failed)
-        assert "探索结算回执" in reply and "探索结算完成" not in reply, reply
-        assert "写入被拒" in reply, reply
+        assert "探索结算记录" in reply and "探索结算完成" not in reply, reply
+        assert "保存失败" in reply, reply
         for key in ("wallet", "items", "daily", "receipt"):
             assert failed[key] == before[key], (key, before, failed)
         assert failed["ledger"] == [], failed
@@ -183,15 +183,15 @@ def register(case):
         ("status-rewrite", "player", "AFTER UPDATE OF running ON map_explore_status WHEN OLD.running=1 AND NEW.running=0 BEGIN UPDATE map_explore_status SET node_name='rewritten' WHERE user_id=NEW.user_id; END",
          "map_explore_settlement_status_projection_mismatch", "探索状态"),
         ("stone-ignore", "game", "BEFORE UPDATE OF stone ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END",
-         "map_explore_settlement_stone_write_rejected", "灵石钱包"),
+         "map_explore_settlement_stone_write_rejected", "灵石"),
         ("stone-rewrite", "game", "AFTER UPDATE OF stone ON user_xiuxian BEGIN UPDATE user_xiuxian SET stone=stone+1 WHERE user_id=NEW.user_id; END",
-         "map_explore_settlement_stone_projection_mismatch", "灵石钱包"),
+         "map_explore_settlement_stone_projection_mismatch", "灵石"),
         ("inventory-ignore", "game", "BEFORE INSERT ON back BEGIN SELECT RAISE(IGNORE); END",
          "map_explore_settlement_inventory_write_rejected", "背包物品"),
         ("inventory-rewrite", "game", "AFTER INSERT ON back BEGIN UPDATE back SET goods_num=goods_num+1 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id; END",
          "map_explore_settlement_inventory_projection_mismatch", "背包物品"),
         ("receipt-rewrite", "game", "AFTER INSERT ON map_explore_settlement_operations BEGIN UPDATE map_explore_settlement_operations SET payload='rewritten' WHERE operation_id=NEW.operation_id; END",
-         "map_explore_settlement_receipt_projection_mismatch", "探索结算回执"),
+         "map_explore_settlement_receipt_projection_mismatch", "探索结算记录"),
     )
     for index, (label, database, trigger, reason, subject) in enumerate(faults, start=2):
         @case(f"map-explore-settle-{label}", "探索结算", f"隔离SQLite写故障：{label}",
@@ -319,7 +319,7 @@ def register(case):
              patch.object(module, "XiuConfig", return_value=SimpleNamespace(max_goods_num=0)):
             full = await _command(probe, "探索结算", number=974238)
         frozen = _projection(probe, inventory_operation)
-        assert "背包物品（ID " in full and "背包物品已达上限" in full, full
+        assert "背包物品：" in full and "背包物品已达上限" in full, full
         assert frozen["status"][0][5] and not frozen["receipt"] and not frozen["ledger"], frozen
         with patch.object(module, "runtime_clock", SimpleNamespace(now=lambda: NOW)):
             recovered = await _command(probe, "探索结算", number=974238)

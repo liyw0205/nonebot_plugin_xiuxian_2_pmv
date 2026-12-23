@@ -129,7 +129,7 @@ def register(case):
                     "我的炼体", number=979806, allow_exception=True
                 )
             failure_call = probe.calls[-1]
-            assert "我的炼体处理提示：" in failed_read and "定位号：" in failed_read, failed_read
+            assert "我的炼体：" in failed_read and "定位号：" in failed_read, failed_read
             assert any(
                 "sqlite3.DatabaseError: access to tianti_info.user_id is prohibited" in error
                 for error in failure_call["errors"]

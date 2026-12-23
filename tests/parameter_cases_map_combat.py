@@ -237,7 +237,7 @@ def register(case):
             "after": after,
             "battle_calls": battle.await_count,
         }
-        assert "节点战斗启动回执未能保存" in reply, reply
+        assert "节点战斗启动记录未能保存" in reply, reply
         assert after["profile"] == before["profile"], (before, after)
         assert after["daily"] == before["daily"], (before, after)
         assert after["cooldown"] == before["cooldown"], (before, after)
@@ -649,7 +649,7 @@ def register(case):
                 intermediate_reply, _ = await _invoke(
                     probe, module, "节点战斗", number, actor=actor, fixed=fixed,
                 )
-                assert "节点战斗结果回执未能保存" in intermediate_reply, intermediate_reply
+                assert "节点战斗结果记录未能保存" in intermediate_reply, intermediate_reply
                 assert probe.rows(
                     game,
                     "SELECT 1 FROM operation_ledger WHERE operation_id=? AND action='map.combat_save_plan'",

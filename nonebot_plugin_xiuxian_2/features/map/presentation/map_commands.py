@@ -153,7 +153,7 @@ def _map_movement_failure(result) -> str:
         return result_failure(
             "地图移动",
             result_info,
-            subjects={"map_status": "地图位置", "stamina": "移动体力", "receipt": "移动回执"},
+            subjects={"map_status": "地图位置", "stamina": "移动体力", "receipt": "移动记录"},
         )
     if result.code == "stamina_insufficient":
         return "体力不足，无法移动。"
@@ -938,7 +938,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
                     "stone_wallet": "灵石钱包",
                     "dongfu_status": "洞府状态",
                     "map_position": "地图位置",
-                    "receipt": "建设回执",
+                    "receipt": "建设记录",
                 },
             ))
             return
@@ -969,7 +969,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             result_failure(
                 "回府",
                 result,
-                subjects={"map_status": "地图位置", "receipt": "回府回执"},
+                subjects={"map_status": "地图位置", "receipt": "回府记录"},
             ),
         )
         return
@@ -1353,7 +1353,7 @@ async def _send_dao_battle_outcome(bot, event, outcome):
     message = outcome.message
     if not outcome.ok and (outcome.data or {}).get("reason") != "position_changed":
         message = result_failure(
-            "论道切磋", outcome, subjects={"challenger": "发起方战绩", "target": "对方", "receipt": "论道回执"},
+            "论道切磋", outcome, subjects={"challenger": "你的战绩", "target": "对方", "receipt": "论道记录"},
         )
     await handle_send(bot, event, message)
 
@@ -1556,7 +1556,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             await handle_send(bot, event, result_failure(
                 "购买种子",
                 data,
-                subjects={"stone_wallet": "灵石钱包", "receipt": "购买回执"},
+                subjects={"stone_wallet": "灵石", "receipt": "购买记录"},
             ))
             return
         if result.status == "user_missing":
@@ -1572,7 +1572,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
                 "购买种子",
                 {"status": result.status, "reason": data.get("reason", ""),
                  "subject": data.get("subject", "")},
-                subjects={"stone_wallet": "灵石钱包", "receipt": "购买回执"},
+                subjects={"stone_wallet": "灵石", "receipt": "购买记录"},
             ),
         )
         return
@@ -2271,7 +2271,7 @@ def _roll_explore_event(user_info: dict, node_type: str, node_name: str, decay: 
         "map_daily_limit": "探索次数",
         "map_explore_status": "探索状态",
         "map_cooldown": "探索冷却",
-        "receipt": "探索永久回执",
+        "receipt": "探索记录",
     },
 )
 async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, duration_arg: int | None):
@@ -2386,7 +2386,7 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             "发起探索", result,
             subjects={"stamina": "探索体力", "map_status": "地图位置",
                       "map_daily_limit": "探索次数", "map_explore_status": "探索状态",
-                      "map_cooldown": "探索冷却", "receipt": "探索永久回执"},
+                      "map_cooldown": "探索冷却", "receipt": "探索记录"},
         ))
         return
 
@@ -2419,7 +2419,7 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         "map_daily_limit": "探索次数",
         "map_explore_status": "探索状态",
         "stone_wallet": "灵石钱包",
-        "receipt": "探索结算回执",
+        "receipt": "探索结算记录",
     },
 )
 async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
@@ -2499,7 +2499,7 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
                 "探索结算",
                 prepared,
                 messages={
-                    "explore_changed": "探索状态已变化，奖励快照未保存，本次未结算。",
+                    "explore_changed": "探索状态已变化，奖励结果未保存，本次未结算。",
                 },
                 subjects={"map_explore_status": "探索状态"},
             ))
@@ -2596,7 +2596,7 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
                 "map_daily_limit": "探索次数",
                 "map_explore_status": "探索状态",
                 "stone_wallet": "灵石钱包",
-                "receipt": "探索结算回执",
+                "receipt": "探索结算记录",
             },
         ))
         return

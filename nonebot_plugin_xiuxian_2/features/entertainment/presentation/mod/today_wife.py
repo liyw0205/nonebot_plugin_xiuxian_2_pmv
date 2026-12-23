@@ -50,7 +50,7 @@ async def today_wife_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     if not image_url:
         await handle_send(
             bot, event,
-            "获取今日老婆失败：接口未返回图片地址",
+            "获取今日老婆失败：未能取得图片地址",
             md_type="娱乐",
             k1="再试一次", v1="今日老婆",
             k2="超能力", v2="今日超能力",

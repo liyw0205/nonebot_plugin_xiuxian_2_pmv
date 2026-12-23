@@ -447,7 +447,7 @@ async def impart_pk_now_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             challenger_stones=player_1_stones,
         )
         if settlement.status == "duplicate":
-            msg = f"**对决结束**（重放）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
+            msg = f"**对决结束**（显示原结果）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
             await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="祈愿", v3="传承祈愿")
             await impart_pk_now.finish()
         if not settlement.succeeded:
@@ -488,14 +488,14 @@ async def impart_pk_now_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     try:
         num = int(target_num) - 1
     except (TypeError, ValueError):
-        msg = f"编号解析异常，应全为数字!"
+        msg = f"道友编号应全部为数字！"
         await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="帮助", v3="虚神界帮助")
         await impart_pk_now.finish()
 
     xu_world_list = xu_world.all_xu_world_user()
 
     if num + 1 > len(xu_world_list) or num < 0:
-        msg = f"编号解析异常，虚神界没有此编号道友!"
+        msg = f"虚神界没有这个编号的道友！"
         await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="帮助", v3="虚神界帮助")
         await impart_pk_now.finish()
 
@@ -590,7 +590,7 @@ async def impart_pk_now_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         opponent_stones=player_2_stones,
     )
     if settlement.status == "duplicate":
-        msg = f"**对决结束**（重放）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
+        msg = f"**对决结束**（显示原结果）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
         await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="祈愿", v3="传承祈愿")
         await impart_pk_now.finish()
     if not settlement.succeeded:
@@ -726,7 +726,7 @@ async def impart_pk_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     )
     if result.status == "duplicate":
         msg = (
-            f"虚神界修炼结束（重放），共修炼{impaer_exp_time}分钟\n"
+            f"虚神界修炼结束（显示原结果），共修炼{impaer_exp_time}分钟\n"
             f"今日虚神界修炼收益：{number_to(result.exp_gain)}\n"
             f"该修炼请求已经处理，无需重复提交。"
         )
@@ -978,7 +978,7 @@ async def impart_pk_go_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     )
     if result.status == "duplicate":
         msg = (
-            f"探索完成（重放）。\n现位于层级：{result.impart_lv}\n"
+            f"探索完成（显示原结果）。\n现位于层级：{result.impart_lv}\n"
             f"剩余时间：{result.exp_day}\n该探索请求已经处理，无需重复提交。"
         )
         await handle_send(bot, event, msg, md_type="虚神界", k1="探索", v1="虚神界探索", k2="信息", v2="虚神界信息", k3="帮助", v3="虚神界帮助")
@@ -1173,7 +1173,7 @@ async def impart_pk_out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMes
     )
     if settlement.status == "duplicate":
         msg = (
-            f"虚神界闭关结束（重放），本次闭关增加修为：{number_to(settlement.exp_gain)}\n"
+            f"虚神界闭关结束（显示原结果），本次闭关增加修为：{number_to(settlement.exp_gain)}\n"
             f"该出关请求已经处理，无需重复提交。"
         )
         replay_lines = closing_settlement_lines(

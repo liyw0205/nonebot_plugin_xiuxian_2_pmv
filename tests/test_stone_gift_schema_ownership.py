@@ -132,7 +132,7 @@ class StoneGiftSchemaOwnershipTests(unittest.TestCase):
             )
             self.assertFalse(outcome.ok)
             self.assertEqual(outcome.code, "schema_missing")
-            self.assertIn("启动迁移", outcome.message)
+            self.assertIn("管理员处理", outcome.message)
             self.assertEqual(fixture.balances(), (1000, 100))
             self.assertNotIn("stone_gift_limits", fixture.tables())
 

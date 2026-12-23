@@ -97,7 +97,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         invited_id=user_id,
     )
     if result.status == "schema_missing":
-        await handle_send(bot, event, "邀请系统尚未完成数据库迁移，请稍后重试。")
+        await handle_send(bot, event, "邀请功能暂不可用，请联系管理员处理。")
         return
     if result.status == "already_bound":
         await handle_send(bot, event, "该用户已经绑定其他邀请人。")
@@ -254,7 +254,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         )
         return
     if result.status == "schema_missing":
-        await handle_send(bot, event, "邀请系统尚未完成数据库迁移，请稍后重试。")
+        await handle_send(bot, event, "邀请功能暂不可用，请联系管理员处理。")
         return
     if not result.succeeded:
         await handle_send(bot, event, "没有可领取的邀请奖励")
@@ -309,7 +309,7 @@ async def _(bot: Bot, event: MessageEvent, args: Message = CommandArg()):
         threshold=threshold,
     )
     if result.status == "schema_missing":
-        await handle_send(bot, event, "邀请系统尚未完成数据库迁移，请稍后重试。")
+        await handle_send(bot, event, "邀请功能暂不可用，请联系管理员处理。")
         return
     if not result.succeeded:
         await handle_send(bot, event, "邀请奖励设置失败，请稍后重试")

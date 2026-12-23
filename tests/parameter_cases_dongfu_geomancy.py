@@ -150,7 +150,7 @@ def register(case):
             caught_exceptions=failed_call.get("caught_exceptions", []),
         )
         errors = "\n".join(failed_call.get("errors", []))
-        assert "洞府地脉处理提示" in reply and "定位号" in reply, reply
+        assert "洞府地脉：" in reply and "定位号" in reply, reply
         assert "你尚未建设洞府" not in reply, reply
         assert "access to dongfu_status.node_type is prohibited" in errors, failed_call
         assert "水润灵脉" in recovered, recovered

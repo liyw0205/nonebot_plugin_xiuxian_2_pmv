@@ -31,7 +31,7 @@ async def _fetch_video_from_yujn(timeout: float = 8) -> str:
         raise ValueError(msg)
     video_url = normalize_api_text(result.get("data"))
     if not video_url:
-        raise ValueError("接口未返回视频地址")
+        raise ValueError("未能取得视频地址")
     return video_url
 
 
@@ -40,7 +40,7 @@ async def _fetch_video_from_dwo_direct(api_url: str, timeout: float = 8) -> str:
     video_url = await get_media_url_api(api_url, timeout=timeout)
     video_url = str(video_url).strip()
     if not video_url:
-        raise ValueError("接口未返回视频地址")
+        raise ValueError("未能取得视频地址")
     return video_url
 
 

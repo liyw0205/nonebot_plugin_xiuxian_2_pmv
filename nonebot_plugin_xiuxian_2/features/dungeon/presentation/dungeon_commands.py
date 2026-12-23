@@ -546,7 +546,7 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
     replay = dungeon_application.replay(operation_id=operation_id, user_id=user_id)
 
     if replay.get("status") == "operation_conflict":
-        await handle_send(bot, event, "该探索事件身份冲突，无法重放。")
+        await handle_send(bot, event, "这条探索指令与原记录不一致，无法恢复原结果，请重新发送探索指令。")
         await explore_dungeon.finish()
     if replay.get("phase") == "completed":
         await _send_explore_response(bot, event, replay.get("response") or {})

@@ -139,7 +139,7 @@ class DungeonQueryCommandService:
                 reason = exc.details.get("reason") or exc.code
                 if exc.code not in STATUS_REJECTIONS or not reason_text(reason):
                     raise
-                return reply("我的副本状态处理提示：" + reason_text(reason), reason=reason, subject=str(exc.details.get("subject", "")))
+                return reply("我的副本状态：" + reason_text(reason), reason=reason, subject=str(exc.details.get("subject", "")))
             name = status.get("dungeon_name", "未知")
             status_text = {
                 "not_started": "未开始", "exploring": "探索中", "completed": "已完成", "exited": "已退出",

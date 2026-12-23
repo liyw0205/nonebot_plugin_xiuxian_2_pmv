@@ -183,7 +183,7 @@ def test_conflicting_same_request_never_claims_generation_or_changes_state(flow)
     original = flow.projection.data_path.read_bytes()
     flow.namespace["config"]["rift"]["alpha"]["rank"] = 3
     message = flow.run()
-    assert message == "生成秘境处理提示：" + reason_text("operation_conflict")
+    assert message == "生成秘境：" + reason_text("operation_conflict")
     assert "野生的" not in message
     assert flow.current()["rift_data"]["rank"] == 1
     assert flow.projection.data_path.read_bytes() == original
@@ -208,7 +208,7 @@ def test_receipt_storage_failure_rolls_back_world_without_success_reply(flow):
             "BEGIN SELECT RAISE(ABORT,'private-storage-detail'); END"
         )
     message = flow.run()
-    assert re.fullmatch(re.escape("生成秘境处理提示：" + GENERIC_FAILURE_TEXT) + r"（定位号：[0-9a-f]{12}）", message)
+    assert re.fullmatch(re.escape("生成秘境：" + GENERIC_FAILURE_TEXT) + r"（定位号：[0-9a-f]{12}）", message)
     assert "野生的" not in message
     assert "private-storage-detail" not in message
     assert flow.current() is None and _generations(flow) == 0

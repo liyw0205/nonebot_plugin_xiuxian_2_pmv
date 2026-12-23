@@ -106,7 +106,7 @@ def register(case):
                            "SELECT RAISE(ABORT,'isolated status initialization abort'); END")
                 try:
                     failed = await probe.command("我的副本状态", number=979580 + index, allow_exception=True)
-                    assert "定位号：" in failed and "内部异常" in failed and "【副本信息】" not in failed, failed
+                    assert "定位号：" in failed and "暂时无法确认操作结果" in failed and "【副本信息】" not in failed, failed
                     assert any("isolated status initialization abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     assert database_projection(probe) == before
                 finally:
@@ -117,7 +117,7 @@ def register(case):
             probe.seed(player, "DELETE FROM player_dungeon_status WHERE user_id='900001'")
             with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed status query reply failure"))):
                 failed = await probe.command("我的副本状态", number=979590, allow_exception=True)
-            assert "定位号：" in failed and "内部异常" in failed, failed
+            assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
             assert any("isolated committed status query reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
             assert manager.get_player_status("900001") == initial
             committed = database_projection(probe)

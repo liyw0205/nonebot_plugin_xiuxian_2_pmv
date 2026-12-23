@@ -102,7 +102,7 @@ def register(case):
             "BEGIN SELECT RAISE(IGNORE); END",
         )
         failed = await probe.command("升级攻击修炼", "升级攻击修炼 1", number=989101)
-        assert "回执未保存" in failed and "撤销" in failed, failed
+        assert "记录未能保存" in failed and "撤销" in failed, failed
         assert probe.rows(database, "SELECT stone,atkpractice FROM user_xiuxian WHERE user_id='900001'") == before
         assert probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,)) == sect_before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_practice_operations") == [(0,)]
@@ -176,7 +176,7 @@ def register(case):
         assert "已经完成" in replay and probe.rows(database, "SELECT COUNT(*) FROM sect_practice_operations")[0][0] == 3, replay
         probe.clear_cooldowns()
         conflict = await probe.command("升级攻击修炼", "升级攻击修炼 2", number=989111)
-        assert "该操作号已用于不同内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         await transport_contract(replies[0])
         probe.evidence.update(state=state, sect=sect, replay=replay, conflict=conflict, adapter_contracts=4)
 

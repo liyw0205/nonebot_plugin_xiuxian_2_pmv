@@ -45,7 +45,7 @@ async def execute(bot, event, *, image=False):
     if isinstance(reply.content, TextReply):
         logger.warning("User info rejected: reason=%s subject=%s", reply.content.reason, reply.content.subject)
         action = "我的修仙信息图片版" if image else "我的修仙信息"
-        await handle_send(bot, event, f"{action}处理提示：{reply.content.plain}")
+        await handle_send(bot, event, f"{action}：{reply.content.plain}")
         return
     value = reply.content
     from ...features.info.presentation import user_info as legacy

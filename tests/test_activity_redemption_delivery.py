@@ -213,9 +213,9 @@ class ActivityRedemptionDeliveryTests(unittest.TestCase):
                 ):
                     asyncio.run(handler("bot", event, SimpleNamespace(extract_plain_text=lambda: query)))
                     first_text = send.call_args.args[2]
-                    self.assertIn("回执", first_text)
+                    self.assertIn("记录", first_text)
                     self.assertIn("撤销", first_text)
-                    self.assertIn("发起方", first_text)
+                    self.assertNotIn("发起方", first_text)
                     asyncio.run(handler("bot", event, SimpleNamespace(extract_plain_text=lambda: query)))
                     self.assertEqual(first_text, send.call_args.args[2])
                 after = self.snapshot(database)[0]
@@ -242,7 +242,7 @@ class ActivityRedemptionDeliveryTests(unittest.TestCase):
                     patch("nonebot_plugin_xiuxian_2.adapters.nonebot.message_helpers.handle_send", AsyncMock()) as fallback,
                 ):
                     asyncio.run(handler("bot", event, SimpleNamespace(extract_plain_text=lambda: query)))
-                    self.assertIn("处理或回复", fallback.call_args.args[2])
+                    self.assertIn("暂时无法确认操作结果", fallback.call_args.args[2])
                     self.assertNotIn("未扣", fallback.call_args.args[2])
                     committed = self.snapshot(database)
                     with patch.object(service, "load_config", side_effect=AssertionError("replay must precede config")):

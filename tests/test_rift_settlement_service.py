@@ -339,7 +339,7 @@ class RiftSettlementServiceTests(unittest.TestCase):
 
         asyncio.run(invoke())
         self.assertEqual(len(replies), 2)
-        self.assertIn("秘境结算回执保存失败", replies[0][0][2])
+        self.assertIn("秘境结算记录保存失败", replies[0][0][2])
         self.assertIn("fixed event", replies[1][0][2])
         with db_backend.connection(self.game_db) as conn:
             self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=300").fetchone()[0], 1)

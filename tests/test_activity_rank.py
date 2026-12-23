@@ -451,7 +451,7 @@ class ActivityRankTests(unittest.TestCase):
             config_loader=lambda: config,
             clock=SimpleNamespace(now=lambda: NOW),
         ).rank_board_text("u1", "签到榜")
-        self.assertIn("公共榜单快照截至", text)
+        self.assertIn("公共榜单更新于", text)
         self.assertIn("我的名次：第 2 名 / 共 2 人", text)
 
     def test_rank_indexes_serve_exact_standings_and_both_display_orders(self) -> None:

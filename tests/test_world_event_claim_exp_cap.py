@@ -22,7 +22,7 @@ from tests.test_db_backend import db_backend
 
 
 class Triple:
-    """game 库 + player 库，表形状取真实迁移（world_events 启动迁移）。"""
+    """game 库 + player 库，表形状取真实迁移（world_events 管理员处理）。"""
 
     def __init__(self, root: Path) -> None:
         self.game = root / "game.db"

@@ -53,9 +53,9 @@ class TitleEquipmentParameterDispatchTests(unittest.TestCase):
         for matcher in (title.title_equip_cmd, title.title_unequip_cmd):
             for reason, phrase in (
                 ("title_equip_write_rejected", "称号佩戴结果保存失败"),
-                ("title_equipment_state_projection_mismatch", "称号装备状态与请求不一致"),
-                ("title_equipment_receipt_write_rejected", "称号装备操作回执保存失败"),
-                ("title_equipment_receipt_projection_mismatch", "称号装备操作回执内容不一致"),
+                ("title_equipment_state_projection_mismatch", "称号装备状态与操作不一致"),
+                ("title_equipment_receipt_write_rejected", "称号装备操作记录保存失败"),
+                ("title_equipment_receipt_projection_mismatch", "称号装备操作记录内容不一致"),
             ):
                 with self.subTest(command=matcher, reason=reason):
                     result = SimpleNamespace(status="failed", title_id="2", reason=reason, subject="2", succeeded=False)

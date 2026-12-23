@@ -47,7 +47,7 @@ def register(case):
         probe.seed(database, "CREATE TRIGGER ignore_elixir_room_receipt BEFORE INSERT ON sect_elixir_room_operations BEGIN SELECT RAISE(IGNORE); END")
         before = probe.rows(database, "SELECT elixir_room_level,sect_used_stone,sect_scale FROM sects WHERE sect_id=?", (sid,))
         failed = await probe.command("宗门丹房建设", "宗门丹房建设", number=989301)
-        assert "丹房升级回执保存失败" in failed and "撤销" in failed, failed
+        assert "丹房升级记录保存失败" in failed and "撤销" in failed, failed
         assert probe.rows(database, "SELECT elixir_room_level,sect_used_stone,sect_scale FROM sects WHERE sect_id=?", (sid,)) == before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_elixir_room_operations") == [(0,)]
         await transport_contract(failed)

@@ -1,9 +1,9 @@
-"""竞技场周降段维护表的启动迁移与请求路径无 DDL（定向合同）。
+"""竞技场周降段维护表的管理员处理与请求路径无 DDL（定向合同）。
 
 `ArenaWeeklyRankRepository._ensure_schema()` 原先在降段事务内
 `CREATE TABLE IF NOT EXISTS arena(...)`、`ALTER TABLE arena ADD COLUMN ...` 以及
 `CREATE TABLE IF NOT EXISTS arena_weekly_rank_reduction_operations/_targets(...)`。
-这三张表其实已由启动迁移 `arena.006`（两张降段回执表）与 `arena.009`（`arena` + 列）
+这三张表其实已由管理员处理 `arena.006`（两张降段回执表）与 `arena.009`（`arena` + 列）
 持有，请求路径重复 DDL 违反仓库级「请求路径不执行 DDL」合同。
 
 本切片把关卡改成 schema 校验：缺表或缺列返回 `schema_missing` 且零写入。

@@ -224,7 +224,7 @@ def register(case):
                                "BEGIN UPDATE user_xiuxian SET stone=0 WHERE user_id='900003'; " + body + ' END')
                     before = assets()
                     reply = await task_command(probe, '宗门任务完成', number=number)
-                    token = '体力扣减保存失败' if step == 'user' else '体力消耗回执保存失败'
+                    token = '体力扣减保存失败' if step == 'user' else '体力消耗记录保存失败'
                     assert token in reply and '已撤销' in reply and assets() == before, (step, action, reply)
                     await message_contract(reply, token)
                     probe.seed(state.database, 'DROP TRIGGER refuse_stamina')
@@ -446,7 +446,7 @@ def register(case):
             for step, table, verb, condition, text in (
                 ('item', 'back', 'INSERT', '', '丹药入库保存失败'),
                 ('user', 'user_xiuxian', 'UPDATE', "WHEN NEW.user_id='900001' AND NEW.sect_elixir_get=1", '已领标志保存失败'),
-                ('receipt', 'sect_elixir_claim_operations', 'INSERT', '', '领取回执保存失败'),
+                ('receipt', 'sect_elixir_claim_operations', 'INSERT', '', '领取记录保存失败'),
             ):
                 probe.seed(state.database, f'CREATE TRIGGER refuse_claim BEFORE {verb} ON {table} {condition} '
                            "BEGIN UPDATE user_xiuxian SET stone=0 WHERE user_id='900003'; SELECT RAISE(IGNORE); END")
@@ -505,7 +505,7 @@ def register(case):
             with patch.object(state.module.items, 'get_random_id_list_by_rank_and_item_type', return_value=[2001, 2002]), \
                     patch.object(state.module.runtime_random, 'choice', return_value=2001):
                 reply = await probe.command('领取宗门丹药', number=981010)
-            assert '回执保存失败' in reply and snapshot(probe)[5] == before[5], reply
+            assert '记录保存失败' in reply and snapshot(probe)[5] == before[5], reply
             probe.seed(state.database, 'DROP TRIGGER refuse_claim')
             with patch.object(state.module.items, 'get_random_id_list_by_rank_and_item_type', return_value=[2001, 2002]), \
                     patch.object(state.module.runtime_random, 'choice', return_value=2002):

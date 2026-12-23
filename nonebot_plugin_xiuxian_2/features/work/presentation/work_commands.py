@@ -321,7 +321,7 @@ async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         or not isinstance(offer_tasks, dict)
         or task_name not in offer_tasks
     ):
-        msg = "悬赏结算未完成：悬赏快照与当前进度不一致，请重新查看。"
+        msg = "悬赏结算未完成：悬赏状态与当前进度不一致，请重新查看。"
         await handle_send(bot, event, result_card("悬赏令", kind="warn", summary=msg), **nav_kwargs("work", md_type="悬赏令"))
         return msg
 
@@ -617,7 +617,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
     
     if eligible != "true":
         msg = ("道友实力通天彻地，悬赏令已经不能满足道友的需求了！"
-               if reason == "work_level_unsupported" else "悬赏令处理提示：境界资料异常，请联系管理员核对。")
+               if reason == "work_level_unsupported" else "悬赏令：境界资料异常，请联系管理员核对。")
         await handle_send(bot, event, msg)
         await do_work.finish()
         

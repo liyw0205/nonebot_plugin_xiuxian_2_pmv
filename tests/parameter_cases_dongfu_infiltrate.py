@@ -211,7 +211,7 @@ async def failure_receipt_recovery(probe):
                               errors=call["errors"])
         reason = "dongfu_infiltrate_failure_receipt_write_rejected"
         assert call["errors"] == [], call
-        assert reason_text(reason) in refused and "操作回执" in refused, refused
+        assert reason_text(reason) in refused and "记录" in refused, refused
         assert "被当场逼退" not in refused, refused
         assert after_refusal["inventory"] == before["inventory"], after_refusal
         assert after_refusal["caves"] == before["caves"], after_refusal
@@ -600,7 +600,7 @@ def register(case):
                                   errors=call["errors"])
             assert call["errors"] == [], call
             reason = "dongfu_infiltrate_success_receipt_write_rejected"
-            assert reason_text(reason) in refused and "回执" in refused, refused
+            assert reason_text(reason) in refused and "记录" in refused, refused
             assert "悄然潜入" not in refused, refused
             assert after_refusal["inventory"] == before["inventory"], after_refusal
             assert after_refusal["caves"] == before["caves"], after_refusal
@@ -667,7 +667,7 @@ def register(case):
             trigger_sql=("AFTER UPDATE ON dongfu_status WHEN NEW.user_id='900002' AND NEW.patrol_guard=0 "
                          "BEGIN UPDATE dongfu_status SET patrol_guard=2 WHERE user_id=NEW.user_id; END"),
             reason="dongfu_infiltrate_success_target_projection_mismatch",
-            subject="目标方",
+            subject="对方",
             number=970904,
         )
 

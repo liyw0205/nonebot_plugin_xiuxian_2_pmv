@@ -364,7 +364,7 @@ class BlessedSpotSchemaOwnershipTests(unittest.TestCase):
         self.assertIn("stone_cost=cost,", text)
         self.assertNotIn("                cost=cost,", text)
         self.assertIn('outcome.code == "schema_missing"', text)
-        self.assertIn("洞天福地数据尚未就绪，请检查启动迁移。", text)
+        self.assertIn("洞天福地功能暂不可用，请联系管理员处理。", text)
 
 
 if __name__ == "__main__":

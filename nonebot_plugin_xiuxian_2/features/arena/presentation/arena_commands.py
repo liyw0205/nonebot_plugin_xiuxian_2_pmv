@@ -182,7 +182,7 @@ def _arena_purchase_message(result, item_name):
         "limit_reached": "该物品已到限购，无法再购买。",
         "inventory_full": "该物品持有数量已达上限。",
         "user_missing": "兑换失败：未找到角色数据。",
-        "schema_missing": "竞技场兑换服务尚未就绪，请检查启动迁移。",
+        "schema_missing": "竞技场兑换功能暂不可用，请联系管理员处理。",
     }
     return result_failure("竞技场兑换", result, messages=messages)
 
@@ -317,7 +317,7 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         if previous is not None:
             if isinstance(previous, dict):
                 previous = _arena_settlement_result(previous)
-            message = _arena_challenge_result_message(previous) if previous.succeeded else "竞技场挑战未结算，原请求已被拒绝或回执异常。"
+            message = _arena_challenge_result_message(previous) if previous.succeeded else "竞技场挑战结果暂无法确认，请联系管理员核对原挑战记录。"
             await handle_send(bot, event, message)
             return
         challenger_player = arena_profile_application.get_user_profile(user_id)
@@ -336,7 +336,7 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         if use_cached_target:
             cache_targets = get_arena_opponent_cache(user_id)
             if not cache_targets or int(arg_text) > len(cache_targets):
-                await handle_send(bot, event, "最近查看缓存不存在、已过期或没有该对手，请重新发送【竞技场查看】。")
+                await handle_send(bot, event, "这份对手名单已过期或没有该对手，请重新发送【竞技场查看】。")
                 return
             opponent_id = str(cache_targets[int(arg_text) - 1]["user_id"])
         else:
@@ -388,7 +388,7 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         return
     except Exception as exc:
         logger.warning("arena challenge failed: {}", type(exc).__name__)
-        await handle_send(bot, event, "竞技场数据或存储异常，挑战结果未确认，请稍后重试。")
+        await handle_send(bot, event, "竞技场挑战结果暂无法确认，请联系管理员核对原挑战记录。")
         return
     if not settlement.succeeded:
         if settlement.status == "limit_reached":
@@ -396,9 +396,9 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         elif settlement.status == "stamina_insufficient":
             message = "体力不足，无法发起竞技场挑战。"
         elif settlement.status == "schema_missing":
-            message = "竞技场数据尚未就绪，请检查启动迁移。"
+            message = "竞技场功能暂不可用，请联系管理员处理。"
         else:
-            message = result_failure("竞技场挑战" + {"challenger": "（挑战者）", "opponent": "（对手）"}.get(settlement.subject, ""), settlement)
+            message = result_failure("竞技场挑战" + {"challenger": "（你）", "opponent": "（对方）"}.get(settlement.subject, ""), settlement)
         await handle_send(bot, event, message)
         return
     if use_cached_target:
@@ -438,7 +438,7 @@ async def arena_view_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     ]
 
     if from_cache:
-        msg_lines.append("以下为最近一次查看缓存（可能不是实时积分）：")
+        msg_lines.append("以下为上次查看的对手（积分之后可能有变化）：")
     else:
         msg_lines.append("以下是与你积分最近的3位道友：")
 
@@ -449,7 +449,7 @@ async def arena_view_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
     msg_lines.append("")
     msg_lines.append("请输入【竞技场挑战 1】、【竞技场挑战 2】或【竞技场挑战 3】发起挑战")
-    msg_lines.append("缓存有效期：3分钟，被挑战后自动清除")
+    msg_lines.append("这份对手名单 3 分钟内有效，对手被挑战后需要重新查看")
     msg_lines.append("挑战时会按对手实时数据进行结算")
 
     await handle_send(
@@ -674,7 +674,7 @@ async def arena_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         return
     except Exception as exc:
         logger.warning("arena purchase failed: {}", type(exc).__name__)
-        await handle_send(bot, event, "竞技场数据或存储异常，兑换结果未确认，请稍后重试。")
+        await handle_send(bot, event, "竞技场兑换结果暂无法确认，请联系管理员核对原兑换记录。")
         return
     await handle_send(bot, event, msg)
     await arena_buy.finish()
@@ -797,7 +797,7 @@ async def arena_buy_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessa
         )
         await arena_buy_challenge.finish()
     if result.status == "schema_missing":
-        await handle_send(bot, event, "竞技场数据尚未就绪，请检查启动迁移。")
+        await handle_send(bot, event, "竞技场功能暂不可用，请联系管理员处理。")
         await arena_buy_challenge.finish()
     if result.status == "stone_insufficient":
         total_cost = ARENA_CHALLENGE_BUY_COST * buy_amount
@@ -926,7 +926,7 @@ async def use_arena_challenge_ticket(bot: Bot, event: GroupMessageEvent | Privat
     elif result.status == "item_missing":
         message = "背包中没有可用的竞技场挑战券。"
     elif result.status == "schema_missing":
-        message = "竞技场数据尚未就绪，请检查启动迁移。"
+        message = "竞技场功能暂不可用，请联系管理员处理。"
     else:
         message = result_failure("使用竞技场挑战券", result)
     await handle_send(bot, event, message, md_type="竞技场")

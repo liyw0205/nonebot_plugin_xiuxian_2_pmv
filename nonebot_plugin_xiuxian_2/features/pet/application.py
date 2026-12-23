@@ -55,7 +55,7 @@ class PetApplication:
                     granted = {key: raw[key] for key in ("stone", "exp", "items", "pets") if key in raw}
                     outcome = OperationOutcome.applied(operation_id, action, data=data, granted=granted, audit_category="pet")
                 elif retry_started and status in {"schema_missing", "write_rejected"}:
-                    outcome = OperationOutcome.failed(operation_id, action, "游历奖励写入尚未完成。", code=status, data=data, audit_category="pet")
+                    outcome = OperationOutcome.failed(operation_id, action, "游历奖励尚未保存，请稍后重试。", code=status, data=data, audit_category="pet")
                 else:
                     outcome = OperationOutcome.rejected(operation_id, action, "宠物操作未完成。", code=status, data=data, audit_category="pet")
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:

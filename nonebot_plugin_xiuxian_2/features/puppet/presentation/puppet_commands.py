@@ -126,7 +126,7 @@ def _puppet_operation_message(result: PuppetOperation) -> str:
     if result.status == "invalid_puppet_level":
         return "灵田傀儡等级异常，请联系管理员处理！"
     if result.status == "schema_missing":
-        return "傀儡回执表尚未迁移，请重启机器人完成启动迁移后再试。"
+        return "灵田傀儡暂不可用，请联系管理员处理后再试。"
     if result.action == "purchase":
         return (
             "恭喜道友成功购买灵田傀儡！"
@@ -266,14 +266,14 @@ async def check_and_harvest(user_id, *, scheduled: bool = False):
         return "道友背包中对应药材已达上限，傀儡暂未收取"
     if result.status == "schema_missing":
         msg = (
-            "傀儡收取回执表尚未迁移，本次未发放药材也未扣除灵石；"
-            "请重启机器人完成启动迁移后再试。"
+            "傀儡收取暂不可用，本次未发放药材也未扣除灵石；"
+            "请联系管理员处理后再试。"
         )
         log_message(user_id, msg)
         return msg
     msg = (
-        "傀儡收取未完成"
-        f"（{result.status}），本次未发放药材也未扣除灵石，请稍后重试。"
+        "傀儡收取未完成，"
+        "本次未发放药材也未扣除灵石，请稍后重试。"
     )
     log_message(user_id, msg)
     return msg
@@ -356,15 +356,15 @@ async def start_puppet_handler(bot: Bot, event: GroupMessageEvent | PrivateMessa
         enabled=True,
     )
     if result.status == "schema_missing":
-        msg = "傀儡状态服务尚未就绪，请检查启动迁移。"
+        msg = "灵田傀儡暂不可用，请联系管理员处理后再试。"
     elif result.status == "operation_conflict":
-        msg = "本次傀儡开启请求与已记录操作冲突。"
+        msg = "这条指令已用于其他傀儡操作，请重新发送开启指令。"
     elif result.status == "user_missing":
         msg = "傀儡状态未找到，请重新查询玩家状态。"
     elif result.succeeded:
         msg = f"灵田傀儡已开启！每小时将自动检测并收取灵田，每次收取消耗灵石：{harvest_cost}"
     else:
-        msg = "灵田傀儡开启未完成，请检查服务日志。"
+        msg = "灵田傀儡开启未完成，请联系管理员核查。"
 
     await handle_send(bot, event, msg)
     await start_puppet.finish()
@@ -396,15 +396,15 @@ async def stop_puppet_handler(bot: Bot, event: GroupMessageEvent | PrivateMessag
         enabled=False,
     )
     if result.status == "schema_missing":
-        msg = "傀儡状态服务尚未就绪，请检查启动迁移。"
+        msg = "灵田傀儡暂不可用，请联系管理员处理后再试。"
     elif result.status == "operation_conflict":
-        msg = "本次傀儡关闭请求与已记录操作冲突。"
+        msg = "这条指令已用于其他傀儡操作，请重新发送关闭指令。"
     elif result.status == "user_missing":
         msg = "傀儡状态未找到，请重新查询玩家状态。"
     elif result.succeeded:
         msg = "灵田傀儡已关闭！"
     else:
-        msg = "灵田傀儡关闭未完成，请检查服务日志。"
+        msg = "灵田傀儡关闭未完成，请联系管理员核查。"
     await handle_send(bot, event, msg)
     await stop_puppet.finish()
 

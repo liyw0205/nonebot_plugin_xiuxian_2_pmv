@@ -201,7 +201,7 @@ def classify_result(request, result):
         lines += ([f"你的名次：第{expected['rank']}名 / 共{expected['total']}人"
                    f"（{label} {number_to(expected['value'])}{unit}）"] if expected["rank"] else
                   [f"你还没有{label}记录。"])
-        lines += ["公共榜单快照截至"]
+        lines += ["公共榜单更新于"]
     elif key == "arena_info":
         lines = ["**竞技场信息**", f"当前积分\n> {expected['score']}\n",
                  f"当前段位\n> {expected['rank']}\n",

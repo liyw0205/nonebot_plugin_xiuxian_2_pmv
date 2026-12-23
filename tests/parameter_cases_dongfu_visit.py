@@ -100,7 +100,7 @@ def register(case):
         )
         committed_before_conflict = _database_projection(probe)
         conflict = await _command(probe, number=972201, target="诊断管理", gain=49999)
-        assert "该操作号已用于不同内容的请求" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert _database_projection(probe) == committed_before_conflict
 
     @case(
@@ -127,7 +127,7 @@ def register(case):
         after = _business(probe)
         probe.evidence.update(failed_reply=reply, before=before, after=after)
         assert reason_text("dongfu_visit_receipt_write_rejected") in reply, reply
-        assert "拜访奖励回执" in reply, reply
+        assert "拜访奖励记录" in reply, reply
         assert after["wallets"][0][1] == before["wallets"][0][1]
         assert after["wallets"][0][2] == before["wallets"][0][2] - 5
         assert after["wallets"][1] == before["wallets"][1]
@@ -154,7 +154,7 @@ def register(case):
         )
         before = _business(probe)
         reply = await _command(probe, number=972234)
-        assert reason_text("receipt_corrupt") in reply and "拜访奖励回执" in reply, reply
+        assert reason_text("receipt_corrupt") in reply and "拜访奖励记录" in reply, reply
         after = _business(probe)
         assert after["wallets"][0] == ("900001", before["wallets"][0][1], before["wallets"][0][2] - 5)
         assert after["wallets"][1] == before["wallets"][1]
@@ -201,7 +201,7 @@ def register(case):
                     assert "sqlite3.IntegrityError: visit reward refused" in "\n".join(probe.calls[-1]["errors"]), probe.calls[-1]
                 else:
                     assert reason_text("dongfu_visit_" + suffix) in reply, (label, reply)
-                    expected_subject = "灵石钱包" if subject == "stone_wallet" else "拜访奖励回执"
+                    expected_subject = "灵石" if subject == "stone_wallet" else "拜访奖励记录"
                     assert expected_subject in reply, (label, reply)
                     assert "拜访了【" not in reply, reply
                 probe.seed(target_database, "DROP TRIGGER visit_fault")

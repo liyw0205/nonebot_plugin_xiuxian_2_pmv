@@ -45,7 +45,7 @@ def test_mutation_success_and_historical_duplicate_keep_exact_output(action, exp
     ("create", "group_required", "组队功能只能在群聊中使用！"),
     ("create", "user_missing", "未找到道友数据，创建队伍失败！"),
     ("create", "user_has_team", "你已经在一个队伍中了，请先退出当前队伍！"),
-    ("create", "session_active", "副本探索会话进行中，无法创建队伍！"),
+    ("create", "session_active", "正在探索副本，无法创建队伍！"),
     ("invite", "target_missing", "未找到指定的用户，请检查道号或艾特是否正确！"),
     ("invite", "user_missing", "目标用户信息异常，无法发送邀请！"),
     ("invite", "team_disbanded", "你还没有创建或加入任何队伍！"),
@@ -53,20 +53,20 @@ def test_mutation_success_and_historical_duplicate_keep_exact_output(action, exp
     ("invite", "team_full", "队伍已满，无法邀请新成员！"),
     ("invite", "user_has_team", "队员已有队伍！"),
     ("invite", "invite_pending", "对方已有待处理的组队邀请，请稍后再试！"),
-    ("invite", "session_active", "副本探索会话进行中，无法变更队伍！"),
+    ("invite", "session_active", "正在探索副本，无法变更队伍！"),
     ("join", "invite_invalid", "没有有效的待处理组队邀请！"),
     ("join", "wrong_group", "此邀请是在群group发出的，请在该群或私聊中进行操作。"),
     ("join", "team_disbanded", "该队伍已解散！"),
     ("join", "user_has_team", "你已经在一个队伍中了，无法接受邀请！"),
     ("join", "team_full", "该队伍已满员！"),
-    ("join", "session_active", "副本探索会话进行中，无法变更队伍！"),
+    ("join", "session_active", "正在探索副本，无法变更队伍！"),
     ("reject", "wrong_group", "此邀请是在群group发出的，请在该群或私聊中进行操作。"),
     ("reject", "invite_invalid", "拒绝组队：没有有效的待处理组队邀请。"),
     ("transfer", "team_missing", "你不在任何队伍中！"),
     ("transfer", "actor_not_leader", "只有队长才能转移队长职位！"),
     ("transfer", "self_target", "你已经是队长了，无需转移给自己。"),
     ("transfer", "target_not_member", "只能将队长转移给当前队伍内的成员！"),
-    ("transfer", "session_active", "副本探索会话进行中，无法变更队伍！"),
+    ("transfer", "session_active", "正在探索副本，无法变更队伍！"),
 ))
 def test_legacy_status_replies_remain_action_specific(action, status, expected):
     assert TeamMutationPresenter(profiles()).mutation(action, result(status)) == expected
@@ -126,7 +126,7 @@ def test_exit_reason_keeps_member_invite_or_team_subject(action, prefix, label, 
     ("actor_not_leader", "只有队长才能执行此操作！"),
     ("target_not_member", "该成员不在你的队伍中！"),
     ("self_target", "不能踢出自己！"),
-    ("session_active", "副本探索会话进行中，无法变更队伍！"),
+    ("session_active", "正在探索副本，无法变更队伍！"),
 ))
 def test_legacy_exit_refusals_do_not_claim_success_or_rollback(status, expected):
     assert TeamMutationPresenter(profiles()).exit("leave", result(status)) == expected

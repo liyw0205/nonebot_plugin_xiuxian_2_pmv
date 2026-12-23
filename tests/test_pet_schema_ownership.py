@@ -1,7 +1,7 @@
 """宠物（pet）回执表 schema 归属与 fail-closed 合同。
 
 审计结论与本次收敛：`features/pet/repository.py` 原先在六个写路径里各自
-`CREATE TABLE IF NOT EXISTS <回执行>` 惰性建表。现在启动迁移是唯一写入者：
+`CREATE TABLE IF NOT EXISTS <回执行>` 惰性建表。现在管理员处理是唯一写入者：
 
 - `pet.005`（player 库）：`pet_active_switch_operations`、`pet_travel_start_operations`、
   `pet_fusion_breakthrough_operations` —— 三者的仓储只接 player 库。

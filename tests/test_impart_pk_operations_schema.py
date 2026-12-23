@@ -1,8 +1,8 @@
-"""虚神界回执/投影表的启动迁移与请求路径无 DDL（定向合同）。
+"""虚神界回执/投影表的管理员处理与请求路径无 DDL（定向合同）。
 
 六条虚神界动作原先都在请求事务内 ``CREATE TABLE IF NOT EXISTS``：
 四条回执表写在 game 主库事务、战斗批回执写在 impart 主库事务、
-投影命令的四张表写在 player 主库事务。本切片把它们移入启动迁移
+投影命令的四张表写在 player 主库事务。本切片把它们移入管理员处理
 （``impart_pk.002`` game 侧、``impart_pk.003`` player 侧、``impart_pk.004`` impart 侧），
 请求路径只校验 schema，缺表/缺列返回 ``schema_missing`` 且零变化。
 """

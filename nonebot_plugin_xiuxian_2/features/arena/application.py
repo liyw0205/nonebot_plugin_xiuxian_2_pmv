@@ -82,7 +82,7 @@ class ArenaApplication:
                     outcome = OperationOutcome.failed(
                         operation_id,
                         action,
-                        "竞技场结算写入未完成，可在故障解除后重试。",
+                        "竞技场结算未能保存，请稍后重试；如果一直失败，请联系管理员。",
                         code=str(data["reason"]),
                         data=data,
                         audit_category="arena",
@@ -91,7 +91,7 @@ class ArenaApplication:
                     outcome = OperationOutcome.failed(
                         operation_id,
                         action,
-                        "竞技场挑战券写入未完成，可在故障解除后重试。",
+                        "竞技场挑战券使用未能保存，请稍后重试；如果一直失败，请联系管理员。",
                         code=str(data["reason"]),
                         data=data,
                         audit_category="arena",
@@ -100,7 +100,7 @@ class ArenaApplication:
                     outcome = OperationOutcome.failed(
                         operation_id,
                         action,
-                        "竞技场购买次数写入未完成，可在故障解除后重试。",
+                        "竞技场购买次数未能保存，请稍后重试；如果一直失败，请联系管理员。",
                         code=str(data["reason"]),
                         data=data,
                         audit_category="arena",
@@ -109,7 +109,7 @@ class ArenaApplication:
                     outcome = OperationOutcome.failed(
                         operation_id,
                         action,
-                        "竞技场兑换写入未完成，可在故障解除后重试。",
+                        "竞技场兑换未能保存，请稍后重试；如果一直失败，请联系管理员。",
                         code=str(data["reason"]),
                         data=data,
                         audit_category="arena",

@@ -84,7 +84,7 @@ def register(case):
         reply = await _command(probe, "洞府种植 1 青灵草种", number=970701)
         probe.evidence.update(reply=reply, before=before, after=_business(probe))
         assert _business(probe) == before, (reply, before, _business(probe))
-        assert reason_text("dongfu_plant_receipt_write_rejected") in reply and "种植回执" in reply, reply
+        assert reason_text("dongfu_plant_receipt_write_rejected") in reply and "种植记录" in reply, reply
         probe.seed(game, "DROP TRIGGER plant_fault")
         success = await _command(probe, "洞府种植 1 青灵草种", number=970701)
         assert "已在1号灵田播种【青灵草种】" in success and "预计60分钟" in success, success
@@ -139,7 +139,7 @@ def register(case):
         corrupted = _database_projection(probe)
         invalid = await _command(probe, "洞府种植 青灵草种", number=970703)
         assert reason_text("dongfu_plant_receipt_invalid") in invalid, invalid
-        assert "已经处理" not in invalid and "种植回执" in invalid, invalid
+        assert "已经处理" not in invalid and "种植记录" in invalid, invalid
         assert _database_projection(probe) == corrupted
 
     @case("dongfu-plant-clock-offset", "洞府种植", "同一业务时刻的UTC+8时钟",
@@ -158,7 +158,7 @@ def register(case):
         ("inventory-rewrite", "game", "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=99; END", "inventory_projection_mismatch", "青灵草种"),
         ("state-ignore", "player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "state_write_rejected", "1号灵田"),
         ("state-rewrite", "player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_finish='lost'; END", "state_projection_mismatch", "1号灵田"),
-        ("receipt-rewrite", "game", "AFTER INSERT ON dongfu_plant_operations BEGIN UPDATE dongfu_plant_operations SET payload='changed'; END", "receipt_projection_mismatch", "种植回执"),
+        ("receipt-rewrite", "game", "AFTER INSERT ON dongfu_plant_operations BEGIN UPDATE dongfu_plant_operations SET payload='changed'; END", "receipt_projection_mismatch", "种植记录"),
         ("inventory-abort", "game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(ABORT,'planting refused'); END", "", ""),
         ("state-abort", "player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(ABORT,'planting refused'); END", "", ""),
         ("receipt-abort", "game", "BEFORE INSERT ON dongfu_plant_operations BEGIN SELECT RAISE(ABORT,'planting refused'); END", "", ""),

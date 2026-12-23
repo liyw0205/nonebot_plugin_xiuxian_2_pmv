@@ -79,16 +79,16 @@ def register(case):
         assert "胜者：诊断道友" in second and _projection(probe, player) == projection, (first, second)
         assert probe.rows(game, "SELECT user_id,user_stamina FROM user_xiuxian ORDER BY user_id") == user_stamina
         conflict = await _invoke(probe, module, 975102, target="诊断管理")
-        assert "操作号已用于不同内容" in conflict and _projection(probe, player) == projection, conflict
+        assert "这条指令已用于另一项内容" in conflict and _projection(probe, player) == projection, conflict
 
-    @case("map-dao-record-ignore", "论道切磋", "合法道号", "发起方战绩 INSERT 被忽略",
+    @case("map-dao-record-ignore", "论道切磋", "合法道号", "你的战绩 INSERT 被忽略",
           "具体原因回复且双人战绩/永久回执全回滚", group="map-dao-battle", outcome="recovery")
     async def challenger_record_ignore(probe):
         module, player = _setup(probe)
         probe.seed(player, "CREATE TRIGGER dao_record_fault BEFORE INSERT ON dao_record "
                            "WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END")
         reply = await _invoke(probe, module, 975103)
-        assert "发起方战绩" in reply and "论道战绩未能保存" in reply, reply
+        assert "你的战绩" in reply and "论道战绩未能保存" in reply, reply
         assert _projection(probe, player) == ([], [])
 
     @case("map-dao-record-rewrite", "论道切磋", "合法道号", "对手战绩 AFTER INSERT 被改写",
@@ -108,7 +108,7 @@ def register(case):
         probe.seed(player, "CREATE TRIGGER dao_receipt_fault AFTER INSERT ON map_dao_battle_operations "
                            "BEGIN UPDATE map_dao_battle_operations SET payload='{}' WHERE operation_id=NEW.operation_id; END")
         reply = await _invoke(probe, module, 975105)
-        assert "论道回执" in reply and "论道回执与结算结果不一致" in reply, reply
+        assert "论道记录" in reply and "论道记录与结算结果不一致" in reply, reply
         assert _projection(probe, player) == ([], [])
 
     @case("map-dao-abort-recovery", "论道切磋", "同消息重试", "战绩写入 ABORT 后解除触发器",
@@ -118,7 +118,7 @@ def register(case):
         probe.seed(player, "CREATE TRIGGER dao_record_fault BEFORE INSERT ON dao_record "
                            "BEGIN SELECT RAISE(ABORT,'forced dao record failure'); END")
         failed = await _invoke(probe, module, 975106, allow_exception=True)
-        assert "定位号：" in failed and "内部异常" in failed, failed
+        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
         assert _projection(probe, player) == ([], [])
         probe.seed(player, "DROP TRIGGER dao_record_fault")
         recovered = await _invoke(probe, module, 975106)

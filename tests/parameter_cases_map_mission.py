@@ -137,7 +137,7 @@ def register(case):
             from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 
             assert reason_text("map_mission_claim_receipt_write_rejected") in reply, reply
-            assert "委托永久回执" in reply, reply
+            assert "委托记录" in reply, reply
             assert after["profile"] == before["profile"], after
             assert after["mission"][0][:4] == before["mission"][0][:4], after
             assert json.loads(after["mission"][0][4]) == {
@@ -731,8 +731,8 @@ def register(case):
                         assert reason_text(expected_reason) in failed_reply, (_fault, _mode, failed_reply)
                         expected_subject = f"背包物品（ID 99001）" if _fault == "inventory" else {
                             "map_mission": "地图委托记录",
-                            "stone_wallet": "灵石钱包",
-                            "receipt": "操作回执",
+                            "stone_wallet": "灵石",
+                            "receipt": "操作记录",
                             "domain_outbox": "奖励统计回执",
                         }[_spec["subject"]]
                         assert expected_subject in failed_reply, (_fault, _mode, failed_reply)

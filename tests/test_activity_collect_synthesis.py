@@ -396,8 +396,8 @@ class CollectSynthesisTests(unittest.TestCase):
                 conn.execute("UPDATE activity_collect_inventory SET count=6 WHERE word_char='福'")
                 conn.execute("CREATE TRIGGER reject_receipt BEFORE INSERT ON activity_collect_synthesis_operations BEGIN SELECT RAISE(IGNORE); END")
             asyncio.run(handler("bot", SimpleNamespace(message_id="reject"), args))
-            self.assertIn("回执", send.call_args.args[2])
-            self.assertIn("发起方", send.call_args.args[2])
+            self.assertIn("记录", send.call_args.args[2])
+            self.assertNotIn("发起方", send.call_args.args[2])
             self.assertIn("撤销", send.call_args.args[2])
 
     def test_send_failure_keeps_committed_business_and_reports_context(self):
@@ -412,7 +412,7 @@ class CollectSynthesisTests(unittest.TestCase):
         ):
             asyncio.run(handler("bot", SimpleNamespace(message_id="send", get_user_id=lambda: "u"), SimpleNamespace(extract_plain_text=lambda: "福 运")))
             self.assertEqual({"福": 1, "运": 1}, self.balances())
-            self.assertIn("处理或回复", fallback.call_args.args[2])
+            self.assertIn("暂时无法确认操作结果", fallback.call_args.args[2])
             self.assertNotIn("未扣", fallback.call_args.args[2])
             self.assertIn("活动换字 actor=u", logger.opt.return_value.error.call_args.args[0])
             self.assertIsInstance(logger.opt.call_args.kwargs["exception"], RuntimeError)

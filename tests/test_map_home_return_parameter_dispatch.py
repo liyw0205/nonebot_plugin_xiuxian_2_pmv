@@ -71,7 +71,7 @@ def test_home_return_failure_reason_survives_onebot_and_qq_formatters():
     ):
         asyncio.run(handler(bot=onebot, event=event))
     message = capture.await_args.args[2]
-    assert "回府：回府回执" in message
+    assert "回府：回府记录" in message
     assert reason_text("map_home_return_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
@@ -102,4 +102,4 @@ def test_home_return_failure_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         assert reason_text("map_home_return_receipt_write_rejected") in delivered.await_args.args[2]
-        assert "回府回执" in delivered.await_args.args[2]
+        assert "回府记录" in delivered.await_args.args[2]

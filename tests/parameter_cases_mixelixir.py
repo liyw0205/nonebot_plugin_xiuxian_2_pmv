@@ -65,7 +65,7 @@ def register(case):
             number=919001,
             allow_exception=True,
         )
-        assert "不同内容的请求" in changed_text, changed_text
+        assert "另一项内容" in changed_text, changed_text
         assert inventory() == after_first
         assert probe.rows(game, "SELECT mixelixir_num FROM user_xiuxian WHERE user_id='900001'") == capped_daily
         probe.evidence.update(
@@ -124,7 +124,7 @@ def register(case):
             reward_receipts=rewards,
             mix_state=mix_state,
         )
-        assert "炼丹材料扣除保存失败" in text and "3001" in text, text
+        assert "炼丹材料扣除保存失败" in text and "背包物品" in text, text
         assert materials == [(7,)] and furnace == [(1,)], (materials, furnace)
         assert reward == [] and daily == [(0,)], (reward, daily)
         assert tasks == costs == rewards == [], (tasks, costs, rewards)
@@ -143,7 +143,7 @@ def register(case):
     @case(
         "mixelixir-refine-cost-receipt-ignore",
         "配方",
-        "自定义配方 + 成本操作回执 INSERT RAISE(IGNORE)",
+        "自定义配方 + 成本操作记录 INSERT RAISE(IGNORE)",
         "真实注册玩家持有合法药材与丹炉，隔离库拒绝炼丹成本永久回执",
         "明确失败并完整回滚材料、奖励、炼丹次数、任务、玩家状态和双阶段回执",
         group="mixelixir-refine",
@@ -184,7 +184,7 @@ def register(case):
             reward_receipts=rewards,
             mix_state=mix_state,
         )
-        assert "炼丹成本回执保存失败" in text and "操作回执" in text, text
+        assert "炼丹成本记录保存失败" in text and "记录" in text, text
         assert materials == [(7,)] and furnace == [(1,)], (materials, furnace)
         assert reward == [] and daily == [(0,)], (reward, daily)
         assert tasks == costs == rewards == [], (tasks, costs, rewards)
@@ -276,8 +276,8 @@ def register(case):
         "mixelixir-refine-player-isolation",
         "配方",
         "私聊合法配方",
-        "两名注册玩家都持有材料与丹炉，真实 OneBot 私聊 matcher 只为发起方结算",
-        "发起方双库变化，另一玩家背包、次数和炼丹记录不变",
+        "两名注册玩家都持有材料与丹炉，真实 OneBot 私聊 matcher 只为你结算",
+        "你双库变化，另一玩家背包、次数和炼丹记录不变",
         group="mixelixir-refine",
     )
     async def refine_player_isolation(probe):
@@ -373,7 +373,7 @@ def register(case):
             "BEGIN SELECT RAISE(IGNORE); END",
         )
         first = await probe.command("配方", recipe, number=919006)
-        assert "丹药领取回执保存失败" in first, first
+        assert "丹药领取记录保存失败" in first, first
         assert probe.rows(game, "SELECT status FROM mixelixir_refine_tasks WHERE user_id='900001'") == [("ready",)]
         assert probe.rows(game, "SELECT goods_num FROM back WHERE user_id='900001' AND goods_id=3001") == [(0,)]
         assert probe.rows(game, "SELECT mixelixir_num FROM user_xiuxian WHERE user_id='900001'") == [(1,)]
@@ -381,7 +381,7 @@ def register(case):
         probe.grant_item(3001, 7)
         before_retry = probe.rows(game, "SELECT goods_num FROM back WHERE user_id='900001' AND goods_id=3001")
         second = await probe.command("配方", recipe, number=919007)
-        assert "丹药领取回执保存失败" in second, second
+        assert "丹药领取记录保存失败" in second, second
         assert probe.rows(game, "SELECT goods_num FROM back WHERE user_id='900001' AND goods_id=3001") == before_retry
         assert probe.rows(game, "SELECT mixelixir_num FROM user_xiuxian WHERE user_id='900001'") == [(1,)]
         assert probe.rows(game, "SELECT status FROM mixelixir_refine_tasks WHERE user_id='900001'") == [("ready",)]
@@ -400,7 +400,7 @@ def register(case):
         "mixelixir-refine-reward-abort-recovery",
         "配方",
         "合法配方 + 丹药领取回执 ABORT",
-        "真实注册玩家，隔离双库只对永久奖励回执注入 SQLite ABORT",
+        "真实注册玩家，隔离双库只对永久奖励记录注入 SQLite ABORT",
         "保留原异常日志和定位回复，成本任务 pending 且无部分领取；故障解除后同消息完成",
         group="mixelixir-refine",
         outcome="recovery",

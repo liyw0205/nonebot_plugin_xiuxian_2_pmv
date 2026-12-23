@@ -72,7 +72,7 @@ class DongfuHarvestHistoryParameterDispatchTests(unittest.TestCase):
             asyncio.run(handler(bot=onebot, event=event))
         capture.assert_awaited_once()
         message = capture.await_args.args[2]
-        assert "我的洞府收获记录处理提示" in message and "定位号" in message
+        assert "我的洞府收获记录：" in message and "定位号" in message
         assert "近7天没有洞府收获记录" not in message
 
         for bot, markdown_enabled, fail_markdown in (
@@ -106,5 +106,5 @@ class DongfuHarvestHistoryParameterDispatchTests(unittest.TestCase):
                 )
             delivered = markdown if markdown_enabled and not fail_markdown else plain
             delivered.assert_awaited_once()
-            assert "我的洞府收获记录处理提示" in delivered.await_args.args[2]
+            assert "我的洞府收获记录：" in delivered.await_args.args[2]
             assert "定位号" in delivered.await_args.args[2]

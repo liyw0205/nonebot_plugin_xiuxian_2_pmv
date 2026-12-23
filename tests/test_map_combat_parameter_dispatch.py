@@ -83,7 +83,7 @@ def test_combat_failure_reason_survives_onebot_qq_plain_markdown_and_fallback():
     message = result_failure(
         "节点战斗结算",
         {"reason": reason, "subject": "receipt"},
-        subjects={"receipt": "战斗结算回执"},
+        subjects={"receipt": "战斗结算记录"},
     )
     event = make_event("节点战斗", "900001", 974999)
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
@@ -118,7 +118,7 @@ def test_combat_failure_reason_survives_onebot_qq_plain_markdown_and_fallback():
         delivered = markdown if markdown_enabled and not fail_markdown else plain
         delivered.assert_awaited_once()
         rendered = str(delivered.await_args.args[2]).replace("\r", "")
-        assert "节点战斗结算：战斗结算回执" in rendered, rendered
+        assert "节点战斗结算：战斗结算记录" in rendered, rendered
         assert reason_text(reason) in rendered, rendered
         assert "本次奖励已撤销" in rendered, rendered
 
@@ -134,7 +134,7 @@ def test_dao_battle_failure_reason_survives_onebot_qq_plain_markdown_and_fallbac
     reason = "map_dao_battle_receipt_write_rejected"
     message = result_failure(
         "论道切磋", {"reason": reason, "subject": "receipt"},
-        subjects={"challenger": "发起方战绩", "target": "对方", "receipt": "论道回执"},
+        subjects={"challenger": "你的战绩", "target": "对方", "receipt": "论道记录"},
     )
     event = make_event("论道切磋", "900001", 975199)
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
@@ -159,5 +159,5 @@ def test_dao_battle_failure_reason_survives_onebot_qq_plain_markdown_and_fallbac
             asyncio.run(utils.handle_send(bot, event, message))
         delivered = markdown if markdown_enabled and not fail_markdown else plain
         rendered = str(delivered.await_args.args[2]).replace("\r", "")
-        assert "论道切磋：论道回执" in rendered, rendered
-        assert reason_text(reason) in rendered and "双方战绩均已回滚" in rendered, rendered
+        assert "论道切磋：论道记录" in rendered, rendered
+        assert reason_text(reason) in rendered and "双方战绩已恢复原状" in rendered, rendered

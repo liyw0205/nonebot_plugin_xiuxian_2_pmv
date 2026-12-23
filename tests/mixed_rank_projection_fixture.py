@@ -278,7 +278,7 @@ def classify_result(request, result):
             for index, row in enumerate(expected["top"], 1)]
         lines += [f"你的名次：第{expected['rank']}名 / 共{expected['total']}人"
                   f"（世界积分 {number_to(expected['value'])}点）" if expected["rank"]
-                  else "你还没有世界积分记录。", "公共榜单快照截至"]
+                  else "你还没有世界积分记录。", "公共榜单更新于"]
     if not all(text.count(line) == 1 for line in lines):
         return {"outcome": "unclassified", "reason": "rank_projection_exact_reply_mismatch"}
     offsets = [text.index(line) for line in lines]

@@ -153,7 +153,7 @@ def test_adapter_unknown_failures_reply_with_logged_locator_and_do_not_claim_rol
           patch.object(message_helpers, "handle_send", sent)):
         asyncio.run(getattr(adapter, handler)(bot, event))
     text = sent.await_args.args[2]
-    assert "定位号：" in text and "内部异常" in text and "fixture SQL secret" not in text
+    assert "定位号：" in text and "当前状态" in text and "fixture SQL secret" not in text
     assert "已回滚" not in text and "未消耗" not in text
 
 

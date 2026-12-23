@@ -62,7 +62,7 @@ class AdminIdUpdateSqlRepository:
             return OperationOutcome.failed(
                 operation_id,
                 ACTION,
-                "ID更新迁移尚未就绪：缺少一个或多个数据库文件。",
+                "ID更新功能暂不可用：缺少必要的角色数据，请管理员检查。",
                 code="schema_missing",
                 audit_category="admin",
             )
@@ -218,7 +218,7 @@ class AdminIdUpdateSqlRepository:
                 return None, OperationOutcome.failed(
                     operation_id,
                     ACTION,
-                    "ID更新迁移尚未就绪：请先完成启动迁移。",
+                    "ID更新功能暂不可用，请管理员处理后重试。",
                     code="schema_missing",
                     audit_category="admin",
                 )
@@ -228,7 +228,7 @@ class AdminIdUpdateSqlRepository:
             except OperationConflictError:
                 return None, self._rejected(
                     operation_id,
-                    "同一操作号对应了不同的 ID 参数，已拒绝重放。",
+                    "这条操作已用于不同的 ID 参数，未重复执行。",
                     "operation_payload_conflict",
                 )
             if previous is not None and previous.status in {"applied", "rejected"}:
@@ -236,7 +236,7 @@ class AdminIdUpdateSqlRepository:
                 return None, outcome.replay() if outcome is not None else OperationOutcome.failed(
                     operation_id,
                     ACTION,
-                    "ID更新操作回执缺少结果，需人工检查。",
+                    "ID更新操作缺少结果，需管理员检查。",
                     code="operation_receipt_invalid",
                     audit_category="admin",
                 )
@@ -249,7 +249,7 @@ class AdminIdUpdateSqlRepository:
                 if str(plan["payload_hash"]) != payload_digest:
                     return None, self._rejected(
                         operation_id,
-                        "同一操作号对应了不同的 ID 参数，已拒绝重放。",
+                        "这条操作已用于不同的 ID 参数，未重复执行。",
                         "operation_payload_conflict",
                     )
                 self.outbox.append(
@@ -400,7 +400,7 @@ class AdminIdUpdateSqlRepository:
                     (operation_id,),
                 )
             if row is None:
-                raise RuntimeError(f"{database_key} 缺少 ID更新步骤回执")
+                raise RuntimeError(f"{database_key} 缺少 ID更新步骤记录")
             total += int(row["updated_cells"])
         message = f"手动ID更新完成：{old_id} -> {new_id}\n总更新单元格：{total}\n玩家目录：{self._directory_message(plan)}"
         outcome = OperationOutcome.applied(

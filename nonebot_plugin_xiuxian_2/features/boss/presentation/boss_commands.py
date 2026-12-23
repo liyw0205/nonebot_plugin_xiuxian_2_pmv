@@ -1401,18 +1401,17 @@ async def generate_all_bosses(bot: Bot, event: GroupMessageEvent | PrivateMessag
 
 def _world_boss_refresh_failure(reason, subject):
     messages = {
-        'schema_missing': '世界BOSS数据库迁移未就绪，请联系管理员。',
-        'operation_conflict': '该操作号已用于其他刷新请求，请核对原请求。',
+        'schema_missing': '世界BOSS功能暂不可用，请联系管理员处理。',
+        'operation_conflict': '这条指令已用于其他刷新操作，请重新发送指令。',
         'config_changed': '生成配置已变化，请重新执行全部生成。',
         'session_changed': '世界BOSS场次已变化，请重试。',
         'world_boss_generated_invalid': '生成的BOSS不符合配置，请联系管理员核对。',
-        'world_boss_state_invalid': '持久化世界BOSS状态损坏，请联系管理员核对。',
-        'world_boss_refresh_receipt_invalid': '历史刷新回执损坏，请联系管理员核对。',
-        'world_boss_refresh_state_write_rejected': '世界BOSS状态写入被拒绝，本次刷新已回滚，请稍后重试。',
-        'world_boss_refresh_receipt_write_rejected': '刷新回执写入被拒绝，本次刷新已回滚，请稍后重试。',
+        'world_boss_state_invalid': '世界BOSS记录无法核对，请联系管理员核对。',
+        'world_boss_refresh_receipt_invalid': '历史刷新记录有误，请联系管理员核对。',
+        'world_boss_refresh_state_write_rejected': '世界BOSS状态未能保存，本次刷新已撤销，请稍后重试。',
+        'world_boss_refresh_receipt_write_rejected': '刷新记录未能保存，本次刷新已撤销，请稍后重试。',
     }
-    msg = result_failure('世界BOSS全部生成', {'status': reason, 'reason': reason}, messages=messages)
-    return f"{msg}（原因：{reason}；主体：{subject}）"
+    return result_failure('世界BOSS全部生成', {'status': reason, 'reason': reason, 'subject': subject}, messages=messages)
 
 
 @create.handle(parameterless=[Cooldown(cd_time=0)])
@@ -1486,20 +1485,19 @@ def _world_boss_spawn_reply(result):
 
 def _world_boss_spawn_failure(reason, subject):
     messages = {
-        'schema_missing': '生成服务数据库迁移未就绪，请联系管理员。',
-        'operation_conflict': '该消息已用于不同生成参数，请核对原请求。',
+        'schema_missing': '世界BOSS生成功能暂不可用，请联系管理员处理。',
+        'operation_conflict': '这条指令已用于其他生成操作，请重新发送指令。',
         'config_changed': '生成配置已变化，请重新执行生成。',
         'session_changed': '世界BOSS场次已变化，请重新执行生成。',
         'world_boss_generated_invalid': '生成的BOSS不符合配置，请联系管理员核对。',
         'world_boss_realm_invalid': '请输入正确的境界，例如：世界BOSS指定生成 祭道境。',
         'world_boss_name_invalid': '首领名称不在生成配置中，请核对名称。',
-        'world_boss_state_invalid': '持久化世界BOSS状态损坏，请联系管理员核对。',
-        'world_boss_spawn_receipt_invalid': '历史生成回执损坏，请联系管理员核对。',
-        'world_boss_spawn_state_write_rejected': '场次写入被拒绝，本次生成已回滚，请稍后重试。',
-        'world_boss_spawn_receipt_write_rejected': '生成回执写入被拒绝，本次生成已回滚，请稍后重试。',
+        'world_boss_state_invalid': '世界BOSS记录无法核对，请联系管理员核对。',
+        'world_boss_spawn_receipt_invalid': '历史生成记录有误，请联系管理员核对。',
+        'world_boss_spawn_state_write_rejected': '世界BOSS场次未能保存，本次生成已撤销，请稍后重试。',
+        'world_boss_spawn_receipt_write_rejected': '生成记录未能保存，本次生成已撤销，请稍后重试。',
     }
-    msg = result_failure('世界BOSS生成', {'status': reason, 'reason': reason}, messages=messages)
-    return f"{msg}（原因：{reason}；主体：{subject}）"
+    return result_failure('世界BOSS生成', {'status': reason, 'reason': reason, 'subject': subject}, messages=messages)
 
 
 @boss_integral_store.handle(parameterless=[Cooldown(cd_time=0)])

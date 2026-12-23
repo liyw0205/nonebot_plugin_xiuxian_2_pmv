@@ -218,7 +218,7 @@ class ActivityConfigApplication:
         if result.status == "state_changed":
             return ActivityConfigToggleResult("活动配置已更新，请重新载入后再操作", "state_changed", "activity")
         if not result.succeeded:
-            return ActivityConfigToggleResult("活动配置保存失败：写入冲突", result.status or "config_write_conflict", "activity")
+            return ActivityConfigToggleResult("活动设置保存失败：内容已变化，请刷新后重试。", result.status or "config_write_conflict", "activity")
         return ActivityConfigToggleResult(result.result_text, reason, "activity" if reason else "")
 
 

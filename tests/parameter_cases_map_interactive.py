@@ -115,7 +115,7 @@ def register(case):
             reply = await _command(probe, "采集", number=975001)
         projected = _projection(probe, operation_id)
         probe.evidence.update(reply=reply, projection=projected)
-        assert "回执未能保存" in reply and "静候" not in reply, reply
+        assert "记录未能保存" in reply and "静候" not in reply, reply
         assert projected["stamina"] == [(100,)] and not projected["active"], projected
         assert not projected["start_receipt"] and not projected["ledger"], projected
 
@@ -227,7 +227,7 @@ def register(case):
         )
         probe.evidence.update(reply=reply, stone_before=stone_before, stone_after=stone_after,
                               daily=daily, action=action, cooldown=cooldown, receipt=receipt)
-        assert "奖励回执未能保存" in reply, reply
+        assert "资源行动奖励记录未能保存" in reply, reply
         assert stone_after == stone_before, (stone_before, stone_after)
         assert daily == [(0, 0)], daily
         assert action and action[0][0] == "active", action
@@ -391,7 +391,7 @@ def register(case):
             ("inventory", "game", "CREATE TRIGGER reject_reward_inventory BEFORE INSERT ON back BEGIN SELECT RAISE(IGNORE); END", "物品奖励未能保存"),
             ("action", "player", "CREATE TRIGGER reject_reward_action BEFORE UPDATE ON map_interactive_actions WHEN NEW.status='completed' BEGIN SELECT RAISE(IGNORE); END", "完成状态未能保存"),
             ("cooldown", "player", "CREATE TRIGGER reject_reward_cooldown BEFORE UPDATE OF gather_cd_until ON map_cooldown WHEN NEW.gather_cd_until IS NOT NULL BEGIN SELECT RAISE(IGNORE); END", "冷却未能保存"),
-            ("receipt", "game", "CREATE TRIGGER reject_reward_receipt BEFORE INSERT ON map_resource_reward_operations BEGIN SELECT RAISE(IGNORE); END", "奖励回执未能保存"),
+            ("receipt", "game", "CREATE TRIGGER reject_reward_receipt BEFORE INSERT ON map_resource_reward_operations BEGIN SELECT RAISE(IGNORE); END", "资源行动奖励记录未能保存"),
         )
         outcomes = []
         for index, (name, database, trigger, expected_text) in enumerate(faults):
@@ -672,7 +672,7 @@ def register(case):
         action = probe.rows(probe.context.paths.player_db, "SELECT status,settlement_json FROM map_interactive_actions WHERE user_id=?", (ACTOR,))
         stone = probe.rows(probe.context.paths.game_db, "SELECT stone FROM user_xiuxian WHERE user_id=?", (ACTOR,))
         daily = probe.rows(probe.context.paths.player_db, "SELECT gather_count,resource_total_count FROM map_daily_limit WHERE user_id=?", (ACTOR,))
-        assert "奖励快照未能保存" in failed, failed
+        assert "资源行动奖励记录未能保存" in failed, failed
         assert action == [("active", "")], action
         assert stone == [(1000000,)] and daily == [(0, 0)], (stone, daily)
         assert not probe.rows(probe.context.paths.game_db, "SELECT 1 FROM map_resource_reward_operations")
@@ -748,7 +748,7 @@ def register(case):
     async def terminal_write_recovery_matrix(probe):
         faults = (
             ("cooldown", "CREATE TRIGGER reject_interactive_terminal_cooldown BEFORE UPDATE OF gather_cd_until ON map_cooldown WHEN NEW.gather_cd_until IS NOT NULL BEGIN SELECT RAISE(IGNORE); END", "冷却未能保存"),
-            ("receipt", "CREATE TRIGGER reject_interactive_terminal_receipt BEFORE INSERT ON map_interactive_terminal_operations BEGIN SELECT RAISE(IGNORE); END", "结束回执未能保存"),
+            ("receipt", "CREATE TRIGGER reject_interactive_terminal_receipt BEFORE INSERT ON map_interactive_terminal_operations BEGIN SELECT RAISE(IGNORE); END", "结束记录未能保存"),
             ("projection", "CREATE TRIGGER distort_interactive_terminal_cooldown AFTER UPDATE OF gather_cd_until ON map_cooldown WHEN NEW.gather_cd_until IS NOT NULL BEGIN UPDATE map_cooldown SET gather_cd_until='2026-11-22 15:00:00' WHERE user_id=NEW.user_id; END", "冷却与请求不一致"),
         )
         outcomes = []

@@ -112,7 +112,7 @@ def _recovery_case(
         conflict = await probe.command(
             "灵石炼体", "灵石炼体 1001", number=number
         )
-        assert "该操作号已用于不同内容的请求" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict, conflict
         assert _projection(probe, user_id) == after_recovery
         integrity(probe)
         probe.evidence.update(
@@ -189,7 +189,7 @@ def register(case):
             "ON tianti_stone_training_operations BEGIN SELECT RAISE(IGNORE); END"
         ),
         rejection="tianti_stone_receipt_write_rejected",
-        rejection_text="炼体操作回执保存失败",
+        rejection_text="炼体操作记录保存失败",
         subject="receipt",
     )
     _recovery_case(
@@ -203,7 +203,7 @@ def register(case):
             "WHERE operation_id=NEW.operation_id; END"
         ),
         rejection="tianti_stone_receipt_projection_mismatch",
-        rejection_text="炼体操作回执与扣费结果不一致",
+        rejection_text="炼体操作记录与扣费结果不一致",
         subject="receipt",
     )
     for label, statement in (

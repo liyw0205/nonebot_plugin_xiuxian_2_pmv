@@ -43,7 +43,7 @@ async def brainteasers_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     if not question:
         await handle_send(
             bot, event,
-            "【脑筋急转弯】\n获取失败：接口未返回题目",
+            "【脑筋急转弯】\n获取失败：未能取得题目",
             md_type="娱乐",
             k1="重试", v1="脑筋急转弯",
             k2="弱智吧问答", v2="弱智吧问答",
