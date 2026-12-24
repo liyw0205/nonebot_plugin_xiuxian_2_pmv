@@ -239,20 +239,25 @@ _DAILY_LINE_ICONS = {
 
 
 def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
-    """Decorate the daily checklist with icons and a poem ONLY.
+    """Apply themed header/footer and icons to the daily checklist.
 
-    Never rewrites checklist item names or real status values (e.g. 今日已签到,
-    3/3, 未加入宗门) so players are never confused about actual progress.
+    Status text (e.g. 今日已签到, 3/3, 未加入宗门) and original item names are
+    NEVER rewritten; only title label, line icons, poem and sign-off are themed.
     """
     if not effect:
         return text
-    icon_palette = list((effect.get("line_icons") or {}).values()) or list(_DAILY_LINE_ICONS.values())
+    title_label = str(effect.get("title_label") or "").strip()
     out_lines: list[str] = []
     for line in str(text).split("\n"):
         stripped = line.strip()
         if stripped == "日常中心" or stripped == "**日常中心**":
-            accent = str(icon_palette[0]) if icon_palette else "🏮"
-            out_lines.append(f"{accent} {line}")
+            if title_label:
+                if stripped.startswith("**"):
+                    out_lines.append(f"**{title_label}**")
+                else:
+                    out_lines.append(title_label)
+            else:
+                out_lines.append(line)
             continue
         if stripped in _DAILY_LINE_ICONS and not stripped.startswith(("*", ">", "**")):
             icon = _DAILY_LINE_ICONS[stripped]
@@ -262,8 +267,10 @@ def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
         out_lines.append(line)
     result = "\n".join(out_lines)
     poem = str(effect.get("poem") or "").strip()
-    if poem:
-        result = f"{result}\n{poem}" if result else poem
+    footer = str(effect.get("footer") or "").strip()
+    tail_parts = [p for p in (poem, footer) if p]
+    if tail_parts:
+        result = f"{result}\n" + "\n".join(tail_parts) if result else "\n".join(tail_parts)
     return result
 
 
