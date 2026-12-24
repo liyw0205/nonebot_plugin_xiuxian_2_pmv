@@ -78,6 +78,18 @@
 .sk-form-controls { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; }
 .sk-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .sk-btn-row .sk-btn-primary { flex: 1; }
+.sk-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 16px; }
+.sk-theme-card { display: flex; flex-direction: column; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--sk-radius); padding: 18px; box-shadow: var(--sk-shadow); transition: border-color .15s ease; }
+.sk-theme-card:hover { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)); }
+.sk-theme-card-icon { font-size: 28px; line-height: 1; margin-bottom: 10px; }
+.sk-theme-card h3 { margin: 0 0 6px; font-size: 16px; color: var(--text-primary); }
+.sk-theme-poem { margin: 10px 0; padding: 10px 12px; background: var(--surface-muted); border-radius: 8px; font-size: 12px; font-style: italic; color: var(--accent-color); line-height: 1.6; }
+.sk-theme-desc { font-size: 12px; color: var(--text-secondary); line-height: 1.6; flex: 1; margin-bottom: 14px; }
+
+.sk-chat-preview { background: var(--surface-muted); border: 1px solid var(--border-color); border-radius: 10px; padding: 11px 13px; margin-bottom: 10px; font-size: 12px; line-height: 1.65; color: var(--text-primary); white-space: pre-line; overflow-wrap: anywhere; font-family: inherit; min-height: 64px; }
+.sk-chat-preview-label { display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 5px; letter-spacing: .02em; font-weight: 600; white-space: normal; }
+.sk-chat-body { display: block; white-space: pre-line; }
+
 
 @media (max-width: 900px) {
     .sk-form-row { grid-template-columns: 1fr; gap: 10px; }
@@ -122,6 +134,9 @@
     </button>
     <button type="button" role="tab" class="sk-tab-btn" id="skTabBtnSlots" aria-selected="false" aria-controls="skPanelSlots" data-sk-tab="slots">
         <i class="fas fa-table-cells-large"></i> 按玩法单独设置
+    </button>
+    <button type="button" role="tab" class="sk-tab-btn" id="skTabBtnGallery" aria-selected="false" aria-controls="skPanelGallery" data-sk-tab="gallery">
+        <i class="fas fa-swatches"></i> 主题套装画廊
     </button>
 </nav>
 
@@ -232,6 +247,10 @@
                     <div>未覆盖 · 使用{{ '原版公共样式' if card.is_public else '玩家自己的皮肤' }}</div>
                 {% endif %}
             </div>
+            <div class="sk-chat-preview">
+                <span class="sk-chat-preview-label">文案效果预览</span>
+                <span class="sk-chat-body" data-sk-chat-body></span>
+            </div>
             <form method="post" action="{{ url_for('skin_theme_set_slot') }}" class="sk-slot-form" data-sk-options='{{ card.options | map(attribute=2) | list | tojson | forceescape }}'>
                 <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="slot" value="{{ card.slot }}">
@@ -255,6 +274,27 @@
         {% endfor %}
     </div>
 </section>
+
+<!-- Tab 3: 主题套装画廊 -->
+<section class="sk-panel" id="skPanelGallery" role="tabpanel" aria-labelledby="skTabBtnGallery" hidden>
+    <div class="sk-card" style="padding:14px 20px;">
+        <p class="sk-card-sub" style="margin:0;">浏览全部主题套装的意境与诗句。点击「套用此套装」会自动填入上方批量设置表单，你可再调整持续天数和覆盖玩法。</p>
+    </div>
+    <div class="sk-gallery">
+        {% for t in theme_items %}
+        <article class="sk-theme-card">
+            <div class="sk-theme-card-icon">{{ t.icon }}</div>
+            <h3>{{ t.name }}</h3>
+            <span class="sk-badge" style="align-self:flex-start;">{{ t.kind_label }}</span>
+            {% if t.poem %}<div class="sk-theme-poem">「{{ t.poem }}」</div>{% endif %}
+            <p class="sk-theme-desc">{{ t.desc }}</p>
+            <button type="button" class="sk-btn sk-btn-primary" data-sk-use-theme="{{ t.name }}">
+                <i class="fas fa-wand-magic-sparkles"></i> 套用此套装
+            </button>
+        </article>
+        {% endfor %}
+    </div>
+</section>
 </div>
 
 <script>
@@ -265,7 +305,7 @@
 
     // 1) Tab switching (no navigation, works under panel SPA fragment)
     const tabBtns = Array.from(root.querySelectorAll('[data-sk-tab]'));
-    const panels = { overview: root.querySelector('#skPanelOverview'), slots: root.querySelector('#skPanelSlots') };
+    const panels = { overview: root.querySelector('#skPanelOverview'), slots: root.querySelector('#skPanelSlots'), gallery: root.querySelector('#skPanelGallery') };
     tabBtns.forEach(btn => {
         btn.addEventListener('click', () => {
             const target = btn.dataset.skTab;
@@ -310,6 +350,24 @@
         renderThemePreview();
     }
 
+    // Gallery quick-use buttons: fill batch form, switch to tab 1, scroll to form
+    root.querySelectorAll('[data-sk-use-theme]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const name = btn.dataset.skUseTheme;
+            if (themeSelect && name) {
+                themeSelect.value = name;
+                themeSelect.dispatchEvent(new Event('change'));
+            }
+            const tab1 = root.querySelector('#skTabBtnOverview');
+            if (tab1) tab1.click();
+            if (themeSelect) {
+                const cardEl = themeSelect.closest('.sk-card');
+                if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                themeSelect.focus();
+            }
+        });
+    });
+
     // 3) Quick slot selection helpers
     const slotCheckboxes = () => Array.from(root.querySelectorAll('input[name="slots"]'));
     const bindQuick = (id, fn) => {
@@ -328,30 +386,20 @@
         try {
             JSON.parse(form.dataset.skOptions || '[]').forEach(m => { optionsMeta[m.id] = m; });
         } catch (e) {}
-        if (select && status) {
+        const chatBody = form.parentElement.querySelector('[data-sk-chat-body]');
+        const applyPreview = (meta) => {
+            if (chatBody) {
+                chatBody.textContent = meta ? meta.preview_text : '';
+                if (!meta) chatBody.textContent = '未覆盖 · 显示原版或玩家自己的皮肤样式';
+            }
+        };
+        // Initial preview: selected option or default state
+        const initMeta = select ? optionsMeta[select.value] : null;
+        applyPreview(initMeta);
+        if (select) {
             select.addEventListener('change', () => {
                 const meta = optionsMeta[select.value];
-                if (!meta) {
-                    const label = form.querySelector('input[name="slot"]').value;
-                    status.innerHTML = '';
-                    const d = document.createElement('div');
-                    d.textContent = select.value ? '选择后将覆盖为指定皮肤' : '未覆盖 · 点击保存立即恢复默认显示';
-                    status.appendChild(d);
-                    return;
-                }
-                status.innerHTML = '';
-                const d1 = document.createElement('div');
-                const strong = document.createElement('strong');
-                strong.textContent = meta.name;
-                d1.appendChild(document.createTextNode('即将设置为：'));
-                d1.appendChild(strong);
-                status.appendChild(d1);
-                if (meta.poem) {
-                    const p = document.createElement('div');
-                    p.className = 'sk-preview-poem';
-                    p.textContent = '「' + meta.poem + '」';
-                    status.appendChild(p);
-                }
+                applyPreview(meta);
             });
         }
         const resetBtn = form.querySelector('[data-sk-reset]');

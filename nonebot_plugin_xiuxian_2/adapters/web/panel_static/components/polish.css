@@ -1,0 +1,212 @@
+/* ==========================================================================
+   修仙管理面板 · 前端视觉统一增强层 (Panel Polish Layer)
+   加载于所有公共 CSS 之后：补全缺失通用组件样式、统一卡片/表格/表单层级，
+   修正被全局透明化规则误伤的容器与终端黑底，同时完全使用现有主题变量。
+   注意：不使用 linear-gradient，适配全部 5 套面板主题。
+   ========================================================================== */
+
+:root {
+    --ui-card-bg: var(--bg-secondary);
+    --ui-card-border: color-mix(in srgb, var(--border-color) 88%, transparent);
+    --ui-card-radius: 10px;
+    --ui-card-pad: 20px 22px;
+    --ui-card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.03);
+}
+
+/* ---------- 1. 补全缺失按钮类 btn-secondary 等 ---------- */
+.btn-secondary {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border-color: var(--border-color);
+}
+.btn-secondary:hover {
+    background: var(--surface-muted);
+    color: var(--text-primary);
+    border-color: color-mix(in srgb, var(--accent-color) 40%, var(--border-color));
+}
+.btn-sm.btn-primary, .btn-sm.btn-success {
+    background: var(--accent-color);
+    border-color: var(--accent-color);
+    color: #ffffff;
+}
+.btn-sm.btn-secondary {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+.btn:has(i) { gap: 7px; }
+
+/* ---------- 2. 内容卡片层级恢复（排除特殊定制容器） ---------- */
+.container > .card,
+.container .ui-section-panel.card,
+.command-registry-card,
+.backup-source-card,
+.monitor-grid .monitor-card,
+.command-card {
+    background: var(--ui-card-bg);
+    border: 1px solid var(--ui-card-border);
+    border-radius: var(--ui-card-radius);
+    padding: var(--ui-card-pad);
+    margin-bottom: 18px;
+    box-shadow: var(--ui-card-shadow);
+    min-width: 0;
+}
+
+/* 卡片内嵌套的子卡片使用浅底色区分层级，避免白套白 */
+.card .card {
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 16px 18px;
+    margin-top: 12px;
+    margin-bottom: 14px;
+    box-shadow: none;
+}
+.card h2, .card > h3 { margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.card > p { color: var(--text-secondary); font-size: 13px; line-height: 1.6; margin-bottom: 14px; }
+
+/* 指令中心卡片内边距紧凑、标题图标一体化 */
+.command-card .command-header { margin-bottom: 20px; }
+.command-execute-form .field-grid { gap: 0 20px; }
+.command-execute-form .form-group > input,
+.command-execute-form .form-group > select { min-height: 40px; }
+
+/* 首页顶部指标卡片：保留清晰数字层级与浅色块 */
+.stats-grid {
+    gap: 14px;
+    border-bottom: 0;
+    padding-bottom: 4px;
+    margin-bottom: 20px;
+}
+.stat-card {
+    background: var(--ui-card-bg);
+    border: 1px solid var(--ui-card-border);
+    border-radius: var(--ui-card-radius);
+    padding: 18px 20px !important;
+    box-shadow: var(--ui-card-shadow);
+}
+.stat-card:first-child { padding-left: 20px !important; }
+.stat-card h3 { font-size: 28px; line-height: 34px; font-weight: 700; color: var(--text-primary); margin: 0 0 6px; letter-spacing: -0.02em; }
+.stat-card p { color: var(--text-secondary); font-size: 13px; margin-bottom: 10px; }
+.yesterday-text { font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+
+/* 首页监控卡片与指标卡片浅框容器 */
+.monitor-card {
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 16px;
+    min-height: 110px;
+}
+.monitor-card h4 { margin-bottom: 10px; font-size: 12px; font-weight: 600; }
+.monitor-card > div:not(.monitor-content) { font-size: 16px; font-weight: 600; }
+.monitor-content { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+
+/* 备份/更新页大容器与来源切换 */
+.backup-source-switch { display: inline-flex; background: var(--surface-muted); border-radius: 8px; padding: 3px; gap: 2px; margin: 12px 0 16px; }
+.source-switch-btn { border: 0; background: transparent; color: var(--text-secondary); border-radius: 6px; padding: 7px 18px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.source-switch-btn.active { background: var(--bg-secondary); color: var(--accent-color); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.backup-source-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.backup-source-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.backup-source-head h3 { font-size: 14px; margin: 0; }
+
+/* 定时任务工具栏 */
+.scheduler-toolbar-card { padding: 14px 18px !important; margin-bottom: 16px !important; }
+.scheduler-toolbar { display: flex; gap: 14px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+.scheduler-search-group { margin: 0 !important; flex: 1 1 240px; }
+.scheduler-filter-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ---------- 3. 表单、输入、下拉、分页、表格、提示框 ---------- */
+.form-group input[type="text"], .form-group input[type="number"],
+.form-group input[type="search"], .form-group input:not([type]),
+.form-group select, select.param-control {
+    min-height: 38px;
+}
+select:disabled, input:disabled { opacity: .6; cursor: not-allowed; background: var(--surface-muted); }
+
+/* 搜索表单下拉框与按钮对齐 */
+.search-form select, .search-form input { min-height: 38px; width: auto; min-width: 120px; }
+.search-form input[type="text"], .search-form input[type="search"] { flex: 2 1 200px; }
+
+/* 表格统一放在可横向滑动的容器里，行 hover 柔和 */
+.table-scroll, .table-container { border-radius: 8px; }
+.table-scroll table, .table-container table { margin-top: 0; margin-bottom: 12px; }
+tbody tr:hover td { background: color-mix(in srgb, var(--accent-tint) 30%, transparent); }
+
+/* 分页链接视觉统一 */
+.pagination, .page-links { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.pagination a, .pagination span {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 32px; min-width: 32px; padding: 4px 10px; border-radius: 6px;
+    border: 1px solid var(--border-color); background: var(--bg-secondary);
+    color: var(--text-primary); font-size: 12px;
+}
+
+/* 提示与警告框补全 */
+.alert { display: flex; align-items: flex-start; gap: 8px; padding: 11px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5; margin-bottom: 14px; background: var(--surface-muted); border: 1px solid var(--border-color); color: var(--text-primary); overflow-wrap: anywhere; }
+.alert-success, .alert.success { background: color-mix(in srgb, var(--success-color) 10%, var(--bg-secondary)); border-color: color-mix(in srgb, var(--success-color) 30%, transparent); color: var(--success-color); }
+.alert-danger, .alert.error { background: color-mix(in srgb, var(--danger-color) 10%, var(--bg-secondary)); border-color: color-mix(in srgb, var(--danger-color) 30%, transparent); color: var(--danger-color); }
+.text-muted { color: var(--text-secondary); }
+.page-footer-note { font-size: 12px; color: var(--text-secondary); margin-top: 12px; }
+
+/* 通用 tab-link 激活态更清晰 */
+.tab-link.active { color: var(--accent-color); background: var(--accent-tint); font-weight: 600; }
+
+/* 标签/徽章与按钮混排时不换行挤压 */
+.card-header .status-pill, .hero-actions .status-pill { white-space: nowrap; }
+
+/* ---------- 4. Web 终端恢复黑底白字（修复全局白底覆盖） ---------- */
+html body.app-shell .terminal-container,
+html body.app-shell .terminal-body,
+html body.app-shell .terminal-input-group {
+    background: #111318;
+    color: #e5e7eb;
+    border-color: #2a2e37;
+}
+html body.app-shell .terminal-container {
+    border: 1px solid #2a2e37 !important;
+    border-radius: 10px !important;
+    background: #111318 !important;
+    margin-bottom: 0;
+}
+html body.app-shell .terminal-input-group input#terminal-input {
+    background: #1b1e26 !important;
+    color: #ffffff !important;
+    border: 1px solid #2f3440 !important;
+}
+html body.app-shell .terminal-toolbar { background: #1a1d24; border-color: #2a2e37; }
+html body.app-shell .terminal-toolbar .t-btn {
+    background: #2a2e38; color: #e5e7eb; border-color: #3b4150; border-radius: 6px;
+}
+html body.app-shell .terminal-toolbar .t-btn.btn-danger {
+    background: rgba(187, 73, 85, .2); color: #ff8a94; border-color: rgba(187, 73, 85, .4);
+}
+html body.app-shell .terminal-title { color: #9ca3af; }
+
+/* ---------- 5. 移动端与中等屏幕自适应加固 ---------- */
+@media (max-width: 900px) {
+    .container { padding: 16px 14px; }
+    .page-hero { margin-bottom: 18px; flex-direction: column; gap: 12px; }
+    .hero-actions { width: 100%; }
+    .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .stat-card { padding: 14px !important; }
+    .stat-card:first-child { padding-left: 14px !important; }
+    .stat-card h3 { font-size: 24px; }
+    .monitor-grid { grid-template-columns: 1fr; gap: 12px; }
+    .container > .card, .command-registry-card { padding: 16px 15px; border-radius: 10px; }
+    .search-form select, .search-form input, .search-form .btn { width: 100%; }
+}
+
+/* 补充：首页子指标与监控块在浅色卡片内保持边界清晰 */
+.container .stats-grid .stat-card,
+.container .stats-grid .stat-card:first-child,
+.container .stats-grid .stat-card:last-child {
+    border: 1px solid var(--ui-card-border) !important;
+}
+.container .card .monitor-card,
+.container .card .metric-card {
+    background: var(--surface-muted) !important;
+    border: 1px solid var(--border-color) !important;
+    border-radius: 9px;
+    padding: 14px 16px;
+}
+.container .card .metric-card h4 { margin-bottom: 8px; }

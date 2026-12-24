@@ -32,6 +32,34 @@ def skin_theme_page():
     # Also index by id in case override stores id
     skin_by_id = {s.id: s for s in all_skins}
 
+    from ...features.skins.effects import apply_skin_effect, apply_daily_skin
+    from ...features.skins.global_theme import global_rank_effect_text
+
+    _SAMPLE_TEXT = {
+        "rank": "【位面境界排行榜 前五十】\n1. 云无涯 · 太乙金仙\n2. 凤倾城 · 大罗金仙",
+        "修炼": "盘膝而坐，五心朝天，闭目凝神，渐入空明之境...\n修炼结束，增加修为：1.25万",
+        "存档": "道号：云无涯\n境界：太乙金仙\n修为：1.2亿\n灵石：886万",
+        "秘境": "道友当前秘境完成次数：3/10，次即可获得秘境奖励！",
+        "悬赏令": "【道友的悬赏令】\n剩余时间：25分钟\n接取悬赏任务，请继续努力完成悬赏！",
+        "日常": "【今日修行】\n每日签到：未完成\n灵田收取：已完成",
+        "宗门": "宗门名讳：凌霄宗\n宗主：云无涯\n道友职位：长老",
+    }
+
+    def _preview_for_slot(s, slot):
+        if slot == "rank":
+            try:
+                return global_rank_effect_text(s, _SAMPLE_TEXT["rank"])
+            except Exception:
+                return _SAMPLE_TEXT["rank"]
+        eff = (s.effects or {}).get(slot)
+        if not eff:
+            return _SAMPLE_TEXT.get(slot, "")
+        base = _SAMPLE_TEXT.get(slot, "")
+        try:
+            return apply_daily_skin(eff, base) if slot == "日常" else apply_skin_effect(eff, base)
+        except Exception:
+            return base
+
     def _skin_meta(s):
         eff = (s.effects or {}).get("rank") or (s.effects or {}).get("日常") or {}
         icon_map = eff.get("daily_icons") or []
@@ -52,13 +80,17 @@ def skin_theme_page():
     theme_items = [_skin_meta(s) for s in all_skins if s.kind == "theme"]
     skins_by_slot = {}
     for slot in ALL_SLOTS:
+        def _opt_meta(sk):
+            m = _skin_meta(sk)
+            m["preview_text"] = _preview_for_slot(sk, slot)
+            return m
         if slot == "rank":
             skins_by_slot[slot] = [
-                (s.id, f"{s.name}（{s.kind_label}）", _skin_meta(s)) for s in all_skins
+                (s.id, f"{s.name}（{s.kind_label}）", _opt_meta(s)) for s in all_skins
             ]
         else:
             skins_by_slot[slot] = [
-                (s.id, f"{s.name}（{'主题' if s.kind == 'theme' else '单个'}）", _skin_meta(s))
+                (s.id, f"{s.name}（{'主题' if s.kind == 'theme' else '单个'}）", _opt_meta(s))
                 for s in all_skins if slot in s.effect_categories
             ]
     slot_cards = []
