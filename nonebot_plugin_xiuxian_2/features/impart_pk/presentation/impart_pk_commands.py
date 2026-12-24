@@ -1192,19 +1192,27 @@ async def impart_pk_out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, msg)
         await impart_pk_out_closing.finish()
 
-    # 构造返回消息
+    # 构造返回消息（分条排版，祝福明细统一由下方回执段说明，不重复赘述）
+    double_minutes = int(round(effective_double_exp_time))
+    title = f"虚神界闭关结束（共闭关{exp_time}分钟）"
+    if double_minutes > 0:
+        title += f"，祝福加持 {double_minutes} 分钟"
     if total_exp >= user_get_exp_max:
-        msg = f"虚神界闭关结束，本次虚神界闭关到达上限，共增加修为：{number_to(total_exp)}(修炼效率：{base_exp_rate2}){result_msg[0]}{result_msg[1]}{spirit_vein_msg}"
-    else:
-        if effective_single_exp_time == 0:
-            msg = (f"虚神界闭关结束，共闭关{exp_time}分钟，"
-                   f"其中{int(effective_double_exp_time)}分钟获得虚神界祝福，"
-                   f"本次闭关增加修为：{number_to(total_exp)}(修炼效率：{base_exp_rate2}){result_msg[0]}{result_msg[1]}{spirit_vein_msg}")
-        else:
-            msg = (f"虚神界闭关结束，共闭关{exp_time}分钟，"
-                   f"其中{int(effective_double_exp_time)}分钟获得虚神界祝福，"
-                   f"{int(effective_single_exp_time)}分钟没有获得祝福，"
-                   f"本次闭关增加修为：{number_to(total_exp)}(修炼效率：{base_exp_rate2}){result_msg[0]}{result_msg[1]}{spirit_vein_msg}")
+        title += "，已达本境上限"
+    recovery_parts = []
+    for part in (*result_msg[:2],):
+        cleaned = str(part or "").strip().lstrip(",").rstrip("！!。 ")
+        if cleaned:
+            recovery_parts.append(cleaned.replace("已回满", "已回满"))
+    lines = [
+        title,
+        f"本次增加修为：{number_to(total_exp)}（修炼效率：{base_exp_rate2}）",
+    ]
+    if recovery_parts:
+        lines.append("状态恢复：" + "、".join(recovery_parts))
+    if spirit_vein_msg:
+        lines.append(spirit_vein_msg.strip())
+    msg = "\n".join(lines)
     log_message(
         user_id,
         f"[虚神界出关] 闭关{exp_time}分钟，祝福{int(exp_day_cost)}分钟，获得修为{number_to(total_exp)}"
@@ -1212,7 +1220,7 @@ async def impart_pk_out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMes
     settlement_lines = closing_settlement_lines(
         blessing_cost=settlement.blessing_cost,
         exp_day_remaining=settlement.exp_day_remaining,
-        minutes=exp_time,
+        minutes=0,
     )
     if settlement_lines:
         msg += "\n" + "\n".join(settlement_lines)

@@ -749,14 +749,19 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         exp_gain = int(result_data.get("exp_gain", 0))
         hp_gain = int(result_data.get("hp_gain", 0))
         mp_gain = int(result_data.get("mp_gain", 0))
-        recovery_msg = ""
+        recovery_parts = []
         if hp_gain:
-            recovery_msg += f",回复气血：{number_to(hp_gain)}"
+            recovery_parts.append(f"气血+{number_to(hp_gain)}")
         if mp_gain:
-            recovery_msg += f",回复真元：{number_to(mp_gain)}"
+            recovery_parts.append(f"真元+{number_to(mp_gain)}")
         capped = exp_gain >= plan.exp_cap - int(use_exp)
-        prefix = "修炼结束，本次修炼到达上限，共增加修为：" if capped else "修炼结束，增加修为："
-        msg = f"{prefix}{number_to(exp_gain)}{recovery_msg}{plan.spirit_vein_message}"
+        prefix = "修炼结束（修为已达本境上限）" if capped else "修炼结束"
+        lines = [prefix, f"本次增加修为：{number_to(exp_gain)}"]
+        if recovery_parts:
+            lines.append("状态恢复：" + "、".join(recovery_parts))
+        if plan.spirit_vein_message:
+            lines.append(plan.spirit_vein_message.strip())
+        msg = "\n".join(lines)
         msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[修炼] 修炼60秒，获得修为{number_to(exp_gain)}")
         await handle_send(bot, event, msg, button_id=XiuConfig().button_id, md_type="buff", k1="修炼", v1="修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
@@ -807,7 +812,7 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
     result.status = (outcome.data or {}).get("status", outcome.code or outcome.status)
     result.succeeded = outcome.ok
     if result.succeeded and (result.status == "duplicate" or outcome.replayed):
-        msg = f"修炼结束，共增加修为：{result.exp_gain},消耗灵石：{result.stone_cost}\n该修炼请求已经处理，无需重复提交。"
+        msg = f"修炼结束\n增加修为：{number_to(result.exp_gain)}\n消耗灵石：{number_to(result.stone_cost)}\n该修炼请求已经处理，无需重复提交。"
     elif result.status == "stone_insufficient":
         msg = "你的灵石还不够呢，快去赚点灵石吧！"
     elif result.status == "exp_capped":
@@ -816,8 +821,8 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         msg = result_failure("灵石修炼", result)
     else:
         capped = result.exp_gain >= user_get_exp_max
-        prefix = "修炼结束，本次修炼到达上限" if capped else "修炼结束"
-        msg = f"{prefix}，共增加修为：{result.exp_gain},消耗灵石：{result.stone_cost}"
+        prefix = "修炼结束（修为已达本境上限）" if capped else "修炼结束"
+        msg = f"{prefix}\n增加修为：{number_to(result.exp_gain)}\n消耗灵石：{number_to(result.stone_cost)}"
         msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[灵石修炼] 消耗灵石{number_to(result.stone_cost)}，获得修为{number_to(result.exp_gain)}")
     if result.status == "exp_capped":
@@ -936,22 +941,25 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await handle_send(bot, event, result_failure("出关结算", result))
         await out_closing.finish()
 
-    hp_msg = (
-        ",气血已回满！"
-        if reward.new_hp >= int(reward.new_exp / 2)
-        else f",回复气血：{number_to(reward.hp_gain)}"
-    )
-    mp_msg = (
-        ",真元已回满！"
-        if reward.new_mp >= reward.new_exp
-        else f",回复真元：{number_to(reward.mp_gain)}"
-    )
+    recovery_parts = []
+    if reward.new_hp >= int(reward.new_exp / 2):
+        recovery_parts.append("气血已回满")
+    elif reward.hp_gain:
+        recovery_parts.append(f"气血+{number_to(reward.hp_gain)}")
+    if reward.new_mp >= reward.new_exp:
+        recovery_parts.append("真元已回满")
+    elif reward.mp_gain:
+        recovery_parts.append(f"真元+{number_to(reward.mp_gain)}")
     efficiency = f"{int(reward.efficiency * 100)}%"
-    if reward.reached_limit:
-        msg = f"闭关结束，本次闭关到达上限，共增加修为：{number_to(reward.exp_gain)}{hp_msg}{mp_msg}{reward.spirit_vein_message}"
-    else:
-        cost_msg = f"，消耗灵石{reward.stone_cost}枚" if reward.stone_cost else ""
-        msg = f"闭关结束，共闭关{reward.exp_time}分钟，本次闭关增加修为：{number_to(reward.exp_gain)}(修炼效率：{efficiency}){cost_msg}{hp_msg}{mp_msg}{reward.spirit_vein_message}"
+    title = "闭关结束（已达本境修为上限）" if reward.reached_limit else f"闭关结束（共闭关{reward.exp_time}分钟）"
+    lines = [title, f"本次增加修为：{number_to(reward.exp_gain)}（修炼效率：{efficiency}）"]
+    if reward.stone_cost:
+        lines.append(f"消耗灵石：{number_to(reward.stone_cost)}")
+    if recovery_parts:
+        lines.append("状态恢复：" + "、".join(recovery_parts))
+    if reward.spirit_vein_message:
+        lines.append(reward.spirit_vein_message.strip())
+    msg = "\n".join(lines)
     if result.message:
         msg += f"\n{result.message}"
     await handle_send(bot, event, msg, md_type="buff", k1="闭关", v1="闭关", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
