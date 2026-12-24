@@ -94,6 +94,7 @@ class MigrationRoutingTests(unittest.TestCase):
         self.assertIn("message.001", message_db_versions)
         self.assertIn("message.002", message_db_versions)
         self.assertIn("message.003", message_db_versions)
+        self.assertIn("message.004", message_db_versions)
         self.assertNotIn("season_rank.001", message_db_versions)
         game_versions = {item.version for item in migrations_for_database(migrations, "game_db")}
         self.assertIn("season_rank.001", game_versions)
@@ -105,6 +106,7 @@ class MigrationRoutingTests(unittest.TestCase):
             self.assertNotIn("message.001", versions, key)
             self.assertNotIn("message.002", versions, key)
             self.assertNotIn("message.003", versions, key)
+            self.assertNotIn("message.004", versions, key)
         for key in ("player_db", "trade_db", "impart_db", "message_db"):
             versions = {item.version for item in migrations_for_database(migrations, key)}
             self.assertNotIn("season_rank.001", versions, key)

@@ -24,7 +24,6 @@ MESSAGES_COLUMNS = frozenset(
         "id", "adapter", "bot_id", "direction", "scene", "message_id", "reference_id",
         "source_message_id", "group_id", "group_name", "user_id", "username", "nickname",
         "avatar", "content", "reply_used_count", "created_at",
-        "quote_content", "quote_user",
     }
 )
 USER_NICKNAMES_COLUMNS = frozenset(

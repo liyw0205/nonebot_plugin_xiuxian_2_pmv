@@ -797,6 +797,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "message.001",
         "message.002",
         "message.003",
+        "message.004",
         "tianti_settlement.002",
         "tianti_training.003",
         "tianti_training.004",
@@ -964,7 +965,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
 )
 _TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "trade.018", "auction.004"})
 _IMPART_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "impart.007", "impart.009", "impart.011", "impart.012", "impart.013", "impart_pk.004"})
-_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "platform.002", "message.001", "message.002", "message.003"})
+_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "platform.002", "message.001", "message.002", "message.003", "message.004"})
 
 
 def migrations_for_database(

@@ -574,27 +574,7 @@ def _enqueue_message_db_job(kind: str, payload: dict[str, Any]):
         logger.warning(f"[message.db] 写入队列失败: {e}")
 
 
-_QUOTE_COLUMNS_READY = False
-
-
-def _ensure_quote_columns(cur) -> None:
-    global _QUOTE_COLUMNS_READY
-    if _QUOTE_COLUMNS_READY:
-        return
-    try:
-        cur.execute("PRAGMA table_info(messages)")
-        cols = {str(row[1]) for row in cur.fetchall()}
-        if "quote_content" not in cols:
-            cur.execute("ALTER TABLE messages ADD COLUMN quote_content TEXT")
-        if "quote_user" not in cols:
-            cur.execute("ALTER TABLE messages ADD COLUMN quote_user TEXT")
-        _QUOTE_COLUMNS_READY = True
-    except Exception:
-        pass
-
-
 def _execute_insert_message_record(cur, payload: dict[str, Any]):
-    _ensure_quote_columns(cur)
     cur.execute(
         """
         INSERT INTO messages (
