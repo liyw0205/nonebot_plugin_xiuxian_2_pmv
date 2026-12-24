@@ -3337,9 +3337,14 @@ async def my_sect_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     else:
         msg = f"一介散修，莫要再问。"
 
-    from ...skins.effects import apply_skin_text
+    from ...skins.effects import apply_skin_text, send_skinned_text, equipped_skin_effect
+    from ...skins.global_theme import global_skin_for_slot
     msg = apply_skin_text(user_info['user_id'], "宗门", msg)
-    await handle_send(bot, event, msg, md_type="宗门", k1="加入", v1="宗门加入", k2="列表", v2="宗门列表", k3="帮助", v3="宗门帮助")
+    has_sect_skin = equipped_skin_effect(user_info['user_id'], "宗门") is not None or global_skin_for_slot("宗门") is not None
+    if has_sect_skin:
+        await send_skinned_text(bot, event, msg, buttons=[("加入", "宗门加入"), ("列表", "宗门列表"), ("帮助", "宗门帮助")])
+    else:
+        await handle_send(bot, event, msg, md_type="宗门", k1="加入", v1="宗门加入", k2="列表", v2="宗门列表", k3="帮助", v3="宗门帮助")
     await my_sect.finish()
 
 

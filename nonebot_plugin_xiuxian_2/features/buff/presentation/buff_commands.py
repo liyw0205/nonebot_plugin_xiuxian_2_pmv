@@ -1572,7 +1572,9 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 副本状态
 > {dungeon_msg}
 """
-    from ...info.status_card import daily_action_buttons, is_can_do_line, nav_kwargs
+    from ...info.status_card import daily_action_buttons, is_can_do_line
+    from ...skins.effects import apply_skin_text, send_skinned_text
+    from ...skins.global_theme import global_skin_for_slot
     msg = apply_skin_text(user_id, "日常", msg)
 
     flags = {
@@ -1586,5 +1588,12 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         "dual": is_can_do_line(two_exp_msg),
     }
     btns = daily_action_buttons(flags)
-    await handle_send(bot, event, msg, **nav_kwargs(md_type="修仙", buttons=btns))
+    from ...skins.effects import equipped_skin_effect
+    has_daily_skin = equipped_skin_effect(user_id, "日常") is not None or global_skin_for_slot("日常") is not None
+    if has_daily_skin:
+        # Send via native Markdown so themed title, icons and poem are never swallowed by md_type template
+        await send_skinned_text(bot, event, msg, buttons=btns)
+    else:
+        from ...info.status_card import nav_kwargs
+        await handle_send(bot, event, msg, **nav_kwargs(md_type="修仙", buttons=btns))
     await daily_info.finish()

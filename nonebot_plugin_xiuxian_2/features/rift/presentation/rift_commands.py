@@ -517,11 +517,15 @@ async def show_rift_progress(bot: Bot, event: GroupMessageEvent | PrivateMessage
 
     # 只查询，不赠送
     progress_msg = update_rift_explore_count(user_id, do_give=False)
-    from ...skins.effects import apply_skin_text
+    from ...skins.effects import apply_skin_text, send_skinned_text, equipped_skin_effect
+    from ...skins.global_theme import global_skin_for_slot
 
+    has_rift_skin = equipped_skin_effect(user_id, "秘境") is not None or global_skin_for_slot("秘境") is not None
     progress_msg = apply_skin_text(user_id, "秘境", progress_msg)
-
-    await handle_send(bot, event, progress_msg)
+    if has_rift_skin:
+        await send_skinned_text(bot, event, progress_msg, buttons=[("秘境结算", "秘境结算"), ("秘境查看", "秘境查看"), ("秘境帮助", "秘境帮助")])
+    else:
+        await handle_send(bot, event, progress_msg)
     await my_rift_count.finish()
 
 @rift_help.handle(parameterless=[Cooldown(cd_time=0)])

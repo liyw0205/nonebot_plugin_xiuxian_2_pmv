@@ -374,6 +374,30 @@ def skin_label_aliases_with_icons(effect: Mapping[str, Any] | None, *, for_image
     return out
 
 
+async def send_skinned_text(bot: Any, event: Any, msg: str, *, buttons: list[tuple[str, str]] | None = None) -> None:
+    """Send skin-rendered text via native Markdown (never swallowed by md_type fixed templates).
+
+    Appends buttons as a pure-link ASCII '|' row so they render as inline keyboard buttons
+    when ``markdown_button_status`` is enabled, or clean blue links otherwise.
+    Non-Markdown environments automatically receive ``strip_md_links`` plain fallback.
+    """
+    from urllib.parse import quote
+    from ...adapters.nonebot.message_helpers import handle_send
+
+    full_md = str(msg)
+    if buttons:
+        pairs = []
+        for label, cmd in buttons[:5]:
+            if label and cmd:
+                pairs.append(f"[{label}](mqqapi://aio/inlinecmd?command={quote(str(cmd), safe='')}&enter=false&reply=false)")
+        if pairs:
+            full_md = f"{full_md}\n\n" + " | ".join(pairs)
+    # Clean plain fallback (no link syntax, keeps labels & values)
+    import re
+    plain_fb = re.sub(r"\[([^\]]+)\]\(mqqapi://aio/inlinecmd\?[^)]+\)", r"\1", msg)
+    await handle_send(bot, event, full_md, native_markdown=True, fallback_msg=plain_fb, at_msg=False)
+
+
 __all__ = [
     "apply_skin_effect",
     "apply_skin_text",
@@ -381,4 +405,5 @@ __all__ = [
     "apply_rank_skin_text",
     "equipped_skin_effect",
     "skin_label_aliases_with_icons",
+    "send_skinned_text",
 ]
