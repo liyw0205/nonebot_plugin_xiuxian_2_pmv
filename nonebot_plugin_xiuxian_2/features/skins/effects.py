@@ -221,11 +221,61 @@ def equipped_skin_effect(user_id: Any, category: str) -> Mapping[str, Any] | Non
     return dict(skin.effects.get(category)) if skin and category in skin.effects else None
 
 
+_DAILY_LINE_ICONS = {
+    "修仙签到": "📅",
+    "灵田状态": "🌾",
+    "秘境状态": "🗝️",
+    "宗门任务": "📋",
+    "宗门丹药": "💊",
+    "悬赏令": "🎯",
+    "讨伐次数": "👹",
+    "双修次数": "☯️",
+    "虚神界对决": "🌌",
+    "虚神界探索": "🧭",
+    "历练状态": "🥾",
+    "幻境寻心": "💭",
+    "副本状态": "🏰",
+}
+
+
+def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
+    """Decorate the daily checklist with icons and a poem ONLY.
+
+    Never rewrites checklist item names or real status values (e.g. 今日已签到,
+    3/3, 未加入宗门) so players are never confused about actual progress.
+    """
+    if not effect:
+        return text
+    icon_palette = list((effect.get("line_icons") or {}).values()) or list(_DAILY_LINE_ICONS.values())
+    out_lines: list[str] = []
+    for line in str(text).split("\n"):
+        stripped = line.strip()
+        if stripped == "日常中心" or stripped == "**日常中心**":
+            accent = str(icon_palette[0]) if icon_palette else "🏮"
+            out_lines.append(f"{accent} {line}")
+            continue
+        if stripped in _DAILY_LINE_ICONS and not stripped.startswith(("*", ">", "**")):
+            icon = _DAILY_LINE_ICONS[stripped]
+            leading = line[: len(line) - len(line.lstrip())]
+            out_lines.append(f"{leading}{icon} {stripped}")
+            continue
+        out_lines.append(line)
+    result = "\n".join(out_lines)
+    poem = str(effect.get("poem") or "").strip()
+    if poem:
+        result = f"{result}\n{poem}" if result else poem
+    return result
+
+
 def apply_skin_text(user_id: Any, category: str, text: str) -> str:
     if not text or category not in CATEGORY_NAMES:
         return text
     effect = equipped_skin_effect(user_id, category)
-    return apply_skin_effect(effect, text) if effect else text
+    if not effect:
+        return text
+    if category == "日常":
+        return apply_daily_skin(effect, text)
+    return apply_skin_effect(effect, text)
 
 
-__all__ = ["apply_skin_effect", "apply_skin_text", "equipped_skin_effect"]
+__all__ = ["apply_skin_effect", "apply_skin_text", "apply_daily_skin", "equipped_skin_effect"]

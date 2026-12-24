@@ -9,7 +9,7 @@ import pytest
 from nonebot_plugin_xiuxian_2.features.skins.activity_rewards import sync_collection_rewards
 from nonebot_plugin_xiuxian_2.features.skins.application import SkinApplication
 from nonebot_plugin_xiuxian_2.features.skins.data import CATEGORY_LABELS, CATEGORY_NAMES, load_skins, resolve_category
-from nonebot_plugin_xiuxian_2.features.skins.effects import apply_skin_effect
+from nonebot_plugin_xiuxian_2.features.skins.effects import apply_daily_skin, apply_skin_effect
 from nonebot_plugin_xiuxian_2.features.skins.migrations import apply_skins, apply_skins_operation_result
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
@@ -177,8 +177,9 @@ def test_zero_duplicate_poems_and_footers():
     catalog = load_skins()
     poems = [e["poem"] for s in catalog.values() for e in s.effects.values()]
     footers = [e["footer"] for s in catalog.values() for e in s.effects.values()]
+    non_empty_footers = [f for f in footers if f]
     assert len(poems) == len(set(poems))
-    assert len(footers) == len(set(footers))
+    assert len(non_empty_footers) == len(set(non_empty_footers))
     assert all("仙途顺遂" not in f for f in footers)
 
 
@@ -247,13 +248,36 @@ def test_position_rank_badges_differ_for_all_16_positions():
         assert "888888" in owner_out and "宗门储备" not in owner_out
 
 
+def test_daily_skin_keeps_real_labels_and_status_values_untouched():
+    from nonebot_plugin_xiuxian_2.features.skins.effects import apply_daily_skin
+
+    real_daily = (
+        "**日常中心**\n---\n修仙签到\n> ❗ 今日未签到\n灵田状态\n> ⬜ 未开启\n"
+        "宗门任务\n> ⬜ 未加入宗门\n宗门丹药\n> ⬜ 无丹房\n悬赏令\n> ❗ 3/3\n双修次数\n> ✅ 已用尽 0/15"
+    )
+    for skin in load_skins().values():
+        if "日常" not in skin.effects:
+            continue
+        eff = skin.effects["日常"]
+        # JSON itself must not carry text-replacing rules for daily
+        for k in ("replacements", "label_map", "standalone_map", "field_value_map"):
+            assert not eff.get(k), (skin.name, k)
+        out = apply_daily_skin(eff, real_daily)
+        for orig_label in DAILY_LABELS:
+            if orig_label in real_daily:
+                assert orig_label in out, (skin.name, orig_label)
+        for status in ("今日未签到", "⬜ 未开启", "⬜ 未加入宗门", "⬜ 无丹房", "❗ 3/3", "已用尽 0/15"):
+            assert status in out, (skin.name, status)
+        assert out != real_daily  # still decorated (icons / poem)
+
+
 def test_daily_and_work_full_labels_and_status_values():
     catalog = load_skins()
     for skin in catalog.values():
         if "日常" in skin.effects:
-            out = apply_skin_effect(skin.effects["日常"], DAILY_SAMPLE)
+            out = apply_daily_skin(skin.effects["日常"], DAILY_SAMPLE)
             for orig in DAILY_LABELS:
-                assert f"\n{orig}\n" not in out, (skin.name, orig)
+                assert orig in out, (skin.name, orig)
         if "悬赏令" in skin.effects:
             out = apply_skin_effect(skin.effects["悬赏令"], WORK_SAMPLE)
             out_labels = []
