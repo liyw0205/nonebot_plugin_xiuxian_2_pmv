@@ -1,4 +1,6 @@
 import base64
+import time
+from pathlib import Path
 from urllib.parse import quote
 
 from .core import (
@@ -66,6 +68,25 @@ def _message_reply_repository() -> MessageReplyRepository:
     return MessageReplyRepository(get_paths().message_db, now=runtime_clock.now)
 
 
+def _save_persistent_web_media(media_input, media_type: str) -> str:
+    """Persist an uploaded Web media file into data/cache/message_media by SHA-256 for permanent chat history display."""
+    import hashlib
+    src = Path(str(media_input))
+    if not src.is_file():
+        return ""
+    digest = hashlib.sha256(src.read_bytes()).hexdigest()[:20]
+    suffix = src.suffix.lower() if src.suffix else ""
+    if not suffix and isinstance(media_type, str):
+        suffix = {"image": ".jpg", "audio": ".mp3", "video": ".mp4"}.get(media_type, ".bin")
+    target_dir = Path(str(get_paths().cache)) / "message_media"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / f"{digest}{suffix}"
+    if not dest.exists():
+        import shutil
+        shutil.copy2(src, dest)
+    return f"/api/messages/uploaded_media/{dest.name}"
+
+
 def _message_send_application() -> WebMessageSendApplication:
     return WebMessageSendApplication(
         bot_resolver=get_bot_by_adapter,
@@ -75,6 +96,7 @@ def _message_send_application() -> WebMessageSendApplication:
         reply_repository_factory=lambda: _message_reply_repository(),
         sticker_application=sticker_application,
         upload_saver=save_uploaded_media,
+        persistent_media_saver=_save_persistent_web_media,
         transport=delivery_service,
         message_id_extractor=extract_result_message_id,
         web_send_recorder=record_web_send_message,
@@ -706,6 +728,23 @@ def _download_media_bytes(url: str):
     )
 
 
+
+@app.route('/api/messages/uploaded_media/<filename>')
+def api_messages_uploaded_media(filename):
+    if 'admin_id' not in session:
+        abort(403)
+    import re as _re
+    if not _re.fullmatch(r"[0-9a-f]{20}\.[A-Za-z0-9]{1,10}", str(filename or "")):
+        abort(400)
+    base_dir = (Path(str(get_paths().cache)) / "message_media").resolve()
+    target = (base_dir / filename).resolve()
+    if base_dir not in target.parents or not target.is_file():
+        abort(404)
+    resp = send_file(str(target))
+    resp.headers['Cache-Control'] = 'private, max-age=86400'
+    return resp
+
+
 @app.route('/api/messages/media_proxy')
 def api_messages_media_proxy():
     if 'admin_id' not in session:
@@ -942,6 +981,14 @@ def cleanup_message_segment_repr(text: str) -> str:
 
 def normalize_message_display_content(text: str) -> str:
     raw = str(text or "")
+    # Strip internal reference tokens that were persisted as text (e.g. <reference:REFIDX_...>说话)
+    raw = re.sub(r"<reference:[^>]+>", "", raw)
+    # Convert legacy <local_attachment[file_audio]> placeholders into readable labels
+    _kind_labels = {"file_image": "图片", "file_audio": "语音", "file_video": "视频", "file_file": "文件"}
+    def _local_att_sub(m):
+        kind = m.group(1)
+        return f"[{ _kind_labels.get(kind, '附件') }]"
+    raw = re.sub(r"<local_attachment\[([a-z_]+)\]>", _local_att_sub, raw)
     had_segment_repr = bool(re.search(r"\b(?:Text|Attachment)\(", raw))
 
     display = normalize_text_segment_repr(raw)
@@ -1045,7 +1092,7 @@ def replace_mention_tokens_for_preview(
 
 def attachment_tokens_to_preview(text: str) -> str:
     return re.sub(
-        r"<attachment\[([^\]]+)\]:https?://[^>]+>",
+        r"<attachment\[([^\]]+)\]:(?:https?://|/api/)[^>]+>",
         lambda m: f"[{get_attachment_label(m.group(1))}]",
         str(text or ""),
     )
@@ -1118,11 +1165,25 @@ def get_configured_qq_appid() -> str:
     return ""
 
 
+_QQ_APPID_CACHE = {"value": "", "ts": 0.0}
+
+
+def get_cached_configured_qq_appid() -> str:
+    now_ts = time.time()
+    if _QQ_APPID_CACHE["value"] and now_ts - _QQ_APPID_CACHE["ts"] < 300:
+        return _QQ_APPID_CACHE["value"]
+    val = get_configured_qq_appid()
+    if val:
+        _QQ_APPID_CACHE["value"] = val
+        _QQ_APPID_CACHE["ts"] = now_ts
+    return val
+
+
 def get_qq_appid(row: dict, bot=None) -> str:
     for value in (
         row.get("bot_id"),
         get_bot_id(bot) if bot is not None else "",
-        get_configured_qq_appid(),
+        get_cached_configured_qq_appid(),
     ):
         value = str(value or "").strip()
         if value:

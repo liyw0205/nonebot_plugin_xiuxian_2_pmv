@@ -354,7 +354,6 @@ from .features.stickers.manifest import FEATURE as STICKERS_FEATURE
 from .features.scheduler.manifest import FEATURE as SCHEDULER_FEATURE
 from .features.updater.manifest import FEATURE as UPDATER_FEATURE
 from .features.database_console.manifest import FEATURE as DATABASE_CONSOLE_FEATURE
-from .features.terminal.manifest import FEATURE as TERMINAL_FEATURE
 from .features.plugin_config.manifest import FEATURE as PLUGIN_CONFIG_FEATURE
 from .features.qq_bind.manifest import FEATURE as QQ_BIND_FEATURE
 from .features.group_lifecycle.manifest import FEATURE as GROUP_LIFECYCLE_FEATURE
@@ -1103,7 +1102,6 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
     registry.register(SCHEDULER_FEATURE)
     registry.register(UPDATER_FEATURE)
     registry.register(DATABASE_CONSOLE_FEATURE)
-    registry.register(TERMINAL_FEATURE)
     registry.register(PLUGIN_CONFIG_FEATURE)
     registry.register(QQ_BIND_FEATURE)
     registry.register(GROUP_LIFECYCLE_FEATURE)

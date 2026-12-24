@@ -8,90 +8,185 @@
 
 <section class="page-hero">
     <div>
+        <p class="page-kicker">Database Console</p>
         <h1 class="page-title">数据库管理</h1>
-        <p class="page-subtitle">数据库与数据表</p>
+        <p class="page-subtitle">按数据库切换浏览数据表，点击表名查看与编辑数据。</p>
+    </div>
+    <div class="hero-actions">
+        <span class="status-pill"><i class="fas fa-database"></i> {{ tables|length }} 个数据库</span>
+        <span class="status-pill"><i class="fas fa-table"></i> {{ total_tables|sum }} 张数据表</span>
     </div>
 </section>
 
-<dl class="database-summary">
-    <div><dt>数据库</dt><dd>{{ tables|length }}</dd></div>
-    <div><dt>数据表</dt><dd>{{ total_tables|sum }}</dd></div>
-</dl>
-<div class="database-toolbar">
-    <label><i class="fas fa-search" aria-hidden="true"></i><input id="databaseSearch" type="search" aria-label="搜索数据库或表" placeholder="搜索库名、表名"></label>
+<!-- 数据库标签导航（替代折叠卡片） -->
+<nav class="db-nav" role="tablist" aria-label="数据库切换" id="dbNav">
+    {% for db_name, db_info in tables.items() %}
+    <button type="button" role="tab" class="db-nav-item {% if loop.first %}is-active{% endif %}"
+            aria-selected="{{ 'true' if loop.first else 'false' }}"
+            aria-controls="dbPanel-{{ loop.index }}"
+            data-db-index="{{ loop.index }}" data-db-key="{{ db_name }}">
+        <i class="fas fa-database" aria-hidden="true"></i>
+        <span class="db-nav-label">{{ db_name }}</span>
+        <span class="db-nav-count">{{ db_info.tables|length }}</span>
+    </button>
+    {% endfor %}
+</nav>
+
+<!-- 搜索当前库或全部库 -->
+<div class="db-toolbar">
+    <label class="db-search">
+        <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+        <input id="databaseSearch" type="search" aria-label="搜索表名" placeholder="在当前数据库内搜索表名...">
+    </label>
+    <label class="db-search-scope">
+        <input type="checkbox" id="dbSearchAllDbs">
+        <span>跨库搜索</span>
+    </label>
     <span id="databaseSearchStatus" class="text-muted" role="status"></span>
 </div>
 
-<section class="database-list">
+<div class="db-panels">
     {% for db_name, db_info in tables.items() %}
     {% set table_total = db_info.tables|length %}
-    <details class="database-entry" data-name="{{ db_name }}">
-        <summary>
-            <i class="fas fa-chevron-right" aria-hidden="true"></i>
-            <div class="database-entry-heading">
-                <div class="database-entry-title"><strong>{{ db_name }}</strong><span class="table-count">{{ table_total }} 张表</span></div>
-                <small>{{ (db_info.path|string|replace('\\', '/')).split('/')[-1] }}</small>
+    <section class="db-panel {% if loop.first %}is-active{% endif %}" id="dbPanel-{{ loop.index }}"
+             role="tabpanel" aria-labelledby="dbNav" data-db-key="{{ db_name }}"
+             {% if not loop.first %}hidden{% endif %}>
+        <div class="db-panel-head">
+            <div class="db-panel-title-wrap">
+                <h2 class="db-panel-title"><i class="fas fa-layer-group"></i> {{ db_name }}</h2>
+                <code class="db-path-code">{{ db_info.path }}</code>
             </div>
-        </summary>
-        <div class="database-location">
-            <code>{{ db_info.path }}</code>
-            <button type="button" class="icon-button database-copy-path" title="复制路径" aria-label="复制数据库路径"><i class="fas fa-copy" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-secondary btn-sm db-copy-btn" data-copy-path="{{ db_info.path }}">
+                <i class="fas fa-copy" aria-hidden="true"></i> 复制路径
+            </button>
         </div>
-        <div class="database-table-list">
-            {% if table_total > 0 %}
-                {% for table_name, table_info in db_info.tables.items() %}
-                <a class="database-table-link" href="{{ url_for('table_view', table_name=table_name) }}">
-                    <i class="fas fa-table" aria-hidden="true"></i>
-                    <span><strong>{{ table_info.name }}</strong><small>{{ table_name }}</small></span>
-                        {% if table_info.get('is_dynamic') %}
-                        <span class="dynamic-badge">动态表</span>
-                        {% endif %}
-                    <i class="fas fa-chevron-right" aria-hidden="true"></i>
-                </a>
-                {% endfor %}
-            {% else %}
-            <p class="text-muted">暂无数据表</p>
-            {% endif %}
+
+        {% if table_total > 0 %}
+        <div class="db-table-grid">
+            {% for table_name, table_info in db_info.tables.items() %}
+            <a class="db-table-card" href="{{ url_for('table_view', table_name=table_name) }}"
+               data-table-search="{{ table_info.name }} {{ table_name }}">
+                <div class="db-table-card-icon"><i class="fas fa-table" aria-hidden="true"></i></div>
+                <div class="db-table-card-text">
+                    <strong>{{ table_info.name }}</strong>
+                    <code>{{ table_name }}</code>
+                    {% if table_info.get('is_dynamic') %}<span class="dynamic-badge">动态表</span>{% endif %}
+                </div>
+                <i class="fas fa-chevron-right db-table-arrow" aria-hidden="true"></i>
+            </a>
+            {% endfor %}
         </div>
-    </details>
+        {% else %}
+        <p class="text-muted">暂无数据表</p>
+        {% endif %}
+        <p class="text-muted db-empty-hint" hidden>当前数据库内没有匹配的表</p>
+    </section>
     {% endfor %}
-</section>
-<p id="databaseSearchEmpty" class="ui-status" hidden>没有匹配的数据库或数据表</p>
+</div>
+<p id="databaseSearchEmpty" class="ui-status" hidden>没有匹配的数据表</p>
+
+<style>
+.db-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.db-nav-item { display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 9px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+.db-nav-item:hover { background: var(--surface-muted); color: var(--text-primary); }
+.db-nav-item.is-active { background: var(--accent-tint); border-color: color-mix(in srgb, var(--accent-color) 40%, var(--border-color)); color: var(--accent-color); }
+.db-nav-count { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--surface-muted); color: var(--text-secondary); }
+.db-nav-item.is-active .db-nav-count { background: var(--accent-color); color: #fff; }
+
+.db-toolbar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.db-search { flex: 1 1 260px; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 9px; min-height: 40px; }
+.db-search i { color: var(--text-secondary); }
+.db-search input { border: 0 !important; background: transparent !important; padding: 8px 0 !important; min-height: auto !important; box-shadow: none !important; }
+.db-search input:focus { outline: none !important; }
+.db-search-scope { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+
+.db-panel { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+.db-panel[hidden] { display: none !important; }
+.db-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border-color); margin-bottom: 16px; }
+.db-panel-title { font-size: 16px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.db-panel-title i { color: var(--accent-color); }
+.db-path-code { font-size: 12px; color: var(--text-secondary); word-break: break-all; }
+
+.db-table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.db-table-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); transition: border-color .15s ease, background-color .15s ease; min-width: 0; }
+.db-table-card:hover { border-color: var(--accent-color); background: var(--accent-tint); color: var(--text-primary); }
+.db-table-card-icon { width: 34px; height: 34px; flex-shrink: 0; border-radius: 8px; display: grid; place-items: center; background: var(--accent-tint); color: var(--accent-color); font-size: 15px; }
+.db-table-card:hover .db-table-card-icon { background: var(--accent-color); color: #fff; }
+.db-table-card-text { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.db-table-card-text strong { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-table-card-text code { font-size: 11px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.db-table-arrow { color: var(--text-secondary); font-size: 12px; flex-shrink: 0; }
+.db-empty-hint { text-align: center; padding: 20px 0 6px; margin: 0; }
+@media (max-width: 900px) {
+    .db-panel { padding: 15px; }
+    .db-nav { gap: 6px; }
+    .db-nav-item { padding: 8px 11px; font-size: 12px; }
+}
+</style>
 
 <script>
 (() => {
     const page = window.XiuxianPageScope();
     window.__xiuxianPageCleanup = () => page.cleanup();
-    const entries = Array.from(document.querySelectorAll('.database-entry'));
-    let savedOpen = null;
-    document.getElementById('databaseSearch').addEventListener('input', event => {
-        const query = event.target.value.trim().toLocaleLowerCase();
-        if (query && !savedOpen) savedOpen = entries.map(entry => entry.open);
-        let visible = 0;
-        entries.forEach((entry, index) => {
-            const matchesDatabase = entry.dataset.name.toLocaleLowerCase().includes(query);
-            let matches = 0;
-            entry.querySelectorAll('.database-table-link').forEach(link => {
-                link.hidden = !!query && !matchesDatabase && !link.textContent.toLocaleLowerCase().includes(query);
-                if (!link.hidden) matches++;
-            });
-            entry.hidden = !!query && !matchesDatabase && !matches;
-            if (!entry.hidden) visible++;
-            if (query && !entry.hidden) entry.open = true;
-            else if (!query && savedOpen) entry.open = savedOpen[index];
+    const tabs = Array.from(document.querySelectorAll('.db-nav-item'));
+    const panels = Array.from(document.querySelectorAll('.db-panel'));
+    const searchInput = document.getElementById('databaseSearch');
+    const searchAll = document.getElementById('dbSearchAllDbs');
+    const status = document.getElementById('databaseSearchStatus');
+    const emptyAll = document.getElementById('databaseSearchEmpty');
+
+    function activate(index) {
+        tabs.forEach((t, i) => {
+            const on = i === index;
+            t.classList.toggle('is-active', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
         });
-        if (!query) savedOpen = null;
-        document.getElementById('databaseSearchEmpty').hidden = visible > 0;
-        document.getElementById('databaseSearchStatus').textContent = query ? `${visible} 个库匹配` : '';
+        panels.forEach((p, i) => {
+            p.hidden = i !== index;
+            p.classList.toggle('is-active', i === index);
+        });
+        applyFilter();
+    }
+
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => activate(i)));
+
+    function applyFilter() {
+        const q = searchInput.value.trim().toLocaleLowerCase();
+        const cross = searchAll.checked && !!q;
+        let totalVisible = 0;
+        panels.forEach((panel, i) => {
+            const cards = Array.from(panel.querySelectorAll('.db-table-card'));
+            let visible = 0;
+            cards.forEach(card => {
+                const hit = !q || card.dataset.tableSearch.toLocaleLowerCase().includes(q);
+                card.hidden = !hit;
+                if (hit) visible++;
+            });
+            panel.querySelector('.db-empty-hint').hidden = visible > 0 || !q;
+            if (cross) {
+                panel.hidden = visible === 0;
+            } else {
+                panel.hidden = i !== tabs.findIndex(t => t.getAttribute('aria-selected') === 'true');
+            }
+            if (!panel.hidden) totalVisible += visible;
+        });
+        emptyAll.hidden = totalVisible > 0 || (!q && !cross);
+        status.textContent = q ? `找到 ${totalVisible} 张表` : '';
+    }
+
+    searchInput.addEventListener('input', applyFilter);
+    searchAll.addEventListener('change', applyFilter);
+
+    document.querySelectorAll('.db-copy-btn').forEach(button => {
+        button.addEventListener('click', async () => {
+            try {
+                await window.XiuxianUI.copyText(button.dataset.copyPath);
+                if (!page.signal.aborted) window.XiuxianUI.toast('路径已复制', {kind: 'success'});
+            } catch (error) {
+                if (!page.signal.aborted) window.XiuxianUI.toast(error.message, {kind: 'error'});
+            }
+        });
     });
-    document.querySelectorAll('.database-copy-path').forEach(button => button.addEventListener('click', async () => {
-        try {
-            await window.XiuxianUI.copyText(button.previousElementSibling.textContent);
-            if (!page.signal.aborted) window.XiuxianUI.toast('路径已复制', {kind: 'success'});
-        } catch (error) {
-            if (!page.signal.aborted) window.XiuxianUI.toast(error.message, {kind: 'error'});
-        }
-    }));
 })();
 </script>
 {% endblock %}

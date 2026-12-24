@@ -3966,7 +3966,7 @@ function normalizeAttachmentRepr(text) {
     );
 
     text = text.replace(
-        /<attachment\[([^\]]+)\]:(https?:\/\/[^>]+)>/g,
+        /<attachment\[([^\]]+)\]:((?:https?:\/\/|\/api\/)[^>]+)>/g,
         function(full, type, url) {
             return `<attachment[${type}]:${normalizeLoggedHttpUrl(url)}>`;
         }
@@ -4059,7 +4059,7 @@ function stripQQFaceMarkup(text) {
 function buildMessageCopyText(text) {
     let value = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
     value = value.replace(
-        /<attachment\[([^\]]+)\]:(https?:\/\/[^>]+)>/g,
+        /<attachment\[([^\]]+)\]:((?:https?:\/\/|\/api\/)[^>]+)>/g,
         function(full, type, url) {
             return `[${getAttachmentLabel(type)}] ${url}`;
         }
@@ -4096,6 +4096,7 @@ function shouldProxyImageUrl(url) {
 function getImageRenderUrl(url) {
     url = String(url || '').trim();
     if (!shouldProxyImageUrl(url)) return url;
+    if (String(url || '').startsWith('/api/')) return String(url || '');
     return `/api/messages/media_proxy?url=${encodeURIComponent(url)}`;
 }
 
@@ -4199,7 +4200,7 @@ function renderAttachmentHtml(type, url) {
 function renderPlainWithAttachments(text, mentionMap = {}) {
     text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
 
-    const re = /<attachment\[([^\]]+)\]:(https?:\/\/[^>]+)>/g;
+    const re = /<attachment\[([^\]]+)\]:((?:https?:\/\/|\/api\/)[^>]+)>/g;
 
     let html = '';
     let lastIndex = 0;
@@ -4258,6 +4259,7 @@ function renderPlainWithLocalStickers(text, mentionMap = {}) {
 }
 
 function renderMessageContent(text, mentionMap = {}) {
+    text = String(text || '').replace(/<reference:[^>]+>/g, '').replace(/<local_attachment\[([a-z_]+)\]>/g, (m, k) => '[本地' + ({file_image:'图片',file_audio:'语音',file_video:'视频',file_file:'文件'}[k] || '附件') + ']');
     text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
 
     if (/<sticker\[[a-z0-9][a-z0-9_-]{0,31}\/[A-Za-z0-9._-]+\]>/.test(text)) {
@@ -4267,7 +4269,7 @@ function renderMessageContent(text, mentionMap = {}) {
     /**
      * 只要包含附件标记，就统一走附件渲染。
      */
-    if (/<attachment\[[^\]]+\]:https?:\/\/[^>]+>/.test(text)) {
+    if (/<attachment\[[^\]]+\]:(?:https?:\/\/|\/api\/)[^>]+>/.test(text)) {
         return renderPlainWithAttachments(text, mentionMap);
     }
 
@@ -4293,7 +4295,7 @@ function renderMessageContent(text, mentionMap = {}) {
 
 function hasRenderableAttachment(text) {
     text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
-    return /<attachment\[[^\]]+\]:https?:\/\/[^>]+>/.test(text);
+    return /<attachment\[[^\]]+\]:(?:https?:\/\/|\/api\/)[^>]+>/.test(text);
 }
 
 function renderAvatar(row, isSend = false) {
@@ -5232,6 +5234,21 @@ function appendMessages(rows) {
     if (!getMessageRows().length && box.querySelector('.empty-state, .error, .loading')) {
         box.innerHTML = '';
     }
+    // Remove matching optimistic bubbles once real persisted rows arrive
+    if (rows.some(r => r.direction === 'send')) {
+        Object.keys(window.__outgoingBubbles || {}).forEach(oid => {
+            const el = document.getElementById(oid);
+            if (!el) return;
+            const bubbleText = (el.querySelector('.msg-bubble') || {}).textContent || '';
+            const matched = rows.some(r => {
+                if (r.direction !== 'send') return false;
+                const rc = String(r.display_content || r.content || '').replace(/<attachment\[[^\]]+\]:[^>]+>/g, '').trim();
+                const bc = bubbleText.trim().slice(0, 25);
+                return bc && rc && (rc.includes(bc.slice(0, 12)) || bc.includes(rc.slice(0, 12)));
+            });
+            if (matched) el.remove();
+        });
+    }
 
     const startIndex = getMessageRows().length;
     box.insertAdjacentHTML('beforeend', renderMessageRows(rows, startIndex, getLastRenderedMessageDate()));
@@ -6106,27 +6123,125 @@ function updateSendHint() {
     hint.innerText = `发送到：${currentSession.title}（${adapter}${activeText}）`;
 }
 
-async function postOutboundMessage(adapter, content, mediaType, mediaUrl, mediaFile, stickerToken) {
+// Outbound send requests intentionally use window.fetch WITHOUT pageScope.signal so switching
+// sidebar pages does NOT abort in-flight uploads or sends.
+async function postOutboundMessage(adapter, content, mediaType, mediaUrl, mediaFile, stickerToken, snapshotCtx) {
+    const ctx = snapshotCtx || {
+        scene: currentSession ? currentSession.scene : '',
+        target_id: currentSession ? currentSession.target_id : '',
+        sendMode: sendMode,
+        activeSend: activeSend,
+        replyId: selectedReplyMessageId || '',
+        quoteMsgId: selectedQuoteMessageId || '',
+        quoteRefId: selectedQuoteReferenceId || '',
+    };
     const fd = new FormData();
     fd.append('adapter', adapter);
-    fd.append('scene', currentSession.scene);
-    fd.append('target_id', currentSession.target_id);
+    fd.append('scene', ctx.scene);
+    fd.append('target_id', ctx.target_id);
     fd.append('content', content || '');
-    fd.append('send_mode', sendMode);
-    fd.append('active_send', activeSend ? '1' : '0');
+    fd.append('send_mode', ctx.sendMode || 'plain');
+    fd.append('active_send', ctx.activeSend ? '1' : '0');
     fd.append('media_type', mediaType || '');
     fd.append('media_url', mediaUrl || '');
     fd.append('sticker', stickerToken || '');
-    fd.append('reply_message_id', selectedReplyMessageId || '');
-    fd.append('quote_message_id', selectedQuoteMessageId || '');
-    fd.append('quote_reference_id', selectedQuoteReferenceId || '');
+    fd.append('reply_message_id', ctx.replyId || '');
+    fd.append('quote_message_id', ctx.quoteMsgId || '');
+    fd.append('quote_reference_id', ctx.quoteRefId || '');
     if (mediaFile) {
         fd.append('file', mediaFile);
     }
 
-    const res = await fetch('/api/messages/send', { method: 'POST', body: fd });
+    const res = await window.fetch('/api/messages/send', { method: 'POST', body: fd, signal: null });
     return res.json();
 }
+
+// Optimistic outgoing bubble manager (lives for the page DOM lifetime; send itself survives SPA switches)
+window.__outgoingBubbles = window.__outgoingBubbles || {};
+const OPTIMISTIC_TTL = 12000;
+
+function isOptimisticTargetActive(snap) {
+    if (!currentSession || !snap) return false;
+    const box = document.getElementById('messageList');
+    if (!box || !box.isConnected) return false;
+    return (currentSession.target_id || '') === (snap.target_id || '') &&
+           (currentSession.scene || '') === (snap.scene || '');
+}
+
+function pushOptimisticBubble(snap, textContent, opts = {}) {
+    const box = document.getElementById('messageList');
+    if (!box) return null;
+    const id = 'opt-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+    const now = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+    let innerHtml = '';
+    if (opts.kind === 'sticker') {
+        innerHtml = `<div class="msg-attachment-wrap"><div class="msg-media msg-image"><img src="${escapeHtml(opts.stickerUrl)}" alt="表情" style="max-width:140px;border-radius:8px;"></div></div>`;
+    } else if (opts.kind === 'media') {
+        const labelMap = { image: '图片', audio: '语音', video: '视频', file: '文件' };
+        const label = labelMap[opts.mediaType] || '媒体';
+        if (opts.mediaType === 'image' && opts.localPreviewUrl) {
+            innerHtml = `<div class="msg-media msg-image"><img src="${escapeHtml(opts.localPreviewUrl)}" alt="图片" style="max-width:260px;border-radius:8px;"></div>`;
+        } else {
+            innerHtml = `<div class="msg-raw">[${label}] ${escapeHtml(opts.fileName || opts.mediaUrl || '')}</div>`;
+        }
+        if (textContent && textContent.trim()) {
+            innerHtml += `<div class="msg-raw">${renderTextWithMentions(textContent)}</div>`;
+        }
+    } else {
+        innerHtml = `<div class="msg-raw">${renderTextWithMentions(textContent)}</div>`;
+    }
+
+    const html = `
+        <div class="msg-row send outgoing-pending" id="${id}" data-opt-id="${id}">
+            ${renderAvatar({ direction: 'send', username: 'Bot' }, true)}
+            <div class="msg-main">
+                <div class="msg-meta"><span class="msg-name">Bot</span><span>${timeStr}</span></div>
+                <div class="msg-bubble">${innerHtml}</div>
+                <div class="msg-extra" style="margin-top:3px;font-size:12px;display:flex;align-items:center;gap:6px;justify-content:flex-end;">
+                    <span class="opt-state-icon" style="color:var(--accent-color)"><i class="fas fa-circle-notch fa-spin"></i></span>
+                    <span class="opt-state-text" style="color:var(--text-secondary)">发送中…</span>
+                </div>
+            </div>
+        </div>`;
+    const empty = box.querySelector(':scope > .empty-state, :scope > .loading, :scope > .error');
+    if (empty) box.innerHTML = '';
+    box.insertAdjacentHTML('beforeend', html);
+    scheduleScrollMessagesToBottom();
+
+    const rec = { id, snap, timer: null };
+    window.__outgoingBubbles[id] = rec;
+    return id;
+}
+
+function settleOptimisticBubble(id, ok, errorText, dedupeSnippet) {
+    const rec = window.__outgoingBubbles[id];
+    delete window.__outgoingBubbles[id];
+    if (dedupeSnippet && window.__optimisticDedupe) {
+        window.__optimisticDedupe.push({ snippet: dedupeSnippet, ts: Date.now() });
+    }
+    const el = document.getElementById(id);
+    if (!el) return;
+    const icon = el.querySelector('.opt-state-icon');
+    const label = el.querySelector('.opt-state-text');
+    if (ok) {
+        if (icon) { icon.style.color = 'var(--success-color, #16a34a)'; icon.innerHTML = '<i class="fas fa-check"></i>'; }
+        if (label) label.textContent = '已发送';
+        el.classList.remove('outgoing-pending');
+        // Keep the bubble visible (marked sent) until backend record arrives or max 10s to avoid flicker
+        setTimeout(() => {
+            const node = document.getElementById(id);
+            if (node) node.remove();
+        }, 10000);
+    } else {
+        el.classList.add('outgoing-failed');
+        if (icon) { icon.style.color = 'var(--danger-color)'; icon.innerHTML = '<i class="fas fa-circle-exclamation"></i>'; }
+        if (label) { label.style.color = 'var(--danger-color)'; label.textContent = errorText || '发送失败'; }
+        setTimeout(() => { const node = document.getElementById(id); if (node) node.remove(); }, 12000);
+    }
+}
+window.__optimisticDedupe = window.__optimisticDedupe || [];
 
 let stickerCatalog = null;
 let stickerActivePackId = '';
@@ -6340,30 +6455,35 @@ async function sendSticker(token) {
         showMessageToast('无法确定适配器，请选择明确会话或顶部适配器', 'error');
         return;
     }
-    if (stickerSending) return;
-    stickerSending = true;
-    setStickerStatus(`发送中：${token}`, false);
+    const snap = {
+        scene: currentSession.scene, target_id: currentSession.target_id,
+        sendMode: 'plain', activeSend: activeSend,
+        replyId: selectedReplyMessageId || '', quoteMsgId: selectedQuoteMessageId || '', quoteRefId: selectedQuoteReferenceId || '',
+    };
+    // Close sticker panel immediately; show the sticker in the chat stream with a spinner instead.
+    closeStickerPanel();
+    const parts = String(token || '').split('/');
+    const stickerUrl = parts.length === 2
+        ? `/api/messages/stickers/file/${encodeURIComponent(parts[0])}/${encodeURIComponent(parts[1])}.webp`
+        : '';
+    const bubbleId = pushOptimisticBubble(snap, '', { kind: 'sticker', stickerUrl });
+    setStickerStatus('', false);
     try {
-        const data = await postOutboundMessage(adapter, '', '', '', null, token);
+        const data = await postOutboundMessage(adapter, '', '', '', null, token, snap);
         if (!data.success) {
-            setStickerStatus(data.error || '发送失败', true);
+            settleOptimisticBubble(bubbleId, false, data.error || '发送失败');
             return;
         }
-        setStickerStatus('已发送', false);
-        closeStickerPanel();
-        try {
-            const previousLastRowId = currentLastRowId;
-            if (previousLastRowId > 0 && typeof loadMessagesSince === 'function') {
-                await loadMessagesSince();
+        settleOptimisticBubble(bubbleId, true, '', `<sticker[${token}]>`);
+        // Gentle non-blocking refresh after queue commit
+        setTimeout(() => {
+            if (isOptimisticTargetActive(snap) && typeof loadMessagesSince === 'function') {
+                loadMessagesSince().catch(() => {});
             }
-            if ((!previousLastRowId || currentLastRowId === previousLastRowId) && typeof loadMessages === 'function') {
-                await loadMessages(true, false);
-            }
-        } catch (e) {}
+            if (typeof loadSessions === 'function') loadSessions(true).catch(() => {});
+        }, 900);
     } catch (e) {
-        setStickerStatus('发送异常：' + e, true);
-    } finally {
-        stickerSending = false;
+        settleOptimisticBubble(bubbleId, false, '发送异常');
     }
 }
 
@@ -6372,7 +6492,6 @@ async function sendMessage() {
         showMessageToast('请先选择会话', 'error');
         return;
     }
-
     const input = document.getElementById('messageInput');
     const content = input.value;
     const queue = mediaQueue.slice();
@@ -6381,88 +6500,78 @@ async function sendMessage() {
         showMessageToast('消息不能为空', 'error');
         return;
     }
-
     if (sendMode === 'markdown' && queue.length > 0) {
         showMessageToast('Markdown 模式暂不支持与媒体队列同时发送，请先清空媒体列表或改用普通消息', 'error');
         return;
     }
-
     const adapter = currentSession.adapter || document.getElementById('adapterSelect').value;
     if (!adapter) {
         showMessageToast('无法确定适配器，请选择明确会话或顶部适配器', 'error');
         return;
     }
 
-    const btn = document.getElementById('sendBtn');
-    const mediaBtn = document.getElementById('sendMediaBtn');
-    const old = btn.innerHTML;
-    const oldMedia = mediaBtn ? mediaBtn.innerHTML : '';
+    const snap = {
+        scene: currentSession.scene,
+        target_id: currentSession.target_id,
+        sendMode: sendMode,
+        activeSend: activeSend,
+        replyId: selectedReplyMessageId || '',
+        quoteMsgId: selectedQuoteMessageId || '',
+        quoteRefId: selectedQuoteReferenceId || '',
+    };
 
-    btn.disabled = true;
-    if (mediaBtn) mediaBtn.disabled = true;
-    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 发送中...';
-    if (mediaBtn) mediaBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 发送中...';
+    // Immediately clear input & media queue so user can keep typing without any lock.
+    clearInput();
+    clearMediaQueue();
+    updateMediaBadge();
+    clearReplyTarget();
 
-    try {
-        let allOk = true;
-        let lastError = '';
-
-        if (queue.length > 0) {
-            for (let i = 0; i < queue.length; i++) {
-                const item = queue[i];
-                const pieceContent = i === 0 ? content : '';
-                const data = await postOutboundMessage(
-                    adapter,
-                    pieceContent,
-                    item.type,
-                    item.url,
-                    item.file
-                );
-                if (!data.success) {
-                    allOk = false;
-                    lastError = data.error || '未知错误';
-                    break;
-                }
-            }
-        } else {
-            const data = await postOutboundMessage(adapter, content, '', '', null);
-            if (!data.success) {
-                allOk = false;
-                lastError = data.error || '未知错误';
-            }
-        }
-
-        if (allOk) {
-            const previousLastRowId = currentLastRowId;
-            clearInput();
-            clearReplyTarget();
-
-            try {
-                if (previousLastRowId > 0) {
-                    await loadMessagesSince();
-                }
-                if (!previousLastRowId || currentLastRowId === previousLastRowId) {
-                    await loadMessages(true, false);
-                }
-                scheduleScrollMessagesToBottom();
-                await Promise.all([
-                    loadSessions(true),
-                    loadMessageDates()
-                ]);
-            } catch (e) {
-                console.error('发送后刷新失败:', e);
-            }
-        } else {
-            showMessageToast('发送失败：' + lastError, 'error');
-        }
-    } catch (e) {
-        if (!pageScope.signal.aborted) showMessageToast('发送异常：' + e.message, 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = old;
-        updateMediaBadge();
-        if (mediaBtn) mediaBtn.innerHTML = oldMedia;
+    // Enqueue in background sequentially per send batch (preserves ordering inside one batch; different batches are not locked).
+    const tasks = [];
+    if (queue.length > 0) {
+        queue.forEach((item, i) => {
+            const pieceContent = i === 0 ? content : '';
+            tasks.push({ content: pieceContent, mediaType: item.type, mediaUrl: item.url, mediaFile: item.file });
+        });
+    } else {
+        tasks.push({ content: content, mediaType: '', mediaUrl: '', mediaFile: null });
     }
+
+    (async () => {
+        for (const t of tasks) {
+            let localPreviewUrl = '';
+            if (t.mediaFile && t.mediaType === 'image') {
+                try { localPreviewUrl = URL.createObjectURL(t.mediaFile); } catch (e) {}
+            }
+            const bubbleId = pushOptimisticBubble(snap, t.content, {
+                kind: t.mediaType || (t.mediaUrl ? 'media' : 'text'),
+                mediaType: t.mediaType || 'image',
+                mediaUrl: t.mediaUrl,
+                fileName: t.mediaFile ? t.mediaFile.name : '',
+                localPreviewUrl,
+            });
+            try {
+                const data = await postOutboundMessage(adapter, t.content, t.mediaType || '', t.mediaUrl || '', t.mediaFile || null, '', snap);
+                if (!data.success) {
+                    settleOptimisticBubble(bubbleId, false, data.error || '发送失败');
+                    return; // stop rest of this batch on failure to avoid partial confusion
+                }
+                const snippet = (t.content || (t.mediaUrl ? t.mediaUrl.slice(0, 30) : '')) || '';
+                settleOptimisticBubble(bubbleId, true, '', snippet);
+                if (localPreviewUrl) setTimeout(() => { try { URL.revokeObjectURL(localPreviewUrl); } catch (e) {} }, 5000);
+            } catch (err) {
+                settleOptimisticBubble(bubbleId, false, '网络异常');
+                return;
+            }
+        }
+        // Background refresh after items queued to DB (never blocks input/buttons)
+        setTimeout(() => {
+            if (isOptimisticTargetActive(snap) && typeof loadMessagesSince === 'function') {
+                loadMessagesSince().catch(() => {});
+            }
+            if (typeof loadSessions === 'function') loadSessions(true).catch(() => {});
+        }, 900);
+    })();
 }
 
 function markMessageRowRevoked(rowId, messageId) {

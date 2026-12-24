@@ -25,7 +25,6 @@ from .core import (
     select,
     send_file,
     session,
-    terminal_authorization_is_valid,
     time,
     url_for,
     web_auth_is_enabled,
@@ -38,7 +37,6 @@ from ...features.cache_files.repository import (
 )
 from ...features.qq_image_upload.application import QqImageUploadApplication
 from ...features.status.application import StatusApplication
-from ...features.terminal.application import TerminalApplication, TerminalUnavailable
 from ...bootstrap.legacy import register_legacy_shutdown
 from ..nonebot.player_checks import search_users as search_users_application
 from ...infrastructure.cache.shared_read_cache import ProcessReadCache
@@ -97,7 +95,33 @@ def _collect_system_snapshot():
 
 
 def _collect_process_snapshot(limit=5):
-    return status_application.process_info(limit=limit)
+    rows = status_application.process_info(limit=limit)
+    current_pid = os.getpid()
+    seen_current = False
+    enriched = []
+    for row in rows:
+        item = dict(row)
+        is_self = int(item.get("pid") or 0) == current_pid
+        item["is_current_plugin"] = is_self
+        if is_self:
+            seen_current = True
+        enriched.append(item)
+    # Ensure the bot process itself is visible in the dashboard list even when outside top-N memory leaders
+    if not seen_current:
+        item = {"pid": current_pid, "name": "python", "memory": "--", "memory_mb": 0.0,
+                "is_current_plugin": True, "command": ""}
+        try:
+            if psutil is not None:
+                proc = psutil.Process(current_pid)
+                mem_mb = proc.memory_info().rss / 1024 / 1024
+                item["name"] = proc.name()
+                item["memory"] = f"{mem_mb:.1f}MB"
+                item["memory_mb"] = round(mem_mb, 1)
+                item["command"] = " ".join(proc.cmdline() or [])
+        except Exception:
+            pass
+        enriched.append(item)
+    return enriched
 
 
 @app.route('/get_stats')
@@ -191,83 +215,6 @@ def download_file(filepath):
         abort(404)
 
     return send_file(str(full_path))
-
-terminal_application = TerminalApplication(
-    secret_provider=lambda: os.environ.get("XIUXIAN_WEB_TERMINAL_PASSWORD"),
-)
-
-
-@register_legacy_shutdown
-def shutdown_terminal_application() -> None:
-    terminal_application.close_all()
-
-
-@app.route('/terminal/confirm', methods=['GET', 'POST'])
-def terminal_confirm():
-    if not web_auth_is_enabled():
-        return redirect(url_for('terminal'))
-    if terminal_authorization_is_valid():
-        return redirect(url_for('terminal'))
-    if request.method == 'GET':
-        return render_template('terminal_confirm.html')
-    if not terminal_application.password_configured():
-        return render_template(
-            'terminal_confirm.html',
-            error="终端密码尚未配置，请设置 XIUXIAN_WEB_TERMINAL_PASSWORD。",
-        ), 503
-    if terminal_application.authorize(session, request.form.get('password', '')):
-        return redirect(url_for('terminal'))
-    return render_template('terminal_confirm.html', error="密码错误。"), 401
-
-
-@app.route('/terminal')
-def terminal():
-    if 'admin_id' not in session:
-        return redirect(url_for('login'))
-    if IS_WINDOWS:
-        return "Web终端功能仅支持 Linux/Unix，Windows 暂不支持", 400
-    return render_template('terminal.html', admin_id=session['admin_id'])
-
-
-@app.route('/terminal/output')
-def terminal_output():
-    """流式读取 feature-owned 终端会话输出。"""
-    if 'admin_id' not in session:
-        return "Unauthorized", 401
-    if IS_WINDOWS:
-        return "Windows 不支持该功能", 400
-    admin_id = session['admin_id']
-    try:
-        return Response(terminal_application.output(admin_id), mimetype='text/plain')
-    except TerminalUnavailable as exc:
-        return str(exc), 400
-
-
-@app.route('/terminal/write', methods=['POST'])
-def terminal_write():
-    """向终端写入数据（支持多字符组合键）"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "Not logged in"})
-    if IS_WINDOWS:
-        return jsonify({"success": False, "error": "Windows 不支持该功能"})
-    admin_id = session['admin_id']
-    data = request.get_json() or {}
-    input_str = data.get('input', '')
-    try:
-        terminal_application.write(admin_id, input_str)
-        return jsonify({"success": True})
-    except (TerminalUnavailable, ValueError) as exc:
-        return jsonify({"success": False, "error": str(exc)})
-
-
-@app.route('/terminal/pwd')
-def terminal_pwd():
-    if 'admin_id' not in session:
-        return jsonify({"cwd": "/"})
-    if IS_WINDOWS:
-        return jsonify({"cwd": "Windows not supported"})
-    admin_id = session['admin_id']
-    return jsonify({"cwd": terminal_application.cwd(admin_id)})
 
 @app.route('/upload_image', methods=['POST'])
 def upload_api_image():

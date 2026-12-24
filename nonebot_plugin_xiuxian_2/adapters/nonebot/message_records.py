@@ -118,6 +118,20 @@ def extract_text_from_message_obj(message: Any) -> str:
                     else:
                         parts.append(_normalize_attachment_repr_text(seg_str))
 
+                elif seg_type == "reference":
+                    # Reference tokens are message-reference metadata, not visible chat text.
+                    continue
+
+                elif seg_type in ("file_image", "file_audio", "file_video", "file_file"):
+                    kind_map = {"file_image": "image", "file_audio": "audio", "file_video": "video", "file_file": "file"}
+                    mtype = kind_map.get(seg_type, "file")
+                    u = data.get("url") or data.get("path") or ""
+                    if isinstance(u, str) and u.startswith(("http://", "https://", "/api/")):
+                        parts.append(f"<attachment[{mtype}]:{_normalize_logged_http_url(u)}>")
+                    else:
+                        label = {"image": "图片", "audio": "语音", "video": "视频", "file": "文件"}[mtype]
+                        parts.append(f"[{label}]")
+
                 else:
                     seg_str = _normalize_attachment_repr_text(str(seg))
                     if seg_str:
@@ -417,7 +431,19 @@ def record_send_message(
         adapter = get_adapter_name(bot)
         bot_id = get_bot_id(bot)
         content = extract_text_from_message_obj(message)
-        reference_id = str(reference_id or extract_result_reference_id(raw_result) or "")
+        ref_from_seg = ""
+        try:
+            if hasattr(message, "__iter__"):
+                for seg in message:
+                    if str(getattr(seg, "type", "") or "") == "reference":
+                        rdata = getattr(seg, "data", {}) or {}
+                        robj = rdata.get("reference") if isinstance(rdata, dict) else None
+                        ref_from_seg = str(getattr(robj, "message_id", "") or (robj.get("message_id") if isinstance(robj, dict) else "") or "")
+                        if ref_from_seg:
+                            break
+        except Exception:
+            ref_from_seg = ""
+        reference_id = str(reference_id or extract_result_reference_id(raw_result) or ref_from_seg or "")
 
         _insert_message_record(
             adapter=adapter,

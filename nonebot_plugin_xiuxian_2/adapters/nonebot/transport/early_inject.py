@@ -338,12 +338,89 @@ def force_payload_mapping_guard() -> bool:
     return True
 
 
+
+def _add_optional_str_field(model_cls, field_name, default=""):
+    try:
+        from pydantic.fields import FieldInfo
+    except Exception:
+        return
+    model_cls.model_fields[field_name] = FieldInfo(annotation=str | None, default=default)
+    model_cls.model_rebuild(force=True)
+
+
+def force_author_profile_fields() -> bool:
+    """补齐官方 2026-11-16 起群消息下发的 author.avatar / member_nickname 字段（兼容 pip 1.7.1 忽略 extra 字段）。"""
+    try:
+        from nonebot.adapters.qq.models.qq import FriendAuthor, GroupMemberAuthor
+    except Exception:
+        return False
+    for cls, fname in ((GroupMemberAuthor, "avatar"), (GroupMemberAuthor, "member_nickname"), (FriendAuthor, "avatar")):
+        if fname not in cls.model_fields or cls.model_fields[fname].annotation is not (str | None):
+            _add_optional_str_field(cls, fname, None)
+    if "member_openid" in GroupMemberAuthor.model_fields and GroupMemberAuthor.model_fields["member_openid"].is_required():
+        _add_optional_str_field(GroupMemberAuthor, "member_openid", "")
+    return True
+
+
+def force_qq_reply_matching() -> bool:
+    """同步上游 1.7.4 _check_reply 引用匹配：优先用 ref_msg_idx 匹配 msg_elements，而不是盲取第一项。"""
+    try:
+        import nonebot.adapters.qq.bot as qq_bot_mod
+        from nonebot.adapters.qq.event import GuildMessageEvent
+    except Exception:
+        return False
+    if getattr(qq_bot_mod._check_reply, "__xiuxian_ref_idx_patch__", False):
+        return True
+
+    async def _check_reply_synced(bot, event):
+        if isinstance(event, GuildMessageEvent):
+            if event.message_reference is None:
+                return
+            try:
+                event.reply = await bot.get_message_of_id(
+                    channel_id=event.channel_id,
+                    message_id=event.message_reference.message_id,
+                )
+                if event.reply.author.id == bot.self_info.id:
+                    event.to_me = True
+            except Exception as exc:
+                qq_bot_mod.log("WARNING", f"Error when getting message reply info: {exc!r}", exc)
+            return
+
+        if not event.msg_elements:
+            return
+        prefix = "ref_msg_idx="
+        ref_msg_idx = None
+        scene = getattr(event, "message_scene", None)
+        if scene is not None:
+            ref_msg_idx = next(
+                (value.removeprefix(prefix) for value in (getattr(scene, "ext", None) or []) if isinstance(value, str) and value.startswith(prefix)),
+                None,
+            )
+        if ref_msg_idx:
+            event.reply = next((el for el in event.msg_elements if getattr(el, "msg_idx", None) == ref_msg_idx), event.msg_elements[0])
+        elif getattr(event, "message_type", None) in (None, 103):
+            event.reply = event.msg_elements[0]
+        else:
+            return
+        if not event.reply:
+            return
+        if event.reply.author and event.reply.author.bot and event.reply.author.username == bot.self_info.username:
+            event.to_me = True
+
+    _check_reply_synced.__xiuxian_ref_idx_patch__ = True
+    qq_bot_mod._check_reply = _check_reply_synced
+    return True
+
+
 def force_builtin_qq_adapter() -> dict[str, Any]:
     """一站式：路径注入 + intent + 事件与解析补丁。"""
     injected = inject_vendor_adapter_paths()
     intent_ok = force_group_members_intent()
     events_ok = force_group_member_events()
     payload_ok = force_payload_mapping_guard()
+    avatar_fields_ok = force_author_profile_fields()
+    reply_matching_ok = force_qq_reply_matching()
     try:
         from nonebot.adapters.qq import adapter as qq_adapter
 
@@ -355,6 +432,8 @@ def force_builtin_qq_adapter() -> dict[str, Any]:
         "intent_forced": intent_ok,
         "member_events_forced": events_ok,
         "payload_guard_forced": payload_ok,
+        "author_profile_fields_forced": avatar_fields_ok,
+        "reply_matching_forced": reply_matching_ok,
         "qq_adapter_file": adapter_file,
     }
     try:

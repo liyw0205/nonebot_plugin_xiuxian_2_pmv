@@ -183,7 +183,31 @@ async def _check_reply(
     else:
         if not event.msg_elements:
             return
-        event.reply = event.msg_elements[0]
+        # Sync from upstream 1.7.4: match ref_msg_idx against msg_elements when available.
+        prefix = "ref_msg_idx="
+        ref_msg_idx = (
+            next(
+                (
+                    value.removeprefix(prefix)
+                    for value in (event.message_scene.ext or [])
+                    if value.startswith(prefix)
+                ),
+                None,
+            )
+            if getattr(event, "message_scene", None)
+            else None
+        )
+        if ref_msg_idx:
+            event.reply = next(
+                (element for element in event.msg_elements if element.msg_idx == ref_msg_idx),
+                event.msg_elements[0],
+            )
+        elif getattr(event, "message_type", None) in (None, 103):
+            event.reply = event.msg_elements[0]
+        else:
+            return
+        if not event.reply:
+            return
         if (
             event.reply.author
             and event.reply.author.bot

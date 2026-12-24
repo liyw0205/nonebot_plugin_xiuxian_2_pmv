@@ -210,3 +210,23 @@ html body.app-shell .terminal-title { color: #9ca3af; }
     padding: 14px 16px;
 }
 .container .card .metric-card h4 { margin-bottom: 8px; }
+
+/* ---------- 横向导航栏允许合理换行（不再强制左右滑动） ---------- */
+.ui-section-nav {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+    row-gap: 6px !important;
+    column-gap: 6px !important;
+}
+/* 横向 tab-nav 换行；左侧纵向分类列（command-grid/config-workspace 内的 tab-nav）保持纵向不折行 */
+.tab-nav:not(.command-grid .tab-nav):not(.config-categories) {
+    flex-wrap: wrap;
+    overflow-x: visible;
+}
+.command-grid > .tab-nav, .config-categories { flex-wrap: nowrap; }
+@media (min-width: 901px) {
+    html[data-theme='sky'] .app-nav {
+        flex-wrap: wrap !important;
+        overflow-x: visible !important;
+    }
+}

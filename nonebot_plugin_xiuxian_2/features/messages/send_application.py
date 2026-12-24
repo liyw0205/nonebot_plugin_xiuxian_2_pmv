@@ -37,6 +37,7 @@ class WebMessageSendApplication:
         upload_saver: Callable[[Any], Any],
         transport: MessageTransportPort,
         message_id_extractor: Callable[[Any], Any],
+        persistent_media_saver: Callable[[Any, str], str] | None = None,
         web_send_recorder: WebSendRecorderPort,
         direct_api: Callable[..., Any] | None = None,
         logger: Any = None,
@@ -50,6 +51,7 @@ class WebMessageSendApplication:
         self._upload_saver = upload_saver
         self._transport = transport
         self._message_id_extractor = message_id_extractor
+        self._persistent_media_saver = persistent_media_saver
         self._web_send_recorder = web_send_recorder
         self._direct_api = direct_api or self._call_adapter_api
         self._logger = logger
@@ -134,6 +136,7 @@ class WebMessageSendApplication:
         bot_id = self._bot_id_resolver(bot)
 
         media_input = None
+        record_media_message = None
         if sticker_token:
             sticker_path = self._sticker_application.resolve_sticker_path(sticker_token)
             if sticker_path is None:
@@ -146,6 +149,16 @@ class WebMessageSendApplication:
             media_input = media_url
         elif upload_file:
             media_input = self._upload_saver(upload_file)
+            if self._persistent_media_saver is not None:
+                try:
+                    saved_rel_url = self._persistent_media_saver(media_input, media_type or "file")
+                    if saved_rel_url:
+                        text_part = (content + "\n") if content else ""
+                        record_media_message = f"{text_part}<attachment[{media_type or 'file'}]:{saved_rel_url}>"
+                except Exception:
+                    record_media_message = None
+        if media_url and not record_media_message:
+            record_media_message = f"{(content + chr(10)) if content else ''}<attachment[{media_type or 'image'}]:{media_url}>"
 
         if send_mode == "markdown" and media_input is not None:
             send_mode = "plain"
@@ -201,6 +214,7 @@ class WebMessageSendApplication:
             media_type=media_type,
             media_input=media_input,
             sticker_token=sticker_token,
+            record_media_message=record_media_message,
             active_send=active_send,
             reply_message_id=reply_message_id,
             quote_message_id=quote_message_id,
@@ -306,6 +320,7 @@ class WebMessageSendApplication:
         media_type: str,
         media_input: Any,
         sticker_token: str,
+        record_media_message: str | None = None,
         active_send: bool,
         reply_message_id: str,
         quote_message_id: str,
@@ -356,9 +371,7 @@ class WebMessageSendApplication:
                         build_message(message_reference_id),
                         reference_id=message_reference_id or None,
                         source_message_id=source_message_id or None,
-                        record_message=(
-                            f"<sticker[{sticker_token}]>" if sticker_token else None
-                        ),
+                        record_message=(f"<sticker[{sticker_token}]>" if sticker_token else record_media_message),
                     ),
                 )
                 return self._result(
@@ -417,9 +430,7 @@ class WebMessageSendApplication:
                         build_message(message_reference_id),
                         reference_id=message_reference_id or None,
                         source_message_id=source_message_id,
-                        record_message=(
-                            f"<sticker[{sticker_token}]>" if sticker_token else None
-                        ),
+                        record_message=(f"<sticker[{sticker_token}]>" if sticker_token else record_media_message),
                     ),
                 )
                 return self._result(

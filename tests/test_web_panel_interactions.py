@@ -219,7 +219,6 @@ def test_dashboard_sections_use_independent_expiry_and_fresh_reads(panel_ledger_
     ("config.html", "/config", {"config_by_category": {}, "web_themes": {"jade": "青玉"}, "web_theme": "jade"}),
     ("backups.html", "/backups", {}),
     ("update.html", "/update", {}),
-    ("terminal.html", "/terminal", {"admin_id": "test-admin"}),
     ("messages.html", "/messages", {}),
     ("command_registry.html", "/command_registry", {
         "stats": {"total": 1, "disabled": 0, "categories": 1},
@@ -337,7 +336,7 @@ vm.runInContext(`const readCache=new Map(), pageCache=new Map(); let cacheGenera
 
 
 def test_page_libraries_are_local_and_keep_their_licenses():
-    for template in ("messages.html", "logs.html", "terminal.html"):
+    for template in ("messages.html", "logs.html"):
         html = (ROOT / "panel_templates" / template).read_text(encoding="utf-8")
         assert "cdn.jsdelivr.net" not in html
     vendor = ROOT / "panel_static/assets/vendor"
@@ -391,8 +390,8 @@ def test_shared_feedback_and_selected_states_keep_their_accessibility_contract()
     assert ".mode-toggle-card[aria-pressed='true']:hover" in css
     assert ".composer-actions .btn { flex: 0 0 auto; white-space: nowrap;" in css
     database = (ROOT / "panel_templates/database.html").read_text(encoding="utf-8")
-    assert '<details class="database-entry"' in database
-    assert 'class="database-entry-title"' in database
+    assert 'class="db-nav-item' in database and '<details class="database-entry"' not in database
+    assert 'class="db-nav-label"' in database
     assert '<section class="stats-grid">' not in database
 
 

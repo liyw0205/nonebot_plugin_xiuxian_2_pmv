@@ -249,49 +249,6 @@ class WebAuthorizationTests(unittest.TestCase):
         self.assertEqual(delete.call_args.args[:2], ("G1", reward_center.DATA_CONFIG["礼包"]))
         self.assertEqual(clear.call_args.args[0], reward_center.DATA_CONFIG["礼包"])
 
-    def test_terminal_confirmation_uses_superuser_session(self) -> None:
-        self._login_session()
-        with patch.object(core, "ADMIN_IDS", {"admin-1"}), patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("XIUXIAN_WEB_TERMINAL_PASSWORD", None)
-            response = self.client.get("/terminal")
-            self.assertEqual(response.status_code, 302)
-            self.assertTrue(response.headers["Location"].endswith("/terminal/confirm"))
-
-            response = self.client.get("/terminal/confirm")
-            self.assertEqual(response.status_code, 200)
-            self.assertIn("终端密码", response.get_data(as_text=True))
-            with self.client.session_transaction() as session:
-                self.assertNotIn("terminal_authorized_until", session)
-
-            response = self.client.post(
-                "/terminal/confirm",
-                data={"password": "anything", "_csrf_token": "csrf-token"},
-            )
-            self.assertEqual(response.status_code, 503)
-
-            os.environ["XIUXIAN_WEB_TERMINAL_PASSWORD"] = "terminal-secret"
-            response = self.client.post(
-                "/terminal/confirm",
-                data={"password": "wrong", "_csrf_token": "csrf-token"},
-            )
-            self.assertEqual(response.status_code, 401)
-            with self.client.session_transaction() as session:
-                self.assertNotIn("terminal_authorized_until", session)
-
-            response = self.client.post(
-                "/terminal/confirm",
-                data={"password": "terminal-secret", "_csrf_token": "csrf-token"},
-            )
-            self.assertEqual(response.status_code, 302)
-            self.assertTrue(response.headers["Location"].endswith("/terminal"))
-
-            with self.client.session_transaction() as session:
-                self.assertGreater(session["terminal_authorized_until"], core.time.time())
-                session["terminal_authorized_until"] = core.time.time() - 1
-
-            response = self.client.get("/terminal/pwd")
-            self.assertEqual(response.status_code, 403)
-
     def test_dashboard_process_snapshot_delegates_to_status_owner(self) -> None:
         class FakeStatusApplication:
             def process_info(self, limit=5):
@@ -302,7 +259,8 @@ class WebAuthorizationTests(unittest.TestCase):
         with patch.object(system, "status_application", status_application):
             processes = system._collect_process_snapshot(5)
 
-        self.assertEqual(processes[0]["name"], "fake-process")
+        self.assertTrue(any(p["name"] == "fake-process" for p in processes))
+        self.assertTrue(any(p.get("is_current_plugin") for p in processes))
         self.assertEqual(processes[0]["memory_mb"], 8.0)
         self.assertEqual(status_application.limit, 5)
 

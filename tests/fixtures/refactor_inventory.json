@@ -3863,7 +3863,6 @@
     "stickers",
     "stone_gift",
     "tasks",
-    "terminal",
     "tianti",
     "tianti_settlement",
     "tianti_training",
@@ -4653,6 +4652,14 @@
       "path": "/api/messages/stickers/install/<job_id>"
     },
     {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
+      "function": "api_messages_uploaded_media",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/messages/uploaded_media/<filename>"
+    },
+    {
       "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
       "function": "api_reward_records",
       "methods": [
@@ -5238,47 +5245,6 @@
         "POST"
       ],
       "path": "/table/<table_name>/<row_id>"
-    },
-    {
-      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
-      "function": "terminal",
-      "methods": [
-        "GET"
-      ],
-      "path": "/terminal"
-    },
-    {
-      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
-      "function": "terminal_confirm",
-      "methods": [
-        "GET",
-        "POST"
-      ],
-      "path": "/terminal/confirm"
-    },
-    {
-      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
-      "function": "terminal_output",
-      "methods": [
-        "GET"
-      ],
-      "path": "/terminal/output"
-    },
-    {
-      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
-      "function": "terminal_pwd",
-      "methods": [
-        "GET"
-      ],
-      "path": "/terminal/pwd"
-    },
-    {
-      "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
-      "function": "terminal_write",
-      "methods": [
-        "POST"
-      ],
-      "path": "/terminal/write"
     },
     {
       "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
