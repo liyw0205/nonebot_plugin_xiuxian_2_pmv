@@ -453,6 +453,26 @@
             return data;
         }
 
+        // GET 请求去重：同一 URL 同时只发一次，页面切换中断请求也不会取消共享的后台请求。
+        const inflightReads = new Map();
+
+        function waitWithAbort(promise, signal) {
+            if (!signal) return promise;
+            if (signal.aborted) return Promise.reject(new DOMException('Page closed', 'AbortError'));
+            return new Promise((resolve, reject) => {
+                const onAbort = () => reject(new DOMException('Page closed', 'AbortError'));
+                signal.addEventListener('abort', onAbort, {once: true});
+                promise.then(
+                    value => { signal.removeEventListener('abort', onAbort); resolve(value); },
+                    error => { signal.removeEventListener('abort', onAbort); reject(error); }
+                );
+            });
+        }
+
+        function peekReadCache(url) {
+            return readCache.get(pageKey(url)) || null;
+        }
+
         async function readJson(url, options = {}) {
             const {cacheTtl = 0, bypassCache = false, ...requestOptions} = options;
             if (requestOptions.method && requestOptions.method.toUpperCase() !== 'GET') throw new Error('只读缓存仅支持 GET 请求');
@@ -463,30 +483,144 @@
                 readCache.delete(key); readCache.set(key, cached);
                 return structuredClone(cached.data);
             }
-            readCache.delete(key);
-            const generation = cacheGeneration;
-            const data = await requestJson(url, requestOptions);
-            if (requestOptions.signal?.aborted) throw new DOMException('Page closed', 'AbortError');
-            if (cacheTtl > 0 && generation === cacheGeneration) {
-                const size = JSON.stringify(data).length;
-                if (size <= 1000000) readCache.set(key, {data: structuredClone(data), expiresAt: Date.now() + cacheTtl, size});
-                while (readCache.size > 12 || Array.from(readCache.values()).reduce((sum, item) => sum + item.size, 0) > 1000000) {
-                    readCache.delete(readCache.keys().next().value);
-                }
+            // 共享的在途请求不带 signal：调用方切页只取消等待，不取消底层的静默加载。
+            let inflight = (!bypassCache && inflightReads.get(key)) || null;
+            if (!inflight) {
+                const generation = cacheGeneration;
+                const {signal: _signal, method: _method, ...fetchOptions} = requestOptions;
+                inflight = requestJson(url, fetchOptions).then(data => {
+                    if (cacheTtl > 0 && generation === cacheGeneration) {
+                        const size = JSON.stringify(data).length;
+                        if (size <= 1000000) {
+                            readCache.delete(key);
+                            readCache.set(key, {data: structuredClone(data), expiresAt: Date.now() + cacheTtl, size});
+                            while (readCache.size > 12 || Array.from(readCache.values()).reduce((sum, item) => sum + item.size, 0) > 1000000) {
+                                readCache.delete(readCache.keys().next().value);
+                            }
+                        }
+                    }
+                    return data;
+                }).finally(() => {
+                    if (inflightReads.get(key) === inflight) inflightReads.delete(key);
+                });
+                inflightReads.set(key, inflight);
+                inflight.catch(() => {});
             }
-            return data;
+            return structuredClone(await waitWithAbort(inflight, requestOptions.signal));
         }
 
-        async function loadContent(container, url, options = {}) {
-            const data = await readJson(url, options);
+        // 静默热更：仅当用户没有正在输入/操作表单时才替换内容，避免打断输入。
+        function isContainerIdleForHotUpdate(container) {
+            if (!container || !container.isConnected) return false;
+            if (container.querySelector('[aria-busy="true"]')) return false;
+            if (container.querySelector('dialog[open], .sc-card.is-open, .outgoing-pending')) return false;
+            const active = document.activeElement;
+            if (active && container.contains(active) && active.matches && active.matches('input, textarea, select, [contenteditable="true"]')) return false;
+            return true;
+        }
+
+        async function applyContentToContainer(container, url, data, options = {}) {
             if (options.signal?.aborted || !container.isConnected) return;
             if (typeof data.content !== 'string') throw new Error('页面结构不完整');
             const token = pageLoadToken;
+            if (typeof options.beforeContentReplace === 'function') {
+                try { options.beforeContentReplace(); } catch (e) {}
+            }
             container.innerHTML = data.content;
             await executePageScripts(container, url, token);
+            if (typeof options.onContentRendered === 'function') {
+                try { options.onContentRendered(); } catch (e) {}
+            }
             if (options.signal?.aborted || token !== pageLoadToken) return;
             const state = pageStates.get(pageKey(activePageUrl));
             if (state) restorePageState(activePageUrl, state);
+        }
+
+        async function loadContent(container, url, options = {}) {
+            const cacheTtl = options.cacheTtl || 0;
+            const swr = options.staleWhileRevalidate === true && cacheTtl > 0;
+            if (swr) {
+                const cached = peekReadCache(url);
+                if (cached && cached.data && typeof cached.data.content === 'string') {
+                    if (options.signal?.aborted || !container.isConnected) return;
+                    const token = pageLoadToken;
+                    if (typeof options.beforeContentReplace === 'function') {
+                        try { options.beforeContentReplace(); } catch (e) {}
+                    }
+                    container.innerHTML = cached.data.content;
+                    await executePageScripts(container, url, token);
+                    if (typeof options.onContentRendered === 'function') {
+                        try { options.onContentRendered(); } catch (e) {}
+                    }
+                    if (cached.expiresAt > Date.now()) return;
+                    // 过期缓存先展示，后台静默拉最新内容并热更。
+                    readJson(url, {...options, cacheTtl, bypassCache: true}).then(fresh => {
+                        if (options.signal?.aborted || !container.isConnected) return;
+                        if (!isContainerIdleForHotUpdate(container)) return;
+                        applyContentToContainer(container, url, fresh, options).catch(() => {});
+                    }).catch(() => {});
+                    return;
+                }
+            }
+            const data = await readJson(url, options);
+            if (options.signal?.aborted || !container.isConnected) return;
+            await applyContentToContainer(container, url, data, options);
+        }
+
+        // 页面片段请求去重：预取与点击导航共用同一个在途请求。
+        const pageFetchInflight = new Map();
+        const pageSourceCache = new Map();
+
+        async function fetchPageFragment(url, {fresh = false, signal = null} = {}) {
+            const absoluteUrl = new URL(url, window.location.href).toString();
+            const key = pageKey(absoluteUrl);
+            if (!fresh && pageFetchInflight.has(key)) return await pageFetchInflight.get(key);
+            const task = (async () => {
+                const response = await fetch(absoluteUrl, {
+                    signal: signal || undefined,
+                    headers: {
+                        'Accept': 'application/json, text/html',
+                        'X-Requested-With': 'fetch',
+                        'X-Xiuxian-Fragment': '1',
+                        'X-Xiuxian-Fresh': fresh ? '1' : '0'
+                    }
+                });
+                if (new URL(response.url || absoluteUrl).pathname === '/login') {
+                    return {__loginRedirect: response.url};
+                }
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                if (response.headers.get('Content-Type')?.includes('application/json')) {
+                    const data = await response.json();
+                    if (data.success === false || typeof data.content !== 'string') throw new Error('页面结构不完整');
+                    return data;
+                }
+                const htmlText = await response.text();
+                const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+                const nextMain = doc.querySelector('main.container');
+                if (!nextMain) throw new Error('页面结构不完整');
+                return {title: doc.title || document.title, bodyClass: doc.body?.className || '', content: nextMain.innerHTML};
+            })();
+            if (!fresh) {
+                pageFetchInflight.set(key, task);
+                task.finally(() => { if (pageFetchInflight.get(key) === task) pageFetchInflight.delete(key); }).catch(() => {});
+            }
+            return task;
+        }
+
+        function peekCachedPage(url) {
+            const key = pageKey(url);
+            const cached = pageCache.get(key);
+            if (!cached) return null;
+            pageCache.delete(key); pageCache.set(key, cached);
+            return cached;
+        }
+
+        function canHotSwapPage(main, absoluteUrl) {
+            try {
+                if (new URL(absoluteUrl).pathname === '/messages') return false;
+            } catch (e) {}
+            if (document.hidden) return false;
+            return isContainerIdleForHotUpdate(main);
         }
 
         async function loadCachedPage(url, pushState = true, options = {}) {
@@ -513,8 +647,6 @@
             pageRequest?.abort();
             pageRequest = new AbortController();
             const signal = pageRequest.signal;
-            startProgress();
-            setNavigationBusy(main, true);
             closeSidebar();
             document.getElementById('navigationError')?.remove();
 
@@ -523,58 +655,57 @@
             const generation = cacheGeneration;
 
             try {
-                let cached = bypassCache || cacheTtl <= 0 ? null : getCachedPage(pageKey(absoluteUrl));
+                const key = pageKey(absoluteUrl);
+                let cached = bypassCache || cacheTtl <= 0 ? null : getCachedPage(key);
+                let stale = false;
+                if (!cached && !bypassCache && cacheTtl > 0) {
+                    cached = peekCachedPage(absoluteUrl);
+                    stale = !!cached;
+                }
 
+                // 没有缓存才显示进度和导航忙碌态；显示旧缓存时秒开，后台静默更新。
                 if (!cached) {
-                    const response = await fetch(absoluteUrl, {
-                        signal,
-                        headers: {
-                            'Accept': 'application/json, text/html',
-                            'X-Requested-With': 'fetch',
-                            'X-Xiuxian-Fragment': '1',
-                            'X-Xiuxian-Fresh': bypassCache ? '1' : '0'
-                        }
-                    });
+                    startProgress();
+                    setNavigationBusy(main, true);
+                    cached = await fetchPageFragment(absoluteUrl, {fresh: bypassCache, signal});
                     if (token !== pageLoadToken) return;
-                    if (new URL(response.url || absoluteUrl).pathname === '/login') {
-                        window.location.assign(response.url);
+                    if (cached && cached.__loginRedirect) {
+                        window.location.assign(cached.__loginRedirect);
                         return;
-                    }
-                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                    if (response.headers.get('Content-Type')?.includes('application/json')) {
-                        cached = await response.json();
-                        if (cached.success === false || typeof cached.content !== 'string') throw new Error('页面结构不完整');
-                    } else {
-                        const htmlText = await response.text();
-                        const doc = new DOMParser().parseFromString(htmlText, 'text/html');
-                        const nextMain = doc.querySelector('main.container');
-                        if (!nextMain) throw new Error('页面结构不完整');
-                        cached = {title: doc.title || document.title, bodyClass: doc.body?.className || '', content: nextMain.innerHTML};
                     }
                     if (!bypassCache && cacheTtl > 0 && generation === cacheGeneration && token === pageLoadToken) {
                         setCachedPage(absoluteUrl, cached, cacheTtl);
                     }
+                } else if (stale) {
+                    startProgress();
                 }
 
                 if (token !== pageLoadToken) return;
 
                 rememberPageState();
-                const state = options.preserveState === false ? null : pageStates.get(pageKey(absoluteUrl));
+                const state = options.preserveState === false ? null : pageStates.get(key);
                 cleanupCurrentPage();
                 document.title = cached.title;
                 applyBodyClass(cached.bodyClass);
                 setBodyLayoutForUrl(absoluteUrl);
                 main.innerHTML = cached.content;
+                pageSourceCache.set(key, cached.content);
                 if (cached.csrfToken) document.querySelector('meta[name="xiuxian-csrf-token"]')?.setAttribute('content', cached.csrfToken);
                 if (pushState && absoluteUrl !== window.location.href) {
                     window.history.pushState({spaPage: true}, '', absoluteUrl);
                 }
                 activePageUrl = absoluteUrl;
-                await executePageScripts(main, absoluteUrl, token);
+                await executePageScripts(
+                    main, absoluteUrl, token);
                 if (token !== pageLoadToken) return;
                 updateActiveNav(absoluteUrl);
                 restorePageState(absoluteUrl, state);
                 finishProgress();
+                if (stale && cacheTtl > 0) {
+                    // 后台静默热更（不阻塞页面，不显示进度条）
+                    silentlyRevalidatePage(absoluteUrl, token, cacheTtl);
+                }
+                scheduleIdlePrefetch();
             } catch (error) {
                 if (token !== pageLoadToken || error.name === 'AbortError') return;
                 finishProgress();
@@ -597,9 +728,99 @@
             }
         }
 
+        // 静默热更当前页面：切到旧缓存立即显示后，后台拿到新片段再合并。
+        async function silentlyRevalidatePage(absoluteUrl, token, cacheTtl) {
+            const key = pageKey(absoluteUrl);
+            try {
+                const data = await fetchPageFragment(absoluteUrl, {fresh: true});
+                if (!data || data.__loginRedirect) return;
+                if (cacheTtl > 0) setCachedPage(absoluteUrl, data, cacheTtl);
+                if (token !== pageLoadToken || pageKey(activePageUrl) !== key) return;
+                const main = document.querySelector('main.container');
+                if (!main || pageSourceCache.get(key) === data.content) return;
+                if (!canHotSwapPage(main, absoluteUrl)) return;
+                rememberPageState();
+                const state = pageStates.get(key);
+                cleanupCurrentPage();
+                document.title = data.title || document.title;
+                applyBodyClass(data.bodyClass);
+                setBodyLayoutForUrl(absoluteUrl);
+                main.innerHTML = data.content;
+                if (data.csrfToken) document.querySelector('meta[name="xiuxian-csrf-token"]')?.setAttribute('content', data.csrfToken);
+                pageSourceCache.set(key, data.content);
+                await executePageScripts(main, absoluteUrl, token);
+                if (token !== pageLoadToken) return;
+                updateActiveNav(absoluteUrl);
+                restorePageState(absoluteUrl, state);
+            } catch (e) { /* 静默失败，保留当前内容 */ }
+        }
+
+
         async function loadFreshPage(url, pushState = true, options = {}) {
             invalidatePageCache(url);
             return loadCachedPage(url, pushState, {...options, bypassCache: true, force: true});
+        }
+
+        // ---------- 启动后后台静默预取 ----------
+        const prefetchedJson = new Map();
+        let prefetchTimer = null;
+        let prefetchRunning = false;
+
+        function prefetchJson(url, cacheTtl) {
+            if (prefetchedJson.has(url)) return prefetchedJson.get(url);
+            const task = readJson(url, {cacheTtl, bypassCache: false}).catch(() => null).finally(() => {
+                if (prefetchedJson.get(url) === task) prefetchedJson.delete(url);
+            });
+            prefetchedJson.set(url, task);
+            return task;
+        }
+
+        function prefetchPage(url, cacheTtl) {
+            const absoluteUrl = new URL(url, window.location.href).toString();
+            const key = pageKey(absoluteUrl);
+            const cached = pageCache.get(key);
+            if (cached && cached.expiresAt > Date.now()) return Promise.resolve();
+            return fetchPageFragment(absoluteUrl, {fresh: false}).then(data => {
+                if (!data || data.__loginRedirect) return;
+                if (cacheTtl > 0) setCachedPage(absoluteUrl, data, cacheTtl);
+            }).catch(() => {});
+        }
+
+        function scheduleIdlePrefetch() {
+            if (prefetchRunning || prefetchTimer) return;
+            if (navigator.onLine === false || navigator.connection?.saveData) return;
+            prefetchTimer = window.setTimeout(function runPrefetch() {
+                prefetchTimer = null;
+                if (prefetchRunning) return;
+                prefetchRunning = true;
+                const currentKey = pageKey(activePageUrl);
+                const seen = new Set();
+                const urls = [];
+                document.querySelectorAll('.app-sidebar .app-nav a[href]').forEach(link => {
+                    try {
+                        const url = new URL(link.getAttribute('href'), window.location.href);
+                        if (url.origin !== window.location.origin) return;
+                        if (url.pathname === '/messages') return; // 消息页自刷新，避免抢带宽
+                        if (url.pathname === '/pages/economy_logs/content') return;
+                        const key = pageKey(url.toString());
+                        if (key === currentKey || seen.has(key)) return;
+                        seen.add(key);
+                        urls.push({url: url.toString(), ttl: getPageCacheTtl(url.toString()) || 120000});
+                    } catch (e) {}
+                });
+                // 经济流水内容较慢且是高频入口，单独后台预取内容 JSON。
+                prefetchedJson.set('/pages/economy_logs/content', readJson('/pages/economy_logs/content', {cacheTtl: 300000}).catch(() => null));
+                const idle = window.requestIdleCallback || (fn => window.setTimeout(fn, 160));
+                let index = 0;
+                const pump = () => {
+                    if (index >= urls.length) { prefetchRunning = false; return; }
+                    const item = urls[index++];
+                    Promise.resolve().then(() => prefetchPage(item.url, item.ttl)).finally(() => {
+                        idle(pump, {timeout: 1500});
+                    });
+                };
+                idle(pump, {timeout: 1500});
+            }, 1200);
         }
 
         function shouldSpaNavigate(link, url) {
@@ -627,11 +848,24 @@
             if (main && ttl > 0) setCachedPage(window.location.href, {
                 title: document.title, bodyClass: document.body.className, content: main.innerHTML
             }, ttl);
+            scheduleIdlePrefetch();
+        });
+
+        // 悬停/触摸侧边栏链接时立即预取该页片段，点击时直接命中缓存秒开。
+        document.querySelectorAll('.app-sidebar .app-nav a[href]').forEach(link => {
+            const pre = () => {
+                const url = new URL(link.getAttribute('href'), window.location.href);
+                if (url.origin !== window.location.origin || url.pathname === '/messages') return;
+                prefetchPage(url.toString(), getPageCacheTtl(url.toString()) || 120000);
+            };
+            link.addEventListener('pointerenter', pre, {passive: true});
+            link.addEventListener('touchstart', pre, {passive: true});
         });
 
         window.XiuxianWeb = {
             requestJson,
             readJson,
+            hasReadCache: url => !!peekReadCache(url),
             loadContent,
             startProgress,
             finishProgress,

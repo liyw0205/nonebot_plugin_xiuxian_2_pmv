@@ -12033,8 +12033,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:641 api_messages_bots -> get_bots -> adapter nickname/avatar projection -> legacy JSON envelope"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:641",
-        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:641-672"
+        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:710",
+        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:709"
       ],
       "source_declaration_found": true,
       "source": {

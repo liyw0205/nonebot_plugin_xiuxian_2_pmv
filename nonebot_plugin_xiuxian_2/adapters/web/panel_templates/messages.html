@@ -1012,6 +1012,23 @@
     box-shadow: 0 2px 8px var(--shadow-color);
 }
 
+.msg-quote {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 6px;
+    padding: 5px 9px;
+    border-left: 3px solid var(--accent-color);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent-color) 8%, var(--surface-muted));
+    font-size: 12px;
+    color: var(--text-secondary);
+    max-width: 100%;
+}
+.msg-quote-author { font-weight: 600; color: var(--text-primary); font-size: 11px; }
+.msg-quote-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.msg-quote-placeholder { font-style: italic; }
+
 .msg-row.recv .msg-bubble {
     border-top-left-radius: 4px;
 }
@@ -4131,8 +4148,8 @@ function renderAttachmentHtml(type, url) {
                 <div style="font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 4px;">
                     <i class="fas fa-microphone"></i> ${label}
                 </div>
-                <audio controls preload="none" style="max-width: 280px; width: 100%;">
-                    <source src="${safeUrl}">
+                <audio controls preload="metadata" style="max-width: 280px; width: 100%;">
+                    <source src="${safeImageUrl}">
                     当前浏览器不支持音频播放
                 </audio>
                 <div style="margin-top: 4px;">
@@ -4352,6 +4369,15 @@ function renderMessageRow(row, idx = 0) {
         ? renderMarkdown(content, mentionMap)
         : renderMessageContent(content, mentionMap);
 
+    const quoteContent = String(row.quote_content || '').trim();
+    const quoteUser = String(row.quote_user || '').trim();
+    let quoteHtml = '';
+    if (quoteContent) {
+        quoteHtml = `<div class="msg-quote">${quoteUser ? `<span class="msg-quote-author">${escapeHtml(quoteUser)}</span>` : ''}<span class="msg-quote-text">${escapeHtml(quoteContent)}</span></div>`;
+    } else if (row.has_reference_token || (referenceId && row.direction === 'send')) {
+        quoteHtml = '<div class="msg-quote"><span class="msg-quote-text msg-quote-placeholder">引用了一条消息</span></div>';
+    }
+
     const rowClasses = [
         'msg-row',
         isSend ? 'send' : 'recv',
@@ -4391,6 +4417,7 @@ function renderMessageRow(row, idx = 0) {
                     <span>${escapeHtml(row.adapter || '')}</span>
                 </div>
                 <div class="msg-bubble">
+                    ${quoteHtml}
                     ${contentHtml}
                 </div>
                 <div class="msg-extra">

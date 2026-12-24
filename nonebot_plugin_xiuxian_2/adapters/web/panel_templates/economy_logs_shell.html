@@ -8,34 +8,64 @@
 (() => {
     const page = window.XiuxianPageScope();
     let contentCleanup = null;
-    window.__xiuxianPageCleanup = () => { page.cleanup(); contentCleanup?.(); };
+    let currentRunToken = 0;
+    const cleanupThisRun = () => { page.cleanup(); contentCleanup?.(); };
+    window.__xiuxianPageCleanup = cleanupThisRun;
     const container = document.getElementById('economyContent');
-    async function load() {
-        container.setAttribute('aria-busy', 'true');
-        try {
-            await window.XiuxianWeb.loadContent(container, {{ content_url|tojson }}, {
-                signal: page.signal, cacheTtl: 30000, bypassCache: {{ panel_fresh|tojson }}
-            });
-            if (page.signal.aborted) return;
-            contentCleanup = window.__xiuxianPageCleanup;
-            window.__xiuxianPageCleanup = () => { page.cleanup(); contentCleanup?.(); };
-        } catch (error) {
-            if (page.signal.aborted) return;
-            container.replaceChildren();
-            const notice = document.createElement('div');
-            notice.className = 'navigation-error'; notice.setAttribute('role', 'alert');
-            const message = document.createElement('span');
-            message.textContent = `经济流水加载失败：${error.message}`;
-            const retry = document.createElement('button');
-            retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = '重试';
-            retry.addEventListener('click', () => { retry.disabled = true; load(); }, {signal: page.signal});
-            notice.append(message, retry); container.append(notice);
-        } finally {
-            if (!page.signal.aborted) container.setAttribute('aria-busy', 'false');
+    const contentUrl = {{ content_url|tojson }};
+
+    // 内部 content script 会把自己注册的 cleanup 写到 window.__xiuxianPageCleanup，这里代理保留它。
+    function bindInnerCleanup() {
+        const inner = window.__xiuxianPageCleanup;
+        if (inner && inner !== cleanupThisRun) {
+            contentCleanup = inner;
+            window.__xiuxianPageCleanup = cleanupThisRun;
         }
     }
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load, {once: true, signal: page.signal});
+
+    const wait = (ms) => new Promise(resolve => window.setTimeout(resolve, ms));
+
+    async function load() {
+        const runToken = ++currentRunToken;
+        const hasCached = !!(window.XiuxianWeb && window.XiuxianWeb.hasReadCache);
+        let retries = 0;
+        const maxRetries = 4;
+        while (runToken === currentRunToken) {
+            try {
+                // 不带 signal 请求：切页不会取消底层加载，已加载的数据会留在共享缓存里，切回来直接命中秒开。
+                await window.XiuxianWeb.loadContent(container, contentUrl, {
+                    cacheTtl: 120000,
+                    staleWhileRevalidate: true,
+                    bypassCache: retries > 0,
+                    onContentRendered: bindInnerCleanup,
+                    beforeContentReplace: () => { if (contentCleanup) { try { contentCleanup(); } catch (e) {} contentCleanup = null; } }
+                });
+                return;
+            } catch (error) {
+                if (error && error.name === 'AbortError') return;
+                retries += 1;
+                if (retries > maxRetries) {
+                    if (runToken !== currentRunToken || !container.isConnected) return;
+                    container.replaceChildren();
+                    const notice = document.createElement('div');
+                    notice.className = 'navigation-error'; notice.setAttribute('role', 'alert');
+                    const message = document.createElement('span');
+                    message.textContent = `经济流水加载失败：${error.message}`;
+                    const retry = document.createElement('button');
+                    retry.type = 'button'; retry.className = 'btn btn-secondary btn-sm'; retry.textContent = '重试';
+                    retry.addEventListener('click', () => { retry.disabled = true; load(); });
+                    notice.append(message, retry); container.append(notice);
+                    return;
+                }
+                // 静默重试（首次失败不直接报错给用户），仅保留原有内容或加载提示。
+                container.setAttribute('aria-busy', 'true');
+                await wait(Math.min(1200 * retries, 4000));
+            }
+        }
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load, {once: true});
     else load();
 })();
 </script>
+
 {% endblock %}

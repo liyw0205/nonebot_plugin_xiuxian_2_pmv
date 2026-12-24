@@ -565,7 +565,7 @@
     listEl.addEventListener('change', async function (event) {
         if (!event.target.classList.contains('job-enabled')) return;
         const input = event.target;
-        const card = input.closest('.scheduler-card');
+        const card = input.closest('.sc-card, .scheduler-card');
         if (!card) return;
         const enabled = input.checked;
         const label = card.querySelector('.cmd-toggle-label');
@@ -585,7 +585,7 @@
     });
 
     listEl.addEventListener('click', async function (event) {
-        const card = event.target.closest('.scheduler-card');
+        const card = event.target.closest('.sc-card, .scheduler-card');
         if (!card) return;
         // 预设 chip 已处理
         if (event.target.closest('.schedule-preset-chip')) return;

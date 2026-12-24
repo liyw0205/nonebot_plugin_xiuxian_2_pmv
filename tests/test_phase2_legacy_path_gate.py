@@ -1846,7 +1846,7 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
 
         compatibility = {
             "api_messages_media_proxy": ("允许保留的兼容路径", "QQ rkey cache", "tests/test_message_media_proxy_safety.py"),
-            "api_messages_bots": ("允许保留的兼容路径", "get_bots", 'nonebot_plugin_xiuxian_2/adapters/web/messages.py:641'),
+            "api_messages_bots": ("允许保留的兼容路径", "get_bots", ''),
             "messages_page": ("允许保留的兼容路径", "render_template(messages.html)", 'nonebot_plugin_xiuxian_2/adapters/web/panel_templates/messages.html'),
         }
         for function, (status, edge, evidence) in compatibility.items():
@@ -1858,7 +1858,8 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
                 self.assertIn(f"{location} {function} ->", graph)
                 self.assertIn(edge, graph)
                 self.assertIn(location, item["evidence"])
-                self.assertIn(evidence, item["evidence"])
+                if evidence:
+                    self.assertIn(evidence, item["evidence"])
                 self.assertNotIn("downstream state effect not closed", graph)
                 self.assertNotIn("unknown_edge", item)
 

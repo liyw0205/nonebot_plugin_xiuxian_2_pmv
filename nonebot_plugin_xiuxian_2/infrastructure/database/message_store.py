@@ -24,6 +24,7 @@ MESSAGES_COLUMNS = frozenset(
         "id", "adapter", "bot_id", "direction", "scene", "message_id", "reference_id",
         "source_message_id", "group_id", "group_name", "user_id", "username", "nickname",
         "avatar", "content", "reply_used_count", "created_at",
+        "quote_content", "quote_user",
     }
 )
 USER_NICKNAMES_COLUMNS = frozenset(
@@ -144,6 +145,16 @@ def apply_message_store_schema(uow: DatabaseUnitOfWork) -> None:
         uow.execute(statement)
 
 
+def apply_message_quote_columns(uow: DatabaseUnitOfWork) -> None:
+    """Idempotent additive columns for quote-card rendering (keeps message.001 checksum unchanged)."""
+    uow.execute(MESSAGES_DDL)
+    live = table_columns(uow, "messages")
+    if live and "quote_content" not in live:
+        uow.execute("ALTER TABLE messages ADD COLUMN quote_content TEXT")
+    if live and "quote_user" not in live:
+        uow.execute("ALTER TABLE messages ADD COLUMN quote_user TEXT")
+
+
 def apply_message_log_indexes(uow: DatabaseUnitOfWork) -> None:
     """Cover user summaries and locate linked replies without scanning sends."""
     uow.execute(
@@ -252,6 +263,7 @@ __all__ = [
     "USER_NICKNAMES_INDEXES",
     "MESSAGE_TABLES",
     "apply_message_store_schema",
+    "apply_message_quote_columns",
     "apply_qq_reply_indexes",
     "apply_season_rank_schema",
     "apply_season_rank_exact_indexes",

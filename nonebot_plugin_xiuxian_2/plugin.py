@@ -183,6 +183,7 @@ from .infrastructure.database.message_store import (
     apply_message_store_schema,
     apply_qq_reply_indexes,
     apply_message_log_indexes,
+    apply_message_quote_columns,
     apply_season_rank_schema,
     apply_season_rank_exact_indexes,
 )
@@ -610,6 +611,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("message.001", "message_store_schema", apply_message_store_schema),
         Migration("message.002", "qq_reply_candidate_indexes", apply_qq_reply_indexes),
         Migration("message.003", "message_log_user_indexes", apply_message_log_indexes),
+        Migration("message.004", "message_quote_columns", apply_message_quote_columns),
         Migration("mixelixir.001", "mixelixir_feature_migrations", apply_mixelixir),
         Migration("mixelixir.002", "mixelixir_refine_claim", apply_mixelixir_refine_claim),
         Migration("mixelixir.003", "mixelixir_refine_claim_player", apply_mixelixir_refine_claim_player),

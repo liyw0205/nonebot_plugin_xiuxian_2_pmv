@@ -31,6 +31,7 @@ from .core import (
     request,
     run_async,
     save_uploaded_media,
+    send_file,
     session,
     url_for,
 )
@@ -113,6 +114,52 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
     rows = fill_message_display_profiles(rows)
 
     mention_ids = set()
+
+    # Enrich send rows quoting a player message: match by reference_id to the recv row's own msg_idx.
+    for r in rows:
+        raw_for_ref = str(r.get("content") or "")
+        m_ref = re.search(r"<reference:([^>]+)>", raw_for_ref)
+        r["has_reference_token"] = bool(m_ref)
+        if m_ref and not r.get("reference_id"):
+            r["reference_id"] = m_ref.group(1)
+    ref_lookup_ids = {
+        str(r.get("reference_id") or "") for r in rows
+        if r.get("reference_id") and not r.get("quote_content")
+    }
+    owns_quote_conn = False
+    if ref_lookup_ids and conn is None:
+        try:
+            conn = get_message_db_connection()
+            owns_quote_conn = True
+        except Exception:
+            conn = None
+    if ref_lookup_ids and conn is not None:
+        try:
+            placeholders = ",".join("?" for _ in ref_lookup_ids)
+            cur = conn.cursor()
+            cur.execute(
+                f"SELECT reference_id, username, content FROM messages "
+                f"WHERE direction='recv' AND reference_id IN ({placeholders}) ORDER BY id DESC",
+                tuple(ref_lookup_ids),
+            )
+            ref_quotes = {}
+            for qr in cur.fetchall():
+                ref_id = str(qr["reference_id"] or "")
+                if ref_id and ref_id not in ref_quotes:
+                    ref_quotes[ref_id] = (str(qr["content"] or "")[:500], str(qr["username"] or ""))
+            for r in rows:
+                if not r.get("quote_content") and not r.get("quote_user"):
+                    hit = ref_quotes.get(str(r.get("reference_id") or ""))
+                    if hit:
+                        r["quote_content"], r["quote_user"] = hit
+        except Exception:
+            pass
+        finally:
+            if owns_quote_conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     for r in rows:
         raw_content = r.get("content") or ""
