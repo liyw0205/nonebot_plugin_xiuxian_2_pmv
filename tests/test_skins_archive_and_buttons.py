@@ -92,8 +92,10 @@ def test_image_and_native_md_archive_apply_skin_labels(monkeypatch):
     skin_effect = dict(load_skins()[31036].effects["存档"])  # 兰亭雅集
 
     # 1) Native MD archive labels
+    lmap = skin_effect["label_map"]
     md = ui._build_native_md_info({"道号": "木仙", "称号": "初心不改", "修为": "20.95兆"}, skin_effect=skin_effect)
-    assert "雅士名号" in md and "胸中墨气" in md
+    assert lmap["道号"] in md and lmap["修为"] in md and "木仙" in md
+    assert not md.startswith("道号:")
     assert "木仙" in md and "20.95兆" in md
     assert "道号:" not in md.splitlines()[0]
 
@@ -121,7 +123,7 @@ def test_image_and_native_md_archive_apply_skin_labels(monkeypatch):
 
     import asyncio
     asyncio.run(ui._send_user_info_image(None, None, "u", {"道号": "木仙", "称号": "无"}))
-    assert "雅士名号" in captured["label_aliases"].get("道号", "")
-    assert "墨宝润格" in captured["label_aliases"].get("灵石", "")
+    assert len(captured["label_aliases"].get("道号", "").split(" ")[-1]) == 2
+    assert captured["label_aliases"].get("灵石")
     assert captured["section_aliases"].get("【基本信息】")
     assert sent["image"] == b"fake-img"

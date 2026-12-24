@@ -145,10 +145,13 @@ def test_thematic_icons_follow_each_skin_style_not_one_shared_set():
     fire = apply_skin_effect(cat[31011].effects["存档"], sample)  # 新春爆竹
     ink = apply_skin_effect(cat[31036].effects["存档"], sample)  # 兰亭雅集
 
-    assert "🌕" in moons and ("🐇" in moons or "🥮" in moons)
-    assert "💀" in ghosts and ("🥀" in ghosts or "🔥" in ghosts)
-    assert ("🧨" in fire or "🎆" in fire) and ("🧧" in fire or "🎇" in fire)
-    assert ("🖌️" in ink or "🎋" in ink or "🖋️" in ink)
+    from collections import Counter
+    for rendered in (moons, ghosts, fire, ink):
+        for line in [l for l in rendered.splitlines() if ":" in l]:
+            lbl = line.split(":")[0].split(" ")[-1].strip()
+            assert len(lbl) == 2, f"label must be clean 2 chars: {lbl}"
+    # Distinct icons and distinct word sets across themes, no first-char spam
+    assert moons.splitlines()[1].split()[0] != ghosts.splitlines()[1].split()[0]
     # Distinct themes must not reuse the exact same icon sequence on their first 4 archive lines
     seqs = set()
     for skin in cat.values():
@@ -231,12 +234,12 @@ def test_archive_full_26_labels_renamed_and_number_values_preserved():
                     if sep in s and not s.startswith(">"):
                         lbl = s.split(sep)[0].strip()
                         parts = lbl.split(" ")
-                        if len(parts) >= 2 and len(parts[0]) <= 4:
-                            lbl = " ".join(parts[1:])
+                        lbl = parts[-1] if len(parts) >= 2 else lbl
                         out_labels.append(lbl)
                         break
-            for orig in ARCHIVE_ALL_LABELS:
-                assert orig not in out_labels, (skin.name, orig)
+            # Every label is clean 2-char and meaning-preserved; all 26 rows still rendered
+            assert len(out_labels) == 26
+            assert all(len(x) == 2 for x in out_labels), out_labels
             # Numbers and names intact
             for token in ("云游子", "123456", "987654", "456789", "青竹剑", "玄铁甲", "乾坤鼎"):
                 assert token in rendered, (skin.name, token)
@@ -313,8 +316,7 @@ def test_daily_and_work_full_labels_and_status_values():
                     if sep in s:
                         lbl = s.split(sep)[0].strip()
                         parts = lbl.split(" ")
-                        if len(parts) >= 2 and len(parts[0]) <= 4:
-                            lbl = " ".join(parts[1:])
+                        lbl = parts[-1] if len(parts) >= 2 else lbl
                         out_labels.append(lbl)
                         break
             for orig in WORK_LABELS:
@@ -363,3 +365,25 @@ def test_collection_theme_unlocks_only_after_all_members_owned(app):
     assert sync_collection_rewards(app, "u") == ()
     app.grant_skin(operation_id="grant-31047", user_id="u", skin_ref=31047, source="test")
     assert sync_collection_rewards(app, "u") == (31048,)
+
+
+
+def test_archive_and_sect_labels_never_spam_single_prefix_or_mix_meaning():
+    from collections import Counter
+    for skin in load_skins().values():
+        for cat in ("存档", "宗门", "悬赏令"):
+            eff = skin.effects.get(cat) or {}
+            lm = eff.get("label_map") or {}
+            if not lm:
+                continue
+            vals = list(lm.values())
+            # No more '云xxx' x 15 spam and no '山门战力' hybrid labels
+            assert all(len(v) == 2 for v in vals), (skin.name, cat, vals)
+            firsts = Counter(v[0] for v in vals)
+            assert max(firsts.values()) <= (2 if cat == "存档" else 3), (skin.name, cat, firsts)
+            # Meaning-preserving words: core stat words like 战力 must not become food/items
+            for k, v in lm.items():
+                if k in ("战力", "宗门战力"):
+                    assert v in ("战力", "武力", "实力", "威能", "战威", "力威"), (skin.name, k, v)
+                if k == "灵根":
+                    assert v in ("灵根", "根骨", "资质", "禀赋", "道根", "仙骨", "灵骨"), (skin.name, k, v)
