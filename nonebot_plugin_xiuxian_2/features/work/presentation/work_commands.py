@@ -21,6 +21,7 @@ from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.player_checks import update_last_check_info_time
 from ...info.status_card import nav_kwargs, result_card
+from ...skins.effects import apply_skin_text
 from ....core.player_reasons import reason_text
 from ....compatibility.framework import logger
 from ....infrastructure.config.item_catalog import Items
@@ -239,16 +240,18 @@ async def get_work_status_message(user_id: str, work_data: dict, *, status_resul
             work_data=work_data,
         )
         
-        return (
+        text = (
             f"进行中的悬赏令【{work_data['scheduled_time']}】\n"
             f"剩余时间：{remaining_minutes}分钟（总耗时：{total_minutes}分钟）\n"
             f"请继续努力完成悬赏！"
         )
+        return apply_skin_text(user_id, "悬赏令", text)
     elif status == 2:  # 可结算的悬赏
-        return (
+        text = (
             f"悬赏令【{work_data['scheduled_time']}】已完成！\n"
             f"请输入【悬赏令结算】领取奖励！"
         )
+        return apply_skin_text(user_id, "悬赏令", text)
     elif status == 3:  # 未过期的悬赏令
         remaining_minutes, _, _ = calculate_remaining_time(work_data["refresh_time"])
         if user_info is None:
@@ -269,7 +272,7 @@ async def get_work_status_message(user_id: str, work_data: dict, *, status_resul
                 f"额外奖励：{item_msg}\n\n"
             )
         work_msg_f += "请输入【悬赏令接取+编号】接取悬赏"
-        return work_msg_f
+        return apply_skin_text(user_id, "悬赏令", work_msg_f)
     elif status == 4:  # 已过期的悬赏令
         return "悬赏令已过期，请重新刷新获取新悬赏！"
     else:

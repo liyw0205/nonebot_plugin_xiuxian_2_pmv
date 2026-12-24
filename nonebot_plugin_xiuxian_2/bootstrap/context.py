@@ -153,6 +153,7 @@ def build_runtime_context(
                 SettingDefinition("tasks_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_TASKS_ENABLED", description="任务切片灰度开关"),
                 SettingDefinition("tianti_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_TIANTI_ENABLED", description="炼体兼容切片灰度开关"),
                 SettingDefinition("title_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_TITLE_ENABLED", description="称号切片灰度开关"),
+                SettingDefinition("skins_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_SKINS_ENABLED", description="皮肤系统开关"),
                 SettingDefinition("training_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_TRAINING_ENABLED", description="修炼切片灰度开关"),
             ),
             config_path=paths.config_file,

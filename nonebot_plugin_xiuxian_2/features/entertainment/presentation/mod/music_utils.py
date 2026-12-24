@@ -3,12 +3,43 @@ import traceback
 
 from .....compatibility.framework import logger
 
-from .....adapters.nonebot.event_bridge import Bot
+from .....adapters.nonebot.event_bridge import Bot, get_chat_scene, get_group_id
 from .....infrastructure.messaging.delivery import delivery_service
 from .....infrastructure.config.main import XiuConfig
 from .....adapters.nonebot.markdown import build_md_command_link
 from .....adapters.nonebot.markdown import escape_markdown_text
 from ...music_duration import duration_progress
+from ...music_application import MusicSelectionScope, music_selection_command
+
+
+def build_music_selection_scope(bot: Bot, event) -> MusicSelectionScope:
+    """Fail closed if transport/conversation identity is unavailable; no legacy fallback."""
+    try:
+        adapter = bot.adapter.get_name()
+        bot_id = str(bot.self_id)
+        scene = get_chat_scene(event)
+        raw_user_id = event.get_user_id()
+        if raw_user_id is None:
+            raise ValueError("missing music actor identity")
+        user_id = str(raw_user_id)
+        # Validate the actual actor even in groups, where they are not part of the scope key.
+        music_selection_command(user_id, 1)
+        private_user_id = ""
+        if scene in {"group", "channel_group"}:
+            chat_id = get_group_id(event)
+        elif scene == "private":
+            chat_id = user_id
+            private_user_id = user_id
+        elif scene == "channel_private":
+            chat_id = getattr(event, "guild_id", None)
+            private_user_id = user_id
+        else:
+            raise ValueError("unknown music conversation")
+        if not chat_id or not bot_id or bot.self_id is None:
+            raise ValueError("missing music conversation identity")
+        return MusicSelectionScope(adapter, bot_id, scene, str(chat_id), private_user_id)
+    except (AttributeError, TypeError) as exc:
+        raise ValueError("missing music conversation identity") from exc
 
 
 def _log_delivery_error(song, stage, exc):
@@ -30,6 +61,7 @@ def build_song_list_page_text(
     page_size: int,
     *,
     markdown: bool = False,
+    owner_id: str | None = None,
 ) -> tuple[str, int]:
     total = len(songs)
     total_pages = max(1, (total + page_size - 1) // page_size)
@@ -48,7 +80,8 @@ def build_song_list_page_text(
         song_name = _clean_song_field(song.get("name"), "未知歌曲")
         artists = _clean_song_field(song.get("artists"), "未知歌手")
         if markdown:
-            song_link = build_md_command_link(song_name, f"选歌 {global_index}")
+            command = music_selection_command(owner_id, global_index) if owner_id is not None else f"选歌 {global_index}"
+            song_link = build_md_command_link(song_name, command)
             cover = _md_cover_thumb(song.get("cover_url"), size=30)
             # 图集同款：![img #30px #30px](url)|歌名
             if cover:
@@ -66,9 +99,13 @@ def build_song_list_page_text(
         prev_page = build_md_command_link("点歌上一页", "点歌上一页")
         next_page = build_md_command_link("点歌下一页", "点歌下一页")
         lines.append("> 点击蓝色歌曲条目或发送 `选歌 序号` 进行选择。")
+        if owner_id is not None:
+            lines.append("> 同一会话的其他用户也可点击歌曲条目选择此列表。")
         lines.append(f"翻页：{prev_page} / {next_page} / `点歌翻页 第N页`")
     else:
         lines.append("操作：发送【选歌 序号】进行选择。")
+        if owner_id is not None:
+            lines.append(f"选择此列表：{music_selection_command(owner_id, start + 1)}（将序号替换为目标歌曲）。")
         lines.append("翻页：点歌上一页 / 点歌下一页 / 点歌翻页 第N页")
     return "\n".join(lines), total_pages
 

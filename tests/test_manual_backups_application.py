@@ -17,8 +17,9 @@ class FakePluginBackup:
         self.calls.append(("plugin", defer_cloud_cleanup))
         return self.result
 
-    def cleanup_cloud_backups(self) -> None:
+    def cleanup_cloud_backups(self):
         self.calls.append(("cloud_cleanup",))
+        return True, "cleaned"
 
 
 class FakeConfigBackup:

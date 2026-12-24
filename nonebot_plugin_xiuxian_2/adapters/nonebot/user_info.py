@@ -112,6 +112,9 @@ def _build_native_md_info(details):
 
 async def _send_user_info_text(bot, event, value):
     from ...features.info.presentation import user_info as legacy
+    from ...features.skins.effects import apply_skin_text
+
+    value = replace(value, text=apply_skin_text(value.user_id, "存档", value.text))
 
     config = legacy.XiuConfig()
     title = legacy.get_title_by_id(value.title_id) if value.title_id else None

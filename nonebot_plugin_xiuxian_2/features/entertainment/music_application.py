@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import threading
 import time
+import unicodedata
 from collections import OrderedDict
+from dataclasses import dataclass
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
@@ -33,6 +36,67 @@ MUSIC_SEARCH_REQUEST_TIMEOUT_SECONDS = 5.0
 MUSIC_SEARCH_TOTAL_BUDGET_SECONDS = 20.0
 MUSIC_SELECT_MAX_SESSIONS = 128
 MUSIC_SELECT_MAX_SESSION_BYTES = 512 * 1024
+MUSIC_SELECT_MAX_OWNER_BYTES = 512
+
+
+def _selection_identity(value: str) -> str:
+    """Keep opaque adapter IDs intact, but bound command/storage identities."""
+    if not isinstance(value, str) or not 1 <= len(value) <= MUSIC_SELECT_MAX_OWNER_BYTES:
+        raise ValueError("invalid music selection identity")
+    if any(char.isspace() or unicodedata.category(char).startswith("C") for char in value):
+        raise ValueError("invalid music selection identity")
+    if len(value.encode("utf-8")) > MUSIC_SELECT_MAX_OWNER_BYTES:
+        raise ValueError("music selection identity exceeds storage limit")
+    return value
+
+
+def music_selection_command(owner_id: str, index: int) -> str:
+    owner_id = _selection_identity(owner_id)
+    if ":" in owner_id or not 1 <= index <= MUSIC_SEARCH_MAX_LIMIT:
+        raise ValueError("invalid music selection command")
+    return f"选歌 {owner_id}:{index}"
+
+
+def parse_music_selection(argument: str, user_id: str) -> tuple[str, int]:
+    """Accept a bounded index or opaque owner:index; never interpret an owner as actor."""
+    if not isinstance(argument, str) or len(argument) > MUSIC_SELECT_MAX_OWNER_BYTES + 8:
+        raise ValueError("invalid music selection argument")
+    argument = argument.strip()
+    if len(argument.encode("utf-8")) > MUSIC_SELECT_MAX_OWNER_BYTES + 4:
+        raise ValueError("invalid music selection argument")
+    owner, separator, index = argument.rpartition(":")
+    if not separator:
+        owner, index = user_id, argument
+    owner = _selection_identity(owner)
+    if ":" in owner or re.fullmatch(r"[0-9]{1,3}", index) is None:
+        raise ValueError("invalid music selection argument")
+    return owner, int(index)
+
+
+@dataclass(frozen=True)
+class MusicSelectionScope:
+    """Exact transport/conversation identity, deliberately separate from the owner."""
+
+    adapter: str
+    bot_id: str
+    scene: str
+    chat_id: str
+    private_user_id: str = ""
+
+    def __post_init__(self) -> None:
+        # Adapter names are transport labels, not command identities (e.g. OneBot V11).
+        if (not isinstance(self.adapter, str) or not self.adapter.strip()
+                or len(self.adapter.encode("utf-8")) > MUSIC_SELECT_MAX_OWNER_BYTES
+                or any(unicodedata.category(char).startswith("C") for char in self.adapter)):
+            raise ValueError("invalid music selection adapter")
+        for value in (self.bot_id, self.chat_id):
+            _selection_identity(value)
+        if self.scene not in {"group", "private", "channel_group", "channel_private"}:
+            raise ValueError("invalid music selection scope")
+        if self.scene in {"private", "channel_private"}:
+            _selection_identity(self.private_user_id)
+        elif self.private_user_id:
+            raise ValueError("invalid music selection scope")
 
 _PLATFORM_ALIASES = {
     "qq": ("qq点歌", "qq音乐"),
@@ -65,7 +129,7 @@ class EntertainmentMusicApplication:
         self._max_sessions = max(1, int(max_sessions))
         self._lock = threading.RLock()
         self._config = dict(DEFAULT_MUSIC_CONFIG)
-        self._sessions: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._sessions: OrderedDict[tuple[MusicSelectionScope | None, str], dict[str, Any]] = OrderedDict()
         self._sources = MusicSourceRouter(external_queries, clock=clock)
 
     @staticmethod
@@ -252,10 +316,16 @@ class EntertainmentMusicApplication:
         user_id: str,
         songs: list[dict[str, Any]],
         platform: str,
+        *,
+        scope: MusicSelectionScope | None = None,
     ) -> None:
-        user_id = str(user_id)
-        if not user_id or len(user_id) > 512 or not songs:
+        user_id = _selection_identity(str(user_id))
+        if ":" in user_id or not songs:
             raise ValueError("invalid music selection session")
+        if scope is not None and not isinstance(scope, MusicSelectionScope):
+            raise ValueError("invalid music selection scope")
+        if scope is not None and scope.private_user_id and scope.private_user_id != user_id:
+            raise ValueError("music selection owner differs from private conversation")
         config = self.load_config()
         safe_songs = [self._song_dto(song, platform) for song in songs[:MUSIC_SEARCH_MAX_LIMIT]]
         payload_size = sum(
@@ -267,6 +337,7 @@ class EntertainmentMusicApplication:
             raise ValueError("music selection session exceeds storage limit")
         now = self._clock()
         session = {
+            "owner_id": user_id,
             "songs": safe_songs,
             "platform": platform,
             "created_at": now,
@@ -274,31 +345,43 @@ class EntertainmentMusicApplication:
             "page": 1,
             "page_size": int(config["page_size"]),
         }
+        key = (scope, user_id)
         with self._lock:
-            self._sessions[user_id] = session
-            self._sessions.move_to_end(user_id)
+            self._sessions[key] = session
+            self._sessions.move_to_end(key)
             while len(self._sessions) > self._max_sessions:
                 self._sessions.popitem(last=False)
 
-    def _active_session(self, user_id: str) -> dict[str, Any] | None:
-        user_id = str(user_id)
-        session = self._sessions.get(user_id)
+    def _active_session(
+        self, user_id: str, scope: MusicSelectionScope | None = None,
+    ) -> dict[str, Any] | None:
+        if scope is not None and not isinstance(scope, MusicSelectionScope):
+            raise ValueError("invalid music selection scope")
+        user_id = _selection_identity(str(user_id))
+        if scope is not None and scope.private_user_id and scope.private_user_id != user_id:
+            return None
+        key = (scope, user_id)
+        session = self._sessions.get(key)
         if session is None:
             return None
-        if self._clock() > session["expire_at"]:
-            self._sessions.pop(user_id, None)
+        if self._clock() >= session["expire_at"]:
+            self._sessions.pop(key, None)
             return None
-        self._sessions.move_to_end(user_id)
+        self._sessions.move_to_end(key)
         return session
 
-    def get_selection(self, user_id: str) -> dict[str, Any] | None:
+    def get_selection(
+        self, user_id: str, *, scope: MusicSelectionScope | None = None,
+    ) -> dict[str, Any] | None:
         with self._lock:
-            session = self._active_session(user_id)
+            session = self._active_session(user_id, scope)
             return copy.deepcopy(session) if session is not None else None
 
-    def set_selection_page(self, user_id: str, page: int) -> dict[str, Any] | None:
+    def set_selection_page(
+        self, user_id: str, page: int, *, scope: MusicSelectionScope | None = None,
+    ) -> dict[str, Any] | None:
         with self._lock:
-            session = self._active_session(user_id)
+            session = self._active_session(user_id, scope)
             if session is None:
                 return None
             page_size = max(1, int(session["page_size"]))
@@ -306,12 +389,21 @@ class EntertainmentMusicApplication:
             session["page"] = max(1, min(int(page), total_pages))
             return copy.deepcopy(session)
 
-    def select_song(self, user_id: str, index: int) -> dict[str, Any] | None:
+    def select_song(
+        self, user_id: str, index: int, *, scope: MusicSelectionScope | None = None,
+        owner_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        user_id = _selection_identity(str(user_id))
+        owner_id = user_id if owner_id is None else _selection_identity(owner_id)
+        # Legacy unscoped calls only support the original self-selection contract.
+        if owner_id != user_id and (scope is None or scope.private_user_id):
+            return None
         with self._lock:
-            session = self._active_session(user_id)
+            session = self._active_session(owner_id, scope)
             if session is None or not 1 <= int(index) <= len(session["songs"]):
                 return None
-            session["expire_at"] = self._clock() + int(self._config["select_timeout"])
+            if owner_id == user_id:
+                session["expire_at"] = self._clock() + int(self._config["select_timeout"])
             return copy.deepcopy(session["songs"][int(index) - 1])
 
 
@@ -324,5 +416,9 @@ __all__ = [
     "MUSIC_SEARCH_TOTAL_BUDGET_SECONDS",
     "MUSIC_SELECT_MAX_SESSION_BYTES",
     "MUSIC_SELECT_MAX_SESSIONS",
+    "MUSIC_SELECT_MAX_OWNER_BYTES",
+    "MusicSelectionScope",
+    "music_selection_command",
+    "parse_music_selection",
     "EntertainmentMusicApplication",
 ]

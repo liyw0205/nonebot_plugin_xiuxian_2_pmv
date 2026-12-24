@@ -637,7 +637,7 @@ CONFIG_EDITABLE_FIELDS = {
     },
     "cloud_backup_enabled": {
         "name": "开启自动云备份",
-        "description": "手动备份或更新插件时，是否自动上传到云端",
+        "description": "所有三类备份统一：开启时上传成功才删除本次本地，并清理超过10天的云端；关闭时备份完成后清理超过7天的三类本地备份。上传失败保留本地",
         "type": "bool",
         "category": "云备份设置"
     },
@@ -672,14 +672,14 @@ CONFIG_EDITABLE_FIELDS = {
         "category": "云备份设置"
     },
     "webdav_delete_days": {
-        "name": "云端自动清理天数",
-        "description": "删除云端多少天之前的旧备份。0 表示永不删除",
+        "name": "云端保留天数（兼容字段）",
+        "description": "旧字段保留用于兼容；统一云端保留期固定10天，修改此值不改变清理策略",
         "type": "int",
         "category": "云备份设置"
     },
     "local_backup_keep_days": {
-        "name": "本地备份保留天数",
-        "description": "本地 backups 下数据库/插件/配置备份超过该天数在下次备份时清理。0 表示不自动删，默认 10",
+        "name": "本地保留天数（兼容字段）",
+        "description": "旧字段保留用于兼容；关闭云备份时三类本地统一保留7天，修改此值不改变清理策略",
         "type": "int",
         "category": "云备份设置"
     },

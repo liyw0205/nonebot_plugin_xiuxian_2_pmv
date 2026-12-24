@@ -259,7 +259,8 @@ class NumericBackupTests(unittest.TestCase):
         paths = SimpleNamespace(data=self.source.parent, backups=self.root / "backups")
         self.manager.prepare_release_asset = Mock(return_value=(True, {"name": "project.tar.gz"}))
         self.manager.enhanced_backup_current_version = Mock(return_value=(True, "plugin backup"))
-        self.manager.backup_all_configs = Mock(return_value=(True, self.root / "config-backup.json"))
+        self.manager.backup_all_configs_for_update = Mock(return_value=(True, self.root / "config-backup.json"))
+        self.manager.cleanup_update_config_backup = Mock()
         self.manager.download_release = Mock(return_value=(False, "download boundary reached"))
         with patch(
             "nonebot_plugin_xiuxian_2.features.database_backups.factory.get_paths", return_value=paths

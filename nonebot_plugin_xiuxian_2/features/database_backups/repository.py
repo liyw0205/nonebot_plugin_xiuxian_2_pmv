@@ -17,6 +17,7 @@ from xml.etree import ElementTree as ET
 
 import requests
 
+from ..plugin_backups.retention import cleanup_local_backups as cleanup_known_local_backups
 from ...infrastructure.database.backup_capacity import preflight_capacity
 from .schemas import (
     DATABASE_BACKUP_ARCHIVE_PATTERN,
@@ -198,12 +199,6 @@ class DatabaseBackupRepository:
             remote_url = self._runtime.database_backup_webdav_join_url(
                 paths["base_url"], remote_relative
             )
-            response = self._head(remote_url, auth=paths["auth"], timeout=15, allow_redirects=False)
-            if int(getattr(response, "status_code", 0)) in {200, 204, 206, 301, 302}:
-                return True, f"远端已存在，跳过上传: {remote_relative}"
-            self._close_response(response)
-            response = None
-
             created, create_message = self._runtime.database_backup_webdav_make_directories(
                 paths["base_url"], paths["db_rel"], paths["auth"]
             )
@@ -211,7 +206,7 @@ class DatabaseBackupRepository:
                 return False, create_message
             with path.open("rb") as stream:
                 response = self._put(
-                    remote_url, data=stream, auth=paths["auth"], timeout=120
+                    remote_url, data=stream, auth=paths["auth"], timeout=120, allow_redirects=False
                 )
             status = int(getattr(response, "status_code", 0))
             if status in {200, 201, 204}:
@@ -223,29 +218,10 @@ class DatabaseBackupRepository:
             self._close_response(response)
 
     def cleanup_local_backups(self, keep_days: int) -> tuple[bool, str]:
-        try:
-            keep_days = int(keep_days)
-            if keep_days <= 0:
-                return True, "本地保留天数<=0，跳过清理"
-            if not self._backup_directory.exists():
-                return True, "备份目录不存在，跳过清理"
+        return self.cleanup_known_local_backups()
 
-            cutoff = self._now().timestamp() - keep_days * 24 * 60 * 60
-            deleted = 0
-            for path in self._backup_directory.glob(f"{DATABASE_BACKUP_PREFIX}*{DATABASE_BACKUP_SUFFIX}"):
-                try:
-                    metadata = path.lstat()
-                    if not stat.S_ISREG(metadata.st_mode):
-                        continue
-                    created = self._backup_timestamp(path, metadata.st_mtime)
-                    if created.timestamp() < cutoff:
-                        path.unlink()
-                        deleted += 1
-                except FileNotFoundError:
-                    continue
-            return True, f"数据库本地旧备份清理完成：删除{deleted}个（>{keep_days}天）"
-        except Exception as exc:
-            return False, f"清理旧备份失败: {exc}"
+    def cleanup_known_local_backups(self) -> tuple[bool, str]:
+        return cleanup_known_local_backups(self._backup_directory.parent, self._now())
 
     def list_local_backups(self) -> list[dict[str, Any]]:
         if not self._backup_directory.exists():

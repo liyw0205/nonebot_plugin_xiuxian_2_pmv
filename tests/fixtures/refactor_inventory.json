@@ -400,6 +400,12 @@
       "permission": "user"
     },
     {
+      "aliases": [],
+      "feature": "skins",
+      "name": "使用皮肤",
+      "permission": "user"
+    },
+    {
       "aliases": [
         "开启礼包"
       ],
@@ -413,6 +419,12 @@
       ],
       "feature": "accessory_package",
       "name": "使用饰品礼包",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "skins",
+      "name": "使用默认皮肤",
       "permission": "user"
     },
     {
@@ -2338,6 +2350,30 @@
     },
     {
       "aliases": [],
+      "feature": "skins",
+      "name": "皮肤兑换",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "skins",
+      "name": "皮肤列表",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "skins",
+      "name": "皮肤帮助",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "skins",
+      "name": "皮肤背包",
+      "permission": "user"
+    },
+    {
+      "aliases": [],
       "feature": "pet",
       "name": "砸蛋",
       "permission": "user"
@@ -2752,6 +2788,12 @@
       "feature": "base",
       "name": "赛季记录",
       "permission": "user"
+    },
+    {
+      "aliases": [],
+      "feature": "skins",
+      "name": "赠送皮肤",
+      "permission": "superuser"
     },
     {
       "aliases": [],
@@ -3636,6 +3678,10 @@
     "sign_in_task_projection",
     "simulator_feature_migrations",
     "skill_learning_operations",
+    "skin_equipped",
+    "skin_feature_migrations",
+    "skin_operations",
+    "skin_unlocks",
     "spirit_vein_lifecycle_operations",
     "sqlite_master",
     "statistics",
@@ -3809,6 +3855,7 @@
     "sect_fairyland",
     "sign_in",
     "simulator",
+    "skins",
     "status",
     "stickers",
     "stone_gift",

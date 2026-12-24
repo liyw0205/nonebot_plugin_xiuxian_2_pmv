@@ -517,6 +517,9 @@ async def show_rift_progress(bot: Bot, event: GroupMessageEvent | PrivateMessage
 
     # 只查询，不赠送
     progress_msg = update_rift_explore_count(user_id, do_give=False)
+    from ...skins.effects import apply_skin_text
+
+    progress_msg = apply_skin_text(user_id, "秘境", progress_msg)
 
     await handle_send(bot, event, progress_msg)
     await my_rift_count.finish()

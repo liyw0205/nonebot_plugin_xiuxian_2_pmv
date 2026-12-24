@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from ..plugin_backups.retention import finish_backup
 from .repository import ConfigBackupRepository, InvalidConfigBackup
 
 
@@ -77,6 +78,9 @@ class ConfigBackupApplication:
             path = self._repository.create_local_backup(
                 f"config_backup_{now.strftime('%Y%m%d_%H%M%S')}.json", backup_data
             )
+            completed, message, _ = self._finish_backup(path, now)
+            if not completed:
+                raise InvalidConfigBackup(message)
             return path
         finally:
             self._create_lock.release()
@@ -86,7 +90,7 @@ class ConfigBackupApplication:
         return success, result
 
     def backup_all_configs_with_details(
-        self, *, defer_cloud_cleanup: bool = False
+        self, *, defer_cloud_cleanup: bool = False, restore_for_update: bool = False
     ) -> tuple[bool, Path | str, bool]:
         if not self._create_lock.acquire(blocking=False):
             return False, "已有配置备份任务正在执行", False
@@ -104,17 +108,15 @@ class ConfigBackupApplication:
             path = self._repository.create_local_backup(
                 f"config_backup_{now.strftime('%Y%m%d_%H%M%S')}.json", backup_data
             )
-            cloud_uploaded = False
-            if self._runtime.configuration_backup_cloud_enabled():
-                uploaded, message = self._repository.upload_cloud_backup(path.name)
-                if uploaded:
-                    cloud_uploaded = True
-                    if not defer_cloud_cleanup:
-                        self._cleanup_cloud()
-                else:
-                    _logger.warning("配置云备份失败: %s", message)
-            self._cleanup_local(now)
-            return True, path, cloud_uploaded
+            restore_path = self._repository.create_update_restore_copy(path) if restore_for_update else None
+            completed, message, cloud_uploaded = self._finish_backup(
+                path, now, defer_cloud_cleanup=defer_cloud_cleanup
+            )
+            if not completed:
+                if restore_path is not None:
+                    self._repository.cleanup_update_restore_copy(restore_path)
+                return False, message, cloud_uploaded
+            return True, restore_path or path, cloud_uploaded
         except Exception as exc:
             _logger.exception("配置备份失败")
             return False, f"配置备份失败: {exc}", False
@@ -122,33 +124,14 @@ class ConfigBackupApplication:
             self._create_lock.release()
 
     def backup_cloud_config(self) -> tuple[bool, object]:
-        if not self._create_lock.acquire(blocking=False):
-            return False, "已有配置备份任务正在执行"
-        try:
-            now = self._runtime.configuration_backup_now()
-            values = self._runtime.configuration_backup_values()
-            backup_data = dict(values)
-            backup_data["_metadata"] = {
-                "backup_time": now.isoformat(),
-                "backup_fields": list(values.keys()),
-                "version": self._runtime.configuration_backup_version(),
-                "type": "config_backup",
-                "backup_type": "full",
-            }
-            path = self._repository.create_local_backup(
-                f"config_backup_{now.strftime('%Y%m%d_%H%M%S')}.json", backup_data
-            )
-            uploaded, message = self._repository.upload_cloud_backup(path.name)
-            self._cleanup_local(now)
-            if not uploaded:
-                return False, message
-            if self._runtime.configuration_backup_cloud_enabled():
-                self._cleanup_cloud()
-            return True, path
-        except Exception as exc:
-            return False, f"云备份失败: {exc}"
-        finally:
-            self._create_lock.release()
+        return self.backup_all_configs()
+
+    def backup_all_configs_for_update(self) -> tuple[bool, Path | str]:
+        success, result, _ = self.backup_all_configs_with_details(restore_for_update=True)
+        return success, result
+
+    def cleanup_update_config_backup(self, path: Path) -> None:
+        self._repository.cleanup_update_restore_copy(path)
 
     def list_local_backups(self) -> list[dict[str, Any]]:
         return self._repository.list_local_backups()
@@ -175,7 +158,9 @@ class ConfigBackupApplication:
         return self._repository.list_cloud_backups()
 
     def create_cloud_backup(self, local_path: str | Path) -> tuple[bool, str]:
-        return self._repository.upload_cloud_backup(Path(local_path).name)
+        path = self._repository.local_backup_path(Path(local_path).name)
+        completed, message, uploaded = self._finish_backup(path, self._runtime.configuration_backup_now())
+        return completed, message or (f"配置备份已上传并删除本地: {path.name}" if uploaded else f"配置备份本地保留: {path.name}")
 
     def sync_cloud_backup(
         self, filename: object, *, overwrite: bool = False
@@ -219,21 +204,14 @@ class ConfigBackupApplication:
             return dict(values)
         return {field: values[field] for field in fields if isinstance(field, str) and field in values}
 
-    def _cleanup_local(self, now: datetime) -> None:
-        try:
-            self._repository.cleanup_local_backups(
-                self._runtime.configuration_backup_keep_days(), now
-            )
-        except Exception as exc:
-            _logger.warning("配置本地旧备份清理异常: %s", exc)
-
-    def _cleanup_cloud(self) -> None:
-        try:
-            cleaned, message = self._runtime.configuration_backup_cleanup_cloud()
-            if not cleaned:
-                _logger.warning("配置云备份清理失败: %s", message)
-        except Exception as exc:
-            _logger.warning("配置云备份清理异常: %s", exc)
+    def _finish_backup(self, path: Path, now: datetime, *, defer_cloud_cleanup: bool = False):
+        return finish_backup(
+            path, cloud_enabled=self._runtime.configuration_backup_cloud_enabled(),
+            upload=lambda: self._repository.upload_cloud_backup(path.name),
+            cleanup_local=lambda: self._repository.cleanup_known_local_backups(now),
+            cleanup_cloud=self._runtime.configuration_backup_cleanup_cloud,
+            defer_cloud_cleanup=defer_cloud_cleanup,
+        )
 
 
 __all__ = ["ConfigBackupApplication", "ConfigBackupRuntime"]

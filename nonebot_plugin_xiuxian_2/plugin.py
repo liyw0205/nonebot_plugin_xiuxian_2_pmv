@@ -59,6 +59,9 @@ from .features.beg.application import BegApplication
 from .features.title.manifest import FEATURE as TITLE_FEATURE
 from .features.title.migrations import apply_title, apply_title_schema
 from .features.title.application import TitleApplication
+from .features.skins.manifest import FEATURE as SKINS_FEATURE
+from .features.skins.migrations import apply_skins, apply_skins_operation_result
+from .features.skins.application import SkinApplication
 from .features.sign_in.manifest import FEATURE as SIGN_IN_FEATURE
 from .features.sign_in.migrations import apply_lottery, apply_lottery_audit, apply_sign_in, apply_sign_in_daily, apply_sign_in_makeup_source, apply_sign_in_query_indexes, apply_sign_in_statistics, apply_sign_in_tasks
 from .features.tasks.application import TaskClaimApplication
@@ -675,6 +678,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sign_in.004", "sign_in_daily_receipts", apply_sign_in_daily),
         Migration("sign_in.005", "sign_in_daily_makeup_source", apply_sign_in_makeup_source),
         Migration("sign_in.006", "sign_in_query_indexes", apply_sign_in_query_indexes),
+        Migration("skins.001", "skin_inventory_and_equipment", apply_skins),
+        Migration("skins.002", "skin_operation_result_receipts", apply_skins_operation_result),
         Migration("stone_gift.001", "stone_gift_operations", apply_stone_gift),
         Migration("stone_gift.002", "stone_gift_limits", apply_stone_gift_limits),
         Migration("stone_gift.003", "stone_gift_history_indexes", apply_stone_gift_history_indexes),
@@ -698,6 +703,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("tianti_training.010", "tianti_game_history_indexes", apply_tianti_game_history_indexes),
         Migration("title.001", "title_feature_migrations", apply_title),
         Migration("title.002", "title_schema", apply_title_schema),
+
         Migration("tower.001", "tower_feature_migrations", apply_tower),
         Migration("tower.002", "tower_purchase_operations", apply_tower_purchase),
         Migration("tower.003", "tower_settlement_operations", apply_tower_settlement),
@@ -766,6 +772,8 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "tower.004",
         "tower.005",
         "title.002",
+        "skins.001",
+        "skins.002",
         "combat_settlement.003",
         "combat_settlement.004",
         "dungeon.003",
@@ -887,6 +895,8 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "pet.005",
         "title.001",
         "title.002",
+        "skins.001",
+        "skins.002",
         "combat_settlement.003",
         "combat_settlement.004",
         "dungeon.003",
@@ -1061,6 +1071,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(SECT_FAIRYLAND_FEATURE)
     if SIGN_IN_FEATURE.key not in disabled:
         registry.register(SIGN_IN_FEATURE)
+    if SKINS_FEATURE.key not in disabled:
+        registry.register(SKINS_FEATURE)
     if STONE_GIFT_FEATURE.key not in disabled:
         registry.register(STONE_GIFT_FEATURE)
     if TIANTI_SETTLEMENT_FEATURE.key not in disabled:
@@ -1121,6 +1133,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         disabled.add(BEG_FEATURE.key)
     if context.settings is not None and not context.settings.get("title_enabled", True):
         disabled.add(TITLE_FEATURE.key)
+    if context.settings is not None and not context.settings.get("skins_enabled", True):
+        disabled.add(SKINS_FEATURE.key)
     if context.settings is not None and not context.settings.get("sign_in_enabled", True):
         disabled.add(SIGN_IN_FEATURE.key)
     if context.settings is not None and not context.settings.get("stone_gift_enabled", True):
@@ -1387,6 +1401,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             "interactive": InteractiveApplication(str(context.database.path("game_db"))),
             "beg": BegApplication(str(context.database.path("game_db"))),
             "title": TitleApplication(str(context.database.path("player_db"))),
+            "skins": SkinApplication(str(context.database.path("player_db"))),
             "sign_in": SignInApplication(
                 str(context.database.path("game_db")),
                 random_source=context.random,
@@ -1652,6 +1667,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             from .adapters.nonebot.player_checks import configure_player_stamina_application
             from .features.combat_settlement.engine import configure_player_state_application
             from .features.buff.presentation.buff_commands import configure_buff_application
+            from .features.skins.presentation.skins_commands import configure_skin_application, configure_skin_game_database
             from .features.map.presentation.map_commands import configure_map_application
             from .features.work.presentation.work_commands import configure_work_settlement_application
             from .features.sect.presentation.sect_commands import configure_sect_task_effects
@@ -1680,6 +1696,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             configure_player_state_application(context.services["player_state"])
             configure_boss_player_state_application(context.services["player_state"])
             configure_buff_application(context.services["buff"])
+            configure_skin_application(context.services["skins"])
+            configure_skin_game_database(context.database.path("game_db"))
             configure_map_application(context.services["map"])
             configure_work_settlement_application(work_settlement_application)
             configure_sect_task_effects(context.services["sect"])
@@ -1921,6 +1939,8 @@ def manifest_json() -> dict[str, Any]:
 async def startup(context: RuntimeContext | None = None):
     context = context or build_runtime_context()
     disabled = set()
+    if context.settings is not None and not context.settings.get("skins_enabled", True):
+        disabled.add(SKINS_FEATURE.key)
     if context.settings is not None and not context.settings.get("daily_fortune_enabled", True):
         disabled.add(DAILY_FORTUNE_FEATURE.key)
     if context.settings is not None and not context.settings.get("illusion_enabled", True):

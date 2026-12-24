@@ -11,7 +11,7 @@ FEATURE_COMMAND_IDENTITIES = {
         "buff", "compensation", "daily", "dongfu", "dufang", "dungeon", "entertainment",
         "fusion", "growth", "impart", "impart_pk", "info", "lunhui", "map", "mixelixir",
         "natal_treasure", "past_life", "pet", "puppet", "rift", "scheduler",
-        "sect", "status", "tasks", "tianti", "title", "tower", "trade",
+        "sect", "skins", "status", "tasks", "tianti", "title", "tower", "trade",
         "training", "work", "world_events",
     )},
 }

@@ -9,6 +9,7 @@ import zipfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
+from .retention import cleanup_local_backups
 from .schemas import (
     ARCHIVE_PREFIX,
     ARCHIVE_SUFFIX,
@@ -87,35 +88,10 @@ class PluginBackupCreationRepository:
             temporary_path.unlink(missing_ok=True)
 
     def cleanup_local_backups(self, now: datetime, keep_days: int) -> tuple[bool, str]:
-        if keep_days <= 0:
-            return True, "本地保留天数<=0，跳过清理"
-        try:
-            entries = os.scandir(self._backup_directory)
-        except FileNotFoundError:
-            return True, "备份目录不存在，跳过清理"
+        return self.cleanup_known_local_backups(now)
 
-        deleted = 0
-        with entries:
-            for entry in entries:
-                if not entry.name.startswith(ARCHIVE_PREFIX) or not entry.name.endswith(ARCHIVE_SUFFIX):
-                    continue
-                try:
-                    metadata = entry.stat(follow_symlinks=False)
-                    if not stat.S_ISREG(metadata.st_mode):
-                        continue
-                    timestamp_match = _TIMESTAMP.search(Path(entry.name).stem)
-                    if timestamp_match:
-                        created = datetime.strptime(
-                            timestamp_match.group(0), "%Y%m%d_%H%M%S"
-                        )
-                    else:
-                        created = datetime.fromtimestamp(metadata.st_mtime)
-                    if (now - created).days > keep_days:
-                        Path(entry.path).unlink()
-                        deleted += 1
-                except (OSError, ValueError):
-                    continue
-        return True, f"本地清理完成，删除 {deleted} 个旧插件备份"
+    def cleanup_known_local_backups(self, now: datetime) -> tuple[bool, str]:
+        return cleanup_local_backups(self._backup_directory, now)
 
     def _add_tree(
         self,

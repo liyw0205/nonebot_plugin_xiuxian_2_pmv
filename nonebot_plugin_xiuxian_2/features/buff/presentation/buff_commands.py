@@ -10,6 +10,7 @@ from ....adapters.nonebot.command_guard import guard_command, result_failure, re
 from ...base.economy_application import PlayerEconomyApplication
 from ...player_state.application import PlayerStateApplication
 from ...mixelixir.harvest_rules import field_status_text
+from ...skins.effects import apply_skin_text
 from ..pvp_battle import calculate_battle
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
@@ -755,6 +756,7 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         capped = exp_gain >= plan.exp_cap - int(use_exp)
         prefix = "修炼结束，本次修炼到达上限，共增加修为：" if capped else "修炼结束，增加修为："
         msg = f"{prefix}{number_to(exp_gain)}{recovery_msg}{plan.spirit_vein_message}"
+        msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[修炼] 修炼60秒，获得修为{number_to(exp_gain)}")
         await handle_send(bot, event, msg, button_id=XiuConfig().button_id, md_type="buff", k1="修炼", v1="修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
         await up_exp.finish()
@@ -815,6 +817,7 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         capped = result.exp_gain >= user_get_exp_max
         prefix = "修炼结束，本次修炼到达上限" if capped else "修炼结束"
         msg = f"{prefix}，共增加修为：{result.exp_gain},消耗灵石：{result.stone_cost}"
+        msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[灵石修炼] 消耗灵石{number_to(result.stone_cost)}，获得修为{number_to(result.exp_gain)}")
     await handle_send(bot, event, msg, md_type="buff", k1="灵石修炼", v1="灵石修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
     await stone_exp.finish()

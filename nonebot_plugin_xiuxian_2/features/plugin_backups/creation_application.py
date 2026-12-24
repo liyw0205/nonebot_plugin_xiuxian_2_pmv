@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 from .creation_repository import PluginBackupCreationRepository
+from .retention import finish_backup
 
 
 _logger = logging.getLogger(__name__)
@@ -73,39 +74,26 @@ class PluginBackupCreationApplication:
             _logger.exception("插件备份失败")
             return PluginBackupCreationResult(False, str(exc))
 
-        cloud_uploaded = False
-        try:
-            if self._runtime.plugin_backup_cloud_enabled():
-                uploaded, message = self._runtime.plugin_backup_upload_cloud(path)
-                cloud_uploaded = uploaded
-                if uploaded:
-                    _logger.info("云备份结果: %s", message)
-                    if not defer_cloud_cleanup:
-                        self.cleanup_cloud_backups()
-                else:
-                    _logger.warning("云备份失败: %s", message)
-        except Exception as exc:
-            _logger.warning("云备份执行异常: %s", exc)
+        completed, message, cloud_uploaded = finish_backup(
+            path, cloud_enabled=self._runtime.plugin_backup_cloud_enabled(),
+            upload=lambda: self._runtime.plugin_backup_upload_cloud(path),
+            cleanup_local=lambda: self._repository.cleanup_known_local_backups(now),
+            cleanup_cloud=self.cleanup_cloud_backups,
+            defer_cloud_cleanup=defer_cloud_cleanup,
+        )
+        return PluginBackupCreationResult(completed, path if completed else message, cloud_uploaded)
 
-        try:
-            cleaned, message = self._repository.cleanup_local_backups(
-                now, self._runtime.plugin_backup_keep_days()
-            )
-            if not cleaned:
-                _logger.warning("插件本地旧备份清理失败: %s", message)
-        except Exception as exc:
-            _logger.warning("插件本地旧备份清理异常: %s", exc)
-        return PluginBackupCreationResult(True, path, cloud_uploaded)
-
-    def cleanup_cloud_backups(self) -> None:
+    def cleanup_cloud_backups(self) -> tuple[bool, str]:
         try:
             cleaned, message = self._runtime.plugin_backup_cleanup_cloud()
             if cleaned:
                 _logger.info("%s", message)
             else:
                 _logger.warning("%s", message)
+            return cleaned, message
         except Exception as exc:
             _logger.warning("云端旧备份清理异常: %s", exc)
+            return False, str(exc)
 
 
 __all__ = [
