@@ -104,13 +104,13 @@ SKIN_HELP = (
     "> 查看已拥有、已装备与未拥有的皮肤\n"
     "- 皮肤列表 [类别/页码]\n"
     "> 查看皮肤目录、来源与效果，可按类别筛选\n"
-    "- 使用皮肤 名称/ID\n"
+    "- 使用皮肤 名称\n"
     "> 装备一款皮肤；主题会同时装备多个类别\n"
-    "- 使用默认皮肤 [类别/名称/ID]\n"
+    "- 使用默认皮肤 [类别]\n"
     "> 取消对应类别；不带参数时取消全部\n"
-    "- 皮肤兑换 名称/ID\n"
+    "- 皮肤兑换 名称\n"
     "> 用世界BOSS积分或通天塔积分兑换皮肤\n"
-    "- 赠送皮肤 名称/ID [用户/@用户]\n"
+    "- 赠送皮肤 名称 [用户/@用户]\n"
     "> 仅超级用户，用于活动奖励发放\n"
     "\n**皮肤类别**\n"
     "> " + "、".join(CATEGORY_LABELS[name] for name in CATEGORY_NAMES) + "\n"
@@ -220,7 +220,7 @@ async def skin_equip_(
         await skin_equip_cmd.finish()
     plain = args.extract_plain_text().strip()
     if not plain:
-        await handle_send(bot, event, "用法：使用皮肤 名称/ID\n示例：使用皮肤 剑心通明")
+        await handle_send(bot, event, "用法：使用皮肤 名称\n示例：使用皮肤 剑心通明")
         await skin_equip_cmd.finish()
     user_id = str(user_info["user_id"])
     skin = find_skin(plain)
@@ -318,7 +318,7 @@ async def skin_exchange_(
         await skin_exchange_cmd.finish()
     skin = find_skin(plain)
     if skin is None:
-        await handle_send(bot, event, "未找到该皮肤，请用【皮肤列表】查看可用的 ID 与名称。")
+        await handle_send(bot, event, "未找到该皮肤，请发送【皮肤列表】查看皮肤名称。")
         await skin_exchange_cmd.finish()
     if skin.exchange is None:
         await handle_send(

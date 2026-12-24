@@ -113,6 +113,30 @@ def test_all_themes_cover_all_six_categories_and_singles_cover_one():
             assert len(skin.effects) == 1
 
 
+def test_desc_and_source_are_player_friendly_without_internal_ids():
+    import re
+
+    raw = json.loads((ROOT / "data/xiuxian/修炼物品/皮肤.json").read_text(encoding="utf-8"))
+    catalog = load_skins()
+    for sid, entry in raw.items():
+        desc = str(entry.get("desc", ""))
+        source = str(entry.get("source", ""))
+        assert not re.search(r"\b\d{4,}\b", desc), f"{sid} desc leaks number: {desc}"
+        assert "ID" not in desc, desc
+        assert "ID " not in source and "（ID" not in source, f"{sid} source leaks ID: {source}"
+        # Title IDs must not appear even bare in source
+        assert not re.search(r"\b30\d{3}\b|\b31\d{3}\b", source), f"{sid} source leaks ID: {source}"
+        # Clean prose, no dev scaffolding phrases
+        assert "全字段标签与分支文案焕新" not in desc
+    for skin in catalog.values():
+        # Rendered catalog entries must not show raw skin IDs like 🆔 31000
+        assert skin.name
+    from nonebot_plugin_xiuxian_2.features.skins.presentation.skins_messages import render_catalog
+    text, _ = render_catalog(list(catalog.values()), owned=(31001,), equipped={"修炼": 31001})
+    assert "🆔" not in text
+    assert not re.search(r"（31\d{3}）", text)
+
+
 def test_zero_duplicate_poems_and_footers():
     catalog = load_skins()
     poems = [e["poem"] for s in catalog.values() for e in s.effects.values()]

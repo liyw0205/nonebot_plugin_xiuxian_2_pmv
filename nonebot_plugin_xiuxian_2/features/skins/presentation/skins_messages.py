@@ -30,7 +30,7 @@ def _equipped_state_text(equipped: Mapping[str, int], catalog: Iterable[SkinDefi
         if skin is None:
             lines.append(f"> {CATEGORY_LABELS[category]}：默认")
         else:
-            lines.append(f"> {CATEGORY_LABELS[category]}：{skin.name}（{skin.id}）")
+            lines.append(f"> {CATEGORY_LABELS[category]}：{skin.name}")
     return lines
 
 
@@ -48,15 +48,13 @@ def render_bag(state: Mapping[str, Any], catalog: Iterable[SkinDefinition]) -> s
     lines.append("")
 
     if owned:
-        owned_names = [
-            f"{skin.name}（{skin.id}）" for skin in skins if skin.id in owned
-        ]
+        owned_names = [skin.name for skin in skins if skin.id in owned]
         lines.append("已拥有：" + "、".join(owned_names))
     else:
         lines.append("已拥有：暂无")
     missing = [skin for skin in skins if skin.id not in owned]
     if missing:
-        lines.append("未拥有：" + "、".join(f"{skin.name}（{skin.id}）" for skin in missing))
+        lines.append("未拥有：" + "、".join(skin.name for skin in missing))
     else:
         lines.append("未拥有：无")
 
@@ -67,7 +65,7 @@ def render_bag(state: Mapping[str, Any], catalog: Iterable[SkinDefinition]) -> s
             "🎁 本次自动解锁奖励：" + "、".join(names.get(skin_id, str(skin_id)) for skin_id in granted)
         )
     lines.append("")
-    lines.append("用【使用皮肤 名称/ID】装备，用【使用默认皮肤 类别】恢复默认；称号、活动签到与集齐系列奖励会在打开背包时自动结算。")
+    lines.append("发送【使用皮肤 名称】装备，发送【使用默认皮肤 类别】恢复默认；称号、活动签到与集齐奖励会在打开背包时自动获得。")
     return "\n".join(lines)
 
 
@@ -96,14 +94,13 @@ def _catalog_entry(
     else:
         state = "🔒 未拥有"
     lines = [
-        f"🆔 {skin.id}｜{skin.name}",
-        f"类型：{skin.kind_label} ｜ 覆盖：{skin.display_categories}",
+        f"✨ {skin.name}",
+        f"类型：{skin.kind_label}｜覆盖：{skin.display_categories}",
     ]
+    if skin.desc:
+        lines.append(f"简介：{skin.desc}")
     if skin.source:
         lines.append(f"来源：{skin.source}")
-    effect = _effect_summary(skin)
-    if effect:
-        lines.append(f"效果：{effect}")
     lines.append(f"状态：{state}")
     return "\n".join(lines)
 
@@ -122,12 +119,14 @@ def _catalog_entry_with_series(
         extra.append(f"所属系列：{series}")
     if members:
         member_names = [
-            f"{catalog_by_id[m].name}（{m}）" if m in catalog_by_id else str(m)
+            catalog_by_id[m].name if m in catalog_by_id else ""
             for m in members
         ]
-        extra.append("系列包含：" + "、".join(member_names))
+        member_names = [m for m in member_names if m]
+        if member_names:
+            extra.append("系列部件：" + "、".join(member_names))
         if skin.source_type == "activity" and skin.source.startswith("集齐"):
-            extra.append("集齐以上部件后自动解锁本主题")
+            extra.append("集齐以上部件后自动解锁本套装")
     if not extra:
         return text
     lines = text.splitlines()
@@ -194,11 +193,9 @@ def render_exchange_list(
     lines.append("可用积分兑换的皮肤：")
     for skin in rows:
         state = "已拥有" if skin.id in owned_set else "未拥有"
-        lines.append(
-            f"• {skin.id} {skin.name}：{skin.exchange_label}（{state}）"
-        )
+        lines.append(f"• {skin.name}：{skin.exchange_label}（{state}）")
     lines.append("")
-    lines.append("用法：【皮肤兑换 皮肤ID/名称】")
+    lines.append("用法：【皮肤兑换 皮肤名称】")
     return "\n".join(lines)
 
 
@@ -210,13 +207,13 @@ def equip_result_message(result: SkinOperationResult) -> str:
     if result.status == "applied":
         categories = result.data.get("categories") or ()
         suffix = f"\n本次生效：{_categories_text(categories)}" if categories else ""
-        return f"✅ 已使用皮肤【{result.skin_name}】（ID {result.skin_id}）。{suffix}"
+        return f"✅ 已使用皮肤【{result.skin_name}】。{suffix}"
     if result.status == "already_equipped":
         return f"【{result.skin_name}】已经在使用中。"
     if result.status == "not_owned":
         return f"你还没有获得皮肤【{result.skin_name}】，可通过【皮肤兑换】或活动奖励获得。"
     if result.status == "unknown_skin":
-        return "未找到该皮肤，请用【皮肤列表】查看可用的 ID 与名称。"
+        return "未找到该皮肤，请发送【皮肤列表】查看皮肤名称。"
     if result.status == "schema_missing":
         return "皮肤系统尚未完成数据升级，请稍后再试。"
     if result.status == "validation_error":
@@ -279,7 +276,7 @@ def exchange_result_message(result: SkinOperationResult) -> str:
     if result.status == "not_exchangeable":
         return f"皮肤【{result.skin_name}】不支持积分兑换，可通过称号奖励或活动奖励获得。"
     if result.status == "unknown_skin":
-        return "未找到该皮肤，请用【皮肤列表】查看可用的 ID 与名称。"
+        return "未找到该皮肤，请发送【皮肤列表】查看皮肤名称。"
     if result.status == "schema_missing":
         return "皮肤系统尚未完成数据升级，请稍后再试。"
     if result.status == "state_changed":
@@ -291,13 +288,13 @@ def exchange_result_message(result: SkinOperationResult) -> str:
 
 def grant_result_message(result: SkinOperationResult, *, target_label: str) -> str:
     if result.status == "applied":
-        return f"🎁 已向 {target_label} 赠送皮肤【{result.skin_name}】（ID {result.skin_id}）。"
+        return f"🎁 已向 {target_label} 赠送皮肤【{result.skin_name}】。"
     if result.status == "already_owned":
         return f"{target_label} 已经拥有皮肤【{result.skin_name}】。"
     if result.status == "duplicate":
         return "本次赠送请求已经处理，无需重复提交。"
     if result.status == "unknown_skin":
-        return "未找到该皮肤，请用【皮肤列表】查看可用的 ID 与名称。"
+        return "未找到该皮肤，请发送【皮肤列表】查看皮肤名称。"
     if result.status == "schema_missing":
         return "皮肤系统尚未完成数据升级，请稍后再试。"
     if result.reason == "operation_payload_conflict":
