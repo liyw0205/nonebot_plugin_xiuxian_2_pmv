@@ -92,9 +92,9 @@ def test_activity_sign_in_reward_is_granted_only_at_seven_successful_days(app, t
 
 
 def test_render_catalog_uses_natural_labels(app):
-    text, pages = render_catalog(app.catalog(), owned=(31001,), equipped={"修炼": 31001})
-    assert pages >= 1
-    assert "剑心通明" in text and "修炼皮肤" in text
+    md_text, plain_text = render_catalog(app.catalog(), owned=(31001,), equipped={"修炼": 31001})
+    assert "剑心通明" in md_text and "修炼皮肤" not in md_text
+    assert "剑心通明" in plain_text and "修炼" in plain_text
 
 
 def test_skin_migration_is_registered_for_player_db_only():

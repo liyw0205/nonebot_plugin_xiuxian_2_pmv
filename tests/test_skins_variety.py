@@ -168,7 +168,7 @@ def test_desc_and_source_are_player_friendly_without_internal_ids():
         # Rendered catalog entries must not show raw skin IDs like 🆔 31000
         assert skin.name
     from nonebot_plugin_xiuxian_2.features.skins.presentation.skins_messages import render_catalog
-    text, _ = render_catalog(list(catalog.values()), owned=(31001,), equipped={"修炼": 31001})
+    text, _plain = render_catalog(list(catalog.values()), owned=(31001,), equipped={"修炼": 31001})
     assert "🆔" not in text
     assert not re.search(r"（31\d{3}）", text)
 

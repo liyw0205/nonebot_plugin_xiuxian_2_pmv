@@ -19,6 +19,7 @@ from ....adapters.nonebot.event_bridge import (
     get_at_user_id,
 )
 from ....adapters.nonebot.message_helpers import handle_send
+from ....adapters.nonebot.markdown import build_md_command_link
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.command_guard import guard_command
 from ....compatibility.framework import CommandArg, SUPERUSER
@@ -33,6 +34,7 @@ from ..data import (
     find_skin,
     resolve_category,
 )
+from .skins_messages import CATEGORY_SHORT
 from .skins_messages import (
     default_skin_result_message,
     equip_result_message,
@@ -51,6 +53,43 @@ _skin_game_database = get_paths().game_db
 def configure_skin_game_database(database: str | Any) -> None:
     global _skin_game_database
     _skin_game_database = database
+
+
+async def _send_skin_md(bot: Bot, event: Any, md_text: str, plain_text: str, keyboard_rows=None) -> None:
+    await handle_send(
+        bot,
+        event,
+        md_text,
+        native_markdown=True,
+        fallback_msg=plain_text,
+        keyboard_rows=keyboard_rows,
+        at_msg=False,
+    )
+
+
+def _result_md(text: str, links: list[tuple[str, str]]) -> str:
+    link_md = " ｜ ".join(build_md_command_link(label, cmd) for label, cmd in links)
+    return f"{text}\n\n---\n{link_md}"
+
+
+def _parse_filter_page(plain: str, allowed_short_map: dict[str, str] | None = None) -> tuple[str | None, int] | None:
+    """Parse '修炼 2' / '2' / '修炼' / '' for skin list/bag/exchange."""
+    parts = plain.split()
+    if not parts:
+        return None, 1
+    category = None
+    page = 1
+    for part in parts:
+        clean = part.replace("第", "").replace("页", "")
+        if clean.isdigit():
+            page = max(1, int(clean))
+            continue
+        cand = resolve_category(part)
+        if cand is not None and (allowed_short_map is None or cand in allowed_short_map):
+            category = cand
+            continue
+        return None, -1
+    return category, page
 
 
 def _inventory(user_id: str) -> dict[str, Any]:
@@ -133,24 +172,25 @@ skin_help_cmd = on_command("皮肤帮助", priority=15, block=True)
 
 @skin_bag_cmd.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("皮肤背包")
-async def skin_bag_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
+async def skin_bag_(
+    bot: Bot,
+    event: GroupMessageEvent | PrivateMessageEvent,
+    args: Message = CommandArg(),
+):
     bot, _ = await assign_bot(bot=bot, event=event)
     is_user, user_info, message = check_user(event)
     if not is_user:
         await handle_send(bot, event, message, md_type="我要修仙")
         await skin_bag_cmd.finish()
+    plain_arg = args.extract_plain_text().strip() if hasattr(args, "extract_plain_text") else ""
+    _, page = _parse_filter_page(plain_arg) or (None, 1)
+    if page < 0:
+        page = 1
     state = _inventory(user_info["user_id"])
-    await handle_send(
-        bot,
-        event,
-        render_bag(state, skin_application.catalog()),
-        md_type="皮肤",
-        k1="列表",
-        v1="皮肤列表",
-        k2="兑换",
-        v2="皮肤兑换",
-        k3="帮助",
-        v3="皮肤帮助",
+    md_text, plain_text = render_bag(state, skin_application.catalog(), page=page)
+    await _send_skin_md(
+        bot, event, md_text, plain_text,
+        keyboard_rows=[[("皮肤列表", "皮肤列表"), ("皮肤兑换", "皮肤兑换"), ("全部默认", "使用默认皮肤")]],
     )
     await skin_bag_cmd.finish()
 
@@ -167,41 +207,28 @@ async def skin_list_(
     if not is_user:
         await handle_send(bot, event, message, md_type="我要修仙")
         await skin_list_cmd.finish()
-    plain = args.extract_plain_text().strip()
-    category = None
-    page = 1
-    if plain:
-        if plain.isdigit():
-            page = int(plain)
-        else:
-            category = resolve_category(plain)
-            if category is None:
-                await handle_send(
-                    bot,
-                    event,
-                    "未找到该皮肤类别。可用类别："
-                    + "、".join(CATEGORY_LABELS[name] for name in CATEGORY_NAMES),
-                )
-                await skin_list_cmd.finish()
+    plain = args.extract_plain_text().strip() if hasattr(args, "extract_plain_text") else ""
+    parsed = _parse_filter_page(plain)
+    category, page = parsed if parsed else (None, 1)
+    if page < 0:
+        await handle_send(
+            bot,
+            event,
+            "未找到该皮肤类别。可用类别："
+            + "、".join(CATEGORY_LABELS[name] for name in CATEGORY_NAMES),
+        )
+        await skin_list_cmd.finish()
     state = _inventory(user_info["user_id"])
-    text, _ = render_catalog(
+    md_text, plain_text = render_catalog(
         skin_application.catalog(),
         owned=state["owned"],
         equipped=state["equipped"],
         page=page,
         category=category,
     )
-    await handle_send(
-        bot,
-        event,
-        text,
-        md_type="皮肤",
-        k1="背包",
-        v1="皮肤背包",
-        k2="兑换",
-        v2="皮肤兑换",
-        k3="帮助",
-        v3="皮肤帮助",
+    await _send_skin_md(
+        bot, event, md_text, plain_text,
+        keyboard_rows=[[("皮肤背包", "皮肤背包"), ("皮肤兑换", "皮肤兑换"), ("皮肤帮助", "皮肤帮助")]],
     )
     await skin_list_cmd.finish()
 
@@ -220,7 +247,8 @@ async def skin_equip_(
         await skin_equip_cmd.finish()
     plain = args.extract_plain_text().strip()
     if not plain:
-        await handle_send(bot, event, "用法：使用皮肤 名称\n示例：使用皮肤 剑心通明")
+        md_text = _result_md("用法：**使用皮肤 名称**\n例如：使用皮肤 剑心通明", [("看看皮肤列表", "皮肤列表"), ("打开皮肤背包", "皮肤背包")])
+        await handle_send(bot, event, md_text, native_markdown=True, fallback_msg="用法：使用皮肤 名称\n例如：使用皮肤 剑心通明", at_msg=False)
         await skin_equip_cmd.finish()
     user_id = str(user_info["user_id"])
     skin = find_skin(plain)
@@ -234,17 +262,17 @@ async def skin_equip_(
         except DomainError as exc:
             await _skin_action_error(bot, event, exc)
             await skin_equip_cmd.finish()
+    base_msg = equip_result_message(result)
+    if result.status == "applied" and skin is not None:
+        cats_arg = CATEGORY_SHORT[skin.effect_categories[0]] if len(skin.effect_categories) == 1 else ""
+        links = [("恢复默认", f"使用默认皮肤 {cats_arg}".strip()), ("返回皮肤背包", "皮肤背包")]
+    elif result.status == "not_owned" and skin is not None and skin.exchange is not None:
+        links = [("去兑换", f"皮肤兑换 {skin.name}"), ("返回皮肤列表", "皮肤列表")]
+    else:
+        links = [("皮肤列表", "皮肤列表"), ("皮肤背包", "皮肤背包")]
     await handle_send(
-        bot,
-        event,
-        equip_result_message(result),
-        md_type="皮肤",
-        k1="列表",
-        v1="皮肤列表",
-        k2="默认",
-        v2="使用默认皮肤",
-        k3="帮助",
-        v3="皮肤帮助",
+        bot, event, _result_md(base_msg, links),
+        native_markdown=True, fallback_msg=base_msg, at_msg=False,
     )
     await skin_equip_cmd.finish()
 
@@ -272,17 +300,10 @@ async def skin_default_(
     except DomainError as exc:
         await _skin_action_error(bot, event, exc)
         await skin_default_cmd.finish()
+    base_msg = default_skin_result_message(result)
     await handle_send(
-        bot,
-        event,
-        default_skin_result_message(result),
-        md_type="皮肤",
-        k1="列表",
-        v1="皮肤列表",
-        k2="背包",
-        v2="皮肤背包",
-        k3="帮助",
-        v3="皮肤帮助",
+        bot, event, _result_md(base_msg, [("打开皮肤背包", "皮肤背包"), ("看看皮肤列表", "皮肤列表")]),
+        native_markdown=True, fallback_msg=base_msg, at_msg=False,
     )
     await skin_default_cmd.finish()
 
@@ -301,19 +322,13 @@ async def skin_exchange_(
         await skin_exchange_cmd.finish()
     user_id = user_info["user_id"]
     plain = args.extract_plain_text().strip()
-    if not plain:
+    if not plain or plain.startswith("第") and plain.endswith("页") and plain[1:-1].isdigit():
         state = _inventory(user_id)
-        await handle_send(
-            bot,
-            event,
-            render_exchange_list(skin_application.catalog(), state["owned"]),
-            md_type="皮肤",
-            k1="背包",
-            v1="皮肤背包",
-            k2="列表",
-            v2="皮肤列表",
-            k3="帮助",
-            v3="皮肤帮助",
+        ep = int(plain[1:-1]) if plain else 1
+        md_text, plain_text = render_exchange_list(skin_application.catalog(), state["owned"], page=ep)
+        await _send_skin_md(
+            bot, event, md_text, plain_text,
+            keyboard_rows=[[("皮肤背包", "皮肤背包"), ("皮肤列表", "皮肤列表")]],
         )
         await skin_exchange_cmd.finish()
     skin = find_skin(plain)
@@ -336,17 +351,15 @@ async def skin_exchange_(
     except DomainError as exc:
         await _skin_action_error(bot, event, exc)
         await skin_exchange_cmd.finish()
+    base_msg = exchange_result_message(result)
+    links: list[tuple[str, str]]
+    if result.status in {"applied", "already_owned"}:
+        links = [("立即使用", f"使用皮肤 {skin.name}"), ("返回皮肤背包", "皮肤背包")]
+    else:
+        links = [("皮肤兑换列表", "皮肤兑换"), ("返回皮肤背包", "皮肤背包")]
     await handle_send(
-        bot,
-        event,
-        exchange_result_message(result),
-        md_type="皮肤",
-        k1="列表",
-        v1="皮肤列表",
-        k2="背包",
-        v2="皮肤背包",
-        k3="帮助",
-        v3="皮肤帮助",
+        bot, event, _result_md(base_msg, links),
+        native_markdown=True, fallback_msg=base_msg, at_msg=False,
     )
     await skin_exchange_cmd.finish()
 
