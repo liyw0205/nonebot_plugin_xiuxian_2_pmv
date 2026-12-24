@@ -26,10 +26,10 @@ def test_status_panel_partial_quote_short_values_normal_long_notes_quoted():
     )
     out = refine_markdown_quotes(msg)
     assert "**我的状态**" in out and "> **我的状态**" not in out
-    # Short numeric values normal size (not quoted)
-    assert "\n123456/200000 (61.23%)\n" in out
-    assert "\n20.95兆\n" in out
-    # Long note stays quoted (partial shrink)
+    # Only first 2 hero values stay normal-sized; remaining values are quoted (partial shrink)
+    assert "\n123456/200000 (61.23%)\n" in out  # first hero value normal
+    assert "\n> 20.95兆\n" in out              # later value quoted smaller
+    assert "\n> 350000\n" in out
     assert "\n> 两仪心经（这是一段非常长" in out
 
 

@@ -133,13 +133,14 @@ def _is_short_value(text: str) -> bool:
 def refine_markdown_quotes(msg: str) -> str:
     """Normalize `>` quote usage so font sizes follow semantics, not habit.
 
+    QQ default font is large, so long lists and panel values read better slightly smaller.
+
     Rules (never touch fenced code blocks):
     1. Headings (`**...**`, `【...】`, `# ...`) and `---` never carry `>`.
-    2. Short result cards (<=4 content lines): unquote values so results are normal-sized.
-    3. Label->value panels (>=3 label/value pairs): keep labels normal, unquote short data
-       values, and only quote long explanatory text -> "部分缩小".
-    4. Long prose/help blocks already mostly quoted (>=50% lines quoted, >=6 lines):
-       keep the "标题正常 + 正文缩小" layout, ensuring the heading itself is unquoted.
+    2. Short result cards (<=4 content lines): unquote values so the key result stands out.
+    3. Label->value panels (>=3 label/value pairs): labels stay normal, only the first 1-2
+       hero values stay normal-sized for emphasis, remaining values are quoted -> "部分缩小".
+    4. Long prose/help blocks: heading normal, body quoted -> "标题正常，其余缩小".
     5. Command help lines `- cmd` + `> desc`: leave untouched.
     """
     text = str(msg or "").replace("\r", "\n")
@@ -216,8 +217,17 @@ def refine_markdown_quotes(msg: str) -> str:
             out_parts.append("\n".join(processed + btn_lines))
             continue
 
-        # Rule 3: label/value panel -> partial quote (labels normal, short values normal)
+        # Rule 3: label/value panel -> partial quote:
+        # Top 1-2 hero values normal-sized for emphasis, remaining values quoted (smaller & compact).
         if label_value_pairs >= 3:
+            # Identify positions of label->value blocks in non_btn_lines
+            pair_indices: list[int] = []
+            for idx, l in enumerate(non_btn_lines):
+                if not l.strip().startswith(">") and not _MD_TITLE_RE.match(l.strip()) and l.strip() != "---":
+                    if idx + 1 < len(non_btn_lines) and non_btn_lines[idx + 1].strip().startswith("> "):
+                        pair_indices.append(idx + 1)
+            # Keep up to first 2 non-empty short values normal-sized as visual anchors; quote the rest
+            hero_count = 0
             processed = []
             for i, l in enumerate(non_btn_lines):
                 s = l.strip()
@@ -227,8 +237,10 @@ def refine_markdown_quotes(msg: str) -> str:
                         processed.append(l)
                     elif _MD_TITLE_RE.match(content):
                         processed.append(content)
-                    elif _is_short_value(content):
-                        # Keep normal font size for data values
+                    elif content.startswith("http") or _LINK_ROW_RE.match(s):
+                        processed.append(l)
+                    elif i in pair_indices and hero_count < 2 and len(content) <= 24:
+                        hero_count += 1
                         processed.append(content)
                     else:
                         processed.append("> " + content)
