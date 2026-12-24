@@ -1447,7 +1447,10 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
 
 
 @claim_demon_reward.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("领取魔修奖励")
+@guard_command("领取魔修奖励", known_rejections=(
+    "demon_reward_no_event", "demon_reward_no_contribution", "demon_reward_pending",
+    "demon_reward_already_claimed",
+))
 async def claim_demon_reward_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, msg = check_user(event)
