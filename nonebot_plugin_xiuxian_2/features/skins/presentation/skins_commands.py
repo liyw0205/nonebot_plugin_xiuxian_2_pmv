@@ -68,8 +68,8 @@ async def _send_skin_md(bot: Bot, event: Any, md_text: str, plain_text: str, key
 
 
 def _result_md(text: str, links: list[tuple[str, str]]) -> str:
-    link_md = " ｜ ".join(build_md_command_link(label, cmd) for label, cmd in links)
-    return f"{text}\n\n---\n{link_md}"
+    link_md = " | ".join(build_md_command_link(label, cmd) for label, cmd in links)
+    return f"{text}\n\n{link_md}"
 
 
 def _parse_filter_page(plain: str, allowed_short_map: dict[str, str] | None = None) -> tuple[str | None, int] | None:
@@ -138,26 +138,23 @@ def _operation_id(event: Any, action: str, user_id: str, skin_id: int) -> str:
 SKIN_HELP = (
     "**🧥 皮肤帮助**\n"
     "---\n"
-    "**指令**\n"
+    "> **主题套装**：一套风格覆盖六类，可整套使用，也可只用在某一类\n"
+    "> **单个皮肤**：只改变它所属的那一个类别，不影响其他搭配\n"
+    "\n**指令**\n"
     "- 皮肤背包\n"
-    "> 查看已拥有、已装备与未拥有的皮肤\n"
-    "- 皮肤列表 [类别/页码]\n"
-    "> 查看皮肤目录、来源与效果，可按类别筛选\n"
+    "> 查看当前装备与已拥有皮肤，点同名按钮即可换上\n"
+    "- 皮肤列表 [类别] [页码]\n"
+    "> 按类别浏览；「只换本类」按钮只替换当前查看的这一类\n"
     "- 使用皮肤 名称\n"
-    "> 装备一款皮肤；主题会同时装备多个类别\n"
+    "> 装备主题全套或装备单个皮肤\n"
+    "- 使用皮肤 名称 类别\n"
+    "> 只把指定类别换成该皮肤，例如：使用皮肤 青云志 存档\n"
     "- 使用默认皮肤 [类别]\n"
-    "> 取消对应类别；不带参数时取消全部\n"
-    "- 皮肤兑换 名称\n"
+    "> 恢复指定类别的默认文案；不带参数时全部恢复默认\n"
+    "- 皮肤兑换 [名称]\n"
     "> 用世界BOSS积分或通天塔积分兑换皮肤\n"
-    "- 赠送皮肤 名称 [用户/@用户]\n"
-    "> 仅超级用户，用于活动奖励发放\n"
     "\n**皮肤类别**\n"
     "> " + "、".join(CATEGORY_LABELS[name] for name in CATEGORY_NAMES) + "\n"
-    "\n**来源**\n"
-    "> 称号奖励：解锁绑定称号后，打开皮肤背包会自动补发\n"
-    "> 活动奖励：累计 3/7/10/14/21/30 次活动签到可获多款节日与主题皮肤，也可由管理员赠送\n"
-    "> 集齐奖励：收齐主题列出的全部系列单个皮肤后，自动解锁该主题\n"
-    "> 玩法商店：使用世界BOSS或通天塔积分通过【皮肤兑换】获取\n"
 )
 
 
@@ -188,10 +185,7 @@ async def skin_bag_(
         page = 1
     state = _inventory(user_info["user_id"])
     md_text, plain_text = render_bag(state, skin_application.catalog(), page=page)
-    await _send_skin_md(
-        bot, event, md_text, plain_text,
-        keyboard_rows=[[("皮肤列表", "皮肤列表"), ("皮肤兑换", "皮肤兑换"), ("全部默认", "使用默认皮肤")]],
-    )
+    await _send_skin_md(bot, event, md_text, plain_text)
     await skin_bag_cmd.finish()
 
 
@@ -226,10 +220,7 @@ async def skin_list_(
         page=page,
         category=category,
     )
-    await _send_skin_md(
-        bot, event, md_text, plain_text,
-        keyboard_rows=[[("皮肤背包", "皮肤背包"), ("皮肤兑换", "皮肤兑换"), ("皮肤帮助", "皮肤帮助")]],
-    )
+    await _send_skin_md(bot, event, md_text, plain_text)
     await skin_list_cmd.finish()
 
 
@@ -245,35 +236,48 @@ async def skin_equip_(
     if not is_user:
         await handle_send(bot, event, message, md_type="我要修仙")
         await skin_equip_cmd.finish()
-    plain = args.extract_plain_text().strip()
+    plain = args.extract_plain_text().strip() if hasattr(args, "extract_plain_text") else ""
     if not plain:
-        md_text = _result_md("用法：**使用皮肤 名称**\n例如：使用皮肤 剑心通明", [("看看皮肤列表", "皮肤列表"), ("打开皮肤背包", "皮肤背包")])
-        await handle_send(bot, event, md_text, native_markdown=True, fallback_msg="用法：使用皮肤 名称\n例如：使用皮肤 剑心通明", at_msg=False)
+        md_text = _result_md(
+            "**用法**\n> 使用皮肤 名称：整套装备主题（或装备单个皮肤）\n> 使用皮肤 名称 类别：只把某一类换成该皮肤，其他类别不变\n\n例如：使用皮肤 青云志 存档",
+            [("皮肤列表", "皮肤列表"), ("皮肤背包", "皮肤背包")],
+        )
+        await _send_skin_md(bot, event, md_text, "用法：使用皮肤 名称 [类别]\n例如：使用皮肤 青云志 存档")
         await skin_equip_cmd.finish()
     user_id = str(user_info["user_id"])
-    skin = find_skin(plain)
+    only_category = None
+    ref_text = plain
+    parts = plain.rsplit(None, 1)
+    if len(parts) == 2:
+        cand_cat = resolve_category(parts[1])
+        cand_skin = find_skin(parts[0])
+        if cand_cat is not None and cand_skin is not None:
+            only_category = cand_cat
+            ref_text = parts[0]
+    skin = find_skin(ref_text)
+    op_seed = skin.id if skin is not None else 0
     if skin is None:
-        result = skin_application.equip_skin(user_id, plain)
+        result = skin_application.equip_skin(user_id, ref_text)
     else:
         try:
+            suffix = f":{only_category}" if only_category else ""
             result = skin_application.equip_skin(
-                user_id, plain, operation_id=_operation_id(event, "equip", user_id, skin.id)
+                user_id, ref_text,
+                operation_id=_operation_id(event, "equip", user_id, op_seed) + suffix,
+                only_category=only_category,
             )
         except DomainError as exc:
             await _skin_action_error(bot, event, exc)
             await skin_equip_cmd.finish()
     base_msg = equip_result_message(result)
-    if result.status == "applied" and skin is not None:
-        cats_arg = CATEGORY_SHORT[skin.effect_categories[0]] if len(skin.effect_categories) == 1 else ""
-        links = [("恢复默认", f"使用默认皮肤 {cats_arg}".strip()), ("返回皮肤背包", "皮肤背包")]
+    if result.status in {"applied", "already_equipped"} and skin is not None:
+        cats_arg = CATEGORY_SHORT[only_category] if only_category else (CATEGORY_SHORT[skin.effect_categories[0]] if len(skin.effect_categories) == 1 else "")
+        links = [("恢复默认", f"使用默认皮肤 {cats_arg}".strip()), ("皮肤背包", "皮肤背包")]
     elif result.status == "not_owned" and skin is not None and skin.exchange is not None:
-        links = [("去兑换", f"皮肤兑换 {skin.name}"), ("返回皮肤列表", "皮肤列表")]
+        links = [("去兑换", f"皮肤兑换 {skin.name}"), ("皮肤列表", "皮肤列表")]
     else:
         links = [("皮肤列表", "皮肤列表"), ("皮肤背包", "皮肤背包")]
-    await handle_send(
-        bot, event, _result_md(base_msg, links),
-        native_markdown=True, fallback_msg=base_msg, at_msg=False,
-    )
+    await _send_skin_md(bot, event, _result_md(base_msg, links), base_msg)
     await skin_equip_cmd.finish()
 
 
@@ -301,9 +305,8 @@ async def skin_default_(
         await _skin_action_error(bot, event, exc)
         await skin_default_cmd.finish()
     base_msg = default_skin_result_message(result)
-    await handle_send(
-        bot, event, _result_md(base_msg, [("打开皮肤背包", "皮肤背包"), ("看看皮肤列表", "皮肤列表")]),
-        native_markdown=True, fallback_msg=base_msg, at_msg=False,
+    await _send_skin_md(
+        bot, event, _result_md(base_msg, [("皮肤背包", "皮肤背包"), ("皮肤列表", "皮肤列表")]), base_msg
     )
     await skin_default_cmd.finish()
 
@@ -321,15 +324,12 @@ async def skin_exchange_(
         await handle_send(bot, event, message, md_type="我要修仙")
         await skin_exchange_cmd.finish()
     user_id = user_info["user_id"]
-    plain = args.extract_plain_text().strip()
+    plain = args.extract_plain_text().strip() if hasattr(args, "extract_plain_text") else ""
     if not plain or plain.startswith("第") and plain.endswith("页") and plain[1:-1].isdigit():
         state = _inventory(user_id)
         ep = int(plain[1:-1]) if plain else 1
         md_text, plain_text = render_exchange_list(skin_application.catalog(), state["owned"], page=ep)
-        await _send_skin_md(
-            bot, event, md_text, plain_text,
-            keyboard_rows=[[("皮肤背包", "皮肤背包"), ("皮肤列表", "皮肤列表")]],
-        )
+        await _send_skin_md(bot, event, md_text, plain_text)
         await skin_exchange_cmd.finish()
     skin = find_skin(plain)
     if skin is None:
@@ -357,10 +357,7 @@ async def skin_exchange_(
         links = [("立即使用", f"使用皮肤 {skin.name}"), ("返回皮肤背包", "皮肤背包")]
     else:
         links = [("皮肤兑换列表", "皮肤兑换"), ("返回皮肤背包", "皮肤背包")]
-    await handle_send(
-        bot, event, _result_md(base_msg, links),
-        native_markdown=True, fallback_msg=base_msg, at_msg=False,
-    )
+    await _send_skin_md(bot, event, _result_md(base_msg, links), base_msg)
     await skin_exchange_cmd.finish()
 
 

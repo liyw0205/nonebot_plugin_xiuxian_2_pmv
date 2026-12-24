@@ -265,45 +265,64 @@ class SkinApplication:
     # ------------------------------------------------------------------
     # Equipment
     # ------------------------------------------------------------------
-    def equip_skin(self, user_id: str, skin_ref: Any, *, operation_id: str | None = None) -> SkinOperationResult:
+    def equip_skin(
+        self,
+        user_id: str,
+        skin_ref: Any,
+        *,
+        operation_id: str | None = None,
+        only_category: str | None = None,
+    ) -> SkinOperationResult:
         user_id = str(user_id).strip()
         operation_id = None if operation_id is None else str(operation_id).strip()
         skin = find_skin(skin_ref)
         if skin is None:
             return SkinOperationResult("unknown_skin", reason="unknown_skin")
+        category_arg = resolve_category(only_category) if only_category else None
+        if only_category is not None and category_arg is None:
+            return SkinOperationResult("unknown_target", reason="unknown_category_or_skin")
+        if category_arg is not None and category_arg not in skin.effect_categories:
+            return SkinOperationResult(
+                "invalid_category",
+                skin.id, skin.name, reason="skin_category_not_supported",
+                data={"supported": skin.effect_categories},
+            )
         if not user_id or operation_id == "":
             return SkinOperationResult(
                 "validation_error", skin.id, skin.name, reason="user_required"
             )
+        target_cats = (category_arg,) if category_arg is not None else skin.effect_categories
+        # source distinguishes single-category equip from full equip for replay integrity
+        source = f"cat:{category_arg}" if category_arg is not None else ""
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             if not self.repository.schema_ready(uow):
                 return SkinOperationResult(
                     "schema_missing", skin.id, skin.name, reason="skin_schema_missing"
                 )
-            previous = self._previous(uow, operation_id, user_id, "equip", skin.id, "")
+            previous = self._previous(uow, operation_id, user_id, "equip", skin.id, source)
             if previous is not None:
                 return previous
             owned = self.repository.unlocked_ids(uow, user_id)
             if skin.id not in owned:
-                return self._record(uow, operation_id, user_id, "equip", skin.id, "", SkinOperationResult(
+                return self._record(uow, operation_id, user_id, "equip", skin.id, source, SkinOperationResult(
                     "not_owned", skin.id, skin.name, reason="skin_not_owned"
                 ))
             equipped = self.repository.equipped_map(uow, user_id)
             unchanged = all(
-                equipped.get(category) == skin.id for category in skin.effect_categories
+                equipped.get(category) == skin.id for category in target_cats
             )
             if unchanged:
-                return self._record(uow, operation_id, user_id, "equip", skin.id, "", SkinOperationResult(
+                return self._record(uow, operation_id, user_id, "equip", skin.id, source, SkinOperationResult(
                     "already_equipped",
                     skin.id,
                     skin.name,
-                    data={"categories": skin.effect_categories},
+                    data={"categories": tuple(target_cats)},
                 ))
-            expected = {**equipped, **{category: skin.id for category in skin.effect_categories}}
-            for category in skin.effect_categories:
+            expected = {**equipped, **{category: skin.id for category in target_cats}}
+            for category in target_cats:
                 self.repository.set_equipped(uow, user_id, category, skin.id)
-            result = SkinOperationResult("applied", skin.id, skin.name, data={"categories": skin.effect_categories})
-            self._record(uow, operation_id, user_id, "equip", skin.id, "", result)
+            result = SkinOperationResult("applied", skin.id, skin.name, data={"categories": tuple(target_cats)})
+            self._record(uow, operation_id, user_id, "equip", skin.id, source, result)
             if self.repository.equipped_map(uow, user_id) != expected:
                 reject("skin_equipped_projection_rejected", user_id)
             return result

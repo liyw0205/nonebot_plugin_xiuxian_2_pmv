@@ -208,19 +208,24 @@ def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
     return result
 
 
-def apply_skin_text(user_id: Any, category: str, text: str) -> str:
-    if not text or category not in CATEGORY_NAMES:
-        return text
+def equipped_skin_effect(user_id: Any, category: str) -> Mapping[str, Any] | None:
+    """Return the raw effect mapping for the user's equipped skin in ``category``."""
+    if category not in CATEGORY_NAMES:
+        return None
     try:
         application = SkinApplication(get_paths().player_db)
         skin = application.equipped_skin(str(user_id), category)
     except Exception as exc:
-        _logger.warning("皮肤外观读取失败，本次使用默认文案：%s", type(exc).__name__)
-        return text
-    if skin is None:
-        return text
-    effect = skin.effects.get(category)
-    return apply_skin_effect(effect, text)
+        _logger.warning("皮肤外观读取失败：%s", type(exc).__name__)
+        return None
+    return dict(skin.effects.get(category)) if skin and category in skin.effects else None
 
 
-__all__ = ["apply_skin_effect", "apply_skin_text"]
+def apply_skin_text(user_id: Any, category: str, text: str) -> str:
+    if not text or category not in CATEGORY_NAMES:
+        return text
+    effect = equipped_skin_effect(user_id, category)
+    return apply_skin_effect(effect, text) if effect else text
+
+
+__all__ = ["apply_skin_effect", "apply_skin_text", "equipped_skin_effect"]
