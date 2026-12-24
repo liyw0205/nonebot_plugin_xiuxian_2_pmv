@@ -1,17 +1,106 @@
 {% extends "base.html" %}
 
 {% block content %}
-<section class="page-hero">
+<div class="sk-page" id="skinThemePage">
+<style>
+.sk-page { --sk-radius: 14px; --sk-shadow: 0 1px 3px rgba(15, 23, 42, 0.05); width: 100%; max-width: 100%; }
+.sk-page * { box-sizing: border-box; }
+.sk-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+.sk-hero h1 { margin: 4px 0 8px; }
+.sk-hero-desc { margin: 0; max-width: 680px; color: var(--text-secondary); font-size: 13px; line-height: 1.65; }
+.sk-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.sk-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; line-height: 20px; background: var(--surface-muted); color: var(--text-secondary); border: 1px solid var(--border-color); }
+.sk-pill.sk-pill-active { background: var(--accent-tint); color: var(--accent-color); border-color: color-mix(in srgb, var(--accent-color) 30%, transparent); }
+
+.sk-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--border-color); margin-bottom: 20px; padding-bottom: 0; }
+.sk-tab-btn { appearance: none; background: transparent; border: 1px solid transparent; border-bottom: none; border-radius: 10px 10px 0 0; padding: 10px 18px; font-size: 14px; font-weight: 600; color: var(--text-secondary); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.sk-tab-btn:hover { color: var(--text-primary); background: var(--surface-muted); }
+.sk-tab-btn.is-active { color: var(--accent-color); background: var(--bg-secondary); border-color: var(--border-color); position: relative; }
+.sk-tab-btn.is-active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--bg-secondary); }
+.sk-panel[hidden] { display: none !important; }
+
+.sk-card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--sk-radius); padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--sk-shadow); min-width: 0; }
+.sk-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.sk-card-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px; }
+.sk-card-sub { margin: 6px 0 0; font-size: 12px; color: var(--text-secondary); line-height: 1.6; }
+.sk-empty { padding: 18px; border-radius: 10px; background: var(--surface-muted); color: var(--text-secondary); font-size: 13px; text-align: center; }
+
+.sk-flash { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; font-size: 13px; border: 1px solid; line-height: 1.5; overflow-wrap: anywhere; }
+.sk-flash-ok { background: color-mix(in srgb, var(--success-color, #16a34a) 10%, var(--bg-secondary)); border-color: color-mix(in srgb, var(--success-color, #16a34a) 30%, transparent); color: var(--success-color, #15803d); }
+.sk-flash-err { background: color-mix(in srgb, var(--danger-color, #dc2626) 10%, var(--bg-secondary)); border-color: color-mix(in srgb, var(--danger-color, #dc2626) 30%, transparent); color: var(--danger-color, #dc2626); }
+
+.sk-batch-list { display: grid; gap: 10px; }
+.sk-batch-item { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid var(--border-color); border-radius: 11px; background: var(--surface-muted); flex-wrap: wrap; }
+.sk-batch-name { font-weight: 700; font-size: 14px; color: var(--text-primary); margin-right: 10px; }
+.sk-batch-date { font-size: 12px; color: var(--text-secondary); }
+.sk-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sk-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px; font-size: 11px; background: var(--accent-tint); color: var(--accent-color); }
+.sk-badge-sk-muted { background: var(--bg-secondary); color: var(--text-secondary); border: 1px solid var(--border-color); }
+
+.sk-form-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr); gap: 16px; margin-bottom: 14px; }
+.sk-field label { display: block; font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 7px; }
+.sk-input, .sk-page select { width: 100%; min-width: 0; max-width: 100%; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border-color); background: var(--bg-primary, var(--bg-secondary)); color: var(--text-primary); font-size: 14px; line-height: 1.4; min-height: 42px; }
+.sk-input:focus, .sk-page select:focus { outline: 2px solid color-mix(in srgb, var(--accent-color) 25%, transparent); border-color: var(--accent-color); }
+.sk-input-sm { min-height: 38px !important; padding: 6px 10px !important; font-size: 13px !important; }
+.sk-hint { font-size: 12px; color: var(--text-secondary); margin: 6px 0 0; line-height: 1.5; }
+
+.sk-preview { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--surface-muted); border: 1px dashed var(--border-color); font-size: 13px; color: var(--text-primary); line-height: 1.6; }
+.sk-preview-poem { font-style: italic; color: var(--accent-color); margin-top: 4px; font-size: 12px; }
+.sk-preview-desc { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+
+.sk-slot-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.sk-chip { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; border: 1px solid var(--border-color); border-radius: 999px; background: var(--bg-secondary); cursor: pointer; font-size: 13px; user-select: none; transition: all .15s ease; }
+.sk-chip:hover { border-color: var(--accent-color); }
+.sk-chip input { margin: 0; accent-color: var(--accent-color); width: 15px; height: 15px; }
+.sk-chip:has(input:checked) { background: var(--accent-tint); border-color: var(--accent-color); color: var(--accent-color); font-weight: 600; }
+.sk-chip-tools { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+
+.sk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 8px 14px; border-radius: 9px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: none; transition: background-color .15s ease, border-color .15s ease; white-space: nowrap; }
+.sk-btn:hover { background: var(--surface-muted); border-color: color-mix(in srgb, var(--accent-color) 40%, var(--border-color)); }
+.sk-btn-primary { background: var(--accent-color); border-color: var(--accent-color); color: #fff; }
+.sk-btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+.sk-btn-ghost { min-height: 32px; padding: 5px 10px; font-size: 12px; font-weight: 500; }
+.sk-btn-danger { color: var(--danger-color); border-color: color-mix(in srgb, var(--danger-color) 25%, transparent); background: color-mix(in srgb, var(--danger-color) 5%, var(--bg-secondary)); }
+.sk-btn-danger:hover { background: color-mix(in srgb, var(--danger-color) 12%, var(--bg-secondary)); }
+
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: stretch; }
+.sk-slot-card { display: flex; flex-direction: column; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--sk-radius); padding: 18px 20px; box-shadow: var(--sk-shadow); min-width: 0; }
+.sk-slot-card.is-overridden { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)); background: linear-gradient(180deg, color-mix(in srgb, var(--accent-tint) 45%, var(--bg-secondary)) 0%, var(--bg-secondary) 100%); }
+.sk-slot-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+.sk-slot-name { font-size: 15px; font-weight: 700; color: var(--text-primary); margin: 0; line-height: 1.35; }
+.sk-tag { flex-shrink: 0; font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.sk-tag-pub { background: color-mix(in srgb, var(--info-color, #2563eb) 12%, transparent); color: var(--info-color, #2563eb); }
+.sk-tag-per { background: var(--surface-muted); color: var(--text-secondary); border: 1px solid var(--border-color); }
+.sk-slot-status { margin: 4px 0 12px; padding: 10px 12px; border-radius: 9px; background: var(--surface-muted); font-size: 12px; line-height: 1.6; color: var(--text-secondary); }
+.sk-slot-status strong { color: var(--text-primary); }
+.sk-slot-card.is-overridden .sk-slot-status strong { color: var(--accent-color); }
+.sk-slot-form { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.sk-form-controls { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 8px; }
+.sk-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.sk-btn-row .sk-btn-primary { flex: 1; }
+
+@media (max-width: 900px) {
+    .sk-form-row { grid-template-columns: 1fr; gap: 10px; }
+    .sk-card, .sk-slot-card { padding: 16px; }
+    .sk-tab-btn { flex: 1 1 auto; justify-content: center; padding: 10px 12px; font-size: 13px; }
+}
+</style>
+
+<section class="sk-hero">
     <div>
         <p class="page-kicker">Gameplay Skin Theme</p>
         <h1 class="page-title">全局皮肤主题</h1>
-        <p class="muted-text" style="margin-top:6px;">用于节日或全服活动期间统一玩法文案风格。全局设置只临时覆盖显示，<strong>不会修改玩家自己的皮肤装备</strong>；到期或提前结束后自动恢复。</p>
+        <p class="sk-hero-desc">用于节日或全服活动期间统一玩法文案风格。全局设置只临时覆盖显示，<strong>不会修改玩家自己的皮肤装备</strong>；到期或提前结束后自动恢复。</p>
+        <div class="sk-stats">
+            <span class="sk-pill {% if active_overrides %}sk-pill-active{% endif %}"><i class="fas fa-palette"></i> {{ active_overrides|length }} / {{ slot_cards|length }} 个槽位覆盖中</span>
+            <span class="sk-pill"><i class="fas fa-layer-group"></i> {{ batches|length }} 个主题批次</span>
+        </div>
     </div>
-    <div class="hero-actions">
+    <div>
         <form method="post" action="{{ url_for('skin_theme_clear') }}" onsubmit="return confirm('确定清除所有全局主题吗？所有玩家立即恢复自己的皮肤。');">
             <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="all" value="1">
-            <button type="submit" class="btn btn-secondary"><i class="fas fa-rotate-left"></i> 一键全部恢复默认</button>
+            <button type="submit" class="sk-btn sk-btn-danger"><i class="fas fa-rotate-left"></i> 一键全部恢复默认</button>
         </form>
     </div>
 </section>
@@ -19,132 +108,261 @@
 {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
         {% for category, message in messages %}
-        <div class="command-registry-card" style="margin-bottom:16px;border-left:4px solid {{ '#16a34a' if category == 'success' else '#dc2626' }};">
-            {{ message }}
+        <div class="sk-flash {{ 'sk-flash-ok' if category == 'success' else 'sk-flash-err' }}">
+            <i class="fas {{ 'fa-circle-check' if category == 'success' else 'fa-triangle-exclamation' }}" style="margin-top:2px;"></i>
+            <span>{{ message }}</span>
         </div>
         {% endfor %}
     {% endif %}
 {% endwith %}
 
-<!-- 当前生效概览 -->
-<div class="command-registry-card" style="margin-bottom:20px;">
-    <h2 style="margin-top:0;">当前正在生效的全局主题</h2>
-    {% if not active_overrides %}
-        <p class="muted-text">当前没有全局覆盖：排行榜显示原版标题，所有个人玩法由玩家穿戴自己的皮肤。</p>
-    {% else %}
-        <div style="margin-bottom:14px;">
-            {% for b in batches %}
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid rgba(128,128,128,.2);border-radius:8px;margin-bottom:8px;">
-                <div>
-                    <strong>主题：{{ b.theme_name }}</strong>
-                    <span class="muted-text" style="margin-left:10px;">到期日：{{ b.end_date }} 00:05 自动取消</span>
-                    <div class="muted-text" style="margin-top:4px;font-size:13px;">覆盖玩法：{{ b.slots|join('、') }}</div>
+<nav class="sk-tabs" role="tablist" aria-label="皮肤主题管理分区">
+    <button type="button" role="tab" class="sk-tab-btn is-active" id="skTabBtnOverview" aria-selected="true" aria-controls="skPanelOverview" data-sk-tab="overview">
+        <i class="fas fa-wand-magic-sparkles"></i> 当前生效与批量套用
+    </button>
+    <button type="button" role="tab" class="sk-tab-btn" id="skTabBtnSlots" aria-selected="false" aria-controls="skPanelSlots" data-sk-tab="slots">
+        <i class="fas fa-table-cells-large"></i> 按玩法单独设置
+    </button>
+</nav>
+
+<!-- Tab 1: 当前生效与批量套用 -->
+<section class="sk-panel" id="skPanelOverview" role="tabpanel" aria-labelledby="skTabBtnOverview">
+    <div class="sk-card">
+        <div class="sk-card-head">
+            <div>
+                <h2 class="sk-card-title"><i class="fas fa-bolt" style="color:var(--accent-color)"></i> 当前正在生效的全局主题</h2>
+                <p class="sk-card-sub">到期后系统会在当日 00:05 自动清理，无需手动处理。</p>
+            </div>
+        </div>
+        {% if not active_overrides %}
+            <div class="sk-empty"><i class="fas fa-circle-info"></i> 当前没有全局覆盖：排行榜显示原版标题，所有个人玩法由玩家穿戴自己的皮肤。</div>
+        {% else %}
+            <div class="sk-batch-list">
+                {% for b in batches %}
+                <div class="sk-batch-item">
+                    <div>
+                        <span class="sk-batch-name"><i class="fas fa-palette" style="color:var(--accent-color)"></i> {{ b.theme_name }}</span>
+                        <span class="sk-batch-date">到期日：{{ b.end_date }} 00:05 自动取消</span>
+                        <div class="sk-badges">
+                            {% for s in b.slots %}<span class="sk-badge">{{ s }}</span>{% endfor %}
+                        </div>
+                    </div>
+                    <form method="post" action="{{ url_for('skin_theme_clear') }}" style="margin:0;">
+                        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="batch_id" value="{{ b.batch_id }}">
+                        <button type="submit" class="sk-btn sk-btn-ghost">提前结束此主题</button>
+                    </form>
                 </div>
-                <form method="post" action="{{ url_for('skin_theme_clear') }}">
-                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="batch_id" value="{{ b.batch_id }}">
-                    <button type="submit" class="btn btn-secondary btn-sm">提前结束此主题</button>
-                </form>
-            </div>
-            {% endfor %}
-        </div>
-    {% endif %}
-</div>
-
-<!-- 主题批量设置 -->
-<div class="command-registry-card" style="margin-bottom:20px;">
-    <h2 style="margin-top:0;">一键套用主题套装（批量设置）</h2>
-    <form method="post" action="{{ url_for('skin_theme_apply') }}">
-        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
-            <div class="form-group" style="min-width:220px;">
-                <label>选择主题套装</label>
-                <select name="theme_name" required class="form-control">
-                    {% for name in theme_names %}
-                    <option value="{{ name }}">{{ name }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="form-group" style="width:150px;">
-                <label>持续天数（按天计）</label>
-                <input type="number" name="days" min="1" max="30" value="3" required class="form-control">
-            </div>
-            <div class="muted-text" style="font-size:13px;padding-bottom:8px;">规则：今天起算，持续 N 天后在到期日 00:05 自动取消。例如今天设 3 天，则 3 天后的 0 点恢复。</div>
-        </div>
-        <div style="margin-bottom:16px;">
-            <p style="font-weight:600;margin-bottom:8px;">选择要统一更换的玩法（默认仅公共排行榜，不影响玩家个人装备）：</p>
-            <div style="display:flex;flex-wrap:wrap;gap:14px;">
-                {% for slot, label in slot_labels.items() %}
-                <label class="checkbox-label" style="display:flex;align-items:center;gap:6px;">
-                    <input type="checkbox" name="slots" value="{{ slot }}" {% if slot in public_slots %}checked{% endif %}>
-                    <span>{{ label }}</span>
-                </label>
                 {% endfor %}
             </div>
-        </div>
-        <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> 应用全局主题</button>
-    </form>
-</div>
-
-<!-- 按玩法单独设置 -->
-<div class="command-registry-card">
-    <h2 style="margin-top:0;">按玩法单独设置皮肤</h2>
-    <p class="muted-text" style="margin-top:0;">不选主题套装，给某一个玩法单独指定一款皮肤（主题或单个皮肤均可）和持续天数；皮肤下拉选“默认（不覆盖）”即可立即恢复。</p>
-    <div style="overflow-x:auto;">
-        <table class="table" style="width:100%;border-collapse:collapse;">
-            <thead>
-                <tr style="text-align:left;border-bottom:2px solid rgba(128,128,128,.2);">
-                    <th style="padding:10px 8px;">玩法槽位</th>
-                    <th style="padding:10px 8px;">当前状态</th>
-                    <th style="padding:10px 8px;">指定皮肤</th>
-                    <th style="padding:10px 8px;">持续天数</th>
-                    <th style="padding:10px 8px;">操作</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for card in slot_cards %}
-                <tr style="border-bottom:1px solid rgba(128,128,128,.12);">
-                    <td style="padding:10px 8px;">
-                        <strong>{{ card.label }}</strong>
-                        <div class="muted-text" style="font-size:12px;">{{ '公共玩法：默认不启用全局皮肤' if card.is_public else '个人玩法：默认穿玩家自己的皮肤' }}</div>
-                    </td>
-                    <td style="padding:10px 8px;">
-                        {% if card.override %}
-                            <span style="color:#16a34a;font-weight:600;">已全局覆盖</span>
-                            <div style="font-size:12px;">{{ card.override.theme_name }}（至 {{ card.override.end_date }}）</div>
-                        {% else %}
-                            <span class="muted-text">未覆盖（使用原版/个人设置）</span>
-                        {% endif %}
-                    </td>
-                    <td style="padding:10px 8px;">
-                        <form id="slot-form-{{ loop.index }}" method="post" action="{{ url_for('skin_theme_set_slot') }}">
-                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="slot" value="{{ card.slot }}">
-                            <select name="skin_name" class="form-control" style="min-width:170px;">
-                                <option value="">默认（不覆盖）</option>
-                                {% for val, label in card.options %}
-                                <option value="{{ val }}" {% if card.override and card.override.skin_id == val %}selected{% endif %}>{{ label }}</option>
-                                {% endfor %}
-                            </select>
-                        </form>
-                    </td>
-                    <td style="padding:10px 8px;">
-                        <input form="slot-form-{{ loop.index }}" type="number" name="days" min="1" max="30" value="3" class="form-control" style="width:80px;">
-                    </td>
-                    <td style="padding:10px 8px;white-space:nowrap;">
-                        <button form="slot-form-{{ loop.index }}" type="submit" class="btn btn-primary btn-sm">保存</button>
-                        {% if card.override %}
-                        <form method="post" action="{{ url_for('skin_theme_clear') }}" style="display:inline;margin-left:4px;">
-                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="slot" value="{{ card.slot }}">
-                            <button type="submit" class="btn btn-secondary btn-sm">立即取消</button>
-                        </form>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        {% endif %}
     </div>
+
+    <div class="sk-card">
+        <div class="sk-card-head">
+            <div>
+                <h2 class="sk-card-title"><i class="fas fa-layer-group" style="color:var(--accent-color)"></i> 一键套用主题套装</h2>
+                <p class="sk-card-sub">将整套主题统一应用到勾选的玩法槽位。默认只勾选公共排行榜，不影响玩家个人装备展示。</p>
+            </div>
+        </div>
+        <form method="post" action="{{ url_for('skin_theme_apply') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <div class="sk-form-row">
+                <div class="sk-field">
+                    <label for="skThemeSelect">选择主题套装</label>
+                    <select id="skThemeSelect" name="theme_name" required>
+                        {% for t in theme_items %}
+                        <option value="{{ t.name }}">{{ t.icon }} {{ t.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="sk-preview" id="skThemePreview">
+                        {% set first_t = theme_items[0] if theme_items else None %}
+                        {% if first_t %}
+                        <div>{{ first_t.icon }} <strong>{{ first_t.name }}</strong> · {{ first_t.kind_label }}</div>
+                        <div class="sk-preview-desc">{{ first_t.desc }}</div>
+                        {% if first_t.poem %}<div class="sk-preview-poem">「{{ first_t.poem }}」</div>{% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="sk-field">
+                    <label for="skThemeDays">持续天数（按天计）</label>
+                    <input class="sk-input" id="skThemeDays" type="number" name="days" min="1" max="30" value="3" required>
+                    <p class="sk-hint">规则：今天起算，持续 N 天后在到期日 00:05 自动取消。例如今天设 3 天，则 3 天后的 0 点恢复。</p>
+                </div>
+            </div>
+            <div class="sk-field" style="margin-bottom:18px;">
+                <label>选择要统一更换的玩法</label>
+                <div class="sk-slot-chips">
+                    {% for slot, label in slot_labels.items() %}
+                    <label class="sk-chip">
+                        <input type="checkbox" name="slots" value="{{ slot }}" {% if slot in public_slots %}checked{% endif %}>
+                        <span>{{ label.split('（')[0] }}</span>
+                    </label>
+                    {% endfor %}
+                </div>
+                <div class="sk-chip-tools">
+                    <button type="button" class="sk-btn sk-btn-ghost" id="skPickPublic">仅选公共玩法（默认）</button>
+                    <button type="button" class="sk-btn sk-btn-ghost" id="skPickAll">全选玩法</button>
+                    <button type="button" class="sk-btn sk-btn-ghost" id="skPickNone">清空勾选</button>
+                </div>
+            </div>
+            <button type="submit" class="sk-btn sk-btn-primary"><i class="fas fa-check"></i> 应用全局主题</button>
+        </form>
+    </div>
+</section>
+
+<!-- Tab 2: 按玩法单独设置（卡片网格 + 零嵌套表单） -->
+<section class="sk-panel" id="skPanelSlots" role="tabpanel" aria-labelledby="skTabBtnSlots" hidden>
+    <div class="sk-card" style="padding:16px 20px;">
+        <p class="sk-card-sub" style="margin:0;">每个玩法可单独指定一款皮肤并设置持续天数。选择皮肤后会自动展示对应诗句预览；点击「恢复默认」立即取消该槽位的全局覆盖。</p>
+    </div>
+    <div class="sk-grid">
+        {% for card in slot_cards %}
+        <article class="sk-slot-card {% if card.override %}is-overridden{% endif %}">
+            <div class="sk-slot-top">
+                <h3 class="sk-slot-name">{{ card.label }}</h3>
+                <span class="sk-tag {{ 'sk-tag-pub' if card.is_public else 'sk-tag-per' }}">{{ '公共' if card.is_public else '个人' }}</span>
+            </div>
+            <div class="sk-slot-status" data-sk-status>
+                {% if card.override %}
+                    <div>当前皮肤：<strong>{{ card.override.theme_name }}</strong></div>
+                    <div style="margin-top:2px;">有效期至：{{ card.override.end_date }}</div>
+                    {% if card.override_poem %}<div class="sk-preview-poem">「{{ card.override_poem }}」</div>{% endif %}
+                {% else %}
+                    <div>未覆盖 · 使用{{ '原版公共样式' if card.is_public else '玩家自己的皮肤' }}</div>
+                {% endif %}
+            </div>
+            <form method="post" action="{{ url_for('skin_theme_set_slot') }}" class="sk-slot-form" data-sk-options='{{ card.options | map(attribute=2) | list | tojson | forceescape }}'>
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="slot" value="{{ card.slot }}">
+                <div class="sk-form-controls">
+                    <select name="skin_name" aria-label="指定皮肤">
+                        <option value="">默认（不覆盖）</option>
+                        {% for val, label, meta in card.options %}
+                        <option value="{{ val }}" {% if card.override and card.override.skin_id == val %}selected{% endif %}>{{ meta.icon }} {{ meta.name }}（{{ '主题' if meta.kind == 'theme' else '单个' }}）</option>
+                        {% endfor %}
+                    </select>
+                    <input type="number" name="days" min="1" max="30" value="3" class="sk-input sk-input-sm" aria-label="持续天数" title="持续天数">
+                </div>
+                <div class="sk-btn-row">
+                    <button type="submit" class="sk-btn sk-btn-primary"><i class="fas fa-check"></i> 保存设置</button>
+                    {% if card.override %}
+                    <button type="submit" class="sk-btn" data-sk-reset>恢复默认</button>
+                    {% endif %}
+                </div>
+            </form>
+        </article>
+        {% endfor %}
+    </div>
+</section>
 </div>
+
+<script>
+(function () {
+    const root = document.getElementById('skinThemePage');
+    if (!root || root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+
+    // 1) Tab switching (no navigation, works under panel SPA fragment)
+    const tabBtns = Array.from(root.querySelectorAll('[data-sk-tab]'));
+    const panels = { overview: root.querySelector('#skPanelOverview'), slots: root.querySelector('#skPanelSlots') };
+    tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.skTab;
+            tabBtns.forEach(b => {
+                const active = b === btn;
+                b.classList.toggle('is-active', active);
+                b.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            Object.entries(panels).forEach(([key, panel]) => {
+                if (panel) panel.hidden = key !== target;
+            });
+        });
+    });
+
+    // 2) Batch theme preview
+    const themesData = {{ theme_items | tojson }};
+    const themeSelect = root.querySelector('#skThemeSelect');
+    const themePreview = root.querySelector('#skThemePreview');
+    if (themeSelect && themePreview) {
+        const renderThemePreview = () => {
+            const found = themesData.find(t => t.name === themeSelect.value);
+            if (!found) { themePreview.innerHTML = ''; return; }
+            const icon = found.icon || '✨';
+            themePreview.innerHTML = '';
+            const line1 = document.createElement('div');
+            line1.textContent = icon + ' ' + found.name + ' · ' + found.kind_label;
+            themePreview.appendChild(line1);
+            if (found.desc) {
+                const d = document.createElement('div');
+                d.className = 'sk-preview-desc';
+                d.textContent = found.desc;
+                themePreview.appendChild(d);
+            }
+            if (found.poem) {
+                const p = document.createElement('div');
+                p.className = 'sk-preview-poem';
+                p.textContent = '「' + found.poem + '」';
+                themePreview.appendChild(p);
+            }
+        };
+        themeSelect.addEventListener('change', renderThemePreview);
+        renderThemePreview();
+    }
+
+    // 3) Quick slot selection helpers
+    const slotCheckboxes = () => Array.from(root.querySelectorAll('input[name="slots"]'));
+    const bindQuick = (id, fn) => {
+        const el = root.querySelector('#' + id);
+        if (el) el.addEventListener('click', fn);
+    };
+    bindQuick('skPickPublic', () => slotCheckboxes().forEach(cb => { cb.checked = cb.value === 'rank'; }));
+    bindQuick('skPickAll', () => slotCheckboxes().forEach(cb => { cb.checked = true; }));
+    bindQuick('skPickNone', () => slotCheckboxes().forEach(cb => { cb.checked = false; }));
+
+    // 4) Per-slot preview on change + reset button submits skin_name="" on the SAME form (no nested forms!)
+    root.querySelectorAll('form.sk-slot-form').forEach(form => {
+        const select = form.querySelector('select[name="skin_name"]');
+        const status = form.parentElement.querySelector('[data-sk-status]');
+        const optionsMeta = {};
+        try {
+            JSON.parse(form.dataset.skOptions || '[]').forEach(m => { optionsMeta[m.id] = m; });
+        } catch (e) {}
+        if (select && status) {
+            select.addEventListener('change', () => {
+                const meta = optionsMeta[select.value];
+                if (!meta) {
+                    const label = form.querySelector('input[name="slot"]').value;
+                    status.innerHTML = '';
+                    const d = document.createElement('div');
+                    d.textContent = select.value ? '选择后将覆盖为指定皮肤' : '未覆盖 · 点击保存立即恢复默认显示';
+                    status.appendChild(d);
+                    return;
+                }
+                status.innerHTML = '';
+                const d1 = document.createElement('div');
+                const strong = document.createElement('strong');
+                strong.textContent = meta.name;
+                d1.appendChild(document.createTextNode('即将设置为：'));
+                d1.appendChild(strong);
+                status.appendChild(d1);
+                if (meta.poem) {
+                    const p = document.createElement('div');
+                    p.className = 'sk-preview-poem';
+                    p.textContent = '「' + meta.poem + '」';
+                    status.appendChild(p);
+                }
+            });
+        }
+        const resetBtn = form.querySelector('[data-sk-reset]');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                if (select) select.value = '';
+                form.submit();
+            });
+        }
+    });
+})();
+</script>
 {% endblock %}

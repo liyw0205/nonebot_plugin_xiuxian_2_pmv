@@ -27,25 +27,58 @@ def skin_theme_page():
     if not _require_admin():
         return redirect(url_for("login"))
     overrides = list_active_overrides()
-    themes = [s.name for s in sorted_skins() if s.kind == "theme"]
+    all_skins = list(sorted_skins())
+    skin_by_name = {s.name: s for s in all_skins}
+    # Also index by id in case override stores id
+    skin_by_id = {s.id: s for s in all_skins}
+
+    def _skin_meta(s):
+        eff = (s.effects or {}).get("rank") or (s.effects or {}).get("日常") or {}
+        icon_map = eff.get("daily_icons") or []
+        first_icon = icon_map[0] if icon_map else ("✨" if s.kind == "theme" else "🎐")
+        if s.kind == "theme":
+            poem_src = s.effects.get("日常") or next(iter(s.effects.values()), {})
+            poem = poem_src.get("poem", "")
+        else:
+            poem_src = next(iter(s.effects.values()), {}) if s.effects else {}
+            poem = poem_src.get("poem", "")
+        return {
+            "id": s.id, "name": s.name, "kind": s.kind,
+            "kind_label": s.kind_label, "icon": first_icon,
+            "desc": s.desc, "poem": poem,
+        }
+
+    themes = [s.name for s in all_skins if s.kind == "theme"]
+    theme_items = [_skin_meta(s) for s in all_skins if s.kind == "theme"]
     skins_by_slot = {}
     for slot in ALL_SLOTS:
-        # For rank slot, allow any skin to provide its theme title/icons/poem
         if slot == "rank":
-            skins_by_slot[slot] = [(s.id, f"{s.name}（{s.kind_label}）") for s in sorted_skins()]
+            skins_by_slot[slot] = [
+                (s.id, f"{s.name}（{s.kind_label}）", _skin_meta(s)) for s in all_skins
+            ]
         else:
             skins_by_slot[slot] = [
-                (s.id, f"{s.name}（{'主题' if s.kind == 'theme' else '单个'}）")
-                for s in sorted_skins() if slot in s.effect_categories
+                (s.id, f"{s.name}（{'主题' if s.kind == 'theme' else '单个'}）", _skin_meta(s))
+                for s in all_skins if slot in s.effect_categories
             ]
     slot_cards = []
     for slot in ALL_SLOTS:
         ov = overrides.get(slot)
+        ov_dict = ov.as_dict() if ov else None
+        ov_poem = ""
+        ov_icon = "✨"
+        if ov_dict:
+            matched = skin_by_id.get(ov_dict.get("skin_id")) or skin_by_name.get(ov_dict.get("theme_name"))
+            if matched is not None:
+                m = _skin_meta(matched)
+                ov_poem, ov_icon = m["poem"], m["icon"]
         slot_cards.append({
             "slot": slot,
             "label": SLOT_LABELS.get(slot, slot),
             "is_public": slot in PUBLIC_SLOTS,
-            "override": ov.as_dict() if ov else None,
+            "override": ov_dict,
+            "override_poem": ov_poem,
+            "override_icon": ov_icon,
             "options": skins_by_slot[slot],
         })
     batches: dict[str, dict] = {}
@@ -59,6 +92,7 @@ def skin_theme_page():
         "skin_theme.html",
         slot_cards=slot_cards,
         theme_names=themes,
+        theme_items=theme_items,
         public_slots=list(PUBLIC_SLOTS),
         personal_slots=list(PERSONAL_SLOTS),
         slot_labels=SLOT_LABELS,

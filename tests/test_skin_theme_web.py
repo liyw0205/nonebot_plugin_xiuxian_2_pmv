@@ -93,3 +93,37 @@ def test_apply_theme_batch_clear_and_per_slot_set(client):
     # Clear all
     client.post("/skin_theme/clear", data={"_csrf_token": CSRF, "all": "1"})
     assert gt.list_active_overrides() == {}
+
+
+def test_skin_theme_page_layout_has_no_nested_forms_or_missing_utility_classes(client):
+    from html.parser import HTMLParser
+
+    class FormNestingChecker(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.depth = 0
+            self.max_depth = 0
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "form":
+                self.depth += 1
+                self.max_depth = max(self.max_depth, self.depth)
+
+        def handle_endtag(self, tag):
+            if tag == "form":
+                self.depth = max(0, self.depth - 1)
+
+    r = client.get("/skin_theme")
+    assert r.status_code == 200
+    html = r.get_data(as_text=True)
+    checker = FormNestingChecker()
+    checker.feed(html)
+    assert checker.max_depth <= 1, "页面中存在嵌套 <form>，会破坏浏览器 DOM 卡片布局"
+    # Avoid classes that do not exist in panel_static CSS and caused unstyled cards/inputs
+    assert 'class="form-control"' not in html and 'class="table"' not in html
+    assert "sk-card" in html and "sk-slot-card" in html
+    # Fragment mode (sidebar SPA switch) must also render the self-contained styles
+    frag = client.get("/skin_theme", headers={"X-Xiuxian-Fragment": "1"})
+    assert frag.status_code == 200
+    payload = frag.get_json()
+    assert "<style>" in payload["content"] and "sk-slot-card" in payload["content"]
