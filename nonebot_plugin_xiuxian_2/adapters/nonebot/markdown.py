@@ -102,169 +102,18 @@ _BRACKET_LINE_RE = re.compile(
 
 
 def enhance_markdown_display(msg: str) -> str:
-    """整理 Markdown 引用层级：标题与关键数值正常显示，说明/长正文适度缩小。
+    """保持业务文案自身的 Markdown 格式原样输出，不做全局引用改写。
 
-    不会往没有引用的普通段落乱加 `>`；代码块内原样保留。关 MD 时仍由
-    strip_md_command_links 清理引用符。
+    字号层级（`>` 是否使用）由各业务文案按具体结构在源头决定：
+    - 短结果卡不缩小；帮助列表命令正常+说明缩小；
+    - 多字段面板标签正常、字段值统一缩小；
+    - 长段说明标题正常、正文缩小。
     """
-    return refine_markdown_quotes(msg)
+    return str(msg or "")
 
 
 # 兼容旧名
 enhance_markdown_bracket_lines = enhance_markdown_display
-
-
-_MD_TITLE_RE = re.compile(r"^(?:\*\*[^*\n]{1,28}\*\*|【[^】\n]{1,24}】|#{1,6}\s+.+)$")
-_LINK_ROW_RE = re.compile(
-    r"^\s*\[[^\]]+\]\([^)]+\)(?:\s*\|\s*\[[^\]]+\]\([^)]+\))*\s*$"
-)
-
-
-def _is_short_value(text: str) -> bool:
-    """Whether a quoted value is short/key data that should be normal-sized."""
-    t = text.strip()
-    if not t:
-        return True
-    if any(k in t for k in ("请发送", "说明：", "注意：", "提示：")):
-        return False
-    return len(t) <= 26
-
-
-def refine_markdown_quotes(msg: str) -> str:
-    """Normalize `>` quote usage so font sizes follow semantics, not habit.
-
-    QQ default font is large, so long lists and panel values read better slightly smaller.
-
-    Rules (never touch fenced code blocks):
-    1. Headings (`**...**`, `【...】`, `# ...`) and `---` never carry `>`.
-    2. Short result cards (<=4 content lines): unquote values so the key result stands out.
-    3. Label->value panels (>=3 label/value pairs): labels stay normal, only the first 1-2
-       hero values stay normal-sized for emphasis, remaining values are quoted -> "部分缩小".
-    4. Long prose/help blocks: heading normal, body quoted -> "标题正常，其余缩小".
-    5. Command help lines `- cmd` + `> desc`: leave untouched.
-    """
-    text = str(msg or "").replace("\r", "\n")
-    # Split out fenced code blocks and process only outside segments
-    segments: list[tuple[bool, list[str]]] = []
-    buf: list[str] = []
-    in_code = False
-    for line in text.split("\n"):
-        if line.strip().startswith("```"):
-            segments.append((in_code, buf))
-            buf = [line]
-            in_code = not in_code
-            continue
-        buf.append(line)
-    segments.append((in_code, buf))
-
-    out_parts: list[str] = []
-    for is_code_seg, lines in segments:
-        if is_code_seg:
-            out_parts.append("\n".join(lines))
-            continue
-
-        # Separate trailing pure-link button row(s) so they don't skew line ratios
-        non_btn_lines = [l for l in lines if not _LINK_ROW_RE.match(l)]
-        btn_lines = [l for l in lines if _LINK_ROW_RE.match(l)]
-
-        # Strip leading empty lines for classification, remember indentation structure
-        clean_nonempty = [l.strip() for l in non_btn_lines if l.strip()]
-        # Ignore `---` separators in density counting
-        body_lines = [l for l in clean_nonempty if l != "---"]
-        if not body_lines:
-            out_parts.append("\n".join(lines))
-            continue
-
-        has_heading = bool(_MD_TITLE_RE.match(body_lines[0]))
-        # Command help pattern (- cmd \n > desc): do not touch
-        cmd_help_pairs = sum(
-            1 for i in range(len(body_lines) - 1)
-            if body_lines[i].startswith("- ") and body_lines[i + 1].startswith(">")
-        )
-        q_count = sum(1 for l in body_lines if l.startswith(">"))
-        # Label -> quoted value pairs: non-quoted line followed by `> ` line
-        label_value_pairs = sum(
-            1 for i in range(len(body_lines) - 1)
-            if not body_lines[i].startswith(">") and body_lines[i + 1].startswith("> ")
-        )
-
-        # Rule 5: help list pattern -> keep as is (only ensure heading has no >)
-        if cmd_help_pairs >= 2:
-            processed = []
-            for l in non_btn_lines:
-                s = l.strip()
-                if s.startswith(">") and _MD_TITLE_RE.match(s.lstrip("> ").strip()):
-                    processed.append(s.lstrip("> ").strip())
-                else:
-                    processed.append(l)
-            out_parts.append("\n".join(processed + btn_lines))
-            continue
-
-        # Count effective body lines excluding heading, `---` and trailing link rows
-        eff_body = [l for l in body_lines if not _MD_TITLE_RE.match(l) and l != "---"]
-        if len(eff_body) <= 4:
-            # Rule 2: short result card -> unquote non-heading lines
-            processed = []
-            for l in non_btn_lines:
-                s = l.strip()
-                if s.startswith(">") and not _LINK_ROW_RE.match(s):
-                    content = s.lstrip("> ").strip()
-                    processed.append(content if content else l)
-                elif s.startswith(">") and _MD_TITLE_RE.match(s.lstrip("> ").strip()):
-                    processed.append(s.lstrip("> ").strip())
-                else:
-                    processed.append(l)
-            out_parts.append("\n".join(processed + btn_lines))
-            continue
-
-        # Rule 3: label/value panel -> partial quote:
-        # Top 1-2 hero values normal-sized for emphasis, remaining values quoted (smaller & compact).
-        if label_value_pairs >= 3:
-            # Identify positions of label->value blocks in non_btn_lines
-            pair_indices: list[int] = []
-            for idx, l in enumerate(non_btn_lines):
-                if not l.strip().startswith(">") and not _MD_TITLE_RE.match(l.strip()) and l.strip() != "---":
-                    if idx + 1 < len(non_btn_lines) and non_btn_lines[idx + 1].strip().startswith("> "):
-                        pair_indices.append(idx + 1)
-            # Keep up to first 2 non-empty short values normal-sized as visual anchors; quote the rest
-            hero_count = 0
-            processed = []
-            for i, l in enumerate(non_btn_lines):
-                s = l.strip()
-                if s.startswith(">"):
-                    content = s.lstrip("> ").strip()
-                    if not content or content == "---":
-                        processed.append(l)
-                    elif _MD_TITLE_RE.match(content):
-                        processed.append(content)
-                    elif content.startswith("http") or _LINK_ROW_RE.match(s):
-                        processed.append(l)
-                    elif i in pair_indices and hero_count < 2 and len(content) <= 24:
-                        hero_count += 1
-                        processed.append(content)
-                    else:
-                        processed.append("> " + content)
-                else:
-                    processed.append(l)
-            out_parts.append("\n".join(processed + btn_lines))
-            continue
-
-        # Rule 4 / default: preserve majority-quoted long blocks, just unquote heading
-        processed = []
-        for l in non_btn_lines:
-            s = l.strip()
-            if s.startswith(">"):
-                content = s.lstrip("> ").strip()
-                if _MD_TITLE_RE.match(content) or content == "---":
-                    processed.append(content)
-                else:
-                    processed.append(l)
-            else:
-                processed.append(l)
-        out_parts.append("\n".join(processed + btn_lines))
-
-    joined = "\n".join(out_parts)
-    return joined.replace("\n", "\r") if "\r" in str(msg or "") else joined
 
 
 def warmup_help_command_cache() -> int:
