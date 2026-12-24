@@ -113,6 +113,27 @@ def test_all_themes_cover_all_six_categories_and_singles_cover_one():
             assert len(skin.effects) == 1
 
 
+def test_title_reward_skins_bind_only_auto_unlockable_unique_titles():
+    raw = json.loads((ROOT / "data/xiuxian/修炼物品/皮肤.json").read_text(encoding="utf-8"))
+    titles = json.loads((ROOT / "data/xiuxian/修炼物品/称号.json").read_text(encoding="utf-8"))
+    claimed_titles: dict[str, str] = {}
+    for entry in raw.values():
+        if entry.get("source_type") != "title":
+            continue
+        tids = entry.get("title_rewards") or []
+        assert tids, entry["name"]
+        for tid in tids:
+            assert tid in titles, (entry["name"], tid)
+            condition = str(titles[tid].get("condition") or "").strip()
+            # Empty-condition titles (e.g. 见证者/开服元老) are only manually granted by admins
+            # and never auto-unlock, so binding a skin's auto source to them strands players.
+            assert condition, f"{entry['name']} bound to non-auto title {tid} ({titles[tid]['name']})"
+            assert tid not in claimed_titles, (entry["name"], claimed_titles.get(tid), tid)
+            claimed_titles[tid] = entry["name"]
+            tname = titles[tid]["name"]
+            assert entry["source"] == f"称号奖励：解锁称号「{tname}」后自动获得"
+
+
 def test_exchange_prices_and_source_text_match():
     import re
 
