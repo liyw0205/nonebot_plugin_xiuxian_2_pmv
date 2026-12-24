@@ -116,10 +116,15 @@ class SectCreationRollbackTests(unittest.TestCase):
 
 class FinalReplyTests(unittest.TestCase):
     def test_unexplained_fresh_rejection_is_never_labeled_as_legacy(self):
-        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception", return_value="unmapped") as report:
-            self.assertEqual(result_failure("操作", {"status": "state_changed"}), "unmapped")
-        self.assertIn("state_changed", str(report.call_args.args[1]))
+        # Known ordinary game states (cooldown/busy/state_changed) must show friendly Chinese,
+        # never raw status codes or "定位号"; truly unknown reasons still report_exception.
+        assert "定位号" not in result_failure("操作", {"status": "state_changed"})
+        assert "cooldown" not in result_failure("操作", {"status": "cooldown"})
+        assert "busy" not in result_failure("闭关", {"status": "busy"})
         self.assertNotIn("state_changed", REASONS)
+        with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception", return_value="unmapped") as report:
+            self.assertEqual(result_failure("操作", {"status": "totally_unknown_xyz"}), "unmapped")
+        self.assertIn("totally_unknown_xyz", str(report.call_args.args[1]))
 
     def test_legacy_evidence_and_specific_reason_have_distinct_replies(self):
         legacy = result_failure("操作", {"status": "state_changed", "reason": "legacy_rejection"})

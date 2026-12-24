@@ -81,3 +81,25 @@ def test_signin_user_missing_gives_register_hint():
     from pathlib import Path
     src = Path("nonebot_plugin_xiuxian_2/features/sign_in/application.py").read_text(encoding="utf-8")
     assert "尚未踏入修仙世界，请先发送【我要修仙】注册后再签到。" in src
+
+
+def test_action_aware_gameplay_rejection_texts():
+    from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
+    # 修炼结算普通状态失败 -> 友好修炼提示，无定位号
+    r1 = result_failure("修炼结算", {"status": "state_changed", "reason": "activity_type_changed"})
+    assert "修炼" not in r1.split("：", 1)[1] or "活动" in r1
+    assert "定位号" not in r1 and "操作前" not in r1 and "发起时" not in r1
+
+    # 悬赏列表变化 -> 引导查看悬赏
+    r2 = result_failure("悬赏令", {"status": "state_changed", "reason": "work_offer_changed"})
+    assert "悬赏" in r2 and "与发起时" not in r2
+
+    # 冷却 -> 口语
+    r3 = result_failure("秘境", {"status": "cooldown"})
+    assert "冷却" in r3 or "休息" in r3 or "稍等" in r3
+    assert "定位号" not in r3
+
+    # 背包忙碌状态无具体 reason -> 对应背包文案
+    r4 = result_failure("使用物品", {"status": "busy"})
+    assert "背包" in r4 or "手头" in r4 or "正" in r4
+    assert "定位号" not in r4 and "邀请" not in r4
