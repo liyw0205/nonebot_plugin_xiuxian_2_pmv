@@ -155,7 +155,10 @@ def _normalise_effect(category: str, effect: Any) -> Mapping[str, Any] | None:
             label_text, icon_text = str(label).strip(), str(icon).strip()
             if label_text and icon_text:
                 line_icons[label_text] = icon_text[:16]
-    if not (header or footer or replacements or raw_title_label or poem or line_icons or auto_label_icons or field_value_map or role_badges or label_map or standalone_map):
+    daily_icons: list[str] = []
+    if isinstance(effect.get("daily_icons"), list):
+        daily_icons = [str(x).strip() for x in effect["daily_icons"] if str(x).strip()][:13]
+    if not (header or footer or replacements or raw_title_label or poem or line_icons or auto_label_icons or field_value_map or role_badges or label_map or standalone_map or daily_icons):
         return None
     auto_label_icons: dict[str, str] = {}
     label_map: dict[str, str] = {}
@@ -201,6 +204,7 @@ def _normalise_effect(category: str, effect: Any) -> Mapping[str, Any] | None:
         "replacements": replacements,
         "label_map": label_map,
         "standalone_map": standalone_map,
+        "daily_icons": daily_icons,
     }
 
 

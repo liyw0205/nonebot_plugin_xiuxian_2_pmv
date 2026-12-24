@@ -134,6 +134,32 @@ def test_title_reward_skins_bind_only_auto_unlockable_unique_titles():
             assert entry["source"] == f"称号奖励：解锁称号「{tname}」后自动获得"
 
 
+def test_thematic_icons_follow_each_skin_style_not_one_shared_set():
+    from nonebot_plugin_xiuxian_2.features.skins.effects import apply_skin_effect
+
+    cat = load_skins()
+    sample = "道号: 木仙\n境界: 化神\n修为: 100\n灵石: 200"
+    # Each of these has its own distinct thematic emoji set
+    moons = apply_skin_effect(cat[31015].effects["存档"], sample)  # 中秋拜月
+    ghosts = apply_skin_effect(cat[31024].effects["存档"], sample)  # 幽冥鬼帝
+    fire = apply_skin_effect(cat[31011].effects["存档"], sample)  # 新春爆竹
+    ink = apply_skin_effect(cat[31036].effects["存档"], sample)  # 兰亭雅集
+
+    assert "🌕" in moons and ("🐇" in moons or "🥮" in moons)
+    assert "💀" in ghosts and ("🥀" in ghosts or "🔥" in ghosts)
+    assert ("🧨" in fire or "🎆" in fire) and ("🧧" in fire or "🎇" in fire)
+    assert ("🖌️" in ink or "🎋" in ink or "🖋️" in ink)
+    # Distinct themes must not reuse the exact same icon sequence on their first 4 archive lines
+    seqs = set()
+    for skin in cat.values():
+        if "存档" not in skin.effects:
+            continue
+        icons = skin.effects["存档"].get("line_icons") or {}
+        seq = tuple(icons.get(l) for l in (skin.effects["存档"].get("label_map") or {}).values())[:6]
+        seqs.add(seq)
+    assert len(seqs) >= 20  # strong diversity across archive skins
+
+
 def test_exchange_prices_and_source_text_match():
     import re
 

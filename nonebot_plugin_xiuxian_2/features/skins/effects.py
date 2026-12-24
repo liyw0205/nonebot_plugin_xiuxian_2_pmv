@@ -240,29 +240,37 @@ _DAILY_LINE_ICONS = {
 }
 
 
-def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
-    """Apply themed header/footer and icons to the daily checklist.
+_DAILY_KEYS_ORDER = (
+    "修仙签到", "灵田状态", "秘境状态", "宗门任务", "宗门丹药", "悬赏令",
+    "讨伐次数", "双修次数", "虚神界对决", "虚神界探索", "历练状态", "幻境寻心", "副本状态",
+)
 
-    Status text (e.g. 今日已签到, 3/3, 未加入宗门) and original item names are
-    NEVER rewritten; only title label, line icons, poem and sign-off are themed.
-    """
+
+def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
+    """Apply themed title, themed line icons and footer; status values stay real."""
     if not effect:
         return text
+    # Theme-specific daily icon sequence (stored as ordered list so themes never collapse to a shared set)
+    daily_palette = effect.get("daily_icons") or []
+    if isinstance(daily_palette, list) and len(daily_palette) >= 13:
+        daily_palette = list(daily_palette)[:13]
+    else:
+        raw_icons = list(dict.fromkeys((effect.get("line_icons") or {}).values()))
+        daily_palette = (raw_icons * 3)[:13] if raw_icons else [_DAILY_LINE_ICONS[k] for k in _DAILY_KEYS_ORDER]
+
     title_label = str(effect.get("title_label") or "").strip()
     out_lines: list[str] = []
     for line in str(text).split("\n"):
         stripped = line.strip()
         if stripped == "日常中心" or stripped == "**日常中心**":
             if title_label:
-                if stripped.startswith("**"):
-                    out_lines.append(f"**{title_label}**")
-                else:
-                    out_lines.append(title_label)
+                out_lines.append(f"**{title_label}**" if stripped.startswith("**") else title_label)
             else:
                 out_lines.append(line)
             continue
-        if stripped in _DAILY_LINE_ICONS and not stripped.startswith(("*", ">", "**")):
-            icon = _DAILY_LINE_ICONS[stripped]
+        if stripped in _DAILY_KEYS_ORDER:
+            idx = _DAILY_KEYS_ORDER.index(stripped)
+            icon = daily_palette[idx]
             leading = line[: len(line) - len(line.lstrip())]
             out_lines.append(f"{leading}{icon} {stripped}")
             continue
@@ -324,27 +332,30 @@ _ARCHIVE_KEY_ORDER = (
 )
 
 
-_IMAGE_DECOR_SYMBOLS = ("❖", "✦", "✿", "☯", "❀", "◆", "✧", "☆")
+_IMAGE_DECOR_SETS = (
+    ("❖", "✦", "✧", "❀"),
+    ("◆", "☆", "✦", "❖"),
+    ("✿", "❀", "❖", "✦"),
+    ("☯", "◆", "☆", "✧"),
+    ("※", "§", "✦", "✧"),
+)
 
 
 def skin_label_aliases_with_icons(effect: Mapping[str, Any] | None, *, for_image: bool = False) -> dict[str, str]:
-    """Return original-label -> decorated new-label mapping.
-
-    for_image=True uses ancient-style symbols (❖/✦/❀) guaranteed to exist in
-    SourceHanSerif font (never color-emoji tofu boxes on rendered images);
-    text/MD uses full emoji icons.
-    """
+    """Return original-label -> decorated new-label mapping."""
     if not effect:
         return {}
     lmap = {str(k).strip(): str(v).strip() for k, v in (effect.get("label_map") or {}).items() if str(v).strip()}
     icons = effect.get("line_icons") or {}
+    set_idx = sum(ord(ch) for ch in (lmap.get("道号") or "云")) % len(_IMAGE_DECOR_SETS)
+    decor_set = _IMAGE_DECOR_SETS[set_idx]
     out: dict[str, str] = {}
     for idx, orig in enumerate(_ARCHIVE_KEY_ORDER):
         new_lbl = lmap.get(orig)
         if not new_lbl:
             continue
         if for_image:
-            sym = _IMAGE_DECOR_SYMBOLS[idx % len(_IMAGE_DECOR_SYMBOLS)]
+            sym = decor_set[idx % len(decor_set)]
             out[orig] = f"{sym} {new_lbl}"
         else:
             icon = str(icons.get(new_lbl) or _DEFAULT_ARCHIVE_ICONS[idx % len(_DEFAULT_ARCHIVE_ICONS)]).strip()
