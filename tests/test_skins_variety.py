@@ -113,6 +113,21 @@ def test_all_themes_cover_all_six_categories_and_singles_cover_one():
             assert len(skin.effects) == 1
 
 
+def test_exchange_prices_and_source_text_match():
+    import re
+
+    raw = json.loads((ROOT / "data/xiuxian/修炼物品/皮肤.json").read_text(encoding="utf-8"))
+    count = 0
+    for entry in raw.values():
+        if "exchange" not in entry:
+            continue
+        count += 1
+        cost = entry["exchange"]["cost"]
+        assert entry["source"] == f"玩法商店兑换：{'世界BOSS积分' if entry['exchange']['currency'] == 'boss_integral' else '通天塔积分'}{cost}"
+    assert count == 20
+    assert raw["31001"]["exchange"]["cost"] == 3000
+
+
 def test_desc_and_source_are_player_friendly_without_internal_ids():
     import re
 

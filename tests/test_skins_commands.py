@@ -74,14 +74,14 @@ def test_skin_commands_bag_equip_default_and_exchange(handler_env):
 async def _run_bag_equip_default_exchange(handler_env):
     app, sent = handler_env
     with DatabaseUnitOfWork(app.database) as uow:
-        uow.execute("INSERT INTO boss_limit VALUES('u1', 500)")
+        uow.execute("INSERT INTO boss_limit VALUES('u1', 5000)")
 
     await invoke(commands.skin_bag_, commands.skin_bag_cmd, None, make_event("u1"))
     assert "皮肤背包" in sent[-1]
 
     await invoke(commands.skin_exchange_, commands.skin_exchange_cmd, None, make_event("u1", "m2"), make_args("剑心通明"))
     assert "兑换成功" in sent[-1]
-    assert app.integral_balances("u1")["boss_integral"] == 200
+    assert app.integral_balances("u1")["boss_integral"] == 2000
 
     await invoke(commands.skin_equip_, commands.skin_equip_cmd, None, make_event("u1", "m3"), make_args("31001"))
     assert "已使用皮肤" in sent[-1]

@@ -469,9 +469,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 300
+            "cost": 3000
         },
-        "source": "玩法商店兑换：世界BOSS积分300"
+        "source": "玩法商店兑换：世界BOSS积分3000"
     },
     "31002": {
         "name": "墨韵仙途",
@@ -623,9 +623,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 200
+            "cost": 2000
         },
-        "source": "玩法商店兑换：世界BOSS积分200"
+        "source": "玩法商店兑换：世界BOSS积分2000"
     },
     "31003": {
         "name": "星落秘境",
@@ -648,9 +648,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 500
+            "cost": 5000
         },
-        "source": "玩法商店兑换：通天塔积分500"
+        "source": "玩法商店兑换：通天塔积分5000"
     },
     "31004": {
         "name": "赤焰悬赏",
@@ -697,9 +697,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 400
+            "cost": 4000
         },
-        "source": "玩法商店兑换：通天塔积分400"
+        "source": "玩法商店兑换：通天塔积分4000"
     },
     "31005": {
         "name": "青云志",
@@ -2242,9 +2242,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 300
+            "cost": 3000
         },
-        "source": "玩法商店兑换：通天塔积分300"
+        "source": "玩法商店兑换：通天塔积分3000"
     },
     "31011": {
         "name": "新春爆竹",
@@ -9279,9 +9279,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 3000
+            "cost": 30000
         },
-        "source": "玩法商店兑换：通天塔积分3000"
+        "source": "玩法商店兑换：通天塔积分30000"
     },
     "31027": {
         "name": "青莲剑歌",
@@ -11052,9 +11052,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 2600
+            "cost": 26000
         },
-        "source": "玩法商店兑换：世界BOSS积分2600"
+        "source": "玩法商店兑换：世界BOSS积分26000"
     },
     "31031": {
         "name": "梅香傲雪",
@@ -11194,9 +11194,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 320
+            "cost": 3200
         },
-        "source": "玩法商店兑换：世界BOSS积分320"
+        "source": "玩法商店兑换：世界BOSS积分3200"
     },
     "31033": {
         "name": "松间明月",
@@ -11357,9 +11357,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 580
+            "cost": 5800
         },
-        "source": "玩法商店兑换：通天塔积分580"
+        "source": "玩法商店兑换：通天塔积分5800"
     },
     "31035": {
         "name": "西域驼铃",
@@ -11406,9 +11406,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 360
+            "cost": 3600
         },
-        "source": "玩法商店兑换：世界BOSS积分360"
+        "source": "玩法商店兑换：世界BOSS积分3600"
     },
     "31036": {
         "name": "兰亭雅集",
@@ -11667,9 +11667,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 420
+            "cost": 4200
         },
-        "source": "玩法商店兑换：通天塔积分420"
+        "source": "玩法商店兑换：通天塔积分4200"
     },
     "31038": {
         "name": "塞北孤城",
@@ -11692,9 +11692,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 480
+            "cost": 4800
         },
-        "source": "玩法商店兑换：世界BOSS积分480"
+        "source": "玩法商店兑换：世界BOSS积分4800"
     },
     "31039": {
         "name": "锦鲤跃门",
@@ -11727,9 +11727,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 450
+            "cost": 4500
         },
-        "source": "玩法商店兑换：世界BOSS积分450"
+        "source": "玩法商店兑换：世界BOSS积分4500"
     },
     "31040": {
         "name": "锦鲤赐福",
@@ -11835,9 +11835,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 520
+            "cost": 5200
         },
-        "source": "玩法商店兑换：通天塔积分520"
+        "source": "玩法商店兑换：通天塔积分5200"
     },
     "31041": {
         "name": "鹤唳九天",
@@ -11894,9 +11894,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 850
+            "cost": 8500
         },
-        "source": "玩法商店兑换：通天塔积分850"
+        "source": "玩法商店兑换：通天塔积分8500"
     },
     "31043": {
         "name": "白泽通晓",
@@ -12048,9 +12048,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 550
+            "cost": 5500
         },
-        "source": "玩法商店兑换：世界BOSS积分550"
+        "source": "玩法商店兑换：世界BOSS积分5500"
     },
     "31044": {
         "name": "幽篁竹笛",
@@ -12083,9 +12083,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 620
+            "cost": 6200
         },
-        "source": "玩法商店兑换：通天塔积分620"
+        "source": "玩法商店兑换：通天塔积分6200"
     },
     "31045": {
         "name": "云梦晨雾诀",
@@ -12118,9 +12118,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 320
+            "cost": 3200
         },
-        "source": "玩法商店兑换：通天塔积分320"
+        "source": "玩法商店兑换：通天塔积分3200"
     },
     "31046": {
         "name": "泽畔猎妖帖",
@@ -12167,9 +12167,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "boss_integral",
-            "cost": 280
+            "cost": 2800
         },
-        "source": "玩法商店兑换：世界BOSS积分280"
+        "source": "玩法商店兑换：世界BOSS积分2800"
     },
     "31047": {
         "name": "云梦泽灵鹿",
@@ -12192,9 +12192,9 @@
         "source_type": "exchange",
         "exchange": {
             "currency": "tower_score",
-            "cost": 350
+            "cost": 3500
         },
-        "source": "玩法商店兑换：通天塔积分350"
+        "source": "玩法商店兑换：通天塔积分3500"
     },
     "31048": {
         "name": "云梦泽仙境",

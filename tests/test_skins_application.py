@@ -49,11 +49,11 @@ def test_grant_operation_rejects_other_source(app):
 
 
 def test_exchange_unlock_ignore_rolls_back_deduction(app):
-    sql(app, "INSERT INTO boss_limit VALUES('u', 1000)")
+    sql(app, "INSERT INTO boss_limit VALUES('u', 10000)")
     sql(app, "CREATE TRIGGER refuse_unlock BEFORE INSERT ON skin_unlocks BEGIN SELECT RAISE(IGNORE); END")
     with pytest.raises(DomainError):
         app.exchange_skin(operation_id="e", user_id="u", skin_ref=31001)
-    assert app.integral_balances("u")["boss_integral"] == 1000
+    assert app.integral_balances("u")["boss_integral"] == 10000
     assert sql(app, "SELECT * FROM skin_operations") == []
 
 
@@ -75,19 +75,19 @@ def test_same_operation_rejects_different_user_skin_or_action(app, user_id, skin
 
 
 def test_exchange_replay_restores_original_result_after_new_application_instance(app):
-    sql(app, "INSERT INTO boss_limit VALUES('u', 1000)")
+    sql(app, "INSERT INTO boss_limit VALUES('u', 10000)")
     first = app.exchange_skin(operation_id="op", user_id="u", skin_ref=31001)
-    sql(app, "UPDATE boss_limit SET integral=900")
+    sql(app, "UPDATE boss_limit SET integral=9000")
     replay = SkinApplication(app.database).exchange_skin(operation_id="op", user_id="u", skin_ref=31001)
     assert replay.status == first.status == "applied"
-    assert replay.data == {"currency": "boss_integral", "cost": 300, "balance": 700, "replayed": True}
-    assert app.integral_balances("u")["boss_integral"] == 900
+    assert replay.data == {"currency": "boss_integral", "cost": 3000, "balance": 7000, "replayed": True}
+    assert app.integral_balances("u")["boss_integral"] == 9000
 
 
 def test_insufficient_receipt_cannot_be_replayed_after_balance_top_up(app):
     sql(app, "INSERT INTO boss_limit VALUES('u', 100)")
     assert app.exchange_skin(operation_id="op", user_id="u", skin_ref=31001).status == "insufficient"
-    sql(app, "UPDATE boss_limit SET integral=1000")
+    sql(app, "UPDATE boss_limit SET integral=10000")
     assert app.exchange_skin(operation_id="op", user_id="u", skin_ref=31001).status == "insufficient"
     assert app.get_state("u")["owned"] == ()
 
@@ -126,7 +126,7 @@ def test_equip_and_default_replays_never_change_new_equipment(app):
     assert error.value.details["reason"] == "operation_payload_conflict"
 
 
-@pytest.mark.parametrize("table,skin_id,column,cost", [("boss_limit", 31001, "integral", 300), ("tower", 31003, "score", 500)])
+@pytest.mark.parametrize("table,skin_id,column,cost", [("boss_limit", 31001, "integral", 3000), ("tower", 31003, "score", 5000)])
 def test_exchange_uses_exact_huge_integer_balances(app, table, skin_id, column, cost):
     huge = 10**80 + 123
     sql(app, f"INSERT INTO {table} VALUES(?, ?)", ("u", bind_sqlite_param(huge, exact=True)))
@@ -157,12 +157,12 @@ def test_invalid_numeric_currency_does_not_get_truncated(app, value):
     ("AFTER INSERT ON skin_unlocks BEGIN DELETE FROM skin_unlocks WHERE user_id=NEW.user_id; END", "skin_unlock_projection_rejected"),
 ])
 def test_exchange_write_and_projection_rejections_roll_back_everything(app, trigger, reason):
-    sql(app, "INSERT INTO boss_limit VALUES('u', 1000)")
+    sql(app, "INSERT INTO boss_limit VALUES('u', 10000)")
     sql(app, f"CREATE TRIGGER reject_write {trigger}")
     with pytest.raises(DomainError) as error:
         app.exchange_skin(operation_id="op", user_id="u", skin_ref=31001)
     assert error.value.details["reason"] == reason
-    assert app.integral_balances("u")["boss_integral"] == 1000
+    assert app.integral_balances("u")["boss_integral"] == 10000
     assert app.get_state("u")["owned"] == ()
     assert sql(app, "SELECT * FROM skin_operations") == []
 

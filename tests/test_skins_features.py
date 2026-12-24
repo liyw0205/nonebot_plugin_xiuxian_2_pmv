@@ -59,19 +59,19 @@ def test_unowned_single_skin_cannot_be_equipped(app):
 
 
 def test_exchange_spends_once_and_keeps_balance_on_repeated_attempt(app):
-    execute_sql(app, "INSERT INTO boss_limit VALUES('u', 500)")
+    execute_sql(app, "INSERT INTO boss_limit VALUES('u', 5000)")
     first = app.exchange_skin(operation_id="e1", user_id="u", skin_ref=31001)
     assert first.status == "applied"
-    assert first.data["balance"] == 200
-    assert app.integral_balances("u")["boss_integral"] == 200
+    assert first.data["balance"] == 2000
+    assert app.integral_balances("u")["boss_integral"] == 2000
 
     again = app.exchange_skin(operation_id="e2", user_id="u", skin_ref=31001)
     assert again.status == "already_owned"
-    assert app.integral_balances("u")["boss_integral"] == 200
+    assert app.integral_balances("u")["boss_integral"] == 2000
 
-    poor = app.exchange_skin(operation_id="e3", user_id="u", skin_ref=31003)
+    poor = app.exchange_skin(operation_id="e3", user_id="u", skin_ref=31032)
     assert poor.status == "insufficient"
-    assert app.integral_balances("u")["boss_integral"] == 200
+    assert app.integral_balances("u")["boss_integral"] == 2000
 
 
 def test_activity_sign_in_reward_is_granted_only_at_seven_successful_days(app, tmp_path):
