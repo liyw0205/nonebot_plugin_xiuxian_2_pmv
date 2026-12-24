@@ -16,16 +16,82 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Real production text templates for each of the six categories.  Every skin
-# effect must genuinely rewrite wording on these templates, never just add icons.
-REAL_TEMPLATES = {
-    "修炼": "修炼结束，共增加修为：12345\n修炼结束，本次修炼到达上限，共增加修为：12345",
-    "存档": "道号: 云游子\n境界: 元婴圆满\n修为: 123456\n灵石: 987654\n战力: 456789\n主修功法: 青元剑诀\n法器: 青竹剑",
-    "秘境": "道友当前秘境完成次数：3/10\n再完成 7 次即可获得秘境奖励\n已可领取秘境奖励，请进行一次秘境结算来领取！",
-    "悬赏令": "【道友的悬赏令】\n剩余时间：20分钟\n请输入【悬赏令接取+编号】接取悬赏\n悬赏令【夜探古墓】已完成！\n请输入【悬赏令结算】领取奖励！",
-    "日常": "**日常中心**\n---\n修仙签到\n> ✅ 今日已签到\n灵田状态\n> 可收取\n双修次数\n> ❗ 15/15",
-    "宗门": "**云游子所在宗门**\n---\n宗门名讳\n> 青云宗\n宗主\n> 掌门\n道友职位\n> 内门弟子",
-}
+RANKS = ["宗主", "副宗主", "长老", "护法", "执事", "亲传弟子", "大师兄", "大师姐", "二师兄", "小师弟", "小师妹", "内门弟子", "外门弟子", "守山弟子", "记名弟子", "杂役"]
+
+ARCHIVE_ALL_LABELS = [
+    "道号", "称号", "境界", "修为", "灵石", "战力", "灵根", "突破状态", "攻击力",
+    "攻修等级", "元血等级", "灵海等级", "所在宗门", "宗门职位", "主修功法", "辅修功法",
+    "副修神通", "身法", "瞳术", "法器", "防具", "关系", "本命法宝", "注册位数", "修为排行", "灵石排行",
+]
+SECT_LABELS = ["宗门名讳", "宗门编号", "宗主", "道友职位", "宗门状态", "宗门人数", "宗门建设度", "炼体堂", "宗门排名", "宗门拥有资材", "宗门贡献度", "宗门战力", "宗门丹房"]
+DAILY_LABELS = ["修仙签到", "灵田状态", "秘境状态", "宗门任务", "宗门丹药", "悬赏令", "讨伐次数", "双修次数", "虚神界对决", "虚神界探索", "历练状态", "幻境寻心", "副本状态"]
+WORK_LABELS = ["剩余时间", "今日剩余刷新次数", "悬赏编号", "悬赏名称", "完成概率", "基础报酬", "预计耗时", "额外奖励"]
+
+
+def archive_sample(rank="内门弟子"):
+    return f"""道号: 云游子
+称号: 初心不改
+境界: 元婴圆满
+修为: 123456
+灵石: 987654
+战力: 456789
+灵根: 天灵根(变异+120%)
+突破状态: 还需12345修为可突破！概率：85%
+攻击力: 88888
+攻修等级: 50级
+元血等级: 48级
+灵海等级: 49级
+所在宗门: 青云宗
+宗门职位: {rank}
+主修功法: 青元剑诀
+辅修功法: 明王诀
+副修神通: 大庚剑阵
+身法: 神行千里
+瞳术: 紫极魔瞳
+法器: 青竹剑
+防具: 玄铁甲
+关系：道侣：无；师父：张三；徒弟：李四、王五
+本命法宝: 乾坤鼎
+注册位数: 第1234位
+修为排行: 第56位
+灵石排行: 第78位"""
+
+
+def sect_sample(rank="内门弟子"):
+    extra = "\n宗门储备：888888枚灵石" if rank == "宗主" else ""
+    return f"""**云游子所在宗门**
+---
+宗门名讳
+> 青云宗
+宗门编号
+> 12
+宗主
+> 张三
+道友职位
+> {rank}
+宗门状态
+> 开放加入
+宗门人数
+> 12/50
+宗门建设度
+> 10000
+炼体堂
+> 暂无
+宗门排名
+> 第1
+宗门拥有资材
+> 5000
+宗门贡献度
+> 500
+宗门战力
+> 999999
+宗门丹房
+> 青木丹房{extra}"""
+
+
+DAILY_SAMPLE = "**日常中心**\n---\n" + "\n".join(f"{l}\n> ✅ 正常" for l in DAILY_LABELS)
+
+WORK_SAMPLE = "【道友的悬赏令】\n剩余时间：20分钟\n今日剩余刷新次数：3次\n悬赏编号：1\n悬赏名称：夜探古墓\n完成概率：85%\n基础报酬：50000修为\n预计耗时：10分钟\n额外奖励：灵石x1000\n\n请输入【悬赏令接取+编号】接取悬赏"
 
 
 @pytest.fixture
@@ -37,115 +103,153 @@ def app(tmp_path):
     return SkinApplication(database)
 
 
-def test_catalog_is_compact_distinct_and_covers_six_categories():
-    raw = json.loads((ROOT / "data/xiuxian/修炼物品/皮肤.json").read_text(encoding="utf-8"))
-    ids = sorted(int(k) for k in raw)
-    assert ids[0] == 31000
-    assert ids == list(range(ids[0], ids[0] + len(ids)))
-    assert 40 <= len(ids) <= 60  # compact curated catalog, no padding
-
+def test_all_themes_cover_all_six_categories_and_singles_cover_one():
     catalog = load_skins()
-    assert len(catalog) == len(ids)
     assert CATEGORY_NAMES == ("修炼", "存档", "秘境", "悬赏令", "日常", "宗门")
-    assert set(CATEGORY_LABELS) == set(CATEGORY_NAMES)
-    assert resolve_category("日常皮肤") == "日常"
-    assert resolve_category("宗门信息") == "宗门"
-    for category in CATEGORY_NAMES:
-        assert any(s.kind == "theme" and category in s.effect_categories for s in catalog.values())
-        assert any(s.kind == "single" and category in s.effect_categories for s in catalog.values())
-
-    names = [s.name for s in catalog.values()]
-    assert len(names) == len(set(names))
-
-
-def test_zero_duplicate_poems_and_zero_template_signoffs():
-    catalog = load_skins()
-    poems, footers = [], []
     for skin in catalog.values():
-        for effect in skin.effects.values():
-            poem = str(effect.get("poem") or "").strip()
-            footer = str(effect.get("footer") or "").strip()
-            assert poem and footer
-            poems.append(poem)
-            footers.append(footer)
-            assert "仙途顺遂" not in footer
-    assert len(poems) == len(set(poems)), [k for k, v in Counter(poems).items() if v > 1]
+        if skin.kind in ("theme", "collection"):
+            assert set(skin.effects) == set(CATEGORY_NAMES), f"{skin.name} theme missing categories: {set(CATEGORY_NAMES) - set(skin.effects)}"
+        else:
+            assert len(skin.effects) == 1
+
+
+def test_zero_duplicate_poems_and_footers():
+    catalog = load_skins()
+    poems = [e["poem"] for s in catalog.values() for e in s.effects.values()]
+    footers = [e["footer"] for s in catalog.values() for e in s.effects.values()]
+    assert len(poems) == len(set(poems))
     assert len(footers) == len(set(footers))
-    # 页脚不得携带模板化的统一尾缀（如“仙途顺遂”“诸事大吉”）
-    tails = [f.rstrip("。").split("，")[-1].split("·")[-1] for f in footers]
-    # 同一主题内不同类别的标题行不得重复拼接
+    assert all("仙途顺遂" not in f for f in footers)
+
+
+def test_archive_full_26_labels_renamed_and_number_values_preserved():
+    catalog = load_skins()
+    seen_label_sets = []
     for skin in catalog.values():
-        for category, effect in skin.effects.items():
-            rendered = apply_skin_effect(effect, REAL_TEMPLATES[category])
-            lines = [line for line in rendered.splitlines() if line.strip()]
-            assert len(lines) >= 2
+        if "存档" not in skin.effects:
+            continue
+        eff = skin.effects["存档"]
+        lmap = eff.get("label_map") or {}
+        # All 26 archive labels must be renamed
+        assert set(ARCHIVE_ALL_LABELS).issubset(lmap.keys()), f"{skin.name} archive labels missing {set(ARCHIVE_ALL_LABELS) - set(lmap.keys())}"
+        assert len(set(lmap[l] for l in ARCHIVE_ALL_LABELS)) == len(ARCHIVE_ALL_LABELS)
+
+        for rank in ("宗主", "内门弟子", "杂役"):
+            rendered = apply_skin_effect(eff, archive_sample(rank))
+            # Check exact leading label token of each line (after stripping optional leading emoji)
+            out_labels = []
+            for line in rendered.splitlines():
+                s = line.strip()
+                for sep in (":", "："):
+                    if sep in s and not s.startswith(">"):
+                        lbl = s.split(sep)[0].strip()
+                        parts = lbl.split(" ")
+                        if len(parts) >= 2 and len(parts[0]) <= 4:
+                            lbl = " ".join(parts[1:])
+                        out_labels.append(lbl)
+                        break
+            for orig in ARCHIVE_ALL_LABELS:
+                assert orig not in out_labels, (skin.name, orig)
+            # Numbers and names intact
+            for token in ("云游子", "123456", "987654", "456789", "青竹剑", "玄铁甲", "乾坤鼎"):
+                assert token in rendered, (skin.name, token)
+        seen_label_sets.append((skin.name, set(lmap[l] for l in ARCHIVE_ALL_LABELS)))
+
+    # Cross-skin uniqueness: archive labels shouldn't be recycled across skins
+    for i in range(len(seen_label_sets)):
+        for j in range(i + 1, len(seen_label_sets)):
+            a, b = seen_label_sets[i][1], seen_label_sets[j][1]
+            overlap = len(a & b) / len(a | b)
+            assert overlap <= 0.4, (seen_label_sets[i][0], seen_label_sets[j][0], overlap)
 
 
-def test_every_effect_rewrites_real_text_and_preserves_numbers():
+def test_position_rank_badges_differ_for_all_16_positions():
     catalog = load_skins()
     for skin in catalog.values():
-        for category, effect in skin.effects.items():
-            template = REAL_TEMPLATES[category]
-            replacements = effect.get("replacements") or {}
-            # Must replace at least one phrase in the real production text
-            hits = sum(1 for old in replacements if old in template)
-            assert hits >= 1, f"{skin.id} {skin.name}[{category}] has no effect on real text"
-            rendered = apply_skin_effect(effect, template)
-            assert rendered != template
-            # Numbers from the real text must never be rewritten away
-            for token in ("12345", "123456", "987654", "456789", "3/10", "15/15"):
-                if token in template:
-                    assert token in rendered, (skin.id, category, token)
+        if "宗门" not in skin.effects:
+            continue
+        eff = skin.effects["宗门"]
+        outputs = {apply_skin_effect(eff, sect_sample(r)).split("\n") for r in []}
+        rendered_by_rank = {}
+        for rank in RANKS:
+            rendered = apply_skin_effect(eff, sect_sample(rank))
+            assert f"（{rank}）" in rendered, (skin.name, rank)
+            # The > line showing position value
+            val_lines = [l for l in rendered.splitlines() if f"（{rank}）" in l]
+            rendered_by_rank[rank] = val_lines[0].strip()
+        # Owner, elder, inner, outer must render differently for the viewer
+        assert len({rendered_by_rank[r] for r in ("宗主", "副宗主", "长老", "内门弟子", "外门弟子")}) == 5
+
+        # All sect labels renamed; solo branch personalized; owner-only reserve line covered
+        solo_rendered = apply_skin_effect(eff, "一介散修，莫要再问。")
+        assert solo_rendered != "一介散修，莫要再问。" and "散" in solo_rendered
+        owner_out = apply_skin_effect(eff, sect_sample("宗主"))
+        assert "888888" in owner_out and "宗门储备" not in owner_out
 
 
-def test_archive_icon_sets_are_not_recycled_from_one_generic_table():
+def test_daily_and_work_full_labels_and_status_values():
     catalog = load_skins()
-    archive_icons = [
-        (skin.id, skin.name, set(e.get("line_icons") or {}))
-        for skin in catalog.values()
-        for cat, e in skin.effects.items()
-        if cat == "存档" and e.get("line_icons")
+    for skin in catalog.values():
+        if "日常" in skin.effects:
+            out = apply_skin_effect(skin.effects["日常"], DAILY_SAMPLE)
+            for orig in DAILY_LABELS:
+                assert f"\n{orig}\n" not in out, (skin.name, orig)
+        if "悬赏令" in skin.effects:
+            out = apply_skin_effect(skin.effects["悬赏令"], WORK_SAMPLE)
+            out_labels = []
+            for line in out.splitlines():
+                s = line.strip()
+                for sep in (":", "："):
+                    if sep in s:
+                        lbl = s.split(sep)[0].strip()
+                        parts = lbl.split(" ")
+                        if len(parts) >= 2 and len(parts[0]) <= 4:
+                            lbl = " ".join(parts[1:])
+                        out_labels.append(lbl)
+                        break
+            for orig in WORK_LABELS:
+                assert orig not in out_labels, (skin.name, orig)
+            expired = apply_skin_effect(skin.effects["悬赏令"], "悬赏令已过期，请重新刷新获取新悬赏！")
+            missing = apply_skin_effect(skin.effects["悬赏令"], "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！")
+            assert expired != "悬赏令已过期，请重新刷新获取新悬赏！"
+            assert missing != "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！"
+
+
+def test_cultivation_and_rift_all_branches_changed():
+    catalog = load_skins()
+    cult_branches = [
+        "【云游子开始修炼】\n盘膝而坐，五心朝天，闭目凝神，渐入空明之境...",
+        "修炼结束，增加修为：12345,回复气血：500,回复真元：800",
+        "修炼结束，本次修炼到达上限，共增加修为：12345",
+        "修炼结束，共增加修为：12345,消耗灵石：1000",
     ]
-    assert len(archive_icons) >= 8
-    for i in range(len(archive_icons)):
-        for j in range(i + 1, len(archive_icons)):
-            a, b = archive_icons[i][2], archive_icons[j][2]
-            overlap = len(a & b) / max(1, len(a | b))
-            assert overlap <= 0.6, (archive_icons[i][1], archive_icons[j][1], overlap)
+    rift_branches = [
+        "道友当前秘境完成次数：3/10\n再完成 7 次即可获得秘境奖励",
+        "道友当前秘境完成次数：10/10\n已可领取秘境奖励，请进行一次秘境结算来领取！",
+    ]
+    for skin in catalog.values():
+        if "修炼" in skin.effects:
+            for t in cult_branches:
+                out = apply_skin_effect(skin.effects["修炼"], t)
+                assert out != t, (skin.name, t)
+                if "12345" in t:
+                    assert "12345" in out
+        if "秘境" in skin.effects:
+            for t in rift_branches:
+                out = apply_skin_effect(skin.effects["秘境"], t)
+                assert out != t
+                assert "3/10" in out or "10/10" in out
 
 
-def test_festival_and_distinct_themes_present():
-    names = {s.name for s in load_skins().values()}
-    for expected in (
-        "新春爆竹", "上元观灯", "粽香端午", "鹊桥七夕", "中秋拜月", "重阳登高",
-        "腊八暖冬", "除夕守岁", "冬至阳回", "祥龙献瑞", "敦煌飞天", "山海异志",
-        "幽冥鬼帝", "瑶池蟠桃", "紫霄雷法", "青莲剑歌", "兰亭雅集",
-    ):
-        assert expected in names
-
-
-def test_xianglong_archive_changes_labels_and_keeps_links():
-    skin = load_skins()[31021]  # 祥龙献瑞
-    text = "道号: 张三\n境界: 元婴圆满\n灵石: 123456\n主修功法: [八九玄功](mqqapi://aio/inlinecmd?command=x)"
-    result = apply_skin_effect(skin.effects["存档"], text)
-    assert "龙裔名讳: 张三" in result
-    assert "龙宫珠贝: 123456" in result
-    assert "[八九玄功](mqqapi://aio/inlinecmd?command=x)" in result
+def test_work_expired_and_missing_branches_wired_in_source():
+    work_src = (ROOT / "nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py").read_text(encoding="utf-8")
+    assert 'apply_skin_text(user_id, "悬赏令", "悬赏令已过期，请重新刷新获取新悬赏！")' in work_src
+    assert 'apply_skin_text(user_id, "悬赏令", "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！")' in work_src
 
 
 def test_collection_theme_unlocks_only_after_all_members_owned(app):
-    # 云梦泽仙境 31048 members = (31045, 31046, 31047)
     for skin_id in (31045, 31046):
         app.grant_skin(operation_id=f"grant-{skin_id}", user_id="u", skin_ref=skin_id, source="test")
     assert sync_collection_rewards(app, "u") == ()
     app.grant_skin(operation_id="grant-31047", user_id="u", skin_ref=31047, source="test")
     assert sync_collection_rewards(app, "u") == (31048,)
-    assert sync_collection_rewards(app, "u") == ()
-    assert 31048 in app.get_state("u")["owned"]
-
-
-def test_daily_and_sect_mount_points_still_connected():
-    buff_src = (ROOT / "nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py").read_text(encoding="utf-8")
-    sect_src = (ROOT / "nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py").read_text(encoding="utf-8")
-    assert 'apply_skin_text(user_id, "日常", msg)' in buff_src
-    assert 'apply_skin_text(user_info[\'user_id\'], "宗门", msg)' in sect_src

@@ -155,16 +155,52 @@ def _normalise_effect(category: str, effect: Any) -> Mapping[str, Any] | None:
             label_text, icon_text = str(label).strip(), str(icon).strip()
             if label_text and icon_text:
                 line_icons[label_text] = icon_text[:16]
-    if not (header or footer or replacements or raw_title_label or poem or line_icons):
+    if not (header or footer or replacements or raw_title_label or poem or line_icons or auto_label_icons or field_value_map or role_badges or label_map or standalone_map):
         return None
+    auto_label_icons: dict[str, str] = {}
+    label_map: dict[str, str] = {}
+    if isinstance(effect.get("label_map"), Mapping):
+        for k, v in effect["label_map"].items():
+            if str(k).strip() and str(v).strip():
+                label_map[str(k).strip()] = str(v).strip()
+    standalone_map: dict[str, str] = {}
+    if isinstance(effect.get("standalone_map"), Mapping):
+        for k, v in effect["standalone_map"].items():
+            if str(k).strip() and str(v).strip():
+                standalone_map[str(k).strip()] = str(v).strip()
+    for label, icon in (effect.get("auto_label_icons") or {}).items() if isinstance(effect.get("auto_label_icons"), Mapping) else ():
+        if str(label).strip() and str(icon).strip():
+            auto_label_icons[str(label).strip()] = str(icon).strip()[:16]
+    field_value_map: dict[str, dict[str, str]] = {}
+    if isinstance(effect.get("field_value_map"), Mapping):
+        for field_name, mapping in effect["field_value_map"].items():
+            if isinstance(mapping, Mapping):
+                field_value_map[str(field_name)] = {
+                    str(k): str(v) for k, v in mapping.items() if str(k) and str(k) != str(v)
+                }
+    role_badges: dict[str, dict[str, str]] = {}
+    if isinstance(effect.get("role_badges"), Mapping):
+        for rank, info in effect["role_badges"].items():
+            if isinstance(info, Mapping):
+                role_badges[str(rank)] = {
+                    "badge": str(info.get("badge") or "").strip()[:16],
+                    "title": str(info.get("title") or "").strip()[:20],
+                }
+    position_fields = [str(x).strip() for x in (effect.get("position_fields") or ()) if str(x).strip()]
     return {
         "title": str(effect.get("title") or "").strip(),
         "title_label": raw_title_label,
         "poem": poem,
         "line_icons": line_icons,
+        "auto_label_icons": auto_label_icons,
+        "field_value_map": field_value_map,
+        "role_badges": role_badges,
+        "position_fields": position_fields,
         "header": header,
         "footer": footer,
         "replacements": replacements,
+        "label_map": label_map,
+        "standalone_map": standalone_map,
     }
 
 

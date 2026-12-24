@@ -274,9 +274,9 @@ async def get_work_status_message(user_id: str, work_data: dict, *, status_resul
         work_msg_f += "请输入【悬赏令接取+编号】接取悬赏"
         return apply_skin_text(user_id, "悬赏令", work_msg_f)
     elif status == 4:  # 已过期的悬赏令
-        return "悬赏令已过期，请重新刷新获取新悬赏！"
+        return apply_skin_text(user_id, "悬赏令", "悬赏令已过期，请重新刷新获取新悬赏！")
     else:
-        return "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！"
+        return apply_skin_text(user_id, "悬赏令", "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！")
 async def _send_settlement_replay(bot, event, user_id, outcome):
     data = outcome.data or {}
     if not outcome.ok:

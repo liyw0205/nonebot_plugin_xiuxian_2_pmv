@@ -734,6 +734,7 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
                 await handle_send(bot, event, result_failure("修炼", start_result))
                 await up_exp.finish()
             msg = f"【{user_info['user_name']}开始修炼】\n盘膝而坐，五心朝天，闭目凝神，渐入空明之境...\n周身灵气如涓涓细流汇聚，在经脉中缓缓流转\n丹田内真元涌动，与天地灵气相互呼应\n渐入佳境，物我两忘，进入深度修炼状态\n预计修炼时间：60秒"
+            msg = apply_skin_text(user_id, "修炼", msg)
         await handle_send(bot, event, msg)
         await asyncio.sleep(60)
         iso = runtime_clock.now().isocalendar()
@@ -819,6 +820,8 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         msg = f"{prefix}，共增加修为：{result.exp_gain},消耗灵石：{result.stone_cost}"
         msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[灵石修炼] 消耗灵石{number_to(result.stone_cost)}，获得修为{number_to(result.exp_gain)}")
+    if result.status == "exp_capped":
+        msg = apply_skin_text(user_id, "修炼", msg)
     await handle_send(bot, event, msg, md_type="buff", k1="灵石修炼", v1="灵石修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
     await stone_exp.finish()
 

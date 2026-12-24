@@ -1,21 +1,13 @@
-"""Read-only presentation helper that applies equipped skin copy to a message.
+"""Read-only presentation helper applying equipped skin copy to player messages.
 
-Effects decorate player-visible wording and icons only.  They never rewrite
-numeric values or change business state.  Supported effect keys:
-
-- ``title_label``: replaces the label of the first non-empty title/field line
-  (for example ``道号: 张三`` -> ``🐉 祥龙献瑞 · 张三`` when title_label is set and
-  ``replace_first_line`` is enabled, or ``**日常中心**`` -> ``**🏮 元宵清单**``).
-- ``replacements``: plain phrase replacements inside the body.
-- ``line_icons``: mapping of field labels to icons; supports both ``标签: 值`` and
-  ``标签\\n> 值`` layouts without touching the value portion.
-- ``header`` / ``footer`` / ``poem``: header line, footer line and a poetic motto.
+Cosmetic only: numeric values, item names and player-written names are never
+rewritten by ``label_map`` / ``standalone_map`` because label replacements are
+anchored to line labels rather than free-text substrings.
 """
 
 from __future__ import annotations
 
 import logging
-import re
 from typing import Any, Mapping
 
 from ...paths import get_paths
@@ -24,68 +16,186 @@ from .data import CATEGORY_NAMES
 
 _logger = logging.getLogger(__name__)
 
+SEPARATORS = ("：", ":")
 
-def _decorate_title_line(line: str, title_label: str) -> str:
-    stripped = line.strip()
-    # Markdown bold heading such as **日常中心**
-    if stripped.startswith("**") and stripped.endswith("**") and len(stripped) > 4:
-        inner = stripped[2:-2]
-        return line.replace(inner, title_label, 1)
-    # Heading with emoji or bracket already present: append theme name once.
-    if stripped.startswith("【") and "】" in stripped:
-        end = stripped.index("】")
-        return line.replace(stripped[1:end], title_label, 1)
-    return line
+
+def _split_colon_line(line: str) -> tuple[str, str, str] | None:
+    """Return (leading_ws, label, rest_including_sep) for 'label: value' lines."""
+    stripped = line.lstrip()
+    if not stripped or stripped.startswith((">", "*", "【", "---")):
+        return None
+    lead = line[: len(line) - len(stripped)]
+    sep_positions = [stripped.find(sep) for sep in SEPARATORS if sep in stripped]
+    if not sep_positions:
+        return None
+    pos = min(p for p in sep_positions if p >= 0)
+    label = stripped[:pos].strip()
+    if not label or len(label) > 24 or "，" in label or "。" in label:
+        return None
+    sep = "：" if stripped[pos:].startswith("：") else ":"
+    # Keep exact spacing between separator and value
+    rest = stripped[pos:]
+    return lead, label, rest
 
 
 def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
     if not effect:
         return text
     result = str(text)
+
     title_label = str(effect.get("title_label") or "").strip()
-    if title_label:
-        lines = result.split("\n")
-        for index, line in enumerate(lines):
-            if not line.strip():
-                continue
-            # Keep first field label intact for info blocks (道号: ...), decorate headings only.
-            if ":" in line or "：" in line:
+    replacements = {
+        str(k): str(v)
+        for k, v in (effect.get("replacements") or {}).items()
+        if str(k) and str(k) != str(v)
+    }
+    label_map = {
+        str(k).rstrip("：:").strip(): str(v).strip()
+        for k, v in (effect.get("label_map") or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    standalone_map = {
+        str(k).strip(): str(v).strip()
+        for k, v in (effect.get("standalone_map") or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    # Explicit icons + optional per-category icon palette to auto-decorate every renamed row
+    icons: dict[str, str] = {}
+    for label, icon in (effect.get("line_icons") or {}).items():
+        if str(label).strip() and str(icon).strip():
+            icons[str(label).strip()] = str(icon).strip()
+    auto_map = effect.get("auto_label_icons") or {}
+    if isinstance(auto_map, Mapping):
+        for orig_label, icon in auto_map.items():
+            new_label = label_map.get(str(orig_label).rstrip("：:").strip(), str(orig_label).rstrip("：:").strip())
+            if new_label and str(icon).strip():
+                icons.setdefault(new_label, str(icon).strip())
+
+    field_value_map = effect.get("field_value_map") or {}
+    role_badges = effect.get("role_badges") or {}
+    position_fields = set(str(x).strip() for x in (effect.get("position_fields") or ("宗门职位", "道友职位")))
+    # Also match renamed position labels to original names for role_badges lookup
+    position_new_labels = {label_map.get(p, p) for p in position_fields}
+
+    # Pass 1: headings, exact phrase replacements, colon labels and standalone labels
+    lines: list[str] = []
+    for line in result.split("\n"):
+        stripped = line.strip()
+        if title_label and stripped and stripped != "---":
+            if stripped.startswith("**") and stripped.endswith("**") and len(stripped) > 4:
+                inner = stripped[2:-2]
+                line = line.replace(inner, title_label, 1)
+            elif stripped.startswith("【") and "】" in stripped:
+                line = line.replace(stripped[1:stripped.index("】")], title_label, 1)
+            # Consume title_label only on first heading-like line
+            title_label = ""
+
+        # Exact phrase replacements (safe non-label vocab, longest first)
+        for old, new in sorted(replacements.items(), key=lambda kv: len(kv[0]), reverse=True):
+            if old in line:
+                line = line.replace(old, new)
+        stripped = line.strip()
+        if not stripped or stripped == "---":
+            lines.append(line)
+            continue
+
+        kv = _split_colon_line(line)
+        if kv is not None:
+            lead, label, rest = kv
+            new_label = label_map.get(label, label)
+            if new_label in icons and icons[new_label] and not new_label.startswith(icons[new_label]):
+                rendered_label = f"{icons[new_label]} {new_label}"
+            else:
+                rendered_label = new_label
+            new_rest = rest
+            # field_value_map keyed by original OR current label
+            orig_field = label if label in field_value_map else None
+            orig_field = label if label in field_value_map else None
+            if orig_field is None:
+                for k_orig, k_new in label_map.items():
+                    if k_new == new_label and k_orig in field_value_map:
+                        orig_field = k_orig
+                        break
+            if orig_field and isinstance(field_value_map.get(orig_field), Mapping):
+                val_stripped = rest.lstrip("：: ")
+                sep_part = rest[: len(rest) - len(val_stripped)]
+                # Replace all matching value phrases within THIS field's value only
+                # (never touches other fields, so user/item names outside matching keys stay intact).
+                for old_v, new_v in sorted(field_value_map[orig_field].items(), key=lambda kv: len(kv[0]), reverse=True):
+                    if old_v and old_v in val_stripped:
+                        val_stripped = val_stripped.replace(old_v, new_v)
+                new_rest = sep_part + val_stripped            # Role badges on inline position fields (e.g. "宗门职位: 内门弟子")
+            if new_label in position_new_labels and isinstance(role_badges, Mapping):
+                val_stripped = new_rest.lstrip("：: ")
+                for rank_name, binfo in sorted(role_badges.items(), key=lambda kv: len(str(kv[0])), reverse=True):
+                    if val_stripped == rank_name or val_stripped.startswith(rank_name + "(") or val_stripped.startswith(rank_name + "（"):
+                        badge = str(binfo.get("badge") or "").strip() if isinstance(binfo, Mapping) else str(binfo).strip()
+                        themed = str(binfo.get("title") or "").strip() if isinstance(binfo, Mapping) else ""
+                        entry = f"{badge} {themed}（{rank_name}）" if (badge and themed) else (f"{badge} {rank_name}" if badge else rank_name)
+                        sep_char = "：" if new_rest.lstrip().startswith("：") else ": "
+                        new_rest = f"{sep_char} {entry}" if "：" in sep_char else f": {entry}"
+                        break
+            if orig_field == "宗门储备" or label == "宗门储备":
+                # Keep the inventory convention label\n> value for this single inline line too
+                inline_sep = "：" if "：" in new_rest else ": "
+                val_only = new_rest.split("：", 1)[1] if "：" in new_rest else (new_rest.split(":", 1)[1].strip() if ":" in new_rest else new_rest.strip())
+                lines.append(f"{lead}{rendered_label}\n{lead}> {val_only}")
+            else:
+                lines.append(f"{lead}{rendered_label}{new_rest}")
+            continue
+
+        # Standalone label (for `标签\n> 值` blocks)
+        if stripped in standalone_map:
+            new_label = standalone_map[stripped]
+            orig_label = stripped
+        elif stripped in label_map:
+            new_label = label_map[stripped]
+            orig_label = stripped
+        else:
+            new_label = stripped
+            orig_label = None
+
+        icon_str = icons.get(new_label, "")
+        # Remember metadata on a parallel index for pass 2
+        out_line = f"{icon_str} {new_label}" if icon_str else new_label
+        lines.append(out_line)
+
+    # Pass 2: for `> value` lines following standalone labels, apply role_badges and field_value_map
+    out_lines = list(lines)
+    prev_orig_label = None
+    for idx, line in enumerate(out_lines):
+        stripped = line.strip()
+        if stripped.startswith(">"):
+            if prev_orig_label:
+                val_stripped = stripped[1:].strip()
+                new_val = val_stripped
+                if prev_orig_label in position_fields and isinstance(role_badges, Mapping):
+                    for rank_name, binfo in role_badges.items():
+                        if val_stripped == rank_name:
+                            badge = str(binfo.get("badge") or "").strip() if isinstance(binfo, Mapping) else str(binfo).strip()
+                            themed = str(binfo.get("title") or "").strip() if isinstance(binfo, Mapping) else ""
+                            new_val = f"{badge} {themed}（{rank_name}）" if (badge and themed) else (f"{badge} {rank_name}" if badge else rank_name)
+                            break
+                if prev_orig_label in field_value_map and isinstance(field_value_map[prev_orig_label], Mapping):
+                    for old_v, new_v in sorted(field_value_map[prev_orig_label].items(), key=lambda kv: len(kv[0]), reverse=True):
+                        if old_v and old_v in new_val:
+                            new_val = new_val.replace(old_v, new_v)
+                if new_val != val_stripped:
+                    pos = line.index(">")
+                    out_lines[idx] = line[:pos + 1] + " " + new_val
+            continue
+        if not stripped or stripped == "---":
+            continue
+        # Find which original standalone label this line came from (by matching any mapped value + optional icon)
+        matched_orig = None
+        for orig, new_l in list(standalone_map.items()) + list(label_map.items()):
+            cand = f"{icons[new_l]} {new_l}" if icons.get(new_l) else new_l
+            if stripped == cand or stripped == new_l:
+                matched_orig = orig
                 break
-            lines[index] = _decorate_title_line(line, title_label)
-            break
-        result = "\n".join(lines)
+        prev_orig_label = matched_orig
 
-    replacements = effect.get("replacements") or {}
-    if isinstance(replacements, Mapping):
-        for old, new in replacements.items():
-            old_text, new_text = str(old), str(new)
-            if old_text and old_text in result:
-                result = result.replace(old_text, new_text)
-
-    line_icons = effect.get("line_icons") or {}
-    if isinstance(line_icons, Mapping) and line_icons:
-        decorated: list[str] = []
-        for line in result.split("\n"):
-            stripped = line.strip()
-            # "标签: 值" or "标签：值" — put icon before label only when not already there.
-            matched = False
-            for label, icon in line_icons.items():
-                label_s = str(label).strip()
-                icon_s = str(icon).strip()
-                if stripped.startswith(f"{label_s}:") or stripped.startswith(f"{label_s}："):
-                    leading = line[: len(line) - len(line.lstrip())]
-                    decorated.append(f"{leading}{icon_s} {line.lstrip()}")
-                    matched = True
-                    break
-                # Standalone label line followed by "> value" in next line.
-                if stripped == label_s:
-                    leading = line[: len(line) - len(line.lstrip())]
-                    decorated.append(f"{leading}{icon_s} {label_s}")
-                    matched = True
-                    break
-            if not matched:
-                decorated.append(line)
-        result = "\n".join(decorated)
+    result = "\n".join(out_lines)
 
     header = str(effect.get("header") or "").strip()
     footer = str(effect.get("footer") or "").strip()
