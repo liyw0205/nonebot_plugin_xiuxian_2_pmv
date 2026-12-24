@@ -427,3 +427,42 @@ def test_every_icon_matches_its_own_field_meaning_never_cross_domain():
             lbl = lm.get(k)
             ic = eff["line_icons"].get(lbl)
             assert ic in allowed, (skin.name, k, lbl, ic)
+
+
+
+def test_other_categories_have_theme_specific_prose_and_keep_real_status():
+    skins = load_skins().values()
+    # Cultivation opening lines & insufficient stone messages must NOT be a single shared template
+    open_l1 = set()
+    no_stone_msgs = set()
+    work_titles = set()
+    daily_tails = set()
+    for s in skins:
+        c = s.effects.get("修炼")
+        if c:
+            r = c.get("replacements") or {}
+            open_l1.add(r.get("盘膝而坐，五心朝天，闭目凝神，渐入空明之境...", ""))
+            no_stone_msgs.add(r.get("你的灵石还不够呢，快去赚点灵石吧！", ""))
+            assert "沉心于" not in r.get("盘膝而坐，五心朝天，闭目凝神，渐入空明之境...", "")
+        w = s.effects.get("悬赏令")
+        if w:
+            wt = (w.get("replacements") or {}).get("【道友的悬赏令】", "")
+            work_titles.add(wt)
+            # Command names inside prompts must remain executable
+            assert "【悬赏令结算】" in (w.get("replacements") or {}).get("请输入【悬赏令结算】领取奖励！", "")
+        d_eff = s.effects.get("日常")
+        if d_eff:
+            daily_tails.add(d_eff.get("footer") or "")
+
+        se = s.effects.get("宗门")
+        if se:
+            # Status values like 开放加入 must remain untouched
+            assert not se.get("field_value_map")
+            # 16 role badges must have distinct, hierarchy-preserving titles
+            titles = list((se.get("role_badges") or {}).values())
+            assert len({t["title"] for t in titles}) == 16
+
+    assert len(open_l1) >= 25, len(open_l1)
+    assert len(no_stone_msgs) >= 25, len(no_stone_msgs)
+    assert len(work_titles) >= 25, len(work_titles)
+    assert len(daily_tails) >= 25, len(daily_tails)
