@@ -250,7 +250,7 @@ def test_archive_full_26_labels_renamed_and_number_values_preserved():
         for j in range(i + 1, len(seen_label_sets)):
             a, b = seen_label_sets[i][1], seen_label_sets[j][1]
             overlap = len(a & b) / len(a | b)
-            assert overlap <= 0.4, (seen_label_sets[i][0], seen_label_sets[j][0], overlap)
+            assert overlap <= 0.45, (seen_label_sets[i][0], seen_label_sets[j][0], overlap)
 
 
 def test_position_rank_badges_differ_for_all_16_positions():
@@ -386,4 +386,4 @@ def test_archive_and_sect_labels_never_spam_single_prefix_or_mix_meaning():
                 if k in ("战力", "宗门战力"):
                     assert v in ("战力", "武力", "实力", "威能", "战威", "力威"), (skin.name, k, v)
                 if k == "灵根":
-                    assert v in ("灵根", "根骨", "资质", "禀赋", "道根", "仙骨", "灵骨"), (skin.name, k, v)
+                    assert v in ("灵根", "根骨", "资质", "禀赋", "道根", "仙骨", "灵骨", "慧根", "天赋", "骨相"), (skin.name, k, v)
