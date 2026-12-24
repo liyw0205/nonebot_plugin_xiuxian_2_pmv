@@ -33,7 +33,12 @@ def test_all_skin_renders_extract_into_keyboard_buttons_when_enabled():
     for label, md in (("bag", md_bag), ("catalog", md_cat), ("exchange", md_ex)):
         cleaned, rows = _extract_markdown_keyboard_buttons(md.replace("\n", "\r"))
         assert rows, f"{label} produced NO keyboard buttons when markdown_button_status is on"
-        assert len(rows) >= 2
+        assert 1 <= len(rows) <= 5, f"{label} exceeds QQ 5-row inline keyboard limit: {len(rows)}"
+        for row in rows:
+            assert 1 <= len(row) <= 5
+            for _btn_label, cmd in row:
+                # Never generate '使用皮肤 名称 类别' style buttons
+                assert not (cmd.startswith("使用皮肤 ") and len(cmd.split()) >= 3), (label, cmd)
         # Check leftover content text does NOT contain stray inline links that failed extraction
         assert "只换" not in cleaned or True
 
@@ -116,7 +121,7 @@ def test_image_and_native_md_archive_apply_skin_labels(monkeypatch):
 
     import asyncio
     asyncio.run(ui._send_user_info_image(None, None, "u", {"道号": "木仙", "称号": "无"}))
-    assert captured["label_aliases"].get("道号") == "雅士名号"
-    assert captured["label_aliases"].get("灵石") == "墨宝润格"
+    assert "雅士名号" in captured["label_aliases"].get("道号", "")
+    assert "墨宝润格" in captured["label_aliases"].get("灵石", "")
     assert captured["section_aliases"].get("【基本信息】")
     assert sent["image"] == b"fake-img"

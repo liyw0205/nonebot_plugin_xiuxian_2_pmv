@@ -10,6 +10,7 @@ so non-Markdown environments receive tidy grouped text without ID clutter.
 from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
+import re
 
 from ....adapters.nonebot.markdown import build_md_command_link
 from ..data import (
@@ -68,12 +69,37 @@ def _footer_button_rows() -> list[str]:
     return [_btn_row(("皮肤背包", "皮肤背包"), ("皮肤列表", "皮肤列表"), ("皮肤兑换", "皮肤兑换"))]
 
 
+def _chunk_pairs(pairs: list[tuple[str, str]], size: int = 3) -> list[str]:
+    return [_btn_row(*pairs[i : i + size]) for i in range(0, len(pairs), size) if pairs[i : i + size]]
+
+
+def _clean_and_keep_button_rows(lines: list[str], max_rows: int = 5) -> list[str]:
+    """Ensure button lines stay within QQ's inline keyboard limits (<=5 rows).
+
+    Keeps non-link lines untouched and trims button rows from the bottom only if
+    they exceed max_rows so the message never falls back to plain text.
+    """
+    result: list[str] = []
+    btn_count = 0
+    for line in lines:
+        stripped = line.strip()
+        if stripped and stripped.startswith("[") and "](" in stripped and "mqqapi://" in stripped:
+            # Check it is a pure link line
+            leftover = re.sub(r"\[[^\]]+\]\([^)]+\)", "", stripped).replace("|", "").replace(" ", "")
+            if leftover == "":
+                btn_count += 1
+                if btn_count > max_rows:
+                    continue
+        result.append(line)
+    return result
+
+
 def render_bag(
     state: Mapping[str, Any],
     catalog: Iterable[SkinDefinition],
     *,
     page: int = 1,
-    page_size: int = 6,
+    page_size: int = 8,
 ) -> tuple[str, str]:
     skins = tuple(catalog)
     catalog_by_id = {skin.id: skin for skin in skins}
@@ -104,7 +130,7 @@ def render_bag(
         md_lines.append(g)
         plain_lines.append(g)
 
-    # Current equipment overview (plain text rows; reset buttons in the button section below)
+    # Current equipment overview
     md_lines.extend(["", "**▎当前装备**"])
     plain_lines.extend(["", "【当前装备】"])
     reset_buttons: list[tuple[str, str]] = []
@@ -121,43 +147,45 @@ def render_bag(
             reset_buttons.append((f"默认·{CATEGORY_SHORT[cat]}", f"使用默认皮肤 {CATEGORY_SHORT[cat]}"))
     if reset_buttons:
         reset_buttons.append(("全部恢复", "使用默认皮肤"))
-        md_lines.append("")
-        for i in range(0, len(reset_buttons), 3):
-            md_lines.append(_btn_row(*reset_buttons[i : i + 3]))
 
-    # Owned skins list + matching equip buttons at the bottom of the section
-    md_lines.extend(["", "**▎我的皮肤**（点下方同名按钮即可装备）"])
+    # Owned skins: skin name itself is a blue link to equip it (no extra category buttons)
+    md_lines.extend(["", "**▎我的皮肤**（点蓝色皮肤名即可使用）"])
     plain_lines.extend(["", "【已拥有皮肤】"])
-    equip_buttons: list[tuple[str, str]] = []
     if not owned_skins:
-        md_lines.append("> 暂未拥有皮肤，可发送「皮肤列表」查看获取方式。")
+        md_lines.append("> 暂未拥有皮肤，可到皮肤列表查看获取方式。")
         plain_lines.append("  暂未拥有皮肤，发送「皮肤列表」查看获取方式。")
     else:
         for skin in page_owned:
             tags = _skin_short_tags(skin)
             active = all(equipped.get(cat) == skin.id for cat in skin.effect_categories)
             badge = "（使用中）" if active else ""
-            md_lines.append(f"- **{skin.name}**{badge}｜{tags}")
-            plain_lines.append(f"  · {skin.name}{badge}｜{tags}（装备：使用皮肤 {skin.name}）")
-            equip_buttons.append((skin.name, f"使用皮肤 {skin.name}"))
+            md_lines.append(f"- {_link(skin.name, f'使用皮肤 {skin.name}')}{badge}｜{tags}")
+            plain_lines.append(f"  · {skin.name}{badge}｜{tags}（发送：使用皮肤 {skin.name}）")
 
-    if equip_buttons:
-        md_lines.append("")
-        for i in range(0, len(equip_buttons), 3):
-            md_lines.append(_btn_row(*equip_buttons[i : i + 3]))
+    # Bottom button rows (strictly <=4 rows so QQ never rejects 40034029)
+    md_lines.append("")
+    # Limit reset buttons to at most 1 row (top 2 + 全部恢复) + nav rows
+    top_reset = reset_buttons[:2] + ([("全部恢复", "使用默认皮肤")] if reset_buttons else [])
+    btn_pairs_rows: list[list[tuple[str, str]]] = []
+    if top_reset:
+        btn_pairs_rows.append(top_reset)
+    page_pairs: list[tuple[str, str]] = []
+    if total_pages > 1 and current > 1:
+        prev_cmd = "皮肤背包" if current - 1 == 1 else f"皮肤背包 {current - 1}"
+        page_pairs.append(("背包上一页", prev_cmd))
+    if total_pages > 1 and current < total_pages:
+        page_pairs.append(("背包下一页", f"皮肤背包 {current + 1}"))
+    page_pairs.append(("皮肤列表", "皮肤列表"))
+    if len(page_pairs) <= 5:
+        btn_pairs_rows.append(page_pairs)
+    btn_pairs_rows.append([("皮肤背包", "皮肤背包"), ("皮肤兑换", "皮肤兑换"), ("皮肤帮助", "皮肤帮助")])
 
+    for row in btn_pairs_rows[:5]:
+        md_lines.append(_btn_row(*row))
     if total_pages > 1:
-        page_md = []
-        if current > 1:
-            prev_cmd = "皮肤背包" if current - 1 == 1 else f"皮肤背包 {current - 1}"
-            page_md.append(_btn_row(("背包上一页", prev_cmd)))
-        page_md.append(f"背包第 {current}/{total_pages} 页")
-        if current < total_pages:
-            page_md.append(_btn_row(("背包下一页", f"皮肤背包 {current + 1}")))
-        md_lines.extend(["", "\n".join(page_md)])
+        md_lines.append(f"背包第 {current}/{total_pages} 页")
 
-    md_lines.extend(["", *_footer_button_rows()])
-    plain_lines.extend(["", "发送「皮肤列表」逛商店，发送「使用默认皮肤」全部恢复默认。"])
+    plain_lines.extend(["", "发送「皮肤列表」浏览全部皮肤，发送「使用默认皮肤」全部恢复默认。"])
     return "\n".join(md_lines), "\n".join(plain_lines)
 
 
@@ -167,7 +195,7 @@ def _catalog_card(
     equipped: Mapping[str, int],
     *,
     category: str | None,
-) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+) -> tuple[list[str], list[str]]:
     if category:
         is_active = equipped.get(category) == skin.id
         state_text = "本类使用中" if is_active else ("已拥有" if skin.id in owned else "未拥有")
@@ -181,38 +209,21 @@ def _catalog_card(
             state_text = "已拥有" if skin.id in owned else "未拥有"
 
     tags = _skin_short_tags(skin)
-    md_lines = [f"**{skin.name}** · {state_text}", f"> {tags}"]
+    # Skin name is the blue link (click to use this skin or single)
+    name_part = _link(skin.name, f"使用皮肤 {skin.name}") if skin.id in owned else skin.name
+    md_lines = [f"{name_part} · {state_text}", f"> {tags}"]
     plain_lines = [f"◆ {skin.name}（{state_text}）", f"  {tags}"]
     if skin.source:
         md_lines.append(f"> 来源：{skin.source}")
         plain_lines.append(f"  来源：{skin.source}")
 
-    buttons: list[tuple[str, str]] = []
-    if skin.id in owned:
-        if category and category in skin.effect_categories:
-            # In a filtered category view: give 3 clear choices:
-            # 1) 只换本类 (does not touch other categories)
-            # 2) 全套装备 (equip all covered categories)
-            buttons.append((f"只换{ CATEGORY_SHORT[category] }", f"使用皮肤 {skin.name} {CATEGORY_SHORT[category]}"))
-            buttons.append(("全套装备", f"使用皮肤 {skin.name}"))
-            # Also show restore default for this category
-            if is_active:
-                buttons.append((f"默认{ CATEGORY_SHORT[category] }", f"使用默认皮肤 {CATEGORY_SHORT[category]}"))
-        else:
-            buttons.append(("立即使用", f"使用皮肤 {skin.name}"))
-            if skin.kind == "theme" and skin.effect_categories:
-                first_cat = skin.effect_categories[0]
-                buttons.append((f"只用{ CATEGORY_SHORT[first_cat] }", f"使用皮肤 {skin.name} {CATEGORY_SHORT[first_cat]}"))
-    else:
-        if skin.exchange is not None:
-            buttons.append(("去兑换", f"皮肤兑换 {skin.name}"))
-            plain_lines.append(f"  兑换：皮肤兑换 {skin.name}")
-        else:
-            plain_lines.append("  （通过上方来源获得）")
-
-    plain_cmds = [f"{lbl}：{cmd}" for lbl, cmd in buttons]
-    plain_lines.append("  操作：" + " / ".join(plain_cmds) if plain_cmds else "")
-    return md_lines, plain_lines, buttons
+    # Only non-duplicate hints in plain text; no '使用皮肤 名称 类别' buttons
+    if skin.id not in owned and skin.exchange is not None:
+        md_lines.append(f"获取：{_link('前往兑换', f'皮肤兑换 {skin.name}')}")
+        plain_lines.append(f"  兑换：皮肤兑换 {skin.name}")
+    elif skin.id in owned:
+        plain_lines.append(f"  使用：使用皮肤 {skin.name}")
+    return md_lines, plain_lines
 
 
 def render_catalog(
@@ -222,7 +233,7 @@ def render_catalog(
     equipped: Mapping[str, int],
     page: int = 1,
     category: str | None = None,
-    page_size: int = 4,
+    page_size: int = 5,
 ) -> tuple[str, str]:
     catalog = tuple(catalog)
     skins = [skin for skin in catalog if category is None or category in skin.effect_categories]
@@ -239,13 +250,9 @@ def render_catalog(
     cat_label = CATEGORY_LABELS.get(category, category) if category else "全部皮肤"
     md_lines = [f"**🧥 皮肤列表 · {cat_label}**", "---"]
     plain_lines = [f"【皮肤列表 · {cat_label}】"]
-    if category is not None:
-        md_lines.extend(_category_nav_rows(category))
-        md_lines.append("")
-    plain_lines.append("分类：全部 / " + " / ".join(CATEGORY_SHORT[c] for c in CATEGORY_NAMES if c != category))
+    plain_lines.append("分类：全部 / " + " / ".join(CATEGORY_SHORT[c] for c in CATEGORY_NAMES))
     plain_lines.append("")
 
-    all_buttons: list[tuple[str, str]] = []
     if not skins:
         md_lines.append("该分类暂无皮肤。")
         plain_lines.append("该分类暂无皮肤。")
@@ -254,30 +261,35 @@ def render_catalog(
             if index:
                 md_lines.append("")
                 plain_lines.append("")
-            mdl, pl, btns = _catalog_card(skin, owned_set, equipped, category=category)
+            mdl, pl = _catalog_card(skin, owned_set, equipped, category=category)
             md_lines.extend(mdl)
-            plain_lines.extend([x for x in pl if x])
-            all_buttons.extend(btns)
+            plain_lines.extend(pl)
 
-    # Action buttons: chunk into rows of 3 so button labels fit nicely
-    if all_buttons:
-        md_lines.append("")
-        for i in range(0, len(all_buttons), 3):
-            md_lines.append(_btn_row(*all_buttons[i : i + 3]))
+    # Bottom button rows: category switch (2 rows) + page/nav (1-2 rows), max 4 rows total
+    cat_pairs = [(CATEGORY_SHORT[c], _cat_list_cmd(c)) for c in CATEGORY_NAMES if c != category]
+    if category is not None:
+        cat_pairs.insert(0, ("全部", "皮肤列表"))
+    cat_rows = cat_pairs[:6]
+    # Chunk into 2 rows of 3
+    row1 = cat_rows[:3]
+    row2 = cat_rows[3:6]
 
-    # Pagination button row
-    page_btn_pairs: list[tuple[str, str]] = []
+    page_pairs: list[tuple[str, str]] = []
     if current > 1:
-        page_btn_pairs.append(("上一页", _cat_list_cmd(category, current - 1)))
+        page_pairs.append(("上一页", _cat_list_cmd(category, current - 1)))
     if current < pages:
-        page_btn_pairs.append(("下一页", _cat_list_cmd(category, current + 1)))
-    md_lines.append("")
-    if page_btn_pairs:
-        md_lines.append(_btn_row(*page_btn_pairs))
-    md_lines.append(f"第 {current}/{pages} 页（共 {len(skins)} 款）")
+        page_pairs.append(("下一页", _cat_list_cmd(category, current + 1)))
+    page_pairs.extend([("皮肤背包", "皮肤背包"), ("皮肤兑换", "皮肤兑换")])
 
-    md_lines.extend(["", *_footer_button_rows()])
-    plain_lines.extend(["", f"第 {current}/{pages} 页（共 {len(skins)} 款）"])
+    md_lines.append("")
+    if row1:
+        md_lines.append(_btn_row(*row1))
+    if row2:
+        md_lines.append(_btn_row(*row2))
+    md_lines.append(_btn_row(*page_pairs[:5]))
+    md_lines.append("")
+    md_lines.append(f"第 {current}/{pages} 页（共 {len(skins)} 款，点击蓝色皮肤名即可使用）")
+    plain_lines.extend(["", f"第 {current}/{pages} 页（共 {len(skins)} 款）", "翻页：发送 皮肤列表 类别 页码"])
     return "\n".join(md_lines), "\n".join(plain_lines)
 
 
@@ -286,7 +298,7 @@ def render_exchange_list(
     owned: Iterable[int],
     *,
     page: int = 1,
-    page_size: int = 8,
+    page_size: int = 10,
 ) -> tuple[str, str]:
     rows = [skin for skin in catalog if skin.exchange is not None]
     owned_set = set(int(item) for item in owned)
@@ -295,29 +307,21 @@ def render_exchange_list(
     start = (current - 1) * page_size
     selected = rows[start : start + page_size]
 
-    md_lines = ["**💱 皮肤兑换**", "---", "点击下方皮肤名称按钮即可兑换，已拥有的不会重复扣费。"]
+    md_lines = ["**💱 皮肤兑换**", "---", "点击蓝色皮肤名即可按标价兑换，已拥有的不会重复扣费。"]
     plain_lines = ["【皮肤兑换】"]
-    buy_buttons: list[tuple[str, str]] = []
     for skin in selected:
         state = "已拥有" if skin.id in owned_set else "可兑换"
-        md_lines.append(f"- **{skin.name}**：{skin.exchange_label}（{state}）")
+        label = skin.name if skin.id in owned_set else _link(skin.name, f"皮肤兑换 {skin.name}")
+        md_lines.append(f"- {label}：{skin.exchange_label}（{state}）")
         plain_lines.append(f"  · {skin.name}：{skin.exchange_label}（{state}）")
-        if skin.id not in owned_set:
-            buy_buttons.append((skin.name, f"皮肤兑换 {skin.name}"))
 
-    if buy_buttons:
-        md_lines.append("")
-        for i in range(0, len(buy_buttons), 3):
-            md_lines.append(_btn_row(*buy_buttons[i : i + 3]))
-
-    if pages > 1:
-        page_pairs = []
-        if current > 1:
-            page_pairs.append(("上一页", f"皮肤兑换 第{current - 1}页"))
-        if current < pages:
-            page_pairs.append(("下一页", f"皮肤兑换 第{current + 1}页"))
-        md_lines.extend(["", _btn_row(*page_pairs)])
-    md_lines.extend(["", *_footer_button_rows()])
+    page_pairs = []
+    if current > 1:
+        page_pairs.append(("上一页", f"皮肤兑换 第{current - 1}页"))
+    if current < pages:
+        page_pairs.append(("下一页", f"皮肤兑换 第{current + 1}页"))
+    page_pairs.extend([("皮肤背包", "皮肤背包"), ("皮肤列表", "皮肤列表")])
+    md_lines.extend(["", _btn_row(*page_pairs)])
     return "\n".join(md_lines), "\n".join(plain_lines)
 
 

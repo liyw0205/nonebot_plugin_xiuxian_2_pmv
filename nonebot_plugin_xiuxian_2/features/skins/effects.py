@@ -312,10 +312,62 @@ def apply_rank_skin_text(text: str) -> str:
     return text
 
 
+_DEFAULT_ARCHIVE_ICONS = (
+    "📜", "🎖️", "⛰️", "✨", "💰", "⚔️", "🌱", "🔥", "🗡️", "📈", "🩸", "🌊", "🏯",
+    "🎋", "📘", "📙", "🔮", "💨", "👁️", "⚱️", "🛡️", "🤝", "💎", "🔢", "🏆", "🪙",
+)
+
+_ARCHIVE_KEY_ORDER = (
+    "道号", "称号", "境界", "修为", "灵石", "战力", "灵根", "突破状态", "攻击力",
+    "攻修等级", "元血等级", "灵海等级", "所在宗门", "宗门职位", "主修功法", "辅修功法",
+    "副修神通", "身法", "瞳术", "法器", "防具", "关系", "本命法宝", "注册位数", "修为排行", "灵石排行",
+)
+
+
+_IMAGE_DECOR_SYMBOLS = ("❖", "✦", "✿", "☯", "❀", "◆", "✧", "☆")
+
+
+def skin_label_aliases_with_icons(effect: Mapping[str, Any] | None, *, for_image: bool = False) -> dict[str, str]:
+    """Return original-label -> decorated new-label mapping.
+
+    for_image=True uses ancient-style symbols (❖/✦/❀) guaranteed to exist in
+    SourceHanSerif font (never color-emoji tofu boxes on rendered images);
+    text/MD uses full emoji icons.
+    """
+    if not effect:
+        return {}
+    lmap = {str(k).strip(): str(v).strip() for k, v in (effect.get("label_map") or {}).items() if str(v).strip()}
+    icons = effect.get("line_icons") or {}
+    out: dict[str, str] = {}
+    for idx, orig in enumerate(_ARCHIVE_KEY_ORDER):
+        new_lbl = lmap.get(orig)
+        if not new_lbl:
+            continue
+        if for_image:
+            sym = _IMAGE_DECOR_SYMBOLS[idx % len(_IMAGE_DECOR_SYMBOLS)]
+            out[orig] = f"{sym} {new_lbl}"
+        else:
+            icon = str(icons.get(new_lbl) or _DEFAULT_ARCHIVE_ICONS[idx % len(_DEFAULT_ARCHIVE_ICONS)]).strip()
+            out[orig] = f"{icon} {new_lbl}" if icon else new_lbl
+    if "攻修等级" in out:
+        if for_image:
+            out["修炼等级"] = f"✧ {lmap['攻修等级'][:2]}三修"
+        else:
+            out["修炼等级"] = f"{_DEFAULT_ARCHIVE_ICONS[9]} {lmap['攻修等级'][:2]}·三修"
+    for orig, new_lbl in (effect.get("standalone_map") or {}).items():
+        if for_image:
+            out[str(orig).strip()] = f"❖ {str(new_lbl).strip()}"
+        else:
+            icon = str(icons.get(str(new_lbl).strip()) or "🏷️").strip()
+            out[str(orig).strip()] = f"{icon} {str(new_lbl).strip()}" if icon else str(new_lbl).strip()
+    return out
+
+
 __all__ = [
     "apply_skin_effect",
     "apply_skin_text",
     "apply_daily_skin",
     "apply_rank_skin_text",
     "equipped_skin_effect",
+    "skin_label_aliases_with_icons",
 ]

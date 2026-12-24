@@ -86,11 +86,8 @@ def _effect_link(value, command="查看效果 {name}"):
 
 
 def _build_native_md_info(details, skin_effect=None):
-    label_aliases = {}
-    if skin_effect:
-        for source_key in ("label_map", "standalone_map"):
-            for orig, new in (skin_effect.get(source_key) or {}).items():
-                label_aliases[str(orig).strip()] = str(new).strip()
+    from ...features.skins.effects import skin_label_aliases_with_icons
+    label_aliases = skin_label_aliases_with_icons(skin_effect)
     lbl = lambda key: label_aliases.get(key, key)
     lines = [f"{lbl('道号')}: {_md_cmd_link(details.get('道号', '无名氏'), '修仙改名')}"]
     title = details.get("称号", "无")
@@ -161,13 +158,8 @@ async def _send_user_info_image(bot, event, user_id, detail_map):
     label_aliases = {}
     section_aliases = {}
     if skin_effect:
-        for source_key in ("label_map", "standalone_map"):
-            for orig, new in (skin_effect.get(source_key) or {}).items():
-                label_aliases[str(orig).strip()] = str(new).strip()
-        # Image renderer uses 修炼等级 merged row; map it to themed label
-        lmap = skin_effect.get("label_map") or {}
-        atk_lbl = lmap.get("攻修等级", "武道")
-        label_aliases["修炼等级"] = f"{atk_lbl}·三修"
+        from ...features.skins.effects import skin_label_aliases_with_icons
+        label_aliases = skin_label_aliases_with_icons(skin_effect, for_image=True)
         # Theme section headings (keep readable semantics with theme name)
         theme_tag = skin_effect.get("title_label") or ""
         if theme_tag:
