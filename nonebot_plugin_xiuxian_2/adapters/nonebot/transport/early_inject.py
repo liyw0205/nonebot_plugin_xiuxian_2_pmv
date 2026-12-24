@@ -359,6 +359,23 @@ def force_author_profile_fields() -> bool:
             _add_optional_str_field(cls, fname, None)
     if "member_openid" in GroupMemberAuthor.model_fields and GroupMemberAuthor.model_fields["member_openid"].is_required():
         _add_optional_str_field(GroupMemberAuthor, "member_openid", "")
+
+    # Pydantic event models cache the nested author schema when the adapter is
+    # imported. Rebuilding only the author model leaves that stale schema in
+    # place, so the platform avatar is still silently discarded by 1.7.1.
+    try:
+        from nonebot.adapters.qq import event as qq_event
+
+        for event_name in (
+            "GroupMessageCreateEvent",
+            "GroupAtMessageCreateEvent",
+            "C2CMessageCreateEvent",
+        ):
+            event_cls = getattr(qq_event, event_name, None)
+            if isinstance(event_cls, type):
+                _model_rebuild(event_cls)
+    except Exception:
+        return False
     return True
 
 
