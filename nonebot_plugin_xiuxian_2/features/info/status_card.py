@@ -55,7 +55,7 @@ def md_title_card(title: str, body: str) -> str:
 
 
 def md_kv_lines(pairs: list[tuple[str, str]], *, quote_values: bool = True) -> str:
-    """标签/值行；真 MD 下值可整段 `>` 缩小。"""
+    """标签/值行：短数值/关键结果正常字号显示，长说明文字用 `>` 缩小，避免满屏小字。"""
     lines: list[str] = []
     for k, v in pairs:
         k = str(k or "").strip()
@@ -64,11 +64,14 @@ def md_kv_lines(pairs: list[tuple[str, str]], *, quote_values: bool = True) -> s
             continue
         lines.append(k)
         if quote_values:
-            if v:
-                for part in v.splitlines() or [""]:
-                    lines.append(f"> {part}" if part else ">")
-            else:
-                lines.append(">")
+            for part in v.splitlines() or [""]:
+                part = part.strip()
+                if not part:
+                    lines.append(">")
+                elif len(part) <= 26 and not part.startswith("请发送"):
+                    lines.append(part)
+                else:
+                    lines.append(f"> {part}")
         else:
             lines.append(v)
     return "\n".join(lines)

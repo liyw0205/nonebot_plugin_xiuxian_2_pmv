@@ -200,7 +200,8 @@ def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
     header = str(effect.get("header") or "").strip()
     footer = str(effect.get("footer") or "").strip()
     poem = str(effect.get("poem") or "").strip()
-    tail = "\n".join(part for part in (poem, footer) if part)
+    tail_parts = [part for part in (poem, footer) if part]
+    tail = "\n".join(f"> {part}" for part in tail_parts)
     if header and not result.startswith(header):
         result = f"{header}\n{result}" if result else header
     if tail and not result.endswith(tail):
@@ -280,7 +281,8 @@ def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
     footer = str(effect.get("footer") or "").strip()
     tail_parts = [p for p in (poem, footer) if p]
     if tail_parts:
-        result = f"{result}\n" + "\n".join(tail_parts) if result else "\n".join(tail_parts)
+        quoted_tail = "\n".join(f"> {t}" for t in tail_parts)
+        result = f"{result}\n{quoted_tail}" if result else quoted_tail
     return result
 
 
