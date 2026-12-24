@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from datetime import datetime
+from typing import Any, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
 
@@ -217,11 +219,26 @@ class RiftSpeedupSqlRepository:
                         cd["create_time"],
                         reason="rift_duration_changed",
                     )
+            def _cd_same(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
+                if set(a.keys()) != set(b.keys()):
+                    return False
+                for k in a:
+                    if k == "create_time":
+                        try:
+                            if datetime.fromisoformat(str(a[k])) == datetime.fromisoformat(str(b[k])):
+                                continue
+                        except (TypeError, ValueError):
+                            pass
+                    if a[k] != b[k]:
+                        return False
+                return True
+
+            cd_same = _cd_same(current_cd, expected_cd) if expected_snapshot is not None else True
             if current_duration != int(current.get("time", 0)) or (
                 expected_snapshot is not None
-                and (current != expected_rift or current_cd != expected_cd)
+                and (current != expected_rift or not cd_same)
             ):
-                return RiftSpeedupResult("state_changed", int(entry["duration"]), current, cd["create_time"], reason="rift_duration_changed" if current_duration != int(current.get("time", 0)) else "rift_snapshot_changed" if current != expected_rift else "activity_type_changed" if current_cd["type"] != expected_cd["type"] else "training_start_changed" if current_cd["create_time"] != expected_cd["create_time"] else "rift_duration_changed")
+                return RiftSpeedupResult("state_changed", int(entry["duration"]), current, cd["create_time"], reason="rift_duration_changed" if current_duration != int(current.get("time", 0)) else "rift_snapshot_changed" if current != expected_rift else "activity_type_changed" if current_cd["type"] != expected_cd["type"] else "training_start_changed" if not cd_same else "rift_duration_changed")
             if int(entry["duration"]) <= 10:
                 return RiftSpeedupResult("not_needed", int(entry["duration"]), current, cd["create_time"])
             new_time = max(1, int(entry["duration"]) * int(remaining_ratio) // 100)

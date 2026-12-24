@@ -317,10 +317,10 @@ def check_user(
         else (user_id_to_check,)
     )
     if (
-        blackhouse_statuses.get(user_id_to_check, True)
+        blackhouse_statuses.get(user_id_to_check, False)
         or (
             user_id_to_check != original_user_id
-            and blackhouse_statuses.get(original_user_id, True)
+            and blackhouse_statuses.get(original_user_id, False)
         )
         or user_info.get('is_ban', 0) == 1
     ):

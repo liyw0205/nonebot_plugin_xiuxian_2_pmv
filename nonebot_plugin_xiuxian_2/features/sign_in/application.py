@@ -297,7 +297,7 @@ class SignInApplication:
                         outcome = OperationOutcome.rejected(
                             request.operation_id,
                             self.action,
-                            "角色不存在",
+                            "尚未踏入修仙世界，请先发送【我要修仙】注册后再签到。",
                             code="user_missing",
                             before=before,
                             after=before,

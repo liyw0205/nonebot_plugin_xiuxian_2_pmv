@@ -307,7 +307,15 @@ def _payload_to_event_with_guard(original: Any, payload: Any) -> Any:
     if normalized != data or not isinstance(data, Mapping):
         copy_payload = getattr(payload, "model_copy", None) or payload.copy
         payload = copy_payload(update={"data": normalized})
-    return original(payload)
+    try:
+        return original(payload)
+    except TypeError as exc:
+        # QQ may push new/rare event types whose payload cannot instantiate the base
+        # abstract Event model. Let adapter dispatch_event log a concise single-line
+        # warning instead of dumping a full pydantic abstract-instantiation traceback.
+        if "abstract class" in str(exc) or "abstract method" in str(exc):
+            raise ValueError(f"skipped unsupported QQ event payload type={getattr(payload, 'type', '?')}") from None
+        raise
 
 
 def force_payload_mapping_guard() -> bool:

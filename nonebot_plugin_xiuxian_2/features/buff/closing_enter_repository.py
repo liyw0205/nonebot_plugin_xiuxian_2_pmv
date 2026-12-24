@@ -154,7 +154,7 @@ class ClosingEnterSqlRepository:
         if str(user["root_type"] or "") == "伪灵根":
             return ClosingEnterResult("ineligible")
         if int(cd["type"] or 0) != 0:
-            return ClosingEnterResult("busy")
+            return ClosingEnterResult("busy", reason="activity_type_changed")
 
         changed = uow.execute(
             "UPDATE user_cd SET type=1,create_time=?,scheduled_time=NULL "
