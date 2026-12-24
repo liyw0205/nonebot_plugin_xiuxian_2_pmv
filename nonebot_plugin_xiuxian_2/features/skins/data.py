@@ -16,13 +16,15 @@ from ...core.numeric import SQLITE_MAX_INT, exact_crystal_integer
 from ...paths import get_paths
 
 
-# 皮肤覆盖的四类玩家可见文案。类别名同时作为 ``skin_equipped.category``。
-CATEGORY_NAMES = ("修炼", "存档", "秘境", "悬赏令")
+# 皮肤覆盖的玩家可见文案类别。类别名同时作为 ``skin_equipped.category``。
+CATEGORY_NAMES = ("修炼", "存档", "秘境", "悬赏令", "日常", "宗门")
 CATEGORY_LABELS = {
     "修炼": "修炼皮肤",
     "存档": "存档皮肤",
     "秘境": "秘境皮肤",
     "悬赏令": "悬赏令皮肤",
+    "日常": "日常皮肤",
+    "宗门": "宗门皮肤",
 }
 CATEGORY_ALIASES = {
     "修炼": "修炼",
@@ -34,6 +36,12 @@ CATEGORY_ALIASES = {
     "悬赏令": "悬赏令",
     "悬赏令皮肤": "悬赏令",
     "悬赏": "悬赏令",
+    "日常": "日常",
+    "日常皮肤": "日常",
+    "日常清单": "日常",
+    "宗门": "宗门",
+    "宗门皮肤": "宗门",
+    "宗门信息": "宗门",
 }
 
 KIND_ALIASES = {
@@ -70,6 +78,7 @@ class SkinDefinition:
     exchange: Mapping[str, Any] | None = None
     series: str = ""
     members: tuple[int, ...] = ()
+    activity_sign_in_days: int = 0
 
     @property
     def kind_label(self) -> str:
@@ -137,10 +146,22 @@ def _normalise_effect(category: str, effect: Any) -> Mapping[str, Any] | None:
             old_text, new_text = str(old), str(new)
             if old_text and old_text != new_text:
                 replacements[old_text] = new_text
-    if not header and not footer and not replacements:
+    raw_title_label = str(effect.get("title_label") or "").strip()
+    poem = str(effect.get("poem") or "").strip()
+    raw_icons = effect.get("line_icons") or {}
+    line_icons: dict[str, str] = {}
+    if isinstance(raw_icons, Mapping):
+        for label, icon in raw_icons.items():
+            label_text, icon_text = str(label).strip(), str(icon).strip()
+            if label_text and icon_text:
+                line_icons[label_text] = icon_text[:16]
+    if not (header or footer or replacements or raw_title_label or poem or line_icons):
         return None
     return {
         "title": str(effect.get("title") or "").strip(),
+        "title_label": raw_title_label,
+        "poem": poem,
+        "line_icons": line_icons,
         "header": header,
         "footer": footer,
         "replacements": replacements,
@@ -207,6 +228,12 @@ def _normalise_skin(raw_id: Any, raw: Any) -> SkinDefinition | None:
         return None
     if members and kind != "theme":
         return None
+    raw_sign_days = raw.get("activity_sign_in_days", 0)
+    sign_days = 0 if raw_sign_days in (None, "") else (
+        exact_crystal_integer(raw_sign_days) if not isinstance(raw_sign_days, (bool, float)) else None
+    )
+    if sign_days is None or sign_days < 0:
+        return None
     return SkinDefinition(
         id=skin_id,
         name=name,
@@ -220,6 +247,7 @@ def _normalise_skin(raw_id: Any, raw: Any) -> SkinDefinition | None:
         exchange=exchange,
         series=str(raw.get("series") or "").strip(),
         members=members,
+        activity_sign_in_days=int(sign_days),
     )
 
 

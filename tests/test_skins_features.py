@@ -36,7 +36,7 @@ def test_theme_equips_multiple_categories_and_default_restores_only_one(app):
 
     equipped = app.equip_skin("u", "云海问仙")
     assert equipped.status == "applied"
-    assert app.get_state("u")["equipped"] == {"修炼": 31000, "存档": 31000, "秘境": 31000, "悬赏令": 31000}
+    assert app.get_state("u")["equipped"] == {"修炼": 31000, "存档": 31000, "秘境": 31000, "悬赏令": 31000, "日常": 31000, "宗门": 31000}
 
     effect = apply_skin_effect({"header": "☁️ 云海", "replacements": {"修炼结束": "☁️ 云海吐纳结束"}}, "修炼结束，增加修为：100")
     assert "☁️" in effect and "100" in effect
@@ -85,7 +85,8 @@ def test_activity_sign_in_reward_is_granted_only_at_seven_successful_days(app, t
     assert sync_activity_rewards(app, "u", game_database=game) == ()
     with DatabaseUnitOfWork(game) as uow:
         uow.execute("INSERT INTO activity_sign_log VALUES('u','2026-01-07','success')")
-    assert sync_activity_rewards(app, "u", game_database=game) == (31006,)
+    granted = sync_activity_rewards(app, "u", game_database=game)
+    assert 31006 in granted
     assert sync_activity_rewards(app, "u", game_database=game) == ()
     assert 31006 in app.get_state("u")["owned"]
 

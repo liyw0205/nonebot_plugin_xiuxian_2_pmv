@@ -1,11 +1,9 @@
-"""Activity reward sources for the skin system.
+"""Activity and collection reward sources for the skin system.
 
-Skin unlocks are granted through ``SkinApplication.grant_skin`` so activity
-callers share the same idempotent unlock ledger as admin gifts.  The built-in
-activity source rewards players who finish seven successful festival sign-ins;
-``activity_sign_log`` lives in ``game_db`` while unlocks live in ``player_db``,
-so we only read the settled activity sign-in count and never write activity
-tables from the skin slice.
+All grants go through ``SkinApplication.grant_skin`` or the repository unlock
+helper with deterministic operation IDs so repeated syncs never duplicate
+unlocks.  Activity sign-in counts are read-only from ``game_db``; theme
+collection unlocks only need the player's already-owned skins in ``player_db``.
 """
 
 from __future__ import annotations
@@ -15,6 +13,7 @@ from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...paths import get_paths
+from .data import load_skins
 
 
 ACTIVITY_SIGN_IN_SKIN_ID = 31006
@@ -46,25 +45,63 @@ def sync_activity_rewards(
     *,
     game_database: str | Path | None = None,
 ) -> tuple[int, ...]:
-    """Grant the sign-in milestone skin once it has been earned."""
+    """Grant sign-in milestone skins (7 days by default, configurable in JSON)."""
     user_id = str(user_id).strip()
     if not user_id:
         return ()
     path = get_paths().game_db if game_database is None else game_database
-    if activity_sign_in_days(path, user_id) < ACTIVITY_SIGN_IN_TARGET:
+    days = activity_sign_in_days(path, user_id)
+    if days < ACTIVITY_SIGN_IN_TARGET:
         return ()
     state = application.get_state(user_id)
-    if state.get("schema_missing") or ACTIVITY_SIGN_IN_SKIN_ID in state.get("owned", ()):
+    if state.get("schema_missing"):
         return ()
-    result = application.grant_skin(
-        operation_id=f"skin-activity-signin7:{user_id}:{ACTIVITY_SIGN_IN_SKIN_ID}",
-        user_id=user_id,
-        skin_ref=ACTIVITY_SIGN_IN_SKIN_ID,
-        source="activity:sign_in_7",
-    )
-    if result.status in {"applied", "already_owned", "duplicate"}:
-        return (ACTIVITY_SIGN_IN_SKIN_ID,)
-    return ()
+    owned = set(state.get("owned", ()))
+    granted: list[int] = []
+    for skin in application.catalog():
+        target = skin.activity_sign_in_days or (
+            ACTIVITY_SIGN_IN_TARGET if skin.id == ACTIVITY_SIGN_IN_SKIN_ID else 0
+        )
+        if target <= 0 or days < target or skin.id in owned:
+            continue
+        result = application.grant_skin(
+            operation_id=f"skin-activity-signin{target}:{user_id}:{skin.id}",
+            user_id=user_id,
+            skin_ref=skin.id,
+            source=f"activity:sign_in_{target}",
+        )
+        if result.status in {"applied", "already_owned", "duplicate"}:
+            granted.append(skin.id)
+    return tuple(granted)
+
+
+def sync_collection_rewards(application: Any, user_id: str) -> tuple[int, ...]:
+    """Grant theme skins once every declared ``members`` single skin is owned."""
+    user_id = str(user_id).strip()
+    if not user_id:
+        return ()
+    catalog = application.catalog()
+    by_id = {skin.id: skin for skin in catalog}
+    state = application.get_state(user_id)
+    if state.get("schema_missing"):
+        return ()
+    owned = set(state.get("owned", ()))
+    granted: list[int] = []
+    for skin in catalog:
+        if skin.kind != "theme" or not skin.members or skin.id in owned:
+            continue
+        if not all(member in by_id and member in owned for member in skin.members):
+            continue
+        result = application.grant_skin(
+            operation_id=f"skin-collection:{user_id}:{skin.id}",
+            user_id=user_id,
+            skin_ref=skin.id,
+            source=f"collection:{skin.series or skin.name}",
+        )
+        if result.status in {"applied", "already_owned", "duplicate"}:
+            granted.append(skin.id)
+            owned.add(skin.id)
+    return tuple(granted)
 
 
 __all__ = [
@@ -72,4 +109,5 @@ __all__ = [
     "ACTIVITY_SIGN_IN_TARGET",
     "activity_sign_in_days",
     "sync_activity_rewards",
+    "sync_collection_rewards",
 ]

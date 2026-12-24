@@ -3337,6 +3337,8 @@ async def my_sect_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     else:
         msg = f"一介散修，莫要再问。"
 
+    from ...skins.effects import apply_skin_text
+    msg = apply_skin_text(user_info['user_id'], "宗门", msg)
     await handle_send(bot, event, msg, md_type="宗门", k1="加入", v1="宗门加入", k2="列表", v2="宗门列表", k3="帮助", v3="宗门帮助")
     await my_sect.finish()
 

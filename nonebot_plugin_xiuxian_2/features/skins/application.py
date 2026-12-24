@@ -107,10 +107,26 @@ class SkinApplication:
                 self.repository.verify_unlock(uow, user_id, skin_id, source)
             return tuple(granted)
 
-    def inventory(self, user_id: str, *, sync_titles: bool = True) -> dict[str, Any]:
+    def inventory(
+        self,
+        user_id: str,
+        *,
+        sync_titles: bool = True,
+        sync_rewards: bool = True,
+        game_database: str | Path | None = None,
+    ) -> dict[str, Any]:
         granted: tuple[int, ...] = ()
         if sync_titles:
             granted = self.sync_title_rewards(user_id)
+        reward_granted: tuple[int, ...] = ()
+        if sync_rewards:
+            from .activity_rewards import sync_activity_rewards, sync_collection_rewards
+
+            reward_granted = tuple(dict.fromkeys((
+                *sync_activity_rewards(self, user_id, game_database=game_database),
+                *sync_collection_rewards(self, user_id),
+            )))
+            granted = tuple(dict.fromkeys((*granted, *reward_granted)))
         state = self.get_state(user_id)
         state["title_granted"] = granted
         return state

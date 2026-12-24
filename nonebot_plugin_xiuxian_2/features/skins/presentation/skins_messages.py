@@ -62,14 +62,12 @@ def render_bag(state: Mapping[str, Any], catalog: Iterable[SkinDefinition]) -> s
 
     granted = tuple(int(item) for item in state.get("title_granted", ()))
     if granted:
-        names = {
-            skin.id: skin.name for skin in skins
-        }
+        names = {skin.id: skin.name for skin in skins}
         lines.append(
-            "🎁 称号奖励补发：" + "、".join(names.get(skin_id, str(skin_id)) for skin_id in granted)
+            "🎁 本次自动解锁奖励：" + "、".join(names.get(skin_id, str(skin_id)) for skin_id in granted)
         )
     lines.append("")
-    lines.append("用【使用皮肤 名称/ID】装备，用【使用默认皮肤 类别】恢复默认；已满足条件的称号奖励和活动签到皮肤会自动发放。")
+    lines.append("用【使用皮肤 名称/ID】装备，用【使用默认皮肤 类别】恢复默认；称号、活动签到与集齐系列奖励会在打开背包时自动结算。")
     return "\n".join(lines)
 
 
@@ -128,6 +126,8 @@ def _catalog_entry_with_series(
             for m in members
         ]
         extra.append("系列包含：" + "、".join(member_names))
+        if skin.source_type == "activity" and skin.source.startswith("集齐"):
+            extra.append("集齐以上部件后自动解锁本主题")
     if not extra:
         return text
     lines = text.splitlines()

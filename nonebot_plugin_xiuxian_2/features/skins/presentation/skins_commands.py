@@ -33,7 +33,6 @@ from ..data import (
     find_skin,
     resolve_category,
 )
-from ..activity_rewards import sync_activity_rewards
 from .skins_messages import (
     default_skin_result_message,
     equip_result_message,
@@ -55,8 +54,7 @@ def configure_skin_game_database(database: str | Any) -> None:
 
 
 def _inventory(user_id: str) -> dict[str, Any]:
-    sync_activity_rewards(skin_application, str(user_id), game_database=_skin_game_database)
-    return skin_application.inventory(str(user_id))
+    return skin_application.inventory(str(user_id), game_database=_skin_game_database)
 
 
 async def _skin_action_error(bot: Bot, event: Any, exc: DomainError) -> None:
@@ -118,7 +116,8 @@ SKIN_HELP = (
     "> " + "、".join(CATEGORY_LABELS[name] for name in CATEGORY_NAMES) + "\n"
     "\n**来源**\n"
     "> 称号奖励：解锁绑定称号后，打开皮肤背包会自动补发\n"
-    "> 活动奖励：累计完成 7 次活动签到自动获得【桃花源记】，也可由管理员赠送\n"
+    "> 活动奖励：累计 3/7/10/14/21/30 次活动签到可获多款节日与主题皮肤，也可由管理员赠送\n"
+    "> 集齐奖励：收齐主题列出的全部系列单个皮肤后，自动解锁该主题\n"
     "> 玩法商店：使用世界BOSS或通天塔积分通过【皮肤兑换】获取\n"
 )
 

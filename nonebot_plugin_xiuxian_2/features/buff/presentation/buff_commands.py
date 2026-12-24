@@ -1570,6 +1570,7 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 > {dungeon_msg}
 """
     from ...info.status_card import daily_action_buttons, is_can_do_line, nav_kwargs
+    msg = apply_skin_text(user_id, "日常", msg)
 
     flags = {
         "sign": is_can_do_line(sign_msg),

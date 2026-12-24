@@ -95,11 +95,16 @@ def test_insufficient_receipt_cannot_be_replayed_after_balance_top_up(app):
 def test_theme_single_category_and_default_named_skin_keep_other_categories(app):
     app.grant_skin(operation_id="theme", user_id="u", skin_ref=31000)
     assert app.equip_skin("u", 31000).status == "applied"
+    # Four single skins override four categories of the six-category theme.
     for skin_id, category in [(31001, "修炼"), (31002, "存档"), (31003, "秘境"), (31004, "悬赏令")]:
         app.grant_skin(operation_id=f"g{skin_id}", user_id="u", skin_ref=skin_id)
         app.equip_skin("u", skin_id)
         assert app.get_state("u")["equipped"][category] == skin_id
-    assert app.use_default_skin("u", "云海问仙").status == "not_equipped"
+    # 云海问仙 is no longer equipped in every category it covers; two slots remain.
+    assert app.use_default_skin("u", "云海问仙").status == "applied"
+    assert app.get_state("u")["equipped"] == {
+        "修炼": 31001, "存档": 31002, "秘境": 31003, "悬赏令": 31004,
+    }
     assert app.use_default_skin("u", "剑心通明").data["categories"] == ("修炼",)
     assert app.use_default_skin("u", "存档皮肤").category == "存档"
     assert app.get_state("u")["equipped"] == {"秘境": 31003, "悬赏令": 31004}
@@ -115,7 +120,7 @@ def test_equip_and_default_replays_never_change_new_equipment(app):
     assert app.get_state("u")["equipped"] == {}
     app.equip_skin("u", 31000, operation_id="equip-new")
     assert app.use_default_skin("u", operation_id="reset").data["replayed"] is True
-    assert len(app.get_state("u")["equipped"]) == 4
+    assert len(app.get_state("u")["equipped"]) == 6
     with pytest.raises(DomainError) as error:
         app.use_default_skin("u", "修炼", operation_id="reset")
     assert error.value.details["reason"] == "operation_payload_conflict"
