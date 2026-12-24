@@ -134,7 +134,7 @@ class SignInApplication:
         effect_args = {
             "user_id": str(payload["user_id"]),
             "operation_id": str(payload["operation_id"]),
-            "stone": int(payload["stone"]),
+            "stone": as_int_like(payload['stone']),
             "replayed": bool(record.get("replayed", True)),
             **kwargs,
         }

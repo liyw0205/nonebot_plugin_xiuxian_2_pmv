@@ -7,6 +7,7 @@ from typing import Any, Mapping, Sequence
 from ...core.errors import DomainError
 from ...infrastructure.clock import SystemClock
 from .season_reward_repository import ArenaSeasonRewardRepository, ArenaSeasonRewardResult
+from ...core.numeric import as_int_like
 
 
 class ArenaSeasonRewardResetError(DomainError):
@@ -112,10 +113,10 @@ class ArenaSeasonRewardApplication:
                     f"arena-season-reward:{season_key}:{user_id}",
                     user_id,
                     season_key,
-                    int(candidate["score"]),
+                    as_int_like(candidate['score']),
                     str(candidate["rank"]),
                     position,
-                    int(candidate["honor_points"]),
+                    as_int_like(candidate['honor_points']),
                     int(candidate["total_honor_earned"]),
                     base,
                     bonus,

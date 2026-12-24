@@ -1017,12 +1017,13 @@ class MixelixirRefineRewardService:
         if value is None or value == "":
             return "0"
         try:
-            return str(int(value))
+            from decimal import Decimal
+            d = Decimal(str(value).strip())
+            if d.is_finite() and d == d.to_integral_value():
+                return str(int(d))
+            return str(value)
         except Exception:
-            try:
-                return str(int(float(str(value))))
-            except Exception:
-                return str(value)
+            return str(value)
 
     @classmethod
     def _state_tuple(cls, fields, values) -> tuple[str, ...]:

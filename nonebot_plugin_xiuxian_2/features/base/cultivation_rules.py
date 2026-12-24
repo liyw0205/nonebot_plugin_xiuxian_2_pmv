@@ -9,6 +9,7 @@ from ...paths import get_paths
 
 from ...infrastructure.config.main import XiuConfig
 from ...infrastructure.config.game_catalog import jsondata
+from ...core.numeric import as_int_like
 
 DATABASE = get_paths().data
 
@@ -218,7 +219,7 @@ class OtherSet(XiuConfig):
 
         user_msg = XiuxianDateManage().get_user_info_with_id(user_id)
         max_hp = int(user_msg['exp'] / 2)
-        max_mp = int(user_msg['exp'])
+        max_mp = as_int_like(user_msg['exp'])
 
         msg = []
         hp_mp = []

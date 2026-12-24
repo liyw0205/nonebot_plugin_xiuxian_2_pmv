@@ -26,6 +26,7 @@ from ....compatibility.legacy_back_recovery_item import RecoveryItemService
 from ....compatibility.legacy_back_permanent_atk_item import PermanentAtkItemService
 from ....compatibility.legacy_back_blessed_flag_replace import BlessedFlagReplaceService
 from ....compatibility.framework import logger
+from ....core.numeric import as_int_like
 items = Items()
 _sql_message_instance = None
 _cultivation_item_service_instance = None
@@ -1040,7 +1041,7 @@ def check_use_elixir(user_id, goods_id, num, operation_id=None, *, user_info=_UN
     elif goods_info['buff_type'] == "hp":  # 回复状态的丹药
         if user_info['root'] == "凡人":
             user_max_hp = int(user_info['exp'] / 2)
-            user_max_mp = int(user_info['exp'])
+            user_max_mp = as_int_like(user_info['exp'])
             if user_info['hp'] == user_max_hp and user_info['mp'] == user_max_mp:
                 msg = f"道友的状态是满的，用不了哦！"
             else:
@@ -1075,7 +1076,7 @@ def check_use_elixir(user_id, goods_id, num, operation_id=None, *, user_info=_UN
                 msg = f"丹药：{goods_name}的使用境界为{goods_info['境界']}以上，道友不满足使用条件！"
             else:
                 user_max_hp = int(user_info['exp'] / 2)
-                user_max_mp = int(user_info['exp'])
+                user_max_mp = as_int_like(user_info['exp'])
                 if user_info['hp'] == user_max_hp and user_info['mp'] == user_max_mp:
                     msg = f"道友的状态是满的，用不了哦！"
                 else:
@@ -1137,7 +1138,7 @@ def check_use_elixir(user_id, goods_id, num, operation_id=None, *, user_info=_UN
     elif goods_info['buff_type'] == "all":  # 回满状态的丹药
         if user_info['root'] == "凡人":
             user_max_hp = int(user_info['exp'] / 2)
-            user_max_mp = int(user_info['exp'])
+            user_max_mp = as_int_like(user_info['exp'])
             if user_info['hp'] == user_max_hp and user_info['mp'] == user_max_mp:
                 msg = f"道友的状态是满的，用不了哦！"
             else:
@@ -1158,7 +1159,7 @@ def check_use_elixir(user_id, goods_id, num, operation_id=None, *, user_info=_UN
                 msg = f"丹药：{goods_name}的使用境界为{goods_info['境界']}以上，道友不满足使用条件！"
             else:
                 user_max_hp = int(user_info['exp'] / 2)
-                user_max_mp = int(user_info['exp'])
+                user_max_mp = as_int_like(user_info['exp'])
                 if user_info['hp'] == user_max_hp and user_info['mp'] == user_max_mp:
                     msg = f"道友的状态是满的，用不了哦！"
                 else:

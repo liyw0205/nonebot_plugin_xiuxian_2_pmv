@@ -1006,7 +1006,7 @@ class ArenaBattleSettlementService:
     def _arena_snapshot(value):
         data = dict(value)
         return {
-            "score": int(data["score"]), "total_wins": int(data["total_wins"]),
+            "score": as_int_like(data['score']), "total_wins": int(data["total_wins"]),
             "total_losses": int(data["total_losses"]), "win_streak": int(data["win_streak"]),
             "max_win_streak": int(data["max_win_streak"]), "rank": str(data["rank"]),
         }

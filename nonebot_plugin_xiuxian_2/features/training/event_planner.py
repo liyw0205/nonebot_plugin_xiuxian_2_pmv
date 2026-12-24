@@ -7,6 +7,7 @@ from ...infrastructure.config.main import convert_rank
 from ...infrastructure.database.number_binding import percent_exp_reward
 from ...core.number_format import number_to
 from .event_resolver import TrainingEvents
+from ...core.numeric import as_int_like
 
 
 def _state_copy(state: Mapping[str, Any]) -> dict[str, Any]:
@@ -72,7 +73,7 @@ def build_training_event_plan(
     }[event_type]
     state["progress"] = max(0, int(state["progress"]) + progress_change)
     if event_result.get("type") == "points":
-        state["points"] = int(state["points"]) + int(event_result["amount"])
+        state["points"] = as_int_like(state['points']) + int(event_result["amount"])
     state["last_event"] = str(event_result.get("message", ""))
 
     if state["progress"] >= 12:
@@ -86,7 +87,7 @@ def build_training_event_plan(
         )
         stone_reward = random_source.randint(5_000_000, 10_000_000)
         points_reward = 1000
-        state["points"] = int(state["points"]) + points_reward
+        state["points"] = as_int_like(state['points']) + points_reward
         min_rank = max(user_rank - 16, 16)
         item_rank = random_source.randint(min_rank, min_rank + 20)
         item_type = random_source.choice(["功法", "神通", "药材"])

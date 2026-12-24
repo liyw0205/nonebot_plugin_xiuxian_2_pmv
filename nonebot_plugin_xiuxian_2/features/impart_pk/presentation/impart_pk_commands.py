@@ -688,7 +688,7 @@ async def impart_pk_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
     closing_type = OtherSet().set_closing_type(user_info['level'])
     max_exp = int(closing_type * XiuConfig().closing_exp_upper_limit)
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     realm_remaining_exp = max(0, max_exp - current_exp)
     if realm_remaining_exp <= 0:
         msg = "道友当前修为已达本境界可承载上限，请先尝试突破后再修炼。"
@@ -1021,7 +1021,8 @@ async def impart_pk_in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMess
     user_id = user_info['user_id']
     # 先回放：成功后 type=4 会挡住同事件幂等；started_at 每次不同不能进 payload。
     op_id = _impart_operation_id(event, "closing-enter", user_id)
-    started_at = runtime_clock.now().strftime("%Y-%m-%d %H:%M:%S.%f")
+    from ....infrastructure.clock_parsing import format_cd_time
+    started_at = format_cd_time()
     result = impart_pk_application.closing_enter(
         operation_id=op_id,
         user_id=user_id,

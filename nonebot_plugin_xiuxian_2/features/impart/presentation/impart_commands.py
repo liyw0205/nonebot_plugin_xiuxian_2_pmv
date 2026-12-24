@@ -44,6 +44,7 @@ from ...base.keyword_page import (
     page_command,
     parse_page_arg,
 )
+from ....core.numeric import as_int_like
 impart_application = ImpartApplication(
     get_paths().game_db,
     impart_database=get_paths().impart_db,
@@ -246,7 +247,7 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await handle_send(bot, event, f"道友今日传承祈愿已达上限（{daily_limit}次），请明日再来！")
         await impart_draw.finish()
         return
-    if int(impart_data_draw["stone_num"]) < required_crystals:
+    if as_int_like(impart_data_draw['stone_num']) < required_crystals:
         await handle_send(bot, event, f"思恋结晶数量不足，祈愿{times}次需要{required_crystals}颗（10颗/次）!")
         await impart_draw.finish()
         return
@@ -286,7 +287,7 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     result = impart_application.crystal_draw(
         operation_id=operation_id,
         user_id=user_id,
-        expected_stone=int(impart_data_draw["stone_num"]),
+        expected_stone=as_int_like(impart_data_draw['stone_num']),
         expected_wish=int(impart_data_draw["wish"]),
         cost=required_crystals,
         new_wish=current_wish,
@@ -339,7 +340,7 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
 async def _run_stone_draw(bot, event, user_id: str, user_info: dict, requested_times: int, action_label: str = "传承祈愿"):
     """1000万灵石 = 1 次祈愿。先查回执重放（幂等），再判每日上限与余额。"""
     daily_limit = 1000
-    user_stone_num = int(user_info['stone'])
+    user_stone_num = as_int_like(user_info['stone'])
     impart_data_draw = _impart_state(user_id, ensure=True)
     if impart_data_draw is None:
         await handle_send(bot, event, "传承角色资料初始化未完成，请联系管理员检查初始化记录。")

@@ -67,7 +67,7 @@ class WorkRewardApplication:
             "tasks": tasks,
             "task_order": task_order,
             "status": 1,
-            "refresh_time": clock.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "refresh_time": __import__("nonebot_plugin_xiuxian_2.infrastructure.clock_parsing", fromlist=["format_cd_time"]).format_cd_time(clock.now()),
             "user_level": user_level,
         }
         return task_list, offer

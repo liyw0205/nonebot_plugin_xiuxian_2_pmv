@@ -67,12 +67,13 @@ class MixelixirRefineRewardSqlRepository:
         if value is None or value == "":
             return "0"
         try:
-            return str(int(value))
-        except (TypeError, ValueError):
-            try:
-                return str(int(float(str(value))))
-            except (TypeError, ValueError):
-                return str(value)
+            from decimal import Decimal
+            d = Decimal(str(value).strip())
+            if d.is_finite() and d == d.to_integral_value():
+                return str(int(d))
+            return str(value)
+        except (TypeError, ValueError, ArithmeticError):
+            return str(value)
 
     @classmethod
     def _state_tuple(cls, values) -> tuple[str, ...]:

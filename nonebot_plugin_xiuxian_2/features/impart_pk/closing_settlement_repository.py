@@ -31,7 +31,8 @@ class ImpartClosingSettlementSqlRepository:
             user=uow.query_one('SELECT exp FROM user_xiuxian WHERE user_id=?',(user_id,)); cd=uow.query_one('SELECT type,create_time FROM user_cd WHERE user_id=?',(user_id,)); impart=effective_state_row(uow, user_id, schema='impart_data')
             if user is None or cd is None or impart is None: return ImpartClosingSettlementResult('user_missing', reason='user_missing' if user is None else 'closing_missing' if cd is None else 'impart_missing')
             if int(cd['type'] or 0)!=4: return ImpartClosingSettlementResult('state_changed', reason='closing_type_changed')
-            if str(cd['create_time']) not in {expected_create_time,'0',''}: return ImpartClosingSettlementResult('state_changed', reason='closing_time_changed')
+            from ...infrastructure.clock_parsing import cd_time_matches
+            if not cd_time_matches(cd['create_time'], expected_create_time): return ImpartClosingSettlementResult('state_changed', reason='closing_time_changed')
             if as_int_like(impart['exp_day'] or 0)!=expected_exp_day: return ImpartClosingSettlementResult('state_changed', reason='impart_time_changed')
             if uow.execute('UPDATE user_xiuxian SET exp=COALESCE(exp,0)+?,hp=?,mp=?,atk=?,power=? WHERE user_id=?',(exp_gain,hp,mp,atk,power,user_id)).rowcount!=1: raise DomainError("closing_player_write_rejected", 'closing player write count mismatch')
             if uow.execute('UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL WHERE user_id=? AND type=4',(user_id,)).rowcount!=1: raise DomainError("closing_session_write_rejected", 'closing session write count mismatch')

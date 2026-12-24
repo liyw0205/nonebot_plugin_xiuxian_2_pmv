@@ -109,6 +109,7 @@ from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.database import DatabaseUnitOfWork
+from ....core.numeric import as_int_like
 
 items = Items()
 sect_ids = UUIDGenerator()
@@ -1684,8 +1685,8 @@ async def upatkpractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         total_stone_cost = sum(LEVLECOST[str(useratkpractice + i)] for i in range(level_up_count))
         total_materials_cost = int(total_stone_cost * 10)
 
-        if int(user_info['stone']) < total_stone_cost:
-            msg = f"道友的灵石不够，升级到攻击修炼等级 {useratkpractice + level_up_count} 还需 {total_stone_cost - int(user_info['stone'])} 灵石!"
+        if as_int_like(user_info['stone']) < total_stone_cost:
+            msg = f"道友的灵石不够，升级到攻击修炼等级 {useratkpractice + level_up_count} 还需 {total_stone_cost - as_int_like(user_info['stone'])} 灵石!"
             await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级攻击修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
             await upatkpractice.finish()
 
@@ -1771,8 +1772,8 @@ async def uphppractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         total_stone_cost = sum(LEVLECOST[str(userhppractice + i)] for i in range(level_up_count))
         total_materials_cost = int(total_stone_cost * 10)
 
-        if int(user_info['stone']) < total_stone_cost:
-            msg = f"道友的灵石不够，升级到元血修炼等级 {userhppractice + level_up_count} 还需 {total_stone_cost - int(user_info['stone'])} 灵石!"
+        if as_int_like(user_info['stone']) < total_stone_cost:
+            msg = f"道友的灵石不够，升级到元血修炼等级 {userhppractice + level_up_count} 还需 {total_stone_cost - as_int_like(user_info['stone'])} 灵石!"
             await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级元血修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
             await uphppractice.finish()
 
@@ -1858,8 +1859,8 @@ async def upmppractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         total_stone_cost = sum(LEVLECOST[str(usermppractice + i)] for i in range(level_up_count))
         total_materials_cost = int(total_stone_cost * 10)
 
-        if int(user_info['stone']) < total_stone_cost:
-            msg = f"道友的灵石不够，升级到灵海修炼等级 {usermppractice + level_up_count} 还需 {total_stone_cost - int(user_info['stone'])} 灵石!"
+        if as_int_like(user_info['stone']) < total_stone_cost:
+            msg = f"道友的灵石不够，升级到灵海修炼等级 {usermppractice + level_up_count} 还需 {total_stone_cost - as_int_like(user_info['stone'])} 灵石!"
             await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级灵海修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
             await upmppractice.finish()
 

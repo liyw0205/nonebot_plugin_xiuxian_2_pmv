@@ -99,6 +99,7 @@ from ..registration_application import (
 )
 from .breakthrough_tribulation import *  # noqa: F401,F403
 from .xiangyuan import clear_all_xiangyuan, reset_xiangyuan_daily  # noqa: F401
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 _HELP_SEARCH_ENTRIES: list[dict] | None = None
@@ -449,7 +450,7 @@ def _stone_robbery_player(user):
     user_id = str(user['user_id'])
     impart_data = xiuxian_impart.get_user_impart_info_with_id(user_id)
     armor_data = UserBuffDate(user_id).get_user_armor_buff_data()
-    exp = int(user['exp'])
+    exp = as_int_like(user['exp'])
     return {
         "user_id": user_id,
         "道号": user['user_name'],
@@ -1877,10 +1878,10 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
         await handle_send(bot, event, msg)
         await steal_stone.finish()
 
-    if coststone_num > int(user_info['stone']):
+    if coststone_num > as_int_like(user_info['stone']):
         await handle_send(bot, event, "道友的偷窃准备(灵石)不足，请打工之后再切格瓦拉！")
         await steal_stone.finish()
-    steal_user_stone = min(max(0, int(steal_user['stone'])), 1000000)
+    steal_user_stone = min(max(0, as_int_like(steal_user['stone'])), 1000000)
     if steal_user_stone <= 0:
         await handle_send(bot, event, "对方已经没有灵石可偷了！")
         await steal_stone.finish()

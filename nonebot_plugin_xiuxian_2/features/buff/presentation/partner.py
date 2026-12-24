@@ -85,6 +85,7 @@ from ..relation_utils import (
     whole_count_limit,
 )
 from .two_exp_cd import two_exp_cd
+from ....core.numeric import as_int_like
 
 partner_invite_cache = {}
 runtime_ids = UUIDGenerator()
@@ -2787,8 +2788,8 @@ def trigger_partner_exp_share(user_id, new_level):
         partner_info = _sql_message().get_user_info_with_id(partner_id)
         if not user_info or not partner_info or not awaitable_check_partner_pair(user_id, partner_id):
             return ""
-        self_exp = int(user_info['exp'])
-        partner_exp = int(partner_info['exp'])
+        self_exp = as_int_like(user_info['exp'])
+        partner_exp = as_int_like(partner_info['exp'])
         partner_name = partner_info['user_name']
     
         # 计算可赠送的修为量：突破者 gap 的 1%（L3 锚），上限仍为道侣当前修为 10%

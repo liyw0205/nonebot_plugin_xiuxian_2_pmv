@@ -21,6 +21,7 @@ from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.database.game_storage import XiuxianDateManage
 from ..xiangyuan_application import XiangyuanApplication
+from ....core.numeric import as_int_like
 
 _items_instance = None
 _sql_message_instance = None
@@ -273,7 +274,7 @@ async def give_xiangyuan_(bot: Bot, event: GroupMessageEvent, args: Message = Co
             await give_xiangyuan.finish()
         
         # 检查灵石是否足够
-        if stone_amount > int(user_info['stone']):
+        if stone_amount > as_int_like(user_info['stone']):
             msg = f"道友的灵石不够，请重新输入！"
             await handle_send(bot, event, msg)
             await give_xiangyuan.finish()

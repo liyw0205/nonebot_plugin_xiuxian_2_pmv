@@ -43,6 +43,7 @@ from ..status_application import WorkStatusApplication
 from ..work_item_use_application import WorkItemUseApplication
 from ..maintenance_application import WorkDailyRefreshResetApplication
 from ....compatibility.legacy_work_offer_json import LegacyWorkOfferJsonAdapter
+from ....core.numeric import as_int_like
 
 legacy_work_offer_json = LegacyWorkOfferJsonAdapter()
 WORK_EXPIRE_MINUTES = 30  # 悬赏令过期时间(分钟)
@@ -220,7 +221,7 @@ def calculate_remaining_time(
         return 0, int(total_minutes or 0), total_minutes
 
     try:
-        elapsed_minutes = elapsed_minutes_from_cd_time(create_time, now=runtime_clock.now(), on_error=0)
+        elapsed_minutes = elapsed_minutes_from_cd_time(create_time, on_error=0)
         total_minutes = None
         if work_name:
             total_minutes = int(
@@ -858,7 +859,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
                 "active_abort",
                 _work_cd_snapshot(user_id),
                 work_status_application.get_offer(user_id),
-                int(user_info["stone"]),
+                as_int_like(user_info["stone"]),
                 stone,
             )
             if result.status == "schema_missing":
@@ -952,7 +953,8 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         remaining = int(_sql_message().get_work_num(user_id) or 0)
             
         task_name, task_data = tasks[work_num - 1]
-        started_at = runtime_clock.now().strftime("%Y-%m-%d %H:%M:%S")
+        from ....infrastructure.clock_parsing import format_cd_time
+        started_at = format_cd_time()
         outcome = work_claim_application.claim(
             operation_id=operation_id,
             user_id=user_id,

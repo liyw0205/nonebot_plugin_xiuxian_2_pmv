@@ -26,6 +26,7 @@ from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.ids import UUIDGenerator
 from ..application import DufangApplication
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 runtime_clock = SystemClock()
@@ -523,7 +524,7 @@ async def unseal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
         await handle_send(bot, event, msg, md_type="我要修仙")
         return
     user_id = str(user_info['user_id'])
-    current_stone = int(user_info['stone'])
+    current_stone = as_int_like(user_info['stone'])
 
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
     operation_id = f"dufang-bet:{event_id}:{user_id}" if event_id else f"dufang-bet:{user_id}:{runtime_ids.new_id()}"

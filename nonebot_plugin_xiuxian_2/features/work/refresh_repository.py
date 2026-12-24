@@ -197,7 +197,8 @@ class WorkRefreshSqlRepository:
             actual_cd = self._cooldown(cooldown, actual=True)
             normalized_cd = self._cooldown(expected_cd, actual=False)
             try:
-                actual_count = int(float(user["work_num"] or 0))
+                from ...core.numeric import as_int_like
+                actual_count = as_int_like(user["work_num"] or 0)
             except (TypeError, ValueError, OverflowError):
                 return WorkRefreshResult("state_changed", reason="work_refresh_count_invalid", subject="actor")
             if actual_count != expected_count:

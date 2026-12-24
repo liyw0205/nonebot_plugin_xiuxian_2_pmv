@@ -66,6 +66,7 @@ from .constants import (
     TALENT_NAMES,
 )
 from ...infrastructure.database.game_storage import PlayerDataManager
+from ...core.numeric import as_int_like
 
 _player_data_manager_instance = None
 _PET_POOL_CACHE = None
@@ -2285,7 +2286,7 @@ def feed_active_pet(user_id: str | int, feed_exp: int):
 
     while int(pet.get("stars", 1)) < max_stars:
         need = exp_to_next_star(int(pet["stars"]))
-        if int(pet["exp"]) < need:
+        if as_int_like(pet['exp']) < need:
             break
         if requires_fusion_for_next_star(int(pet["stars"])):
             pet["exp"] = need

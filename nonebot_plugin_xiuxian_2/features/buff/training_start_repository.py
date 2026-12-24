@@ -33,9 +33,8 @@ class NormalTrainingStartSqlRepository:
     def start_in_uow(self, uow: DatabaseUnitOfWork, operation_id: str, user_id: str, kind: str, expected_exp: int, expected_stone: int, reward: int, exp_cap: int, power_multiplier: float, duration_seconds: int = 60, now: datetime | None = None) -> NormalTrainingStartResult:
         if not operation_id or kind not in {"cultivation", "mining"} or min(int(expected_exp), int(expected_stone), int(reward), int(exp_cap), int(duration_seconds)) < 0:
             raise ValueError("invalid normal training lifecycle arguments")
-        current = now or SystemClock().now()
-        if current.tzinfo is not None:
-            current = current.astimezone().replace(tzinfo=None)
+        from ...infrastructure.clock_parsing import business_now, to_business_naive
+        current = to_business_naive(now) if now is not None else business_now()
         create_time = current.strftime("%Y-%m-%d %H:%M:%S.%f")
         scheduled_time = (current + timedelta(seconds=int(duration_seconds))).strftime("%Y-%m-%d %H:%M:%S.%f")
         payload = json.dumps([str(user_id), kind, int(expected_exp), int(expected_stone), int(reward), int(exp_cap), float(power_multiplier), int(duration_seconds)], separators=(",", ":"))

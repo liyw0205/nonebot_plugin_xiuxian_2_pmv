@@ -88,6 +88,7 @@ from ..team_repository import TeamExitResult, TeamMutationResult, TeamStateSnaps
 from ..repository import DUNGEON_EXPLORE_WRITE_REJECTIONS
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 items = Items()
@@ -700,7 +701,7 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
                 player_status,
             )
             await explore_dungeon.finish()
-        if int(member["hp"]) <= int(member["exp"]) / 8:
+        if int(member["hp"]) <= as_int_like(member['exp']) / 8:
             harm_minutes = leave_harm_time(member_id)
             await reject(
                 "member_injured",
@@ -709,12 +710,12 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
             )
             await explore_dungeon.finish()
 
-    user_exp = int(user_info["exp"])
+    user_exp = as_int_like(user_info['exp'])
     if len(members_info) > 1:
         exp_ratios = {
             str(member["user_id"]): (
-                max(0.5, min(1.0, user_exp / int(member["exp"])))
-                if int(member["exp"]) > 0 and user_exp > 0
+                max(0.5, min(1.0, user_exp / as_int_like(member['exp'])))
+                if as_int_like(member['exp']) > 0 and user_exp > 0
                 else 1.0
             )
             for member in members_info

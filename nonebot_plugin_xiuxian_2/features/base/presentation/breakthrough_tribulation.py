@@ -47,6 +47,7 @@ from ..direct_breakthrough_inputs import (
     check_direct_breakthrough_preconditions,
     direct_breakthrough_root_rate,
 )
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 player_state_application = PlayerStateApplication(get_paths().player_db)
@@ -377,7 +378,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     else:
         next_level = levels[current_index + 1]
         next_level_data = jsondata.level_data()[next_level]
-        current_exp = int(user_info['exp'])
+        current_exp = as_int_like(user_info['exp'])
         required_exp = int(next_level_data['power'])
         
         # 检查渡劫条件：境界圆满且修为达到下一境界要求
@@ -585,7 +586,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     
     next_level = levels[current_index + 1]
     next_level_data = jsondata.level_data()[next_level]
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     required_exp = int(next_level_data['power'])
     
     # 检查渡劫条件：境界圆满且修为达标
@@ -732,7 +733,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     
     next_level = levels[current_index + 1]
     next_level_data = jsondata.level_data()[next_level]
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     required_exp = int(next_level_data['power'])
     
     # 检查渡劫条件：境界圆满且修为达标
@@ -844,7 +845,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     
     next_level = levels[current_index + 1]
     next_level_data = jsondata.level_data()[next_level]
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     required_exp = int(next_level_data['power'])
     
     # 检查渡劫条件：境界圆满且修为达标

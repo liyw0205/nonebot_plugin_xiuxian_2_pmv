@@ -93,9 +93,8 @@ class NormalTrainingCompleteSqlRepository:
                 "state_changed", kind, create_time,
                 reason="training_schedule_invalid", subject=operation_id,
             )
-        current = now or SystemClock().now()
-        if current.tzinfo is not None:
-            current = current.astimezone().replace(tzinfo=None)
+        from ...infrastructure.clock_parsing import business_now, to_business_naive
+        current = to_business_naive(now) if now is not None else business_now()
         if scheduled_at.tzinfo is not None:
             scheduled_at = scheduled_at.astimezone().replace(tzinfo=None)
         if current < scheduled_at:

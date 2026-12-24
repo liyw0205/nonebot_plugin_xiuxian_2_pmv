@@ -294,9 +294,21 @@ def exact_crystal_integer(value: Any, storage_type: Any = None) -> int | None:
 
 def _strict_sql_integer(value: Any) -> int:
     number = exact_crystal_integer(value)
-    if number is None:
+    if number is not None:
+        return number
+    # Legacy REAL cells (e.g. 1.589e+20 or x.5 from historical float arithmetic): coerce via Decimal
+    # for SQL-side arithmetic so a single float cell cannot freeze cultivation/settlement forever.
+    if isinstance(value, float):
+        if not isfinite(value):
+            raise ValueError("SQLite integer arithmetic requires a finite number")
+        return int(value)
+    text = str(value).strip() if value is not None else "0"
+    try:
+        # Preserve exact Decimal parsing for string/scientific text (e.g. '1.00000000000000000001e20'),
+        # while only truncating fractional REAL floats to int.
+        return int(Decimal(text))
+    except (InvalidOperation, TypeError, ValueError):
         raise ValueError("SQLite integer arithmetic requires an exact integer operand")
-    return number
 
 
 def _domain_error_type():
@@ -343,13 +355,14 @@ def _sqlite_int_store(value: Any, field: str = "", subject: str = "actor") -> An
 
 def _sqlite_int_add(left: Any, right: Any, field: str = "", subject: str = "actor") -> str:
     if field:
-        return str(require_exact_integer(left, field=field, subject=subject) + require_exact_integer(right, field=field, subject=subject))
+        # Left side is the stored historical cell (may be legacy REAL/scientific); right side is the new business delta.
+        return str(_strict_sql_integer(left) + require_exact_integer(right, field=field, subject=subject))
     return str(_strict_sql_integer(left) + _strict_sql_integer(right))
 
 
 def _sqlite_int_sub(left: Any, right: Any, field: str = "", subject: str = "actor") -> str:
     if field:
-        return str(require_exact_integer(left, field=field, subject=subject) - require_exact_integer(right, field=field, subject=subject))
+        return str(_strict_sql_integer(left) - require_exact_integer(right, field=field, subject=subject))
     return str(_strict_sql_integer(left) - _strict_sql_integer(right))
 
 
@@ -387,10 +400,9 @@ def _coerce_field(value: Any) -> Any:
     if isinstance(value, int):
         return value
     if isinstance(value, float):
-        try:
-            return int(value)
-        except (OverflowError, ValueError):
-            return as_int_like(value)
+        if not isfinite(value):
+            return 0
+        return int(value)
     if isinstance(value, (bytes, bytearray, memoryview)):
         return as_int_like(value)
     text = str(value).strip()

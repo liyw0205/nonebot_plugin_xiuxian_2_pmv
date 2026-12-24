@@ -42,7 +42,7 @@ class workhandle(XiuxianJsonDate):
                 "tasks": {},
                 "task_order": [],
                 "status": 1,
-                "refresh_time": (clock.now() if clock is not None else SystemClock().now()).strftime('%Y-%m-%d %H:%M:%S'),
+                "refresh_time": __import__("nonebot_plugin_xiuxian_2.infrastructure.clock_parsing", fromlist=["format_cd_time"]).format_cd_time((clock.now() if clock is not None else SystemClock().now())),
                 "user_level": level
             }
             

@@ -205,10 +205,11 @@ class RiftEntrySqlRepository:
                 "status=excluded.status,duration=excluded.duration,created_at=excluded.created_at,generation_id=excluded.generation_id",
                 (user_id, rift_key, snapshot, duration, expected_generation_id),
             )
+            from ...infrastructure.clock_parsing import format_cd_time
             if uow.execute(
-                "UPDATE user_cd SET type=3,create_time=CURRENT_TIMESTAMP,scheduled_time=? "
+                "UPDATE user_cd SET type=3,create_time=?,scheduled_time=? "
                 "WHERE user_id=? AND COALESCE(type,0)=0",
-                (duration, user_id),
+                (format_cd_time(), duration, user_id),
             ).rowcount != 1:
                 return _reason_replace(RiftEntryResult("state_changed", world=world), reason="rift_activity_write_rejected", subject="")
 

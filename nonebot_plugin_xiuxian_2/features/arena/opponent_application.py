@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from ...core.numeric import as_int_like
 
 
 class ArenaOpponentApplication:
@@ -14,7 +15,7 @@ class ArenaOpponentApplication:
 
     def find(self, user_id, operation_id=None):
         candidates = self.repository.candidates(str(user_id))
-        score = int(self.state(user_id)["score"])
+        score = as_int_like(self.state(user_id)['score'])
         close = [row["user_id"] for row in candidates if abs(row["score"] - score) <= 200]
         if close:
             return random.Random(operation_id).choice(close)
@@ -32,7 +33,7 @@ class ArenaOpponentApplication:
         self.repository.clear_cache(user_id)
 
     def view(self, user_id):
-        score = int(self.state(user_id)["score"])
+        score = as_int_like(self.state(user_id)['score'])
         cached = self.get_cache(user_id)
         if cached:
             profiles = {row["user_id"]: row for row in self.repository.candidates(

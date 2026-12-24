@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from fractions import Fraction
 from typing import Any, Callable, Mapping
+from ...core.numeric import as_int_like
 
 
 def calc_team_distribution(
@@ -136,8 +137,8 @@ def build_battle_rewards(
 
         rewards.append({
             "user_id": user_id,
-            "expected_stone": int(member["stone"]),
-            "expected_exp": int(member["exp"]),
+            "expected_stone": as_int_like(member['stone']),
+            "expected_exp": as_int_like(member['exp']),
             "stone": stone,
             "exp": exp,
             "items": reward_items,

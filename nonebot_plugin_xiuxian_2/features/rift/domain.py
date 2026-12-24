@@ -241,7 +241,7 @@ class RiftBossBattleResolver:
                 anchor="gap",
             )
             give_exp = min(give_exp, max_exp)
-            give_stone = (int(rift_rank) + user_rank) * int(success_info["give"]["stone"])
+            give_stone = (int(rift_rank) + user_rank) * as_int_like(success_info["give"]["stone"])
             outcome["delta"].update({"exp": give_exp, "stone": give_stone})
             message += (
                 f"获得了修为：{self.format_number(give_exp)}点，"
@@ -372,7 +372,7 @@ class RiftTreasureResolver:
             user_rank = random_source.randint(1, 3)
             give_stone = (
                 int(rift_rank) + user_rank
-            ) * int(self.treasure_config["灵石"]["stone"])
+            ) * as_int_like(self.treasure_config["灵石"]["stone"])
             detail = f"灵石：{self.format_number(give_stone)}枚！"
             message = str(random_source.choice(templates)).format(detail)
             return RiftTreasureEvent(

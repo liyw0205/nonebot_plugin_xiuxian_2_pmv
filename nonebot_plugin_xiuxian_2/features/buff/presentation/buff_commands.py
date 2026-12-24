@@ -177,9 +177,13 @@ def _closing_settlement_operation_id(event, user_id):
     return f"buff-closing-settle:{user_id}:{runtime_ids.new_id()}"
 
 
+from ....infrastructure.clock_parsing import format_cd_time
+from ....core.numeric import as_int_like
+
+
 def _local_runtime_now():
-    current = runtime_clock.now()
-    return current.astimezone().replace(tzinfo=None) if current.tzinfo is not None else current
+    from ....infrastructure.clock_parsing import business_now
+    return business_now(runtime_clock)
 
 
 def _closing_reward_inputs(user_id, user_mes, user_cd_message):
@@ -189,6 +193,7 @@ def _closing_reward_inputs(user_id, user_mes, user_cd_message):
         get_spirit_vein_exp_multiplier,
     )
     from ....infrastructure.clock_parsing import (
+        format_cd_time,
         elapsed_minutes_from_cd_time,
         normalize_cd_time_token,
     )
@@ -436,7 +441,7 @@ async def ling_tian_up_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         msg = f"道友的灵田已全部开垦完毕，无法继续开垦了！"
     else:
         cost = LINGTIANCONFIG[str(now_num)]['level_up_cost']
-        if int(user_info['stone']) < cost:
+        if as_int_like(user_info['stone']) < cost:
             msg = f"本次开垦需要灵石：{cost}，道友的灵石不足！"
         else:
             outcome = buff_application.upgrade_field(
@@ -558,7 +563,7 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
         await handle_send(bot, event, msg, md_type="buff", k1="切磋", v1="切磋", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
         await qc.finish()
 
-    if int(base1['hp']) <= int(base1['exp']) / 10:
+    if int(base1['hp']) <= as_int_like(base1['exp']) / 10:
         time = leave_harm_time(user_id)
         msg = f"重伤未愈，动弹不得！距离脱离危险还需要{time}分钟！"
         msg += f"请道友进行闭关，或者使用药品恢复气血，不要干等，没有自动回血！！！"
@@ -703,7 +708,7 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if plan.kind == "mining":
             start_result = buff_application.training_start(
                 operation_id=operation_id, user_id=str(user_id), kind="mining",
-                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=plan.reward,
+                expected_exp=use_exp, expected_stone=as_int_like(user_mes['stone']), reward=plan.reward,
                 exp_cap=plan.exp_cap, power_multiplier=plan.power_multiplier,
             )
             if not start_result.ok:
@@ -727,7 +732,7 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         else:
             start_result = buff_application.training_start(
                 operation_id=operation_id, user_id=str(user_id), kind="cultivation",
-                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=plan.reward,
+                expected_exp=use_exp, expected_stone=as_int_like(user_mes['stone']), reward=plan.reward,
                 exp_cap=plan.exp_cap, power_multiplier=plan.power_multiplier,
             )
             if not start_result.ok:
@@ -847,7 +852,7 @@ async def in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     result = buff_application.closing_enter(
         operation_id=_closing_enter_operation_id(event, user_id),
         user_id=str(user_id),
-        started_at=_local_runtime_now().strftime("%Y-%m-%d %H:%M:%S.%f"),
+        started_at=format_cd_time(_local_runtime_now()),
     )
     result_data = result.data if isinstance(result.data, dict) else {}
     result_status = str(result_data.get("status") or result.code or result.status)

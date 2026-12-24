@@ -267,7 +267,7 @@ class BossPurchaseSqlRepository:
             payload = json.dumps(payload_value, ensure_ascii=True, separators=(",", ":"))
         changed = uow.execute("INSERT INTO boss_purchase_operations(operation_id,payload,quantity,cost,integral,purchased,inventory) VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),xiuxian_int_store(?,'boss_integral','actor'),?,?)", (operation_id, payload, result["quantity"], bind_sqlite_param(result["cost"], exact=True), bind_sqlite_param(result["integral"], exact=True), result["purchased"], result["inventory"]))
         saved = uow.query_one("SELECT payload,quantity,cost,integral,purchased,inventory FROM boss_purchase_operations WHERE operation_id=?", (operation_id,))
-        expected = (payload, int(result["quantity"]), int(result["cost"]), int(result["integral"]), int(result["purchased"]), int(result["inventory"]))
+        expected = (payload, int(result["quantity"]), int(result["cost"]), as_int_like(result['integral']), int(result["purchased"]), int(result["inventory"]))
         actual = None if saved is None else (
             str(saved["payload"]),
             require_exact_integer(saved["quantity"], field="boss_receipt_quantity", subject=result["subject"]),

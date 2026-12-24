@@ -2401,7 +2401,7 @@ class MapDongfuBuildSqlRepository:
             if old is not None:
                 try:
                     old_payload = json.loads(str(old["payload"]))
-                    old_stone = int(old["stone"])
+                    old_stone = as_int_like(old['stone'])
                 except (TypeError, ValueError, OverflowError):
                     return {
                         "status": "state_changed", "stone": expected_stone,

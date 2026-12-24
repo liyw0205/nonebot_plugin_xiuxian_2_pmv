@@ -786,8 +786,8 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 expected_user = {**resource_rows[member_id],
                                  "hp": int(member.get("final_hp", member["expected"]["hp"])),
                                  "mp": int(member.get("final_mp", member["expected"]["mp"])),
-                                 "stone": int(member["expected"]["stone"]) + as_int_like(member.get("stone_delta", 0)),
-                                 "exp": int(member["expected"]["exp"]) + as_int_like(member.get("exp_delta", 0))}
+                                 "stone": as_int_like(member['expected']['stone']) + as_int_like(member.get("stone_delta", 0)),
+                                 "exp": as_int_like(member['expected']['exp']) + as_int_like(member.get("exp_delta", 0))}
                 written = uow.execute("UPDATE user_xiuxian SET hp=?,mp=?,stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=COALESCE(exp,0)+? WHERE user_id=?", (expected_user["hp"], expected_user["mp"], as_int_like(member.get("stone_delta", 0)), as_int_like(member.get("exp_delta", 0)), member_id))
                 if written.rowcount != 1:
                     self._explore_write_rejected("dungeon_explore_resources_write_rejected", member_id)
