@@ -1434,6 +1434,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]} {i[1]}，修为{number_to(i[2])}\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message == "灵石排行榜":
@@ -1445,6 +1447,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]}，灵石{number_to(i[1])}枚\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message == "战力排行榜":
@@ -1456,6 +1460,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]}，战力{number_to(i[1])}\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message in ["宗门排行榜", "宗门建设度排行榜"]:
@@ -1467,6 +1473,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[1]}，建设度{number_to(i[2])}\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message == "轮回排行榜":
@@ -1478,6 +1486,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]}，轮回{number_to(i[1])}次\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
 

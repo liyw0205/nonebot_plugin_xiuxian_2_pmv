@@ -519,6 +519,28 @@ async def reset_data_by_time_job():
 
 
 # =========================
+# 全局皮肤主题到期检测（每日 00:05）
+# =========================
+
+@scheduler.scheduled_job(
+    "cron",
+    hour=0,
+    minute=5,
+    second=0,
+    id="skin_global_theme_daily_check",
+    misfire_grace_time=1800,
+    coalesce=True,
+    max_instances=1
+)
+async def skin_global_theme_daily_check():
+    """每天 00:05 清理已到期的全局玩法主题，恢复默认/玩家个人皮肤。"""
+    from ....features.skins.global_theme import cleanup_expired_overrides
+
+    removed = await asyncio.to_thread(cleanup_expired_overrides)
+    logger.opt(colors=True).info(f"<cyan>[定时任务]</cyan> 全局皮肤主题到期检查完成，清理 {removed} 条")
+
+
+# =========================
 # 每 4 小时数据库备份
 # =========================
 

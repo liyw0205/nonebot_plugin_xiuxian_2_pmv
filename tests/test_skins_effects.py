@@ -11,7 +11,12 @@ def test_all_four_categories_change_player_text_only_while_equipped(tmp_path, mo
     with DatabaseUnitOfWork(database) as uow:
         apply_skins(uow)
     app = SkinApplication(database)
-    monkeypatch.setattr("nonebot_plugin_xiuxian_2.features.skins.effects.get_paths", lambda: type("P", (), {"player_db": database})())
+    from nonebot_plugin_xiuxian_2.features.skins.global_theme import (
+        configure_global_theme_database,
+        clear_global_theme_cache,
+    )
+    configure_global_theme_database(str(database))
+    clear_global_theme_cache()
 
     original = {
         "修炼": "修炼结束，共增加修为：100",
@@ -32,3 +37,6 @@ def test_all_four_categories_change_player_text_only_while_equipped(tmp_path, mo
     app.use_default_skin("u")
     for category, text in original.items():
         assert apply_skin_text("u", category, text) == text
+    from nonebot_plugin_xiuxian_2.features.skins.global_theme import configure_global_theme_database, clear_global_theme_cache
+    configure_global_theme_database("")
+    clear_global_theme_cache()

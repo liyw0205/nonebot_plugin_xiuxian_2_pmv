@@ -8,7 +8,7 @@ FEATURE = FeatureManifest(
     owner="gameplay",
     commands=commands_for("skins"),
     config=(ConfigSpec("skins_enabled", "bool", default=True, reloadable=True, description="皮肤切片灰度开关"),),
-    migration_version="skins.002",
+    migration_version="skins.003",
     test_tag="skins",
 )
 

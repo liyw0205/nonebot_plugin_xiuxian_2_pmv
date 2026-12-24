@@ -3680,6 +3680,7 @@
     "skill_learning_operations",
     "skin_equipped",
     "skin_feature_migrations",
+    "skin_global_overrides",
     "skin_operations",
     "skin_unlocks",
     "spirit_vein_lifecycle_operations",
@@ -4164,6 +4165,12 @@
     },
     {
       "feature": "legacy_scheduler",
+      "id": "skin_global_theme_daily_check",
+      "owner": "compatibility",
+      "schedule": "legacy"
+    },
+    {
+      "feature": "legacy_scheduler",
       "id": "spirit_vein_schedule",
       "owner": "compatibility",
       "schedule": "legacy"
@@ -4291,6 +4298,7 @@
     "reset_message_rate_limits",
     "scheduled_rift_generation_job",
     "sect_materials_grant",
+    "skin_global_theme_daily_check",
     "spirit_vein_schedule",
     "weekly_reduce_arena_rank",
     "weekly_reduce_impart_lv",
@@ -5155,6 +5163,38 @@
         "GET"
       ],
       "path": "/search_users"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+      "function": "skin_theme_page",
+      "methods": [
+        "GET"
+      ],
+      "path": "/skin_theme"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+      "function": "skin_theme_apply",
+      "methods": [
+        "POST"
+      ],
+      "path": "/skin_theme/apply"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+      "function": "skin_theme_clear",
+      "methods": [
+        "POST"
+      ],
+      "path": "/skin_theme/clear"
+    },
+    {
+      "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+      "function": "skin_theme_set_slot",
+      "methods": [
+        "POST"
+      ],
+      "path": "/skin_theme/set_slot"
     },
     {
       "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",

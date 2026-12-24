@@ -47,6 +47,7 @@ _JOB_IDS = (
     "reset_data_by_time_job",
     "scheduled_rift_generation_job",
     "sect_materials_grant",
+    "skin_global_theme_daily_check",
     "spirit_vein_schedule",
     "weekly_reduce_arena_rank",
     "weekly_reduce_impart_lv",

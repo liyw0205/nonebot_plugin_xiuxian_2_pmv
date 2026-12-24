@@ -60,7 +60,7 @@ from .features.title.manifest import FEATURE as TITLE_FEATURE
 from .features.title.migrations import apply_title, apply_title_schema
 from .features.title.application import TitleApplication
 from .features.skins.manifest import FEATURE as SKINS_FEATURE
-from .features.skins.migrations import apply_skins, apply_skins_operation_result
+from .features.skins.migrations import apply_skins, apply_skins_operation_result, apply_skins_global_overrides
 from .features.skins.application import SkinApplication
 from .features.sign_in.manifest import FEATURE as SIGN_IN_FEATURE
 from .features.sign_in.migrations import apply_lottery, apply_lottery_audit, apply_sign_in, apply_sign_in_daily, apply_sign_in_makeup_source, apply_sign_in_query_indexes, apply_sign_in_statistics, apply_sign_in_tasks
@@ -680,6 +680,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sign_in.006", "sign_in_query_indexes", apply_sign_in_query_indexes),
         Migration("skins.001", "skin_inventory_and_equipment", apply_skins),
         Migration("skins.002", "skin_operation_result_receipts", apply_skins_operation_result),
+        Migration("skins.003", "skin_global_theme_overrides", apply_skins_global_overrides),
         Migration("stone_gift.001", "stone_gift_operations", apply_stone_gift),
         Migration("stone_gift.002", "stone_gift_limits", apply_stone_gift_limits),
         Migration("stone_gift.003", "stone_gift_history_indexes", apply_stone_gift_history_indexes),
@@ -774,6 +775,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "title.002",
         "skins.001",
         "skins.002",
+        "skins.003",
         "combat_settlement.003",
         "combat_settlement.004",
         "dungeon.003",
@@ -897,6 +899,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "title.002",
         "skins.001",
         "skins.002",
+        "skins.003",
         "combat_settlement.003",
         "combat_settlement.004",
         "dungeon.003",
@@ -1698,6 +1701,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             configure_buff_application(context.services["buff"])
             configure_skin_application(context.services["skins"])
             configure_skin_game_database(context.database.path("game_db"))
+            from .features.skins.global_theme import configure_global_theme_database
+            configure_global_theme_database(str(context.database.path("player_db")))
             configure_map_application(context.services["map"])
             configure_work_settlement_application(work_settlement_application)
             configure_sect_task_effects(context.services["sect"])

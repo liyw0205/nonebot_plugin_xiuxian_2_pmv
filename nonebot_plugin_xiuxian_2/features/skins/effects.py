@@ -213,7 +213,9 @@ def equipped_skin_effect(user_id: Any, category: str) -> Mapping[str, Any] | Non
     if category not in CATEGORY_NAMES:
         return None
     try:
-        application = SkinApplication(get_paths().player_db)
+        from .global_theme import current_skin_database
+
+        application = SkinApplication(current_skin_database())
         skin = application.equipped_skin(str(user_id), category)
     except Exception as exc:
         _logger.warning("皮肤外观读取失败：%s", type(exc).__name__)
@@ -277,6 +279,16 @@ def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
 def apply_skin_text(user_id: Any, category: str, text: str) -> str:
     if not text or category not in CATEGORY_NAMES:
         return text
+    # Global override (if active and unexpired) temporarily takes precedence over personal skin
+    try:
+        from .global_theme import global_skin_for_slot
+
+        gskin = global_skin_for_slot(category)
+        if gskin is not None and category in gskin.effects:
+            effect = gskin.effects[category]
+            return apply_daily_skin(effect, text) if category == "日常" else apply_skin_effect(effect, text)
+    except Exception as exc:
+        _logger.warning("全局主题读取失败，回退个人皮肤：%s", type(exc).__name__)
     effect = equipped_skin_effect(user_id, category)
     if not effect:
         return text
@@ -285,4 +297,25 @@ def apply_skin_text(user_id: Any, category: str, text: str) -> str:
     return apply_skin_effect(effect, text)
 
 
-__all__ = ["apply_skin_effect", "apply_skin_text", "apply_daily_skin", "equipped_skin_effect"]
+def apply_rank_skin_text(text: str) -> str:
+    """排行榜：仅应用管理员设置的全局主题（默认无主题时保持原版）。"""
+    if not text:
+        return text
+    try:
+        from .global_theme import global_skin_for_slot, global_rank_effect_text
+
+        gskin = global_skin_for_slot("rank")
+        if gskin is not None:
+            return global_rank_effect_text(gskin, text)
+    except Exception as exc:
+        _logger.warning("排行榜全局主题读取失败，保持原版：%s", type(exc).__name__)
+    return text
+
+
+__all__ = [
+    "apply_skin_effect",
+    "apply_skin_text",
+    "apply_daily_skin",
+    "apply_rank_skin_text",
+    "equipped_skin_effect",
+]

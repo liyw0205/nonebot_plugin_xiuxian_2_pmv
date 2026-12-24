@@ -60,4 +60,10 @@ def apply_skins_operation_result(uow: DatabaseUnitOfWork) -> None:
             uow.execute(f"ALTER TABLE skin_operations ADD COLUMN {name} {definition}")
 
 
-__all__ = ["apply_skins", "apply_skins_operation_result"]
+def apply_skins_global_overrides(uow: DatabaseUnitOfWork) -> None:
+    from .global_theme import apply_skins_global_theme
+
+    apply_skins_global_theme(uow)
+
+
+__all__ = ["apply_skins", "apply_skins_operation_result", "apply_skins_global_overrides"]

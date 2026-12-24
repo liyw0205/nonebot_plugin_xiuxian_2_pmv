@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-hero">
+    <div>
+        <p class="page-kicker">Gameplay Skin Theme</p>
+        <h1 class="page-title">全局皮肤主题</h1>
+        <p class="muted-text" style="margin-top:6px;">用于节日或全服活动期间统一玩法文案风格。全局设置只临时覆盖显示，<strong>不会修改玩家自己的皮肤装备</strong>；到期或提前结束后自动恢复。</p>
+    </div>
+    <div class="hero-actions">
+        <form method="post" action="{{ url_for('skin_theme_clear') }}" onsubmit="return confirm('确定清除所有全局主题吗？所有玩家立即恢复自己的皮肤。');">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="all" value="1">
+            <button type="submit" class="btn btn-secondary"><i class="fas fa-rotate-left"></i> 一键全部恢复默认</button>
+        </form>
+    </div>
+</section>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+        {% for category, message in messages %}
+        <div class="command-registry-card" style="margin-bottom:16px;border-left:4px solid {{ '#16a34a' if category == 'success' else '#dc2626' }};">
+            {{ message }}
+        </div>
+        {% endfor %}
+    {% endif %}
+{% endwith %}
+
+<!-- 当前生效概览 -->
+<div class="command-registry-card" style="margin-bottom:20px;">
+    <h2 style="margin-top:0;">当前正在生效的全局主题</h2>
+    {% if not active_overrides %}
+        <p class="muted-text">当前没有全局覆盖：排行榜显示原版标题，所有个人玩法由玩家穿戴自己的皮肤。</p>
+    {% else %}
+        <div style="margin-bottom:14px;">
+            {% for b in batches %}
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid rgba(128,128,128,.2);border-radius:8px;margin-bottom:8px;">
+                <div>
+                    <strong>主题：{{ b.theme_name }}</strong>
+                    <span class="muted-text" style="margin-left:10px;">到期日：{{ b.end_date }} 00:05 自动取消</span>
+                    <div class="muted-text" style="margin-top:4px;font-size:13px;">覆盖玩法：{{ b.slots|join('、') }}</div>
+                </div>
+                <form method="post" action="{{ url_for('skin_theme_clear') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="batch_id" value="{{ b.batch_id }}">
+                    <button type="submit" class="btn btn-secondary btn-sm">提前结束此主题</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+</div>
+
+<!-- 主题批量设置 -->
+<div class="command-registry-card" style="margin-bottom:20px;">
+    <h2 style="margin-top:0;">一键套用主题套装（批量设置）</h2>
+    <form method="post" action="{{ url_for('skin_theme_apply') }}">
+        <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+        <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;margin-bottom:16px;">
+            <div class="form-group" style="min-width:220px;">
+                <label>选择主题套装</label>
+                <select name="theme_name" required class="form-control">
+                    {% for name in theme_names %}
+                    <option value="{{ name }}">{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" style="width:150px;">
+                <label>持续天数（按天计）</label>
+                <input type="number" name="days" min="1" max="30" value="3" required class="form-control">
+            </div>
+            <div class="muted-text" style="font-size:13px;padding-bottom:8px;">规则：今天起算，持续 N 天后在到期日 00:05 自动取消。例如今天设 3 天，则 3 天后的 0 点恢复。</div>
+        </div>
+        <div style="margin-bottom:16px;">
+            <p style="font-weight:600;margin-bottom:8px;">选择要统一更换的玩法（默认仅公共排行榜，不影响玩家个人装备）：</p>
+            <div style="display:flex;flex-wrap:wrap;gap:14px;">
+                {% for slot, label in slot_labels.items() %}
+                <label class="checkbox-label" style="display:flex;align-items:center;gap:6px;">
+                    <input type="checkbox" name="slots" value="{{ slot }}" {% if slot in public_slots %}checked{% endif %}>
+                    <span>{{ label }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="fas fa-check"></i> 应用全局主题</button>
+    </form>
+</div>
+
+<!-- 按玩法单独设置 -->
+<div class="command-registry-card">
+    <h2 style="margin-top:0;">按玩法单独设置皮肤</h2>
+    <p class="muted-text" style="margin-top:0;">不选主题套装，给某一个玩法单独指定一款皮肤（主题或单个皮肤均可）和持续天数；皮肤下拉选“默认（不覆盖）”即可立即恢复。</p>
+    <div style="overflow-x:auto;">
+        <table class="table" style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr style="text-align:left;border-bottom:2px solid rgba(128,128,128,.2);">
+                    <th style="padding:10px 8px;">玩法槽位</th>
+                    <th style="padding:10px 8px;">当前状态</th>
+                    <th style="padding:10px 8px;">指定皮肤</th>
+                    <th style="padding:10px 8px;">持续天数</th>
+                    <th style="padding:10px 8px;">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for card in slot_cards %}
+                <tr style="border-bottom:1px solid rgba(128,128,128,.12);">
+                    <td style="padding:10px 8px;">
+                        <strong>{{ card.label }}</strong>
+                        <div class="muted-text" style="font-size:12px;">{{ '公共玩法：默认不启用全局皮肤' if card.is_public else '个人玩法：默认穿玩家自己的皮肤' }}</div>
+                    </td>
+                    <td style="padding:10px 8px;">
+                        {% if card.override %}
+                            <span style="color:#16a34a;font-weight:600;">已全局覆盖</span>
+                            <div style="font-size:12px;">{{ card.override.theme_name }}（至 {{ card.override.end_date }}）</div>
+                        {% else %}
+                            <span class="muted-text">未覆盖（使用原版/个人设置）</span>
+                        {% endif %}
+                    </td>
+                    <td style="padding:10px 8px;">
+                        <form id="slot-form-{{ loop.index }}" method="post" action="{{ url_for('skin_theme_set_slot') }}">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="slot" value="{{ card.slot }}">
+                            <select name="skin_name" class="form-control" style="min-width:170px;">
+                                <option value="">默认（不覆盖）</option>
+                                {% for val, label in card.options %}
+                                <option value="{{ val }}" {% if card.override and card.override.skin_id == val %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                    </td>
+                    <td style="padding:10px 8px;">
+                        <input form="slot-form-{{ loop.index }}" type="number" name="days" min="1" max="30" value="3" class="form-control" style="width:80px;">
+                    </td>
+                    <td style="padding:10px 8px;white-space:nowrap;">
+                        <button form="slot-form-{{ loop.index }}" type="submit" class="btn btn-primary btn-sm">保存</button>
+                        {% if card.override %}
+                        <form method="post" action="{{ url_for('skin_theme_clear') }}" style="display:inline;margin-left:4px;">
+                            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="slot" value="{{ card.slot }}">
+                            <button type="submit" class="btn btn-secondary btn-sm">立即取消</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
