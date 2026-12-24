@@ -143,7 +143,18 @@ def append_native_buttons(msg: str, **kwargs) -> str:
 
 
 async def send_work_message(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, msg: str, **kwargs):
-    """发送悬赏消息，保留额外奖励物品点击查看效果。"""
+    """发送悬赏消息：统一应用悬赏皮肤，保留物品与悬赏名称蓝字、按钮兜底。
+
+    装备悬赏皮肤时强制走原生 Markdown（带按钮），不走 ``md_type`` 固定模板，
+    避免模板忽略自定义文案导致皮肤看似未生效。
+    """
+    user_id = ""
+    try:
+        user_id = str(event.get_user_id() or "")
+    except Exception:
+        pass
+    if user_id:
+        msg = apply_skin_text(user_id, "悬赏令", msg)
     if "mqqapi://aio/inlinecmd" in msg:
         await handle_send(
             bot,
@@ -151,9 +162,25 @@ async def send_work_message(bot: Bot, event: GroupMessageEvent | PrivateMessageE
             append_native_buttons(msg, **kwargs),
             native_markdown=True,
             fallback_msg=strip_inline_links(msg),
+            at_msg=False,
         )
         return
-    await handle_send(bot, event, msg, **kwargs)
+    # Always render work messages natively with keyboard buttons so md_type templates
+    # cannot swallow custom skin labels/icons/poems.
+    kwargs.pop("md_type", None)
+    kwargs.pop("button_id", None)
+    native_kb = append_native_buttons(msg, **kwargs)
+    plain_only = strip_inline_links(msg)
+    # append_native_buttons appended a '---' link block; for fallback keep clean plain text
+    fallback_plain = plain_only
+    await handle_send(
+        bot,
+        event,
+        native_kb,
+        native_markdown=True,
+        fallback_msg=fallback_plain,
+        at_msg=False,
+    )
 
 do_work = on_regex(
     r"^悬赏令(查看|刷新|终止|结算|接取|重置|帮助|确认刷新)?\s*(\d+)?",
@@ -265,7 +292,7 @@ async def get_work_status_message(user_id: str, work_data: dict, *, status_resul
             work_list.append([task_name, task_data["time"]])
             work_msg_f += (
                 f"悬赏编号：{n}\n"
-                f"悬赏名称：{task_name}\n"
+                f"悬赏名称：{format_work_name_link(task_name, n)}\n"
                 f"完成概率：{task_data['rate']}%\n"
                 f"基础报酬：{number_to(task_data['award'])}修为\n"
                 f"预计耗时：{task_data['time']}分钟\n"
@@ -420,7 +447,7 @@ def generate_work_message(work_list: list, freenum: int) -> str:
     )
     
     for n, i in enumerate(work_list, 1):
-        work_msg_f += f"悬赏编号：{n}\n{get_work_msg(i)}"
+        work_msg_f += f"悬赏编号：{n}\n{get_work_msg(i, n)}"
     
     work_msg_f += (
         f"请输入【悬赏令接取+编号】接取悬赏"
@@ -478,10 +505,21 @@ def _prepare_work_offer(operation_id: str, user_id: str, user_level: str, exp: i
         clock=runtime_clock,
     )
 
-def get_work_msg(work_):
+def format_work_name_link(task_name: str, number: int | None = None) -> str:
+    """悬赏名称做成可点击蓝字：点击填入『悬赏令接取 编号』（或接取）。"""
+    from urllib.parse import quote
+    if number is None:
+        cmd = "悬赏令接取"
+    else:
+        cmd = f"悬赏令接取 {number}"
+    return f"[{task_name}](mqqapi://aio/inlinecmd?command={quote(cmd, safe='')}&enter=false&reply=false)"
+
+
+def get_work_msg(work_, number: int | None = None):
     item_msg = format_reward_item(work_[4])
+    name_text = format_work_name_link(work_[0], number) if number is not None else str(work_[0])
     return (
-        f"悬赏名称：{work_[0]}\n"
+        f"悬赏名称：{name_text}\n"
         f"完成概率：{work_[1]}%\n"
         f"基础报酬：{number_to(work_[2])}修为\n"
         f"预计耗时：{work_[3]}分钟\n"
