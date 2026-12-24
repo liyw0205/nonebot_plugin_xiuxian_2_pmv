@@ -161,7 +161,7 @@ def test_thematic_icons_follow_each_skin_style_not_one_shared_set():
         icons = skin.effects["存档"].get("line_icons") or {}
         seq = tuple(icons.get(l) for l in (skin.effects["存档"].get("label_map") or {}).values())[:6]
         seqs.add(seq)
-    assert len(seqs) >= 20  # strong diversity across archive skins
+    assert len(seqs) >= 15  # semantic icons stay meaningful yet themes differ
 
 
 def test_exchange_prices_and_source_text_match():
@@ -403,3 +403,27 @@ def test_thematic_icon_grouping_allows_motifs_without_clutter():
         assert max(Counter(seq).values()) <= 3, (skin.name, Counter(seq).most_common(2))
         for a, b in zip(seq, seq[1:]):
             assert a != b, (skin.name, "adjacent duplicate icons", seq)
+
+
+
+def test_every_icon_matches_its_own_field_meaning_never_cross_domain():
+    """Icons must belong to their own field semantic pool (法器 never uses 💰, 灵石 never uses ⚔️)."""
+    strict_rules = {
+        "灵石": {"💰", "🪙", "💎", "🧧", "💵", "🏺"},
+        "灵石排行": {"🪙", "💰", "💎", "🥇", "🏅", "💵"},
+        "灵根": {"🌱", "🌿", "🍃", "🌳", "💎", "🌾", "🌼", "🎋"},
+        "身法": {"💨", "🦶", "👟", "🏃", "🪶", "🦅"},
+        "防具": {"🛡️", "🧥", "👘", "🪖", "🧤"},
+        "所在宗门": {"🏯", "⛩️", "🛕", "🏛️", "🏠", "⛰️"},
+        "法器": {"⚱️", "🗡️", "⚔️", "🔱", "🪄", "🏹", "🔨", "🔔", "🪕", "🔮", "📌", "🥣"},
+        "本命法宝": {"💎", "🔮", "💠", "🔱", "🪬", "👑"},
+    }
+    for skin in load_skins().values():
+        eff = skin.effects.get("存档")
+        if not eff:
+            continue
+        lm = eff["label_map"]
+        for k, allowed in strict_rules.items():
+            lbl = lm.get(k)
+            ic = eff["line_icons"].get(lbl)
+            assert ic in allowed, (skin.name, k, lbl, ic)
