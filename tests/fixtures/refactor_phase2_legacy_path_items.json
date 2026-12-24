@@ -1728,15 +1728,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:81 impart_info = on_command('传承信息') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:685 impart_info_ -> ImpartApplication.state -> ImpartRepository.state -> read-only impart projection"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:98 impart_info = on_command('传承信息') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:697 impart_info_ -> ImpartApplication.state -> ImpartRepository.state -> read-only impart projection"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:81",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:685"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:98",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:697"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1754,15 +1754,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:89 impart_disassemble = on_command('传承分解') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:807 impart_disassemble_ -> ImpartApplication.disassemble -> ImpartCardDisassembleSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:106 impart_disassemble = on_command('传承分解') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:820 impart_disassemble_ -> ImpartApplication.disassemble -> ImpartCardDisassembleSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:89",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:807"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:106",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:820"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1813,15 +1813,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:91 impart_img = on_command('传承卡图') aliases=传承卡片 -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:729 impart_img_ -> ImpartApplication.card_definitions -> static card catalog"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:108 impart_img = on_command('传承卡图') aliases=传承卡片 -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:741 impart_img_ -> ImpartApplication.card_definitions -> static card catalog"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:91",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:729"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:108",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:741"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1839,15 +1839,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:88 impart_compose = on_command('传承合成') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:761 impart_compose_ -> ImpartApplication.compose -> ImpartCardComposeSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:105 impart_compose = on_command('传承合成') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:774 impart_compose_ -> ImpartApplication.compose -> ImpartCardComposeSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:88",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:761"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:105",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:774"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1865,15 +1865,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:86 impart_help = on_command('传承帮助') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:152 impart_help_ -> static local help text -> send_help_message compatibility adapter"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:103 impart_help = on_command('传承帮助') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:167 impart_help_ -> static local help text -> send_help_message compatibility adapter"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:86",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:152"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:103",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:167"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1891,15 +1891,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:77 impart_draw2 = on_command('传承抽卡') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:325 impart_draw2_ -> ImpartApplication.draw -> ImpartDrawSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:94 impart_draw2 = on_command('传承抽卡') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:438 impart_draw2_ -> ImpartApplication.draw -> ImpartDrawSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:77",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:325"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:94",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:438"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1917,15 +1917,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:76 impart_draw = on_command('传承祈愿') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:172 impart_draw_ -> ImpartApplication.crystal_draw -> ImpartCrystalDrawSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:93 impart_draw = on_command('传承祈愿') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:207 impart_draw_ -> ImpartApplication.crystal_draw -> ImpartCrystalDrawSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:76",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:172"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:93",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:207"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1943,15 +1943,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:78 impart_back = on_command('传承背包') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:595 impart_back_ -> ImpartApplication.cards -> ImpartRepository.cards -> read-only card inventory"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:95 impart_back = on_command('传承背包') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:590 impart_back_ -> ImpartApplication.cards -> ImpartRepository.cards -> read-only card inventory"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:78",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:595"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:95",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:590"
       ],
       "source_declaration_found": true,
       "source": {
@@ -2831,15 +2831,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:90 re_impart_load = on_command('加载传承数据') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:660 re_impart_load_ -> ImpartApplication.refresh -> impart bonus repository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:107 re_impart_load = on_command('加载传承数据') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:668 re_impart_load_ -> ImpartApplication.refresh -> impart bonus repository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:90",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:660"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:107",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:668"
       ],
       "source_declaration_found": true,
       "source": {
@@ -8494,15 +8494,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:87 impart_pk_help = on_command('虚神界帮助') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:162 impart_pk_help_ -> static local help text -> send_help_message compatibility adapter"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:104 impart_pk_help = on_command('虚神界帮助') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:177 impart_pk_help_ -> static local help text -> send_help_message compatibility adapter"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:87",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:162"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:104",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:177"
       ],
       "source_declaration_found": true,
       "source": {

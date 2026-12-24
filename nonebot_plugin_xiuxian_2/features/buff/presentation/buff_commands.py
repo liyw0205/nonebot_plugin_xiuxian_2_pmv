@@ -261,7 +261,7 @@ BLESSEDSPOTCOST = 3500000 # 洞天福地购买消耗
 buffinfo = on_command("我的功法", priority=25, block=True)
 out_closing = on_command("出关", aliases={"灵石出关"}, priority=5, block=True)
 in_closing = on_command("闭关", priority=5, block=True)
-up_exp = on_command("修炼", priority=5, block=True)
+up_exp = on_command("修炼", aliases={"修行"}, priority=5, block=True)
 reset_exp = on_command("重置修炼状态", priority=5, block=True)
 stone_exp = on_command("灵石修炼", aliases={"灵石修仙"}, priority=5, block=True)
 mind_state = on_command("我的状态", priority=7, block=True)

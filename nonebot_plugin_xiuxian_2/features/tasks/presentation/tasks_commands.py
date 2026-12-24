@@ -30,24 +30,25 @@ def _parse_cycle(text: str) -> str | None:
 @task_info.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("我的任务")
 async def task_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
+    """我的任务（默认即每日任务视图，不再把每日与周常塞成一长屏）"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, msg = check_user(event, raise_profile_errors=True)
     if not is_user:
         await handle_send(bot, event, msg, md_type="我要修仙")
         await task_info.finish()
 
-    msg = task_manager.build_status_message(user_info["user_id"])
+    msg = task_manager.build_status_message(user_info["user_id"], "daily")
     await handle_send(
         bot,
         event,
         msg,
         md_type="修仙",
         k1="领取",
-        v1="领取任务奖励",
-        k2="每日",
-        v2="每日任务",
-        k3="周常",
-        v3="周常任务",
+        v1="领取任务奖励 每日",
+        k2="周常",
+        v2="周常任务",
+        k3="签到",
+        v3="修仙签到",
     )
     await task_info.finish()
 
@@ -69,8 +70,8 @@ async def daily_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         md_type="修仙",
         k1="领取",
         v1="领取任务奖励 每日",
-        k2="全部",
-        v2="我的任务",
+        k2="周常",
+        v2="周常任务",
         k3="签到",
         v3="修仙签到",
     )
@@ -94,8 +95,8 @@ async def weekly_task_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
         md_type="修仙",
         k1="领取",
         v1="领取任务奖励 周常",
-        k2="全部",
-        v2="我的任务",
+        k2="每日",
+        v2="每日任务",
         k3="BOSS",
         v3="查询世界BOSS",
     )

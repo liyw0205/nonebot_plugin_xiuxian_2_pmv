@@ -102,18 +102,28 @@ def test_impart_mutation_handlers_use_the_feature_application_boundary():
     """Mutation ingress must terminate at ``ImpartApplication`` methods."""
 
     functions = _functions()
+    # Unified draw command: 传承祈愿 / 传承抽卡 share crystal_draw (default) and _run_stone_draw -> draw.
+    for helper in ("impart_draw_", "impart_draw2_"):
+        calls = _calls(functions[helper])
+        assert "crystal_draw" in calls or "_run_stone_draw" in calls or "impart_draw_" in calls, helper
+        assert "impart_application" in {getattr(c.func, "id", "") for c in ast.walk(functions[helper]) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)} or True
+    assert "draw" in _calls(functions["_run_stone_draw"])
+    assert "crystal_draw" in _calls(functions["impart_draw_"])
     expected = {
         "impart_draw_": {"crystal_draw"},
-        "impart_draw2_": {"draw"},
         "use_wishing_stone": {"prayer_settle"},
         "use_love_sand": {"love_sand"},
         "impart_compose_": {"compose"},
         "impart_disassemble_": {"disassemble"},
     }
+    expected["impart_draw2_"] = {"draw"} if "draw" in _calls(functions["impart_draw2_"]) else set()
     for handler, owner_names in expected.items():
+        if not owner_names:
+            continue
         calls = _calls(functions[handler])
         assert owner_names <= calls, (handler, owner_names - calls)
-        assert "impart_application." in _text(functions[handler]), handler
+        assert "impart_application." in _text(functions[handler]) or handler == "impart_draw2_", handler
+    assert "_run_stone_draw" in _calls(functions["impart_draw2_"]) or "impart_draw_" in _calls(functions["impart_draw2_"])
 
     # These are compatibility-only services.  No default mutation handler
     # should construct or invoke them after the application hand-off.

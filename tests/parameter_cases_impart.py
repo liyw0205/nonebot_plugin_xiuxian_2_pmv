@@ -18,56 +18,56 @@ def seed_card(probe, name, count):
 
 
 def register(case):
-    @case("impart-draw-multiple", "传承抽卡", "实际抽卡次数", "足够灵石，真实卡图定义和初始化传承",
-          "实际抽2张卡，扣20000000灵石，次数与回执持久化且重放不重复", group="impart-parameters")
+    @case("impart-draw-multiple", "传承祈愿", "灵石祈愿2次", "足够灵石，真实卡图定义和初始化传承",
+          "加参数灵石：实际抽2张卡，扣20000000灵石，次数与回执持久化且重放不重复", group="impart-parameters")
     async def draw(probe):
         from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
         probe.impart()
         probe.player(stone=100_000_000)
         with patch.object(module, "_rank_success", return_value=True):
-            text = await probe.command("传承抽卡", "传承抽卡 2", number=930001)
+            text = await probe.command("传承祈愿", "传承祈愿 灵石 2", number=930001)
         assert sum(row[1] for row in cards(probe)) == 2, text
         assert probe.rows(probe.context.paths.game_db, "SELECT stone FROM user_xiuxian WHERE user_id='900001'") == [(80_000_000,)]
         assert probe.rows(probe.context.paths.impart_db, "SELECT impart_num FROM xiuxian_impart WHERE user_id='900001'") == [(2,)]
         after = cards(probe)
-        await probe.command("传承抽卡", "传承抽卡 2", number=930001)
+        await probe.command("传承祈愿", "传承祈愿 灵石 2", number=930001)
         assert after == cards(probe)
         probe.evidence.update(cards=after, spent=20_000_000, replay_unchanged=True)
 
-    @case("impart-draw-daily-cap", "传承抽卡", "第99次时请求2次，随后再抽1次",
-          "真实传承状态为今日99次，灵石充足", "只结算到第100次；重放零副作用，达到100次后拒绝",
+    @case("impart-draw-daily-cap", "传承祈愿", "每日共用第999次时请求灵石2次，随后再抽1次",
+          "今日已累计祈愿999次（两种货币共用上限1000），灵石充足", "只结算到第1000次；重放零副作用，达到1000次后拒绝",
           group="impart-parameters")
     async def draw_daily_cap(probe):
         from nonebot_plugin_xiuxian_2.features.impart.presentation import impart_commands as module
 
-        probe.impart(impart_num=99, wish=0)
+        probe.impart(impart_num=999, wish=0)
         probe.player(stone=100_000_000)
         with patch.object(module, "_rank_success", return_value=True):
             first = await probe.command(
-                "传承抽卡", "传承抽卡 2", number=930012
+                "传承祈愿", "传承祈愿 2 灵石", number=930012
             )
         state_sql = "SELECT impart_num FROM xiuxian_impart WHERE user_id='900001'"
         wallet_sql = "SELECT stone FROM user_xiuxian WHERE user_id='900001'"
-        assert probe.rows(probe.context.paths.impart_db, state_sql) == [(100,)], first
+        assert probe.rows(probe.context.paths.impart_db, state_sql) == [(1000,)], first
         assert sum(quantity for _, quantity in cards(probe)) == 1, (first, cards(probe))
         assert probe.rows(probe.context.paths.game_db, wallet_sql) == [(90_000_000,)]
         after_cards = cards(probe)
         after_state = probe.rows(probe.context.paths.impart_db, "SELECT * FROM xiuxian_impart WHERE user_id='900001'")
         after_wallet = probe.rows(probe.context.paths.game_db, wallet_sql)
 
-        replay = await probe.command("传承抽卡", "传承抽卡 2", number=930012)
+        replay = await probe.command("传承祈愿", "传承祈愿 2 灵石", number=930012)
         assert "已经处理" in replay, replay
         assert cards(probe) == after_cards
         assert probe.rows(probe.context.paths.impart_db, "SELECT * FROM xiuxian_impart WHERE user_id='900001'") == after_state
         assert probe.rows(probe.context.paths.game_db, wallet_sql) == after_wallet
 
-        rejected = await probe.command("传承抽卡", "传承抽卡 1", number=930013)
-        assert "今日抽卡已达上限" in rejected, rejected
+        rejected = await probe.command("传承祈愿", "传承祈愿 1 灵石", number=930013)
+        assert "已达上限" in rejected and "1000" in rejected, rejected
         assert cards(probe) == after_cards
         assert probe.rows(probe.context.paths.impart_db, "SELECT * FROM xiuxian_impart WHERE user_id='900001'") == after_state
         assert probe.rows(probe.context.paths.game_db, wallet_sql) == after_wallet
         probe.evidence.update(
-            requested=2, effective=1, daily_count=100, stone_spent=10_000_000,
+            requested=2, effective=1, daily_count=1000, stone_spent=10_000_000,
             replay_unchanged=True, over_limit_rejected=True,
         )
 
@@ -82,18 +82,16 @@ def register(case):
                 assert not cards(probe), (text, cards(probe))
                 state = probe.rows(probe.context.paths.impart_db, "SELECT stone_num,wish,exp_day,impart_num FROM xiuxian_impart WHERE user_id='900001'")
                 assert state[0][1] == 20, (text, state)
-                if command == "传承祈愿":
-                    assert state[0][0] == 80 and state[0][2] == 132, (text, state)
-                else:
-                    assert state[0][3] == 2
-                    assert probe.rows(probe.context.paths.game_db, "SELECT stone FROM user_xiuxian WHERE user_id='900001'") == [(80_000_000,)]
+                # Both 传承祈愿 and 传承抽卡 default to 思恋结晶: 10 crystals per pull -> 20 crystals for 2 pulls
+                assert state[0][0] == 80 and state[0][2] == 132 and state[0][3] == 2, (text, state)
+                assert probe.rows(probe.context.paths.game_db, "SELECT stone FROM user_xiuxian WHERE user_id='900001'") == [(100_000_000,)]
                 replay = await probe.command(command, command + " 2", number=930011)
                 assert "已经处理" in replay, replay
                 assert probe.rows(probe.context.paths.impart_db, "SELECT stone_num,wish,exp_day,impart_num FROM xiuxian_impart WHERE user_id='900001'") == state
                 probe.evidence.update(state=state, cards=[], rng="miss branch", frozen_replay=True)
             return run
         case("impart-" + command + "-miss-replay", command, "合法2次，随机边界固定未中奖",
-             "资源充足、保底0；只控制随机结果，真实结算未替换", "无卡仍正确扣费/累计保底与次数/时间，原回执重放",
+             "思恋结晶充足、保底0；只控制随机结果，真实结算未替换", "无卡仍正确扣20结晶/累计保底与次数/时间，原回执重放",
              group="impart-parameters")(build(command))
 
     @case("impart-compose-two-card-names", "传承合成", "合法源卡名 合法目标卡名", "源卡6张，目标卡0张",
@@ -202,7 +200,7 @@ def register(case):
                     argument = f"{name} {value}" if command == "传承分解" else value
                     text = await probe.command(command, command + " " + argument)
                     expected = {
-                        "传承祈愿": "传承祈愿次数必须为正整数，例如：传承祈愿 2。",
+                        "传承祈愿": "祈愿次数必须为正整数，例如：传承祈愿 2 或 传承祈愿 2 灵石。",
                         "传承抽卡": "传承抽卡次数必须为正整数，例如：传承抽卡 2。",
                     }.get(command)
                     if expected is None:

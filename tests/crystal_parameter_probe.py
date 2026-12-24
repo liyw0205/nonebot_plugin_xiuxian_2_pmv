@@ -115,10 +115,10 @@ async def real_refusal(probe):
         apply_impart_exact_crystal_balances(uow)
     before = snapshot(probe)
     info = await probe.command("传承信息", "传承信息")
-    assert "超出精确范围的浮点数保存" in info, info
+    assert "超出可准确记录的范围" in info, info
     assert snapshot(probe) == before
     reply = await probe.command("传承祈愿", "传承祈愿 2")
-    assert "超出精确范围的浮点数保存" in reply, reply
+    assert "超出可准确记录的范围" in reply, reply
     assert snapshot(probe) == before
     probe.evidence.update(reason="crystal_precision_lost_real", zero_business_write=True)
 
@@ -228,7 +228,7 @@ async def invalid_state(probe):
     before = snapshot(probe)
     for command in ("传承信息", "传承祈愿"):
         reply = await probe.command(command, command + " 67")
-        assert "非法" in reply or "无效" in reply, reply
+        assert "有误" in reply or "无效" in reply or "非法" in reply, reply
         assert snapshot(probe) == before
 
 
@@ -245,7 +245,7 @@ async def receipt_refusal(probe):
         )
     before = snapshot(probe)
     reply = await probe.command("传承祈愿", "传承祈愿 2", number=920002)
-    assert "超出精确范围的浮点数保存" in reply and "已经处理" not in reply, reply
+    assert "超出可准确记录的范围" in reply and "已经处理" not in reply, reply
     assert snapshot(probe) == before
     probe.evidence.update(reason="crystal_precision_lost_real", corrupt_receipt_not_success=True)
 
