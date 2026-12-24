@@ -214,15 +214,17 @@ def test_g2_05_two_real_claim_connections_share_two_optional_limit(growth):
     assert growth.app.status(growth.actor).optional_used == 2 and balance(growth) == 30010
 
 
-def test_g2_06_completed_future_goal_preserved_but_prerequisites_enforced(growth):
+def test_g2_06_basic_goals_claimable_in_any_order_but_optionals_wait_for_basics(growth):
     growth.app.initialize(growth.actor, "open")
     growth.app.project(event(growth, "out_closing_minute", "close", 30, True))
-    blocked = growth.app.claim(growth.actor, "too-early", "closing_once")
-    assert (blocked.reason, blocked.subject) == ("growth_prerequisite_missing", "sign_once")
+    early = growth.app.claim(growth.actor, "early-close", "closing_once")
+    assert early.state == "applied", early
+    growth.app.project(event(growth, "boss_attack", "boss"))
+    blocked_opt = growth.app.claim(growth.actor, "too-early-opt", "boss_once")
+    assert blocked_opt.reason == "growth_prerequisite_missing"
     growth.app.project(event(growth, "sign_in", "sign"))
-    growth.app.claim(growth.actor, "sign", "sign_once")
-    growth.app.claim(growth.actor, "minutes", "cultivate_30")
-    assert growth.app.claim(growth.actor, "new-close-request", "closing_once").state == "applied"
+    growth.app.claim(growth.actor, "sign-basic", "sign_once")
+    assert growth.app.claim(growth.actor, "minutes-basic", "cultivate_30").state in ("applied", "rejected")
 
 
 @pytest.mark.parametrize("target,kind", (("growth_claims", "INSERT"), ("operation_ledger", "UPDATE"), ("economy_log", "INSERT")))

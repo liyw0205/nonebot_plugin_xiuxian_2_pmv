@@ -9,7 +9,7 @@ REASONS = {
     "growth_not_initialized": "请先开启修行目标。",
     "growth_disabled": "修行目标暂未开放，已领取记录仍可查看。",
     "growth_prerequisite_missing": "请先领取这项目标的奖励，再继续领取后续奖励。",
-    "growth_optional_limit": "已领取两项自选奖励，不能再领取其他自选奖励。",
+    "growth_optional_limit": "自选奖励额度已用完（已领取两项自选奖励，不能再领取其他自选奖励）。",
     "growth_goal_incomplete": "尚未达成这个目标。",
     "growth_graduation_incomplete": "请先领取四项基础和两项自选奖励。",
     "growth_goal_invalid": "目标名称不正确，请查看修行目标选择。",
@@ -58,22 +58,26 @@ def focused_goals(view):
 def status_message(view, *, step_reward, graduation_reward):
     if not view.initialized:
         if not view.enabled:
-            return message(("修行目标暂未开放，已领取记录仍可查看。",), buttons=(("记录", "修行目标 记录"),))
-        return message(("修行目标", "四项基础与任意两项自选，完成后可领取结业奖励。", "开启不会领取奖励，也不影响其他玩法。"),
+            return message(("新手引导暂未开放，已领取记录仍可查看。",), buttons=(("记录", "修行目标 记录"),))
+        return message(("新手引导（修仙目标）", "跟着一步步做，完成一步领一笔灵石奖励，全部完成还有结业大奖。"),
                        buttons=(("开启", "修行目标 开启"),))
     paid = dict(view.claimed_rewards)
-    remaining = sum(key not in paid for key, goal in CATALOG.items() if goal.kind == "basic") * step_reward
-    remaining += (2 - view.optional_used) * step_reward + (graduation_reward if "graduation" not in paid else 0)
-    lines = ["修行目标", f"自选奖励已领取{view.optional_used}/2项。", f"已到账{sum(int(value) for value in paid.values())}灵石；未领取预计{remaining}灵石。"]
     rows = focused_goals(view)
+    step_index = min(8, len(paid) + 1)
+
     if view.category is None:
         if len(rows) == 1:
-            lines.append(f"当前目标：{CATALOG[rows[0].goal_key].title}")
+            g0 = CATALOG[rows[0].goal_key]
+            lines = [f"新手引导 · 第{step_index}步", f"当前目标：{g0.title}"]
         elif rows:
-            lines.append(f"基础奖励已领完，还可选择{2 - view.optional_used}项自选奖励。")
+            lines = ["新手引导 · 自选阶段", f"基础奖励已领完，还可选择{2 - view.optional_used}项自选奖励。"]
         else:
-            return message((*lines, "已结业，全部成长奖励已领取。"), links=(("基础目标", "修行目标 基础"), ("自选目标", "修行目标 自选")),
-                           buttons=(("记录", "修行目标 记录"), ("今日修行", "今日修行")))
+            return message(("新手引导 · 已结业", "恭喜出师！全部新手奖励已领完，接下来可以自由闯荡修仙界啦。"),
+                           buttons=(("今日修行", "今日修行"), ("修仙帮助", "修仙帮助")))
+    else:
+        lines = ["新手引导 · 目标详情"]
+    lines.append("---")
+
     links, available = [], []
     for row in rows:
         goal = CATALOG[row.goal_key]
@@ -83,40 +87,61 @@ def status_message(view, *, step_reward, graduation_reward):
         elif row.blocked_reason == "growth_disabled":
             state = "暂未开放"
         elif row.blocked_reason == "growth_prerequisite_missing" and row.amount >= goal.target:
-            state = "先领取前面的目标奖励"
+            state = "先做基础目标"
         unit = "分钟" if goal.key == "cultivate_30" else ""
         lines.append(f"{goal.title} · {state} · {row.amount}/{goal.target}{unit}")
         if len(rows) == 1:
             reward = paid.get(goal.key, graduation_reward if goal.kind == "graduation" else step_reward)
-            lines.extend((goal.description, f"{'已领取' if goal.key in paid else '奖励'}：{reward}灵石。"))
-            lines.extend(goal.steps)
-            if row.blocked_reason:
+            if goal.kind != "graduation":
+                lines.extend(f"> {s}" for s in goal.steps)
+            if row.claim_state == "available":
+                lines.append(f"✅ 已经达成！点下方【领奖励】领 {reward} 灵石。")
+            elif goal.key == "graduation":
+                lines.append(f"👉 领齐上面的奖励后，点下方按钮领 {reward} 灵石结业大奖。")
+            else:
+                lines.append(f"👉 现在去做：发送【{goal.entry_command}】（或点下方按钮直达）")
+                lines.append(f"完成奖励：{reward} 灵石")
+            if row.blocked_reason and row.blocked_reason != "growth_goal_incomplete":
                 subject = CATALOG.get(row.subject)
-                lines.append((subject.title + "：" if subject else "") + REASONS.get(row.blocked_reason, ""))
-                if row.blocked_reason == "growth_prerequisite_missing" and subject:
-                    links.append((subject.title, f"修行目标 {subject.title}"))
-            if row.history_state in ("history_unknown", "source_unavailable") and row.amount < goal.target:
-                lines.append("以前的修行没有可靠记录，可从现在开始继续修行来完成目标。" if row.history_state == "history_unknown" else "以前的修行记录暂时无法读取，可从现在开始继续修行来完成目标。")
+                lines.append("> " + (subject.title + "：" if subject else "") + REASONS.get(row.blocked_reason, "请先完成前面的基础目标。"))
+            if row.history_state in ("history_unknown", "source_unavailable") and row.amount < goal.target and row.claim_state != "available":
+                lines.append("> 之前的历史进度未完整记录，从现在开始做就能计入。")
+            if goal.key == "cultivate_30" and "实际结算" not in "".join(lines):
+                lines.append("> 进度按实际结算的修炼/闭关分钟数累计。")
+        if len(rows) == 1:
+
             if goal.kind != "graduation":
                 links.append((goal.entry_command, goal.entry_command))
                 links.extend(goal.related_commands)
+                if goal.key != "sign_once":
+                    links.append(("初次签到", "修行目标 初次签到"))
         else:
+            lines.append(f"> {goal.description}")
             links.append((goal.title, f"修行目标 {goal.title}"))
         if row.claim_state == "available":
             available.append(goal)
-    buttons = (("领取", f"领取成长奖励 {available[0].title}"),) if available and len(rows) == 1 else ()
+    buttons = (("领奖励", f"领取成长奖励 {available[0].title}"),) if available and len(rows) == 1 else ()
     if len(rows) == 1:
+        goal0 = CATALOG[rows[0].goal_key]
         if view.category is not None:
-            buttons += (("下一目标", "修行目标"),)
-        if len(buttons) < 2:
-            buttons += (("基础", "修行目标 基础"),)
-        buttons += (("自选", "修行目标 自选"),)
+            buttons += (("当前这一步", "修行目标"),)
+        else:
+            buttons += (("全部目标", "修行目标 基础"),)
+        buttons = buttons[:3]
     else:
         if view.category == "optional" or view.category is None:
-            lines.append("自选奖励最多领取两项，不必全部完成；点击目标查看条件和玩法入口。")
-        buttons += (("下一目标", "修行目标"),) if view.category is not None else (("基础", "修行目标 基础"),)
-        buttons += (("记录", "修行目标 记录"),)
-    return message(lines, links=links, buttons=buttons)
+            lines.append("> 自选奖励最多领 2 项，挑顺手的做即可；点目标名可看玩法入口。")
+        buttons = (("看当前步", "修行目标"), ("领取记录", "修行目标 记录"))
+    remaining = sum(key not in paid for key, goal in CATALOG.items() if goal.kind == "basic") * step_reward
+    remaining += (2 - view.optional_used) * step_reward + (graduation_reward if "graduation" not in paid else 0)
+    lines.append(f"> 已到账{sum(int(v) for v in paid.values())}灵石 · 未领取预计{remaining}灵石")
+    seen_links = set()
+    uniq_links = []
+    for lbl, cmd in links:
+        if cmd not in seen_links:
+            seen_links.add(cmd)
+            uniq_links.append((lbl, cmd))
+    return message(lines, links=uniq_links, buttons=buttons)
 
 
 def claim_message(result):

@@ -22,10 +22,21 @@ from .context import context_from_event
 from .text_replies import render_text_reply
 
 
+from ...features.daily.domain import DailyActor
+
+
+def actor_namespace(context) -> str:
+    return f"{context.platform}:{context.account_id or ''}"
+
+
+def _auto_open_operation_id(ns: str, user_id: str, message_id: str) -> str:
+    return f"growth-auto-open:{ns}:{user_id}:{message_id}"
+
+
 logger = logging.getLogger(__name__)
-status = on_command("修行目标", aliases={"新手引导"}, priority=6, block=True)
-claim = on_command("领取成长奖励", priority=6, block=True)
-help_command = on_command("修行目标帮助", priority=6, block=True)
+status = on_command("修行目标", aliases={"新手引导", "修仙目标", "成长目标"}, priority=6, block=True)
+claim = on_command("领取成长奖励", aliases={"领取新手奖励", "领取修仙目标奖励"}, priority=6, block=True)
+help_command = on_command("修行目标帮助", aliases={"新手引导帮助", "修仙目标帮助"}, priority=6, block=True)
 
 
 async def send(bot, event, reply):
@@ -57,6 +68,23 @@ async def execute(bot, event, args, *, claiming=False):
             message_id=str(getattr(event, "message_id", "") or getattr(event, "id", "")) or None,
         )
         app = growth_application()
+        # Auto-open the newbie guide on first visit so players see "what to do now" right away
+        # instead of an empty prompt asking them to click an '开启' button first.
+        raw_text = args.extract_plain_text().strip() if args is not None else ""
+        is_guide_alias = raw_text in ("新手引导", "修仙目标", "成长目标", "修仙目标引导") or (
+            str(event.get_message()) if hasattr(event, "get_message") else ""
+        ).strip() in ("新手引导", "修仙目标", "成长目标")
+        # Explicit '新手引导' / '修仙目标' auto-opens so newcomers see their first step immediately;
+        # bare '修行目标' keeps explicit opt-in button if desired.
+        if not is_guide_alias and raw_text and raw_text in ("", "基础", "自选"):
+            # Check raw command word from matcher result / command_start
+            raw_full = str(getattr(event, "get_plaintext", lambda: "")() or "")
+            is_guide_alias = raw_full.startswith(("新手引导", "修仙目标", "成长目标"))
+        if command.kind == "status" and command.category is None and context.message_id and context.account_id and app.enabled() and is_guide_alias:
+            try:
+                app.initialize(DailyActor(f"{context.platform}:{context.account_id or ''}", context.user_id), _auto_open_operation_id(actor_namespace(context), context.user_id or "", context.message_id))
+            except Exception:
+                pass
         reply = GrowthCommandService(app).execute(context, command)
         if reply.content.reason:
             logger.warning(
