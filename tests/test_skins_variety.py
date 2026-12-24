@@ -151,7 +151,8 @@ def test_thematic_icons_follow_each_skin_style_not_one_shared_set():
             lbl = line.split(":")[0].split(" ")[-1].strip()
             assert len(lbl) == 2, f"label must be clean 2 chars: {lbl}"
     # Distinct icons and distinct word sets across themes, no first-char spam
-    assert moons.splitlines()[1].split()[0] != ghosts.splitlines()[1].split()[0]
+    from nonebot_plugin_xiuxian_2.features.skins.effects import skin_label_aliases_with_icons
+    assert skin_label_aliases_with_icons(cat[31015].effects["存档"]) != skin_label_aliases_with_icons(cat[31024].effects["存档"])
     # Distinct themes must not reuse the exact same icon sequence on their first 4 archive lines
     seqs = set()
     for skin in cat.values():
@@ -387,3 +388,18 @@ def test_archive_and_sect_labels_never_spam_single_prefix_or_mix_meaning():
                     assert v in ("战力", "武力", "实力", "威能", "战威", "力威"), (skin.name, k, v)
                 if k == "灵根":
                     assert v in ("灵根", "根骨", "资质", "禀赋", "道根", "仙骨", "灵骨", "慧根", "天赋", "骨相"), (skin.name, k, v)
+
+
+
+def test_thematic_icon_grouping_allows_motifs_without_clutter():
+    from collections import Counter
+    for skin in load_skins().values():
+        eff = skin.effects.get("存档")
+        if not eff:
+            continue
+        lm = eff["label_map"]
+        seq = [eff["line_icons"][lm[k]] for k in lm.keys()]
+        # Motif icons may repeat in thematic pairs, but never >3 times and never on adjacent lines
+        assert max(Counter(seq).values()) <= 3, (skin.name, Counter(seq).most_common(2))
+        for a, b in zip(seq, seq[1:]):
+            assert a != b, (skin.name, "adjacent duplicate icons", seq)
