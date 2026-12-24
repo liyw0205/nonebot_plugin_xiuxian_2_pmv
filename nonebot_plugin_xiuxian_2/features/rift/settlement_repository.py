@@ -155,14 +155,17 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                 return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_duration_invalid" if expected_duration <= 0 else "rift_duration_changed" if scheduled_duration != expected_duration else "rift_start_invalid", subject="")
             if elapsed < expected_duration:
                 return RiftSettlementResult("not_ready")
-            if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) or user is None or tuple(map(as_int_like, user.values())) != expected:
-                return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_snapshot_changed" if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) else "user_missing" if user is None else first_difference(tuple(map(as_int_like,user.values())), expected, ("stone_changed","exp_changed","hp_changed","mp_changed")), subject="")
+            # Only verify the rift itself is unchanged; player stone/exp/hp/mp can change
+            # from sign-in, rewards, etc. during exploration and must NOT block settlement.
+            if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) or user is None:
+                return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_snapshot_changed" if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) else "user_missing", subject="")
 
             count_row = uow.query_one('SELECT "explore_count" FROM player_data.rift WHERE user_id=?', (user_id,))
             current_count = int(count_row["explore_count"] or 0) if count_row else 0
             if current_count != expected_count:
                 return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_explore_count_changed", subject="")
-            if expected[0] + delta[0] < 0:
+            cur_stone, cur_exp, cur_hp, cur_mp = (as_int_like(user[key]) for key in ("stone", "exp", "hp", "mp"))
+            if cur_stone + delta[0] < 0:
                 return RiftSettlementResult("resource_missing", reason="stone_insufficient")
 
             totals: dict[int, int] = {}
@@ -186,10 +189,10 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
 
             new_count = 0 if expected_count + 1 >= 10 else expected_count + 1
             expected_user = (
-                expected[0] + delta[0],
-                max(0, expected[1] + delta[1]),
-                max(1, expected[2] + delta[2]),
-                max(1, expected[3] + delta[3]),
+                cur_stone + delta[0],
+                max(0, cur_exp + delta[1]),
+                max(1, cur_hp + delta[2]),
+                max(1, cur_mp + delta[3]),
             )
             entry_snapshot = json.loads(str(entry["rift_data"]))
             stats_row_exists = uow.query_one(
@@ -205,8 +208,11 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
             try:
                 with uow.savepoint("rift_settlement"):
                     changed_user = uow.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=?,hp=?,mp=? WHERE user_id=?",
-                        (delta[0], expected_user[1], expected_user[2], expected_user[3], user_id),
+                        "UPDATE user_xiuxian SET "
+                        "stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),"
+                        "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),"
+                        "hp=MAX(1,COALESCE(hp,1)+?),mp=MAX(1,COALESCE(mp,1)+?) WHERE user_id=?",
+                        (delta[0], delta[1], delta[2], delta[3], user_id),
                     )
                     saved_user = uow.query_one("SELECT stone,exp,hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,))
                     if (

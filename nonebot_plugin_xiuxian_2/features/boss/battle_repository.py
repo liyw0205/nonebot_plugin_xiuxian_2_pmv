@@ -505,8 +505,10 @@ class WorldBossBattleSettlementSqlRepository:
             cooldown = uow.query_one("SELECT COALESCE(last_check_info_time,'') AS checked_at FROM user_cd WHERE user_id=?", (user_id,))
             if user is None or cooldown is None:
                 return self._result("user_missing", expected_stamina=expected_stamina, expected_battle_count=expected_battle_count, expected_stone=expected_stone, expected_exp=expected_exp, expected_integral=expected_total_integral)
-            if (int(user["stamina"]), as_int_like(user["hp"]), as_int_like(user["mp"]), as_int_like(user["exp"]), as_int_like(user["stone"])) != (int(expected_stamina), int(expected_hp), int(expected_mp), int(expected_exp), int(expected_stone)) or str(cooldown["checked_at"]) != str(expected_checked_at or ""):
-                return _reason_replace(self._result("state_changed", expected_stamina=expected_stamina, expected_battle_count=expected_battle_count, expected_stone=expected_stone, expected_exp=expected_exp, expected_integral=expected_total_integral), reason=first_difference((int(user["stamina"]),as_int_like(user["hp"]),as_int_like(user["mp"]),as_int_like(user["exp"]),as_int_like(user["stone"]),str(cooldown["checked_at"])), (int(expected_stamina),int(expected_hp),int(expected_mp),int(expected_exp),int(expected_stone),str(expected_checked_at or "")), ("stamina_changed","hp_changed","mp_changed","exp_changed","stone_changed","boss_checked_at_changed")), subject="")
+            # Stamina/HP/Mp changes matter because BOSS battle computes damage from current combat state,
+            # but stone/exp are rewards (not costs) — changing stones/exp during battle must NOT block settlement.
+            if (int(user["stamina"]), as_int_like(user["hp"]), as_int_like(user["mp"])) != (int(expected_stamina), int(expected_hp), int(expected_mp)) or str(cooldown["checked_at"]) != str(expected_checked_at or ""):
+                return _reason_replace(self._result("state_changed", expected_stamina=expected_stamina, expected_battle_count=expected_battle_count, expected_stone=expected_stone, expected_exp=expected_exp, expected_integral=expected_total_integral), reason=first_difference((int(user["stamina"]),as_int_like(user["hp"]),as_int_like(user["mp"]),str(cooldown["checked_at"])), (int(expected_stamina),int(expected_hp),int(expected_mp),str(expected_checked_at or "")), ("stamina_changed","hp_changed","mp_changed","boss_checked_at_changed")), subject="")
             if expected_stamina < stamina_cost:
                 return self._result("stamina_insufficient", expected_stamina=expected_stamina, expected_battle_count=expected_battle_count, expected_stone=expected_stone, expected_exp=expected_exp, expected_integral=expected_total_integral)
             if expected_hp <= expected_exp / 10:
@@ -538,23 +540,26 @@ class WorldBossBattleSettlementSqlRepository:
 
             checks: list[tuple[str, str, str, tuple[Any, ...], dict[str, Any]]] = []
             stamina = int(expected_stamina) - int(stamina_cost)
-            stone = int(expected_stone) + int(stone_reward)
             exp = int(expected_exp) + int(exp_reward)
             count = int(expected_battle_count) + 1
             integral = int(expected_total_integral) + int(integral_reward)
+            player_sql = "SELECT user_stamina,hp,mp,exp,stone FROM user_xiuxian WHERE user_id=?"
+            changed = uow.execute(
+                "UPDATE user_xiuxian SET user_stamina=?,hp=?,mp=?,"
+                "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),"
+                "stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor'),'stone','actor') "
+                "WHERE user_id=? AND user_stamina=? AND xiuxian_int_cmp(hp,?)=0 AND xiuxian_int_cmp(mp,?)=0",
+                (stamina, max(1, int(final_hp)), max(1, int(final_mp)), exp_reward, stone_reward,
+                 user_id, expected_stamina, expected_hp, expected_mp),
+            )
+            # Read actual post-write exp/stone to keep subsequent reward computation consistent
+            row_after_player = uow.query_one(player_sql, (user_id,))
+            stone = as_int_like(row_after_player["stone"])
+            exp = as_int_like(row_after_player["exp"])
             player_expected = {
                 "user_stamina": stamina, "hp": max(1, int(final_hp)), "mp": max(1, int(final_mp)),
                 "exp": exp, "stone": stone,
             }
-            player_sql = "SELECT user_stamina,hp,mp,exp,stone FROM user_xiuxian WHERE user_id=?"
-            changed = uow.execute(
-                "UPDATE user_xiuxian SET user_stamina=?,hp=?,mp=?,exp=?,stone=xiuxian_int_store(?,'stone','actor') "
-                "WHERE user_id=? AND user_stamina=? AND xiuxian_int_cmp(hp,?)=0 "
-                "AND xiuxian_int_cmp(mp,?)=0 AND xiuxian_int_cmp(exp,?)=0 "
-                "AND xiuxian_int_cmp(stone,?,1,'stone','actor')=0",
-                (stamina, max(1, int(final_hp)), max(1, int(final_mp)), exp, stone,
-                 user_id, expected_stamina, expected_hp, expected_mp, expected_exp, expected_stone),
-            )
             self._verify_write(
                 uow, checks, stage="stamina", subject=user_id, changed=changed,
                 sql=player_sql, params=(user_id,), expected=player_expected,

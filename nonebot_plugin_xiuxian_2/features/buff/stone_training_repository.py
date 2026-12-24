@@ -43,9 +43,6 @@ class StoneTrainingSqlRepository:
         requested_stone, expected_exp, expected_stone, exp_cap = map(int, (requested_stone, expected_exp, expected_stone, exp_cap))
         if not operation_id or requested_stone <= 0 or min(expected_exp, expected_stone, exp_cap) < 0:
             raise ValueError("invalid stone training settlement arguments")
-        possible_exp = requested_stone // 10
-        exp_gain = min(possible_exp, max(0, exp_cap - expected_exp))
-        stone_cost = exp_gain * 10 if possible_exp >= max(0, exp_cap - expected_exp) else requested_stone
         payload = json.dumps([user_id, requested_stone, exp_cap, float(power_multiplier)], separators=(",", ":"))
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             if not stone_training_ready(uow):
@@ -60,14 +57,18 @@ class StoneTrainingSqlRepository:
                 return StoneTrainingResult("user_missing")
             current_exp = require_exact_integer(user["exp"], field="exp", subject="actor")
             current_stone = require_exact_integer(user["stone"], field="stone", subject="actor")
-            if (current_exp, current_stone) != (expected_exp, expected_stone):
-                return StoneTrainingResult("state_changed", reason="exp_changed" if current_exp != expected_exp else "stone_changed")
-            if requested_stone < 10:
+            # Use current stone/exp at settlement; do NOT reject merely because stone/exp changed.
+            if current_stone < 10 and requested_stone >= 10:
+                return StoneTrainingResult("stone_insufficient")
+            affordable_stone = min(requested_stone, current_stone)
+            if requested_stone < 10 and affordable_stone < 10:
                 return StoneTrainingResult("amount_too_small", reason="stone_training_amount_too_small")
+            possible_exp = affordable_stone // 10
+            remaining_cap = max(0, exp_cap - current_exp)
+            exp_gain = min(possible_exp, remaining_cap)
+            stone_cost = exp_gain * 10
             if exp_gain <= 0:
                 return StoneTrainingResult("exp_capped")
-            if expected_stone < stone_cost:
-                return StoneTrainingResult("stone_insufficient", exp_gain, stone_cost)
             new_exp, new_stone = current_exp + exp_gain, current_stone - stone_cost
             power = _training_power(new_exp, power_multiplier)
             changed = uow.execute(

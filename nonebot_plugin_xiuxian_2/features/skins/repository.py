@@ -209,18 +209,20 @@ class SkinRepository:
         if spec is None:
             return False
         table, column, field = spec
-        remaining = require_exact_integer(expected, field=currency, subject=user_id) - require_exact_integer(cost, field="skin_exchange_cost", subject=user_id)
-        if self.integral_balance(uow, currency, user_id) != expected:
-            reject(f"{currency}_state_changed", user_id)
+        # Atomic sufficient-balance deduction: concurrent rewards during a click never block a valid purchase.
+        remaining_after = self.integral_balance(uow, currency, user_id) - require_exact_integer(cost, field="skin_exchange_cost", subject=user_id)
+        if remaining_after < 0:
+            return False
         changed = uow.execute(
-            f"UPDATE {table} SET {column}=xiuxian_int_store(?, ?, ?) "
-            f"WHERE user_id=? AND xiuxian_int_cmp({column}, ?, 1, ?, ?)=0",
-            (bind_sqlite_param(remaining, exact=True), field, str(user_id), str(user_id),
-             bind_sqlite_param(expected, exact=True), field, str(user_id)),
+            f"UPDATE {table} SET {column}=xiuxian_int_store(xiuxian_int_add({column}, ?), ?, ?) "
+            f"WHERE user_id=? AND {column} >= ?",
+            (bind_sqlite_param(-require_exact_integer(cost, field="skin_exchange_cost", subject=user_id), exact=True), field, str(user_id),
+             str(user_id), bind_sqlite_param(require_exact_integer(cost, field="skin_exchange_cost", subject=user_id), exact=True)),
         )
         if changed.rowcount != 1:
-            reject(f"{currency}_write_rejected", user_id)
-        if self.integral_balance(uow, currency, user_id) != remaining:
+            return False
+        actual_remaining = self.integral_balance(uow, currency, user_id)
+        if actual_remaining != remaining_after:
             reject(f"{currency}_projection_rejected", user_id)
         return True
 

@@ -173,8 +173,8 @@ class RiftDemonTokenBattleSqlRepository:
             )
             if entry is None or str(entry["status"]) != "active" or cd is None or int(cd["type"]) != 3:
                 return RiftDemonTokenBattleResult("not_active")
-            if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) or user is None or tuple(map(as_int_like, user.values())) != expected:
-                return _reason_replace(RiftDemonTokenBattleResult("state_changed"), reason="rift_snapshot_changed" if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) else "user_missing" if user is None else first_difference(tuple(map(as_int_like,user.values())), expected, ("stone_changed","exp_changed","hp_changed","mp_changed")), subject="")
+            if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) or user is None:
+                return _reason_replace(RiftDemonTokenBattleResult("state_changed"), reason="rift_snapshot_changed" if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) else "user_missing", subject="")
 
             item = uow.query_one(
                 "SELECT COALESCE(goods_num,0) AS goods_num FROM back WHERE user_id=? AND goods_id=?",
@@ -197,7 +197,7 @@ class RiftDemonTokenBattleSqlRepository:
             current_count = int(count_row["explore_count"] or 0) if count_row else 0
             if current_count != expected_count:
                 return _reason_replace(RiftDemonTokenBattleResult("state_changed"), reason="rift_explore_count_changed", subject="")
-            if expected[0] + delta[0] < 0:
+            if as_int_like(user["stone"]) + delta[0] < 0:
                 return RiftDemonTokenBattleResult("resource_missing", reason="stone_insufficient")
 
             totals: dict[int, int] = {}
@@ -223,10 +223,10 @@ class RiftDemonTokenBattleSqlRepository:
             bind_update = ",bind_num=MIN(MAX(COALESCE(bind_num,0)-1,0),goods_num-1)" if "bind_num" in back_columns else ""
             new_count = 0 if expected_count + 1 >= 10 else expected_count + 1
             expected_user = (
-                expected[0] + delta[0],
-                max(0, expected[1] + delta[1]),
-                max(1, expected[2] + delta[2]),
-                max(1, expected[3] + delta[3]),
+                as_int_like(user["stone"]) + delta[0],
+                max(0, as_int_like(user["exp"]) + delta[1]),
+                max(1, as_int_like(user["hp"]) + delta[2]),
+                max(1, as_int_like(user["mp"]) + delta[3]),
             )
             entry_snapshot = json.loads(str(entry["rift_data"]))
             stats_row_exists = uow.query_one(
@@ -267,8 +267,8 @@ class RiftDemonTokenBattleSqlRepository:
                         )
 
                     changed_user = uow.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=?,hp=?,mp=? WHERE user_id=?",
-                        (delta[0], expected_user[1], expected_user[2], expected_user[3], user_id),
+                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),hp=MAX(1,COALESCE(hp,1)+?),mp=MAX(1,COALESCE(mp,1)+?) WHERE user_id=?",
+                        (delta[0], delta[1], delta[2], delta[3], user_id),
                     )
                     saved_user = uow.query_one(
                         "SELECT stone,exp,hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,)

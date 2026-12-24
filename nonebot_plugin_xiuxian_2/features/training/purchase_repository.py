@@ -322,18 +322,20 @@ class TrainingPurchaseSqlRepository:
                 return self._result("state_changed", quantity, unit_cost, points=expected_points, reason="training_missing")
             current_weekly = _normalize_weekly(training["weekly"], today)
             current_points = require_exact_integer(training["points"], field="training_points", subject=user_id)
-            if current_points != expected_points or current_weekly != weekly:
-                return self._result("state_changed", quantity, unit_cost, points=expected_points,
-                                    reason="training_points_changed" if current_points != expected_points else "weekly_purchase_changed")
-            purchased = int(weekly.get(str(item_id), 0))
+            # Weekly purchase limits matter (same-week purchase count for this item);
+            # current_points balance may change from concurrent rewards — just check >= cost atomically.
+            if current_weekly != weekly:
+                return self._result("state_changed", quantity, unit_cost, points=current_points,
+                                    reason="weekly_purchase_changed")
+            purchased = int(current_weekly.get(str(item_id), 0))
             if purchased + quantity > weekly_limit:
                 return self._result(
-                    "limit_reached", quantity, unit_cost, points=expected_points, purchased=purchased
+                    "limit_reached", quantity, unit_cost, points=current_points, purchased=purchased
                 )
             cost = quantity * unit_cost
-            if expected_points < cost:
+            if current_points < cost:
                 return self._result(
-                    "points_insufficient", quantity, unit_cost, points=expected_points, purchased=purchased
+                    "points_insufficient", quantity, unit_cost, points=current_points, purchased=purchased
                 )
 
             back_columns = {
@@ -354,13 +356,14 @@ class TrainingPurchaseSqlRepository:
                     purchased=purchased, inventory=inventory,
                     subject=f"item:{item_id}",
                 )
-            points, purchased, inventory = expected_points - cost, purchased + quantity, inventory + quantity
+            points, purchased, inventory = current_points - cost, purchased + quantity, inventory + quantity
+            weekly = dict(current_weekly)
             weekly[str(item_id)] = purchased
             weekly_json = json.dumps(weekly, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
             changed = uow.execute(
                 "UPDATE player_data.training SET points=?,weekly_purchases=? "
-                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(points,0),?,1)=0",
-                (bind_sqlite_param(points, exact=True), weekly_json, user_id, bind_sqlite_param(expected_points, exact=True)),
+                "WHERE user_id=? AND COALESCE(points,0) >= ?",
+                (bind_sqlite_param(points, exact=True), weekly_json, user_id, bind_sqlite_param(cost, exact=True)),
             )
             if changed.rowcount != 1:
                 raise DomainError(

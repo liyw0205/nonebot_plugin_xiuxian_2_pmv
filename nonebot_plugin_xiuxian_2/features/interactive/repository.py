@@ -65,14 +65,15 @@ class InteractiveRepository:
         user = uow.query_one("SELECT COALESCE(exp,0) AS exp,level FROM user_xiuxian WHERE user_id = ?", (user_id,))
         if user is None:
             return ExpRewardResult("user_missing")
-        if (as_int_like(user["exp"]), str(user["level"])) != (expected_exp, expected_level):
-            return ExpRewardResult("state_changed", reason="exp_changed" if as_int_like(user["exp"]) != expected_exp else "level_changed")
+        # Only check level (reward formula depends on level); exp balance is accumulated incrementally.
+        if str(user["level"]) != expected_level:
+            return ExpRewardResult("state_changed", reason="level_changed")
         if uow.query_one("SELECT 1 AS present FROM interactive_exp_daily_claims WHERE user_id = ? AND business_date = ?", (user_id, day)):
             return ExpRewardResult("already_claimed")
-        final_exp = expected_exp
+        final_exp = as_int_like(user["exp"])
         if granted:
             final_exp += reward
-            changed = uow.execute("UPDATE user_xiuxian SET exp = ? WHERE user_id = ? AND xiuxian_int_cmp(COALESCE(exp,0),?)=0 AND level = ?", (final_exp, user_id, expected_exp, expected_level))
+            changed = uow.execute("UPDATE user_xiuxian SET exp = xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')) WHERE user_id = ? AND level = ?", (reward, user_id, expected_level))
             if changed.rowcount != 1:
                 raise DomainError("exp_write_rejected", "interactive exp write count mismatch")
             uow.execute("INSERT INTO interactive_exp_daily_claims(user_id,business_date,operation_id,exp_reward) VALUES (?,?,?,?)", (user_id, day, operation_id, reward))
@@ -96,14 +97,13 @@ class InteractiveRepository:
         user = uow.query_one("SELECT COALESCE(stone,0) AS stone FROM user_xiuxian WHERE user_id = ?", (user_id,))
         if user is None:
             return StoneRewardResult("user_missing")
-        if as_int_like(user["stone"]) != expected_stone:
-            return StoneRewardResult("state_changed", reason="stone_changed")
+        # Pure stone reward: rely on daily claim table for dedup, never reject on stone_changed.
         if uow.query_one("SELECT 1 AS present FROM interactive_stone_daily_claims WHERE user_id = ? AND business_date = ?", (user_id, day)):
             return StoneRewardResult("already_claimed")
-        final_stone = expected_stone
+        final_stone = as_int_like(user["stone"])
         if granted:
             final_stone += reward
-            changed = uow.execute("UPDATE user_xiuxian SET stone = xiuxian_int_store(?,'stone','actor') WHERE user_id = ? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')=0", (final_stone, user_id, expected_stone))
+            changed = uow.execute("UPDATE user_xiuxian SET stone = xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor'),'stone','actor') WHERE user_id = ?", (reward, user_id))
             if changed.rowcount != 1:
                 raise DomainError("stone_write_rejected", "interactive stone write count mismatch")
             uow.execute("INSERT INTO interactive_stone_daily_claims(user_id,business_date,operation_id,stone_reward) VALUES (?,?,?,?)", (user_id, day, operation_id, reward))

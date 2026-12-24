@@ -84,16 +84,24 @@ class InteractiveStoneDailyRewardServiceTests(unittest.TestCase):
             (refused.status, refused.granted, duplicate.status, granted.status),
         )
 
-    def test_state_change_and_operation_failure_leave_state_unchanged(self) -> None:
-        self.assertEqual("state_changed", self.settle(expected_stone=499).status)
+    def test_balance_change_still_applies_and_operation_failure_rolls_back(self) -> None:
+        # Stone balance changes (rewards/spending) must NOT block daily stone reward
+        changed = self.settle("balance-changed-stone", expected_stone=499)
+        self.assertEqual("applied", changed.status)
+        with db_backend.connection(self.database) as conn:
+            self.assertGreater(conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0], 500)
 
         def fail(checkpoint: str) -> None:
             if checkpoint == "after_claim":
                 raise RuntimeError("injected failure")
 
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("DELETE FROM interactive_stone_daily_reward_operations")
+            conn.execute("DELETE FROM interactive_stone_daily_claims")
+            conn.execute("UPDATE user_xiuxian SET stone=500")
         self.service = InteractiveStoneDailyRewardService(self.database, failure_hook=fail)
         with self.assertRaisesRegex(RuntimeError, "injected failure"):
-            self.settle(self.grant_operation)
+            self.settle("rollback-stone-op", expected_stone=500)
         with db_backend.connection(self.database) as conn:
             self.assertEqual(500, conn.execute("SELECT stone FROM user_xiuxian").fetchone()[0])
             has_claim = conn.table_exists("interactive_stone_daily_claims") and conn.execute(

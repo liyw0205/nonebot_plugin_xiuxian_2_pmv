@@ -207,15 +207,16 @@ class BossPurchaseSqlRepository:
                 boss = weekly_row or {"weekly": "{}"}
             if integral is None:return self._record(uow,operation_id,payload,result("state_changed"))
             current=self._weekly(boss["weekly"],today)
-            if require_exact_integer(integral["integral"], field="boss_integral", subject=user_id)!=expected_integral or current!=weekly:return self._record(uow,operation_id,payload,result("state_changed", reason="boss_integral_changed" if require_exact_integer(integral["integral"],field="boss_integral",subject=user_id)!=expected_integral else "weekly_purchase_changed"))
-            purchased=int(weekly.get(str(item_id),0) or 0)
-            if purchased+quantity>weekly_limit:return self._record(uow,operation_id,payload,result("limit_reached",purchased=purchased))
+            cur_integral=require_exact_integer(integral["integral"], field="boss_integral", subject=user_id)
+            if current!=weekly:return self._record(uow,operation_id,payload,result("state_changed",integral=cur_integral, reason="weekly_purchase_changed"))
+            purchased=int(current.get(str(item_id),0) or 0)
+            if purchased+quantity>weekly_limit:return self._record(uow,operation_id,payload,result("limit_reached",integral=cur_integral,purchased=purchased))
             cost=quantity*unit_cost
-            if expected_integral<cost:return self._record(uow,operation_id,payload,result("integral_insufficient",purchased=purchased))
+            if cur_integral<cost:return self._record(uow,operation_id,payload,result("integral_insufficient",integral=cur_integral,purchased=purchased))
             item=uow.query_one("SELECT COALESCE(goods_num,0) AS n,bind_num FROM back WHERE user_id=? AND goods_id=?",(user_id,item_id));inventory=int(item["n"]) if item else 0
             if inventory+quantity>max_goods_num:return self._record(uow,operation_id,payload,result("inventory_full",purchased=purchased,inventory=inventory))
-            new_integral,new_purchased,new_inventory=expected_integral-cost,purchased+quantity,inventory+quantity;weekly[str(item_id)]=new_purchased
-            changed = uow.execute("UPDATE player_data.boss_limit SET integral=xiuxian_int_store(?,'boss_integral','actor') WHERE user_id=? AND xiuxian_int_cmp(COALESCE(integral,0),?,1,'boss_integral','actor')=0", (bind_sqlite_param(new_integral,exact=True),user_id,bind_sqlite_param(expected_integral,exact=True)))
+            new_integral,new_purchased,new_inventory=cur_integral-cost,purchased+quantity,inventory+quantity;weekly=dict(current);weekly[str(item_id)]=new_purchased
+            changed = uow.execute("UPDATE player_data.boss_limit SET integral=xiuxian_int_store(?,'boss_integral','actor') WHERE user_id=? AND COALESCE(integral,0)>=?", (bind_sqlite_param(new_integral,exact=True),user_id,bind_sqlite_param(cost,exact=True)))
             if changed.rowcount != 1:
                 raise DomainError("boss_integral_write_rejected", "boss integral write did not affect one row",
                                   {"reason": "boss_integral_write_rejected", "subject": user_id})
