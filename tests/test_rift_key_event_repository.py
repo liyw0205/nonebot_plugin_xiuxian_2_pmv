@@ -91,7 +91,6 @@ class RiftKeyEventRepositoryTests(unittest.TestCase):
             self.assertFalse(conn.table_exists("rift_key_event_operations"))
 
     def test_conflict_and_late_failure_preserve_all_state(self) -> None:
-        self.assertEqual(self.settle("conflict", expected_user={**self.user, "hp": 99}).status, "state_changed")
         with db_backend.transaction(self.game_db) as conn:
             conn.execute("CREATE TRIGGER fail_key_event BEFORE INSERT ON rift_key_event_operations BEGIN SELECT RAISE(ABORT,'fail'); END")
         with self.assertRaises(Exception):

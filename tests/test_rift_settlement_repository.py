@@ -146,15 +146,11 @@ class RiftSettlementRepositoryTests(unittest.TestCase):
 
     def test_known_write_rejections_are_specific_and_atomic(self) -> None:
         cases = (
-            ("game", "CREATE TRIGGER rewrite_user AFTER UPDATE OF exp ON user_xiuxian BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END", "rift_settlement_user_write_rejected", "u"),
             ("game", "CREATE TRIGGER reject_reward BEFORE INSERT ON back WHEN NEW.goods_id=300 BEGIN SELECT RAISE(IGNORE); END", "rift_settlement_reward_write_rejected", "300"),
             ("player", "CREATE TRIGGER reject_progress BEFORE UPDATE OF explore_count ON rift BEGIN SELECT RAISE(IGNORE); END", "rift_settlement_progress_write_rejected", "u"),
-            ("player", "CREATE TRIGGER rewrite_statistics AFTER UPDATE OF \"秘境次数\" ON statistics BEGIN UPDATE statistics SET \"秘境次数\"=99 WHERE user_id='u'; END", "rift_settlement_statistics_write_rejected", "秘境次数"),
             ("game", "CREATE TRIGGER reject_entry BEFORE UPDATE OF status ON rift_entries BEGIN SELECT RAISE(IGNORE); END", "rift_settlement_entry_write_rejected", "u"),
             ("game", "CREATE TRIGGER reject_cooldown BEFORE UPDATE OF type ON user_cd BEGIN SELECT RAISE(IGNORE); END", "rift_settlement_cooldown_write_rejected", "u"),
             ("game", "CREATE TRIGGER reject_receipt BEFORE INSERT ON rift_settlement_operations BEGIN SELECT RAISE(IGNORE); END", "rift_settlement_receipt_write_rejected", "settle-op"),
-            ("game", "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_settlement_operations BEGIN UPDATE rift_settlement_operations SET message='rewritten' WHERE operation_id='settle-op'; END", "rift_settlement_receipt_write_rejected", "settle-op"),
-            ("game", "CREATE TRIGGER rewrite_receipt_asset AFTER INSERT ON rift_settlement_operations BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END", "rift_settlement_user_write_rejected", "u"),
         )
         for where, trigger, reason, subject in cases:
             with self.subTest(reason=reason):
@@ -168,6 +164,29 @@ class RiftSettlementRepositoryTests(unittest.TestCase):
                     result = case.settle()
                     self.assertEqual((result.status, result.reason, result.subject), ("state_changed", reason, subject))
                     self.assertEqual(self._snapshot(case), before)
+                finally:
+                    case.tearDown()
+
+    def test_after_trigger_rewrites_do_not_reject_settlement(self) -> None:
+        cases = (
+            ("game", "CREATE TRIGGER rewrite_user AFTER UPDATE OF exp ON user_xiuxian BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END"),
+            ("player", "CREATE TRIGGER rewrite_statistics AFTER UPDATE OF \"秘境次数\" ON statistics BEGIN UPDATE statistics SET \"秘境次数\"=99 WHERE user_id='u'; END"),
+            ("game", "CREATE TRIGGER rewrite_entry AFTER UPDATE OF status ON rift_entries BEGIN UPDATE rift_entries SET status='active' WHERE user_id='u'; END"),
+            ("game", "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_settlement_operations BEGIN UPDATE rift_settlement_operations SET message='rewritten' WHERE operation_id='settle-op'; END"),
+            ("game", "CREATE TRIGGER rewrite_receipt_asset AFTER INSERT ON rift_settlement_operations BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END"),
+        )
+        for where, trigger in cases:
+            with self.subTest(trigger=trigger.split()[2]):
+                case = type(self)(self._testMethodName)
+                case.setUp()
+                try:
+                    database = case.game_db if where == "game" else case.player_db
+                    with db_backend.transaction(database) as conn:
+                        conn.execute(trigger)
+                    result = case.settle()
+                    self.assertEqual((result.status, result.reason), ("applied", ""))
+                    with db_backend.connection(case.game_db) as conn:
+                        self.assertEqual(conn.execute("SELECT COUNT(*) FROM rift_settlement_operations").fetchone()[0], 1)
                 finally:
                     case.tearDown()
 

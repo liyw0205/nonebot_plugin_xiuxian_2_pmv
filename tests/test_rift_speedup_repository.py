@@ -197,13 +197,6 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                 "u",
             ),
             (
-                "CREATE TRIGGER rewrite_entry AFTER UPDATE OF duration ON rift_entries "
-                "BEGIN UPDATE rift_entries SET duration=99 WHERE user_id='u'; END",
-                "rift_speedup_entry_write_rejected",
-                "entry-rejected",
-                "u",
-            ),
-            (
                 "CREATE TRIGGER reject_cd BEFORE UPDATE OF scheduled_time ON user_cd "
                 "BEGIN SELECT RAISE(IGNORE); END",
                 "rift_speedup_cooldown_write_rejected",
@@ -216,13 +209,6 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                 "rift_speedup_receipt_write_rejected",
                 "receipt-rejected",
                 "receipt-rejected",
-            ),
-            (
-                "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_speedup_operations "
-                "BEGIN UPDATE rift_speedup_operations SET new_time=99 WHERE operation_id='receipt-rewritten'; END",
-                "rift_speedup_receipt_write_rejected",
-                "receipt-rewritten",
-                "receipt-rewritten",
             ),
         )
         for trigger, reason, operation_id, subject in cases:
@@ -253,6 +239,30 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                         self.assertEqual(conn.execute(
                             "SELECT COUNT(*) FROM rift_speedup_operations"
                         ).fetchone()[0], 0)
+
+    def test_after_trigger_rewrites_do_not_reject_speedup(self):
+        for trigger in (
+            "CREATE TRIGGER rewrite_entry AFTER UPDATE OF duration ON rift_entries "
+            "BEGIN UPDATE rift_entries SET duration=99 WHERE user_id='u'; END",
+            "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_speedup_operations "
+            "BEGIN UPDATE rift_speedup_operations SET new_time=99 WHERE operation_id='receipt-rewritten'; END",
+        ):
+            with self.subTest(trigger=trigger.split()[2]):
+                with tempfile.TemporaryDirectory() as temp:
+                    database = Path(temp) / "game.db"
+                    self._create_state(database)
+                    with db_backend.transaction(database) as conn:
+                        conn.execute(trigger)
+
+                    result = RiftSpeedupSqlRepository(database).apply(
+                        "receipt-rewritten", "u", 9, None, None, 50
+                    )
+
+                    self.assertEqual(result.status, "applied")
+                    with db_backend.connection(database) as conn:
+                        self.assertEqual(conn.execute(
+                            "SELECT COUNT(*) FROM rift_speedup_operations"
+                        ).fetchone()[0], 1)
 
     def test_receipt_rejection_recovers_with_same_operation(self):
         with tempfile.TemporaryDirectory() as temp:

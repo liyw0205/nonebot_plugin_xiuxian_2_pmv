@@ -160,11 +160,6 @@ class RiftDemonTokenRepositoryTests(unittest.TestCase):
                 "u",
             ),
             (
-                "CREATE TRIGGER rewrite_user AFTER UPDATE OF exp ON user_xiuxian BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END",
-                "rift_demon_token_user_write_rejected",
-                "u",
-            ),
-            (
                 "CREATE TRIGGER reject_reward BEFORE INSERT ON back WHEN NEW.goods_id=300 BEGIN SELECT RAISE(IGNORE); END",
                 "rift_demon_token_reward_write_rejected",
                 "300",
@@ -172,16 +167,6 @@ class RiftDemonTokenRepositoryTests(unittest.TestCase):
             (
                 "CREATE TRIGGER reject_progress BEFORE UPDATE OF explore_count ON rift BEGIN SELECT RAISE(IGNORE); END",
                 "rift_demon_token_progress_write_rejected",
-                "u",
-            ),
-            (
-                "CREATE TRIGGER rewrite_statistics AFTER UPDATE OF \"秘境打怪\" ON statistics BEGIN UPDATE statistics SET \"秘境打怪\"=99 WHERE user_id='u'; END",
-                "rift_demon_token_statistics_write_rejected",
-                "秘境打怪",
-            ),
-            (
-                "CREATE TRIGGER rewrite_entry AFTER UPDATE OF status ON rift_entries BEGIN UPDATE rift_entries SET status='active' WHERE user_id='u'; END",
-                "rift_demon_token_entry_write_rejected",
                 "u",
             ),
             (
@@ -194,28 +179,43 @@ class RiftDemonTokenRepositoryTests(unittest.TestCase):
                 "rift_demon_token_receipt_write_rejected",
                 "boss-op",
             ),
-            (
-                "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_demon_token_battle_operations BEGIN UPDATE rift_demon_token_battle_operations SET message='rewritten' WHERE operation_id='boss-op'; END",
-                "rift_demon_token_receipt_write_rejected",
-                "boss-op",
-            ),
-            (
-                "CREATE TRIGGER rewrite_receipt_asset AFTER INSERT ON rift_demon_token_battle_operations BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END",
-                "rift_demon_token_user_write_rejected",
-                "u",
-            ),
         )
         for trigger, reason, subject in cases:
             with self.subTest(reason=reason):
-                database = self.player_db if ("statistics" in trigger or "progress" in trigger) else self.game_db
-                with db_backend.transaction(database) as conn:
-                    conn.execute(trigger)
-                before = self._snapshot_state()
-                result = self.settle()
-                self.assertEqual((result.status, result.reason, result.subject), ("state_changed", reason, subject))
-                self.assertEqual(self._snapshot_state(), before)
-                with db_backend.transaction(database) as conn:
-                    conn.execute(f"DROP TRIGGER {trigger.split()[2]}")
+                case = type(self)(self._testMethodName)
+                case.setUp()
+                try:
+                    database = case.player_db if ("statistics" in trigger or "progress" in trigger) else case.game_db
+                    with db_backend.transaction(database) as conn:
+                        conn.execute(trigger)
+                    before = case._snapshot_state()
+                    result = case.settle()
+                    self.assertEqual((result.status, result.reason, result.subject), ("state_changed", reason, subject))
+                    self.assertEqual(case._snapshot_state(), before)
+                finally:
+                    case.tearDown()
+
+    def test_after_trigger_rewrites_do_not_reject_battle_settlement(self) -> None:
+        triggers = (
+            "CREATE TRIGGER rewrite_user AFTER UPDATE OF exp ON user_xiuxian BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END",
+            "CREATE TRIGGER rewrite_statistics AFTER UPDATE OF \"秘境打怪\" ON statistics BEGIN UPDATE statistics SET \"秘境打怪\"=99 WHERE user_id='u'; END",
+            "CREATE TRIGGER rewrite_entry AFTER UPDATE OF status ON rift_entries BEGIN UPDATE rift_entries SET status='active' WHERE user_id='u'; END",
+            "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_demon_token_battle_operations BEGIN UPDATE rift_demon_token_battle_operations SET message='rewritten' WHERE operation_id='boss-op'; END",
+            "CREATE TRIGGER rewrite_receipt_asset AFTER INSERT ON rift_demon_token_battle_operations BEGIN UPDATE user_xiuxian SET stone=999 WHERE user_id='u'; END",
+        )
+        for trigger in triggers:
+            with self.subTest(trigger=trigger.split()[2]):
+                case = type(self)(self._testMethodName)
+                case.setUp()
+                try:
+                    database = case.player_db if "statistics" in trigger else case.game_db
+                    with db_backend.transaction(database) as conn:
+                        conn.execute(trigger)
+                    result = case.settle()
+                    self.assertEqual((result.status, result.reason), ("applied", ""))
+                    self.assertEqual(case._snapshot_state()[0]["receipt"], 1)
+                finally:
+                    case.tearDown()
 
     def test_receipt_rejection_recovers_and_replays_without_duplicate_writes(self) -> None:
         with db_backend.transaction(self.game_db) as conn:

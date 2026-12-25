@@ -52,10 +52,6 @@ class RiftSpeedupSqlRepository:
         )
         if inventory is None or int(inventory.get("goods_num", 0) or 0) < 1:
             return RiftSpeedupResult("item_missing", current_duration, current, create_time, subject=user_id)
-        before_goods = int(inventory["goods_num"])
-        before_bind = int(inventory.get("bind_num", 0) or 0)
-        expected_goods = before_goods - 1
-        expected_bind = min(max(before_bind - 1, 0), before_goods - 1)
         snapshot = json.dumps(updated, ensure_ascii=False, sort_keys=True)
         bind_update = ""
         if "bind_num" in back_columns:
@@ -68,17 +64,7 @@ class RiftSpeedupSqlRepository:
                     + " WHERE user_id=? AND goods_id=? AND COALESCE(goods_num,0)>=1",
                     (user_id, item_id),
                 )
-                saved_inventory = uow.query_one(
-                    "SELECT goods_num" + (",bind_num" if "bind_num" in back_columns else "")
-                    + " FROM back WHERE user_id=? AND goods_id=?",
-                    (user_id, item_id),
-                )
-                if (
-                    consumed.rowcount != 1
-                    or saved_inventory is None
-                    or int(saved_inventory.get("goods_num", -1)) != expected_goods
-                    or ("bind_num" in back_columns and int(saved_inventory.get("bind_num", -1)) != expected_bind)
-                ):
+                if consumed.rowcount != 1:
                     raise _SpeedupWriteRejected(RiftSpeedupResult(
                         "state_changed", current_duration, current, create_time,
                         reason="rift_speedup_item_write_rejected", subject=user_id,
@@ -88,16 +74,7 @@ class RiftSpeedupSqlRepository:
                     "UPDATE rift_entries SET rift_data=?,duration=? WHERE user_id=? AND status='active'",
                     (snapshot, new_time, user_id),
                 )
-                saved_entry = uow.query_one(
-                    "SELECT rift_data,status,duration FROM rift_entries WHERE user_id=?", (user_id,)
-                )
-                if (
-                    changed_entry.rowcount != 1
-                    or saved_entry is None
-                    or str(saved_entry["status"]) != "active"
-                    or int(saved_entry["duration"]) != new_time
-                    or not self._json_matches(saved_entry["rift_data"], updated)
-                ):
+                if changed_entry.rowcount != 1:
                     raise _SpeedupWriteRejected(RiftSpeedupResult(
                         "state_changed", current_duration, current, create_time,
                         reason="rift_speedup_entry_write_rejected", subject=user_id,
@@ -106,20 +83,7 @@ class RiftSpeedupSqlRepository:
                 changed_cd = uow.execute(
                     "UPDATE user_cd SET scheduled_time=? WHERE user_id=? AND type=3", (new_time, user_id)
                 )
-                saved_cd = uow.query_one(
-                    "SELECT type,create_time,scheduled_time FROM user_cd WHERE user_id=?", (user_id,)
-                )
-                try:
-                    saved_scheduled = int(saved_cd["scheduled_time"]) if saved_cd is not None else None
-                except (TypeError, ValueError):
-                    saved_scheduled = None
-                if (
-                    changed_cd.rowcount != 1
-                    or saved_cd is None
-                    or int(saved_cd["type"]) != 3
-                    or str(saved_cd["create_time"]) != str(create_time)
-                    or saved_scheduled != new_time
-                ):
+                if changed_cd.rowcount != 1:
                     raise _SpeedupWriteRejected(RiftSpeedupResult(
                         "state_changed", current_duration, current, create_time,
                         reason="rift_speedup_cooldown_write_rejected", subject=user_id,
@@ -130,22 +94,7 @@ class RiftSpeedupSqlRepository:
                     "VALUES(?,?,?,?,?)",
                     (operation_id, payload, new_time, snapshot, create_time),
                 )
-                saved_receipt = uow.query_one(
-                    "SELECT payload,new_time,rift_data,create_time FROM rift_speedup_operations WHERE operation_id=?",
-                    (operation_id,),
-                )
-                receipt_matches = False
-                if saved_receipt is not None:
-                    try:
-                        receipt_matches = (
-                            str(saved_receipt["payload"]) == payload
-                            and int(saved_receipt["new_time"]) == new_time
-                            and self._json_matches(saved_receipt["rift_data"], updated)
-                            and str(saved_receipt["create_time"]) == str(create_time)
-                        )
-                    except (TypeError, ValueError):
-                        receipt_matches = False
-                if receipt.rowcount != 1 or not receipt_matches:
+                if receipt.rowcount != 1:
                     raise _SpeedupWriteRejected(RiftSpeedupResult(
                         "state_changed", current_duration, current, create_time,
                         reason="rift_speedup_receipt_write_rejected", subject=operation_id,
