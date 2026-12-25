@@ -42,18 +42,20 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
 
     @staticmethod
     def _parse_datetime(value: Any) -> datetime | None:
-        from ...infrastructure.clock_parsing import to_business_naive_strict
+        from ...infrastructure.clock_parsing import to_business_naive
 
-        return to_business_naive_strict(value)
+        return to_business_naive(value)
 
     def _elapsed_minutes(self, started_at: Any) -> int | None:
-        from ...infrastructure.clock_parsing import business_now
+        from ...infrastructure.clock_parsing import business_now, elapsed_minutes_from_cd_time, is_blank_cd_time, to_business_naive
 
-        started = self._parse_datetime(started_at)
-        if started is None:
+        if is_blank_cd_time(started_at) or to_business_naive(started_at) is None:
             return None
+        started = to_business_naive(started_at)
         current = business_now(self.clock)
-        return max(0, int((current - started).total_seconds() // 60))
+        if isinstance(started_at, datetime) or "." in str(started_at) or "+" in str(started_at) or str(started_at).strip().endswith("Z"):
+            return max(0, int((current - started).total_seconds() // 60))
+        return max(0, elapsed_minutes_from_cd_time(started_at, now=current, on_error=0))
 
     def settle(
         self,

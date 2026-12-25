@@ -132,17 +132,21 @@ def _parse_rift_datetime(value) -> datetime:
 
 
 def _rift_elapsed_minutes(value, *, now: datetime | None = None) -> int:
-    from ....infrastructure.clock_parsing import business_now, is_blank_cd_time, to_business_naive_strict
+    from ....infrastructure.clock_parsing import business_now, elapsed_minutes_from_cd_time, is_blank_cd_time, to_business_naive
 
     # 坏/空/不可解析时间：给足时长，让 type=3 能走结算而不是卡「尚未到结算时间」
     if is_blank_cd_time(value):
         return 10**9
-    started = to_business_naive_strict(value)
-    if started is None:
+    if to_business_naive(value) is None:
         return 10**9
     try:
         current = business_now(now if now is not None else runtime_clock)
-        return max(0, int((current - started).total_seconds() // 60))
+        # 带微秒的 format_cd_time 标准北京 naive 严格按北京时间差计算（避免任何 UTC 猜测）；
+        # 无微秒的历史串交由 elapsed_minutes_from_cd_time 兼容旧 UTC 写入。
+        if isinstance(value, datetime) or "." in str(value) or "+" in str(value) or str(value).strip().endswith("Z"):
+            started = to_business_naive(value)
+            return max(0, int((current - started).total_seconds() // 60))
+        return elapsed_minutes_from_cd_time(value, now=current, on_error=10**9)
     except Exception:
         return 10**9
 
