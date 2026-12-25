@@ -42,6 +42,7 @@ def register(case):
           "真实宗主与同宗候选成员", "owner、双方职位和回执真实持久化；重放不重复传位并保留冲突原因",
           group="sect-owner-transfer-parameters")
     async def owner_transfer(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         sid = seed_sect(probe)
         database = probe.context.paths.game_db
         command = "宗主传位 [CQ:at,qq=900002]"
@@ -55,7 +56,7 @@ def register(case):
         assert "已经完成" in replay and "继任" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("宗主传位", "宗主传位 [CQ:at,qq=900003]", actor="900001", number=960110)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -179,6 +180,7 @@ def register(case):
           "真实宗主、开放宗门和同宗成员", "join_open 与两张永久回执实际持久化；重放不重复修改，换 actor 保留冲突原因",
           group="sect-join-state-parameters")
     async def join_state_replay(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         sid = seed_sect(probe)
         database = probe.context.paths.game_db
         closed = await probe.command("关闭宗门加入", "关闭宗门加入", actor="900001", number=960180)
@@ -197,7 +199,7 @@ def register(case):
         assert "已经完成" in open_replay and "已开放宗门加入" not in open_replay, open_replay
         probe.clear_cooldowns()
         conflict = await probe.command("开放宗门加入", "开放宗门加入", actor="900002", number=960181)
-        assert "冲突" in conflict or "不同" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -315,6 +317,7 @@ def register(case):
           "目标尚未入宗，另有可用宗门", "成员职位、人数和永久回执实际持久化；重放不重复加入，换目标保留冲突原因",
           group="sect-member-join-parameters")
     async def member_join_replay(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         sid = seed_sect(probe, members=False)
         database = probe.context.paths.game_db
         first = await probe.command("加入宗门", "加入宗门 参数测试宗", actor="900002", number=960190)
@@ -326,7 +329,7 @@ def register(case):
         assert "已经完成" in replay and "欢迎" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("加入宗门", "加入宗门 参数测试宗", actor="900001", number=960190)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -506,6 +509,7 @@ def register(case):
     @case("sect-donate-valid-amount", "宗门捐献", "正整数灵石数量", "真实宗主、宗门和充足灵石",
           "扣款、贡献/建设/资材增加和回执持久化，重放不重复且提示已完成", group="sect-donation-parameters")
     async def donate(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         sid = seed_sect(probe)
         database = probe.context.paths.game_db
         before = balances(probe)
@@ -518,7 +522,7 @@ def register(case):
         replay = await probe.command("宗门捐献", "宗门捐献 1000", number=960001)
         assert "已经完成" in replay and "捐献灵石1000枚" not in replay, replay
         conflict = await probe.command("宗门捐献", "宗门捐献 2000", number=960001)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         assert balances(probe) == after and probe.rows(database, "SELECT sect_scale,sect_materials FROM sects WHERE sect_id=?", (sid,)) == saved
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
@@ -560,6 +564,7 @@ def register(case):
     @case("sect-position-replay-conflict", "宗门职位变更", "职位名称成功/同消息重放/改参", "真实宗主与同宗成员，职位名额可用",
           "职位实际持久化；重放不重复播报；改参保留operation_conflict", group="sect-position-parameters")
     async def position_replay(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         sid = seed_sect(probe)
         module = sect_module()
         target = next((key, value["title"]) for key, value in module.jsondata.sect_config_data().items() if value["title"] == "长老")
@@ -571,7 +576,7 @@ def register(case):
         assert "已经完成" in replay and "传长老" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("宗门职位变更", "宗门职位变更 诊断对手 外门弟子", number=960040)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch
         from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
@@ -719,6 +724,7 @@ def register(case):
     @case("sect-rename-replay-conflict", "宗门改名", "成功后同消息/改参重放", "真实宗主、改名费用和易名符",
           "同消息提示已完成且不重复扣费，改参保留操作冲突原因", group="sect-rename-parameters")
     async def rename_replay(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         sid = seed_sect(probe)
         module = sect_module()
         cost = module.XiuConfig().sect_rename_cost
@@ -733,7 +739,7 @@ def register(case):
         assert "未重复扣除资源" in replay and "传宗门" not in replay, replay
         probe.clear_cooldowns()
         conflict = await probe.command("宗门改名", "宗门改名 另一个宗门", number=960010)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         assert probe.rows(probe.context.paths.game_db, "SELECT sect_name,sect_used_stone FROM sects WHERE sect_id=?", (sid,)) == before
         from types import SimpleNamespace
         from unittest.mock import AsyncMock, patch

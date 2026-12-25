@@ -79,6 +79,7 @@ def register(case):
         outcome="rejection",
     )
     async def receipt_ignore(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         _, sid, database = prepare(probe)
         before = probe.rows(
             database,
@@ -102,7 +103,7 @@ def register(case):
             "BEGIN SELECT RAISE(IGNORE); END",
         )
         failed = await probe.command("升级攻击修炼", "升级攻击修炼 1", number=989101)
-        assert "记录未能保存" in failed and "撤销" in failed, failed
+        assert reason_text("sect_practice_receipt_write_rejected") in failed, failed
         assert probe.rows(database, "SELECT stone,atkpractice FROM user_xiuxian WHERE user_id='900001'") == before
         assert probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,)) == sect_before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_practice_operations") == [(0,)]
@@ -125,6 +126,7 @@ def register(case):
         outcome="rejection",
     )
     async def late_player_rewrite(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         _, sid, database = prepare(probe)
         before = probe.rows(
             database,
@@ -141,7 +143,7 @@ def register(case):
             "BEGIN UPDATE user_xiuxian SET stone=stone+777 WHERE user_id='900001'; END",
         )
         failed = await probe.command("升级攻击修炼", "升级攻击修炼 1", number=989102)
-        assert "灵石与角色修炼等级保存失败" in failed and "回滚" in failed, failed
+        assert reason_text("sect_practice_player_write_rejected") in failed, failed
         assert probe.rows(database, "SELECT stone,atkpractice FROM user_xiuxian WHERE user_id='900001'") == before
         assert probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,)) == sect_before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_practice_operations") == [(0,)]
@@ -156,6 +158,7 @@ def register(case):
         group="sect-practice-parameters",
     )
     async def three_types(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         _, sid, database = prepare(probe)
         commands = (("升级攻击修炼", "atkpractice", 989111), ("升级元血修炼", "hppractice", 989112), ("升级灵海修炼", "mppractice", 989113))
         replies = []
@@ -176,7 +179,7 @@ def register(case):
         assert "已经完成" in replay and probe.rows(database, "SELECT COUNT(*) FROM sect_practice_operations")[0][0] == 3, replay
         probe.clear_cooldowns()
         conflict = await probe.command("升级攻击修炼", "升级攻击修炼 2", number=989111)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert reason_text("operation_conflict") in conflict, conflict
         await transport_contract(replies[0])
         probe.evidence.update(state=state, sect=sect, replay=replay, conflict=conflict, adapter_contracts=4)
 

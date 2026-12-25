@@ -49,13 +49,14 @@ def register(case):
           "具体回执拒写原因，资材/BuffInfo/trigger副作用整笔回滚并可恢复",
           group="sect-secbuff-handoff", outcome="rejection")
     async def receipt_ignore(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         _, sid, buff_id, buff, cost, database = prepare(probe)
         before = probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,))
         probe.seed(database, "CREATE TABLE isolated_effect(name TEXT)")
         probe.seed(database, "CREATE TRIGGER ignore_secbuff_receipt BEFORE INSERT ON sect_secbuff_learn_operations "
                    "BEGIN INSERT INTO isolated_effect VALUES('receipt'); SELECT RAISE(IGNORE); END")
         reply = await probe.command("学习宗门神通", f"学习宗门神通 {buff['name']}", number=988101)
-        assert "记录未能保存" in reply and "撤销" in reply
+        assert reason_text("sect_secbuff_receipt_write_rejected") in reply, reply
         assert probe.rows(database, "SELECT sect_materials FROM sects WHERE sect_id=?", (sid,)) == before
         assert probe.rows(database, "SELECT sec_buff FROM BuffInfo WHERE user_id='900001'") == [(0,)]
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_secbuff_learn_operations") == [(0,)]

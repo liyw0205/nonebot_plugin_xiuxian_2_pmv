@@ -25,7 +25,8 @@ class SectOwnerTransferParameterDispatchTests(unittest.TestCase):
         self.assertEqual({"pass": 1}, evidence["summary"])
         row = evidence["results"][0]
         self.assertEqual(row["evidence"]["adapter_contracts"], 4)
-        self.assertIn("这条指令已用于另一项内容", row["evidence"]["conflict"])
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        self.assertIn(reason_text("operation_conflict"), row["evidence"]["conflict"])
 
     def test_owner_transfer_write_rejections_recover(self):
         evidence = self._run("sect-owner-transfer-recovery")

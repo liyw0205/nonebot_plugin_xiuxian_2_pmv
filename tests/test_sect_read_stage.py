@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
-from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
+from nonebot_plugin_xiuxian_2.core.numeric import as_int_like, bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.member_repository import SectMemberSqlRepository
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
@@ -70,7 +70,9 @@ class SectReadFixture(unittest.TestCase):
         rules = {"等级建设度": 5000000,
                  "宗门丹房参数": {"elixir_room_level": {"1": {"name": "Room"}}}}
         namespace = {
+            "__package__": "nonebot_plugin_xiuxian_2.features.sect.presentation",
             "CommandArg": lambda: None,
+            "as_int_like": as_int_like,
             "assign_bot": AsyncMock(return_value=(None, None)),
             "check_user": lambda event: (True, self.app.get_user_profile("u"), ""),
             "handle_send": sender, "sect_application": self.app,
