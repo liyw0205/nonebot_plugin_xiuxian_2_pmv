@@ -3336,8 +3336,22 @@ function isHttpUrl(url) {
     return /^https?:\/\//i.test(String(url || '').trim());
 }
 
-function renderAvatarImage(url) {
-    return `<img class="avatar-img" src="${escapeHtml(url)}" alt="" loading="lazy" draggable="false">`;
+function renderAvatarImage(url, fallback = '') {
+    const backup = isHttpUrl(fallback) ? ` data-fallback="${escapeHtml(fallback)}"` : '';
+    return `<img class="avatar-img" src="${escapeHtml(url)}"${backup} alt="" loading="lazy" draggable="false">`;
+}
+
+function onMessageAvatarError(event) {
+    const image = event.target;
+    if (!image.matches?.('.msg-avatar > img.avatar-img')) return;
+    const fallback = image.dataset.fallback;
+    if (isHttpUrl(fallback) && fallback !== image.src) {
+        delete image.dataset.fallback;
+        image.src = fallback;
+        return;
+    }
+    const box = image.parentElement;
+    box.textContent = getInitial(box.dataset.name, '机');
 }
 
 function getMentionName(userId, mentionMap = {}) {
@@ -4331,10 +4345,10 @@ function renderAvatar(row, isSend = false) {
              onpointerup="cancelAvatarMentionPress()"
              onpointercancel="cancelAvatarMentionPress()"
              onpointerleave="cancelAvatarMentionPress()"`
-        : ` class="msg-avatar"`;
+        : ` class="msg-avatar" data-name="${escapeHtml(name)}"`;
 
     if (avatar && isHttpUrl(avatar)) {
-        return `<div${mentionAttrs}>${renderAvatarImage(avatar)}</div>`;
+        return `<div${mentionAttrs}>${renderAvatarImage(avatar, row.avatar_fallback)}</div>`;
     }
 
     if (isSend) {
@@ -6891,6 +6905,7 @@ async function initMessagesPage() {
         }
     });
     addMessagePageListener(document.getElementById('messageList'), 'scroll', onMessageListScroll, { passive: true });
+    addMessagePageListener(document.getElementById('messageList'), 'error', onMessageAvatarError, true);
     addMessagePageListener(document, 'pointerdown', suppressNonMentionableAvatarPointer, true);
     addMessagePageListener(document, 'contextmenu', suppressNativeAvatarContextMenu, true);
     addMessagePageListener(document, 'dragstart', suppressNativeAvatarDrag, true);

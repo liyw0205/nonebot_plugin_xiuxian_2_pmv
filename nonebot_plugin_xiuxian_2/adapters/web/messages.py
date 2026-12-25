@@ -1341,12 +1341,13 @@ def fill_message_display_profiles(rows: list[dict]) -> list[dict]:
             r["nickname"] = display_name
             r["avatar"] = build_bot_avatar_url(adapter, bot_id, bot) or str(r.get("avatar") or "")
         else:
-            r["avatar"] = build_user_avatar_url(
-                adapter,
-                bot_id,
-                str(r.get("user_id") or ""),
-                str(r.get("avatar") or ""),
-            )
+            user_id = str(r.get("user_id") or "")
+            existing = str(r.get("avatar") or "").strip()
+            r["avatar"] = build_user_avatar_url(adapter, bot_id, user_id, existing)
+            if r.get("scene") == "group" and is_qq_adapter_name(adapter) and is_http_url(existing):
+                fallback = build_user_avatar_url(adapter, bot_id, user_id)
+                if fallback and fallback != existing:
+                    r["avatar_fallback"] = fallback
 
     return rows
 
@@ -1360,6 +1361,9 @@ def fill_session_display_profiles(
     human_names = human_names or {}
     for r in rows:
         scene = str(r.get("scene") or "")
+        if scene in ("group", "channel_group"):
+            # The latest message carries its author's avatar, not a group icon.
+            r["avatar"] = ""
         if scene not in ("private", "channel_private"):
             continue
 

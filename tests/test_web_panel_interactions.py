@@ -471,6 +471,32 @@ assert.equal(replacement.dataset.activePanel, 'service');
 """, source)
 
 
+def test_message_avatar_retries_once_then_keeps_the_mention_target():
+    source = (ROOT / "panel_templates/messages.html").read_text(encoding="utf-8")
+    functions = re.findall(
+        r"function (?:escapeHtml|getInitial|isHttpUrl|renderAvatarImage|renderAvatar|onMessageAvatarError)\(.*?\n\}",
+        source, re.S,
+    )
+    run_node(r"""
+const assert = require('node:assert/strict');
+const context = {};
+require('node:vm').runInNewContext(JSON.parse(require('node:fs').readFileSync(0, 'utf8')), context);
+const row = {user_id:'member', username:'alice', avatar:'https://example.invalid/a?v=1&size=2',
+             avatar_fallback:'https://q.qlogo.cn/qqapp/app/member/0'};
+const html = context.renderAvatar(row);
+assert.ok(html.includes('src="https://example.invalid/a?v=1&amp;size=2"'));
+assert.ok(html.includes('data-fallback="' + row.avatar_fallback + '"'));
+const box = {dataset:{name:row.username, userId:row.user_id}};
+const img = {matches:()=>true, src:row.avatar, dataset:{fallback:row.avatar_fallback}, parentElement:box};
+context.onMessageAvatarError({target:img});
+assert.equal(img.src, row.avatar_fallback);
+assert.equal(img.dataset.fallback, undefined);
+context.onMessageAvatarError({target:img});
+assert.equal(box.textContent, 'A');
+assert.equal(box.dataset.userId, row.user_id);
+""", "\n".join(functions))
+
+
 def test_continuous_message_scroll_does_not_starve_history_loading():
     source = (ROOT / "panel_templates/messages.html").read_text(encoding="utf-8")
     function = re.search(r"function onMessageListScroll\(\) \{.*?\n\}", source, re.S).group()
