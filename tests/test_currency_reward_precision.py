@@ -102,16 +102,29 @@ class SqlNumericRejectionTests(unittest.TestCase):
             db = Path(directory) / "game.db"
             with DatabaseUnitOfWork(db) as uow:
                 uow.execute("CREATE TABLE account(user_id TEXT,stone INTEGER)")
-                uow.execute("INSERT INTO account VALUES('u',?)", (float(2**63),))
+                uow.execute("INSERT INTO account VALUES('u',100)")
             for backend in (lambda: DatabaseUnitOfWork(db), lambda: db_backend.transaction(db)):
                 with self.subTest(backend=backend):
                     with self.assertRaises(DomainError) as caught:
                         with backend() as conn:
                             conn.execute("UPDATE account SET user_id='v'")
-                            conn.execute("UPDATE account SET stone=xiuxian_int_store(xiuxian_int_sub(stone,1,'stone','actor'))")
+                            conn.execute("UPDATE account SET stone=xiuxian_int_store(xiuxian_int_sub(stone,?,'stone','actor'))", (float(2**63),))
                     self.assertEqual(("currency_precision_unavailable", "stone_precision_lost_real", "actor"), (caught.exception.code, caught.exception.details["reason"], caught.exception.details["subject"]))
                     with sqlite3.connect(db) as conn:
-                        self.assertEqual(("u", float(2**63)), conn.execute("SELECT * FROM account").fetchone())
+                        self.assertEqual(("u", 100), conn.execute("SELECT * FROM account").fetchone())
+
+    def test_legacy_real_cell_left_operand_is_coerced_in_sql_arithmetic(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "game.db"
+            with DatabaseUnitOfWork(db) as uow:
+                uow.execute("CREATE TABLE account(user_id TEXT,stone INTEGER)")
+                uow.execute("INSERT INTO account VALUES('u',?)", (float(2**63),))
+            with DatabaseUnitOfWork(db) as uow:
+                uow.execute("UPDATE account SET stone=xiuxian_int_store(xiuxian_int_sub(stone,1,'stone','actor'))")
+            with DatabaseUnitOfWork(db, read_only=True) as uow:
+                self.assertEqual(2**63 - 1, as_int_like(uow.query_one("SELECT stone FROM account")["stone"]))
 
     def test_unknown_sql_error_is_not_reclassified(self):
         import tempfile

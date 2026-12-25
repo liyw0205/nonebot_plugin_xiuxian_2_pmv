@@ -60,7 +60,7 @@ def register(case):
             assert f"{reward}" in reply and "\u4f60\u83b7\u5f97\u4e86" in reply, reply
             assert state(probe)[0] == [("900001", 1000 + reward, 1, 0), ("900002", 1000, 0, 0)]
             after = state(probe)
-            assert "\u5df2\u7ecf\u5904\u7406" in await probe.command(command, number=997001)
+            assert "\u4e0d\u4f1a\u91cd\u590d\u9886\u53d6" in await probe.command(command, number=997001)
             assert state(probe) == after
             assert "\u4eca\u65e5\u673a\u7f18\u5df2\u7ecf\u9886\u53d6" in await probe.command(command, number=997002)
             assert state(probe)[0:4] == after[0:4]
@@ -91,7 +91,7 @@ def register(case):
                 assert probe.rows(probe.context.paths.game_db,
                     "SELECT stone,is_novice FROM user_xiuxian WHERE user_id=?", (user,)) == [(1000 + stone, 1)]
                 after = state(probe)
-                assert "\u5df2\u7ecf\u5904\u7406" in await probe.command(command, actor=user, number=number, event_type=event_type)
+                assert "\u4e0d\u4f1a\u91cd\u590d\u9886\u53d6" in await probe.command(command, actor=user, number=number, event_type=event_type)
                 assert state(probe) == after
             before = state(probe)
             reply = await probe.command(command, number=997103)
@@ -192,7 +192,7 @@ def register(case):
                 reply = await probe.command(command, number=997400 + index)
                 assert "\u4f60\u83b7\u5f97\u4e86" in reply or "\u9886\u53d6\u6210\u529f" in reply, reply
                 after = state(probe)
-                assert "\u5df2\u7ecf\u5904\u7406" in await probe.command(command, number=997400 + index)
+                assert "\u4e0d\u4f1a\u91cd\u590d\u9886\u53d6" in await probe.command(command, number=997400 + index)
                 assert state(probe) == after
             probe.evidence.update(refused_writes=4, full_rollback=True, same_event_recovery=True,
                                   replay_unchanged=True, final_state=state(probe))
@@ -219,6 +219,6 @@ def register(case):
                 after = state(probe)
                 assert after[0] != before[0] and len(after[-1]) == len(before[-1]) + 1
                 assert after[-1][-1][-1] == "applied"
-                assert "\u5df2\u7ecf\u5904\u7406" in await probe.command(command, number=997500 + index)
+                assert "\u4e0d\u4f1a\u91cd\u590d\u9886\u53d6" in await probe.command(command, number=997500 + index)
                 assert state(probe) == after
             probe.evidence.update(committed_despite_send_failure=True, replay_unchanged=True, final_state=state(probe))

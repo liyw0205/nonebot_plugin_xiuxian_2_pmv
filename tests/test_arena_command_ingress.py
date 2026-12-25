@@ -16,6 +16,7 @@ import tests  # Establish isolated paths before importing plugin modules.
 import pytest
 
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError
+from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 from nonebot_plugin_xiuxian_2.features.arena.application import ArenaApplication
 from nonebot_plugin_xiuxian_2.features.arena.migrations import (
     apply_arena_purchase,
@@ -267,7 +268,7 @@ def test_purchase_reused_event_with_changed_original_quantity_or_item_is_conflic
     with patch.object(context.opponents, "state", side_effect=AssertionError("conflict must precede state")):
         message = handlers.run("arena_buy_", changed, event_id="conflict")
     assert SUCCESS not in message
-    assert message == "竞技场兑换：这条指令已用于另一项内容，请重新发送指令。"
+    assert message == f"竞技场兑换：{reason_text('operation_conflict')}"
     assert _purchase_state(context) == before
     assert _query(context.game, "SELECT COUNT(*) FROM arena_purchase_operations") == [(1,)]
 

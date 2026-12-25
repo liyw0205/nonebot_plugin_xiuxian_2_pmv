@@ -31,7 +31,7 @@ def register(case):
         assert probe.rows(database, "SELECT saved_stone,bank_level FROM bank_accounts") == [(0, "2")]
         before = state(probe)
         replay = await probe.command("灵庄", "灵庄升级会员", number=990100)
-        assert "已经处理" in replay and state(probe) == before, replay
+        assert "不会再次存取或扣费" in replay and state(probe) == before, replay
         for text in ("灵庄升级会员 extra", "灵庄信息 extra", "灵庄结算 extra", "灵庄 未知"):
             reply = await probe.command("灵庄", text)
             assert "正确" in reply and state(probe) == before, reply
@@ -52,9 +52,9 @@ def register(case):
         assert probe.rows(probe.context.paths.game_db, "SELECT saved_stone FROM bank_accounts") == [(0,)]
         after = state(probe)
         reply = await probe.command("灵庄", "灵庄取灵石 1000", number=990201)
-        assert "已经处理" in reply and state(probe) == after, reply
+        assert "不会再次存取或扣费" in reply and state(probe) == after, reply
         reply = await probe.command("灵庄", "灵庄取灵石 999", number=990201)
-        assert "请求冲突" in reply and state(probe) == after, reply
+        assert "另一笔灵庄操作" in reply and state(probe) == after, reply
         reply = await probe.command("灵庄", "灵庄取灵石 1", actor="900002")
         assert "不足" in reply and state(probe) == after, reply
         reply = await probe.command("灵庄", "灵庄信息", actor="900099")
@@ -77,7 +77,7 @@ def register(case):
             assert "结息成功" in reply and "> 4枚" in reply, reply
             assert state(probe)[0][0][1] == wallet[0][1] + 4
             after = state(probe)
-            assert "已经处理" in await probe.command("灵庄", "灵庄结算", number=990301)
+            assert "不会再次存取或扣费" in await probe.command("灵庄", "灵庄结算", number=990301)
             assert state(probe) == after
             probe.player(stone=10_000_000)
             before = state(probe)
@@ -108,7 +108,7 @@ def register(case):
             reply = await probe.command("灵庄", "灵庄" + suffix, number=990410 + index)
             assert "成功" in reply, reply
             after = state(probe)
-            assert "已经处理" in await probe.command("灵庄", "灵庄" + suffix, number=990410 + index)
+            assert "不会再次存取或扣费" in await probe.command("灵庄", "灵庄" + suffix, number=990410 + index)
             assert state(probe) == after
         probe.evidence.update(rollback_actions=4, same_event_recovery=True, replay_unchanged=True)
 

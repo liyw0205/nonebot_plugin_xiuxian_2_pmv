@@ -99,7 +99,7 @@ value = AvatarIdentityCommandService(
     toggle=lambda user_id, **kw: (calls.append((user_id, kw)) or
                                  ("avatar", {"avatar_id": "avatar"})),
 ).switch(CommandContext("fake", "group", user_id="real", message_id="message-real"))
-assert "化身已建档" in value.content.plain
+assert "化身角色已创建" in value.content.plain
 assert calls == [("real", {"operation_id": "info:avatar-switch:message-real:real"})]
 '''
     result = subprocess.run(
@@ -183,7 +183,7 @@ def test_switch_requires_real_message_id_before_reads_or_writes(message_id):
                                            initialize=initialize, toggle=toggle)
     result = service.switch(context(message_id=message_id), "本体")
     assert (result.content.reason, result.content.subject) == ("request_missing", "operation")
-    assert "消息" in result.content.plain or "请求" in result.content.plain
+    assert "消息" in result.content.plain or "指令" in result.content.plain
     assert not application.mock_calls
     lookup.assert_not_called()
     initialize.assert_not_called()
@@ -212,7 +212,7 @@ def test_switch_checks_real_main_then_avatar_profile(registered):
     toggle = Mock(return_value=("avatar", {"avatar_id": "avatar"}))
     service = AvatarIdentityCommandService(Mock(), profile_lookup=lookup, toggle=toggle)
     result = service.switch(context(), "ignored-old-argument")
-    assert ("化身已建档" if registered else "化身尚未建档") in result.content.plain
+    assert ("化身角色已创建" if registered else "化身角色尚未创建") in result.content.plain
     assert [call.args[0] for call in lookup.call_args_list] == ["real", "avatar"]
     toggle.assert_called_once_with("real", operation_id="info:avatar-switch:message:real")
 

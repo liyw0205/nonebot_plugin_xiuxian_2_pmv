@@ -28,8 +28,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/beg/presentation/beg_commands.py'
 CREATED = datetime(2026, 9, 12, 8, 30)
-REPLAY = "\u5df2\u7ecf\u5904\u7406"
-CONFLICT = "\u51b2\u7a81"
+REPLAY = "\u4e0d\u4f1a\u91cd\u590d\u9886\u53d6"
 DAILY_SUCCESS = "\u4f60\u83b7\u5f97\u4e86"
 GIFT_SUCCESS = "\u9886\u53d6\u6210\u529f"
 LEVELS = ("\u7ec3\u6c14\u5883\u521d\u671f", "\u7ec3\u6c14\u5883\u4e2d\u671f", "\u7b51\u57fa\u5883\u521d\u671f")
@@ -203,7 +202,8 @@ def test_receipt_identity_conflict_is_not_reported_as_success(tmp_path, action, 
     )
     assert result["status"] == "operation_conflict"
     message = render_beg_reply(result)
-    assert CONFLICT in message and DAILY_SUCCESS not in message and GIFT_SUCCESS not in message
+    assert message == render_beg_reply({"action": action, "status": "operation_conflict"})
+    assert DAILY_SUCCESS not in message and GIFT_SUCCESS not in message
     for reader in readers:
         reader.assert_not_called()
     assert _state(context) == before
@@ -245,7 +245,10 @@ def test_legacy_receipts_are_replayed_or_rejected_without_profile_or_writer(tmp_
         assert REPLAY in message
     else:
         assert DAILY_SUCCESS not in message and GIFT_SUCCESS not in message
-        assert CONFLICT in message or "\u56de\u6267\u5f02\u5e38" in message
+        assert message in {
+            render_beg_reply({"action": action, "status": status})
+            for status in ("operation_conflict", "receipt_invalid")
+        }
     for reader in readers:
         reader.assert_not_called()
     assert _assets(context) == before

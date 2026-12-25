@@ -33,7 +33,11 @@ UPGRADE = "\u5347\u7ea7\u4f1a\u5458"
 INTEREST = "\u7ed3\u7b97"
 INFO = "\u4fe1\u606f"
 SUCCESS = "\u6210\u529f"
-REPLAY = "\u5df2\u7ecf\u5904\u7406"
+REPLAY = "\u4e0d\u4f1a\u518d\u6b21\u5b58\u53d6\u6216\u6263\u8d39"
+
+
+def _no_success(message):
+    return all(token not in message for token in ("\u5b58\u6b3e\u6210\u529f", "\u53d6\u6b3e\u6210\u529f", "\u6210\u529f\u5347\u7ea7", "\u7ed3\u606f\u6210\u529f"))
 
 
 def _query(database, sql, parameters=()):
@@ -192,7 +196,7 @@ def test_account_read_failure_stops_before_any_writer(tmp_path, mode, writer, me
             patch.object(writer, method, side_effect=AssertionError("write after read failure")) as write:
         message = handler.run(mode, "10" if mode in {DEPOSIT, WITHDRAW} else "")
         write.assert_not_called()
-    assert SUCCESS not in message and "\u5f02\u5e38" in message
+    assert _no_success(message) and "\u65e0\u6cd5\u786e\u8ba4\u64cd\u4f5c\u7ed3\u679c" in message
     assert _state(context) == before
 
 
@@ -216,7 +220,8 @@ def test_reused_event_with_changed_amount_reports_conflict_without_writes(tmp_pa
     assert SUCCESS in handler.run(DEPOSIT, "10")
     before = _state(context)
     message = handler.run(DEPOSIT, "11")
-    assert "\u51b2\u7a81" in message and SUCCESS not in message
+    assert message == render_bank_reply({"action": "deposit", "status": "operation_conflict"}, context.levels)
+    assert _no_success(message)
     assert _state(context) == before
 
 
@@ -236,8 +241,11 @@ def test_legacy_receipt_rejection_does_not_require_success_fields_or_reach_write
             patch.object(BankDepositApplication, "deposit", side_effect=AssertionError("invalid receipt must not write")) as write:
         message = handler.run(DEPOSIT, "10", message_id="legacy")
         write.assert_not_called()
-    assert SUCCESS not in message
-    assert "\u51b2\u7a81" in message or "\u56de\u6267\u5f02\u5e38" in message
+    assert _no_success(message)
+    assert message in {
+        render_bank_reply({"action": "deposit", "status": status}, context.levels)
+        for status in ("operation_conflict", "receipt_invalid")
+    }
     assert _state(context) == before
 
 
