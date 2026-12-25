@@ -17,10 +17,19 @@ def test_dongfu_runtime_keeps_player_database_and_distinguishes_new_user(tmp_pat
     state = asyncio.run(lifecycle.start())
     try:
         assert state.phase.value == "ready", state.error
-        application = context.services["dongfu"]
-        assert application.repository.player_database == str(context.database.path("player_db"))
+        game = str(context.database.path("game_db"))
+        player = str(context.database.path("player_db"))
+        impart = str(context.database.path("impart_db"))
+        for key in ("dongfu", "dufang", "past_life", "impart", "impart_pk"):
+            assert context.services[key].repository.player_database == player, key
+        assert context.services["dufang"].repository.player_stats is not None
+        draw = context.services["impart"].repository
+        assert (draw.game_database, draw.database) == (game, impart)
+        assert context.services["impart_pk"].repository.impart_database == impart
+        assert context.services["lunhui"].repository.databases == (player, impart)
 
         # A user with no projection is a genuine new user and remains absent.
+        application = context.services["dongfu"]
         assert application.status("new-user") is None
 
         with DatabaseUnitOfWork(context.database.path("player_db"), immediate=True) as uow:

@@ -112,7 +112,8 @@ def _recovery_case(
         conflict = await probe.command(
             "灵石炼体", "灵石炼体 1001", number=number
         )
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in conflict, conflict
         assert _projection(probe, user_id) == after_recovery
         integrity(probe)
         probe.evidence.update(

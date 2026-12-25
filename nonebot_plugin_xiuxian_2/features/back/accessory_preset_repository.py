@@ -55,17 +55,6 @@ class AccessoryPresetSqlRepository:
             for slot in SLOTS
         }
 
-    @classmethod
-    def _state_matches(
-        cls, row: dict[str, Any] | None, expected: dict[str, Any], column: str,
-    ) -> bool:
-        if row is None or any(row[key] != value for key, value in expected.items() if key != column):
-            return False
-        try:
-            return cls._json(json.loads(row[column])) == cls._json(json.loads(expected[column]))
-        except (TypeError, ValueError):
-            return False
-
     @staticmethod
     def _column(preset_idx: int) -> str:
         preset_idx = int(preset_idx)
@@ -202,12 +191,6 @@ class AccessoryPresetSqlRepository:
                     )
                 if write.rowcount != 1:
                     raise _PresetWriteRejected("accessory_preset_state_write_rejected", subject)
-                state_row = uow.query_one(
-                    "SELECT * FROM player_data.player_accessory WHERE user_id=?",
-                    (user_id,),
-                )
-                if not self._state_matches(state_row, expected_state, column):
-                    raise _PresetWriteRejected("accessory_preset_state_projection_mismatch", subject)
 
                 details = {
                     "preset_idx": preset_idx,
@@ -231,18 +214,6 @@ class AccessoryPresetSqlRepository:
                 )
                 if receipt.rowcount != 1:
                     raise _PresetWriteRejected("accessory_preset_receipt_write_rejected", subject)
-                if uow.query_one(
-                    "SELECT action,payload,result_json FROM accessory_transaction_operations "
-                    "WHERE operation_id=?",
-                    (operation_id,),
-                ) != {"action": "save_preset", "payload": payload_json, "result_json": result_json}:
-                    raise _PresetWriteRejected("accessory_preset_receipt_projection_mismatch", subject)
-                state_row = uow.query_one(
-                    "SELECT * FROM player_data.player_accessory WHERE user_id=?",
-                    (user_id,),
-                )
-                if not self._state_matches(state_row, expected_state, column):
-                    raise _PresetWriteRejected("accessory_preset_state_projection_mismatch", subject)
                 return AccessoryPresetChange(
                     "applied", "save_preset", user_id, 1, details=details, subject=subject,
                 )

@@ -65,8 +65,6 @@ async def check_accessory_equipment_writes(probe, *, equip):
     probe.seed(player, "CREATE TABLE isolated_accessory_effect (effect TEXT)")
     faults = (
         ("BEFORE", "SELECT RAISE(IGNORE)", "player_document_write_rejected"),
-        ("AFTER", "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-         "player_document_projection_mismatch"),
         ("BEFORE", "SELECT RAISE(ABORT,'isolated accessory write abort')", None),
     )
     for index, (timing, fault, reason) in enumerate(faults, start=970300):
@@ -104,7 +102,7 @@ async def check_accessory_equipment_writes(probe, *, equip):
 
     assert (balances(probe), backpack(probe)) == unchanged_assets
     assert_dungeon_purchase_integrity(player)
-    probe.evidence.update(ignore=True, rewrite=True, abort=True, recovered=True, replay_unchanged=True)
+    probe.evidence.update(ignore=True, abort=True, recovered=True, replay_unchanged=True)
 
 
 async def check_accessory_affix_writes(probe, *, unlock):
@@ -115,21 +113,13 @@ async def check_accessory_affix_writes(probe, *, unlock):
     success = "已解锁：" if unlock else "已锁定："
     phrases = {
         "accessory_affix_state_write_rejected": "饰品词条状态保存失败",
-        "accessory_affix_state_projection_mismatch": "饰品词条状态与操作不一致",
         "accessory_affix_receipt_write_rejected": "饰品词条操作记录保存失败",
-        "accessory_affix_receipt_projection_mismatch": "饰品词条操作记录不一致",
     }
     faults = (
         (player, "BEFORE UPDATE OF equipped ON player_accessory",
          "SELECT RAISE(IGNORE)", "accessory_affix_state_write_rejected"),
-        (player, "AFTER UPDATE OF equipped ON player_accessory",
-         "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-         "accessory_affix_state_projection_mismatch"),
         (game, "BEFORE INSERT ON accessory_transaction_operations",
          "SELECT RAISE(IGNORE)", "accessory_affix_receipt_write_rejected"),
-        (game, "AFTER INSERT ON accessory_transaction_operations",
-         "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-         "accessory_affix_receipt_projection_mismatch"),
         (game, "BEFORE INSERT ON accessory_transaction_operations",
          "SELECT RAISE(ABORT,'isolated accessory affix abort')", None),
     )
@@ -192,7 +182,7 @@ async def check_accessory_affix_writes(probe, *, unlock):
     assert (balances(probe), backpack(probe)) == unchanged_assets
     assert_dungeon_purchase_integrity(game)
     assert_dungeon_purchase_integrity(player)
-    probe.evidence.update(state_ignore=True, state_rewrite=True, receipt_ignore=True, receipt_rewrite=True,
+    probe.evidence.update(state_ignore=True, receipt_ignore=True,
                           abort=True, recovered=True, replay_unchanged=True)
 
 
@@ -203,28 +193,16 @@ async def check_accessory_wash_writes(probe):
     request = f"{command} {uid}"
     phrases = {
         "accessory_wash_stone_write_rejected": "洗练石扣除未能保存",
-        "accessory_wash_stone_projection_mismatch": "洗练石数量与扣除请求不一致",
         "accessory_wash_state_write_rejected": "饰品洗练状态保存失败",
-        "accessory_wash_state_projection_mismatch": "饰品洗练状态与操作不一致",
         "accessory_wash_receipt_write_rejected": "饰品洗练操作记录保存失败",
-        "accessory_wash_receipt_projection_mismatch": "饰品洗练操作记录不一致",
     }
     faults = (
         (game, "BEFORE UPDATE OF goods_num ON back", "SELECT RAISE(IGNORE)",
          "accessory_wash_stone_write_rejected"),
-        (game, "AFTER UPDATE OF goods_num ON back",
-         "UPDATE back SET goods_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id",
-         "accessory_wash_stone_projection_mismatch"),
         (player, "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
          "accessory_wash_state_write_rejected"),
-        (player, "AFTER UPDATE OF equipped ON player_accessory",
-         "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-         "accessory_wash_state_projection_mismatch"),
         (game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
          "accessory_wash_receipt_write_rejected"),
-        (game, "AFTER INSERT ON accessory_transaction_operations",
-         "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-         "accessory_wash_receipt_projection_mismatch"),
         (game, "BEFORE INSERT ON accessory_transaction_operations",
          "SELECT RAISE(ABORT,'isolated accessory wash abort')", None),
     )
@@ -294,8 +272,7 @@ async def check_accessory_wash_writes(probe):
     )
     assert_dungeon_purchase_integrity(game)
     assert_dungeon_purchase_integrity(player)
-    probe.evidence.update(stone_write=True, stone_projection=True, state_write=True,
-                          state_projection=True, receipt_write=True, receipt_projection=True,
+    probe.evidence.update(stone_write=True, state_write=True, receipt_write=True,
                           abort=True, recovery=True, replay_unchanged=True)
 
 
@@ -313,39 +290,18 @@ async def check_accessory_decompose_writes(probe, *, batch=False):
     )
     phrases = {
         "accessory_decompose_stone_write_rejected": "分解所得洗练石未能保存",
-        "accessory_decompose_stone_projection_mismatch": "分解所得洗练石与应得数量不一致",
         "accessory_decompose_state_write_rejected": "饰品分解状态保存失败",
-        "accessory_decompose_state_projection_mismatch": "饰品分解状态与操作不一致",
         "accessory_decompose_receipt_write_rejected": "饰品分解操作记录保存失败",
-        "accessory_decompose_receipt_projection_mismatch": "饰品分解操作记录不一致",
     }
     faults = (
         (game, False, "BEFORE INSERT ON back", "SELECT RAISE(IGNORE)",
          "accessory_decompose_stone_write_rejected"),
-        (game, False, "AFTER INSERT ON back",
-         "UPDATE back SET bind_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id",
-         "accessory_decompose_stone_projection_mismatch"),
         (game, True, "BEFORE UPDATE OF goods_num ON back", "SELECT RAISE(IGNORE)",
          "accessory_decompose_stone_write_rejected"),
-        (game, True, "AFTER UPDATE OF goods_num ON back",
-         "UPDATE back SET goods_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id",
-         "accessory_decompose_stone_projection_mismatch"),
         (player, True, "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
          "accessory_decompose_state_write_rejected"),
-        (player, True, "AFTER UPDATE OF equipped ON player_accessory",
-         "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-         "accessory_decompose_state_projection_mismatch"),
         (game, True, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
          "accessory_decompose_receipt_write_rejected"),
-        (game, True, "AFTER INSERT ON accessory_transaction_operations",
-         "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-         "accessory_decompose_receipt_projection_mismatch"),
-        (game, True, "AFTER INSERT ON accessory_transaction_operations",
-         "UPDATE back SET bind_num=0 WHERE user_id='900001' AND goods_id=20023",
-         "accessory_decompose_stone_projection_mismatch"),
-        (player, True, "AFTER UPDATE OF equipped ON player_accessory",
-         "UPDATE player_accessory SET equipped='{}' WHERE user_id=NEW.user_id",
-         "accessory_decompose_state_projection_mismatch"),
         (game, True, "BEFORE INSERT ON accessory_transaction_operations",
          "SELECT RAISE(ABORT,'isolated accessory decompose abort')", None),
     )
@@ -429,7 +385,7 @@ async def check_accessory_decompose_writes(probe, *, batch=False):
     assert_dungeon_purchase_integrity(game)
     assert_dungeon_purchase_integrity(player)
     probe.evidence.update(stone_insert=True, stone_update=True, state_write=True, receipt_write=True,
-                          projection_rewrites=True, abort=True, recovered=True, replay_unchanged=True)
+                          abort=True, recovered=True, replay_unchanged=True)
 
 
 def register(case):
@@ -823,14 +779,8 @@ def register(case):
         faults = (
             (player, "BEFORE UPDATE OF preset_1 ON player_accessory", "SELECT RAISE(IGNORE)",
              "accessory_preset_state_write_rejected", "保存失败", "饰品预设"),
-            (player, "AFTER UPDATE OF preset_1 ON player_accessory",
-             "UPDATE player_accessory SET preset_1='{}' WHERE user_id=NEW.user_id",
-             "accessory_preset_state_projection_mismatch", "预设状态与保存操作不一致", "饰品预设"),
             (game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
              "accessory_preset_receipt_write_rejected", "记录保存失败", "预设饰品"),
-            (game, "AFTER INSERT ON accessory_transaction_operations",
-             "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-             "accessory_preset_receipt_projection_mismatch", "预设操作记录内容不一致", "饰品预设"),
             (game, "BEFORE INSERT ON accessory_transaction_operations",
              "SELECT RAISE(ABORT,'isolated preset abort')", None, None, "饰品预设"),
         )
@@ -987,11 +937,6 @@ def register(case):
              "预设换装记录保存失败"),
             (player, "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
              "预设换装状态保存失败"),
-            (player, "AFTER UPDATE OF equipped ON player_accessory",
-             "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id", "预设换装状态与操作不一致"),
-            (game, "AFTER INSERT ON accessory_transaction_operations",
-             "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-             "预设换装记录内容不一致"),
             (game, "BEFORE INSERT ON accessory_transaction_operations",
              "SELECT RAISE(ABORT,'isolated quick equip abort')", None),
         )
@@ -1109,12 +1054,6 @@ def register(case):
              "升阶状态保存失败"),
             (game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
              "升阶操作记录保存失败"),
-            (player, "AFTER UPDATE OF equipped ON player_accessory",
-             "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-             "升阶状态与操作不一致"),
-            (game, "AFTER INSERT ON accessory_transaction_operations",
-             "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-             "升阶记录内容不一致"),
             (game, "BEFORE INSERT ON accessory_transaction_operations",
              "SELECT RAISE(ABORT,'isolated accessory upgrade abort')", None),
         )

@@ -129,7 +129,8 @@ def _recovery_case(
             patch.object(module, "get_tianti_level_index", return_value=1),
         ):
             conflict = await probe.command("炼体突破", number=number)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in conflict, conflict
         assert _projection(probe, user_id) == after_recovery
         integrity(probe)
         probe.evidence.update(

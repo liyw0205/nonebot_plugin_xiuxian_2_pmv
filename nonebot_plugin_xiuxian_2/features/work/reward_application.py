@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from ...infrastructure.clock_parsing import format_cd_time
+
 
 @dataclass(frozen=True)
 class WorkSettlementDecision:
@@ -67,7 +69,7 @@ class WorkRewardApplication:
             "tasks": tasks,
             "task_order": task_order,
             "status": 1,
-            "refresh_time": __import__("nonebot_plugin_xiuxian_2.infrastructure.clock_parsing", fromlist=["format_cd_time"]).format_cd_time(clock.now()),
+            "refresh_time": format_cd_time(clock.now()),
             "user_level": user_level,
         }
         return task_list, offer

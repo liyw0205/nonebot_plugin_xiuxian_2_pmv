@@ -54,6 +54,7 @@ from ...tianti_training.presentation import (
 from ....paths import get_paths
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
+from ....infrastructure.clock_parsing import business_now
 
 tianti_settlement_application = TiantiSettlementApplication(
     get_paths().player_db,
@@ -452,7 +453,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         return
 
     user_id = str(user_info["user_id"])
-    now_t = runtime_clock.now()
+    now_t = business_now(runtime_clock)
     raw_text = args.extract_plain_text().strip()
     slot = _medicine_bath_slot(now_t.hour)
 
@@ -741,7 +742,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         brk = "已达炼体最高境界"
     next_step = render_breakthrough_status(progress)
 
-    now_t = runtime_clock.now()
+    now_t = business_now(runtime_clock)
     bath_info = bath_status(data, now_t)
     sect_fairyland_level = _get_tianti_sect_fairyland_level(user_info)
     sect_bonus = get_sect_fairyland_bonus(sect_fairyland_level)

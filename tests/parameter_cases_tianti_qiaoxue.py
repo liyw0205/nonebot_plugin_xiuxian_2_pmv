@@ -138,7 +138,8 @@ def _recovery_case(
         probe.clear_cooldowns()
         with patch.object(module, "_tianti_choice_seed", return_value=1):
             conflict = await probe.command("冲窍", number=number)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in conflict, conflict
         assert _projection(probe, operation_id, user_id) == after_recovery
         integrity(probe)
         probe.evidence.update(

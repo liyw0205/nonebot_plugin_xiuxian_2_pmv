@@ -1595,13 +1595,23 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 from .features.bank.account_info_application import BankAccountInfoApplication
 
                 context.services["bank_first_use_info"] = BankAccountInfoApplication(str(context.database.path("game_db")))
+        game_db = str(context.database.path("game_db"))
+        player_db = str(context.database.path("player_db"))
+        impart_db = str(context.database.path("impart_db"))
         for feature_key, application_type in LEGACY_MIGRATED_APPLICATIONS.items():
             if feature_key in {"training", "dongfu"}:
-                # These applications need the player-owned database and were
-                # already constructed with their complete dependencies above.
-                # Do not replace them with the legacy one-argument fallback.
+                # Both have explicit wiring outside the legacy loop.
                 continue
-            context.services[feature_key] = application_type(str(context.database.path("game_db")))
+            if feature_key in {"dufang", "past_life"}:
+                context.services[feature_key] = application_type(game_db, player_database=player_db)
+            elif feature_key in {"impart", "impart_pk"}:
+                context.services[feature_key] = application_type(
+                    game_db, impart_database=impart_db, player_database=player_db
+                )
+            elif feature_key == "lunhui":
+                context.services[feature_key] = application_type(game_db, player_db, impart_db)
+            else:
+                context.services[feature_key] = application_type(game_db)
         context.services["training"] = TrainingApplication(
             str(context.database.path("game_db")),
             str(context.database.path("player_db")),

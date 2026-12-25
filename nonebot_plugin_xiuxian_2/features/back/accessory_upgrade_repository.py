@@ -34,21 +34,6 @@ class AccessoryUpgradeSqlRepository:
         return decoded if isinstance(decoded, expected_type) else expected_type()
 
     @classmethod
-    def _state_matches(cls, row: dict[str, Any] | None, expected: dict[str, Any]) -> bool:
-        if row is None:
-            return False
-        for key, value in expected.items():
-            if key in {"equipped", "bag"}:
-                try:
-                    if cls._json(json.loads(row[key])) != cls._json(json.loads(value)):
-                        return False
-                except (TypeError, ValueError):
-                    return False
-            elif row[key] != value:
-                return False
-        return True
-
-    @classmethod
     def _result(cls, status: str, result_json: str) -> AccessoryUpgradeChange:
         value = json.loads(result_json)
         return AccessoryUpgradeChange(
@@ -189,7 +174,6 @@ class AccessoryUpgradeSqlRepository:
                     "details": None,
                 }
             )
-            state_sql = "SELECT * FROM player_data.player_accessory WHERE user_id=?"
             try:
                 with uow.savepoint("accessory_upgrade"):
                     write = uow.execute(
@@ -198,11 +182,6 @@ class AccessoryUpgradeSqlRepository:
                     )
                     if write.rowcount != 1:
                         raise _UpgradeWriteRejected("accessory_upgrade_state_write_rejected")
-                    # Generated JSON can be checked verbatim; retain semantic comparison
-                    # for triggers that only rewrite its serialization.
-                    written_row = uow.query_one(state_sql, (user_id,))
-                    if written_row != expected_state and not self._state_matches(written_row, expected_state):
-                        raise _UpgradeWriteRejected("accessory_upgrade_state_projection_mismatch")
                     receipt = uow.execute(
                         "INSERT INTO accessory_transaction_operations "
                         "(operation_id,action,payload,result_json) VALUES(?,?,?,?)",
@@ -210,15 +189,6 @@ class AccessoryUpgradeSqlRepository:
                     )
                     if receipt.rowcount != 1:
                         raise _UpgradeWriteRejected("accessory_upgrade_receipt_write_rejected")
-                    if uow.query_one(
-                        "SELECT action,payload,result_json FROM accessory_transaction_operations "
-                        "WHERE operation_id=?",
-                        (operation_id,),
-                    ) != {"action": "upgrade", "payload": payload_json, "result_json": result_json}:
-                        raise _UpgradeWriteRejected("accessory_upgrade_receipt_projection_mismatch")
-                    written_row = uow.query_one(state_sql, (user_id,))
-                    if written_row != expected_state and not self._state_matches(written_row, expected_state):
-                        raise _UpgradeWriteRejected("accessory_upgrade_state_projection_mismatch")
             except _UpgradeWriteRejected as exc:
                 return AccessoryUpgradeChange(
                     "failed", "upgrade", user_id, reason=exc.reason, subject=subject,

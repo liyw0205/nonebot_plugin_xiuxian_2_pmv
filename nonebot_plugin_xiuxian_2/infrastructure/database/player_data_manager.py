@@ -795,9 +795,6 @@ class PlayerDataManager:
                     return doc
                 if write.rowcount != 1:
                     raise DocumentWriteRejected(table_name, user_id)
-                saved = conn.execute(select, (user_id,)).fetchone()
-                if saved is None or tuple(saved)[1:] != values:
-                    raise DocumentWriteRejected(table_name, user_id, projection_mismatch=True)
                 return doc
 
     def close(self):

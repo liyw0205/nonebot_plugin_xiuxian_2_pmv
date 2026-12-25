@@ -194,25 +194,10 @@ class AccessoryPresetApplicationTests(unittest.TestCase):
             "accessory_preset_state_write_rejected",
         )
 
-    def test_state_rewrite_rolls_back_and_preserves_other_presets(self):
-        self.assert_rejected_write(
-            self.player, "AFTER UPDATE OF preset_1 ON player_accessory",
-            "UPDATE player_accessory SET preset_2='{\"手镯\":\"unexpected\"}' WHERE user_id=NEW.user_id",
-            "accessory_preset_state_projection_mismatch",
-        )
-
     def test_new_row_insert_ignore_rolls_back_and_recovers(self):
         self.assert_rejected_write(
             self.player, "BEFORE INSERT ON player_accessory", "SELECT RAISE(IGNORE)",
             "accessory_preset_state_write_rejected", missing=True,
-        )
-
-    def test_new_row_rewrite_rolls_back_and_recovers(self):
-        self.assert_rejected_write(
-            self.player, "AFTER INSERT ON player_accessory",
-            "UPDATE player_accessory SET equipped='{\"手镯\":{\"uid\":\"unexpected\"}}' "
-            "WHERE user_id=NEW.user_id",
-            "accessory_preset_state_projection_mismatch", missing=True,
         )
 
     def test_receipt_ignore_rolls_back_and_recovers(self):
@@ -220,31 +205,6 @@ class AccessoryPresetApplicationTests(unittest.TestCase):
             self.game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
             "accessory_preset_receipt_write_rejected",
         )
-
-    def test_receipt_rewrite_rolls_back_and_recovers(self):
-        self.assert_rejected_write(
-            self.game, "AFTER INSERT ON accessory_transaction_operations",
-            "UPDATE accessory_transaction_operations SET payload='{}' WHERE operation_id=NEW.operation_id",
-            "accessory_preset_receipt_projection_mismatch",
-        )
-
-    def test_receipt_write_cannot_change_final_player_projection(self):
-        original_execute = AttachedDatabaseUnitOfWork.execute
-
-        def corrupt_after_receipt(uow, sql, parameters=()):
-            cursor = original_execute(uow, sql, parameters)
-            if sql.startswith("INSERT INTO accessory_transaction_operations"):
-                original_execute(uow, "UPDATE player_data.player_accessory SET bag='[{}]' WHERE user_id='u'")
-            return cursor
-
-        before = self.snapshot()
-        with patch.object(AttachedDatabaseUnitOfWork, "execute", corrupt_after_receipt):
-            result = self.application.save("final-projection", "u", 1, self.equipped, self.old_preset)
-        self.assertEqual((result.status, result.reason, result.subject),
-                         ("failed", "accessory_preset_state_projection_mismatch", "preset:1"))
-        self.assertEqual(self.snapshot(), before)
-        self.assertEqual(self.application.save("final-projection", "u", 1, self.equipped, self.old_preset).status,
-                         "applied")
 
     def test_abort_keeps_original_exception_and_rolls_back_all_writes(self):
         before = self.snapshot()

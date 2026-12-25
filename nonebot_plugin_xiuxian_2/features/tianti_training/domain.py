@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Mapping, Sequence
 
+from ...infrastructure.clock_parsing import to_business_naive
+
 
 @dataclass(frozen=True)
 class StoneTrainingRequest:
@@ -163,6 +165,10 @@ class TiantiSettlementWindow:
 
 
 def decide_tianti_settlement_window(*, last_settlement: datetime | None, now: datetime) -> TiantiSettlementWindow:
+    now = to_business_naive(now)
+    if now is None:
+        raise ValueError("now must be a datetime")
+    last_settlement = to_business_naive(last_settlement)
     if last_settlement is None:
         return TiantiSettlementWindow("init", 0, now)
     minutes = max(0, int((now - last_settlement).total_seconds() // 60))

@@ -58,8 +58,6 @@ class AccessoryWashSqlRepository:
             raise ValueError("operation_id must not be empty")
         payload = {"user_id": user_id, "uid": uid, "expected_accessory": expected_accessory, "expected_stones": int(expected_stones), "stone_id": int(stone_id), "stone_cost": int(stone_cost)}
         payload_json = self._json(payload)
-        state_query = "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?"
-        stone_query = "SELECT goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?"
         receipt_query = (
             "SELECT action,payload,result_json FROM accessory_transaction_operations WHERE operation_id=?"
         )
@@ -76,7 +74,10 @@ class AccessoryWashSqlRepository:
                             "state_changed", "wash", user_id, reason="operation_conflict", subject=uid
                         )
                     return self._result("duplicate", str(previous["result_json"]))
-                row = uow.query_one(state_query, (user_id,))
+                row = uow.query_one(
+                    "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?",
+                    (user_id,),
+                )
                 if row is None:
                     return AccessoryWashChange("accessory_missing", "wash", user_id, subject=uid)
                 equipped, bag = self._decode(row["equipped"], dict), self._decode(row["bag"], list)
@@ -96,17 +97,6 @@ class AccessoryWashSqlRepository:
                     return AccessoryWashChange(
                         "state_changed", "wash", user_id, reason="accessory_changed", subject=uid
                     )
-                stone_row = uow.query_one(stone_query, (user_id, int(stone_id)))
-                if stone_row is None or int(stone_row["goods_num"] or 0) != int(expected_stones):
-                    return AccessoryWashChange(
-                        "state_changed", "wash", user_id,
-                        reason="item_missing" if stone_row is None else "wash_stone_changed",
-                        subject=uid,
-                    )
-                before_stones = int(stone_row["goods_num"] or 0)
-                before_bound = int(stone_row["bind_num"] or 0)
-                after_stones = before_stones - int(stone_cost)
-                after_bound = min(before_bound, after_stones)
                 changed = uow.execute(
                     "UPDATE back SET goods_num=goods_num-?,bind_num=MIN(COALESCE(bind_num,0),goods_num-?) "
                     "WHERE user_id=? AND goods_id=? AND goods_num>=?",
@@ -114,26 +104,20 @@ class AccessoryWashSqlRepository:
                 )
                 if changed.rowcount != 1:
                     raise _WashWriteRejected("accessory_wash_stone_write_rejected", uid)
-                if uow.query_one(stone_query, (user_id, int(stone_id))) != {
-                    "goods_num": after_stones, "bind_num": after_bound
-                }:
-                    raise _WashWriteRejected("accessory_wash_stone_projection_mismatch", uid)
                 if where == "bag":
                     bag[key] = updated_accessory
                 else:
                     equipped[key] = updated_accessory
-                expected_state = {
-                    "equipped": json.dumps(equipped, ensure_ascii=False),
-                    "bag": json.dumps(bag, ensure_ascii=False),
-                }
                 saved_state = uow.execute(
                     "UPDATE player_data.player_accessory SET equipped=?,bag=? WHERE user_id=?",
-                    (expected_state["equipped"], expected_state["bag"], user_id),
+                    (
+                        json.dumps(equipped, ensure_ascii=False),
+                        json.dumps(bag, ensure_ascii=False),
+                        user_id,
+                    ),
                 )
                 if saved_state.rowcount != 1:
                     raise _WashWriteRejected("accessory_wash_state_write_rejected", uid)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _WashWriteRejected("accessory_wash_state_projection_mismatch", uid)
                 result_json = self._json({
                     "action": "wash", "user_id": user_id, "affected": 1,
                     "stone_delta": -int(stone_cost), "accessory": updated_accessory,
@@ -146,14 +130,6 @@ class AccessoryWashSqlRepository:
                 )
                 if receipt.rowcount != 1:
                     raise _WashWriteRejected("accessory_wash_receipt_write_rejected", uid)
-                if uow.query_one(receipt_query, (operation_id,)) != {
-                    "action": "wash", "payload": payload_json, "result_json": result_json
-                }:
-                    raise _WashWriteRejected("accessory_wash_receipt_projection_mismatch", uid)
-                if uow.query_one(stone_query, (user_id, int(stone_id))) != {
-                    "goods_num": after_stones, "bind_num": after_bound
-                } or uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _WashWriteRejected("accessory_wash_final_projection_mismatch", uid)
                 return AccessoryWashChange(
                     "applied", "wash", user_id, 1, -int(stone_cost), updated_accessory, subject=uid
                 )

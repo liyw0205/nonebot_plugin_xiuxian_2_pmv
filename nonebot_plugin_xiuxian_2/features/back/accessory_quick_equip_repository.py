@@ -50,23 +50,6 @@ class AccessoryQuickEquipSqlRepository:
         return {slot: source.get(slot) for slot in SLOTS}
 
     @classmethod
-    def _state_matches(
-        cls, row: dict[str, Any] | None, expected: dict[str, Any], column: str,
-    ) -> bool:
-        if row is None:
-            return False
-        for key, value in expected.items():
-            if key in {"equipped", "bag", column}:
-                try:
-                    if cls._json(json.loads(row[key])) != cls._json(json.loads(value)):
-                        return False
-                except (TypeError, ValueError):
-                    return False
-            elif row[key] != value:
-                return False
-        return True
-
-    @classmethod
     def _result(cls, status: str, result_json: str) -> AccessoryQuickEquipChange:
         value = json.loads(result_json)
         return AccessoryQuickEquipChange(
@@ -174,8 +157,6 @@ class AccessoryQuickEquipSqlRepository:
                 )
                 if write.rowcount != 1:
                     raise _QuickEquipWriteRejected("accessory_quick_equip_state_write_rejected", subject)
-                if not self._state_matches(uow.query_one(state_sql, (user_id,)), expected_state, column):
-                    raise _QuickEquipWriteRejected("accessory_quick_equip_state_projection_mismatch", subject)
                 result_json = self._json(
                     {
                         "action": "quick_equip_preset",
@@ -193,12 +174,6 @@ class AccessoryQuickEquipSqlRepository:
                 )
                 if receipt.rowcount != 1:
                     raise _QuickEquipWriteRejected("accessory_quick_equip_receipt_write_rejected", subject)
-                if uow.query_one(receipt_sql, (operation_id,)) != {
-                    "action": "quick_equip_preset", "payload": payload_json, "result_json": result_json,
-                }:
-                    raise _QuickEquipWriteRejected("accessory_quick_equip_receipt_projection_mismatch", subject)
-                if not self._state_matches(uow.query_one(state_sql, (user_id,)), expected_state, column):
-                    raise _QuickEquipWriteRejected("accessory_quick_equip_state_projection_mismatch", subject)
                 return AccessoryQuickEquipChange(
                     "applied", "quick_equip_preset", user_id, plan.affected, plan.details, subject=subject,
                 )

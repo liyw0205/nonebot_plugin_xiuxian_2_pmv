@@ -25,6 +25,7 @@ from nonebot.params import CommandArg
 from nonebot.exception import FinishedException
 
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
+from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import (
     BUSY_FAILURE_TEXT,
     CONFLICT_FAILURE_TEXT,
@@ -85,7 +86,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception") as reporter:
             await handler(None, None)
         reporter.assert_not_called()
-        self.assertIn("另一项内容", recorder.calls[-1][2])
+        self.assertIn(reason_text("operation_conflict"), recorder.calls[-1][2])
 
     async def test_only_explicit_known_rejection_avoids_exception_reporting(self):
         recorder = _Recorder()

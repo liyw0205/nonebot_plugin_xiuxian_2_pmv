@@ -117,7 +117,6 @@ class TiantiSettlementSqlRepository:
                 hp_cap=self.profile.cap(data),
             )
             data["tianti_hp"] = gain.new_hp
-            data["last_settle_time"] = settled_at.strftime("%Y-%m-%d %H:%M:%S")
             detail.update({
                 "status": "ok",
                 "real_gain": gain.real_gain,
@@ -128,8 +127,8 @@ class TiantiSettlementSqlRepository:
                 "sect_bonus": sect_bonus,
                 "spirit_vein_bonus": spirit_vein_multiplier - 1,
             })
-        elif window.status == "init":
-            data["last_settle_time"] = settled_at.strftime("%Y-%m-%d %H:%M:%S")
+        if window.status in {"init", "settle"}:
+            data["last_settle_time"] = window.next_settlement_time.strftime("%Y-%m-%d %H:%M:%S")
         profile_rows = upsert_tianti_profile(uow, user_id, fields, data)
         if profile_rows != 1:
             raise DomainError(

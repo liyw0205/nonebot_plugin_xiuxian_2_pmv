@@ -1,7 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
@@ -54,6 +54,18 @@ class MedicineBathRepositoryTests(unittest.TestCase):
             return conn.execute(
                 "SELECT goods_num FROM back WHERE user_id='u' AND goods_id=1"
             ).fetchone()[0]
+
+    def test_utc_bath_persists_local_times_and_rejects_overlap(self):
+        now = datetime(2026, 9, 14, 2, tzinfo=timezone.utc)
+        first = self.repo.apply_bath("utc", "u", self.plan, 1.5, "slot", now, 60)
+        self.assertEqual(first.end_time, "2026-09-14 11:00:00")
+        with sqlite3.connect(self.player) as conn:
+            row = conn.execute(
+                "SELECT last_settle_time,medicine_last_time FROM tianti_info WHERE user_id='u'"
+            ).fetchone()
+        self.assertEqual(row, ("2026-09-14 10:00:00", "2026-09-14 10:00:00"))
+        second = self.repo.apply_bath("again", "u", self.plan, 1.5, "slot", now, 60)
+        self.assertEqual((second.status, self.stocks()), ("bath_active", 3))
 
     def test_success_consumes_inventory_and_replays(self):
         first = self.repo.apply_bath("op", "u", self.plan, 1.5, "slot", self.now, 60)

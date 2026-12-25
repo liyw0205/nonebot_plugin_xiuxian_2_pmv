@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ...core.numeric import as_int_like
 from ...core.errors import DomainError
+from ...infrastructure.clock_parsing import business_now
 
 import json
 from datetime import datetime, timedelta
@@ -502,6 +503,7 @@ class TiantiMedicineBathSqlRepository:
         if not operation_id or not plan or any(item["amount"] <= 0 for item in plan):
             raise ValueError("operation_id and positive consume plan are required")
         fields = tuple(self.profile.default_data().keys())
+        started_at = business_now(started_at)
         now_text = started_at.strftime("%Y-%m-%d %H:%M:%S")
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             uow.attach_database(self.player_database, "player_data")
