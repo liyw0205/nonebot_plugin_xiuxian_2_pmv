@@ -162,7 +162,7 @@ def download_xiuxian_data():
         if not success:
             logger.info(f"<yellow>所有代理下载失败，尝试直连下载...</yellow>")
             try:
-                response = requests.get(XIUXIAN_ZIP_URL, stream=True, timeout=30)
+                response = requests.get(XIUXIAN_ZIP_URL, stream=True, timeout=(10, 20))
                 response.raise_for_status()
 
                 total_size = int(response.headers.get('content-length', 0))
@@ -459,7 +459,7 @@ class UpdateManager:
             proxy_url = f"{proxy['url']}{original_url}"
             logger.info(f"尝试使用代理 {proxy['name']} 下载: {proxy_url}")
 
-            response = requests.get(proxy_url, stream=True, timeout=30)
+            response = requests.get(proxy_url, stream=True, timeout=(10, 20))
             response.raise_for_status()
 
             total_size = int(response.headers.get('content-length', 0))

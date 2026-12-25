@@ -50,6 +50,10 @@ def isolated_xiuxian_data_dir(tmp_path_factory, monkeypatch):
     # Keep runtime fixtures separate from directories whose absence tests assert.
     data_dir = tmp_path_factory.mktemp("xiuxian-data")
     monkeypatch.setenv("XIUXIAN_DATA_DIR", str(data_dir))
+    # Offline tests must never trigger background resource downloads or pip installs;
+    # child processes spawned by tests inherit these guards.
+    monkeypatch.setenv("XIUXIAN_AUTO_DOWNLOAD_RESOURCES", "false")
+    monkeypatch.setenv("XIUXIAN_AUTO_INSTALL_DEPENDENCIES", "false")
     copy_static_data(
         Path(__file__).resolve().parents[1] / "data" / "xiuxian",
         data_dir,

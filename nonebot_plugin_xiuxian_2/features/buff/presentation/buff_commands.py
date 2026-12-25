@@ -1493,11 +1493,14 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if user_in_rift:
             # 检查是否可结算
             rift_info = read_rift_data(user_id)
-            from ....infrastructure.clock_parsing import elapsed_minutes_from_cd_time
+            from ....infrastructure.clock_parsing import business_now, is_blank_cd_time, to_business_naive_strict
 
             # create_time 可能无微秒（%H:%M:%S），不能写死 .%f
-            exp_time = elapsed_minutes_from_cd_time(
-                user_cd_data.get("create_time"), now=_local_runtime_now(), on_error=0,
+            started_at = to_business_naive_strict(user_cd_data.get("create_time"))
+            exp_time = (
+                max(0, int((business_now(runtime_clock) - started_at).total_seconds() // 60))
+                if not is_blank_cd_time(user_cd_data.get("create_time")) and started_at is not None
+                else 0
             )
             time2 = int(rift_info.get("time") or 0)
             
