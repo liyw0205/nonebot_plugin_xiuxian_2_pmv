@@ -526,7 +526,7 @@ def _explore_failure_subjects(exc):
 
 @explore_dungeon.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("探索副本", known_rejections=DUNGEON_EXPLORE_WRITE_REJECTIONS + (
-    "dungeon_status_initialization_write_rejected", "dungeon_status_initialization_projection_mismatch",
+    "dungeon_status_initialization_write_rejected",
 ), subjects=_explore_failure_subjects)
 async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)

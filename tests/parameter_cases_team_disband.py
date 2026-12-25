@@ -18,23 +18,11 @@ def register(case):
         assets = balances(probe), backpack(probe)
         faults = (
             ("BEFORE DELETE ON teams", "1", "SELECT RAISE(IGNORE)", "解散队伍状态保存失败", "team"),
-            ("AFTER DELETE ON teams", "1", "INSERT INTO teams(user_id) VALUES(OLD.user_id)", "解散队伍状态与操作不一致", "team"),
             ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "解散队伍成员记录保存失败", "team"),
-            ("AFTER DELETE ON dungeon_team_members", "1", "INSERT INTO dungeon_team_members VALUES(OLD.team_id,OLD.member_id,99)", "解散队伍成员记录与操作不一致", "team"),
             ("BEFORE INSERT ON team_cd", "NEW.user_id='900001'", "SELECT RAISE(IGNORE)", "解散队伍成员冷却保存失败", "leader"),
-            ("AFTER UPDATE ON team_cd", "NEW.user_id='900001'", "UPDATE team_cd SET had_first_join=0 WHERE user_id=NEW.user_id", "解散队伍成员冷却与原记录不一致", "leader"),
             ("BEFORE INSERT ON team_cd", "NEW.user_id='900002'", "SELECT RAISE(IGNORE)", "解散队伍成员冷却保存失败", "member"),
-            ("AFTER UPDATE ON team_cd", "NEW.user_id='900002'", "UPDATE team_cd SET had_first_join=0 WHERE user_id=NEW.user_id", "解散队伍成员冷却与原记录不一致", "member"),
             ("BEFORE UPDATE ON dungeon_team_invites", "OLD.status='pending'", "SELECT RAISE(IGNORE)", "解散队伍关联邀请保存失败", "invite"),
-            ("AFTER UPDATE ON dungeon_team_invites", "NEW.status='team_changed'", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "解散队伍关联邀请与原记录不一致", "invite"),
             ("BEFORE INSERT ON dungeon_team_exit_operations", "1", "SELECT RAISE(IGNORE)", "解散队伍操作记录保存失败", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE dungeon_team_exit_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "解散队伍操作记录与操作不一致", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "INSERT INTO teams(user_id) VALUES('$TEAM')", "解散队伍状态与操作不一致", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "INSERT INTO dungeon_team_members VALUES('$TEAM','$LEADER',99)", "解散队伍成员记录与操作不一致", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id='$MEMBER'", "解散队伍成员冷却与原记录不一致", "member"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "DELETE FROM dungeon_team_invites WHERE invite_id='$INVITE'", "解散队伍关联邀请与原记录不一致", "invite"),
-            ("AFTER DELETE ON teams", "1", "UPDATE team_cd SET had_first_join=0 WHERE user_id='$MEMBER'", "解散队伍成员冷却与原记录不一致", "member"),
-            ("AFTER UPDATE ON team_cd", "NEW.user_id='$LEADER'", "UPDATE team_cd SET had_first_join=0 WHERE user_id='$MEMBER'", "解散队伍成员冷却与原记录不一致", "member"),
         )
         with patch.object(module, "runtime_clock", clock()):
             for index, (timing, condition, body, phrase, subject) in enumerate(faults):

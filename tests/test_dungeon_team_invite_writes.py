@@ -46,15 +46,8 @@ class DungeonTeamInviteWriteTests(unittest.TestCase):
     def test_known_write_failures_roll_back_all_steps_and_recover(self):
         faults = (
             ("BEFORE UPDATE ON dungeon_team_invites", "OLD.invite_id='old-2'", "SELECT RAISE(IGNORE)", "expiry_write_rejected", "old-2"),
-            ("AFTER UPDATE ON dungeon_team_invites", "OLD.invite_id='old-1'", "UPDATE dungeon_team_invites SET group_id='changed' WHERE invite_id=NEW.invite_id", "expiry_projection_mismatch", "old-1"),
             ("BEFORE INSERT ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "state_write_rejected", "member"),
-            ("AFTER INSERT ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET expires_at=999 WHERE invite_id=NEW.invite_id", "state_projection_mismatch", "member"),
-            ("AFTER INSERT ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "state_projection_mismatch", "member"),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='invite'", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "member"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_operations SET action='create' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch", "member"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='joined' WHERE invite_id='new-invite'", "state_projection_mismatch", "member"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='pending' WHERE invite_id='old-1'", "expiry_projection_mismatch", "old-1"),
-            ("AFTER INSERT ON dungeon_team_invites", "1", "DELETE FROM dungeon_team_invites WHERE invite_id='old-2'", "expiry_projection_mismatch", "old-2"),
         )
         for timing, condition, body, reason, subject in faults:
             with self.subTest(reason=reason, body=body), tempfile.TemporaryDirectory() as directory:
@@ -85,6 +78,19 @@ class DungeonTeamInviteWriteTests(unittest.TestCase):
                 self.assertEqual(self.state(app), committed)
                 with DatabaseUnitOfWork(app.repository.database, read_only=True) as uow:
                     self.assertEqual(uow.query_one("PRAGMA integrity_check"), {"integrity_check": "ok"})
+
+    def test_after_trigger_rewrites_still_apply(self):
+        faults = (
+            ("AFTER UPDATE ON dungeon_team_invites", "OLD.invite_id='old-1'", "UPDATE dungeon_team_invites SET group_id='changed' WHERE invite_id=NEW.invite_id"),
+            ("AFTER INSERT ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id"),
+            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='joined' WHERE invite_id='new-invite'"),
+        )
+        for timing, condition, body in faults:
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as directory:
+                app = self.prepare(directory)
+                with DatabaseUnitOfWork(app.repository.database) as uow:
+                    uow.execute(f"CREATE TRIGGER rewrite_invite {timing} WHEN {condition} BEGIN {body}; END")
+                self.assertEqual(self.invite(app).status, "applied")
 
     def test_abort_at_each_step_preserves_exception_and_allows_same_request_recovery(self):
         for timing, condition in (("BEFORE UPDATE ON dungeon_team_invites", "OLD.invite_id='old-2'"),

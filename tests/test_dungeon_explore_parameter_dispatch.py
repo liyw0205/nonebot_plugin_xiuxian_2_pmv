@@ -77,9 +77,8 @@ def test_battle_report_delivery_failure_keeps_committed_summary_available():
 
 
 def rejection_codes():
-    return [f"dungeon_explore_{step}_{failure}" for step in ("intent", "prepared", "resources", "inventory", "receipt")
-            for failure in ("write_rejected", "projection_mismatch")] + [
-                "dungeon_progress_write_rejected", "dungeon_progress_projection_mismatch"]
+    return [f"dungeon_explore_{step}_write_rejected" for step in ("intent", "prepared", "resources", "inventory", "receipt")] + [
+        "dungeon_progress_write_rejected"]
 
 
 @pytest.mark.parametrize("reason", [*rejection_codes(), "applied", "replayed"])

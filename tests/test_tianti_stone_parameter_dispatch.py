@@ -34,8 +34,8 @@ def test_real_stone_training_matcher_parameters_and_recovery():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 11}, details
-        assert payload.get("outcomes") == {"recovery": 9, "success": 1, "rejection": 1}, details
+        assert payload.get("summary") == {"pass": 8}, details
+        assert payload.get("outcomes") == {"recovery": 6, "success": 1, "rejection": 1}, details
 
 
 def test_stone_training_rejection_reply_contract_for_onebot_qq_and_fallback():

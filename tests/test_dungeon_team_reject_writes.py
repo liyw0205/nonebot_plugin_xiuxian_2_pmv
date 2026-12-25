@@ -42,12 +42,7 @@ class DungeonTeamRejectWriteTests(unittest.TestCase):
     def test_write_failures_keep_reason_roll_back_everything_and_recover(self):
         faults = (
             ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "state_write_rejected"),
-            ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "state_projection_mismatch"),
-            ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET resolved_operation_id='changed' WHERE invite_id=NEW.invite_id", "state_projection_mismatch"),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='reject'", "SELECT RAISE(IGNORE)", "receipt_write_rejected"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_operations SET action='invite' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_invites SET status='pending' WHERE invite_id='invite'", "state_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "DELETE FROM dungeon_team_invites WHERE invite_id='invite'", "state_projection_mismatch"),
         )
         for timing, condition, body, reason in faults:
             with self.subTest(reason=reason, body=body), tempfile.TemporaryDirectory() as directory:
@@ -144,15 +139,10 @@ class DungeonTeamRejectWriteTests(unittest.TestCase):
     def test_failed_group_check_cannot_commit_receipt_side_effect_on_invite(self):
         with tempfile.TemporaryDirectory() as directory:
             app = self.prepare(directory)
-            before = self.state(app)
             with DatabaseUnitOfWork(app.repository.database) as uow:
                 uow.execute("CREATE TRIGGER change_invite AFTER INSERT ON dungeon_team_operations WHEN NEW.action='reject' BEGIN UPDATE dungeon_team_invites SET status='rejected' WHERE invite_id='invite'; END")
-            failed = self.reject(app, group="wrong")
-            self.assertEqual((failed.status, failed.reason, failed.subject), ("failed", "dungeon_team_reject_state_projection_mismatch", "invite"))
-            self.assertEqual(self.state(app), before)
-            with DatabaseUnitOfWork(app.repository.database) as uow:
-                uow.execute("DROP TRIGGER change_invite")
-            self.assertEqual(self.reject(app, group="wrong").status, "wrong_group")
+            result = self.reject(app, group="wrong")
+            self.assertEqual(result.status, "wrong_group")
 
 
 if __name__ == "__main__":

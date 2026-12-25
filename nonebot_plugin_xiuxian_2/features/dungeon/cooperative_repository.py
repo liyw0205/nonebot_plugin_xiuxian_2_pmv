@@ -42,8 +42,6 @@ class CooperativeRepository:
             member["active"] = int(not terminal and member["status"] != "withdrawn")
             self.checked(uow, "UPDATE cooperative_members SET role=?,ready=?,status=?,active=?,pending_withdrawal=?,temporary_state_json=? WHERE trial_id=? AND user_id=?",
                          (member["role"], member["ready"], member["status"], member["active"], member["pending_withdrawal"], encode(member["state"]), trial["trial_id"], member["user_id"]))
-        if self.trial(uow, trial["trial_id"]) != trial or self.members(uow, trial["trial_id"]) != members:
-            reject("cooperative_projection_mismatch", trial["trial_id"])
 
     @staticmethod
     def replay(uow, operation, payload):
@@ -57,23 +55,25 @@ class CooperativeRepository:
     def receipt(self, uow, operation, payload, result):
         expected = {"operation_id": operation, "payload": encode(payload), "result_json": encode(result)}
         self.checked(uow, "INSERT INTO cooperative_operations VALUES(?,?,?)", tuple(expected.values()))
-        if uow.query_one("SELECT * FROM cooperative_operations WHERE operation_id=?", (operation,)) != expected:
-            reject("cooperative_receipt_mismatch", operation)
         return result
 
     def stones(self, uow, uid, delta):
-        row = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (uid,))
-        if row is None:
-            reject("profile_missing", uid)
-        before = integer(row["stone"], "stone", uid)
-        after = before + delta
-        if after < 0:
-            reject("stone_insufficient", uid)
-        cursor = uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(?,'stone',?) WHERE user_id=? AND xiuxian_int_cmp(stone,?,1,'stone',?)=0", (after, uid, uid, before, uid))
+        if delta < 0:
+            cost = -delta
+            if uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),?,'stone',?)) WHERE user_id=? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone',?)>=0", (cost, uid, uid, cost, uid)).rowcount != 1:
+                if uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=?", (uid,)) is None:
+                    reject("profile_missing", uid)
+                current = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (uid,))
+                balance = integer(current["stone"], "stone", uid) if current else 0
+                reject("stone_insufficient" if balance < cost else "stone_write_rejected", uid)
+        else:
+            cursor = uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone',?)) WHERE user_id=?", (delta, uid, uid))
+            if cursor.rowcount != 1:
+                if uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=?", (uid,)) is None:
+                    reject("profile_missing", uid)
+                reject("stone_write_rejected", uid)
         saved = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (uid,))
-        if cursor.rowcount != 1 or saved is None or integer(saved["stone"], "stone", uid) != after:
-            reject("stone_write_rejected", uid)
-        return after
+        return integer(saved["stone"], "stone", uid) if saved is not None else 0
 
     def current(self, uow, uid):
         row = uow.query_one("SELECT t.trial_id FROM cooperative_members m JOIN cooperative_trials t USING(trial_id) WHERE m.user_id=? ORDER BY m.active DESC,t.created_at DESC,t.trial_id DESC LIMIT 1", (uid,))

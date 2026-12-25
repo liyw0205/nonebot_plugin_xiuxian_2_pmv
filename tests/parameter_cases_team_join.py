@@ -30,7 +30,8 @@ def register(case):
         with patch.object(command_probe, "make_event", side_effect=another_group):
             changed = await probe.command("同意组队", actor="900002", number=973002)
         probe.evidence["changed_group_reply"] = changed
-        assert "另一项内容" in changed and "成功加入" not in changed, changed
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in changed and "成功加入" not in changed, changed
         with patch.object(module, "runtime_clock", clock(1795177000)):
             replay = await probe.command("接受组队", actor="900002", number=973002)
         assert "成功加入队伍【接受核验队】" in replay and projection(probe) == committed, replay
@@ -67,15 +68,10 @@ def register(case):
             team_id = module.dungeon_team_application.team_id_for_user("900001")
             faults = (
                 ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "队伍入队状态保存失败", "team"),
-                ("AFTER UPDATE ON teams", "1", "UPDATE teams SET leader='changed' WHERE user_id=NEW.user_id", "队伍入队状态与操作不一致", "team"),
                 ("BEFORE INSERT ON dungeon_team_members", "NEW.member_id='900002'", "SELECT RAISE(IGNORE)", "入队成员记录保存失败", "team"),
-                ("AFTER INSERT ON dungeon_team_members", "NEW.member_id='900002'", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "入队成员记录与操作不一致", "team"),
                 ("BEFORE INSERT ON team_cd", "NEW.user_id='900002'", "SELECT RAISE(IGNORE)", "入队首次加入标记保存失败", "player"),
-                ("AFTER INSERT ON team_cd", "NEW.user_id='900002'", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id=NEW.user_id", "入队首次加入记录与操作不一致", "player"),
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "入队邀请消费标记保存失败", "invite"),
-                ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "入队邀请记录与操作不一致", "invite"),
                 ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='join'", "SELECT RAISE(IGNORE)", "入队操作记录保存失败", "team"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "入队操作记录与操作不一致", "team"),
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(ABORT,'isolated command join abort')", None, "invite"),
             )
             for index, (timing, condition, body, phrase, subject) in enumerate(faults):

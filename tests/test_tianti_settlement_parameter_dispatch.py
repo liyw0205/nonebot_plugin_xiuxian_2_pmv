@@ -36,16 +36,14 @@ def test_real_settlement_matcher_windows_bonus_write_recovery_and_replay():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 9}, details
-        assert payload.get("outcomes") == {"recovery": 7, "success": 2}, details
+        assert payload.get("summary") == {"pass": 6}, details
+        assert payload.get("outcomes") == {"recovery": 4, "success": 2}, details
 
 
 def test_settlement_reasons_survive_onebot_qq_markdown_and_fallback():
     rejection_specs = (
         ("tianti_settlement_profile_write_rejected", "player_profile"),
-        ("tianti_settlement_profile_projection_mismatch", "player_profile"),
         ("tianti_settlement_receipt_write_rejected", "receipt"),
-        ("tianti_settlement_receipt_projection_mismatch", "receipt"),
     )
     content = [
         (

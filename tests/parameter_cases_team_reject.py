@@ -29,7 +29,8 @@ def register(case):
         with patch.object(command_probe, "make_event", side_effect=another_group):
             changed = await probe.command("拒绝组队", actor="900002", number=974102)
         probe.evidence["changed_group_reply"] = changed
-        assert "另一项内容" in changed and "已拒绝组队邀请" not in changed, changed
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in changed and "已拒绝组队邀请" not in changed, changed
         with patch.object(module, "runtime_clock", clock(1795177000)):
             replay = await probe.command("拒绝入队", actor="900002", number=974102)
         assert "已拒绝组队邀请" in replay and projection(probe) == committed, replay
@@ -58,10 +59,7 @@ def register(case):
             await probe.command("创建队伍", "创建队伍 拒绝故障队", number=974110)
             faults = (
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "组队拒绝状态保存失败"),
-                ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "组队拒绝状态与操作不一致"),
                 ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='reject'", "SELECT RAISE(IGNORE)", "组队拒绝记录保存失败"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "组队拒绝记录与操作不一致"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='reject'", "UPDATE dungeon_team_invites SET status='pending'", "组队拒绝状态与操作不一致"),
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(ABORT,'isolated command refusal abort')", None),
                 ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='reject'", "SELECT RAISE(ABORT,'isolated command refusal abort')", None),
             )

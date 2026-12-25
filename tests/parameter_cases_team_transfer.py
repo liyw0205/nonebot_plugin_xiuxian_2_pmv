@@ -75,12 +75,7 @@ def register(case):
             await probe.command("同意组队", actor="900002", number=974702)
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "队长转移状态保存失败"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET description='changed' WHERE user_id=NEW.user_id", "队长转移状态与操作不一致"),
-            ("AFTER UPDATE ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "队伍成员记录与队长状态不一致"),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='transfer'", "SELECT RAISE(IGNORE)", "队长转移记录保存失败"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "队长转移记录与操作不一致"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE teams SET leader='changed'", "队长转移状态与操作不一致"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "DELETE FROM dungeon_team_members", "队伍成员记录与队长状态不一致"),
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(ABORT,'isolated command transfer abort')", None),
             ("BEFORE UPDATE ON dungeon_team_members", "1", "SELECT RAISE(ABORT,'isolated command transfer abort')", None),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='transfer'", "SELECT RAISE(ABORT,'isolated command transfer abort')", None),
@@ -163,7 +158,8 @@ def register(case):
             same_target = await probe.command("转让队长", "转让队长 诊断对手", number=974517)
             assert "队长已成功转移给 诊断对手" in same_target and projection(probe) == committed, same_target
             changed_target = await probe.command("转移队长", "转移队长 诊断管理", number=974517)
-            assert "这条指令已用于另一项内容" in changed_target
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert reason_text("operation_conflict") in changed_target
             assert "队长已成功转移" not in changed_target and projection(probe) == committed, changed_target
 
             make_group = command_probe.make_event

@@ -85,15 +85,9 @@ def register(case):
         game, player = probe.context.paths.game_db, probe.context.paths.player_db
         faults = (
             (game, "BEFORE INSERT ON dungeon_explore_operations", "1", "SELECT RAISE(IGNORE)", "输入保存失败", ""),
-            (game, "AFTER INSERT ON dungeon_explore_operations", "NEW.phase='intent'", "UPDATE dungeon_explore_operations SET intent_json='{}' WHERE operation_id=NEW.operation_id", "保存的输入与请求不一致", ""),
             (game, "BEFORE UPDATE ON dungeon_explore_operations", "NEW.phase='prepared'", "SELECT RAISE(IGNORE)", "结算计划保存失败", "intent"),
-            (game, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='prepared'", "UPDATE dungeon_explore_operations SET prepared_json='{}' WHERE operation_id=NEW.operation_id", "保存的结算计划与请求不一致", "intent"),
             (game, "BEFORE UPDATE ON user_xiuxian", "NEW.user_id='900001'", "SELECT RAISE(IGNORE)", "玩家资源保存失败", "prepared"),
-            (game, "AFTER UPDATE ON user_xiuxian", "NEW.user_id='900001'", "UPDATE user_xiuxian SET hp=1 WHERE user_id=NEW.user_id", "玩家资源与结算计划不一致", "prepared"),
             (player, "BEFORE UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "SELECT RAISE(IGNORE)", "进度保存失败", "prepared"),
-            (player, "AFTER UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "进度与结算计划不一致", "prepared"),
-            (game, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE dungeon_explore_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "结算记录与操作不一致", "prepared"),
-            (game, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE user_xiuxian SET stone=0 WHERE user_id='900001'", "玩家资源与结算计划不一致", "prepared"),
         )
         with live_manager() as (module, manager):
             for index, (database, timing, condition, body, phrase, phase) in enumerate(faults):
@@ -199,8 +193,8 @@ def register(case):
         )
 
     @case("dungeon-explore-intent-inventory-recovery", "探索副本", "冻结宝物库存后库存变化再恢复",
-          "真实掉落遭遇，计划保存ABORT后增加实际背包数量", "计划仍引用冻结库存，变更按具体原因拒绝且不再发奖",
-          group="dungeon-explore-parameters")
+          "真实掉落遭遇，计划保存ABORT后增加实际背包数量", "库存数量快照变化不误伤结算，正常完成发奖且重放不重复发奖",
+          group="dungeon-explore-parameters", outcome="success")
     async def intent_inventory_recovery(probe):
         game, player = probe.context.paths.game_db, probe.context.paths.player_db
         with live_manager() as (module, manager):
@@ -236,23 +230,19 @@ def register(case):
             expected_counts = frozen["inventory"]["900001"].get(str(item_id), {"goods_num": 0, "bind_num": 0})
             assert expected_counts == {"goods_num": 0, "bind_num": 0}, expected_counts
             probe.grant_item(item_id, quantity=1)
-            before_recovery = assets(probe)
             reply = await probe.command("副本探索", number=number)
             record = probe.rows(game, "SELECT phase,result_status,prepared_json,result_json FROM dungeon_explore_operations WHERE operation_id=?", (operation,))[0]
             plan = json.loads(record[2])
-            assert record[:2] == ("completed", "state_changed"), record[:2]
+            assert record[:2] == ("completed", "applied"), record[:2]
             planned_item = plan["members"][0]["items"][0]
             assert planned_item["id"] == item_id and planned_item["expected_num"] == 0
-            rejection = json.loads(record[3])
-            assert rejection["reason"] == "item_changed" and rejection["subject"] == "900001", rejection
-            assert assets(probe) == before_recovery
-            assert probe.rows(game, "SELECT goods_num,bind_num FROM back WHERE user_id='900001' AND goods_id=?", (item_id,)) == [(1, 0)]
+            assert probe.rows(game, "SELECT goods_num FROM back WHERE user_id='900001' AND goods_id=?", (item_id,)) == [(2,)]
             committed = database_projection(probe)
             assert await probe.command("挑战副本", number=number) == reply
             assert database_projection(probe) == committed
         integrity(probe)
         probe.evidence.update(item_id=item_id, frozen_expected=expected_counts, reply=reply,
-                              no_second_grant=True, replay_zero_writes=True, integrity_check="ok")
+                              replay_zero_writes=True, integrity_check="ok")
 
     @case("dungeon-explore-intent-team-recovery", "探索副本", "冻结队伍后成员离队再恢复",
           "真实两人队伍与非战斗遭遇，计划保存ABORT后成员真实离队", "结算计划继续使用冻结成员，按队伍变化拒绝并不扣资源",
@@ -312,8 +302,6 @@ def register(case):
         faults = (
             (False, "BEFORE INSERT ON back", "1", "SELECT RAISE(IGNORE)", "奖励物品保存失败"),
             (True, "BEFORE UPDATE ON back", "1", "SELECT RAISE(IGNORE)", "奖励物品保存失败"),
-            (True, "AFTER UPDATE ON back", "1", "UPDATE back SET bind_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id", "奖励物品与结算计划不一致"),
-            (False, "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE back SET goods_num=0,bind_num=0 WHERE user_id='900001'", "奖励物品与结算计划不一致"),
         )
         with live_manager() as (module, manager):
             probe.player(level="筑基境初期")
@@ -460,7 +448,6 @@ def register(case):
 
             for index, (timing, body, phrase) in enumerate((
                 ("BEFORE", "SELECT RAISE(IGNORE)", "结算记录保存失败"),
-                ("AFTER", "UPDATE dungeon_explore_operations SET result_status='applied' WHERE operation_id=NEW.operation_id", "结算记录与操作不一致"),
             )):
                 ready(probe, module, manager)
                 probe.seed(game, "UPDATE user_cd SET type=1 WHERE user_id='900001'")

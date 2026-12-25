@@ -30,7 +30,6 @@ def test_real_status_query(case_key):
 
 @pytest.mark.parametrize("reason,phrase", [
     ("write_rejected", "副本状态初始化保存失败"),
-    ("projection_mismatch", "副本状态初始化结果与当前副本不一致"),
 ])
 def test_status_handler_reasons_survive_adapters(reason, phrase):
     import nonebot

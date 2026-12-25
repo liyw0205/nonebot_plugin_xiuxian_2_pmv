@@ -40,7 +40,8 @@ def register(case):
             assert "已向诊断对手发送组队邀请" in replay, replay
             conflict = await probe.command("邀请组队", "邀请组队 诊断管理", number=971001)
             probe.evidence["changed_target_reply"] = conflict
-            assert "另一项内容" in conflict and "发送组队邀请" not in conflict, conflict
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert reason_text("operation_conflict") in conflict and "发送组队邀请" not in conflict, conflict
             make_group = command_probe.make_event
 
             def another_group(text, actor, number):
@@ -49,7 +50,7 @@ def register(case):
 
             with patch.object(command_probe, "make_event", side_effect=another_group):
                 conflict_group = await probe.command("邀请组队", "邀请组队 诊断对手", number=971001)
-            assert "另一项内容" in conflict_group, conflict_group
+            assert reason_text("operation_conflict") in conflict_group, conflict_group
         private.assert_awaited_once()
         assert projection(probe) == committed
         probe.seed(probe.context.paths.player_db, "UPDATE teams SET leader='900003',version=version+1")
@@ -73,13 +74,8 @@ def register(case):
             await probe.command("创建队伍", "创建队伍 邀请故障队", number=971010)
             faults = (
                 ("BEFORE UPDATE ON dungeon_team_invites", "OLD.invite_id='old-invite'", "SELECT RAISE(IGNORE)", "旧组队邀请过期标记保存失败"),
-                ("AFTER UPDATE ON dungeon_team_invites", "OLD.invite_id='old-invite'", "UPDATE dungeon_team_invites SET group_id='changed' WHERE invite_id=NEW.invite_id", "旧组队邀请过期记录与预期不一致"),
                 ("BEFORE INSERT ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "组队邀请记录保存失败"),
-                ("AFTER INSERT ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "组队邀请记录与操作不一致"),
                 ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='invite'", "SELECT RAISE(IGNORE)", "组队邀请记录保存失败"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "组队邀请记录与操作不一致"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='joined' WHERE invite_id<>'old-invite'", "组队邀请记录与操作不一致"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='pending' WHERE invite_id='old-invite'", "旧组队邀请过期记录与预期不一致"),
                 ("BEFORE INSERT ON dungeon_team_invites", "1", "SELECT RAISE(ABORT,'isolated command invitation abort')", None),
             )
             for index, (timing, condition, body, phrase) in enumerate(faults):
@@ -99,7 +95,7 @@ def register(case):
                         assert any("isolated command invitation abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     else:
                         assert phrase in failed, failed
-                        assert ("旧邀请【old-invite】" if index in (0, 1, 7) else "被邀请者【诊断对手】") in failed, failed
+                        assert ("旧邀请【old-invite】" if phrase and "旧组队邀请过期" in phrase else "被邀请者【诊断对手】") in failed, failed
                     assert projection(probe) == before
                     private.assert_not_awaited()
                 finally:

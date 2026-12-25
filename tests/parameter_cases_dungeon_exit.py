@@ -39,10 +39,7 @@ def register(case):
         player = probe.context.paths.player_db
         faults = (
             ("BEFORE UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "SELECT RAISE(IGNORE)", "state_write_rejected", "退出副本状态保存失败"),
-            ("AFTER UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch", "退出副本后的状态与原进度不一致"),
             ("BEFORE INSERT ON dungeon_session_operations", "1", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "退出副本记录保存失败"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE dungeon_session_operations SET payload='{}' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch", "退出副本记录与操作不一致"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE player_dungeon_status SET current_layer=4 WHERE user_id='900001'", "state_projection_mismatch", "退出副本后的状态与原进度不一致"),
         )
         with live_manager() as (module, manager):
             for index, (timing, condition, body, reason, phrase) in enumerate(faults):

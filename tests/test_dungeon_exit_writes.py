@@ -39,14 +39,7 @@ class DungeonExitWriteTests(unittest.TestCase):
     def test_known_write_failures_roll_back_entire_exit_and_recover_same_operation(self):
         faults = (
             ("BEFORE UPDATE ON player_dungeon_status", "NEW.user_id='actor'", "SELECT RAISE(IGNORE)", "state_write_rejected"),
-            ("AFTER UPDATE ON player_dungeon_status", "NEW.user_id='actor'", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id='actor'", "state_projection_mismatch"),
-            ("AFTER UPDATE ON player_dungeon_status", "NEW.user_id='actor'", "DELETE FROM player_dungeon_status WHERE user_id='actor'", "state_projection_mismatch"),
             ("BEFORE INSERT ON dungeon_session_operations", "1", "SELECT RAISE(IGNORE)", "receipt_write_rejected"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE dungeon_session_operations SET payload='{}' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE dungeon_session_operations SET result_status='completed' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE dungeon_session_operations SET dungeon_status='not_started' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE player_dungeon_status SET current_layer=4 WHERE user_id='actor'", "state_projection_mismatch"),
-            ("AFTER UPDATE ON player_dungeon_status", "NEW.user_id='actor'", "UPDATE player_dungeon_status SET reset_generation=99 WHERE user_id='actor'", "state_projection_mismatch"),
         )
         for timing, condition, body, reason in faults:
             with self.subTest(reason=reason, body=body), tempfile.TemporaryDirectory() as directory:

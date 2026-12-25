@@ -259,7 +259,6 @@ def projection(database):
 
 @pytest.mark.parametrize("body,reason", (
     ("SELECT RAISE(IGNORE)", "dungeon_status_initialization_write_rejected"),
-    ("UPDATE player_dungeon_status SET current_layer=99 WHERE user_id=NEW.user_id", "dungeon_status_initialization_projection_mismatch"),
 ))
 def test_fake_host_status_actual_transaction_rolls_back_then_recovers(real_manager, body, reason):
     from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
@@ -268,9 +267,8 @@ def test_fake_host_status_actual_transaction_rolls_back_then_recovers(real_manag
     service = DungeonQueryCommandService(manager=manager)
     service.execute(context(user_id=None), "info")
     before = projection(database)
-    timing = "BEFORE" if "RAISE" in body else "AFTER"
     with DatabaseUnitOfWork(database) as uow:
-        uow.execute(f"CREATE TRIGGER status_fault {timing} INSERT ON player_dungeon_status BEGIN "
+        uow.execute(f"CREATE TRIGGER status_fault BEFORE INSERT ON player_dungeon_status BEGIN "
                     f"INSERT INTO side_effect VALUES('touched'); {body}; END")
     failed = service.execute(context(), "status")
     assert (failed.content.reason, failed.content.subject) == (reason, "profile")

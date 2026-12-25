@@ -44,21 +44,11 @@ class DungeonTeamLeaveWriteTests(unittest.TestCase):
     def test_write_failures_roll_back_every_stage_and_recover(self):
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "state_write_rejected", "team"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET description='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch", "team"),
             ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "members_write_rejected", "team"),
             ("BEFORE INSERT ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "members_write_rejected", "team"),
-            ("AFTER INSERT ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "members_projection_mismatch", "team"),
             ("BEFORE INSERT ON team_cd", "NEW.user_id='member'", "SELECT RAISE(IGNORE)", "cooldown_write_rejected", "member"),
-            ("AFTER UPDATE ON team_cd", "NEW.user_id='member'", "UPDATE team_cd SET had_first_join=0 WHERE user_id=NEW.user_id", "cooldown_projection_mismatch", "member"),
             ("BEFORE UPDATE ON dungeon_team_invites", "OLD.invite_id='pending-invite'", "SELECT RAISE(IGNORE)", "invite_write_rejected", "pending-invite"),
-            ("AFTER UPDATE ON dungeon_team_invites", "NEW.invite_id='pending-invite'", "UPDATE dungeon_team_invites SET group_id='changed' WHERE invite_id=NEW.invite_id", "invite_projection_mismatch", "pending-invite"),
             ("BEFORE INSERT ON dungeon_team_exit_operations", "1", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE dungeon_team_exit_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE teams SET leader='changed' WHERE user_id='team'", "state_projection_mismatch", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "DELETE FROM dungeon_team_members WHERE team_id='team'", "members_projection_mismatch", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id='member'", "cooldown_projection_mismatch", "member"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "DELETE FROM dungeon_team_invites WHERE invite_id='pending-invite'", "invite_projection_mismatch", "pending-invite"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE team_cd SET had_first_join=0 WHERE user_id='member'", "cooldown_projection_mismatch", "member"),
         )
         for timing, condition, body, reason, subject in faults:
             with self.subTest(reason=reason, body=body), tempfile.TemporaryDirectory() as directory:
@@ -120,7 +110,6 @@ class DungeonTeamLeaveWriteTests(unittest.TestCase):
         for timing, body, reason in (
             ("BEFORE DELETE ON teams", "SELECT RAISE(IGNORE)", "state_write_rejected"),
             ("BEFORE DELETE ON dungeon_team_members", "SELECT RAISE(IGNORE)", "members_write_rejected"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "INSERT INTO teams(user_id) VALUES('team')", "state_projection_mismatch"),
         ):
             with self.subTest(timing=timing), tempfile.TemporaryDirectory() as directory:
                 app = self.prepare(directory, joined=False)

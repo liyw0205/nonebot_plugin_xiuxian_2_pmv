@@ -35,16 +35,14 @@ def test_real_chongqiao_matcher_writes_recover_and_respect_boundaries():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 7}, details
-        assert payload.get("outcomes") == {"recovery": 6, "success": 1}, details
+        assert payload.get("summary") == {"pass": 5}, details
+        assert payload.get("outcomes") == {"recovery": 4, "success": 1}, details
 
 
 def test_chongqiao_failure_reasons_survive_onebot_qq_markdown_and_fallback():
     rejection_specs = (
         ("tianti_qiaoxue_profile_write_rejected", "player_profile"),
-        ("tianti_qiaoxue_profile_projection_mismatch", "player_profile"),
         ("tianti_qiaoxue_receipt_write_rejected", "receipt"),
-        ("tianti_qiaoxue_receipt_projection_mismatch", "receipt"),
     )
     content = [
         result_failure(

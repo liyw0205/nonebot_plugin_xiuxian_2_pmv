@@ -142,19 +142,6 @@ def register(case):
     )
     _recovery_case(
         case,
-        key="tianti-stone-wallet-rewrite-recovery",
-        write="钱包 UPDATE AFTER 改写",
-        trigger_sql=(
-            "CREATE TRIGGER rewrite_tianti_stone_wallet AFTER UPDATE OF stone "
-            "ON user_xiuxian WHEN OLD.user_id='900001' BEGIN UPDATE user_xiuxian "
-            "SET stone=CAST(NEW.stone AS INTEGER)+7 WHERE user_id=NEW.user_id; END"
-        ),
-        rejection="tianti_stone_wallet_projection_mismatch",
-        rejection_text="灵石余额与本次扣费结果不一致",
-        subject="stone_wallet",
-    )
-    _recovery_case(
-        case,
         key="tianti-stone-profile-ignore-recovery",
         write="档案 UPDATE IGNORE",
         trigger_sql=(
@@ -162,22 +149,8 @@ def register(case):
             "ON tianti_info WHEN OLD.user_id='900001' "
             "BEGIN SELECT RAISE(IGNORE); END"
         ),
-        rejection="tianti_stone_profile_projection_mismatch",
-        rejection_text="炼体档案气血与本次结果不一致",
-        subject="player_profile",
-        trigger_database="player",
-    )
-    _recovery_case(
-        case,
-        key="tianti-stone-profile-rewrite-recovery",
-        write="档案 UPDATE 改写",
-        trigger_sql=(
-            "CREATE TRIGGER rewrite_tianti_stone_profile AFTER UPDATE OF tianti_hp "
-            "ON tianti_info WHEN NEW.user_id='900001' BEGIN UPDATE tianti_info "
-            "SET tianti_hp=CAST(NEW.tianti_hp AS INTEGER)+7 WHERE user_id=NEW.user_id; END"
-        ),
-        rejection="tianti_stone_profile_projection_mismatch",
-        rejection_text="炼体档案气血与本次结果不一致",
+        rejection="tianti_stone_profile_write_rejected",
+        rejection_text="炼体档案保存失败",
         subject="player_profile",
         trigger_database="player",
     )
@@ -191,20 +164,6 @@ def register(case):
         ),
         rejection="tianti_stone_receipt_write_rejected",
         rejection_text="炼体操作记录保存失败",
-        subject="receipt",
-    )
-    _recovery_case(
-        case,
-        key="tianti-stone-receipt-rewrite-recovery",
-        write="永久回执 AFTER 改写",
-        trigger_sql=(
-            "CREATE TRIGGER rewrite_tianti_stone_receipt AFTER INSERT "
-            "ON tianti_stone_training_operations BEGIN UPDATE "
-            "tianti_stone_training_operations SET new_hp=new_hp+1 "
-            "WHERE operation_id=NEW.operation_id; END"
-        ),
-        rejection="tianti_stone_receipt_projection_mismatch",
-        rejection_text="炼体操作记录与扣费结果不一致",
         subject="receipt",
     )
     for label, statement in (

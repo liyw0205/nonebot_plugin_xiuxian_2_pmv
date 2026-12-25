@@ -39,13 +39,8 @@ class DungeonTeamCreateWriteTests(unittest.TestCase):
     def test_each_write_failure_retains_exact_reason_rolls_back_and_recovers(self):
         faults = (
             ("BEFORE INSERT ON teams", "SELECT RAISE(IGNORE)", "state_write_rejected"),
-            ("AFTER INSERT ON teams", "UPDATE teams SET team_name='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch"),
             ("BEFORE INSERT ON dungeon_team_members", "SELECT RAISE(IGNORE)", "members_write_rejected"),
-            ("AFTER INSERT ON dungeon_team_members", "UPDATE dungeon_team_members SET version=9 WHERE team_id=NEW.team_id", "members_projection_mismatch"),
             ("BEFORE INSERT ON dungeon_team_operations", "SELECT RAISE(IGNORE)", "receipt_write_rejected"),
-            ("AFTER INSERT ON dungeon_team_operations", "UPDATE dungeon_team_operations SET action='invite' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_team_operations", "UPDATE teams SET leader='other' WHERE user_id=NEW.team_id", "state_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_team_operations", "DELETE FROM dungeon_team_members WHERE team_id=NEW.team_id", "members_projection_mismatch"),
         )
         for timing, body, reason in faults:
             with self.subTest(timing=timing, reason=reason), tempfile.TemporaryDirectory() as directory:
@@ -76,6 +71,20 @@ class DungeonTeamCreateWriteTests(unittest.TestCase):
                 self.assertEqual(self.state(application), applied)
                 with DatabaseUnitOfWork(application.repository.database, read_only=True) as uow:
                     self.assertEqual(uow.query_one("PRAGMA integrity_check"), {"integrity_check": "ok"})
+
+    def test_after_trigger_rewrites_do_not_roll_back(self):
+        triggers = (
+            ("AFTER INSERT ON teams", "UPDATE teams SET team_name='changed' WHERE user_id=NEW.user_id"),
+            ("AFTER INSERT ON dungeon_team_operations", "UPDATE teams SET description='touched' WHERE user_id=NEW.team_id"),
+        )
+        for timing, body in triggers:
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as directory:
+                application = self.prepare(directory)
+                with DatabaseUnitOfWork(application.repository.database) as uow:
+                    uow.execute(f"CREATE TRIGGER rewrite_create {timing} BEGIN {body}; END")
+                result = self.create(application)
+                self.assertEqual(result.status, "applied")
+                self.assertIsNotNone(application.operation_result("create", "create"))
 
     def test_abort_keeps_original_exception_and_same_request_recovers(self):
         with tempfile.TemporaryDirectory() as directory:

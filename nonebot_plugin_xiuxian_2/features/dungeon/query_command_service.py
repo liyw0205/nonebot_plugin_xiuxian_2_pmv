@@ -21,7 +21,6 @@ DUNGEON_SHOP = {
 }
 STATUS_REJECTIONS = (
     "dungeon_status_initialization_write_rejected",
-    "dungeon_status_initialization_projection_mismatch",
 )
 __dungeon_help__ = """
 **副本帮助**

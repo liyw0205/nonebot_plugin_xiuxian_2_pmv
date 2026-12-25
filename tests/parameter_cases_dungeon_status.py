@@ -55,9 +55,7 @@ def register(case):
             status = manager.get_player_status("900001")
             faults = (
                 ("missing", "BEFORE INSERT", "SELECT RAISE(IGNORE)", "副本状态初始化保存失败"),
-                ("missing", "AFTER INSERT", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "副本状态初始化结果与当前副本不一致"),
                 ("stale", "BEFORE UPDATE", "SELECT RAISE(IGNORE)", "副本状态初始化保存失败"),
-                ("stale", "AFTER UPDATE", "UPDATE player_dungeon_status SET current_layer=99 WHERE user_id=NEW.user_id", "副本状态初始化结果与当前副本不一致"),
             )
             for index, (kind, timing, body, phrase) in enumerate(faults):
                 if kind == "missing":

@@ -275,9 +275,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     "炼体结算",
     known_rejections=(
         "tianti_settlement_profile_write_rejected",
-        "tianti_settlement_profile_projection_mismatch",
         "tianti_settlement_receipt_write_rejected",
-        "tianti_settlement_receipt_projection_mismatch",
     ),
 )
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
@@ -362,11 +360,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     known_rejections=(
         "operation_conflict",
         "tianti_stone_wallet_write_rejected",
-        "tianti_stone_wallet_projection_mismatch",
         "tianti_stone_profile_write_rejected",
-        "tianti_stone_profile_projection_mismatch",
         "tianti_stone_receipt_write_rejected",
-        "tianti_stone_receipt_projection_mismatch",
     ),
 )
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
@@ -438,11 +433,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     "炼体药浴",
     known_rejections=(
         "tianti_bath_item_write_rejected",
-        "tianti_bath_item_projection_mismatch",
         "tianti_bath_profile_write_rejected",
-        "tianti_bath_profile_projection_mismatch",
         "tianti_bath_receipt_write_rejected",
-        "tianti_bath_receipt_projection_mismatch",
     ),
 )
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
@@ -623,9 +615,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     known_rejections=(
         "operation_conflict",
         "tianti_breakthrough_profile_write_rejected",
-        "tianti_breakthrough_profile_projection_mismatch",
         "tianti_breakthrough_receipt_write_rejected",
-        "tianti_breakthrough_receipt_projection_mismatch",
     ),
 )
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
@@ -781,9 +771,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     known_rejections=(
         "operation_conflict",
         "tianti_qiaoxue_profile_write_rejected",
-        "tianti_qiaoxue_profile_projection_mismatch",
         "tianti_qiaoxue_receipt_write_rejected",
-        "tianti_qiaoxue_receipt_projection_mismatch",
     ),
 )
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):

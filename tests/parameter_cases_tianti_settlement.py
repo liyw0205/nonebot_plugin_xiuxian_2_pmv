@@ -211,38 +211,11 @@ def register(case):
             "",
         ),
         (
-            "profile-after-rewrite",
-            "CREATE TRIGGER rewrite_tianti_settlement_profile AFTER UPDATE OF tianti_hp "
-            "ON tianti_info WHEN NEW.user_id='900001' BEGIN UPDATE tianti_info "
-            "SET tianti_hp=NEW.tianti_hp+1 WHERE user_id=NEW.user_id; END",
-            "tianti_settlement_profile_projection_mismatch",
-            "player_profile",
-            "",
-        ),
-        (
             "receipt-ignore",
             "CREATE TRIGGER ignore_tianti_settlement_receipt BEFORE INSERT "
             "ON tianti_settlement_operations BEGIN SELECT RAISE(IGNORE); END",
             "tianti_settlement_receipt_write_rejected",
             "receipt",
-            "",
-        ),
-        (
-            "receipt-after-rewrite",
-            "CREATE TRIGGER rewrite_tianti_settlement_receipt AFTER INSERT "
-            "ON tianti_settlement_operations BEGIN UPDATE tianti_settlement_operations "
-            "SET detail_json='{}' WHERE operation_id=NEW.operation_id; END",
-            "tianti_settlement_receipt_projection_mismatch",
-            "receipt",
-            "",
-        ),
-        (
-            "profile-after-receipt-rewrite",
-            "CREATE TRIGGER rewrite_tianti_settlement_profile_after_receipt AFTER INSERT "
-            "ON tianti_settlement_operations BEGIN UPDATE tianti_info "
-            "SET tianti_hp=tianti_hp+1 WHERE user_id=NEW.user_id; END",
-            "tianti_settlement_profile_projection_mismatch",
-            "player_profile",
             "",
         ),
         (

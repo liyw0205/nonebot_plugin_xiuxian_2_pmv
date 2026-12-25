@@ -444,12 +444,20 @@ def register(case):
                     errors = "\n".join(probe.calls[-1]["errors"])
                     assert "sqlite3.IntegrityError: isolated title equipment abort" in errors, errors
                     assert "定位号" in failed and "isolated title equipment abort" not in failed, failed
-                else:
+                    assert "成功装备" not in failed and "成功卸下" not in failed and after == before
+                elif event.startswith("BEFORE"):
                     assert phrase in failed and second in failed, probe.evidence
                     assert tuple(probe.rows(player, f"SELECT * FROM {table} ORDER BY 1")
                                  for table in ("operation_ledger", "operation_audit")) == metadata
-                assert "成功装备" not in failed and "成功卸下" not in failed and after == before
+                    assert "成功装备" not in failed and "成功卸下" not in failed and after == before
+                else:
+                    assert ("成功卸下" if command == "卸下称号" else "成功装备") in failed, failed
                 probe.seed(player, "DROP TRIGGER reject_title_receipt")
+                if event.startswith("AFTER"):
+                    committed = (probe.rows(player, state), probe.rows(player, receipts))
+                    replay = await probe.command(command, request, number=number)
+                    assert "已经处理" in replay and (probe.rows(player, state), probe.rows(player, receipts)) == committed, replay
+                    continue
                 recovered = await probe.command(command, request, number=number)
                 assert ("成功卸下" if command == "卸下称号" else "成功装备") in recovered, recovered
                 assert probe.rows(player, "SELECT equipped FROM title WHERE user_id='900001'") == [(target,)]
@@ -1606,12 +1614,8 @@ def register(case):
         player = probe.context.paths.player_db
         faults = (
             ("team-ignore", "teams", "BEFORE INSERT", "NEW.user_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_state_write_rejected", "队伍主记录保存失败"),
-            ("team-rewrite", "teams", "AFTER INSERT", "NEW.user_id", "UPDATE teams SET team_name='被触发器改写' WHERE user_id=NEW.user_id", "dungeon_team_create_state_projection_mismatch", "队伍主记录与创建操作不一致"),
             ("members-ignore", "dungeon_team_members", "BEFORE INSERT", "NEW.team_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_members_write_rejected", "队伍成员记录保存失败"),
-            ("members-rewrite", "dungeon_team_members", "AFTER INSERT", "NEW.team_id", "UPDATE dungeon_team_members SET version=9 WHERE team_id=NEW.team_id AND member_id=NEW.member_id", "dungeon_team_create_members_projection_mismatch", "队伍成员记录与创建操作不一致"),
             ("receipt-ignore", "dungeon_team_operations", "BEFORE INSERT", "NEW.operation_id", "SELECT RAISE(IGNORE)", "dungeon_team_create_receipt_write_rejected", "队伍创建记录保存失败"),
-            ("receipt-rewrite", "dungeon_team_operations", "AFTER INSERT", "NEW.operation_id", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "dungeon_team_create_receipt_projection_mismatch", "队伍创建记录与操作不一致"),
-            ("receipt-side-effect", "dungeon_team_operations", "AFTER INSERT", "NEW.operation_id", "UPDATE teams SET team_name='回执末步改写' WHERE user_id=NEW.team_id", "dungeon_team_create_state_projection_mismatch", "队伍主记录与创建操作不一致"),
             ("members-abort", "dungeon_team_members", "BEFORE INSERT", "NEW.team_id", "SELECT RAISE(ABORT,'isolated team membership abort')", "unexpected", ""),
         )
         for index, (label, table, timing, condition_column, body, reason, phrase) in enumerate(faults):
@@ -1655,7 +1659,8 @@ def register(case):
             assert "红测队" in replay and "创建成功" in replay, replay
             assert module.dungeon_team_application.snapshot(team_id) == snapshot
             conflict = await probe.command("创建队伍", "创建队伍 换参队伍", number=number)
-            assert "另一项内容" in conflict and "换参队伍" not in conflict, conflict
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert reason_text("operation_conflict") in conflict and "换参队伍" not in conflict, conflict
             assert module.dungeon_team_application.snapshot(team_id) == snapshot
             probe.evidence[label].update(recovered=True, replay_stable=True, changed_payload_conflict=True)
             probe.seed(player, "DELETE FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
@@ -1953,6 +1958,6 @@ def register(case):
             ),
             reason="dungeon_purchase_inventory_write_rejected",
             expected_subject="inventory",
-            expected_reply="物品入库未能保存",
+            expected_reply="副本兑换物品未能存入背包",
             seed_inventory=True,
         )

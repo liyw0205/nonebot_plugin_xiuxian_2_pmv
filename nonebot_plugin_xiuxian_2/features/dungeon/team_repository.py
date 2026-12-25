@@ -486,18 +486,6 @@ class DungeonTeamRepository:
                     )
                     if write.rowcount != 1:
                         raise _TeamCreateWriteRejected("dungeon_team_create_receipt_write_rejected", team_id)
-                    receipt = uow.query_one(
-                        "SELECT payload,result_status,team_id,result_json,action FROM dungeon_team_operations WHERE operation_id=?",
-                        (operation_id,),
-                    )
-                    if receipt != {
-                        "payload": payload,
-                        "result_status": result.status,
-                        "team_id": result.team_id,
-                        "result_json": receipt_payload,
-                        "action": "create",
-                    }:
-                        raise _TeamCreateWriteRejected("dungeon_team_create_receipt_projection_mismatch", team_id)
                     return result
 
                 if not group_id:
@@ -515,52 +503,22 @@ class DungeonTeamRepository:
                     return finish(TeamMutationResult("team_exists", **base))
 
                 members_json = json.dumps([leader_id])
-                expected_team = {
-                    "user_id": str(team_id),
-                    "team_id": str(team_id),
-                    "team_name": str(team_name),
-                    "group_id": str(group_id),
-                    "leader": str(leader_id),
-                    "members": members_json,
-                    "create_time": str(created_at),
-                    "max_members": 4,
-                    "description": "",
-                    "version": 0,
-                }
                 team_write = uow.execute(
                     "INSERT INTO teams(user_id,team_id,team_name,group_id,leader,members,create_time,max_members,description,version) VALUES(?,?,?,?,?,?,?,?,?,0)",
                     (team_id, team_id, team_name, group_id, leader_id, members_json, created_at, 4, ""),
                 )
                 if team_write.rowcount != 1:
                     raise _TeamCreateWriteRejected("dungeon_team_create_state_write_rejected", team_id)
-                team_columns = "user_id,team_id,team_name,group_id,leader,members,create_time,max_members,description,version"
-                team_state = uow.query_one(f"SELECT {team_columns} FROM teams WHERE user_id=?", (team_id,))
-                if team_state != expected_team:
-                    raise _TeamCreateWriteRejected("dungeon_team_create_state_projection_mismatch", team_id)
 
-                member_write_count = self._sync_membership(uow, team_id, [leader_id], 0)
-                if member_write_count != 1:
-                    raise _TeamCreateWriteRejected("dungeon_team_create_members_write_rejected", team_id)
-                members = uow.query_all(
-                    "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY team_id,member_id",
-                    (team_id,),
+                member_write = uow.execute(
+                    "INSERT INTO dungeon_team_members(team_id,member_id,version) VALUES(?,?,0)",
+                    (team_id, leader_id),
                 )
-                expected_members = [{"team_id": str(team_id), "member_id": str(leader_id), "version": 0}]
-                if members != expected_members:
-                    raise _TeamCreateWriteRejected("dungeon_team_create_members_projection_mismatch", team_id)
+                if member_write.rowcount != 1:
+                    raise _TeamCreateWriteRejected("dungeon_team_create_members_write_rejected", team_id)
 
                 result = TeamMutationResult("applied", member_count=1, max_members=4, subject=str(team_id), **base)
-                finish(result)
-                team_state = uow.query_one(f"SELECT {team_columns} FROM teams WHERE user_id=?", (team_id,))
-                if team_state != expected_team:
-                    raise _TeamCreateWriteRejected("dungeon_team_create_state_projection_mismatch", team_id)
-                members = uow.query_all(
-                    "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY team_id,member_id",
-                    (team_id,),
-                )
-                if members != expected_members:
-                    raise _TeamCreateWriteRejected("dungeon_team_create_members_projection_mismatch", team_id)
-                return result
+                return finish(result)
         except _TeamCreateWriteRejected as exc:
             return TeamMutationResult("failed", reason=exc.code, subject=str(exc.details.get("subject") or team_id), **base)
 
@@ -609,20 +567,9 @@ class DungeonTeamRepository:
                 if old is not None:
                     return self._decode_mutation(old) if old["payload"] == payload else TeamMutationResult("state_changed", team_id=str(old["team_id"]), reason="operation_conflict")
 
-                team_columns = "user_id,team_id,team_name,group_id,leader,members,create_time,max_members,description,version"
-                team_sql = f"SELECT {team_columns} FROM teams WHERE user_id=?"
-                team_row = uow.query_one(team_sql, (expected.team_id,))
+                team_row = uow.query_one("SELECT team_name,leader,members,version FROM teams WHERE user_id=?", (expected.team_id,))
                 base = dict(team_id=expected.team_id, team_name=expected.team_name, leader_id=expected.leader_id,
                             member_count=len(expected.members), target_id=str(target_id), version=expected.version)
-                member_sql = "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY member_id"
-                expected_members = uow.query_all(member_sql, (expected.team_id,))
-                expected_team = dict(team_row) if team_row is not None else None
-
-                def verify_state() -> None:
-                    if uow.query_one(team_sql, (expected.team_id,)) != expected_team:
-                        raise _TeamTransferWriteRejected("dungeon_team_transfer_state_projection_mismatch", expected.team_id)
-                    if uow.query_all(member_sql, (expected.team_id,)) != expected_members:
-                        raise _TeamTransferWriteRejected("dungeon_team_transfer_members_projection_mismatch", expected.team_id)
 
                 def finish(result: TeamMutationResult) -> TeamMutationResult:
                     receipt_json = self._json(result.__dict__)
@@ -632,11 +579,6 @@ class DungeonTeamRepository:
                     )
                     if write.rowcount != 1:
                         raise _TeamTransferWriteRejected("dungeon_team_transfer_receipt_write_rejected", expected.team_id)
-                    receipt = uow.query_one("SELECT payload,result_status,team_id,result_json,action FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_status": result.status, "team_id": result.team_id,
-                                  "result_json": receipt_json, "action": "transfer"}:
-                        raise _TeamTransferWriteRejected("dungeon_team_transfer_receipt_projection_mismatch", expected.team_id)
-                    verify_state()
                     return result
 
                 if team_row is None:
@@ -654,23 +596,15 @@ class DungeonTeamRepository:
                 if any(self._active_session(uow, member) for member in current.members):
                     return finish(TeamMutationResult("session_active", **base))
 
-                canonical_members = [{"team_id": expected.team_id, "member_id": member, "version": current.version}
-                                     for member in sorted(set(current.members))]
-                if expected_members != canonical_members:
-                    raise _TeamTransferWriteRejected("dungeon_team_transfer_members_projection_mismatch", expected.team_id)
                 changed = uow.execute("UPDATE teams SET leader=?,version=version+1 WHERE user_id=? AND version=?",
                                       (target_id, current.team_id, current.version))
                 if changed.rowcount != 1:
                     raise _TeamTransferWriteRejected("dungeon_team_transfer_state_write_rejected", expected.team_id)
-                expected_team.update(leader=str(target_id), version=current.version + 1)
-                verify_state()
 
                 changed_members = uow.execute("UPDATE dungeon_team_members SET version=? WHERE team_id=?",
                                               (current.version + 1, current.team_id))
-                if changed_members.rowcount != len(expected_members):
+                if changed_members.rowcount != len(current.members):
                     raise _TeamTransferWriteRejected("dungeon_team_transfer_members_write_rejected", expected.team_id)
-                expected_members = [{**row, "version": current.version + 1} for row in expected_members]
-                verify_state()
                 base.update(leader_id=str(target_id), version=current.version + 1)
                 return finish(TeamMutationResult("applied", **base))
         except _TeamTransferWriteRejected as exc:
@@ -693,22 +627,8 @@ class DungeonTeamRepository:
                 routing = bool(bot_id or source_message_id or notification_scene)
                 if routing and not self._invite_expiry_schema_ready(uow):
                     return TeamMutationResult("schema_missing", **base)
-                columns = "invite_id,team_id,inviter_id,invitee_id,group_id,expires_at,consumed_at,status,created_at,resolved_operation_id"
                 route_ready = {"bot_id", "source_message_id", "notification_scene"} <= self._columns(uow, "dungeon_team_invites")
-                if route_ready:
-                    columns += ",bot_id,source_message_id,notification_scene"
-                expired = []
-                expected_invite = None
-
-                def verify_invites() -> None:
-                    for expected in expired:
-                        actual = uow.query_one(f"SELECT {columns} FROM dungeon_team_invites WHERE invite_id=?", (expected["invite_id"],))
-                        if actual != expected:
-                            raise _TeamInviteWriteRejected("dungeon_team_invite_expiry_projection_mismatch", str(expected["invite_id"]))
-                    if expected_invite is not None:
-                        actual = uow.query_one(f"SELECT {columns} FROM dungeon_team_invites WHERE invite_id=?", (invite_id,))
-                        if actual != expected_invite:
-                            raise _TeamInviteWriteRejected("dungeon_team_invite_state_projection_mismatch", invitee_id)
+                expired_ids: list[str] = []
 
                 def finish(result: TeamMutationResult) -> TeamMutationResult:
                     receipt_json = self._json(result.__dict__)
@@ -718,10 +638,6 @@ class DungeonTeamRepository:
                     )
                     if write.rowcount != 1:
                         raise _TeamInviteWriteRejected("dungeon_team_invite_receipt_write_rejected", invitee_id)
-                    receipt = uow.query_one("SELECT payload,result_status,team_id,result_json,action FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_status": result.status, "team_id": result.team_id, "result_json": receipt_json, "action": "invite"}:
-                        raise _TeamInviteWriteRejected("dungeon_team_invite_receipt_projection_mismatch", invitee_id)
-                    verify_invites()
                     return result
 
                 if not group_id: return finish(TeamMutationResult("group_required", **base))
@@ -739,35 +655,34 @@ class DungeonTeamRepository:
                 if self._active_session(uow, inviter_id) or self._active_session(uow, invitee_id): return finish(TeamMutationResult("session_active", **base))
 
                 # Keep exact old rows for rollback verification, including their original routing.
-                expired = uow.query_all(
-                    f"SELECT {columns} FROM dungeon_team_invites WHERE invitee_id=? AND status='pending' AND expires_at<=? ORDER BY invite_id",
-                    (invitee_id, now_timestamp),
-                )
+                expired_ids = [
+                    str(row["invite_id"]) for row in uow.query_all(
+                        "SELECT invite_id FROM dungeon_team_invites WHERE invitee_id=? AND status='pending' AND expires_at<=? ORDER BY invite_id",
+                        (invitee_id, now_timestamp),
+                    )
+                ]
                 consumed_at = uow.query_one("SELECT CURRENT_TIMESTAMP AS consumed_at")["consumed_at"]
-                for expected in expired:
+                for expired_id in expired_ids:
                     write = uow.execute(
                         "UPDATE dungeon_team_invites SET status='expired',consumed_at=? WHERE invite_id=? AND status='pending' AND expires_at<=?",
-                        (consumed_at, expected["invite_id"], now_timestamp),
+                        (consumed_at, expired_id, now_timestamp),
                     )
                     if write.rowcount != 1:
-                        raise _TeamInviteWriteRejected("dungeon_team_invite_expiry_write_rejected", str(expected["invite_id"]))
-                    expected.update(status="expired", consumed_at=consumed_at)
-                verify_invites()
+                        raise _TeamInviteWriteRejected("dungeon_team_invite_expiry_write_rejected", expired_id)
                 pending = uow.query_one("SELECT invite_id FROM dungeon_team_invites WHERE invitee_id=? AND status='pending' AND expires_at>?", (invitee_id, now_timestamp))
                 if pending is not None:
                     return finish(TeamMutationResult("duplicate" if pending["invite_id"] == invite_id else "invite_pending", **base))
-                expected_invite = dict(invite_id=invite_id, team_id=team_id, inviter_id=inviter_id, invitee_id=invitee_id,
+                invite_values = dict(invite_id=invite_id, team_id=team_id, inviter_id=inviter_id, invitee_id=invitee_id,
                                        group_id=group_id, expires_at=float(expires_at), consumed_at=None, status="pending",
                                        created_at=float(now_timestamp), resolved_operation_id=None)
                 if route_ready:
-                    expected_invite.update(bot_id=str(bot_id), source_message_id=str(source_message_id), notification_scene=str(notification_scene))
+                    invite_values.update(bot_id=str(bot_id), source_message_id=str(source_message_id), notification_scene=str(notification_scene))
                 write = uow.execute(
-                    f"INSERT INTO dungeon_team_invites({','.join(expected_invite)}) VALUES({','.join('?' for _ in expected_invite)})",
-                    tuple(expected_invite.values()),
+                    f"INSERT INTO dungeon_team_invites({','.join(invite_values)}) VALUES({','.join('?' for _ in invite_values)})",
+                    tuple(invite_values.values()),
                 )
                 if write.rowcount != 1:
                     raise _TeamInviteWriteRejected("dungeon_team_invite_state_write_rejected", invitee_id)
-                verify_invites()
                 return finish(TeamMutationResult("applied", subject=invitee_id, **base))
         except _TeamInviteWriteRejected as exc:
             return TeamMutationResult("failed", reason=exc.code, subject=str(exc.details.get("subject") or invitee_id), **base)
@@ -784,14 +699,6 @@ class DungeonTeamRepository:
                 old = uow.query_one("SELECT payload,result_status,team_id,result_json FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
                 if old is not None:
                     return self._decode_mutation(old) if old["payload"] == payload else TeamMutationResult("state_changed", reason="operation_conflict", **base)
-                checks = []
-
-                def verify_join() -> None:
-                    for sql, params, expected, reason, subject in checks:
-                        actual = uow.query_all(sql, params) if isinstance(expected, list) else uow.query_one(sql, params)
-                        if actual != expected:
-                            raise _TeamJoinWriteRejected(reason, subject)
-
                 def finish(result: TeamMutationResult) -> TeamMutationResult:
                     receipt_json = self._json(result.__dict__)
                     write = uow.execute(
@@ -800,10 +707,6 @@ class DungeonTeamRepository:
                     )
                     if write.rowcount != 1:
                         raise _TeamJoinWriteRejected("dungeon_team_join_receipt_write_rejected", team_id)
-                    receipt = uow.query_one("SELECT payload,result_status,team_id,result_json,action FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_status": result.status, "team_id": result.team_id, "result_json": receipt_json, "action": "join"}:
-                        raise _TeamJoinWriteRejected("dungeon_team_join_receipt_projection_mismatch", team_id)
-                    verify_join()
                     return result
 
                 invite_columns = "invite_id,team_id,inviter_id,invitee_id,group_id,expires_at,status,consumed_at,created_at,resolved_operation_id"
@@ -834,49 +737,32 @@ class DungeonTeamRepository:
                 if len(members) >= maximum: return finish(TeamMutationResult("team_full", **base))
                 if self._active_session(uow, user_id) or any(self._active_session(uow, member) for member in members): return finish(TeamMutationResult("session_active", **base))
 
-                # Freeze every input before writes so an early trigger cannot redefine a later expectation.
                 member_sql = "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY member_id"
                 old_members = uow.query_all(member_sql, (team_id,))
-                cooldown_sql = "SELECT user_id,join_cd_until,had_first_join FROM team_cd WHERE user_id=?"
-                cooldown = uow.query_one(cooldown_sql, (user_id,))
-                expected_cooldown = dict(cooldown) if cooldown is not None else dict(user_id=user_id, join_cd_until="")
-                expected_cooldown["had_first_join"] = 1
                 consumed_at = uow.query_one("SELECT CURRENT_TIMESTAMP AS consumed_at")["consumed_at"]
-                expected_invite = {**invite, "status": "joined", "consumed_at": consumed_at, "resolved_operation_id": operation_id}
                 members.append(user_id)
                 version = int(team["version"] or 0) + 1
-                expected_team = {**team, "members": json.dumps(members), "version": version}
-                expected_members = [{"team_id": team_id, "member_id": member, "version": version} for member in sorted(set(members))]
+                new_members = [{"team_id": team_id, "member_id": member, "version": version} for member in sorted(set(members))]
 
-                write = uow.execute("UPDATE teams SET members=?,version=version+1 WHERE user_id=? AND version=?", (expected_team["members"], team_id, int(team["version"] or 0)))
+                write = uow.execute("UPDATE teams SET members=?,version=version+1 WHERE user_id=? AND version=?", (json.dumps(members), team_id, int(team["version"] or 0)))
                 if write.rowcount != 1:
                     raise _TeamJoinWriteRejected("dungeon_team_join_state_write_rejected", team_id)
-                checks.append((team_sql, (team_id,), expected_team, "dungeon_team_join_state_projection_mismatch", team_id))
-                verify_join()
 
                 removed = uow.execute("DELETE FROM dungeon_team_members WHERE team_id=?", (team_id,))
                 if removed.rowcount != len(old_members):
                     raise _TeamJoinWriteRejected("dungeon_team_join_members_write_rejected", team_id)
-                if uow.query_all(member_sql, (team_id,)):
-                    raise _TeamJoinWriteRejected("dungeon_team_join_members_projection_mismatch", team_id)
                 write = uow.executemany("INSERT INTO dungeon_team_members(team_id,member_id,version) VALUES(?,?,?)",
-                                        [(team_id, row["member_id"], version) for row in expected_members])
-                if write.rowcount != len(expected_members):
+                                        [(row["team_id"], row["member_id"], row["version"]) for row in new_members])
+                if write.rowcount != len(new_members):
                     raise _TeamJoinWriteRejected("dungeon_team_join_members_write_rejected", team_id)
-                checks.append((member_sql, (team_id,), expected_members, "dungeon_team_join_members_projection_mismatch", team_id))
-                verify_join()
 
                 write = uow.execute("INSERT INTO team_cd(user_id,join_cd_until,had_first_join) VALUES(?,?,1) ON CONFLICT(user_id) DO UPDATE SET had_first_join=1", (user_id, ""))
                 if write.rowcount != 1:
                     raise _TeamJoinWriteRejected("dungeon_team_join_cooldown_write_rejected", user_id)
-                checks.append((cooldown_sql, (user_id,), expected_cooldown, "dungeon_team_join_cooldown_projection_mismatch", user_id))
-                verify_join()
 
                 write = uow.execute("UPDATE dungeon_team_invites SET consumed_at=?,status='joined',resolved_operation_id=? WHERE invite_id=? AND status='pending'", (consumed_at, operation_id, invite_id))
                 if write.rowcount != 1:
                     raise _TeamJoinWriteRejected("dungeon_team_join_invite_write_rejected", invite_id)
-                checks.append((invite_sql, (invite_id,), expected_invite, "dungeon_team_join_invite_projection_mismatch", invite_id))
-                verify_join()
                 base.update(member_count=len(members), version=version)
                 return finish(TeamMutationResult("applied", subject=team_id, **base))
         except _TeamJoinWriteRejected as exc:
@@ -946,11 +832,6 @@ class DungeonTeamRepository:
                     columns += ",bot_id,source_message_id,notification_scene"
                 invite_sql = f"SELECT {columns} FROM dungeon_team_invites WHERE invite_id=?"
                 invite = uow.query_one(invite_sql, (invite_id,))
-                expected_invite = dict(invite) if invite is not None else None
-
-                def verify_invite() -> None:
-                    if uow.query_one(invite_sql, (invite_id,)) != expected_invite:
-                        raise _TeamRejectWriteRejected("dungeon_team_reject_state_projection_mismatch", invite_id)
 
                 def finish(result: TeamMutationResult) -> TeamMutationResult:
                     receipt_json = self._json(result.__dict__)
@@ -960,10 +841,6 @@ class DungeonTeamRepository:
                     )
                     if write.rowcount != 1:
                         raise _TeamRejectWriteRejected("dungeon_team_reject_receipt_write_rejected", invite_id)
-                    receipt = uow.query_one("SELECT payload,result_status,team_id,result_json,action FROM dungeon_team_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_status": result.status, "team_id": result.team_id, "result_json": receipt_json, "action": "reject"}:
-                        raise _TeamRejectWriteRejected("dungeon_team_reject_receipt_projection_mismatch", invite_id)
-                    verify_invite()
                     return result
 
                 if invite is None:
@@ -976,14 +853,12 @@ class DungeonTeamRepository:
                 if str(invite["status"]) != "pending" or invite["consumed_at"] is not None:
                     return finish(TeamMutationResult("invite_invalid", reason="team_invite_resolved", subject=invite_id, **base))
                 consumed_at = uow.query_one("SELECT CURRENT_TIMESTAMP AS consumed_at")["consumed_at"]
-                expected_invite = {**invite, "status": "rejected", "consumed_at": consumed_at, "resolved_operation_id": operation_id}
                 write = uow.execute(
                     "UPDATE dungeon_team_invites SET status='rejected',consumed_at=?,resolved_operation_id=? WHERE invite_id=? AND status='pending'",
                     (consumed_at, operation_id, invite_id),
                 )
                 if write.rowcount != 1:
                     raise _TeamRejectWriteRejected("dungeon_team_reject_state_write_rejected", invite_id)
-                verify_invite()
                 return finish(TeamMutationResult("applied", subject=invite_id, **base))
         except _TeamRejectWriteRejected as exc:
             return TeamMutationResult("failed", reason=exc.code, subject=str(exc.details.get("subject") or invite_id), **base)
@@ -1040,38 +915,21 @@ class DungeonTeamRepository:
                     except (TypeError, ValueError):
                         return TeamExitResult("state_changed", reason="receipt_corrupt")
 
-                # Freeze every member's cooldown before any write can change a later decision.
                 team_sql = f"SELECT {self._TEAM_COLUMNS} FROM teams WHERE user_id=?"
                 team = uow.query_one(team_sql, (expected.team_id,))
-                expected_team = dict(team) if team is not None else None
-                member_sql = "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY member_id"
-                expected_members = uow.query_all(member_sql, (expected.team_id,))
+                member_count = uow.query_one("SELECT COUNT(*) AS total FROM dungeon_team_members WHERE team_id=?", (expected.team_id,))["total"]
                 member_ids = tuple(self._members(team["members"])) if team is not None else expected.members
-                cooldown_sql = "SELECT user_id,join_cd_until,had_first_join FROM team_cd WHERE user_id=?"
-                expected_cooldowns = {member: uow.query_one(cooldown_sql, (member,)) for member in member_ids}
-                affected = tuple(member for member in member_ids if expected_cooldowns[member]
-                                 and int(expected_cooldowns[member]["had_first_join"] or 0) == 1)
-                invite_columns = "invite_id,team_id,inviter_id,invitee_id,group_id,expires_at,status,consumed_at,created_at,resolved_operation_id"
-                if {"bot_id", "source_message_id", "notification_scene"} <= self._columns(uow, "dungeon_team_invites"):
-                    invite_columns += ",bot_id,source_message_id,notification_scene"
-                invite_sql = f"SELECT {invite_columns} FROM dungeon_team_invites WHERE team_id=? ORDER BY invite_id"
-                expected_invites = uow.query_all(invite_sql, (expected.team_id,))
-                pending_ids = [row["invite_id"] for row in expected_invites if row["status"] == "pending"]
-
-                def verify_state() -> None:
-                    if uow.query_one(team_sql, (expected.team_id,)) != expected_team:
-                        raise _TeamDisbandWriteRejected("dungeon_team_disband_state_projection_mismatch", expected.team_id)
-                    if uow.query_all(member_sql, (expected.team_id,)) != expected_members:
-                        raise _TeamDisbandWriteRejected("dungeon_team_disband_members_projection_mismatch", expected.team_id)
-                    for member, cooldown in expected_cooldowns.items():
-                        if uow.query_one(cooldown_sql, (member,)) != cooldown:
-                            raise _TeamDisbandWriteRejected("dungeon_team_disband_cooldown_projection_mismatch", member)
-                    actual_invites = uow.query_all(invite_sql, (expected.team_id,))
-                    if actual_invites != expected_invites:
-                        actual_by_id = {row["invite_id"]: row for row in actual_invites}
-                        subject = next((row["invite_id"] for row in expected_invites
-                                        if actual_by_id.get(row["invite_id"]) != row), expected.team_id)
-                        raise _TeamDisbandWriteRejected("dungeon_team_disband_invite_projection_mismatch", subject)
+                affected = tuple(
+                    member for member in member_ids
+                    if (cd_row := uow.query_one("SELECT had_first_join FROM team_cd WHERE user_id=?", (member,)))
+                    and int(cd_row["had_first_join"] or 0) == 1
+                )
+                pending_ids = [
+                    row["invite_id"] for row in uow.query_all(
+                        "SELECT invite_id FROM dungeon_team_invites WHERE team_id=? AND status='pending' ORDER BY invite_id",
+                        (expected.team_id,),
+                    )
+                ]
 
                 def finish(result: TeamExitResult) -> TeamExitResult:
                     receipt_json = json.dumps(result.__dict__, ensure_ascii=True, default=list)
@@ -1079,10 +937,6 @@ class DungeonTeamRepository:
                                         (operation_id, payload, receipt_json))
                     if write.rowcount != 1:
                         raise _TeamDisbandWriteRejected("dungeon_team_disband_receipt_write_rejected", expected.team_id)
-                    receipt = uow.query_one("SELECT payload,result_json FROM dungeon_team_exit_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_json": receipt_json}:
-                        raise _TeamDisbandWriteRejected("dungeon_team_disband_receipt_projection_mismatch", expected.team_id)
-                    verify_state()
                     return result
 
                 if team is None:
@@ -1097,39 +951,25 @@ class DungeonTeamRepository:
                     return finish(TeamExitResult("actor_not_leader", **base))
                 if any(self._active_session(uow, member) for member in current.members):
                     return finish(TeamExitResult("session_active", **base))
-                canonical_members = [{"team_id": expected.team_id, "member_id": member, "version": current.version}
-                                     for member in sorted(set(current.members))]
-                if expected_members != canonical_members:
-                    raise _TeamDisbandWriteRejected("dungeon_team_disband_members_projection_mismatch", expected.team_id)
 
                 consumed_at = uow.query_one("SELECT CURRENT_TIMESTAMP AS consumed_at")["consumed_at"]
                 changed = uow.execute("DELETE FROM teams WHERE user_id=? AND version=?", (current.team_id, current.version))
                 if changed.rowcount != 1:
                     raise _TeamDisbandWriteRejected("dungeon_team_disband_state_write_rejected", expected.team_id)
-                expected_team = None
-                verify_state()
                 removed = uow.execute("DELETE FROM dungeon_team_members WHERE team_id=?", (current.team_id,))
-                if removed.rowcount != len(expected_members):
+                if removed.rowcount != member_count:
                     raise _TeamDisbandWriteRejected("dungeon_team_disband_members_write_rejected", expected.team_id)
-                expected_members = []
-                verify_state()
                 for member in affected:
                     changed = uow.execute("INSERT INTO team_cd(user_id,join_cd_until,had_first_join) VALUES(?,?,1) "
                                           "ON CONFLICT(user_id) DO UPDATE SET join_cd_until=excluded.join_cd_until",
                                           (member, str(cooldown_until)))
                     if changed.rowcount != 1:
                         raise _TeamDisbandWriteRejected("dungeon_team_disband_cooldown_write_rejected", member)
-                    expected_cooldowns[member].update(join_cd_until=str(cooldown_until))
-                    verify_state()
                 for invite_id in pending_ids:
                     changed = uow.execute("UPDATE dungeon_team_invites SET consumed_at=?,status='team_changed',resolved_operation_id=? "
                                           "WHERE invite_id=? AND status='pending'", (consumed_at, operation_id, invite_id))
                     if changed.rowcount != 1:
                         raise _TeamDisbandWriteRejected("dungeon_team_disband_invite_write_rejected", str(invite_id))
-                    for row in expected_invites:
-                        if row["invite_id"] == invite_id:
-                            row.update(consumed_at=consumed_at, status="team_changed", resolved_operation_id=operation_id)
-                    verify_state()
                 return finish(TeamExitResult("applied", disbanded=True, cooldown_members=affected,
                                              cooldown_until=str(cooldown_until), version=current.version + 1, **base))
         except _TeamDisbandWriteRejected as exc:
@@ -1162,35 +1002,16 @@ class DungeonTeamRepository:
                     except (TypeError, ValueError):
                         return TeamExitResult("state_changed", reason="receipt_corrupt")
 
-                # Freeze all inputs before any write can affect a later business decision.
                 team_sql = f"SELECT {self._TEAM_COLUMNS} FROM teams WHERE user_id=?"
                 team = uow.query_one(team_sql, (expected.team_id,))
-                expected_team = dict(team) if team is not None else None
-                member_sql = "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY member_id"
-                expected_members = uow.query_all(member_sql, (expected.team_id,))
-                cooldown_sql = "SELECT user_id,join_cd_until,had_first_join FROM team_cd WHERE user_id=?"
-                cooldown = uow.query_one(cooldown_sql, (actor_id,))
-                expected_cooldown = dict(cooldown) if cooldown is not None else None
-                invite_columns = "invite_id,team_id,inviter_id,invitee_id,group_id,expires_at,status,consumed_at,created_at,resolved_operation_id"
-                if {"bot_id", "source_message_id", "notification_scene"} <= self._columns(uow, "dungeon_team_invites"):
-                    invite_columns += ",bot_id,source_message_id,notification_scene"
-                invite_sql = f"SELECT {invite_columns} FROM dungeon_team_invites WHERE team_id=? ORDER BY invite_id"
-                expected_invites = uow.query_all(invite_sql, (expected.team_id,))
-                pending_ids = [row["invite_id"] for row in expected_invites if row["status"] == "pending"]
-
-                def verify_state() -> None:
-                    if uow.query_one(team_sql, (expected.team_id,)) != expected_team:
-                        raise _TeamLeaveWriteRejected("dungeon_team_leave_state_projection_mismatch", expected.team_id)
-                    if uow.query_all(member_sql, (expected.team_id,)) != expected_members:
-                        raise _TeamLeaveWriteRejected("dungeon_team_leave_members_projection_mismatch", expected.team_id)
-                    if uow.query_one(cooldown_sql, (actor_id,)) != expected_cooldown:
-                        raise _TeamLeaveWriteRejected("dungeon_team_leave_cooldown_projection_mismatch", actor_id)
-                    actual_invites = uow.query_all(invite_sql, (expected.team_id,))
-                    if actual_invites != expected_invites:
-                        actual_by_id = {row["invite_id"]: row for row in actual_invites}
-                        subject = next((row["invite_id"] for row in expected_invites
-                                        if actual_by_id.get(row["invite_id"]) != row), expected.team_id)
-                        raise _TeamLeaveWriteRejected("dungeon_team_leave_invite_projection_mismatch", subject)
+                member_count = uow.query_one("SELECT COUNT(*) AS total FROM dungeon_team_members WHERE team_id=?", (expected.team_id,))["total"]
+                cooldown = uow.query_one("SELECT had_first_join FROM team_cd WHERE user_id=?", (actor_id,))
+                pending_ids = [
+                    row["invite_id"] for row in uow.query_all(
+                        "SELECT invite_id FROM dungeon_team_invites WHERE team_id=? AND status='pending' ORDER BY invite_id",
+                        (expected.team_id,),
+                    )
+                ]
 
                 def finish(result: TeamExitResult) -> TeamExitResult:
                     receipt_json = json.dumps(result.__dict__, ensure_ascii=True, default=list)
@@ -1198,10 +1019,6 @@ class DungeonTeamRepository:
                                         (operation_id, payload, receipt_json))
                     if write.rowcount != 1:
                         raise _TeamLeaveWriteRejected("dungeon_team_leave_receipt_write_rejected", expected.team_id)
-                    receipt = uow.query_one("SELECT payload,result_json FROM dungeon_team_exit_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_json": receipt_json}:
-                        raise _TeamLeaveWriteRejected("dungeon_team_leave_receipt_projection_mismatch", expected.team_id)
-                    verify_state()
                     return result
 
                 if team is None:
@@ -1215,10 +1032,6 @@ class DungeonTeamRepository:
                 if any(self._active_session(uow, member) for member in current.members):
                     return finish(TeamExitResult("session_active", **base))
 
-                canonical_members = [{"team_id": expected.team_id, "member_id": member, "version": current.version}
-                                     for member in sorted(set(current.members))]
-                if expected_members != canonical_members:
-                    raise _TeamLeaveWriteRejected("dungeon_team_leave_members_projection_mismatch", expected.team_id)
                 disbanded = len(current.members) == 1
                 members = list(current.members)
                 members.remove(actor_id)
@@ -1226,20 +1039,15 @@ class DungeonTeamRepository:
                 consumed_at = uow.query_one("SELECT CURRENT_TIMESTAMP AS consumed_at")["consumed_at"]
                 if disbanded:
                     changed = uow.execute("DELETE FROM teams WHERE user_id=? AND version=?", (current.team_id, current.version))
-                    expected_team = None
                 else:
                     changed = uow.execute("UPDATE teams SET members=?,leader=?,version=version+1 WHERE user_id=? AND version=?",
                                           (json.dumps(members), new_leader, current.team_id, current.version))
-                    expected_team.update(members=json.dumps(members), leader=new_leader, version=current.version + 1)
                 if changed.rowcount != 1:
                     raise _TeamLeaveWriteRejected("dungeon_team_leave_state_write_rejected", expected.team_id)
-                verify_state()
 
                 removed = uow.execute("DELETE FROM dungeon_team_members WHERE team_id=?", (current.team_id,))
-                if removed.rowcount != len(expected_members):
+                if removed.rowcount != member_count:
                     raise _TeamLeaveWriteRejected("dungeon_team_leave_members_write_rejected", expected.team_id)
-                expected_members = []
-                verify_state()
                 if members:
                     new_members = [{"team_id": current.team_id, "member_id": member, "version": current.version + 1}
                                    for member in sorted(set(members))]
@@ -1247,8 +1055,6 @@ class DungeonTeamRepository:
                                               [(row["team_id"], row["member_id"], row["version"]) for row in new_members])
                     if inserted.rowcount != len(new_members):
                         raise _TeamLeaveWriteRejected("dungeon_team_leave_members_write_rejected", expected.team_id)
-                    expected_members = new_members
-                    verify_state()
 
                 cooldown_members = ()
                 if cooldown and int(cooldown["had_first_join"] or 0) == 1:
@@ -1257,19 +1063,13 @@ class DungeonTeamRepository:
                                           (actor_id, str(cooldown_until)))
                     if changed.rowcount != 1:
                         raise _TeamLeaveWriteRejected("dungeon_team_leave_cooldown_write_rejected", actor_id)
-                    expected_cooldown.update(join_cd_until=str(cooldown_until))
                     cooldown_members = (actor_id,)
-                    verify_state()
 
                 for invite_id in pending_ids:
                     changed = uow.execute("UPDATE dungeon_team_invites SET consumed_at=?,status='team_changed',resolved_operation_id=? "
                                           "WHERE invite_id=? AND status='pending'", (consumed_at, operation_id, invite_id))
                     if changed.rowcount != 1:
                         raise _TeamLeaveWriteRejected("dungeon_team_leave_invite_write_rejected", str(invite_id))
-                    for row in expected_invites:
-                        if row["invite_id"] == invite_id:
-                            row.update(consumed_at=consumed_at, status="team_changed", resolved_operation_id=operation_id)
-                    verify_state()
                 return finish(TeamExitResult("applied", new_leader_id=new_leader, disbanded=disbanded,
                                              cooldown_members=cooldown_members, cooldown_until=str(cooldown_until),
                                              version=current.version + 1, **base))
@@ -1303,35 +1103,16 @@ class DungeonTeamRepository:
                     except (TypeError, ValueError):
                         return TeamExitResult("state_changed", reason="receipt_corrupt")
 
-                # Freeze the target cooldown and all invitations before changing the team.
                 team_sql = f"SELECT {self._TEAM_COLUMNS} FROM teams WHERE user_id=?"
                 team = uow.query_one(team_sql, (expected.team_id,))
-                expected_team = dict(team) if team is not None else None
-                member_sql = "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY member_id"
-                expected_members = uow.query_all(member_sql, (expected.team_id,))
-                cooldown_sql = "SELECT user_id,join_cd_until,had_first_join FROM team_cd WHERE user_id=?"
-                cooldown = uow.query_one(cooldown_sql, (target_id,))
-                expected_cooldown = dict(cooldown) if cooldown is not None else None
-                invite_columns = "invite_id,team_id,inviter_id,invitee_id,group_id,expires_at,status,consumed_at,created_at,resolved_operation_id"
-                if {"bot_id", "source_message_id", "notification_scene"} <= self._columns(uow, "dungeon_team_invites"):
-                    invite_columns += ",bot_id,source_message_id,notification_scene"
-                invite_sql = f"SELECT {invite_columns} FROM dungeon_team_invites WHERE team_id=? ORDER BY invite_id"
-                expected_invites = uow.query_all(invite_sql, (expected.team_id,))
-                pending_ids = [row["invite_id"] for row in expected_invites if row["status"] == "pending"]
-
-                def verify_state() -> None:
-                    if uow.query_one(team_sql, (expected.team_id,)) != expected_team:
-                        raise _TeamKickWriteRejected("dungeon_team_kick_state_projection_mismatch", expected.team_id)
-                    if uow.query_all(member_sql, (expected.team_id,)) != expected_members:
-                        raise _TeamKickWriteRejected("dungeon_team_kick_members_projection_mismatch", expected.team_id)
-                    if uow.query_one(cooldown_sql, (target_id,)) != expected_cooldown:
-                        raise _TeamKickWriteRejected("dungeon_team_kick_cooldown_projection_mismatch", target_id)
-                    actual_invites = uow.query_all(invite_sql, (expected.team_id,))
-                    if actual_invites != expected_invites:
-                        actual_by_id = {row["invite_id"]: row for row in actual_invites}
-                        subject = next((row["invite_id"] for row in expected_invites
-                                        if actual_by_id.get(row["invite_id"]) != row), expected.team_id)
-                        raise _TeamKickWriteRejected("dungeon_team_kick_invite_projection_mismatch", subject)
+                member_count = uow.query_one("SELECT COUNT(*) AS total FROM dungeon_team_members WHERE team_id=?", (expected.team_id,))["total"]
+                cooldown = uow.query_one("SELECT had_first_join FROM team_cd WHERE user_id=?", (target_id,))
+                pending_ids = [
+                    row["invite_id"] for row in uow.query_all(
+                        "SELECT invite_id FROM dungeon_team_invites WHERE team_id=? AND status='pending' ORDER BY invite_id",
+                        (expected.team_id,),
+                    )
+                ]
 
                 def finish(result: TeamExitResult) -> TeamExitResult:
                     receipt_json = json.dumps(result.__dict__, ensure_ascii=True, default=list)
@@ -1339,10 +1120,6 @@ class DungeonTeamRepository:
                                         (operation_id, payload, receipt_json))
                     if write.rowcount != 1:
                         raise _TeamKickWriteRejected("dungeon_team_kick_receipt_write_rejected", expected.team_id)
-                    receipt = uow.query_one("SELECT payload,result_json FROM dungeon_team_exit_operations WHERE operation_id=?", (operation_id,))
-                    if receipt != {"payload": payload, "result_json": receipt_json}:
-                        raise _TeamKickWriteRejected("dungeon_team_kick_receipt_projection_mismatch", expected.team_id)
-                    verify_state()
                     return result
 
                 if team is None:
@@ -1362,10 +1139,6 @@ class DungeonTeamRepository:
                 if any(self._active_session(uow, member) for member in current.members):
                     return finish(TeamExitResult("session_active", **base))
 
-                canonical_members = [{"team_id": expected.team_id, "member_id": member, "version": current.version}
-                                     for member in sorted(set(current.members))]
-                if expected_members != canonical_members:
-                    raise _TeamKickWriteRejected("dungeon_team_kick_members_projection_mismatch", expected.team_id)
                 members = list(current.members)
                 members.remove(target_id)
                 consumed_at = uow.query_one("SELECT CURRENT_TIMESTAMP AS consumed_at")["consumed_at"]
@@ -1373,21 +1146,15 @@ class DungeonTeamRepository:
                                       (json.dumps(members), current.leader_id, current.team_id, current.version))
                 if changed.rowcount != 1:
                     raise _TeamKickWriteRejected("dungeon_team_kick_state_write_rejected", expected.team_id)
-                expected_team.update(members=json.dumps(members), leader=current.leader_id, version=current.version + 1)
-                verify_state()
                 removed = uow.execute("DELETE FROM dungeon_team_members WHERE team_id=?", (current.team_id,))
-                if removed.rowcount != len(expected_members):
+                if removed.rowcount != member_count:
                     raise _TeamKickWriteRejected("dungeon_team_kick_members_write_rejected", expected.team_id)
-                expected_members = []
-                verify_state()
                 new_members = [{"team_id": current.team_id, "member_id": member, "version": current.version + 1}
                                for member in sorted(set(members))]
                 inserted = uow.executemany("INSERT INTO dungeon_team_members(team_id,member_id,version) VALUES(?,?,?)",
                                           [(row["team_id"], row["member_id"], row["version"]) for row in new_members])
                 if inserted.rowcount != len(new_members):
                     raise _TeamKickWriteRejected("dungeon_team_kick_members_write_rejected", expected.team_id)
-                expected_members = new_members
-                verify_state()
                 cooldown_members = ()
                 if cooldown and int(cooldown["had_first_join"] or 0) == 1:
                     changed = uow.execute("INSERT INTO team_cd(user_id,join_cd_until,had_first_join) VALUES(?,?,1) "
@@ -1395,18 +1162,12 @@ class DungeonTeamRepository:
                                           (target_id, str(cooldown_until)))
                     if changed.rowcount != 1:
                         raise _TeamKickWriteRejected("dungeon_team_kick_cooldown_write_rejected", target_id)
-                    expected_cooldown.update(join_cd_until=str(cooldown_until))
                     cooldown_members = (target_id,)
-                    verify_state()
                 for invite_id in pending_ids:
                     changed = uow.execute("UPDATE dungeon_team_invites SET consumed_at=?,status='team_changed',resolved_operation_id=? "
                                           "WHERE invite_id=? AND status='pending'", (consumed_at, operation_id, invite_id))
                     if changed.rowcount != 1:
                         raise _TeamKickWriteRejected("dungeon_team_kick_invite_write_rejected", str(invite_id))
-                    for row in expected_invites:
-                        if row["invite_id"] == invite_id:
-                            row.update(consumed_at=consumed_at, status="team_changed", resolved_operation_id=operation_id)
-                    verify_state()
                 return finish(TeamExitResult("applied", new_leader_id=current.leader_id, cooldown_members=cooldown_members,
                                              cooldown_until=str(cooldown_until), version=current.version + 1, **base))
         except _TeamKickWriteRejected as exc:

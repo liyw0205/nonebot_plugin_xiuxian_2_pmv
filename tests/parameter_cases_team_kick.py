@@ -19,17 +19,11 @@ def register(case):
         assets = balances(probe), backpack(probe)
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "移除队员状态保存失败", "team"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET description='changed' WHERE user_id=NEW.user_id", "移除队员状态与操作不一致", "team"),
             ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "移除队员记录保存失败", "team"),
             ("BEFORE INSERT ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "移除队员记录保存失败", "team"),
-            ("AFTER INSERT ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "移除队员记录与操作不一致", "team"),
             ("BEFORE INSERT ON team_cd", "NEW.user_id='900002'", "SELECT RAISE(IGNORE)", "被移除队员冷却保存失败", "player"),
-            ("AFTER UPDATE ON team_cd", "NEW.user_id='900002'", "UPDATE team_cd SET had_first_join=0 WHERE user_id=NEW.user_id", "被移除队员冷却与原记录不一致", "player"),
             ("BEFORE UPDATE ON dungeon_team_invites", "OLD.status='pending'", "SELECT RAISE(IGNORE)", "移除队员关联邀请保存失败", "invite"),
-            ("AFTER UPDATE ON dungeon_team_invites", "NEW.status='team_changed'", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "移除队员关联邀请与原记录不一致", "invite"),
             ("BEFORE INSERT ON dungeon_team_exit_operations", "1", "SELECT RAISE(IGNORE)", "移除队员操作记录保存失败", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE dungeon_team_exit_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "移除队员操作记录与操作不一致", "team"),
-            ("AFTER INSERT ON dungeon_team_exit_operations", "1", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id='900002'", "被移除队员冷却与原记录不一致", "player"),
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(ABORT,'isolated command removal abort')", None, "team"),
             ("BEFORE DELETE ON dungeon_team_members", "1", "SELECT RAISE(ABORT,'isolated command removal abort')", None, "team"),
             ("BEFORE INSERT ON dungeon_team_members", "1", "SELECT RAISE(ABORT,'isolated command removal abort')", None, "team"),
@@ -158,7 +152,8 @@ def register(case):
             replay = await probe.command("踢出队伍", "移除队员 [CQ:at,qq=900002]", number=976355)
             assert replay == original and projection(probe) == committed, replay
             conflict = await probe.command("踢出队伍", "踢出队伍 诊断管理", number=976355)
-            assert "另一项内容" in conflict and "已将成员" not in conflict, conflict
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert reason_text("operation_conflict") in conflict and "已将成员" not in conflict, conflict
             make_group = command_probe.make_event
 
             def another_group(text, actor, number):
