@@ -353,7 +353,8 @@ def test_info_handler_reports_expiry_rejection_without_showing_a_normal_account(
             asyncio.run(trade.guishi_info_(object(), object(), SimpleNamespace(extract_plain_text=lambda: "")))
     reply = sender.call_args.args[2]
     assert "want" in reply and "到期处理未完成" in reply
-    assert "已用于另一项内容" in reply
+    from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+    assert reason_text("operation_conflict") in reply
     account.assert_not_called()
 
 

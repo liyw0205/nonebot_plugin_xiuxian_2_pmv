@@ -852,7 +852,7 @@ async def in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     result = buff_application.closing_enter(
         operation_id=_closing_enter_operation_id(event, user_id),
         user_id=str(user_id),
-        started_at=format_cd_time(_local_runtime_now()),
+        started_at=_local_runtime_now().strftime("%Y-%m-%d %H:%M:%S.%f"),
     )
     result_data = result.data if isinstance(result.data, dict) else {}
     result_status = str(result_data.get("status") or result.code or result.status)

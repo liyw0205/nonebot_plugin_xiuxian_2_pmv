@@ -117,6 +117,16 @@ class LegacyNumericPurchaseTests(unittest.TestCase):
                             with self.assertRaises(DomainError) as caught:
                                 self.purchase(group, expected)
                             self.assertEqual({'training': 'training_purchase_state_write_rejected', 'boss': 'boss_integral_write_rejected', 'tower': 'tower_purchase_write_rejected'}[kind], caught.exception.code)
+                    elif failure == 'stale' and kind == 'training':
+                        # Live points changed after the snapshot: deduct from the
+                        # live balance atomically instead of rejecting the snapshot.
+                        result = self.purchase(group, expected)
+                        self.assertEqual('applied', self.status(result))
+                        with sqlite3.connect(group[2]) as conn:
+                            self.assertEqual(expected + 1 - 20, as_int_like(conn.execute(f'SELECT {group[4]} FROM {group[3]}').fetchone()[0]))
+                        with sqlite3.connect(group[1]) as conn:
+                            self.assertEqual(1, conn.execute('SELECT COUNT(*) FROM back').fetchone()[0])
+                        continue
                     else:
                         self.assertEqual('state_changed', self.status(self.purchase(group, expected)))
                         # Some repositories persist a rejection receipt; assets stay unchanged.
@@ -159,7 +169,13 @@ class LegacyNumericPurchaseTests(unittest.TestCase):
                         with self.assertRaisesRegex(sqlite3.IntegrityError, 'receipt refused'):
                             self.purchase(group, 100)
                     elif failure == 'stale':
-                        self.assertEqual('state_changed', self.status(self.purchase(group, 100)))
+                        result = self.purchase(group, 100)
+                        self.assertEqual('applied', self.status(result))
+                        with sqlite3.connect(group[2]) as conn:
+                            self.assertEqual('81', str(conn.execute(f'SELECT {group[4]} FROM {group[3]}').fetchone()[0]))
+                        with sqlite3.connect(group[1]) as conn:
+                            self.assertEqual(1, conn.execute('SELECT COUNT(*) FROM back').fetchone()[0])
+                        continue
                     else:
                         self.assertEqual('applied', self.status(self.purchase(group, 100)))
                         before = self.snapshot(group)

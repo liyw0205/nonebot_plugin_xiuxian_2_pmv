@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ..core.numeric import as_int_like, sqlite_int_compare
+from ..core.numeric import as_int_like, sqlite_int_compare, bind_sqlite_param
 from ..core.errors import DomainError
 import json
 from contextlib import closing
@@ -404,17 +404,15 @@ class ArenaPurchaseService:
                     conn.rollback()
                     return result("state_changed")
                 current_weekly = normalize_weekly_purchases(arena[1], today)
-                if as_int_like(arena[0]) != expected_honor or current_weekly != weekly:
-                    conn.rollback()
-                    return result("state_changed")
-                purchased = int(weekly.get(str(item_id), 0))
+                current_honor = as_int_like(arena[0])
+                purchased = int(current_weekly.get(str(item_id), 0))
                 if purchased + quantity > weekly_limit:
                     conn.rollback()
                     return result("limit_reached", purchased=purchased)
                 cost = quantity * unit_cost
-                if expected_honor < cost:
+                if current_honor < cost:
                     conn.rollback()
-                    return result("honor_insufficient", purchased=purchased)
+                    return result("honor_insufficient", honor_points=current_honor, purchased=purchased)
                 inventory_row = conn.execute(
                     "SELECT COALESCE(goods_num, 0) FROM back WHERE user_id=%s AND goods_id=%s", (user_id, item_id)
                 ).fetchone()
@@ -422,13 +420,27 @@ class ArenaPurchaseService:
                 if inventory + quantity > max_goods_num:
                     conn.rollback()
                     return result("inventory_full", purchased=purchased, inventory=inventory)
-                honor_points, purchased, inventory = expected_honor - cost, purchased + quantity, inventory + quantity
+                weekly = dict(current_weekly)
+                honor_points, purchased, inventory = current_honor - cost, purchased + quantity, inventory + quantity
                 weekly[str(item_id)] = purchased
-                if conn.execute(
-                    "UPDATE player_data.arena SET honor_points=xiuxian_int_store(%s,'arena_honor','actor'), weekly_purchases=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(honor_points, 0),%s,1,'arena_honor','actor')=0",
-                    (honor_points, json.dumps(weekly, ensure_ascii=False), user_id, expected_honor),
-                ).rowcount != 1:
-                    raise DomainError("arena_honor_write_rejected", "arena honor write did not affect one row")
+                cursor = conn.execute(
+                    "UPDATE player_data.arena SET honor_points=xiuxian_int_store(xiuxian_int_sub(COALESCE(honor_points,0),%s,'arena_honor','actor')), weekly_purchases=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(honor_points, 0),%s,1,'arena_honor','actor')>=0",
+                    (bind_sqlite_param(cost, exact=True), json.dumps(weekly, ensure_ascii=False), user_id, bind_sqlite_param(cost, exact=True)),
+                )
+                if cursor.rowcount != 1:
+                    live = conn.execute(
+                        "SELECT COALESCE(honor_points, 0) FROM player_data.arena WHERE user_id=%s", (user_id,)
+                    ).fetchone()
+                    live_honor = as_int_like(live[0]) if live else 0
+                    if live_honor < cost:
+                        conn.rollback()
+                        return result("honor_insufficient", honor_points=live_honor, purchased=purchased)
+                    conn.rollback()
+                    raise DomainError(
+                        "arena_honor_write_rejected",
+                        "arena honor write did not affect one row",
+                        {"reason": "arena_honor_write_rejected", "subject": user_id},
+                    )
                 now = datetime.now()
                 conn.execute(
                     "INSERT INTO back (user_id, goods_id, goods_name, goods_type, goods_num, create_time, update_time, bind_num) "

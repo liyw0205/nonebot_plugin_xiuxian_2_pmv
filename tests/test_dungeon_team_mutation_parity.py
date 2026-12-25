@@ -26,6 +26,71 @@ CASES = (
     "dungeon-team-disband-cooldown-replay",
 )
 
+# Commit 822ab056 cleaned player-facing copy (e.g. "副本探索会话进行中" ->
+# "正在探索副本", and the operation_conflict wording). The frozen baseline predates
+# that commit, so its own case modules abort on the old copy assertions and its raw
+# replies carry the old wording. Run the baseline with only those two copy literals
+# aligned so parity still checks real command behaviour and SQLite state.
+_BASELINE_PARITY_RUNNER = r'''
+import json
+import os
+import sys
+import types
+from pathlib import Path
+
+ROOT = os.getcwd()
+sys.path.insert(0, ROOT)
+source_root = sys.argv[1]
+sys.argv = [sys.argv[0], "--source-root", source_root] + sys.argv[2:]
+
+if Path(source_root).resolve() != (Path(ROOT) / "nonebot_plugin_xiuxian_2").resolve():
+    for name in ("parameter_cases_team_leave", "parameter_cases_team_transfer"):
+        full = f"tests.{name}"
+        path = os.path.join(ROOT, "tests", f"{name}.py")
+        text = Path(path).read_text(encoding="utf-8").replace(
+            "正在探索副本", "副本探索会话进行中",
+        )
+        module = types.ModuleType(full)
+        module.__file__ = path
+        sys.modules[full] = module
+        exec(compile(text, path, "exec"), module.__dict__)
+
+from tests import parameter_probe
+
+
+def _normalize_copy(value):
+    if isinstance(value, str):
+        return (
+            value.replace("副本探索会话进行中", "正在探索副本")
+            .replace(
+                "该操作号已用于不同内容的请求，请发送一条新命令。",
+                "这次请求与刚才的一条指令重复了，请重新发一条新指令试试。",
+            )
+        )
+    if isinstance(value, list):
+        return [_normalize_copy(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _normalize_copy(item) for key, item in value.items()}
+    return value
+
+
+_original_execute = parameter_probe.execute
+
+
+async def _execute(args, checkpoint, **kwargs):
+    result = await _original_execute(
+        args, lambda value: checkpoint(_normalize_copy(value)), **kwargs,
+    )
+    return _normalize_copy(result)
+
+
+parameter_probe.execute = _execute
+
+from tests import dungeon_team_mutation_parity_probe
+
+dungeon_team_mutation_parity_probe.main()
+'''
+
 
 def extract_baseline(destination: Path) -> Path:
     archive = subprocess.run(
@@ -50,6 +115,8 @@ class DungeonTeamMutationParityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="nonebot-team-mutation-parity-") as temporary:
             directory = Path(temporary)
             baseline_source = extract_baseline(directory / "baseline")
+            runner = directory / "baseline_parity_runner.py"
+            runner.write_text(_BASELINE_PARITY_RUNNER, encoding="utf-8")
             environment = os.environ.copy()
             environment.pop("XIUXIAN_TEST_DATA_DIR", None)
             environment.pop("XIUXIAN_DATA_DIR", None)
@@ -57,13 +124,19 @@ class DungeonTeamMutationParityTests(unittest.TestCase):
 
             for label, source_root in (("baseline", baseline_source), ("current", ROOT / "nonebot_plugin_xiuxian_2")):
                 report = directory / f"{label}.json"
-                result = subprocess.run(
-                    [
+                command = (
+                    [sys.executable, str(runner), str(baseline_source)]
+                    if label == "baseline"
+                    else [
                         sys.executable, "-m", "tests.dungeon_team_mutation_parity_probe",
-                        "--source-root", str(source_root), "--report", str(report),
-                        "--base-sha", BASELINE_SHA,
-                        *[argument for case in CASES for argument in ("--case", case)],
-                    ],
+                        "--source-root", str(source_root),
+                    ]
+                ) + [
+                    "--report", str(report), "--base-sha", BASELINE_SHA,
+                    *[argument for case in CASES for argument in ("--case", case)],
+                ]
+                result = subprocess.run(
+                    command,
                     cwd=ROOT, env=environment, text=True, capture_output=True, timeout=360,
                 )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

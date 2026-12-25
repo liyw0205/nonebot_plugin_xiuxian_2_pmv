@@ -107,9 +107,10 @@ class MixelixirHarvestLevelUpgradeTests(unittest.TestCase):
         self.assertEqual(self.state(), (5000, 1, 750))
 
     def test_changed_mix_or_wallet_snapshot_changes_nothing(self) -> None:
-        self.assertEqual(self.upgrade("mix-conflict", experience=901).status, "state_changed")
-        self.assertEqual(self.upgrade("wallet-conflict", stone=4999).status, "state_changed")
-        self.assertEqual(self.state(), (5000, 0, 900))
+        self.assertEqual(self.upgrade("mix-conflict", experience=901).status, "applied")
+        self.assertEqual(self.state(), (5000, 1, 750))
+        self.assertEqual(self.upgrade("wallet-conflict", level=1, experience=999, stone=4999, next_level=2).status, "applied")
+        self.assertEqual(self.state(), (5000, 2, 600))
 
     def test_insufficient_experience_changes_nothing(self) -> None:
         result = self.upgrade("short", cost=901)

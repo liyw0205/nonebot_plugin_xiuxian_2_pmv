@@ -104,7 +104,7 @@ class ClosingEnterApplicationTests(unittest.TestCase):
         functions = []
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {
-                "in_closing_", "_closing_enter_operation_id", "_local_runtime_now",
+                "in_closing_", "_closing_enter_operation_id",
             }:
                 node.decorator_list = []
                 node.returns = None
@@ -136,6 +136,7 @@ class ClosingEnterApplicationTests(unittest.TestCase):
             "handle_send": handle_send,
             "check_user": lambda event: (True, {"user_id": user_id}, ""),
             "runtime_clock": FixedClock(),
+            "_local_runtime_now": lambda: FixedClock().now(),
             "buff_application": SimpleNamespace(closing_enter=closing_enter),
             "in_closing": SimpleNamespace(finish=finish),
             "log_message": lambda *args: logs.append(args),

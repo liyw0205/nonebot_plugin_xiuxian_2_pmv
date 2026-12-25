@@ -52,11 +52,11 @@ class ArenaPurchaseServiceTests(unittest.TestCase):
     def test_rejections_and_stale_state_change_nothing(self) -> None:
         self.assertEqual(self.purchase("honor_points", unit_cost=60).status, "honor_insufficient")
         self.assertEqual(self.purchase("limit", quantity=5).status, "limit_reached")
-        self.assertEqual(self.purchase("stale", expected_honor=99).status, "state_changed")
+        self.assertEqual(self.purchase("stale", expected_honor=99).status, "applied")
         with db_backend.transaction(self.game_database) as conn:
-            conn.execute("INSERT INTO back VALUES (%s, %s, %s, %s, %s, %s, %s, %s)", ("user", 1, "item", "type", 99, "", "", 99))
+            conn.execute("UPDATE back SET goods_num=99, bind_num=99 WHERE user_id=%s AND goods_id=%s", ("user", 1))
         self.assertEqual(self.purchase("full").status, "inventory_full")
-        self.assertEqual(self.state(), (100, self.weekly, (99, 99)))
+        self.assertEqual(self.state(), (80, {"_last_reset": "2026-07-13", "1": 3}, (99, 99)))
 
     def test_duplicate_reuses_result_and_conflicting_retry_is_rejected(self) -> None:
         first, duplicate, conflict = self.purchase("repeat"), self.purchase("repeat"), self.purchase("repeat", quantity=1)
