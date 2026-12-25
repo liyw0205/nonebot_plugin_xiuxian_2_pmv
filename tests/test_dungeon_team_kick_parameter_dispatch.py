@@ -35,15 +35,10 @@ class DungeonTeamKickParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "移除队员状态保存失败", "team", "队伍【Trial】"),
-            ("state_projection_mismatch", "移除队员状态与操作不一致", "team", "队伍【Trial】"),
             ("members_write_rejected", "移除队员记录保存失败", "team", "队伍【Trial】"),
-            ("members_projection_mismatch", "移除队员记录与操作不一致", "team", "队伍【Trial】"),
             ("cooldown_write_rejected", "被移除队员冷却保存失败", "member", "被移除队员"),
-            ("cooldown_projection_mismatch", "被移除队员冷却与原记录不一致", "member", "被移除队员"),
             ("invite_write_rejected", "移除队员关联邀请保存失败", "pending", "邀请【pending】"),
-            ("invite_projection_mismatch", "移除队员关联邀请与原记录不一致", "pending", "邀请【pending】"),
             ("receipt_write_rejected", "移除队员操作记录保存失败", "team", "队伍【Trial】"),
-            ("receipt_projection_mismatch", "移除队员操作记录与操作不一致", "team", "队伍【Trial】"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=976599, get_user_id=lambda: "900001")

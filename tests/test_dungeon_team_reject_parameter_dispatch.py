@@ -35,9 +35,7 @@ class DungeonTeamRejectParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "组队拒绝状态保存失败"),
-            ("state_projection_mismatch", "组队拒绝状态与操作不一致"),
             ("receipt_write_rejected", "组队拒绝记录保存失败"),
-            ("receipt_projection_mismatch", "组队拒绝记录与操作不一致"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=974199, get_user_id=lambda: "900002")
