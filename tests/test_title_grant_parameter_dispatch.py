@@ -35,9 +35,8 @@ def test_real_title_grant(case_key):
 
 
 @pytest.mark.parametrize("reason", [
-    "title_grant_state_write_rejected", "title_grant_state_projection_mismatch",
-    "title_grant_receipt_write_rejected", "title_grant_receipt_projection_mismatch",
-    "title_grant_ledger_projection_mismatch",
+    "title_grant_state_write_rejected",
+    "title_grant_receipt_write_rejected",
 ])
 def test_grant_failure_reason_and_subject_survive_actual_helper_and_adapters(reason):
     import nonebot

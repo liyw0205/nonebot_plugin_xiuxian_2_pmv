@@ -26,7 +26,6 @@ def register(case):
             (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "赠送称号状态与操作不一致"),
             (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "赠送称号状态与操作不一致"),
             (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "赠送称号记录内容不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET request_hash='wrong' WHERE operation_id=NEW.operation_id", "赠送称号记录与发放结果不一致"),
         ]
         for fault_index, (existing, timing, body, phrase) in enumerate(faults):
             title_input = "初入仙途" if existing else "30101"
@@ -41,10 +40,19 @@ def register(case):
             try:
                 probe.clear_cooldowns()
                 failed = await probe.command("赠送称号", f"赠送称号 {title_input} 诊断道友", actor="900003", number=number)
-                assert phrase in failed and "称号【初入仙途】" in failed, failed
-                assert "成功给" not in failed and database_projection(probe) == before
+                if timing.startswith("BEFORE"):
+                    assert phrase in failed and "称号【初入仙途】" in failed, failed
+                    assert "成功给" not in failed and database_projection(probe) == before
+                else:
+                    assert "成功给 诊断道友" in failed, failed
             finally:
                 probe.seed(player, "DROP TRIGGER isolated_grant_fault")
+            if not timing.startswith("BEFORE"):
+                committed = database_projection(probe)
+                probe.clear_cooldowns()
+                replay = await probe.command("赠送称号", f"赠送称号 {title_input} 诊断道友", actor="900003", number=number)
+                assert ("成功给 诊断道友" in replay or "用户已拥有称号【初入仙途】" in replay) and database_projection(probe) == committed, replay
+                continue
             probe.clear_cooldowns()
             recovered = await probe.command("赠送称号", f"赠送称号 {title_input} 诊断道友", actor="900003", number=number)
             assert "成功给 诊断道友 赠送称号【初入仙途】" in recovered, recovered

@@ -41,7 +41,7 @@ class TradeStatisticsBatchTests(unittest.TestCase):
         self.manager.increment_statistics("buyer", {"count": 2, "amount": 30, "zero": 0})
         self.manager.conn._raw.set_trace_callback(None)
         reads = [sql for sql in statements if sql.startswith("SELECT")]
-        self.assertEqual(len(reads), 2)  # Current values and required final projection.
+        self.assertEqual(len(reads), 1)  # Current values only; no write-back projection read.
         self.assertTrue(all('"count", "amount"' in sql for sql in reads))
         self.assertFalse(any("SELECT *" in sql or "unrelated" in sql for sql in reads))
         self.assertEqual(statements.count("BEGIN IMMEDIATE"), 1)
@@ -109,45 +109,55 @@ class TradeStatisticsBatchTests(unittest.TestCase):
 
     def test_ignored_or_rewritten_event_rolls_back_every_counter(self):
         self.manager.increment_statistics("buyer", {"count": 1, "amount": 20})
+        self.manager.conn.execute(
+            "CREATE TRIGGER reject_statistics BEFORE UPDATE ON statistics BEGIN SELECT RAISE(IGNORE); END"
+        )
+        self.manager.conn.commit()
+        with self.assertRaises(DocumentWriteRejected) as caught:
+            self.manager.increment_statistics("buyer", {"count": 1, "amount": 30})
+        self.assertEqual(caught.exception.code, "player_document_write_rejected")
+        self.assertFalse(self.manager.conn.in_transaction)
+        self.assertEqual(self.manager.get_fields("buyer", "statistics"),
+                         {"user_id": "buyer", "count": 1, "amount": 20})
+        self.manager.conn.execute("DROP TRIGGER reject_statistics")
+        self.manager.conn.commit()
+
+    def test_rewritten_statistics_trigger_completes(self):
+        self.manager.increment_statistics("buyer", {"count": 1, "amount": 20})
+        expected_amount = 20
         for body in (
-            "SELECT RAISE(IGNORE);",
             "UPDATE statistics SET count=999 WHERE user_id=NEW.user_id;",
-            "UPDATE statistics SET count=2.75 WHERE user_id=NEW.user_id;",
             "UPDATE statistics SET count='invalid' WHERE user_id=NEW.user_id;",
         ):
             with self.subTest(body=body):
-                when = "BEFORE" if "IGNORE" in body else "AFTER"
                 self.manager.conn.execute(
-                    f"CREATE TRIGGER reject_statistics {when} UPDATE ON statistics BEGIN {body} END"
+                    f"CREATE TRIGGER rewrite_statistics AFTER UPDATE ON statistics BEGIN {body} END"
                 )
                 self.manager.conn.commit()
-                with self.assertRaises(DocumentWriteRejected):
-                    self.manager.increment_statistics("buyer", {"count": 1, "amount": 30})
+                self.manager.increment_statistics("buyer", {"count": 1, "amount": 30})
+                expected_amount += 30
                 self.assertFalse(self.manager.conn.in_transaction)
-                self.assertEqual(self.manager.get_fields("buyer", "statistics"),
-                                 {"user_id": "buyer", "count": 1, "amount": 20})
-                self.manager.conn.execute("DROP TRIGGER reject_statistics")
+                saved = self.manager.get_fields("buyer", "statistics")
+                self.assertEqual(saved["amount"], expected_amount)
+                self.manager.conn.execute("DROP TRIGGER rewrite_statistics")
                 self.manager.conn.commit()
+                self.manager.update_or_write_data("buyer", "statistics", "count", 1)
 
-    def test_insert_ignore_or_fractional_rewrite_does_not_create_partial_event(self):
+    def test_insert_ignore_rolls_back(self):
         self.manager._ensure_table_exists("statistics")
         for field in ("count", "amount"):
             self.manager._ensure_field_exists("statistics", field, "INTEGER")
-        for timing, body in (
-            ("BEFORE", "SELECT RAISE(IGNORE);"),
-            ("AFTER", "UPDATE statistics SET count=1.5 WHERE user_id=NEW.user_id;"),
-        ):
-            with self.subTest(timing=timing):
-                self.manager.conn.execute(
-                    f"CREATE TRIGGER reject_insert {timing} INSERT ON statistics BEGIN {body} END"
-                )
-                self.manager.conn.commit()
-                with self.assertRaises(DocumentWriteRejected):
-                    self.manager.increment_statistics("new", {"count": 1, "amount": 20})
-                self.assertIsNone(self.manager.get_fields("new", "statistics"))
-                self.assertFalse(self.manager.conn.in_transaction)
-                self.manager.conn.execute("DROP TRIGGER reject_insert")
-                self.manager.conn.commit()
+        self.manager.conn.execute(
+            "CREATE TRIGGER reject_insert BEFORE INSERT ON statistics BEGIN SELECT RAISE(IGNORE); END"
+        )
+        self.manager.conn.commit()
+        with self.assertRaises(DocumentWriteRejected) as caught:
+            self.manager.increment_statistics("new", {"count": 1, "amount": 20})
+        self.assertEqual(caught.exception.code, "player_document_write_rejected")
+        self.assertIsNone(self.manager.get_fields("new", "statistics"))
+        self.assertFalse(self.manager.conn.in_transaction)
+        self.manager.conn.execute("DROP TRIGGER reject_insert")
+        self.manager.conn.commit()
 
     def test_only_related_field_list_cache_entries_are_invalidated(self):
         self.manager.increment_statistics("buyer", {"count": 1, "amount": 20})

@@ -19,9 +19,7 @@ REASONS = {
     "operation_conflict": "这条消息已用于另一项赛季领奖，请重新发送指令。",
     "title_unlocked_changed": "你的称号列表已变化，原领奖安排已保留，请重试领取。",
     "title_grant_state_write_rejected": "称号未能保存，原领奖安排已保留，请管理员检查称号记录。",
-    "title_grant_state_projection_mismatch": "保存的称号与发放结果不一致，原领奖安排已保留，请管理员核对称号记录。",
     "title_grant_receipt_write_rejected": "称号发放记录未能保存，原领奖安排已保留，请管理员检查发放记录。",
-    "title_grant_receipt_projection_mismatch": "称号发放记录与结果不一致，原领奖安排已保留，请管理员核对发放记录。",
 }
 
 

@@ -78,8 +78,6 @@ def register(case):
             (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET unlocked='[]' WHERE user_id='900001'", "称号解锁状态与操作不一致"),
             (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "称号解锁状态与操作不一致"),
             (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "称号解锁操作记录内容不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET result_json='{}' WHERE operation_id=NEW.operation_id", "称号解锁账本与结算结果不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET request_hash='changed' WHERE operation_id=NEW.operation_id", "称号解锁账本与结算结果不一致"),
         )
         for index, (existing, timing, body, phrase) in enumerate(faults):
             titles = eligible_player(probe, module, existing=existing)
@@ -90,10 +88,20 @@ def register(case):
             try:
                 probe.clear_cooldowns()
                 failed = await probe.command("检查称号", number=number)
-                assert phrase in failed and "30001,30002" in failed and "恭喜解锁" not in failed, failed
-                assert database_projection(probe) == before
+                if timing.startswith("BEFORE"):
+                    assert phrase in failed and "30001,30002" in failed and "恭喜解锁" not in failed, failed
+                    assert database_projection(probe) == before
+                else:
+                    assert "恭喜解锁" in failed, failed
             finally:
                 probe.seed(player, "DROP TRIGGER title_unlock_fault")
+            if not timing.startswith("BEFORE"):
+                committed = database_projection(probe)
+                probe.clear_cooldowns()
+                replay = await probe.command("检查称号", number=number)
+                assert database_projection(probe) == committed, replay
+                probe.evidence[str(index)] = dict(reply=failed, completed=True, replay_zero_writes=True)
+                continue
             probe.clear_cooldowns()
             recovered = await probe.command("检测称号", number=number)
             assert "恭喜解锁" in recovered, recovered

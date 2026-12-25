@@ -280,15 +280,9 @@ class PlayerDataManager:
                     f"ON CONFLICT(user_id) DO UPDATE SET {assignments}",
                     (str(user_id), *(bind_sqlite_param(value, exact=True) for value in values)),
                 )
-                saved = self.conn.execute(
-                    f"SELECT {columns} FROM statistics WHERE user_id=%s", (str(user_id),)
-                ).fetchone()
-                # Do not silently report success when a trigger ignored or
-                # rewrote an event. Large new totals use exact BLOB encoding.
-                if written.rowcount != 1 or saved is None or any(
-                    exact_crystal_integer(saved[index]) != value for index, value in enumerate(values)
-                ):
-                    raise DocumentWriteRejected("statistics", str(user_id), projection_mismatch=True)
+                # RAISE(IGNORE) on a conflict-update trigger reports rowcount 0.
+                if written.rowcount != 1:
+                    raise DocumentWriteRejected("statistics", str(user_id))
                 self._commit_write()
             except Exception:
                 self.conn.rollback()

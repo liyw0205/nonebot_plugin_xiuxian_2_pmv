@@ -42,16 +42,7 @@ def execute(fixture, operation="unlock"):
 WRITE_FAULTS = [
     (False, "BEFORE INSERT ON title", "SELECT RAISE(IGNORE)", "state_write_rejected"),
     (True, "BEFORE UPDATE ON title", "SELECT RAISE(IGNORE)", "state_write_rejected"),
-    (False, "AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id", "state_projection_mismatch"),
-    (True, "AFTER UPDATE ON title", "UPDATE title SET equipped='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch"),
     (True, "BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)", "receipt_write_rejected"),
-    (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-    (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET unlocked='[]' WHERE user_id='u'", "state_projection_mismatch"),
-    (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='u'", "state_projection_mismatch"),
-    (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-    (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET result_json='{}' WHERE operation_id=NEW.operation_id", "ledger_projection_mismatch"),
-    (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET request_hash='wrong' WHERE operation_id=NEW.operation_id", "ledger_projection_mismatch"),
-    (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET result_json='not-json' WHERE operation_id=NEW.operation_id", "ledger_projection_mismatch"),
 ]
 
 
@@ -81,6 +72,21 @@ def test_unlock_rejection_rolls_back_and_recovers_same_request(unlock, existing,
     committed = snapshot(unlock)
     assert action().replayed
     assert snapshot(unlock) == committed
+
+
+@pytest.mark.parametrize("timing,body", [
+    ("AFTER UPDATE ON title", "UPDATE title SET equipped='changed' WHERE user_id=NEW.user_id"),
+    ("AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id"),
+    ("AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='u'"),
+])
+def test_unlock_after_trigger_rewrite_completes(unlock, timing, body):
+    sql(unlock, f"CREATE TRIGGER rewrite_unlock {timing} BEGIN {body}; END")
+    try:
+        outcome = execute(unlock)
+    finally:
+        sql(unlock, "DROP TRIGGER rewrite_unlock")
+    assert outcome.ok, outcome
+    assert execute(unlock).replayed
 
 
 @pytest.mark.parametrize("timing,condition,exception,phrase", [

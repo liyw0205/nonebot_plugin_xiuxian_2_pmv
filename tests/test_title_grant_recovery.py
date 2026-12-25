@@ -40,14 +40,7 @@ def execute(fixture, operation="grant"):
 
 WRITE_FAULTS = [
     ("BEFORE INSERT ON title", "SELECT RAISE(IGNORE)", "state_write_rejected"),
-    ("AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id", "state_projection_mismatch"),
     ("BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)", "receipt_write_rejected"),
-    ("AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-    ("AFTER INSERT ON title_transaction_operations", "UPDATE title SET equipped='wrong' WHERE user_id='u'", "state_projection_mismatch"),
-    ("AFTER INSERT ON operation_audit", "UPDATE title SET unlocked='[]' WHERE user_id='u'", "state_projection_mismatch"),
-    ("AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-    ("AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET request_hash='wrong' WHERE operation_id=NEW.operation_id", "ledger_projection_mismatch"),
-    ("AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET result_json='not-json' WHERE operation_id=NEW.operation_id", "ledger_projection_mismatch"),
 ]
 
 
@@ -67,6 +60,21 @@ def test_known_grant_write_fault_rolls_back_and_recovers_same_request(grant, tim
     committed = snapshot(grant)
     assert execute(grant).replayed
     assert snapshot(grant) == committed
+
+
+@pytest.mark.parametrize("timing,body", [
+    ("AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id"),
+    ("AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id"),
+    ("AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id"),
+])
+def test_grant_after_trigger_rewrite_completes(grant, timing, body):
+    sql(grant, f"CREATE TRIGGER rewrite_grant {timing} BEGIN {body}; END")
+    try:
+        outcome = execute(grant)
+    finally:
+        sql(grant, "DROP TRIGGER rewrite_grant")
+    assert outcome.ok, outcome
+    assert execute(grant).replayed
 
 
 @pytest.mark.parametrize("timing,condition", [

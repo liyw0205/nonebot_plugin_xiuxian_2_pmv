@@ -92,15 +92,10 @@ class CombatSettlementApplication:
                 data.update({key: diagnostics[key] for key in ("reason", "subject") if diagnostics.get(key)})
                 retryable_reasons = {
                     "map_combat_settlement_daily_write_rejected",
-                    "map_combat_settlement_daily_projection_mismatch",
                     "map_combat_settlement_snapshot_write_rejected",
-                    "map_combat_settlement_snapshot_projection_mismatch",
                     "map_combat_settlement_stone_write_rejected",
-                    "map_combat_settlement_stone_projection_mismatch",
                     "map_combat_settlement_inventory_write_rejected",
-                    "map_combat_settlement_inventory_projection_mismatch",
                     "map_combat_settlement_receipt_write_rejected",
-                    "map_combat_settlement_receipt_projection_mismatch",
                 }
                 if data.get("reason") in retryable_reasons or status == "inventory_full":
                     messages = {
