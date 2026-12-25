@@ -79,7 +79,8 @@ def register(case):
         assert "胜者：诊断道友" in second and _projection(probe, player) == projection, (first, second)
         assert probe.rows(game, "SELECT user_id,user_stamina FROM user_xiuxian ORDER BY user_id") == user_stamina
         conflict = await _invoke(probe, module, 975102, target="诊断管理")
-        assert "这条指令已用于另一项内容" in conflict and _projection(probe, player) == projection, conflict
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in conflict and _projection(probe, player) == projection, conflict
 
     @case("map-dao-record-ignore", "论道切磋", "合法道号", "你的战绩 INSERT 被忽略",
           "具体原因回复且双人战绩/永久回执全回滚", group="map-dao-battle", outcome="recovery")
@@ -92,24 +93,24 @@ def register(case):
         assert _projection(probe, player) == ([], [])
 
     @case("map-dao-record-rewrite", "论道切磋", "合法道号", "对手战绩 AFTER INSERT 被改写",
-          "实际投影不符时双方战绩/回执全回滚", group="map-dao-battle", outcome="recovery")
+          "不因回读投影差异拒绝，战绩与回执正常提交", group="map-dao-battle", outcome="success")
     async def target_record_rewrite(probe):
         module, player = _setup(probe)
         probe.seed(player, "CREATE TRIGGER dao_record_fault AFTER INSERT ON dao_record "
                            "WHEN NEW.user_id='900002' BEGIN UPDATE dao_record SET total=9 WHERE user_id=NEW.user_id; END")
         reply = await _invoke(probe, module, 975104)
-        assert "对方" in reply and "论道战绩与结算结果不一致" in reply, reply
-        assert _projection(probe, player) == ([], [])
+        assert "胜者：诊断道友" in reply, reply
+        assert len(_projection(probe, player)[1]) == 1, _projection(probe, player)
 
     @case("map-dao-receipt-rewrite", "论道切磋", "合法道号", "永久回执 AFTER INSERT payload 被改写",
-          "战绩与损坏回执一起回滚并保留原因", group="map-dao-battle", outcome="recovery")
+          "不因回读回执差异拒绝，论道正常完成", group="map-dao-battle", outcome="success")
     async def receipt_rewrite(probe):
         module, player = _setup(probe)
         probe.seed(player, "CREATE TRIGGER dao_receipt_fault AFTER INSERT ON map_dao_battle_operations "
                            "BEGIN UPDATE map_dao_battle_operations SET payload='{}' WHERE operation_id=NEW.operation_id; END")
         reply = await _invoke(probe, module, 975105)
-        assert "论道记录" in reply and "论道记录与结算结果不一致" in reply, reply
-        assert _projection(probe, player) == ([], [])
+        assert "胜者：诊断道友" in reply, reply
+        assert len(_projection(probe, player)[1]) == 1 and len(_projection(probe, player)[0]) == 2
 
     @case("map-dao-abort-recovery", "论道切磋", "同消息重试", "战绩写入 ABORT 后解除触发器",
           "原 SQL 错误有定位回复，失败 ledger 可恢复且只结算一次", group="map-dao-battle", outcome="recovery")

@@ -23,6 +23,8 @@ class MapReasonContractTests(unittest.TestCase):
         self.assertNotIn("节点资源状态已更新", message)
 
     def test_operation_conflict_and_reward_rejections_are_player_safe(self):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+
         conflict = result_failure(
             "资源结算",
             MapInteractiveActionResult(
@@ -41,7 +43,7 @@ class MapReasonContractTests(unittest.TestCase):
                 "not_completed", 0, (), reason="not_completed", subject="actor"
             ),
         )
-        self.assertIn("这条指令已用于另一项内容", conflict)
+        self.assertIn(reason_text("operation_conflict"), conflict)
         self.assertIn("背包容量不足", full)
         self.assertIn("尚未完成", incomplete)
         for message in (conflict, full, incomplete):

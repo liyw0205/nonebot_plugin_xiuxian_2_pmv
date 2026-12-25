@@ -45,6 +45,22 @@ class MapExploreStartRepositoryTests(unittest.TestCase):
     def test_stale_position_rejected(self):
         self.assertEqual("state_changed", self.call(expected_position=dict(self.position, node_id="n2"))["status"])
 
+    def test_stale_stamina_snapshot_deducts_from_live_stamina(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE user_xiuxian SET user_stamina=30 WHERE user_id='u'")
+        result = self.call("stale-stamina", expected_stamina=12)
+        self.assertEqual(("applied", 24), (result["status"], result["stamina"]))
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(24, conn.execute("SELECT user_stamina FROM user_xiuxian").fetchone()[0])
+
+    def test_live_stamina_below_cost_returns_stamina_insufficient(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE user_xiuxian SET user_stamina=4 WHERE user_id='u'")
+        result = self.call("short-stamina", expected_stamina=12)
+        self.assertEqual(("stamina_insufficient", 4), (result["status"], result["stamina"]))
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(4, conn.execute("SELECT user_stamina FROM user_xiuxian").fetchone()[0])
+
     def test_operation_failure_rolls_back(self):
         with db_backend.transaction(self.game) as conn:
             conn.execute("CREATE TRIGGER fail_start BEFORE INSERT ON map_explore_start_operations BEGIN SELECT RAISE(ABORT,'failed'); END")

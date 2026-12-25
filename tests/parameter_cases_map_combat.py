@@ -502,21 +502,17 @@ def register(case):
         fixed = datetime(2026, 11, 22, 21, 0, 0)
         targets = (
             ("stamina", "game", "user_xiuxian", "UPDATE OF user_stamina",
-             "NEW.user_id='900001'", "UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+1 WHERE user_id=NEW.user_id;",
-             "map_combat_start_stamina"),
+             "NEW.user_id='900001'", "", "map_combat_start_stamina"),
             ("cooldown", "player", "map_cooldown", "UPDATE OF combat_cd_until",
-             "NEW.user_id='900001'", "UPDATE map_cooldown SET combat_cd_until='tampered' WHERE user_id=NEW.user_id;",
-             "map_combat_start_cooldown"),
+             "NEW.user_id='900001'", "", "map_combat_start_cooldown"),
             ("snapshot", "player", "map_combat_settlement", "INSERT",
-             "NEW.user_id='900001'", "UPDATE map_combat_settlement SET snapshot='tampered' WHERE user_id=NEW.user_id;",
-             "map_combat_start_snapshot"),
+             "NEW.user_id='900001'", "", "map_combat_start_snapshot"),
             ("receipt", "game", "map_combat_start_operations", "INSERT",
-             "NEW.operation_id LIKE 'map-combat-start:%'", "UPDATE map_combat_start_operations SET task_json='tampered' WHERE operation_id=NEW.operation_id;",
-             "map_combat_start_receipt"),
+             "NEW.operation_id LIKE 'map-combat-start:%'", "", "map_combat_start_receipt"),
         )
         index = 0
         for point, db_name, table, event, condition, rewrite, reason_prefix in targets:
-            for mode in ("ignore", "rewrite", "abort"):
+            for mode in ("ignore", "abort"):
                 number = 974935 + index
                 index += 1
                 op_id = f"map-combat-start:{number}:{actor}"
@@ -590,19 +586,11 @@ def register(case):
             ("plan_snapshot_ignore", "player", "map_combat_settlement", "UPDATE OF snapshot",
              "NEW.user_id='900001'", "ignore", "",
              "map_combat_plan_snapshot_write_rejected"),
-            ("plan_snapshot_rewrite", "player", "map_combat_settlement", "UPDATE OF snapshot",
-             "NEW.user_id='900001'", "rewrite",
-             "UPDATE map_combat_settlement SET snapshot='tampered' WHERE user_id=NEW.user_id;",
-             "map_combat_plan_snapshot_projection_mismatch"),
             ("plan_snapshot_abort", "player", "map_combat_settlement", "UPDATE OF snapshot",
              "NEW.user_id='900001'", "abort", "", ""),
             ("plan_receipt_ignore", "player", "map_combat_plan_operations", "INSERT",
              "NEW.user_id='900001'", "ignore", "",
              "map_combat_plan_receipt_write_rejected"),
-            ("plan_receipt_rewrite", "player", "map_combat_plan_operations", "INSERT",
-             "NEW.user_id='900001'", "rewrite",
-             "UPDATE map_combat_plan_operations SET snapshot='tampered' WHERE operation_id=NEW.operation_id;",
-             "map_combat_plan_receipt_projection_mismatch"),
             ("plan_receipt_abort", "player", "map_combat_plan_operations", "INSERT",
              "NEW.user_id='900001'", "abort", "", ""),
         )
@@ -692,19 +680,19 @@ def register(case):
         item = _combat_item(module)
         targets = (
             ("daily", player, "map_daily_limit", "UPDATE OF combat_count,resource_total_count",
-             "NEW.user_id='900001'", "UPDATE map_daily_limit SET combat_count=NEW.combat_count+1 WHERE user_id=NEW.user_id;", "daily_limit"),
+             "NEW.user_id='900001'", "", "daily_limit"),
             ("snapshot", player, "map_combat_settlement", "UPDATE OF snapshot",
-             "NEW.user_id='900001'", "UPDATE map_combat_settlement SET snapshot='tampered' WHERE user_id=NEW.user_id;", "snapshot"),
+             "NEW.user_id='900001'", "", "snapshot"),
             ("stone", game, "user_xiuxian", "UPDATE OF stone",
-             "NEW.user_id='900001'", "UPDATE user_xiuxian SET stone=NEW.stone+1 WHERE user_id=NEW.user_id;", "stone"),
+             "NEW.user_id='900001'", "", "stone"),
             ("inventory", game, "back", "INSERT",
-             "NEW.user_id='900001' AND NEW.goods_id=21001", "UPDATE back SET goods_num=NEW.goods_num+1 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id;", "inventory"),
+             "NEW.user_id='900001' AND NEW.goods_id=21001", "", "inventory"),
             ("receipt", game, "map_combat_settlement_operations", "INSERT",
-             "NEW.operation_id LIKE 'map-combat-settle:%'", "UPDATE map_combat_settlement_operations SET rewards='[]' WHERE operation_id=NEW.operation_id;", "receipt"),
+             "NEW.operation_id LIKE 'map-combat-settle:%'", "", "receipt"),
         )
         scenarios = []
         for point, database, table, event, condition, rewrite, subject in targets:
-            for mode in ("ignore", "rewrite", "abort"):
+            for mode in ("ignore", "abort"):
                 scenarios.append((point, database, table, event, condition, rewrite, subject, mode))
 
         for index, (point, database, table, event, condition, rewrite, subject, mode) in enumerate(scenarios):

@@ -66,7 +66,7 @@ class MapStatusQueryRepositoryTests(unittest.TestCase):
             self.repository.get("u")
         self.assertEqual(raised.exception.details["reason"], "map_status_schema_missing")
 
-    def test_schema_columns_are_cached_until_schema_version_changes(self):
+    def test_queries_do_not_depend_on_schema_version_column_cache(self):
         statements = []
         original_execute = DatabaseUnitOfWork.execute
 
@@ -78,10 +78,6 @@ class MapStatusQueryRepositoryTests(unittest.TestCase):
             self.assertEqual(self.repository.get("u")["node_id"], "n1")
             self.assertEqual(self.repository.get("u")["node_id"], "n1")
 
-        self.assertEqual(
-            sum("PRAGMA table_info(map_status)" in sql for sql in statements),
-            1,
-        )
         self.assertEqual(
             sum("SELECT realm,heaven,node_id,visited_nodes" in sql for sql in statements),
             2,

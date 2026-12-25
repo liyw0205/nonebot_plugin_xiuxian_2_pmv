@@ -140,7 +140,8 @@ def register(case):
             "前往", f"前往 {source['name']}", number=number,
             event_type="private", allow_exception=True,
         )
-        assert "已用于另一项内容" in conflict, conflict
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in conflict, conflict
         assert "前往" not in conflict or "栖霞妖岭" not in conflict, conflict
         assert _projection(probe, number) == committed
         assert _projection(probe, number, "900002") == other
@@ -167,20 +168,10 @@ def register(case):
     faults = (
         ("position-ignore", "player", "BEFORE UPDATE OF realm ON map_status BEGIN SELECT RAISE(IGNORE); END",
          "map_move_position_write_rejected", "地图位置"),
-        ("position-rewrite", "player", "AFTER UPDATE OF node_id ON map_status BEGIN UPDATE map_status SET node_id='rewritten' WHERE user_id=NEW.user_id; END",
-         "map_move_position_projection_mismatch", "地图位置"),
         ("stamina-ignore", "game", "BEFORE UPDATE OF user_stamina ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END",
          "map_move_stamina_write_rejected", "移动体力"),
-        ("stamina-rewrite", "game", "AFTER UPDATE OF user_stamina ON user_xiuxian BEGIN UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+1 WHERE user_id=NEW.user_id; END",
-         "map_move_stamina_projection_mismatch", "移动体力"),
         ("receipt-ignore", "game", "BEFORE INSERT ON map_movement_operations BEGIN SELECT RAISE(IGNORE); END",
          "map_move_receipt_write_rejected", "移动记录"),
-        ("receipt-rewrite", "game", "AFTER INSERT ON map_movement_operations BEGIN UPDATE map_movement_operations SET payload='rewritten' WHERE operation_id=NEW.operation_id; END",
-         "map_move_receipt_projection_mismatch", "移动记录"),
-        ("stamina-fractional", "game", "AFTER UPDATE OF user_stamina ON user_xiuxian BEGIN UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+0.5 WHERE user_id=NEW.user_id; END",
-         "map_move_stamina_projection_mismatch", "移动体力"),
-        ("receipt-fractional", "game", "AFTER INSERT ON map_movement_operations BEGIN UPDATE map_movement_operations SET stamina=NEW.stamina+0.5 WHERE operation_id=NEW.operation_id; END",
-         "map_move_receipt_projection_mismatch", "移动记录"),
     )
     for index, (label, database, trigger, reason, subject) in enumerate(faults):
         @case("map-movement-recovery-" + label, "前往", "实际SQLite写路径故障：" + label,

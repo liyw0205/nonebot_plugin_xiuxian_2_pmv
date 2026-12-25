@@ -48,7 +48,9 @@ class MapExploreSettlementRepositoryTests(unittest.TestCase):
         self.assertEqual(('inventory_full', 'inventory_full', 'item:1'), (result['status'], result['reason'], result['subject']))
         with db_backend.connection(self.game) as c: self.assertEqual(5,c.execute('SELECT stone FROM user_xiuxian').fetchone()[0])
     def test_stale_state_rejected(self):
-        result = self.repo.settle('s', 'u', dict(self.state, node_name='旧'), self.daily, 5, 7, [], 99)
+        with db_backend.transaction(self.player) as c:
+            c.execute("UPDATE map_explore_status SET running=0 WHERE user_id='u'")
+        result = self.repo.settle('s', 'u', self.state, self.daily, 5, 7, [], 99)
         self.assertEqual(('state_changed', 'explore_changed'), (result['status'], result['reason']))
 
 

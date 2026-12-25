@@ -42,7 +42,7 @@ def test_registered_seed_purchase_parameters_and_sqlite_recovery():
         assert payload.get("summary") == {"pass": 5}, result.stdout
         assert payload["outcomes"] == {"success": 2, "rejection": 2, "recovery": 1}
         matrix = next(row for row in payload["results"] if row["key"] == "map-seed-purchase-write-recovery")
-        assert len(matrix["evidence"]["write_failures"]) == 9
+        assert len(matrix["evidence"]["write_failures"]) == 6
 
 
 def test_seed_purchase_known_reason_survives_onebot_and_qq_formatters():

@@ -36,15 +36,15 @@ def test_registered_map_mission_claim_rejects_ignored_receipt_and_recovers():
             *{
                 f"map-mission-{path}-state-{mode}"
                 for path in ("accept", "snapshot")
-                for mode in ("ignore", "rewrite", "abort")
+                for mode in ("ignore", "abort")
             },
             *{
                 f"map-mission-claim-{write}-{mode}"
                 for write in ("mission", "stone", "inventory", "receipt", "outbox")
-                for mode in ("ignore", "rewrite", "abort")
+                for mode in ("ignore", "abort")
                 if not (write == "receipt" and mode == "ignore")
             },
         }
         assert keys == expected, (keys, expected)
         assert payload.get("summary") == {"pass": len(expected)}, result.stdout
-        assert payload["outcomes"] == {"recovery": 23, "success": 5, "rejection": 1}
+        assert payload["outcomes"] == {"recovery": 16, "success": 5, "rejection": 1}

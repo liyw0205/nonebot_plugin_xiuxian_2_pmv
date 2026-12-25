@@ -57,6 +57,14 @@ class MapInteractiveStartRepositoryTests(unittest.TestCase):
         with db_backend.connection(self.game) as conn:
             self.assertEqual(6, conn.execute("SELECT user_stamina FROM user_xiuxian").fetchone()[0])
 
+    def test_stale_stamina_snapshot_deducts_from_live_stamina(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("UPDATE user_xiuxian SET user_stamina=20 WHERE user_id='u'")
+        result = self.call("stale-stamina", expected_stamina=12)
+        self.assertEqual(("applied", 14), (result["status"], result["stamina"]))
+        with db_backend.connection(self.game) as conn:
+            self.assertEqual(14, conn.execute("SELECT user_stamina FROM user_xiuxian").fetchone()[0])
+
     def test_active_cooldown_is_enforced_and_replayed(self):
         with db_backend.transaction(self.player) as conn:
             conn.execute("UPDATE map_cooldown SET gather_cd_until='2026-09-15 12:00:30' WHERE user_id='u'")

@@ -43,19 +43,12 @@ def _verify_settlement_write(
     uow: DatabaseUnitOfWork,
     statement: str,
     params: tuple[Any, ...],
-    projection: str,
-    projection_params: tuple[Any, ...],
-    expected: tuple[Any, ...],
     reason_prefix: str,
     subject: str,
     rejection_type: type[_CombatSettlementWriteRejected] = _CombatSettlementWriteRejected,
 ) -> None:
     if uow.execute(statement, params).rowcount != 1:
         raise rejection_type(f"{reason_prefix}_write_rejected", subject)
-    row = uow.query_one(projection, projection_params)
-    actual = tuple(row.values()) if row is not None else None
-    if actual != expected:
-        raise rejection_type(f"{reason_prefix}_projection_mismatch", subject)
 
 
 class CombatSettlementSqlRepository:
@@ -115,50 +108,32 @@ class CombatSettlementSqlRepository:
             compact = tuple(sorted(totals.items()))
             try:
                 with uow.savepoint("map_combat_settlement"):
-                    next_combat = int(daily["combat_count"] or 0) + 1
-                    next_resources = int(daily["resource_total_count"] or 0) + 1
                     _verify_settlement_write(
                         uow,
-                        "UPDATE player_data.map_daily_limit SET combat_count=?,resource_total_count=? WHERE user_id=?",
-                        (next_combat, next_resources, user_id),
-                        "SELECT combat_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?",
-                        (user_id,), (next_combat, next_resources),
+                        "UPDATE player_data.map_daily_limit SET combat_count=COALESCE(combat_count,0)+1,resource_total_count=COALESCE(resource_total_count,0)+1 WHERE user_id=?",
+                        (user_id,),
                         "map_combat_settlement_daily", "daily_limit",
                     )
                     _verify_settlement_write(
                         uow,
                         "UPDATE player_data.map_combat_settlement SET snapshot=? WHERE user_id=?",
                         ("", user_id),
-                        "SELECT snapshot FROM player_data.map_combat_settlement WHERE user_id=?",
-                        (user_id,), ("",),
                         "map_combat_settlement_snapshot", "snapshot",
                     )
                     if stone:
-                        wallet = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
-                        next_stone = as_int_like(wallet["stone"] if wallet else 0) + stone
                         _verify_settlement_write(
                             uow,
                             "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?",
                             (stone, user_id),
-                            "SELECT stone FROM user_xiuxian WHERE user_id=?",
-                            (user_id,), (next_stone,),
                             "map_combat_settlement_stone", "stone",
                         )
                     now = self.clock.now()
                     for item_id, amount in totals.items():
                         name, item_type = metadata[item_id]
-                        before = inventory_before[item_id]
-                        expected_inventory = (
-                            (amount, amount, name, item_type)
-                            if before is None
-                            else (before[0] + amount, before[1] + amount, before[2], before[3])
-                        )
                         _verify_settlement_write(
                             uow,
                             "INSERT INTO back (user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET goods_num=back.goods_num+excluded.goods_num,bind_num=COALESCE(back.bind_num,0)+excluded.bind_num,update_time=excluded.update_time",
                             (user_id, item_id, name, item_type, amount, now, now, amount),
-                            "SELECT goods_num,bind_num,goods_name,goods_type FROM back WHERE user_id=? AND goods_id=?",
-                            (user_id, item_id), expected_inventory,
                             "map_combat_settlement_inventory", f"goods:{item_id}",
                         )
                     compact_json = json.dumps(compact)
@@ -166,8 +141,6 @@ class CombatSettlementSqlRepository:
                         uow,
                         "INSERT INTO map_combat_settlement_operations(operation_id,payload,stone,rewards) VALUES(?,?,xiuxian_int_store(?,'stone','actor'),?)",
                         (operation_id, payload, stone, compact_json),
-                        "SELECT payload,stone,rewards FROM map_combat_settlement_operations WHERE operation_id=?",
-                        (operation_id,), (payload, as_int_like(stone), compact_json),
                         "map_combat_settlement_receipt", "receipt",
                     )
             except _CombatSettlementWriteRejected as exc:
@@ -216,30 +189,23 @@ class DaoBattleSqlRepository:
         if current.get(challenger_id) != expected or current.get(target_id) != expected:
             return {"status": "position_changed", "reason": "position_changed", "subject": "challenger" if current.get(challenger_id) != expected else "target"}
         record_sql = "SELECT total,win,lose FROM dao_record WHERE user_id=?"
-        projections = {}
         for subject, uid, won in (("challenger", challenger_id, challenger_won), ("target", target_id, not challenger_won)):
             row = uow.query_one(record_sql, (uid,))
             before = tuple(row.values()) if row is not None else (0, 0, 0)
             if any(type(value) is not int or value < 0 for value in before):
                 raise DaoBattleWriteRejected("map_dao_battle_record_invalid", subject)
-            projections[subject] = (uid, won, (before[0] + 1, before[1] + int(won), before[2] + int(not won)))
-        for subject, (uid, won, next_record) in projections.items():
+        for subject, uid, won in (("challenger", challenger_id, challenger_won), ("target", target_id, not challenger_won)):
             _verify_settlement_write(
                 uow,
                 "INSERT INTO dao_record(user_id,total,win,lose) VALUES(?,?,?,?) "
                 "ON CONFLICT(user_id) DO UPDATE SET total=dao_record.total+1,win=dao_record.win+excluded.win,lose=dao_record.lose+excluded.lose",
-                (uid, 1, int(won), int(not won)), record_sql, (uid,), next_record,
+                (uid, 1, int(won), int(not won)),
                 "map_dao_battle_record", subject, DaoBattleWriteRejected,
             )
         _verify_settlement_write(
             uow, "INSERT INTO map_dao_battle_operations(operation_id,payload) VALUES(?,?)",
-            (operation_id, payload), "SELECT payload FROM map_dao_battle_operations WHERE operation_id=?",
-            (operation_id,), (payload,), "map_dao_battle_receipt", "receipt", DaoBattleWriteRejected,
+            (operation_id, payload), "map_dao_battle_receipt", "receipt", DaoBattleWriteRejected,
         )
-        for subject, (uid, _, next_record) in projections.items():
-            row = uow.query_one(record_sql, (uid,))
-            if row is None or tuple(row.values()) != next_record:
-                raise DaoBattleWriteRejected("map_dao_battle_record_projection_mismatch", subject)
         return {"status": "applied"}
 
     def get_record(self, user_id: str) -> dict[str, int]:

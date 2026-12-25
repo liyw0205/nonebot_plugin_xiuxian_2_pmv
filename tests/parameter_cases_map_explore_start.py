@@ -197,11 +197,8 @@ def register(case):
     write_faults = (
         ("stamina-ignore", "game", "BEFORE UPDATE OF user_stamina ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END", "map_explore_start_stamina_write_rejected", "探索体力"),
         ("status-ignore", "player", "BEFORE UPDATE OF running ON map_explore_status WHEN NEW.running=1 BEGIN SELECT RAISE(IGNORE); END", "map_explore_start_status_write_rejected", "探索状态"),
-        ("status-rewrite", "player", "AFTER UPDATE OF running ON map_explore_status WHEN NEW.running=1 BEGIN UPDATE map_explore_status SET node_name='rewritten' WHERE user_id=NEW.user_id; END", "map_explore_start_status_projection_mismatch", "探索状态"),
         ("cooldown-ignore", "player", "BEFORE UPDATE OF explore_start_cd_until ON map_cooldown BEGIN SELECT RAISE(IGNORE); END", "map_explore_start_cooldown_write_rejected", "探索冷却"),
-        ("cooldown-rewrite", "player", "AFTER UPDATE OF explore_start_cd_until ON map_cooldown BEGIN UPDATE map_cooldown SET explore_start_cd_until='rewritten' WHERE user_id=NEW.user_id; END", "map_explore_start_cooldown_projection_mismatch", "探索冷却"),
         ("receipt-ignore", "game", "BEFORE INSERT ON map_explore_start_operations BEGIN SELECT RAISE(IGNORE); END", "map_explore_start_receipt_write_rejected", "探索记录"),
-        ("receipt-rewrite", "game", "AFTER INSERT ON map_explore_start_operations BEGIN UPDATE map_explore_start_operations SET payload='rewritten' WHERE operation_id=NEW.operation_id; END", "map_explore_start_receipt_projection_mismatch", "探索记录"),
     )
     for index, (label, database, trigger, reason, subject) in enumerate(write_faults):
         @case("map-explore-start-recovery-" + label, "开始探索", "隔离SQLite写故障：" + label,

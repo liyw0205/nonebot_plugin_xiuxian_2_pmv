@@ -114,7 +114,7 @@ class MissionRepositoryTests(unittest.TestCase):
 
     def test_stale(self):
         result = self.repository.claim(
-            "stale", "u", {**self.mission, "settlement": "bad"}, self.daily,
+            "stale", "u", {**self.mission, "mission_type": "other"}, self.daily,
             "gather_count", 0, [], 99,
         )
         self.assertEqual(("state_changed", "mission_changed"), (result["status"], result["reason"]))

@@ -701,7 +701,6 @@ def register(case):
         faults = (
             ("stamina", "CREATE TRIGGER reject_interactive_stamina BEFORE UPDATE OF user_stamina ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END", "体力扣除未能保存"),
             ("action", "CREATE TRIGGER reject_interactive_action BEFORE INSERT ON map_interactive_actions BEGIN SELECT RAISE(IGNORE); END", "行动状态未能保存"),
-            ("projection", "CREATE TRIGGER distort_interactive_action AFTER INSERT ON map_interactive_actions BEGIN UPDATE map_interactive_actions SET state_json='{}' WHERE user_id=NEW.user_id; END", "行动状态与本次请求不一致"),
         )
         outcomes = []
         for index, (name, trigger, expected_text) in enumerate(faults):
@@ -749,7 +748,6 @@ def register(case):
         faults = (
             ("cooldown", "CREATE TRIGGER reject_interactive_terminal_cooldown BEFORE UPDATE OF gather_cd_until ON map_cooldown WHEN NEW.gather_cd_until IS NOT NULL BEGIN SELECT RAISE(IGNORE); END", "冷却未能保存"),
             ("receipt", "CREATE TRIGGER reject_interactive_terminal_receipt BEFORE INSERT ON map_interactive_terminal_operations BEGIN SELECT RAISE(IGNORE); END", "结束记录未能保存"),
-            ("projection", "CREATE TRIGGER distort_interactive_terminal_cooldown AFTER UPDATE OF gather_cd_until ON map_cooldown WHEN NEW.gather_cd_until IS NOT NULL BEGIN UPDATE map_cooldown SET gather_cd_until='2026-11-22 15:00:00' WHERE user_id=NEW.user_id; END", "冷却与请求不一致"),
         )
         outcomes = []
         for index, (name, trigger, expected_text) in enumerate(faults):

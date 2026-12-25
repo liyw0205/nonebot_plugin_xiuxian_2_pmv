@@ -9,6 +9,7 @@ import nonebot
 nonebot.init()
 
 from nonebot_plugin_xiuxian_2.features.map.transaction_service import MapDongfuBuildService
+from nonebot_plugin_xiuxian_2.features.map.repository import MapDongfuBuildSqlRepository
 from tests.test_db_backend import db_backend
 
 
@@ -48,6 +49,16 @@ class MapDongfuBuildTransactionTests(unittest.TestCase):
         result = self.build()
         self.assertEqual((result.status, result.stone), ("applied", 50))
         self.assertEqual(self.current(), (50, (1, "n1", "青山")))
+
+    def test_missing_actor_rejection_identifies_the_player_not_the_dongfu(self):
+        with db_backend.transaction(self.game) as conn:
+            conn.execute("CREATE TABLE map_dongfu_build_operations (operation_id TEXT PRIMARY KEY,payload TEXT,stone INTEGER)")
+        result = MapDongfuBuildSqlRepository(self.game, self.player).build(
+            "missing", "absent", 150, 100, self.position, self.dongfu,
+        )
+        self.assertEqual(result["status"], "user_missing")
+        self.assertEqual((result["reason"], result["subject"]), ("user_missing", "actor"))
+        self.assertEqual(self.current(), (150, (0, None, None)))
 
     def test_duplicate_is_idempotent_and_position_change_is_rejected(self):
         self.assertEqual(self.build("repeat").status, "applied")

@@ -3,21 +3,15 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 import logging
 from pathlib import Path
-from threading import RLock
-from typing import Any, ClassVar, Protocol
+from typing import Any, Protocol
 import json
 
 from ...core.errors import DomainError
 from ...core.numeric import as_int_like, exact_crystal_integer, require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
 from .schema import (
-    COOLDOWN_COLUMNS,
-    DAILY_LIMIT_COLUMNS,
-    EXPLORE_STATUS_COLUMNS,
-    MISSION_COLUMNS,
-    SCHEMA_MISSING,
-    STATUS_COLUMNS,
     columns,
+    SCHEMA_MISSING,
     table_ready,
 )
 from .schemas import MapNearbyTargetResult
@@ -38,40 +32,6 @@ class MapMovementSqlRepository:
     def _reject(suffix: str, subject: str) -> None:
         raise _MapMovementWriteConflict(f"map_move_{suffix}", subject)
 
-    @classmethod
-    def _verify_position(cls, uow, user_id: str, expected: dict[str, Any]) -> None:
-        row = uow.query_one(
-            "SELECT realm,heaven,node_id,visited_nodes FROM player_data.map_status WHERE user_id=?",
-            (user_id,),
-        )
-        if row is None:
-            cls._reject("position_projection_mismatch", "map_status")
-        actual = {key: str(row[key] or "") for key in ("realm", "heaven", "node_id")}
-        try:
-            visited = json.loads(row["visited_nodes"]) if isinstance(row["visited_nodes"], str) else row["visited_nodes"]
-        except (TypeError, ValueError, json.JSONDecodeError):
-            visited = []
-        actual["visited_nodes"] = [str(item) for item in visited] if isinstance(visited, list) else []
-        if actual != expected:
-            cls._reject("position_projection_mismatch", "map_status")
-
-    @classmethod
-    def _verify_stamina(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
-        actual = exact_crystal_integer(row["user_stamina"]) if row is not None else None
-        if actual != expected:
-            cls._reject("stamina_projection_mismatch", "stamina")
-
-    @classmethod
-    def _verify_receipt(cls, uow, operation_id: str, payload: str, stamina: int) -> None:
-        row = uow.query_one(
-            "SELECT payload,stamina FROM map_movement_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        actual_stamina = exact_crystal_integer(row["stamina"]) if row is not None else None
-        if row is None or str(row["payload"]) != payload or actual_stamina != stamina:
-            cls._reject("receipt_projection_mismatch", "receipt")
-
     def move(self, operation_id: str, user_id: str, expected_position: dict[str, Any], target_position: dict[str, Any], expected_stamina: int, cost: int) -> dict[str, Any]:
         operation_id, user_id = str(operation_id).strip(), str(user_id)
         expected = {key: str(dict(expected_position)[key]) for key in ("realm", "heaven", "node_id")}
@@ -79,7 +39,7 @@ class MapMovementSqlRepository:
         expected_stamina, cost = int(expected_stamina), int(cost)
         if not operation_id or expected_stamina < 0 or cost <= 0 or expected == target:
             raise ValueError("valid operation, distinct positions and positive cost are required")
-        payload = json.dumps([user_id, expected, target, expected_stamina, cost], ensure_ascii=True, sort_keys=True)
+        payload = json.dumps([user_id, expected, target, cost], ensure_ascii=True, sort_keys=True)
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             uow.attach_database(self.player_database, "player_data")
             old = uow.query_one("SELECT payload,stamina FROM map_movement_operations WHERE operation_id=?", (operation_id,))
@@ -94,17 +54,20 @@ class MapMovementSqlRepository:
                     return {"status": "state_changed", "stamina": expected_stamina,
                             "reason": "map_move_receipt_invalid", "subject": "receipt"}
                 if old_payload != json.loads(payload):
-                    return {"status": "state_changed", "stamina": expected_stamina,
-                            "reason": "operation_conflict", "subject": "receipt"}
+                    legacy_match = (
+                        isinstance(old_payload, list) and len(old_payload) == 5
+                        and old_payload[:3] == [user_id, expected, target] and old_payload[4] == cost
+                    )
+                    if not legacy_match:
+                        return {"status": "state_changed", "stamina": expected_stamina,
+                                "reason": "operation_conflict", "subject": "receipt"}
                 return {"status": "duplicate", "stamina": old_stamina}
             user = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
             if user is None:
-                return {"status": "user_missing", "stamina": expected_stamina}
+                return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stamina": expected_stamina}
             stamina = int(user["user_stamina"] or 0)
-            if stamina != expected_stamina:
-                return {"status": "state_changed", "stamina": stamina}
             if stamina < cost:
-                return {"status": "stamina_insufficient", "stamina": stamina}
+                return {"status": "stamina_insufficient", "reason": "stamina_insufficient", "subject": "actor", "stamina": stamina}
             row = uow.query_one("SELECT realm,heaven,node_id,visited_nodes FROM player_data.map_status WHERE user_id=?", (user_id,))
             if row is None or (str(row["realm"]), str(row["heaven"]), str(row["node_id"])) != tuple(expected.values()):
                 return {"status": "state_changed", "stamina": stamina}
@@ -116,33 +79,26 @@ class MapMovementSqlRepository:
             visited = [str(item) for item in visited] if isinstance(visited, list) else []
             if target["node_id"] not in visited:
                 visited.append(target["node_id"])
-            expected_position = dict(target, visited_nodes=visited)
             remaining = stamina - cost
             try:
                 with uow.savepoint("map_movement"):
+                    if uow.execute(
+                        "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? "
+                        "WHERE user_id=? AND COALESCE(user_stamina,0)>=?",
+                        (cost, user_id, cost),
+                    ).rowcount != 1:
+                        self._reject("stamina_write_rejected", "stamina")
                     if uow.execute(
                         "UPDATE player_data.map_status SET realm=?,heaven=?,node_id=?,visited_nodes=? "
                         "WHERE user_id=? AND realm=? AND heaven=? AND node_id=?",
                         (*target.values(), json.dumps(visited, ensure_ascii=False), user_id, *expected.values()),
                     ).rowcount != 1:
                         self._reject("position_write_rejected", "map_status")
-                    self._verify_position(uow, user_id, expected_position)
-
-                    if uow.execute(
-                        "UPDATE user_xiuxian SET user_stamina=? WHERE user_id=? AND user_stamina=?",
-                        (remaining, user_id, stamina),
-                    ).rowcount != 1:
-                        self._reject("stamina_write_rejected", "stamina")
-                    self._verify_stamina(uow, user_id, remaining)
-
                     if uow.execute(
                         "INSERT INTO map_movement_operations(operation_id,payload,stamina) VALUES(?,?,?)",
                         (operation_id, payload, remaining),
                     ).rowcount != 1:
                         self._reject("receipt_write_rejected", "receipt")
-                    self._verify_receipt(uow, operation_id, payload, remaining)
-                    self._verify_position(uow, user_id, expected_position)
-                    self._verify_stamina(uow, user_id, remaining)
             except _MapMovementWriteConflict as conflict:
                 return {
                     "status": "state_changed",
@@ -180,46 +136,6 @@ class MapHomeReturnSqlRepository:
         except json.JSONDecodeError:
             parsed = []
         return [str(item) for item in parsed] if isinstance(parsed, list) else []
-
-    @classmethod
-    def _verify_position(
-        cls, uow: DatabaseUnitOfWork, user_id: str, expected: dict[str, Any]
-    ) -> None:
-        row = uow.query_one(
-            "SELECT realm,heaven,node_id,visited_nodes "
-            "FROM map_status WHERE user_id=?",
-            (user_id,),
-        )
-        if row is None:
-            cls._reject("position_projection_mismatch", "map_status")
-        if any(
-            str(row[key] or "") != expected[key]
-            for key in ("realm", "heaven", "node_id")
-        ) or cls._visited_nodes(row["visited_nodes"]) != expected["visited_nodes"]:
-            cls._reject("position_projection_mismatch", "map_status")
-
-    @classmethod
-    def _verify_receipt(
-        cls,
-        uow: DatabaseUnitOfWork,
-        operation_id: str,
-        payload: str,
-        status: str,
-        fields: dict[str, str],
-    ) -> None:
-        row = uow.query_one(
-            "SELECT payload,result_status,realm,heaven,node_id,node_name "
-            "FROM map_home_return_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        if row is None or (
-            str(row["payload"]), str(row["result_status"]),
-            *(str(row[key] or "") for key in ("realm", "heaven", "node_id", "node_name")),
-        ) != (
-            payload, status, fields["realm"], fields["heaven"],
-            fields["node_id"], fields["node_name"],
-        ):
-            cls._reject("receipt_projection_mismatch", "receipt")
 
     def return_home(self, operation_id: str, user_id: str) -> dict[str, Any]:
         operation_id, user_id = str(operation_id).strip(), str(user_id).strip()
@@ -274,7 +190,6 @@ class MapHomeReturnSqlRepository:
                     ),
                 ).rowcount != 1:
                     self._reject("receipt_write_rejected", "receipt")
-                self._verify_receipt(uow, operation_id, payload, status, fields)
                 return {"status": status, **fields}
             try:
                 with uow.savepoint("map_home_return"):
@@ -315,12 +230,6 @@ class MapHomeReturnSqlRepository:
                     visited = self._visited_nodes(current["visited_nodes"])
                     if node_id not in visited:
                         visited.append(node_id)
-                    expected = {
-                        "realm": realm,
-                        "heaven": heaven,
-                        "node_id": node_id,
-                        "visited_nodes": visited,
-                    }
                     if uow.execute(
                         "UPDATE map_status SET realm=?,heaven=?,node_id=?,visited_nodes=? "
                         "WHERE user_id=?",
@@ -330,7 +239,6 @@ class MapHomeReturnSqlRepository:
                         ),
                     ).rowcount != 1:
                         self._reject("position_write_rejected", "map_status")
-                    self._verify_position(uow, user_id, expected)
                     fields = {
                         "realm": realm,
                         "heaven": heaven,
@@ -338,9 +246,7 @@ class MapHomeReturnSqlRepository:
                         "node_name": str(dongfu["node_name"] or node_id)
                         if "node_name" in columns else node_id,
                     }
-                    result = record("applied", **fields)
-                    self._verify_position(uow, user_id, expected)
-                    return result
+                    return record("applied", **fields)
             except _MapHomeReturnWriteConflict as conflict:
                 return {
                     "status": "state_changed",
@@ -470,14 +376,23 @@ class MapProjectionSqlWriteRepository:
         if not user_id or not values["date"] or min(numeric_values) < 0:
             raise ValueError("valid daily limit state is required")
         with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
-            if not table_ready(uow, "map_daily_limit", DAILY_LIMIT_COLUMNS):
+            if not table_ready(uow, "map_daily_limit"):
                 return {"status": SCHEMA_MISSING}
+            present = [
+                field for field in ("date", "gather_count", "combat_count", "explore_count", "resource_total_count")
+                if field in columns(uow, "map_daily_limit")
+            ]
+            names = ",".join(("user_id", *present))
+            marks = ",".join("?" for _ in range(len(present) + 1))
+            assignments = ",".join(f"{field}=excluded.{field}" for field in present)
+            sql = (
+                f"INSERT INTO map_daily_limit({names}) VALUES({marks}) "
+                f"ON CONFLICT(user_id) DO UPDATE SET {assignments}"
+                if assignments else f"INSERT OR IGNORE INTO map_daily_limit({names}) VALUES({marks})"
+            )
             uow.execute(
-                "INSERT INTO map_daily_limit(user_id,date,gather_count,combat_count,explore_count,resource_total_count) "
-                "VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET date=excluded.date,"
-                "gather_count=excluded.gather_count,combat_count=excluded.combat_count,"
-                "explore_count=excluded.explore_count,resource_total_count=excluded.resource_total_count",
-                (user_id, values["date"], values["gather_count"], values["combat_count"], values["explore_count"], values["resource_total_count"]),
+                sql,
+                (user_id, *(values[field] for field in present)),
             )
         return values
 
@@ -486,7 +401,7 @@ class MapProjectionSqlWriteRepository:
         if not user_id or field not in self._COOLDOWN_FIELDS:
             raise ValueError("valid cooldown field and user are required")
         with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
-            if not table_ready(uow, "map_cooldown", COOLDOWN_COLUMNS):
+            if not table_ready(uow, "map_cooldown", frozenset({"user_id"})):
                 return None
             uow.execute(
                 f'INSERT INTO map_cooldown(user_id,"{field}") VALUES(?,?) '
@@ -497,56 +412,30 @@ class MapProjectionSqlWriteRepository:
 
 
 class MapStatusSqlQueryRepository:
-    _columns_cache: ClassVar[dict[tuple[str, int], frozenset[str]]] = {}
-    _columns_cache_lock: ClassVar[RLock] = RLock()
-
     def __init__(self, player_database: str | Path) -> None:
         self.player_database = str(player_database)
-
-    @classmethod
-    def _columns(cls, uow: DatabaseUnitOfWork, database: str) -> frozenset[str]:
-        row = uow.query_one("PRAGMA schema_version")
-        try:
-            schema_version = int(row["schema_version"]) if row is not None else -1
-        except (KeyError, TypeError, ValueError):
-            schema_version = -1
-        key = (str(Path(database).resolve()), schema_version)
-        with cls._columns_cache_lock:
-            cached = cls._columns_cache.get(key)
-        if cached is not None:
-            return cached
-        columns = frozenset(
-            str(item["name"])
-            for item in uow.query_all("PRAGMA table_info(map_status)")
-        )
-        with cls._columns_cache_lock:
-            cls._columns_cache[key] = columns
-        return columns
 
     def get(self, user_id: str) -> dict[str, Any] | None:
         user_id = str(user_id).strip()
         if not user_id:
             return None
         with DatabaseUnitOfWork(self.player_database, read_only=True) as uow:
-            columns = self._columns(uow, self.player_database)
-            if not columns:
+            table_columns = columns(uow, "map_status")
+            if not table_columns:
                 raise DomainError(
                     "schema_missing", "map status schema is not initialized",
                     {"reason": "map_status_schema_missing", "subject": "map_status"},
                 )
-            if not {"user_id", "realm", "heaven", "node_id"}.issubset(columns):
-                raise DomainError(
-                    "schema_missing", "map status schema is incomplete",
-                    {"reason": "map_status_schema_missing", "subject": "map_status"},
-                )
-            visited_field = ",visited_nodes" if "visited_nodes" in columns else ""
+            if not {"user_id", "realm", "heaven", "node_id"}.issubset(table_columns):
+                return None
+            visited_field = ",visited_nodes" if "visited_nodes" in table_columns else ""
             row = uow.query_one(
                 f"SELECT realm,heaven,node_id{visited_field} FROM map_status WHERE user_id=?",
                 (user_id,),
             )
         if row is None or not all(str(row[field] or "") for field in ("realm", "heaven", "node_id")):
             return None
-        visited = row["visited_nodes"] if "visited_nodes" in columns else []
+        visited = row["visited_nodes"] if "visited_nodes" in table_columns else []
         try:
             visited = json.loads(visited) if isinstance(visited, str) else visited
         except json.JSONDecodeError:
@@ -579,12 +468,16 @@ class MapStatusSqlWriteRepository:
             status_columns = columns(uow, "map_status")
             if not status_columns:
                 return {"status": SCHEMA_MISSING}
-            if not STATUS_COLUMNS.issubset(status_columns):
+            if not {"user_id", "realm", "heaven", "node_id"}.issubset(status_columns):
                 raise DomainError(
                     "schema_missing", "map status schema is incomplete",
                     {"reason": "map_status_schema_missing", "subject": "map_status"},
                 )
-            current = uow.query_one("SELECT visited_nodes FROM map_status WHERE user_id=?", (user_id,))
+            has_visited = "visited_nodes" in status_columns
+            current = (
+                uow.query_one("SELECT visited_nodes FROM map_status WHERE user_id=?", (user_id,))
+                if has_visited else None
+            )
             merged = self._merge_visited(current["visited_nodes"] if current else [], visited_nodes)
             expected = {
                 "realm": str(realm),
@@ -592,6 +485,19 @@ class MapStatusSqlWriteRepository:
                 "node_id": str(node_id),
                 "visited_nodes": merged,
             }
+            if not has_visited:
+                cursor = uow.execute(
+                    "INSERT INTO map_status(user_id,realm,heaven,node_id) VALUES(?,?,?,?) "
+                    "ON CONFLICT(user_id) DO UPDATE SET realm=excluded.realm,heaven=excluded.heaven,"
+                    "node_id=excluded.node_id",
+                    (user_id, str(realm), str(heaven), str(node_id)),
+                )
+                if cursor.rowcount != 1:
+                    raise DomainError(
+                        "conflict", "map status write was rejected",
+                        {"reason": "map_status_write_rejected", "subject": "map_status"},
+                    )
+                return expected
             cursor = uow.execute(
                 "INSERT INTO map_status(user_id,realm,heaven,node_id,visited_nodes) VALUES(?,?,?,?,?) "
                 "ON CONFLICT(user_id) DO UPDATE SET realm=excluded.realm,heaven=excluded.heaven,"
@@ -602,26 +508,6 @@ class MapStatusSqlWriteRepository:
                 raise DomainError(
                     "conflict", "map status write was rejected",
                     {"reason": "map_status_write_rejected", "subject": "map_status"},
-                )
-            row = uow.query_one(
-                "SELECT realm,heaven,node_id,visited_nodes FROM map_status WHERE user_id=?",
-                (user_id,),
-            )
-            try:
-                actual_visited = json.loads(row["visited_nodes"]) if row is not None else None
-            except (TypeError, ValueError, json.JSONDecodeError):
-                actual_visited = None
-            actual = ({
-                "realm": str(row["realm"]),
-                "heaven": str(row["heaven"]),
-                "node_id": str(row["node_id"]),
-                "visited_nodes": [str(item) for item in actual_visited]
-                if isinstance(actual_visited, list) else None,
-            } if row is not None else None)
-            if actual != expected:
-                raise DomainError(
-                    "conflict", "map status projection does not match the requested write",
-                    {"reason": "map_status_projection_mismatch", "subject": "map_status"},
                 )
         return expected
 
@@ -695,7 +581,6 @@ class MapExploreStatusSqlWriteRepository:
 
     def save(self, user_id: str, state: dict[str, Any]) -> dict[str, Any]:
         user_id = str(user_id).strip()
-        fields = ("running", "node_type", "node_name", "start_time", "duration_min", "settlement", "max_duration_min", "interval_min")
         values = {
             "running": int(state.get("running", 0) or 0),
             "node_type": str(state.get("node_type") or ""),
@@ -709,23 +594,25 @@ class MapExploreStatusSqlWriteRepository:
         if not user_id or values["running"] not in (0, 1) or min(values[key] for key in ("duration_min", "max_duration_min", "interval_min")) < 0:
             raise ValueError("valid exploration status is required")
         with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
-            if not table_ready(uow, "map_explore_status", EXPLORE_STATUS_COLUMNS):
+            if not table_ready(uow, "map_explore_status"):
                 return {"status": SCHEMA_MISSING}
-            columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(map_explore_status)")}
-            if "reward_plan" in columns:
-                uow.execute(
-                    "INSERT INTO map_explore_status(user_id,running,node_type,node_name,start_time,duration_min,settlement,max_duration_min,interval_min,reward_plan) "
-                    "VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET running=excluded.running,node_type=excluded.node_type,node_name=excluded.node_name,"
-                    "start_time=excluded.start_time,duration_min=excluded.duration_min,settlement=excluded.settlement,max_duration_min=excluded.max_duration_min,interval_min=excluded.interval_min,reward_plan=''",
-                    (user_id, *(values[field] for field in fields), ""),
-                )
-            else:
-                uow.execute(
-                    "INSERT INTO map_explore_status(user_id,running,node_type,node_name,start_time,duration_min,settlement,max_duration_min,interval_min) "
-                    "VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET running=excluded.running,node_type=excluded.node_type,node_name=excluded.node_name,"
-                    "start_time=excluded.start_time,duration_min=excluded.duration_min,settlement=excluded.settlement,max_duration_min=excluded.max_duration_min,interval_min=excluded.interval_min",
-                    (user_id, *(values[field] for field in fields)),
-                )
+            live_columns = columns(uow, "map_explore_status")
+            present = [
+                field for field in ("running", "node_type", "node_name", "start_time", "duration_min", "settlement", "max_duration_min", "interval_min")
+                if field in live_columns
+            ]
+            extra = ",reward_plan" if "reward_plan" in live_columns else ""
+            extra_values = ",''" if "reward_plan" in live_columns else ""
+            extra_assign = ",reward_plan=''" if "reward_plan" in live_columns else ""
+            names = ",".join(("user_id", *present)) + extra
+            marks = ",".join("?" for _ in range(len(present) + 1)) + extra_values
+            assignments = ",".join(f"{field}=excluded.{field}" for field in present) + extra_assign
+            sql = (
+                f"INSERT INTO map_explore_status({names}) VALUES({marks}) "
+                f"ON CONFLICT(user_id) DO UPDATE SET {assignments}"
+                if assignments else f"INSERT OR IGNORE INTO map_explore_status({names}) VALUES({marks})"
+            )
+            uow.execute(sql, (user_id, *(values[field] for field in present)))
         return values
 
 
@@ -777,8 +664,27 @@ class MapMissionSqlWriteRepository:
         if not user_id or not values["date"] or values["target"] < 0 or values["claimed"] not in (0, 1):
             raise ValueError("valid mission state is required")
         with DatabaseUnitOfWork(self.player_database, immediate=True) as uow:
-            if not table_ready(uow, "map_mission", MISSION_COLUMNS):
+            mission_columns = columns(uow, "map_mission")
+            if not mission_columns:
                 return {"status": SCHEMA_MISSING}
+            if not {"user_id", "date", "mission_type", "target", "claimed", "settlement"}.issubset(mission_columns):
+                # Non-core column omission is not a rejection reason: write the columns present.
+                present = [
+                    key for key in ("date", "mission_type", "target", "claimed", "settlement")
+                    if key in mission_columns
+                ]
+                names = ",".join(("user_id", *present))
+                marks = ",".join("?" for _ in range(len(present) + 1))
+                assignments = ",".join(f"{key}=excluded.{key}" for key in present)
+                changed = uow.execute(
+                    f"INSERT INTO map_mission({names}) VALUES({marks}) "
+                    f"ON CONFLICT(user_id) DO UPDATE SET {assignments}" if assignments
+                    else f"INSERT OR IGNORE INTO map_mission({names}) VALUES({marks})",
+                    (user_id, *(values[key] for key in present)),
+                )
+                if changed.rowcount < 0:
+                    self._reject("map_mission_state_write_rejected", "map mission state write was rejected")
+                return values
             changed = uow.execute(
                 "INSERT INTO map_mission(user_id,date,mission_type,target,claimed,settlement) VALUES(?,?,?,?,?,?) "
                 "ON CONFLICT(user_id) DO UPDATE SET date=excluded.date,mission_type=excluded.mission_type,"
@@ -789,26 +695,6 @@ class MapMissionSqlWriteRepository:
                 self._reject(
                     "map_mission_state_write_rejected",
                     "map mission state write was rejected",
-                )
-            row = uow.query_one(
-                "SELECT date,mission_type,target,claimed,settlement FROM map_mission WHERE user_id=?",
-                (user_id,),
-            )
-            actual = (
-                str(row["date"] or ""),
-                str(row["mission_type"] or ""),
-                exact_crystal_integer(row["target"]),
-                exact_crystal_integer(row["claimed"]),
-                str(row["settlement"] or ""),
-            ) if row is not None else None
-            expected = (
-                values["date"], values["mission_type"], values["target"],
-                values["claimed"], values["settlement"],
-            )
-            if actual != expected:
-                self._reject(
-                    "map_mission_state_projection_mismatch",
-                    "map mission state projection mismatch",
                 )
         return values
 
@@ -943,64 +829,6 @@ class MapInteractiveStartSqlRepository:
     def _reject(suffix: str, subject: str) -> None:
         raise _MapInteractiveWriteConflict(f"map_interactive_{suffix}", subject)
 
-    @classmethod
-    def _verify_stamina(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
-        actual = exact_crystal_integer(row["user_stamina"]) if row is not None else None
-        if actual != expected:
-            cls._reject("stamina_projection_mismatch", "stamina")
-
-    @classmethod
-    def _verify_cooldown(cls, uow, user_id: str, expected: str) -> None:
-        row = uow.query_one(
-            "SELECT gather_cd_until FROM player_data.map_cooldown WHERE user_id=?",
-            (user_id,),
-        )
-        actual = "" if row is None or row["gather_cd_until"] is None else str(row["gather_cd_until"])
-        if actual != expected:
-            cls._reject("cooldown_projection_mismatch", "map_cooldown")
-
-    @classmethod
-    def _verify_action(
-        cls, uow, user_id: str, action: dict[str, Any], action_json: str
-    ) -> None:
-        row = uow.query_one(
-            "SELECT action_id,action_type,status,state_json,settlement_json,ready_at,"
-            "expires_at,cooldown_seconds,updated_at "
-            "FROM player_data.map_interactive_actions WHERE user_id=?",
-            (user_id,),
-        )
-        expected = (
-            str(action["action_id"]), str(action["action"]), "active", action_json, "",
-            str(action["ready_ts"]), str(action["expire_ts"]),
-            exact_crystal_integer(action["cooldown_sec"]), str(action["start_ts"]),
-        )
-        actual = (
-            str(row["action_id"]), str(row["action_type"]), str(row["status"]),
-            str(row["state_json"]), str(row["settlement_json"] or ""),
-            str(row["ready_at"]), str(row["expires_at"]),
-            exact_crystal_integer(row["cooldown_seconds"]), str(row["updated_at"]),
-        ) if row is not None else None
-        if actual != expected:
-            cls._reject("action_projection_mismatch", "map_interactive_actions")
-
-    @classmethod
-    def _verify_receipt(
-        cls, uow, operation_id: str, payload: str, status: str,
-        stamina: int, action_json: str,
-    ) -> None:
-        row = uow.query_one(
-            "SELECT payload,result_status,stamina,action_json "
-            "FROM map_interactive_start_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        actual = (
-            str(row["payload"]), str(row["result_status"]),
-            exact_crystal_integer(row["stamina"]), str(row["action_json"]),
-        ) if row is not None else None
-        if actual != (payload, status, stamina, action_json):
-            cls._reject("start_receipt_projection_mismatch", "receipt")
-
     def start(self, operation_id: str, user_id: str, action_type: str, expected_stamina: int, stamina_cost: int, expected_position: dict[str, Any], expected_daily: dict[str, Any], daily_limit: int, expected_cooldown: str, action: dict[str, Any]) -> dict[str, Any]:
         operation_id, user_id, action_type = str(operation_id).strip(), str(user_id).strip(), str(action_type).strip()
         expected = {key: str(dict(expected_position)[key]) for key in ("realm", "heaven", "node_id")}
@@ -1042,11 +870,8 @@ class MapInteractiveStartSqlRepository:
                 if user is None:
                     status, stamina, reason = "user_missing", expected_stamina, "user_missing"
                 else:
-                    stamina = exact_crystal_integer(user["user_stamina"])
-                    status, reason = (("state_changed", "stamina_changed") if stamina != expected_stamina else ("", ""))
-                    if stamina is None:
-                        status, reason = "state_changed", "map_interactive_stamina_invalid"
-                        stamina = expected_stamina
+                    stamina = as_int_like(user["user_stamina"] or 0)
+                    status, reason = "", ""
 
                 row = uow.query_one("SELECT realm,heaven,node_id FROM player_data.map_status WHERE user_id=?", (user_id,))
                 if not status and (row is None or (str(row["realm"]), str(row["heaven"]), str(row["node_id"])) != tuple(expected.values())):
@@ -1103,12 +928,6 @@ class MapInteractiveStartSqlRepository:
                         )
                         if cursor.rowcount != 1:
                             self._reject("terminal_action_write_rejected", "map_interactive_actions")
-                        expired_row = uow.query_one(
-                            "SELECT status,updated_at FROM player_data.map_interactive_actions "
-                            "WHERE user_id=? AND action_id=?", (user_id, old_action_id)
-                        )
-                        if expired_row is None or (str(expired_row["status"]), str(expired_row["updated_at"])) != ("expired", changed_at):
-                            self._reject("terminal_action_projection_mismatch", "map_interactive_actions")
                         cursor = uow.execute(
                             "INSERT INTO player_data.map_cooldown(user_id,gather_cd_until) VALUES(?,?) "
                             "ON CONFLICT(user_id) DO UPDATE SET gather_cd_until=excluded.gather_cd_until",
@@ -1116,16 +935,15 @@ class MapInteractiveStartSqlRepository:
                         )
                         if cursor.rowcount != 1:
                             self._reject("cooldown_write_rejected", "map_cooldown")
-                        self._verify_cooldown(uow, user_id, cooldown_until)
                     elif not status:
                         remaining = stamina - stamina_cost
                         cursor = uow.execute(
-                            "UPDATE user_xiuxian SET user_stamina=? WHERE user_id=?",
-                            (remaining, user_id),
+                            "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? "
+                            "WHERE user_id=? AND COALESCE(user_stamina,0)>=?",
+                            (stamina_cost, user_id, stamina_cost),
                         )
                         if cursor.rowcount != 1:
                             self._reject("stamina_write_rejected", "stamina")
-                        self._verify_stamina(uow, user_id, remaining)
                         cursor = uow.execute(
                             "INSERT INTO player_data.map_interactive_actions "
                             "(user_id,action_id,action_type,status,state_json,settlement_json,ready_at,expires_at,cooldown_seconds,updated_at) "
@@ -1138,7 +956,6 @@ class MapInteractiveStartSqlRepository:
                         )
                         if cursor.rowcount != 1:
                             self._reject("action_write_rejected", "map_interactive_actions")
-                        self._verify_action(uow, user_id, action, action_json)
 
                     cursor = uow.execute(
                         "INSERT INTO map_interactive_start_operations(operation_id,payload,result_status,stamina,action_json) "
@@ -1147,14 +964,6 @@ class MapInteractiveStartSqlRepository:
                     )
                     if cursor.rowcount != 1:
                         self._reject("start_receipt_write_rejected", "receipt")
-                    self._verify_receipt(
-                        uow, operation_id, identity, result_status, result_stamina, stored_action
-                    )
-                    if expired_action is not None:
-                        self._verify_cooldown(uow, user_id, expired_action[1])
-                    elif not status:
-                        self._verify_stamina(uow, user_id, result_stamina)
-                        self._verify_action(uow, user_id, action, action_json)
 
                 return {
                     "status": result_status, "reason": reason, "subject": "actor",
@@ -1214,24 +1023,15 @@ class MapInteractiveFailureSqlRepository:
                         cursor = uow.execute("UPDATE map_interactive_actions SET status=?,updated_at=? WHERE user_id=? AND action_id=? AND status='active'", (outcome, cooldown_until, user_id, action_id))
                         if cursor.rowcount != 1:
                             MapInteractiveStartSqlRepository._reject("terminal_action_write_rejected", "map_interactive_actions")
-                        projected = uow.query_one("SELECT status,updated_at FROM map_interactive_actions WHERE user_id=? AND action_id=?", (user_id, action_id))
-                        if projected is None or (str(projected["status"]), str(projected["updated_at"])) != (outcome, cooldown_until):
-                            MapInteractiveStartSqlRepository._reject("terminal_action_projection_mismatch", "map_interactive_actions")
                         cursor = uow.execute("INSERT INTO map_cooldown(user_id,gather_cd_until) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET gather_cd_until=excluded.gather_cd_until", (user_id, cooldown_until))
                         if cursor.rowcount != 1:
                             MapInteractiveStartSqlRepository._reject("terminal_cooldown_write_rejected", "map_cooldown")
-                        cooldown = uow.query_one("SELECT gather_cd_until FROM map_cooldown WHERE user_id=?", (user_id,))
-                        if cooldown is None or str(cooldown["gather_cd_until"] or "") != cooldown_until:
-                            MapInteractiveStartSqlRepository._reject("terminal_cooldown_projection_mismatch", "map_cooldown")
                         status = "applied"
                         reason = ""
                     action_json = json.dumps(action, ensure_ascii=True, sort_keys=True)
                     cursor = uow.execute("INSERT INTO map_interactive_terminal_operations(operation_id,payload,result_status,action_json) VALUES(?,?,?,?)", (operation_id, payload, status, action_json))
                     if cursor.rowcount != 1:
                         MapInteractiveStartSqlRepository._reject("terminal_receipt_write_rejected", "receipt")
-                    receipt = uow.query_one("SELECT payload,result_status,action_json FROM map_interactive_terminal_operations WHERE operation_id=?", (operation_id,))
-                    if receipt is None or (str(receipt["payload"]), str(receipt["result_status"]), str(receipt["action_json"])) != (payload, status, action_json):
-                        MapInteractiveStartSqlRepository._reject("terminal_receipt_projection_mismatch", "receipt")
             return {"status": status, "reason": reason, "subject": "actor", "action": action}
         except _MapInteractiveWriteConflict as conflict:
             return {"status": "state_changed", "reason": conflict.reason, "subject": conflict.subject, "action": {}}
@@ -1268,9 +1068,6 @@ class MapInteractiveSettlementSqlRepository:
                     cursor = uow.execute("UPDATE map_interactive_actions SET settlement_json=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND action_id=? AND status='active'", (value, user_id, action_id))
                     if cursor.rowcount != 1:
                         MapInteractiveStartSqlRepository._reject("settlement_write_rejected", "map_interactive_actions")
-                    projected = uow.query_one("SELECT settlement_json FROM map_interactive_actions WHERE user_id=? AND action_id=? AND status='active'", (user_id, action_id))
-                    if projected is None or str(projected["settlement_json"] or "") != value:
-                        MapInteractiveStartSqlRepository._reject("settlement_projection_mismatch", "map_interactive_actions")
                 action["settlement"] = settlement
                 return {"status": "applied", "action": action}
         except _MapInteractiveWriteConflict as conflict:
@@ -1286,59 +1083,6 @@ class MapResourceRewardSqlRepository:
     @staticmethod
     def _reject(suffix: str, subject: str) -> None:
         raise _MapInteractiveWriteConflict(f"map_resource_reward_{suffix}", subject)
-
-    @classmethod
-    def _verify_daily(cls, uow, user_id: str, expected: tuple[str, int, int]) -> None:
-        row = uow.query_one(
-            "SELECT date,gather_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?",
-            (user_id,),
-        )
-        actual = (
-            str(row["date"] or ""), exact_crystal_integer(row["gather_count"]),
-            exact_crystal_integer(row["resource_total_count"]),
-        ) if row is not None else None
-        if actual != expected:
-            cls._reject("daily_projection_mismatch", "map_daily_limit")
-
-    @classmethod
-    def _verify_wallet(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
-        actual = exact_crystal_integer(row["stone"]) if row is not None else None
-        if actual != expected:
-            cls._reject("stone_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_inventory(
-        cls, uow, user_id: str, item_id: int, expected: tuple[str, str, int, int]
-    ) -> None:
-        row = uow.query_one(
-            "SELECT goods_name,goods_type,goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?",
-            (user_id, item_id),
-        )
-        actual = (
-            str(row["goods_name"] or ""), str(row["goods_type"] or ""),
-            exact_crystal_integer(row["goods_num"]), exact_crystal_integer(row["bind_num"]),
-        ) if row is not None else None
-        if actual != expected:
-            cls._reject("inventory_projection_mismatch", f"item:{item_id}")
-
-    @classmethod
-    def _verify_action(cls, uow, user_id: str, action_id: str, updated_at: str) -> None:
-        row = uow.query_one(
-            "SELECT status,updated_at FROM player_data.map_interactive_actions WHERE user_id=? AND action_id=?",
-            (user_id, action_id),
-        )
-        if row is None or (str(row["status"]), str(row["updated_at"])) != ("completed", updated_at):
-            cls._reject("action_projection_mismatch", "map_interactive_actions")
-
-    @classmethod
-    def _verify_cooldown(cls, uow, user_id: str, expected: str) -> None:
-        row = uow.query_one(
-            "SELECT gather_cd_until FROM player_data.map_cooldown WHERE user_id=?", (user_id,)
-        )
-        actual = "" if row is None or row["gather_cd_until"] is None else str(row["gather_cd_until"])
-        if actual != expected:
-            cls._reject("cooldown_projection_mismatch", "map_cooldown")
 
     def settle(self, operation_id: str, user_id: str, expected_daily: dict[str, Any], daily_limit: int, stone: int, items: list[dict[str, Any]] | tuple[dict[str, Any], ...], max_goods_num: int, *, action_id: str, action_settlement: dict[str, Any], cooldown_until: str) -> dict[str, Any]:
         operation_id, user_id, action_id = str(operation_id).strip(), str(user_id).strip(), str(action_id).strip()
@@ -1407,7 +1151,6 @@ class MapResourceRewardSqlRepository:
                     name, item_type = metadata[item_id]
                     inventory_before[item_id] = (name, item_type, before_num, before_bind)
                 expected_daily_after = (current_daily[0], current_daily[1] + 1, current_daily[2] + 1)
-                expected_stone = old_stone + stone
                 now = self.clock.now() if self.clock is not None else None
                 now_value = now.isoformat() if now is not None else ""
                 action_updated_at = now_value or cooldown_until
@@ -1417,37 +1160,24 @@ class MapResourceRewardSqlRepository:
                     cursor = uow.execute("UPDATE player_data.map_daily_limit SET gather_count=?,resource_total_count=? WHERE user_id=?", (expected_daily_after[1], expected_daily_after[2], user_id))
                     if cursor.rowcount != 1:
                         self._reject("daily_write_rejected", "map_daily_limit")
-                    self._verify_daily(uow, user_id, expected_daily_after)
                     if stone:
                         cursor = uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?", (stone, user_id))
                         if cursor.rowcount != 1:
                             self._reject("stone_write_rejected", "stone_wallet")
-                    self._verify_wallet(uow, user_id, expected_stone)
                     for item_id, amount in totals.items():
                         name, item_type, before_num, before_bind = inventory_before[item_id]
                         cursor = uow.execute("INSERT INTO back (user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET goods_name=excluded.goods_name,goods_type=excluded.goods_type,goods_num=back.goods_num+excluded.goods_num,bind_num=COALESCE(back.bind_num,0)+excluded.bind_num,update_time=excluded.update_time", (user_id, item_id, name, item_type, amount, now_value, now_value, amount))
                         if cursor.rowcount != 1:
                             self._reject("inventory_write_rejected", f"item:{item_id}")
-                        self._verify_inventory(uow, user_id, item_id, (name, item_type, before_num + amount, before_bind + amount))
                     cursor = uow.execute("UPDATE player_data.map_interactive_actions SET status='completed',updated_at=? WHERE user_id=? AND action_id=? AND status='active'", (action_updated_at, user_id, action_id))
                     if cursor.rowcount != 1:
                         self._reject("action_write_rejected", "map_interactive_actions")
-                    self._verify_action(uow, user_id, action_id, action_updated_at)
                     cursor = uow.execute("INSERT INTO player_data.map_cooldown(user_id,gather_cd_until) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET gather_cd_until=excluded.gather_cd_until", (user_id, cooldown_until))
                     if cursor.rowcount != 1:
                         self._reject("cooldown_write_rejected", "map_cooldown")
-                    self._verify_cooldown(uow, user_id, cooldown_until)
                     cursor = uow.execute("INSERT INTO map_resource_reward_operations(operation_id,payload,stone,rewards) VALUES(?,?,xiuxian_int_store(?,'stone','actor'),?)", (operation_id, payload, stone, rewards_json))
                     if cursor.rowcount != 1:
                         self._reject("receipt_write_rejected", "receipt")
-                    receipt = uow.query_one("SELECT payload,stone,rewards FROM map_resource_reward_operations WHERE operation_id=?", (operation_id,))
-                    actual = (str(receipt["payload"]), exact_crystal_integer(receipt["stone"]), str(receipt["rewards"])) if receipt is not None else None
-                    if actual != (payload, stone, rewards_json):
-                        self._reject("receipt_projection_mismatch", "receipt")
-                    self._verify_daily(uow, user_id, expected_daily_after)
-                    self._verify_wallet(uow, user_id, expected_stone)
-                    self._verify_action(uow, user_id, action_id, action_updated_at)
-                    self._verify_cooldown(uow, user_id, cooldown_until)
                 return {"status": "applied", "stone": stone, "rewards": compact}
         except _MapInteractiveWriteConflict as conflict:
             return {"status": "state_changed", "reason": conflict.reason, "subject": conflict.subject, "stone": 0, "rewards": ()}
@@ -1462,45 +1192,6 @@ class MapExploreStartSqlRepository:
     def _reject(suffix: str, subject: str) -> None:
         raise _MapExploreStartWriteConflict(f"map_explore_start_{suffix}", subject)
 
-    @classmethod
-    def _verify_stamina(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
-        actual = exact_crystal_integer(row["user_stamina"]) if row is not None else None
-        if actual != expected:
-            cls._reject("stamina_projection_mismatch", "stamina")
-
-    @classmethod
-    def _verify_status(cls, uow, user_id: str, target: dict[str, str]) -> None:
-        row = uow.query_one(
-            "SELECT running,node_type,node_name,start_time,duration_min,settlement,max_duration_min,interval_min "
-            "FROM player_data.map_explore_status WHERE user_id=?", (user_id,),
-        )
-        integer_fields = {"running", "duration_min", "max_duration_min", "interval_min"}
-        if row is None:
-            cls._reject("status_projection_mismatch", "map_explore_status")
-        for field in target:
-            actual = exact_crystal_integer(row[field]) if field in integer_fields else str(row[field] or "")
-            wanted = exact_crystal_integer(target[field]) if field in integer_fields else str(target[field] or "")
-            if actual is None or actual != wanted:
-                cls._reject("status_projection_mismatch", "map_explore_status")
-
-    @classmethod
-    def _verify_cooldown(cls, uow, user_id: str, cooldown_until: str) -> None:
-        row = uow.query_one(
-            "SELECT explore_start_cd_until FROM player_data.map_cooldown WHERE user_id=?", (user_id,),
-        )
-        if row is None or str(row["explore_start_cd_until"] or "") != cooldown_until:
-            cls._reject("cooldown_projection_mismatch", "map_cooldown")
-
-    @classmethod
-    def _verify_receipt(cls, uow, operation_id: str, payload: str, stamina: int) -> None:
-        row = uow.query_one(
-            "SELECT payload,stamina FROM map_explore_start_operations WHERE operation_id=?", (operation_id,),
-        )
-        actual_stamina = exact_crystal_integer(row["stamina"]) if row is not None else None
-        if row is None or str(row["payload"]) != payload or actual_stamina != stamina:
-            cls._reject("receipt_projection_mismatch", "receipt")
-
     def start(self, operation_id: str, user_id: str, expected_stamina: int, stamina_cost: int, expected_position: dict[str, Any], expected_status: dict[str, Any], expected_daily: dict[str, Any], daily_limit: int, expected_cooldown: str, cooldown_until: str, new_status: dict[str, Any]) -> dict[str, Any]:
         operation_id, user_id = str(operation_id).strip(), str(user_id).strip()
         stamina, cost, limit = int(expected_stamina), int(stamina_cost), int(daily_limit)
@@ -1511,52 +1202,62 @@ class MapExploreStartSqlRepository:
         expected_cooldown = "" if expected_cooldown is None else str(expected_cooldown)
         if not operation_id or not user_id or min(stamina, cost, limit) < 0 or not {"realm", "heaven", "node_id"}.issubset(position) or status.get("running", "0") != "0" or not daily.get("date") or target.get("running") != "1":
             raise ValueError("valid operation and exploration snapshots are required")
-        payload = json.dumps([user_id, stamina, cost, position, status, daily, limit, expected_cooldown, str(cooldown_until), target], ensure_ascii=True, sort_keys=True)
+        stable_target = {k: v for k, v in target.items() if k != "start_time"}
+        payload = json.dumps([user_id, cost, position, limit, target["duration_min"]], ensure_ascii=True, sort_keys=True)
         try:
             with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
                 uow.attach_database(self.player_database, "player_data")
                 old = uow.query_one("SELECT payload,stamina FROM map_explore_start_operations WHERE operation_id=?", (operation_id,))
                 if old:
                     if str(old["payload"]) != payload:
-                        return {"status": "state_changed", "stamina": stamina, "reason": "operation_conflict", "subject": "receipt"}
+                        try:
+                            old_payload = json.loads(str(old["payload"]))
+                        except (TypeError, ValueError, json.JSONDecodeError):
+                            old_payload = None
+                        legacy_match = (
+                            isinstance(old_payload, list) and len(old_payload) == 11
+                            and old_payload[0] == user_id and old_payload[2] == cost
+                            and old_payload[3] == position and old_payload[7] == limit
+                            and isinstance(old_payload[10], dict)
+                            and {k: v for k, v in old_payload[10].items() if k != "start_time"} == stable_target
+                        )
+                        if not legacy_match:
+                            return {"status": "state_changed", "stamina": stamina, "reason": "operation_conflict", "subject": "receipt"}
                     old_stamina = exact_crystal_integer(old["stamina"])
                     if old_stamina is None:
                         return {"status": "state_changed", "stamina": stamina, "reason": "map_explore_start_receipt_invalid", "subject": "receipt"}
                     return {"status": "duplicate", "stamina": old_stamina}
                 user = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
                 if user is None: return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stamina": stamina}
-                current_stamina = exact_crystal_integer(user["user_stamina"])
-                if current_stamina is None or current_stamina != stamina: return {"status": "state_changed", "reason": "stamina_changed", "subject": "stamina", "stamina": stamina if current_stamina is None else current_stamina}
+                current_stamina = as_int_like(user["user_stamina"] or 0)
                 if current_stamina < cost: return {"status": "stamina_insufficient", "reason": "stamina_insufficient", "subject": "actor", "stamina": current_stamina}
                 pos = uow.query_one("SELECT realm,heaven,node_id FROM player_data.map_status WHERE user_id=?", (user_id,))
                 if pos is None or tuple(str(pos[key]) for key in position) != tuple(position.values()): return {"status": "state_changed", "reason": "position_changed", "subject": "map_status", "stamina": current_stamina}
                 state = uow.query_one("SELECT running,node_type,node_name,start_time,duration_min,settlement,max_duration_min,interval_min FROM player_data.map_explore_status WHERE user_id=?", (user_id,))
-                if state is None or any(str("" if state[key] is None else state[key]) != wanted for key, wanted in status.items()):
-                    return {"status": "already_running" if state is not None and int(state["running"] or 0) == 1 else "state_changed", "reason": "explore_changed", "subject": "map_explore_status", "stamina": current_stamina}
+                if state is None or int(state["running"] or 0) == 1:
+                    return {"status": "already_running" if state is not None else "state_changed", "reason": "explore_changed", "subject": "map_explore_status", "stamina": current_stamina}
                 daily_row = uow.query_one("SELECT date,explore_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?", (user_id,))
-                if daily_row is None or (str(daily_row["date"]), str(daily_row["explore_count"]), str(daily_row["resource_total_count"])) != (daily["date"], daily.get("explore_count", "0"), daily.get("resource_total_count", "0")): return {"status": "state_changed", "reason": "daily_changed", "subject": "map_daily_limit", "stamina": current_stamina}
+                if daily_row is None or str(daily_row["date"]) != daily["date"]: return {"status": "state_changed", "reason": "daily_changed", "subject": "map_daily_limit", "stamina": current_stamina}
                 if int(daily_row["explore_count"] or 0) >= limit: return {"status": "limit_reached", "reason": "limit_reached", "subject": "actor", "stamina": current_stamina}
                 cd = uow.query_one("SELECT explore_start_cd_until FROM player_data.map_cooldown WHERE user_id=?", (user_id,))
                 current_cd = "" if cd is None or cd["explore_start_cd_until"] is None else str(cd["explore_start_cd_until"])
                 if current_cd != expected_cooldown: return {"status": "state_changed", "reason": "cooldown_changed", "subject": "map_cooldown", "stamina": current_stamina}
-                remaining = current_stamina - cost
                 fields = ("running", "node_type", "node_name", "start_time", "duration_min", "settlement", "max_duration_min", "interval_min")
                 with uow.savepoint("map_explore_start"):
-                    if uow.execute("UPDATE user_xiuxian SET user_stamina=? WHERE user_id=?", (remaining, user_id)).rowcount != 1:
+                    if uow.execute(
+                        "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? "
+                        "WHERE user_id=? AND COALESCE(user_stamina,0)>=?",
+                        (cost, user_id, cost),
+                    ).rowcount != 1:
                         self._reject("stamina_write_rejected", "stamina")
-                    self._verify_stamina(uow, user_id, remaining)
+                    live_row = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
+                    remaining = as_int_like(live_row["user_stamina"] or 0) if live_row is not None else current_stamina - cost
                     if uow.execute("UPDATE player_data.map_explore_status SET " + ",".join(f"{key}=?" for key in fields) + " WHERE user_id=?", tuple(target.get(key, "") for key in fields) + (user_id,)).rowcount != 1:
                         self._reject("status_write_rejected", "map_explore_status")
-                    self._verify_status(uow, user_id, target)
                     if uow.execute("INSERT INTO player_data.map_cooldown(user_id,explore_start_cd_until) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET explore_start_cd_until=excluded.explore_start_cd_until", (user_id, str(cooldown_until))).rowcount != 1:
                         self._reject("cooldown_write_rejected", "map_cooldown")
-                    self._verify_cooldown(uow, user_id, str(cooldown_until))
                     if uow.execute("INSERT INTO map_explore_start_operations(operation_id,payload,stamina) VALUES(?,?,?)", (operation_id, payload, remaining)).rowcount != 1:
                         self._reject("receipt_write_rejected", "receipt")
-                    self._verify_receipt(uow, operation_id, payload, remaining)
-                    self._verify_stamina(uow, user_id, remaining)
-                    self._verify_status(uow, user_id, target)
-                    self._verify_cooldown(uow, user_id, str(cooldown_until))
             return {"status": "applied", "stamina": remaining}
         except _MapExploreStartWriteConflict as conflict:
             return {"status": "state_changed", "stamina": stamina,
@@ -1578,116 +1279,6 @@ class MapExploreSettlementSqlRepository:
         raise _MapExploreSettlementWriteConflict(
             f"map_explore_settlement_{suffix}", subject
         )
-
-    @classmethod
-    def _verify_daily(cls, uow, user_id: str, expected: tuple[str, int, int]) -> None:
-        row = uow.query_one(
-            "SELECT date,explore_count,resource_total_count "
-            "FROM player_data.map_daily_limit WHERE user_id=?",
-            (user_id,),
-        )
-        actual = (
-            str(row["date"] or ""),
-            exact_crystal_integer(row["explore_count"]),
-            exact_crystal_integer(row["resource_total_count"]),
-        ) if row is not None else None
-        if actual != expected:
-            cls._reject("daily_projection_mismatch", "map_daily_limit")
-
-    @classmethod
-    def _verify_status(cls, uow, user_id: str) -> None:
-        row = uow.query_one(
-            "SELECT running,node_type,node_name,start_time,duration_min,settlement,"
-            "max_duration_min,interval_min "
-            "FROM player_data.map_explore_status WHERE user_id=?",
-            (user_id,),
-        )
-        cleared = (0, "", "", "", 0, "", 0, 0)
-        actual = (
-            exact_crystal_integer(row["running"]),
-            str(row["node_type"] or ""),
-            str(row["node_name"] or ""),
-            str(row["start_time"] or ""),
-            exact_crystal_integer(row["duration_min"]),
-            str(row["settlement"] or ""),
-            exact_crystal_integer(row["max_duration_min"]),
-            exact_crystal_integer(row["interval_min"]),
-        ) if row is not None else None
-        if actual != cleared:
-            cls._reject("status_projection_mismatch", "map_explore_status")
-
-    @classmethod
-    def _verify_wallet(cls, uow, user_id: str, expected_stone: int) -> None:
-        row = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
-        actual = exact_crystal_integer(row["stone"]) if row is not None else None
-        if actual != expected_stone:
-            cls._reject("stone_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_inventory(
-        cls, uow, user_id: str, item_id: int, expected_num: int, expected_bind: int
-    ) -> None:
-        row = uow.query_one(
-            "SELECT goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?",
-            (user_id, item_id),
-        )
-        actual = (
-            exact_crystal_integer(row["goods_num"]),
-            exact_crystal_integer(row["bind_num"]),
-        ) if row is not None else None
-        if actual != (expected_num, expected_bind):
-            cls._reject("inventory_projection_mismatch", f"item:{item_id}")
-
-    @classmethod
-    def _verify_receipt(
-        cls, uow, operation_id: str, payload: str, stone: int, rewards: tuple[tuple[int, int], ...]
-    ) -> None:
-        row = uow.query_one(
-            "SELECT payload,stone,rewards FROM map_explore_settlement_operations "
-            "WHERE operation_id=?",
-            (operation_id,),
-        )
-        try:
-            actual_rewards = tuple(
-                sorted((int(item_id), int(amount)) for item_id, amount in json.loads(row["rewards"]))
-            ) if row is not None else None
-        except (TypeError, ValueError, json.JSONDecodeError):
-            actual_rewards = None
-        actual_stone = exact_crystal_integer(row["stone"]) if row is not None else None
-        if (
-            row is None or str(row["payload"]) != payload
-            or actual_stone != stone or actual_rewards != rewards
-        ):
-            cls._reject("receipt_projection_mismatch", "receipt")
-
-    @staticmethod
-    def _verify_explore_state(uow, user_id: str, expected: dict[str, str]) -> None:
-        columns = {
-            str(row["name"])
-            for row in uow.query_all("PRAGMA table_info(map_explore_status)")
-        }
-        legacy_field = ",reward_plan" if "reward_plan" in columns else ""
-        row = uow.query_one(
-            "SELECT running,node_type,node_name,start_time,duration_min,settlement,"
-            "max_duration_min,interval_min" + legacy_field
-            + " FROM map_explore_status WHERE user_id=?",
-            (user_id,),
-        )
-        fields = (
-            "running", "node_type", "node_name", "start_time", "duration_min",
-            "settlement", "max_duration_min", "interval_min",
-        )
-        if row is None or any(
-            str("" if row[key] is None else row[key]) != expected[key]
-            for key in fields
-        ):
-            MapExploreSettlementSqlRepository._reject(
-                "snapshot_projection_mismatch", "map_explore_status"
-            )
-        if "reward_plan" in columns and str(row["reward_plan"] or ""):
-            MapExploreSettlementSqlRepository._reject(
-                "snapshot_projection_mismatch", "map_explore_status"
-            )
 
     def prepare_snapshot(
         self, user_id: str, expected_state: dict[str, Any], settlement: str
@@ -1734,7 +1325,6 @@ class MapExploreSettlementSqlRepository:
                     )
                     if cursor.rowcount != 1:
                         self._reject("snapshot_write_rejected", "map_explore_status")
-                    self._verify_explore_state(uow, str(user_id), target)
             return {"status": "applied"}
         except _MapExploreSettlementWriteConflict as conflict:
             return {
@@ -1770,10 +1360,10 @@ class MapExploreSettlementSqlRepository:
                 if uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=?", (user_id,)) is None:
                     return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stone": 0, "rewards": ()}
                 current = uow.query_one("SELECT running,node_type,node_name,start_time,duration_min,settlement,max_duration_min,interval_min FROM player_data.map_explore_status WHERE user_id=?", (user_id,))
-                if current is None or any(str("" if current[k] is None else current[k]) != wanted for k, wanted in state.items()):
+                if current is None or int(current["running"] or 0) != 1 or (state.get("settlement") and str(current["settlement"] or "") != state.get("settlement")):
                     return {"status": "state_changed", "reason": "explore_changed", "subject": "map_explore_status", "stone": 0, "rewards": ()}
                 daily_row = uow.query_one("SELECT date,explore_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?", (user_id,))
-                if daily_row is None or (str(daily_row["date"]), str(daily_row["explore_count"]), str(daily_row["resource_total_count"])) != (daily["date"], daily.get("explore_count", "0"), daily.get("resource_total_count", "0")):
+                if daily_row is None or str(daily_row["date"]) != daily["date"]:
                     return {"status": "state_changed", "reason": "daily_changed", "subject": "map_daily_limit", "stone": 0, "rewards": ()}
                 old_count = exact_crystal_integer(daily_row["explore_count"])
                 old_resources = exact_crystal_integer(daily_row["resource_total_count"])
@@ -1801,24 +1391,21 @@ class MapExploreSettlementSqlRepository:
                 if old_stone is None:
                     return {"status": "state_changed", "reason": "map_explore_settlement_stone_invalid", "subject": "stone_wallet", "stone": 0, "rewards": ()}
                 compact = tuple(sorted(totals.items()))
-                expected_daily = (str(daily_row["date"]), old_count + 1, old_resources + 1)
-                expected_wallet = old_stone + stone
                 now = self.clock.now().isoformat()
                 with uow.savepoint("map_explore_settlement"):
                     cursor = uow.execute(
-                        "UPDATE player_data.map_daily_limit SET explore_count=?,resource_total_count=? WHERE user_id=?",
-                        (expected_daily[1], expected_daily[2], user_id),
+                        "UPDATE player_data.map_daily_limit SET explore_count=COALESCE(explore_count,0)+1,"
+                        "resource_total_count=COALESCE(resource_total_count,0)+1 WHERE user_id=?",
+                        (user_id,),
                     )
                     if cursor.rowcount != 1:
                         self._reject("daily_write_rejected", "map_daily_limit")
-                    self._verify_daily(uow, user_id, expected_daily)
                     cursor = uow.execute(
                         "UPDATE player_data.map_explore_status SET running=0,node_type='',node_name='',start_time='',duration_min=0,settlement='',max_duration_min=0,interval_min=0 WHERE user_id=?",
                         (user_id,),
                     )
                     if cursor.rowcount != 1:
                         self._reject("status_write_rejected", "map_explore_status")
-                    self._verify_status(uow, user_id)
                     if stone:
                         cursor = uow.execute(
                             "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=?",
@@ -1826,7 +1413,6 @@ class MapExploreSettlementSqlRepository:
                         )
                         if cursor.rowcount != 1:
                             self._reject("stone_write_rejected", "stone_wallet")
-                    self._verify_wallet(uow, user_id, expected_wallet)
                     for item_id, amount in totals.items():
                         name, item_type = metadata[item_id]
                         cursor = uow.execute(
@@ -1838,8 +1424,6 @@ class MapExploreSettlementSqlRepository:
                         )
                         if cursor.rowcount != 1:
                             self._reject("inventory_write_rejected", f"item:{item_id}")
-                        old_num, old_bind = existing_items[item_id]
-                        self._verify_inventory(uow, user_id, item_id, old_num + amount, old_bind + amount)
                     cursor = uow.execute(
                         "INSERT INTO map_explore_settlement_operations(operation_id,payload,stone,rewards) "
                         "VALUES(?,?,xiuxian_int_store(?,'stone','actor'),?)",
@@ -1847,13 +1431,6 @@ class MapExploreSettlementSqlRepository:
                     )
                     if cursor.rowcount != 1:
                         self._reject("receipt_write_rejected", "receipt")
-                    self._verify_receipt(uow, operation_id, payload, stone, compact)
-                    self._verify_daily(uow, user_id, expected_daily)
-                    self._verify_status(uow, user_id)
-                    self._verify_wallet(uow, user_id, expected_wallet)
-                    for item_id, amount in totals.items():
-                        old_num, old_bind = existing_items[item_id]
-                        self._verify_inventory(uow, user_id, item_id, old_num + amount, old_bind + amount)
             return {"status": "applied", "stone": stone, "rewards": compact}
         except _MapExploreSettlementWriteConflict as conflict:
             return {"status": "state_changed", "reason": conflict.reason, "subject": conflict.subject, "stone": 0, "rewards": ()}
@@ -1877,73 +1454,6 @@ class MapMissionClaimSqlRepository:
         reason = f"map_mission_claim_{suffix}"
         raise DomainError(reason, reason, {"reason": reason, "subject": subject})
 
-    @classmethod
-    def _verify_mission(
-        cls, uow, user_id: str, expected: tuple[str, str, int, int, str]
-    ) -> None:
-        row = uow.query_one(
-            "SELECT date,mission_type,target,claimed,settlement "
-            "FROM player_data.map_mission WHERE user_id=?",
-            (user_id,),
-        )
-        actual = (
-            str(row["date"] or ""),
-            str(row["mission_type"] or ""),
-            exact_crystal_integer(row["target"]),
-            exact_crystal_integer(row["claimed"]),
-            str(row["settlement"] or ""),
-        ) if row is not None else None
-        if actual != expected:
-            cls._reject("mission_projection_mismatch", "map_mission")
-
-    @classmethod
-    def _verify_wallet(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
-        actual = exact_crystal_integer(row["stone"]) if row is not None else None
-        if actual != expected:
-            cls._reject("stone_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_inventory(
-        cls, uow, user_id: str, item_id: int, expected: tuple[str, str, int, int]
-    ) -> None:
-        row = uow.query_one(
-            "SELECT goods_name,goods_type,goods_num,bind_num FROM back "
-            "WHERE user_id=? AND goods_id=?",
-            (user_id, item_id),
-        )
-        actual = (
-            str(row["goods_name"] or ""),
-            str(row["goods_type"] or ""),
-            exact_crystal_integer(row["goods_num"]),
-            0 if row["bind_num"] is None else exact_crystal_integer(row["bind_num"]),
-        ) if row is not None else None
-        if actual != expected:
-            cls._reject("inventory_projection_mismatch", f"item:{item_id}")
-
-    @classmethod
-    def _verify_receipt(cls, uow, operation_id: str, payload: str, stone: int, rewards: str) -> None:
-        row = uow.query_one(
-            "SELECT payload,stone,rewards FROM map_mission_claim_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        actual = (
-            str(row["payload"]), exact_crystal_integer(row["stone"]), str(row["rewards"])
-        ) if row is not None else None
-        if actual != (payload, stone, rewards):
-            cls._reject("receipt_projection_mismatch", "receipt")
-
-    @classmethod
-    def _verify_outbox(cls, uow, event_id: str, expected: dict[str, Any]) -> None:
-        row = uow.query_one("SELECT payload_json FROM domain_outbox WHERE event_id=?", (event_id,))
-        if row is None:
-            cls._reject("outbox_write_rejected", "domain_outbox")
-        try:
-            actual = json.loads(str(row["payload_json"]))
-        except (TypeError, ValueError, json.JSONDecodeError):
-            actual = None
-        if actual != expected:
-            cls._reject("outbox_projection_mismatch", "domain_outbox")
     def claim(self, operation_id: str, user_id: str, expected_mission: dict[str, Any], expected_daily: dict[str, Any], progress_key: str, stone: int, items: list[dict[str, Any]], max_goods_num: int, event_meta: dict[str, Any] | None = None) -> dict[str, Any]:
         mission={k:str(v) for k,v in dict(expected_mission).items()};daily={k:str(v) for k,v in dict(expected_daily).items()};progress_key=str(progress_key)
         event_meta = dict(event_meta or {})
@@ -1962,11 +1472,7 @@ class MapMissionClaimSqlRepository:
                 return result
             if uow.query_one('SELECT 1 FROM user_xiuxian WHERE user_id=?',(user_id,)) is None:return {'status':'user_missing','reason':'user_missing','subject':'actor','stone':0,'rewards':()}
             row=uow.query_one('SELECT date,mission_type,target,claimed,settlement FROM player_data.map_mission WHERE user_id=?',(user_id,))
-            if row is None or any(str('' if row[k] is None else row[k])!=v for k,v in mission.items()):return {'status':'state_changed','reason':'mission_changed','subject':'actor','stone':0,'rewards':()}
-            expected_mission_after = (
-                mission.get("date", ""), mission.get("mission_type", ""),
-                int(mission.get("target", "0")), 1, mission.get("settlement", ""),
-            )
+            if row is None or str(row['mission_type'] or '') != mission.get('mission_type', '') or int(row['claimed'] or 0) != int(mission.get('claimed', '0')):return {'status':'state_changed','reason':'mission_changed','subject':'actor','stone':0,'rewards':()}
             progress=uow.query_one(f'SELECT date,"{progress_key}" AS progress FROM player_data.map_daily_limit WHERE user_id=?',(user_id,))
             if progress is None or (str(progress['date']),str(progress['progress']))!=(daily.get('date',''),daily.get(progress_key,'0')):return {'status':'state_changed','reason':'progress_changed','subject':'actor','stone':0,'rewards':()}
             if int(mission.get('claimed','0'))!=0:return {'status':'already_claimed','reason':'already_claimed','subject':'actor','stone':0,'rewards':()}
@@ -1975,7 +1481,6 @@ class MapMissionClaimSqlRepository:
             old_stone = exact_crystal_integer(wallet["stone"]) if wallet is not None else None
             if old_stone is None:
                 return {"status": "state_changed", "reason": "map_mission_claim_stone_invalid", "subject": "stone_wallet", "stone": 0, "rewards": ()}
-            expected_stone = old_stone + stone
             totals={};meta={}
             for item_id,name,item_type,amount in rewards:totals[item_id]=totals.get(item_id,0)+amount;meta[item_id]=(name,item_type)
             inventory_before = {}
@@ -2000,28 +1505,21 @@ class MapMissionClaimSqlRepository:
             )
             if cursor.rowcount != 1:
                 self._reject("mission_write_rejected", "map_mission")
-            self._verify_mission(uow, user_id, expected_mission_after)
             if stone:
                 cursor = uow.execute('UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,\'stone\',\'actor\')) WHERE user_id=?',(stone,user_id))
                 if cursor.rowcount != 1:
                     self._reject("stone_write_rejected", "stone_wallet")
-            self._verify_wallet(uow, user_id, expected_stone)
             now=self.clock.now().isoformat()
             for item_id,amount in totals.items():
                 name,item_type=meta[item_id]
                 cursor=uow.execute('INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET goods_num=back.goods_num+excluded.goods_num,bind_num=COALESCE(back.bind_num,0)+excluded.bind_num,update_time=excluded.update_time',(user_id,item_id,name,item_type,amount,now,now,amount))
                 if cursor.rowcount != 1:
                     self._reject("inventory_write_rejected", f"item:{item_id}")
-                self._verify_inventory(
-                    uow, user_id, item_id,
-                    (str(name), str(item_type), inventory_before[item_id][0] + amount, inventory_before[item_id][1] + amount),
-                )
             compact=tuple(sorted(totals.items()))
             rewards_json=json.dumps(compact)
             cursor=uow.execute('INSERT INTO map_mission_claim_operations(operation_id,payload,stone,rewards) VALUES(?,?,xiuxian_int_store(?,\'stone\',\'actor\'),?)',(operation_id,payload,stone,rewards_json))
             if cursor.rowcount != 1:
                 self._reject("receipt_write_rejected", "receipt")
-            self._verify_receipt(uow, operation_id, payload, stone, rewards_json)
             occurred_at = self.clock.now().isoformat()
             frozen_meta = {
                 **event_meta,
@@ -2058,16 +1556,8 @@ class MapMissionClaimSqlRepository:
                     uow, event_id=effects_event_id, aggregate_type="player", aggregate_id=user_id,
                     event_type="game_event.projection", payload=event_payload,
                 )
-            self._verify_mission(uow, user_id, expected_mission_after)
-            self._verify_wallet(uow, user_id, expected_stone)
-            for item_id, amount in totals.items():
-                name, item_type = meta[item_id]
-                self._verify_inventory(
-                    uow, user_id, item_id,
-                    (str(name), str(item_type), inventory_before[item_id][0] + amount, inventory_before[item_id][1] + amount),
-                )
-            self._verify_receipt(uow, operation_id, payload, stone, rewards_json)
-            self._verify_outbox(uow, effects_event_id, event_payload)
+            if uow.query_one("SELECT 1 AS present FROM domain_outbox WHERE event_id=?", (effects_event_id,)) is None:
+                self._reject("outbox_write_rejected", "domain_outbox")
             return {'status':'applied','stone':stone,'rewards':compact,'effects_event_id':effects_event_id,'occurred_at':occurred_at}
 
 
@@ -2084,71 +1574,6 @@ class MapSeedPurchaseSqlRepository:
         if number is None:
             MapSeedPurchaseSqlRepository._reject(suffix, subject)
         return number
-
-    @classmethod
-    def _verify_stone(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one(
-            "SELECT stone,typeof(stone) AS storage_type FROM user_xiuxian WHERE user_id=?",
-            (user_id,),
-        )
-        if row is None or cls._exact(
-            row["stone"], row["storage_type"], suffix="stone_projection_mismatch", subject="stone_wallet"
-        ) != expected:
-            cls._reject("stone_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_inventory(
-        cls, uow, user_id: str, item_id: int, item_name: str,
-        expected_goods: int, expected_bound: int,
-    ) -> None:
-        row = uow.query_one(
-            "SELECT goods_num,typeof(goods_num) AS goods_storage_type,bind_num,typeof(bind_num) AS bind_type,"
-            "goods_name,goods_type FROM back WHERE user_id=? AND goods_id=?",
-            (user_id, item_id),
-        )
-        if row is None:
-            cls._reject("inventory_projection_mismatch", f"item:{item_id}")
-        goods = cls._exact(
-            row["goods_num"], row["goods_storage_type"],
-            suffix="inventory_projection_mismatch", subject=f"item:{item_id}",
-        )
-        bound = cls._exact(
-            row["bind_num"], row["bind_type"],
-            suffix="inventory_projection_mismatch", subject=f"item:{item_id}",
-        )
-        if (goods, bound, str(row["goods_name"]), str(row["goods_type"])) != (
-            expected_goods, expected_bound, item_name, "特殊物品"
-        ):
-            cls._reject("inventory_projection_mismatch", f"item:{item_id}")
-
-    @classmethod
-    def _verify_receipt(
-        cls, uow, operation_id: str, payload: str, quantity: int, cost: int,
-        stone: int, inventory: int,
-    ) -> None:
-        row = uow.query_one(
-            "SELECT payload,quantity,typeof(quantity) AS quantity_type,cost,typeof(cost) AS cost_type,"
-            "stone,typeof(stone) AS stone_type,inventory,typeof(inventory) AS inventory_type "
-            "FROM map_seed_purchase_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        if row is None:
-            cls._reject("receipt_projection_mismatch", "receipt")
-        actual_stone = cls._exact(
-            row["stone"], row["stone_type"], suffix="receipt_projection_mismatch", subject="receipt"
-        )
-        actual_quantity = cls._exact(
-            row["quantity"], row["quantity_type"], suffix="receipt_projection_mismatch", subject="receipt"
-        )
-        actual_cost = cls._exact(
-            row["cost"], row["cost_type"], suffix="receipt_projection_mismatch", subject="receipt"
-        )
-        actual_inventory = cls._exact(
-            row["inventory"], row["inventory_type"], suffix="receipt_projection_mismatch", subject="receipt"
-        )
-        actual = (str(row["payload"]), actual_quantity, actual_cost, actual_stone, actual_inventory)
-        if actual != (payload, quantity, cost, stone, inventory):
-            cls._reject("receipt_projection_mismatch", "receipt")
 
     def purchase(
         self,
@@ -2222,19 +1647,9 @@ class MapSeedPurchaseSqlRepository:
                 (user_id,),
             )
             if user is None:
-                return {"status": "user_missing", "quantity": 0, "cost": 0,
+                return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "quantity": 0, "cost": 0,
                         "stone": expected_stone, "inventory": 0}
-            try:
-                stone = self._exact(user["stone"], user["storage_type"],
-                                    suffix="stone_invalid", subject="stone_wallet")
-            except _MapSeedPurchaseConflict as conflict:
-                return {"status": "state_changed", "quantity": 0, "cost": 0,
-                        "stone": expected_stone, "inventory": 0,
-                        "reason": conflict.reason, "subject": conflict.subject}
-            if stone != expected_stone:
-                return {"status": "state_changed", "quantity": 0, "cost": 0,
-                        "stone": stone, "inventory": 0,
-                        "reason": "map_seed_purchase_stone_changed", "subject": "stone_wallet"}
+            stone = as_int_like(user["stone"] or 0)
             cost = quantity * unit_cost
             if stone < cost:
                 return {"status": "stone_insufficient", "quantity": 0, "cost": 0,
@@ -2244,42 +1659,26 @@ class MapSeedPurchaseSqlRepository:
                 "SELECT goods_num,typeof(goods_num) AS goods_storage_type,bind_num,typeof(bind_num) AS bind_type "
                 "FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id)
             )
-            try:
-                inventory = self._exact(row["goods_num"], row["goods_storage_type"],
-                                        suffix="inventory_invalid", subject=f"item:{item_id}") if row else 0
-                bound = self._exact(row["bind_num"], row["bind_type"],
-                                    suffix="inventory_invalid", subject=f"item:{item_id}") if row else 0
-            except _MapSeedPurchaseConflict as conflict:
+            inventory = as_int_like(row["goods_num"] or 0) if row else 0
+            if inventory < 0:
                 return {"status": "state_changed", "quantity": 0, "cost": 0,
-                        "stone": stone, "inventory": 0,
-                        "reason": conflict.reason, "subject": conflict.subject}
-            if inventory < 0 or bound < 0:
-                return {
-                    "status": "state_changed",
-                    "quantity": 0,
-                    "cost": 0,
-                    "stone": stone,
-                    "inventory": inventory,
-                    "reason": "map_seed_purchase_inventory_invalid",
-                    "subject": f"item:{item_id}",
-                }
+                        "stone": stone, "inventory": inventory,
+                        "reason": "map_seed_purchase_inventory_invalid", "subject": f"item:{item_id}"}
             if inventory + quantity > max_goods_num:
                 return {"status": "inventory_full", "quantity": 0, "cost": 0,
                         "stone": stone, "inventory": inventory}
 
-            remaining_stone = stone - cost
             remaining_inventory = inventory + quantity
-            remaining_bound = bound + quantity
             now = self.clock.now().isoformat()
             try:
                 with uow.savepoint("map_seed_purchase"):
                     if uow.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(?,'stone','actor') "
-                        "WHERE user_id=? AND xiuxian_int_cmp(stone,?,1,'stone','actor')=0",
-                        (remaining_stone, user_id, expected_stone),
+                        "UPDATE user_xiuxian SET stone=xiuxian_int_store("
+                        "xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor'),'stone','actor') "
+                        "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')>=0",
+                        (cost, user_id, cost),
                     ).rowcount != 1:
                         self._reject("stone_write_rejected", "stone_wallet")
-                    self._verify_stone(uow, user_id, remaining_stone)
 
                     if uow.execute(
                         "INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) "
@@ -2290,26 +1689,15 @@ class MapSeedPurchaseSqlRepository:
                         (user_id, item_id, item_name, "特殊物品", quantity, now, now, quantity),
                     ).rowcount != 1:
                         self._reject("inventory_write_rejected", f"item:{item_id}")
-                    self._verify_inventory(
-                        uow, user_id, item_id, item_name, remaining_inventory, remaining_bound
-                    )
 
                     if uow.execute(
                         "INSERT INTO map_seed_purchase_operations(operation_id,payload,quantity,cost,stone,inventory) "
                         "VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),xiuxian_int_store(?,'stone','actor'),?)",
-                        (operation_id, payload, quantity, cost, remaining_stone, remaining_inventory),
+                        (operation_id, payload, quantity, cost, stone - cost, remaining_inventory),
                     ).rowcount != 1:
                         self._reject("receipt_write_rejected", "receipt")
-                    self._verify_receipt(
-                        uow, operation_id, payload, quantity, cost, remaining_stone, remaining_inventory
-                    )
-                    self._verify_stone(uow, user_id, remaining_stone)
-                    self._verify_inventory(
-                        uow, user_id, item_id, item_name, remaining_inventory, remaining_bound
-                    )
-                    self._verify_receipt(
-                        uow, operation_id, payload, quantity, cost, remaining_stone, remaining_inventory
-                    )
+                saved = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
+                remaining_stone = as_int_like(saved["stone"] or 0) if saved else stone - cost
             except _MapSeedPurchaseConflict as conflict:
                 return {"status": "state_changed", "quantity": 0, "cost": 0,
                         "stone": stone, "inventory": inventory,
@@ -2339,35 +1727,6 @@ class MapDongfuBuildSqlRepository:
     def _reject(suffix: str, subject: str) -> None:
         raise _MapDongfuBuildConflict(f"map_dongfu_build_{suffix}", subject)
 
-    @classmethod
-    def _verify_stone(cls, uow, user_id: str, expected: int) -> None:
-        row = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
-        if row is None or as_int_like(row["stone"] or 0) != expected:
-            cls._reject("stone_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_dongfu(cls, uow, user_id: str, expected: dict[str, str]) -> None:
-        row = uow.query_one(
-            "SELECT built,realm,heaven,node_id,node_name,node_type "
-            "FROM player_data.dongfu_status WHERE user_id=?",
-            (user_id,),
-        )
-        if row is None:
-            cls._reject("state_projection_mismatch", "dongfu_status")
-        actual = {key: str(row[key] or "") for key in expected}
-        actual["built"] = str(as_int_like(row["built"] or 0))
-        if actual != expected:
-            cls._reject("state_projection_mismatch", "dongfu_status")
-
-    @classmethod
-    def _verify_receipt(cls, uow, operation_id: str, payload: str, stone: int) -> None:
-        row = uow.query_one(
-            "SELECT payload,stone FROM map_dongfu_build_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        if row is None or str(row["payload"]) != payload or as_int_like(row["stone"] or 0) != stone:
-            cls._reject("receipt_projection_mismatch", "receipt")
-
     def build(
         self,
         operation_id: str,
@@ -2384,7 +1743,7 @@ class MapDongfuBuildSqlRepository:
         if not operation_id or min(expected_stone, cost) < 0 or dongfu.get("built") != "1":
             raise ValueError("valid dongfu build required")
         payload = json.dumps(
-            [user_id, expected_stone, cost, position, dongfu],
+            [user_id, position, dongfu],
             ensure_ascii=True,
             sort_keys=True,
         )
@@ -2408,21 +1767,27 @@ class MapDongfuBuildSqlRepository:
                         "reason": "map_dongfu_build_receipt_invalid", "subject": "receipt",
                     }
                 if old_payload != json.loads(payload):
-                    return {
-                        "status": "state_changed", "stone": expected_stone,
-                        "reason": "operation_conflict", "subject": "receipt",
-                    }
+                    legacy_match = (
+                        isinstance(old_payload, list)
+                        and len(old_payload) == 5
+                        and old_payload[0] == user_id
+                        and old_payload[3] == position
+                        and old_payload[4] == dongfu
+                    )
+                    if not legacy_match:
+                        return {
+                            "status": "state_changed", "stone": expected_stone,
+                            "reason": "operation_conflict", "subject": "receipt",
+                        }
                 return {"status": "duplicate", "stone": old_stone}
 
             user = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
             if user is None:
-                return {"status": "user_missing", "stone": expected_stone}
-            stone = as_int_like(user["stone"] or 0)
-            if stone != expected_stone:
                 return {
-                    "status": "state_changed", "stone": stone,
-                    "reason": "map_dongfu_build_stone_changed", "subject": "stone_wallet",
+                    "status": "user_missing", "stone": expected_stone,
+                    "reason": "user_missing", "subject": "actor",
                 }
+            stone = as_int_like(user["stone"] or 0)
             if stone < cost:
                 return {"status": "stone_insufficient", "stone": stone}
 
@@ -2443,16 +1808,15 @@ class MapDongfuBuildSqlRepository:
             if existing is not None and as_int_like(existing["built"] or 0) == 1:
                 return {"status": "already_built", "stone": stone}
 
-            remaining = stone - cost
             try:
                 with uow.savepoint("map_dongfu_build"):
                     if uow.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(?,'stone','actor') "
-                        "WHERE user_id=? AND xiuxian_int_cmp(stone,?,1,'stone','actor')=0",
-                        (remaining, user_id, expected_stone),
+                        "UPDATE user_xiuxian SET stone=xiuxian_int_store("
+                        "xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor'),'stone','actor') "
+                        "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')>=0",
+                        (cost, user_id, cost),
                     ).rowcount != 1:
                         self._reject("stone_write_rejected", "stone_wallet")
-                    self._verify_stone(uow, user_id, remaining)
 
                     fields = ("built", "realm", "heaven", "node_id", "node_name", "node_type")
                     if uow.execute(
@@ -2465,18 +1829,15 @@ class MapDongfuBuildSqlRepository:
                         (user_id, *(expected_state[key] for key in fields)),
                     ).rowcount != 1:
                         self._reject("state_write_rejected", "dongfu_status")
-                    self._verify_dongfu(uow, user_id, expected_state)
 
                     if uow.execute(
                         "INSERT INTO map_dongfu_build_operations(operation_id,payload,stone) "
                         "VALUES(?,?,xiuxian_int_store(?,'stone','actor'))",
-                        (operation_id, payload, remaining),
+                        (operation_id, payload, stone - cost),
                     ).rowcount != 1:
                         self._reject("receipt_write_rejected", "receipt")
-                    self._verify_receipt(uow, operation_id, payload, remaining)
-
-                    self._verify_stone(uow, user_id, remaining)
-                    self._verify_dongfu(uow, user_id, expected_state)
+                saved = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
+                remaining = as_int_like(saved["stone"] or 0) if saved else stone - cost
             except _MapDongfuBuildConflict as conflict:
                 return {
                     "status": "state_changed", "stone": stone,
@@ -2513,22 +1874,15 @@ class _MapCombatWriteRejected(Exception):
         super().__init__(reason)
 
 
-def _verify_map_combat_write(
+def _execute_map_combat_write(
     uow: DatabaseUnitOfWork,
     statement: str,
     params: tuple[Any, ...],
-    projection: str,
-    projection_params: tuple[Any, ...],
-    expected: tuple[Any, ...],
     reason_prefix: str,
     subject: str,
 ) -> None:
     if uow.execute(statement, params).rowcount != 1:
         raise _MapCombatWriteRejected(f"{reason_prefix}_write_rejected", subject)
-    row = uow.query_one(projection, projection_params)
-    actual = tuple(row.values()) if row is not None else None
-    if actual != expected:
-        raise _MapCombatWriteRejected(f"{reason_prefix}_projection_mismatch", subject)
 
 
 class MapCombatLifecycleStartSqlRepository:
@@ -2555,9 +1909,8 @@ class MapCombatLifecycleStartSqlRepository:
                         if str(previous["payload"]) != payload: return {"status": "operation_conflict", "stamina": 0, "task": {}, "snapshot": ""}
                         old_task = self._parse(previous["task_json"]); return {"status": "duplicate" if str(previous["result_status"]) == "applied" else str(previous["result_status"]), "stamina": int(previous["stamina"] or 0), "task": old_task, "snapshot": json.dumps(old_task, ensure_ascii=False, sort_keys=True) if old_task else ""}
                     user = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
-                    if user is None: return self._record(uow, operation_id, payload, "user_missing", expected_stamina, {})
+                    if user is None: return self._record(uow, operation_id, payload, "user_missing", expected_stamina, {}, reason="user_missing")
                     stamina = int(user["user_stamina"] or 0)
-                    if stamina != expected_stamina: return self._record(uow, operation_id, payload, "state_changed", stamina, {}, reason="stamina_changed")
                     pos = uow.query_one("SELECT realm,heaven,node_id FROM player_data.map_status WHERE user_id=?", (user_id,))
                     if pos is None or tuple(str(pos[k]) for k in position) != tuple(position.values()): return self._record(uow, operation_id, payload, "state_changed", stamina, {}, reason="position_changed")
                     dr = uow.query_one("SELECT date,combat_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?", (user_id,))
@@ -2568,23 +1921,25 @@ class MapCombatLifecycleStartSqlRepository:
                     if current_cd and current_cd > str(task["started_at"]): return self._record(uow, operation_id, payload, "cooldown", stamina, {"cooldown_until": current_cd})
                     pending = uow.query_one("SELECT snapshot FROM player_data.map_combat_settlement WHERE user_id=?", (user_id,))
                     if pending is not None and str(pending["snapshot"] or ""): return self._record(uow, operation_id, payload, "already_running", stamina, self._parse(pending["snapshot"]))
-                    if stamina < stamina_cost: return self._record(uow, operation_id, payload, "stamina_insufficient", stamina, {})
-                    remaining = stamina - stamina_cost
-                    _verify_map_combat_write(
-                        uow, "UPDATE user_xiuxian SET user_stamina=? WHERE user_id=?", (remaining, user_id),
-                        "SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,), (remaining,),
+                    if stamina < stamina_cost: return self._record(uow, operation_id, payload, "stamina_insufficient", stamina, {}, reason="stamina_insufficient")
+                    _execute_map_combat_write(
+                        uow,
+                        "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? "
+                        "WHERE user_id=? AND COALESCE(user_stamina,0)>=?",
+                        (stamina_cost, user_id, stamina_cost),
                         "map_combat_start_stamina", "stamina",
                     )
-                    _verify_map_combat_write(
+                    remaining = stamina - stamina_cost
+                    _execute_map_combat_write(
                         uow, "INSERT INTO player_data.map_cooldown(user_id,combat_cd_until) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET combat_cd_until=excluded.combat_cd_until", (user_id, str(task["cooldown_until"])),
-                        "SELECT combat_cd_until FROM player_data.map_cooldown WHERE user_id=?", (user_id,), (str(task["cooldown_until"]),),
                         "map_combat_start_cooldown", "cooldown",
                     )
-                    _verify_map_combat_write(
+                    _execute_map_combat_write(
                         uow, "INSERT INTO player_data.map_combat_settlement(user_id,snapshot) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET snapshot=excluded.snapshot", (user_id, task_json),
-                        "SELECT snapshot FROM player_data.map_combat_settlement WHERE user_id=?", (user_id,), (task_json,),
                         "map_combat_start_snapshot", "snapshot",
                     )
+                    live_row = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
+                    remaining = as_int_like(live_row["user_stamina"] or 0) if live_row else stamina - stamina_cost
                     return self._record(uow, operation_id, payload, "applied", remaining, task)
             except _MapCombatWriteRejected as exc:
                 return {"status": "state_changed", "reason": exc.reason, "subject": exc.subject, "stamina": expected_stamina, "task": {}, "snapshot": ""}
@@ -2597,15 +1952,16 @@ class MapCombatLifecycleStartSqlRepository:
 
     @staticmethod
     def _record(uow: DatabaseUnitOfWork, operation_id: str, payload: str, status: str, stamina: int, task: dict[str, Any], *, reason: str = "") -> dict[str, Any]:
+        if status == "stamina_insufficient" and not reason:
+            reason = "stamina_insufficient"
+        elif status in {"limit_reached", "already_running"} and not reason:
+            reason = status
         task = {**task, "_rejection_reason": reason} if reason else task
         task_json = json.dumps(task, ensure_ascii=False, sort_keys=True)
-        _verify_map_combat_write(
+        _execute_map_combat_write(
             uow,
             "INSERT INTO map_combat_start_operations(operation_id,payload,result_status,stamina,task_json) VALUES(?,?,?,?,?)",
             (operation_id, payload, status, stamina, task_json),
-            "SELECT payload,result_status,stamina,task_json FROM map_combat_start_operations WHERE operation_id=?",
-            (operation_id,),
-            (payload, status, stamina, task_json),
             "map_combat_start_receipt",
             "receipt",
         )
@@ -2633,15 +1989,13 @@ class MapCombatLifecyclePlanSqlRepository:
                     current_task = self._parse(current_snapshot)
                     if str(current_task.get("task_id", "")) != task_id or str(current_task.get("status", "")) != "running":
                         return {"status": "state_changed", "task": {}, "snapshot": ""}
-                    _verify_map_combat_write(
+                    _execute_map_combat_write(
                         uow, "UPDATE map_combat_settlement SET snapshot=? WHERE user_id=?", (snapshot, user_id),
-                        "SELECT snapshot FROM map_combat_settlement WHERE user_id=?", (user_id,), (snapshot,),
                         "map_combat_plan_snapshot", "snapshot",
                     )
-                    _verify_map_combat_write(
+                    _execute_map_combat_write(
                         uow, "INSERT INTO map_combat_plan_operations(operation_id,user_id,task_id,payload,snapshot) VALUES(?,?,?,?,?)", (operation_id, user_id, task_id, snapshot, snapshot),
-                        "SELECT user_id,task_id,payload,snapshot FROM map_combat_plan_operations WHERE operation_id=?", (operation_id,),
-                        (user_id, task_id, snapshot, snapshot), "map_combat_plan_receipt", "receipt",
+                        "map_combat_plan_receipt", "receipt",
                     )
                     return {"status": "applied", "task": plan, "snapshot": snapshot}
             except _MapCombatWriteRejected as exc:

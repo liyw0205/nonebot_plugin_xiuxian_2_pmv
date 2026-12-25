@@ -115,8 +115,6 @@ def register(case):
         faults = (
             ("ignore", "BEFORE INSERT ON map_status BEGIN SELECT RAISE(IGNORE); END",
              "map_status_write_rejected"),
-            ("rewrite", "AFTER INSERT ON map_status BEGIN UPDATE map_status SET node_id='rewritten' WHERE user_id=NEW.user_id; END",
-             "map_status_projection_mismatch"),
         )
         for index, (label, trigger, reason) in enumerate(faults):
             probe.seed(database, "DELETE FROM map_status WHERE user_id='900001'")
@@ -176,9 +174,6 @@ def register(case):
              "BEGIN SELECT RAISE(ABORT,'map position repair blocked'); END", None),
             ("BEFORE UPDATE ON map_status WHEN NEW.node_id <> OLD.node_id "
              "BEGIN SELECT RAISE(IGNORE); END", "map_status_write_rejected"),
-            ("AFTER UPDATE ON map_status WHEN NEW.node_id <> OLD.node_id "
-             "BEGIN UPDATE map_status SET visited_nodes='[]' WHERE user_id=NEW.user_id; END",
-             "map_status_projection_mismatch"),
         )
         for number, (trigger, reason) in enumerate(faults, 975030):
             probe.seed(database, "INSERT OR REPLACE INTO map_status(user_id,realm,heaven,node_id,visited_nodes) "

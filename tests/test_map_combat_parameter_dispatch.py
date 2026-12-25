@@ -68,7 +68,7 @@ def test_registered_map_dao_battle_parameters_and_sqlite_recovery():
             + json.dumps(failures, ensure_ascii=False, indent=2)
         )
         assert payload.get("summary") == {"pass": 8}, result.stdout
-        assert payload["outcomes"] == {"success": 2, "rejection": 1, "recovery": 5}
+        assert payload["outcomes"] == {"success": 4, "rejection": 1, "recovery": 3}
 
 
 def test_combat_failure_reason_survives_onebot_qq_plain_markdown_and_fallback():
