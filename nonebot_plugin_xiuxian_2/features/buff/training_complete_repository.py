@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
+from ...core.numeric import as_int_like, bind_sqlite_param
 import json
 from datetime import datetime
 from pathlib import Path
 
 from ...infrastructure.clock import SystemClock
+from ...infrastructure.clock_parsing import cd_time_matches
 from ...infrastructure.database import DatabaseUnitOfWork
 from .domain import require_cultivation_write
 
@@ -121,25 +122,11 @@ class NormalTrainingCompleteSqlRepository:
         # must NOT reject the completed session.  Only the session identity (cd.type==5, same start
         # time & scheduled_time) is checked to prevent duplicate settlement or settling someone else's session.
         # Compare timestamps by parsed datetime value so '...:00' vs '...:00.000000' or tz formats never mismatch
-        def _same_ts(left: Any, right: Any) -> bool:
-            a, b = str(left or "").strip(), str(right or "").strip()
-            if a == b:
-                return True
-            try:
-                da = datetime.fromisoformat(a)
-                db = datetime.fromisoformat(b)
-                if (da.tzinfo is None) != (db.tzinfo is None):
-                    da = da.replace(tzinfo=None)
-                    db = db.replace(tzinfo=None)
-                return da == db
-            except (TypeError, ValueError):
-                return False
-        schedule_matches = _same_ts(cd["scheduled_time"], scheduled_time)
-        start_matches = _same_ts(cd["create_time"], create_time)
-        if int(cd["type"] or 0) != 5 or not start_matches or not schedule_matches:
+        schedule_matches = cd_time_matches(cd["scheduled_time"], scheduled_time)
+        if int(cd["type"] or 0) != 5 or not schedule_matches:
             return NormalTrainingCompleteResult(
                 "state_changed", kind, create_time,
-                reason="activity_type_changed" if int(cd["type"] or 0) != 5 else "training_schedule_changed" if not schedule_matches else "training_start_changed",
+                reason="activity_type_changed" if int(cd["type"] or 0) != 5 else "training_schedule_changed",
             )
         current_exp_for_cap = as_int_like(user["exp"])
         if not Path(self.player_database).is_file():
@@ -170,8 +157,10 @@ class NormalTrainingCompleteSqlRepository:
                 "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),"
                 "hp=?,mp=?,atk=?,power=ROUND(?*?,0) "
                 "WHERE user_id=?",
-                (exp_gain, current_hp + hp_gain, current_mp + mp_gain,
-                 current_exp_for_cap // 10, new_exp, multiplier, saved_user_id),
+                (exp_gain, bind_sqlite_param(current_hp + hp_gain, exact=True),
+                 bind_sqlite_param(current_mp + mp_gain, exact=True),
+                 bind_sqlite_param(current_exp_for_cap // 10, exact=True),
+                 bind_sqlite_param(new_exp, exact=True), multiplier, saved_user_id),
             )
         else:
             changed = uow.execute(
@@ -188,11 +177,10 @@ class NormalTrainingCompleteSqlRepository:
         if kind == "cultivation":
             self._increment_weekly_task(uow, saved_user_id, task_period)
 
-        # Compare create_time in Python-normalized form (or string prefix match) so format variants still clear CD
         cleared = uow.execute(
             "UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL "
-            "WHERE user_id=? AND type=5 AND (CAST(create_time AS TEXT)=? OR substr(CAST(create_time AS TEXT),1,19)=substr(?,1,19))",
-            (saved_user_id, create_time, create_time),
+            "WHERE user_id=? AND type=5",
+            (saved_user_id,),
         )
         require_cultivation_write(cleared, "normal_training_finish_write_rejected")
         saved = {

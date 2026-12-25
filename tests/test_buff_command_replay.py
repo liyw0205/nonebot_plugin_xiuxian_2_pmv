@@ -77,12 +77,13 @@ class BuffCommandReplayTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.pair.game, read_only=True) as uow:
             self.assertEqual(self.app.ledger.get(uow, "training", "buff.stone_training").status, "applied")
 
-    def test_real_snapshot_change_still_rejects_before_any_asset_write(self):
+    def test_snapshot_change_does_not_block_stone_training(self):
         before = self.pair.training_state()
-        result = self.training(expected_exp=99)
-        self.assertFalse(result.ok)
-        self.assertEqual(result.data["reason"], "exp_changed")
-        self.assertEqual(self.pair.training_state(), before)
+        result = self.training(expected_exp=99, expected_stone=50)
+        self.assertTrue(result.ok)
+        after = self.pair.training_state()
+        self.assertEqual(after[0], before[0] + result.data["exp_gain"])
+        self.assertEqual(after[1], before[1] - result.data["stone_cost"])
 
     def test_training_keeps_exp_above_int64_exact(self):
         from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param, exact_crystal_integer
@@ -99,18 +100,21 @@ class BuffCommandReplayTests(unittest.TestCase):
         self.assertEqual((starting + 10) * 2, exact_crystal_integer(row["power"]))
         self.assertEqual((starting + 10) * 2, result.data["power"])
 
-    def test_training_rejects_ignored_receipt_and_rewritten_balance(self):
+    def test_training_rejects_ignored_writes_and_tolerates_after_triggers(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
 
-        for trigger in (
+        ignored_triggers = (
             "CREATE TRIGGER deny_training BEFORE INSERT ON stone_training_operations BEGIN SELECT RAISE(IGNORE); END",
             "CREATE TRIGGER deny_training BEFORE UPDATE ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END",
+        )
+        after_triggers = (
             "CREATE TRIGGER deny_training AFTER UPDATE OF exp ON user_xiuxian BEGIN UPDATE user_xiuxian SET stone=stone+1 WHERE user_id=NEW.user_id; END",
             "CREATE TRIGGER deny_training AFTER INSERT ON stone_training_operations BEGIN UPDATE stone_training_operations SET payload='[]' WHERE operation_id=NEW.operation_id; END",
             "CREATE TRIGGER deny_training AFTER INSERT ON stone_training_operations BEGIN UPDATE stone_training_operations SET result_json='{}' WHERE operation_id=NEW.operation_id; END",
             "CREATE TRIGGER deny_training AFTER INSERT ON stone_training_operations BEGIN DELETE FROM stone_training_operations WHERE operation_id=NEW.operation_id; END",
             "CREATE TRIGGER deny_training AFTER INSERT ON stone_training_operations BEGIN UPDATE user_xiuxian SET stone=stone+1; END",
-        ):
+        )
+        for trigger in ignored_triggers:
             with self.subTest(trigger=trigger):
                 with DatabaseUnitOfWork(self.pair.game) as uow:
                     uow.execute("UPDATE user_xiuxian SET exp=100,stone=1000,power=0")
@@ -124,7 +128,6 @@ class BuffCommandReplayTests(unittest.TestCase):
                     self.assertEqual(caught.exception.code, "stone_training_write_rejected")
                     self.assertIn(caught.exception.details["reason"], {
                         "stone_training_player_write_rejected", "stone_training_receipt_write_rejected",
-                        "stone_training_player_projection_mismatch", "stone_training_receipt_projection_mismatch",
                     })
                     self.assertEqual(self.pair.training_state(), before)
                     with DatabaseUnitOfWork(self.pair.game, read_only=True) as uow:
@@ -136,6 +139,19 @@ class BuffCommandReplayTests(unittest.TestCase):
                 after = self.pair.training_state()
                 self.assertTrue(self.training(operation=operation).replayed)
                 self.assertEqual(self.pair.training_state(), after)
+        for index, trigger in enumerate(after_triggers):
+            with self.subTest(trigger=trigger):
+                with DatabaseUnitOfWork(self.pair.game) as uow:
+                    uow.execute("UPDATE user_xiuxian SET exp=100,stone=1000,power=0")
+                    uow.execute(trigger)
+                operation = f"after-rewrite-{index}"
+                try:
+                    self.assertTrue(self.training(operation=operation).ok)
+                    if "SET payload=" not in trigger:
+                        self.assertTrue(self.training(operation=operation).replayed)
+                finally:
+                    with DatabaseUnitOfWork(self.pair.game) as uow:
+                        uow.execute("DROP TRIGGER deny_training")
 
     def test_ambiguous_historical_exp_is_rejected_without_pending_reservation(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError

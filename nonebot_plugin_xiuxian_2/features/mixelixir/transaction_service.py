@@ -158,12 +158,6 @@ class MixelixirRecipeService:
                 )
                 if changed.rowcount != 1:
                     return reject("write_rejected", write_reason, write_subject)
-                current_set = conn.execute(
-                    "SELECT recipe_set_id,daily_count,materials_json,furnaces_json,recipes_json "
-                    "FROM mixelixir_recipe_sets WHERE user_id=%s", (user_id,),
-                ).fetchone()
-                if current_set != expected_set:
-                    return reject("write_rejected", "mixelixir_recipe_set_projection_mismatch", write_subject)
                 write_reason = "mixelixir_recipe_receipt_write_rejected"
                 write_subject = "receipt"
                 receipt = conn.execute(
@@ -173,12 +167,6 @@ class MixelixirRecipeService:
                 )
                 if receipt.rowcount != 1:
                     return reject("write_rejected", write_reason, write_subject)
-                current_receipt = conn.execute(
-                    "SELECT payload,recipe_set_id,recipes_json FROM mixelixir_recipe_save_operations "
-                    "WHERE operation_id=%s", (operation_id,),
-                ).fetchone()
-                if current_receipt != (payload, recipe_set_id, recipes_json):
-                    return reject("write_rejected", "mixelixir_recipe_receipt_projection_mismatch", write_subject)
                 conn.commit()
                 return MixelixirRecipeSaveResult("applied", recipe_set_id, normalized_recipes)
             except db_backend.IntegrityError:

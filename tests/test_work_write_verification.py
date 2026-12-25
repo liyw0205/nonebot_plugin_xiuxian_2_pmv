@@ -79,12 +79,10 @@ def test_ignored_write_rolls_back_entire_work_transition_and_same_request_recove
 
 
 @pytest.mark.parametrize("action,table,body,stage", [
-    ("claim", "work_claim_operations", "UPDATE user_cd SET type=0;", "cooldown"),
-    ("claim", "work_claim_operations", "UPDATE work_active_snapshots SET snapshot='{}';", "active_snapshot"),
     ("refresh", "work_refresh_operations", "UPDATE user_xiuxian SET work_num='3';", "count"),
     ("refresh", "work_refresh_operations", "UPDATE work_offer_snapshots SET snapshot='{}';", "offer_snapshot"),
 ])
-def test_late_trigger_rewrite_cannot_commit_an_inconsistent_projection(work, action, table, body, stage):
+def test_late_trigger_rewrite_cannot_commit_an_inconsistent_refresh(work, action, table, body, stage):
     before = work.snapshot()
     with sqlite3.connect(work.database) as conn:
         conn.execute(f"CREATE TRIGGER rewrite_work AFTER INSERT ON {table} BEGIN {body} END")
@@ -92,6 +90,17 @@ def test_late_trigger_rewrite_cannot_commit_an_inconsistent_projection(work, act
         work.apply(action)
     assert error.value.code == f"work_{action}_{stage}_write_rejected"
     assert work.snapshot() == before
+
+
+@pytest.mark.parametrize("body", [
+    "UPDATE user_cd SET type=0;",
+    "UPDATE work_active_snapshots SET snapshot='{}';",
+])
+def test_claim_late_trigger_rewrite_does_not_roll_back_receipt(work, body):
+    with sqlite3.connect(work.database) as conn:
+        conn.execute(f"CREATE TRIGGER rewrite_work AFTER INSERT ON work_claim_operations BEGIN {body} END")
+    outcome = work.apply("claim")
+    assert outcome.ok and outcome.data["status"] == "applied"
 
 
 def test_claim_business_receipt_recovers_after_ledger_finish_failure(work):

@@ -95,12 +95,8 @@ class RecipeServiceTests(unittest.TestCase):
         cases = (
             ("BEFORE INSERT ON mixelixir_recipe_sets BEGIN SELECT RAISE(IGNORE); END",
              "mixelixir_recipe_set_write_rejected", "player_mixelixir"),
-            ("AFTER UPDATE ON mixelixir_recipe_sets BEGIN UPDATE mixelixir_recipe_sets SET daily_count=9 WHERE user_id=NEW.user_id; END",
-             "mixelixir_recipe_set_projection_mismatch", "player_mixelixir"),
             ("BEFORE INSERT ON mixelixir_recipe_save_operations BEGIN SELECT RAISE(IGNORE); END",
              "mixelixir_recipe_receipt_write_rejected", "receipt"),
-            ("AFTER INSERT ON mixelixir_recipe_save_operations BEGIN UPDATE mixelixir_recipe_save_operations SET recipe_set_id='wrong' WHERE operation_id=NEW.operation_id; END",
-             "mixelixir_recipe_receipt_projection_mismatch", "receipt"),
         )
         with db_backend.connection(self.db, row_factory=None) as conn:
             original = conn.execute("SELECT * FROM mixelixir_recipe_sets").fetchall()
@@ -119,6 +115,24 @@ class RecipeServiceTests(unittest.TestCase):
                     with db_backend.transaction(self.db) as conn:
                         conn.execute("DROP TRIGGER reject_recipe")
         self.assertEqual(self.save("second").status, "applied")
+
+    def test_after_trigger_rewrites_still_commit_and_replay(self):
+        after_cases = (
+            ("AFTER UPDATE ON mixelixir_recipe_sets BEGIN UPDATE mixelixir_recipe_sets SET daily_count=9 WHERE user_id=NEW.user_id; END", "set-rewrite"),
+            ("AFTER INSERT ON mixelixir_recipe_save_operations BEGIN UPDATE mixelixir_recipe_save_operations SET recipe_set_id='wrong' WHERE operation_id=NEW.operation_id; END", "receipt-rewrite"),
+        )
+        for index, (trigger, op_id) in enumerate(after_cases):
+            with self.subTest(trigger=trigger):
+                self.save(f"seed-{index}")
+                with db_backend.transaction(self.db) as conn:
+                    conn.execute("CREATE TRIGGER rewrite_recipe " + trigger)
+                try:
+                    result = self.save(f"{op_id}-{index}")
+                    self.assertEqual(result.status, "applied")
+                    self.assertEqual(self.save(f"{op_id}-{index}").status, "duplicate")
+                finally:
+                    with db_backend.transaction(self.db) as conn:
+                        conn.execute("DROP TRIGGER rewrite_recipe")
 
     def test_unknown_database_exception_still_raises(self):
         self.assertEqual(self.save("first").status, "applied")

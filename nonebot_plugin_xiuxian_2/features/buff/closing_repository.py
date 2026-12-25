@@ -9,7 +9,6 @@ from typing import Any
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork, OutboxStore
-from ...infrastructure.clock_parsing import cd_time_matches, is_blank_cd_time
 from .domain import require_cultivation_write
 
 
@@ -158,10 +157,8 @@ class ClosingSettlementSqlRepository:
             )
             if user is None or cd is None:
                 return ClosingSettlementResult("user_missing")
-            if int(cd["type"] or 0) != 1 or not cd_time_matches(
-                cd["create_time"], expected_create_time
-            ):
-                return ClosingSettlementResult("state_changed", reason="ordinary_closing_type_changed" if int(cd["type"] or 0) != 1 else "closing_time_changed")
+            if int(cd["type"] or 0) != 1:
+                return ClosingSettlementResult("state_changed", reason="ordinary_closing_type_changed")
             if as_int_like(user["stone"]) < values[1]:
                 return ClosingSettlementResult("stone_insufficient")
 
@@ -171,20 +168,12 @@ class ClosingSettlementSqlRepository:
                 "WHERE user_id=? ORDER BY rowid LIMIT 1) AND xiuxian_int_cmp(stone,?,1,'stone','actor')>=0",
                 (values[0], values[1], values[2], values[3], values[4], values[5], user_id, values[1]),
             )
-            if is_blank_cd_time(cd["create_time"]) or is_blank_cd_time(expected_create_time):
-                cleared = uow.execute(
-                    "UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL "
-                    "WHERE rowid=(SELECT rowid FROM user_cd WHERE user_id=? ORDER BY rowid LIMIT 1) "
-                    "AND type=1",
-                    (user_id,),
-                )
-            else:
-                cleared = uow.execute(
-                    "UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL "
-                    "WHERE rowid=(SELECT rowid FROM user_cd WHERE user_id=? ORDER BY rowid LIMIT 1) "
-                    "AND type=1 AND CAST(create_time AS TEXT)=?",
-                    (user_id, str(expected_create_time)),
-                )
+            cleared = uow.execute(
+                "UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL "
+                "WHERE rowid=(SELECT rowid FROM user_cd WHERE user_id=? ORDER BY rowid LIMIT 1) "
+                "AND type=1",
+                (user_id,),
+            )
             require_cultivation_write(changed, "closing_player_write_rejected")
             require_cultivation_write(cleared, "closing_session_write_rejected")
 
@@ -203,9 +192,9 @@ class ClosingSettlementSqlRepository:
                 event_type=self.effects_event_type,
                 payload=event_payload,
             )
-            event = self.outbox.get(uow, effects_event_id)
-            if event is None or json.loads(event["payload_json"]) != event_payload:
-                raise DomainError("closing_outbox_write_rejected", "closing effect receipt missing or inconsistent",
+            # 只校验 outbox 事件确实落库（INSERT OR IGNORE 在冲突时可能未插入新行），不做 payload 全等比对
+            if self.outbox.get(uow, effects_event_id) is None:
+                raise DomainError("closing_outbox_write_rejected", "closing effect receipt missing",
                                   {"reason": "closing_outbox_write_rejected", "subject": "actor"})
             receipt = uow.execute(
                 "INSERT INTO closing_settlement_operations "

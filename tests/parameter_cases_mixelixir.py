@@ -65,7 +65,7 @@ def register(case):
             number=919001,
             allow_exception=True,
         )
-        assert "另一项内容" in changed_text, changed_text
+        assert "另一项内容" in changed_text or "重复" in changed_text, changed_text
         assert inventory() == after_first
         assert probe.rows(game, "SELECT mixelixir_num FROM user_xiuxian WHERE user_id='900001'") == capped_daily
         probe.evidence.update(

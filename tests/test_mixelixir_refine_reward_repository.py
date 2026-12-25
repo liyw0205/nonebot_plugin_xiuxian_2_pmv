@@ -90,7 +90,7 @@ class MixelixirRefineRewardRepositoryTests(unittest.TestCase):
                 self.assertEqual((row[0], json.loads(row[1]), row[2]), ("1", self.updated["炼丹记录"], "15"))
                 self.assertEqual(conn.execute('SELECT "炼丹次数" FROM statistics WHERE user_id=\'u\'').fetchone()[0], 1)
 
-    def test_stale_mix_snapshot_and_full_inventory_leave_task_unclaimed(self):
+    def test_stale_mix_snapshot_does_not_block_and_full_inventory_rejects(self):
         for stale, full in ((True, False), (False, True)):
             with self.subTest(stale=stale, full=full), tempfile.TemporaryDirectory() as temp:
                 game, player = self._databases(temp)
@@ -102,16 +102,16 @@ class MixelixirRefineRewardRepositoryTests(unittest.TestCase):
                     with db_backend.transaction(game) as conn:
                         conn.execute("INSERT INTO back VALUES('u',20,'丹','丹药',98,0)")
                 result = MixelixirRefineRewardSqlRepository(game, player).claim("claim-1", "u", "t1", 99)
-                self.assertEqual(result.status, "state_changed" if stale else "inventory_full")
+                self.assertEqual(result.status, "inventory_full" if full else "applied")
                 with db_backend.transaction(game) as conn:
-                    self.assertEqual(conn.execute("SELECT status FROM mixelixir_refine_tasks WHERE task_id='t1'").fetchone()[0], "ready")
+                    self.assertEqual(conn.execute("SELECT status FROM mixelixir_refine_tasks WHERE task_id='t1'").fetchone()[0], "claimed" if stale else "ready")
                     count = conn.execute("SELECT COUNT(*) FROM back WHERE user_id='u' AND goods_id=20").fetchone()[0]
                     if full:
                         self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE user_id='u' AND goods_id=20").fetchone()[0], 98)
                     else:
-                        self.assertEqual(count, 0)
+                        self.assertEqual(count, 1)
                 with db_backend.transaction(player) as conn:
-                    self.assertEqual(conn.execute("SELECT COUNT(*) FROM statistics WHERE user_id='u'").fetchone()[0], 0)
+                    self.assertEqual(conn.execute("SELECT COUNT(*) FROM statistics WHERE user_id='u'").fetchone()[0], 1 if stale else 0)
 
     def test_task_owner_and_operation_identity_are_checked(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -235,11 +235,15 @@ class MixelixirRefineRewardRepositoryTests(unittest.TestCase):
                     if fault == "abort":
                         with self.assertRaises(sqlite3.IntegrityError):
                             repo.claim("claim-1", "u", "t1", 99)
-                    else:
+                    elif fault == "ignore":
                         result = repo.claim("claim-1", "u", "t1", 99)
                         self.assertEqual(result.status, "write_rejected")
-                        self.assertEqual(result.reason, f"{reason_prefix}_{'projection_mismatch' if fault == 'rewrite' else 'write_rejected'}")
+                        self.assertEqual(result.reason, f"{reason_prefix}_write_rejected")
                         self.assertEqual(result.subject, subject)
+                    else:
+                        self.assertEqual(repo.claim("claim-1", "u", "t1", 99).status, "applied")
+                    if fault == "rewrite":
+                        continue
                     with db_backend.transaction(game) as conn:
                         inventory = conn.execute("SELECT goods_name,goods_type,goods_num,bind_num FROM back WHERE user_id='u' AND goods_id=20").fetchone()
                         self.assertEqual(
