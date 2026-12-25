@@ -3404,7 +3404,7 @@ with patch("werkzeug.serving.make_server", side_effect=unexpected_start):
         self.assertIn("dufang_application.reconcile_pending(", handler)
         self.assertLess(
             handler.index("dufang_application.reconcile_pending("),
-            handler.index("current_stone = int(user_info['stone'])"),
+            handler.index("current_stone = as_int_like(user_info['stone'])"),
         )
         self.assertIn("_settle_frozen_share(", handler)
         self.assertNotIn("runtime_random.", handler)

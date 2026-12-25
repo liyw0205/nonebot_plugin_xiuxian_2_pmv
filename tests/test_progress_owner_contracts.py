@@ -112,8 +112,8 @@ def test_direct_effects_follow_feature_inheritance_and_runtime_injection():
 
 
 @pytest.mark.parametrize(('key', 'old', 'new'), [
-    ('local_clock', 'current = runtime_clock.now()', 'current = datetime.now()'),
-    ('local_clock', 'started_at=_local_runtime_now().strftime', 'started_at=datetime.now().strftime'),
+    ('local_clock', 'business_now(runtime_clock)', 'datetime.now()'),
+    ('local_clock', 'started_at=_local_runtime_now().strftime(' + chr(34) + '%Y-%m-%d %H:%M:%S.%f' + chr(34) + ')', 'started_at=str(datetime.now())'),
     ('stone_alias', 'command: tuple[str, ...] = Command()', 'command: tuple[str, ...] = ()'),
     ('stone_alias', 'stone_exit=command == ("灵石出关",)', 'stone_exit=False'),
     ('stone_alias', 'stone_cost=reward.stone_cost', 'stone_cost=0'),

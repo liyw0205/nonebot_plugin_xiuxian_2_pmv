@@ -126,7 +126,7 @@ class PlayerReplyActionPayloadTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("我的修仙信息", main_links)
         self.assertIn("查看修为、资产、往来流水与近期战绩", main_markdown)
         self.assertNotIn("我的灵石流水", main_markdown)
-        self.assertEqual([], main_buttons)
+        self.assertEqual([('关系', '关系帮助'), ('背包', '背包帮助'), ('地图', '地图帮助')], main_buttons)
         main_commands = main_links + [command for _, command in main_buttons]
         self.assertEqual(len(main_commands), len(set(main_commands)))
 

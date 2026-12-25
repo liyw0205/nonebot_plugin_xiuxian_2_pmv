@@ -161,6 +161,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
 
     def test_bank_regex_matcher_is_registered_under_its_feature_control_identity(self) -> None:
+        import nonebot
+        nonebot.init(_env_file=None)
         from nonebot_plugin_xiuxian_2.adapters.nonebot import bank as bank_adapter
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers
 
@@ -215,9 +217,9 @@ assert settings.get("p4_test_value") == "later-host"
         registry = FeatureRegistry()
         registry.register(FEATURE)
         self.assertEqual(set(legacy_command_candidates("growth")), {
-            ("修行目标", ("新手引导",), "user"),
-            ("领取成长奖励", (), "user"),
-            ("修行目标帮助", (), "user"),
+            ("修行目标", ("修仙目标", "成长目标", "新手引导"), "user"),
+            ("领取成长奖励", ("领取修仙目标奖励", "领取新手奖励"), "user"),
+            ("修行目标帮助", ("修仙目标帮助", "新手引导帮助"), "user"),
         })
 
 

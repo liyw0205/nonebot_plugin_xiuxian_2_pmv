@@ -241,7 +241,7 @@ class PowerBreakdownTests(unittest.TestCase):
         self.assertIn('aliases={"我的战力", "战力明细"}', base)
         self.assertIn("format_power_breakdown(payload", base)
         self.assertIn("- 战力拆解", base)
-        self.assertIn("三因子如何合成战力", base)
+        self.assertIn("查看修为、灵根、境界如何影响战力", base)
         self.assertIn('CommandSpec("战力拆解", aliases=("我的战力", "战力明细")', manifest)
 
 

@@ -393,7 +393,7 @@ def test_scheduler_drives_persistence_attack_and_close_or_reports_start_failure(
                     assert lifecycle.replay("demon-lifecycle:auto-start:2026-11-16").state == previous
                 with pytest.raises(FinishedException):
                     await world_events.attack_demon_invasion_(bot, event)
-                assert "讨伐已结算（重放）" in sender.call_args.args[2]
+                assert "讨伐已结算（显示原结果）" in sender.call_args.args[2]
                 fight.assert_awaited_once()
 
                 clock.moment = _utc(14)

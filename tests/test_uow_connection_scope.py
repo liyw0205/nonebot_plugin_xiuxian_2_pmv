@@ -253,7 +253,7 @@ class UowConnectionScopeTests(unittest.TestCase):
                 self.assertIs(connection, second.connection)
                 self.assertIs(state, second._numeric_functions)
                 with self.assertRaises(DomainError) as caught:
-                    second.query_one("SELECT xiuxian_int_sub(?,1,'stone','actor')", (float(2 ** 63),))
+                    second.query_one("SELECT xiuxian_int_sub(1,?,'stone','actor')", (float(2 ** 63),))
                 self.assertEqual("stone_precision_lost_real", caught.exception.details["reason"])
                 second.execute("UPDATE sample SET value=xiuxian_int_store(xiuxian_int_sub(value,1))")
                 self.assertEqual(amount - 1, exact_crystal_integer(second.query_one("SELECT value FROM sample")["value"]))

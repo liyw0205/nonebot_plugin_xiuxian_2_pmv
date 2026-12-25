@@ -287,9 +287,9 @@ def test_legacy_sign_receipt_without_occurrence_time_does_not_invent_effect_date
     assert replay.data["effects_pending"] == {
         "reason": "sign_in_effect_time_unavailable", "subject": "legacy_receipt",
     }
-    assert "缺少可核实的发生时间" in replay.message
+    assert "缺少可核实的时间" in replay.message
     assert repeated.replayed
-    assert "缺少可核实的发生时间" in repeated.message
+    assert "缺少可核实的时间" in repeated.message
     effects.on_signed.assert_not_called()
     assert not game_rows(context, "domain_outbox")
 

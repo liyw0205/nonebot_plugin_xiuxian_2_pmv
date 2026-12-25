@@ -159,16 +159,15 @@ class DashboardSystemRouteHttpTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.get_json()
         self.assertTrue(body["success"])
-        self.assertEqual(
-            body["processes"],
-            [{
-                "pid": 1234,
-                "name": "xiuxian-test",
-                "memory": "8.0MB",
-                "memory_mb": 8.0,
-                "time": "0:01:00",
-            }],
-        )
+        self.assertEqual(body["processes"][0], {
+            "pid": 1234,
+            "name": "xiuxian-test",
+            "memory": "8.0MB",
+            "memory_mb": 8.0,
+            "time": "0:01:00",
+            "is_current_plugin": False,
+        })
+        self.assertTrue(any(item["is_current_plugin"] for item in body["processes"]))
         self.assertEqual(self.application.process_calls, [5])
 
     def test_process_route_keeps_missing_psutil_error_envelope(self) -> None:
