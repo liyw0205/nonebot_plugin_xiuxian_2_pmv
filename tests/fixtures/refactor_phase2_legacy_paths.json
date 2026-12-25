@@ -3,7 +3,7 @@
   "scope_id": "phase2-default-runtime-legacy-paths-v1",
   "frozen_on": "2026-10-04",
   "frozen_entries_file": "tests/fixtures/refactor_phase2_legacy_path_items.json",
-  "frozen_membership_sha256": "ffc4b5a4e3c1ec10cef4f4f144455de37b1a80265211fb66866d5cefe2a7d919",
+  "frozen_membership_sha256": "30ca584278d4e288d593ce9ee5dfa0f8a2362d2a5910c7563e1f77e4f9c73df4",
   "profile": "NoneBot driver initialized, production plugin startup, default environment; XIUXIAN_WEB_STATUS defaults to true.",
   "scope_boundary": "This is the finite frozen v1 completion denominator, not a claim that every default legacy registration in the repository is listed. The identity hash binds each stable id/kind/entry/source identity; status and reviewed call-graph evidence evolve without changing membership. The gate statically derives an AST startup import closure and reports unlisted command candidates to backlog without adding them to v1 membership. This is source analysis, not an observed live runtime registration count; dynamic imports, conditional registrations, and non-command callbacks still require explicit review. The 40 legacy job items prove the default manifest registry and admin scheduler API path; direct APScheduler decorator callbacks are a separate path and are not implied for every manifest job.",
   "source_snapshot": {
@@ -13,7 +13,7 @@
       "legacy_jobs",
       "legacy_routes"
     ],
-    "sha256": "e9606320c630b9d83ebc209b0d2c8fc1b0558a5a4c6c7bdd1f44bb68fdc6db80"
+    "sha256": "e53d018ae1ba12e707161e987e5d8beaef1417d82fe2eb8be4c820b67bd55547"
   },
   "status_values": [
     "已迁移",
@@ -237,6 +237,94 @@
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/features/sect/manifest.py:4-9"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi信息",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi信息') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi删除",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi删除') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi帮助",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi帮助') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi查看",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi查看') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi签到",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi签到') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi签到历史",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi签到历史') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi绑定",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi绑定') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
+      ]
+    },
+    {
+      "feature": "entertainment",
+      "name": "newapi自动签到",
+      "status": "不可达",
+      "call_graph": [
+        "features/entertainment/presentation/entertainment_commands.py no longer imports newapi_commands; legacy on_command('newapi自动签到') removed from default startup"
+      ],
+      "evidence": [
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py"
       ]
     }
   ],
@@ -474,17 +562,6 @@
     {
       "id": "message-db-queue-byte-budget",
       "reason": "Resolved independently of frozen Phase 2 membership: the shared message-history writer queue has a 64 MiB estimated retained-byte budget and the md模板 parser now rejects input above 64 KiB before normalization, with caps of 32 parameters and 32 list values."
-    },
-    {
-      "id": "newapi-checkin-remote-history-window",
-      "source": "command:entertainment:newapi签到",
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/newapi_commands.py:190-243,352-400",
-        "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_entertainment/mod/newapi_client.py:92-164,179-186",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:144-161",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:512-558"
-      ],
-      "reason": "The external check-in POST and local three-row SQL history cannot commit atomically. A process crash after the remote service accepts a check-in but before the bounded history update leaves the remote effect without a local record. The POST client does not retry; determine remote idempotency/reconciliation semantics before adding retries. This risk does not expand frozen path membership."
     }
   ],
   "p7_gate": {

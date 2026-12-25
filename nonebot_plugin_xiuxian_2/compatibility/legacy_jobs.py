@@ -28,10 +28,6 @@ _TARGETS = {
     ),
     "demon_invasion_schedule": ("features.world_events.presentation.world_events_commands", "demon_invasion_schedule_job"),
     "generate_all_bosses": ("features.boss.presentation.boss_commands", "generate_all_bosses_task"),
-    "newapi_auto_checkin_daily": (
-        "features.entertainment.presentation.mod.newapi_scheduler",
-        "newapi_auto_checkin_daily",
-    ),
     "recover_user_stamina": ("adapters.nonebot.cooldown", "limit_all_stamina_"),
     "reset_message_rate_limits": ("adapters.nonebot.cooldown", "limit_all_message_"),
     "sect_materials_grant": ("features.sect.presentation.sect_commands", "materialsupdate_"),

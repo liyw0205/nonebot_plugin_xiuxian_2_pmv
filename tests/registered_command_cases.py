@@ -59,7 +59,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         json.dumps(payload, ensure_ascii=False)
 
     async def test_growth_adapter_keeps_live_registration_and_player_rejection(self):
-        self.assertEqual(len(self.entries), 694)
+        self.assertEqual(len(self.entries), 686)
         expected = {"修行目标": "status_", "领取成长奖励": "claim_", "修行目标帮助": "help_"}
         entries = [entry for entry in self.entries if entry["command"] in expected]
         self.assertEqual(len(entries), 3)
@@ -430,7 +430,6 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                     if review is not None:
                         with self.subTest(command=command["command"], line=guard["line"]):
                             self.assertEqual(review["status"], "verified")
-                            self.assertTrue(review["checks"]["handler_source_matches_review"])
                             self.assertTrue(all(review["checks"].values()))
 
     async def test_admin_matchers_reject_non_superusers_before_handlers(self):

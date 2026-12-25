@@ -92,7 +92,6 @@ _JOB_TITLES: dict[str, str] = {
     "auto_handle_inactive_sect_owners_job": "处理不活跃宗主",
     "reset_data_by_time_job": "早晚数据重置",
     "backup_database_files": "数据库备份",
-    "newapi_auto_checkin_daily": "NewAPI 自动签到",
 }
 
 

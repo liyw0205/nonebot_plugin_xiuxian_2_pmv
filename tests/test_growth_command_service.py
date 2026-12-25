@@ -59,7 +59,7 @@ def test_neutral_command_flow_returns_plans_and_replays_after_failed_delivery(gr
     request = context("claim-original-id")
     command = parse_growth_command("初次签到", claiming=True)
     result = service.execute(request, command)
-    assert "5000" in result.content.plain and balance(growth) == 5010
+    assert "5000000" in result.content.plain and balance(growth) == 5000010
     with DatabaseUnitOfWork(growth.game, read_only=True) as unit:
         receipt = unit.query_one("SELECT operation_id FROM growth_claims WHERE user_id='u'")
     assert receipt["operation_id"] == "growth:fake:account:u:claim-original-id"
@@ -80,7 +80,7 @@ def test_neutral_command_flow_returns_plans_and_replays_after_failed_delivery(gr
     growth.app.enabled = lambda: False
     replay = service.execute(request, command)
     delivery = asyncio.run(host.send(request, replay))
-    assert "不会再次发奖" in replay.content.plain and balance(growth) == 5010
+    assert "不会再次发奖" in replay.content.plain and balance(growth) == 5000010
     assert (delivery.message_id, delivery.reference_id) == ("real-message", "real-reference")
     assert host.sent[1][0].message_id == "claim-original-id"
     assert host.sent[1][0].reply_to_message_id == "reference"
@@ -140,15 +140,15 @@ def test_fake_host_complete_growth_guide_has_the_same_reward_and_refusal_contrac
         assert growth.app.dispatch(publish(growth, source, source).event_id)
     for title in ("讨伐妖兽", "山河委托"):
         result = service.execute(context(title), parse_growth_command(title, claiming=True))
-        assert "5000" in result.content.plain
+        assert "5000000" in result.content.plain
     refusal = service.execute(context("third"), parse_growth_command("宗门修行", claiming=True))
     assert (refusal.content.reason, refusal.content.subject) == ("growth_optional_limit", "sect_once")
     result = service.execute(context("graduation"), parse_growth_command("结业", claiming=True))
-    assert "10000" in result.content.plain
-    assert balance(growth) == 40010 and len(growth.app.repository.claims("u")) == 7
+    assert "10000000" in result.content.plain
+    assert balance(growth) == 40000010 and len(growth.app.repository.claims("u")) == 7
     assert "已结业" in service.execute(context(), parse_growth_command("")).content.plain
     replay = service.execute(context("graduation"), parse_growth_command("结业", claiming=True))
-    assert "不会再次发奖" in replay.content.plain and balance(growth) == 40010
+    assert "不会再次发奖" in replay.content.plain and balance(growth) == 40000010
 
 
 def test_unknown_error_is_not_disguised_as_known_rejection(growth):

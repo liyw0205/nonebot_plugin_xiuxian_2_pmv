@@ -1635,8 +1635,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         context.services["growth"] = GrowthGuideApplication(context.database.path("player_db"), context.database.path("game_db"),
             clock=context.clock, enabled=lambda: GROWTH_FEATURE.key not in disabled and
             (context.settings is None or context.settings.get("growth_guide_enabled", True) is True),
-            step_reward=lambda: context.settings.get("growth_step_stone", 5000) if context.settings else 5000,
-            graduation_reward=lambda: context.settings.get("growth_graduation_stone", 10000) if context.settings else 10000)
+            step_reward=lambda: context.settings.get("growth_step_stone", 5000000) if context.settings else 5000000,
+            graduation_reward=lambda: context.settings.get("growth_graduation_stone", 10000000) if context.settings else 10000000)
         configure_growth_application(context.services["growth"])
         context.services["sign_in"].growth_projector = context.services["growth"].dispatch
         context.services["buff"].growth_projector = context.services["growth"].dispatch

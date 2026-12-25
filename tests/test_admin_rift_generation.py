@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import random
+from urllib.parse import quote
 import re
 from pathlib import Path
 from threading import RLock
@@ -76,6 +77,8 @@ def _flow(tmp_path, *, migration=True):
         "_rift_from_world_state", "_sync_world_projection", "_generation_outcome",
         "_normalise_rift_target_node", "get_rift_target_nodes", "format_rift_target_nodes",
         "assign_rift_trial_node", "build_rift_data", "build_rift_appear_msg",
+        "get_rift_target_types", "build_rift_position_hint", "_nodes_of_types_in_heaven",
+        "_nearest_heavens_with_types", "_format_node_go_links",
     ), {
         "__package__": "nonebot_plugin_xiuxian_2.features.rift.presentation",
         "SimpleNamespace": SimpleNamespace, "hashlib": hashlib, "random": random,
@@ -87,7 +90,8 @@ def _flow(tmp_path, *, migration=True):
         "get_random_trial_nodes_by_realm": lambda: [{
             "realm": "realm", "heaven": "heaven", "node_id": "trial", "node_name": "Trial",
         }],
-        "get_random_trial_node": lambda: None,
+        "get_random_trial_node": lambda: None, "quote": quote,
+        "_load_map_data": lambda: {}, "_get_realm_heaven_order": lambda d, r: [],
         "assign_bot": assign_bot, "handle_send": send, "logger": logger,
         "report_exception": report_exception, "result_failure": result_failure,
     })

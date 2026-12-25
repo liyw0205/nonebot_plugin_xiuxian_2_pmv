@@ -39,8 +39,6 @@ from .mod.pokemon_box import *
 from .mod.random_anime_box import *
 from .mod.media_parse_link import *
 from .mod.bangumi_calendar import *
-from .mod.newapi_commands import *
-from .mod.newapi_scheduler import *  # noqa: F401 — 注册 12:30 自动签到
 from .mod.alist_webdav import *
 
 
@@ -83,8 +81,6 @@ __FUN_HELP__ = """**娱乐帮助**
 
 **其他**
 - Steam喜加一
-- NewAPI
-> newapi帮助 / newapi绑定 / newapi查看 / newapi签到 / newapi签到历史 / newapi自动签到 / newapi信息 / newapi删除
 - WebDAV
 > webdav帮助 / webdav查看 / webdav列表 / webdav信息 / webdav链接 / webdav文件；绑定和删除仅管理员可用
 - 链接解析（视频解析 / 解析链接）
@@ -155,7 +151,6 @@ async def fun_menu_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             ("今日番剧", "今日番剧"),
             ("WebDAV", "webdav帮助"),
             ("链接解析", "链接解析"),
-            ("NewAPI", "newapi帮助"),
             ("小游戏", "小游戏帮助"),
             ("点歌", "点歌帮助"),
         ],

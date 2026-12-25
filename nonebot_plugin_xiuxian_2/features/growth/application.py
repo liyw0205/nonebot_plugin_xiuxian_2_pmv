@@ -19,8 +19,8 @@ class GrowthGuideApplication:
         self.clock = clock
         self.repository = GrowthRepository(player_database, game_database, clock=clock)
         self.enabled = enabled or (lambda: True)
-        self.step_reward = step_reward or (lambda: 5000)
-        self.graduation_reward = graduation_reward or (lambda: 10000)
+        self.step_reward = step_reward or (lambda: 5000000)
+        self.graduation_reward = graduation_reward or (lambda: 10000000)
 
     def status(self, actor, category=None):
         if category not in (None, "basic", "optional", "records") and category not in CATALOG:

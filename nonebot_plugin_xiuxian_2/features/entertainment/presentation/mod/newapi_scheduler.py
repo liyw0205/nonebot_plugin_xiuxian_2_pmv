@@ -1,4 +1,4 @@
-"""NewAPI 每日自动签到。"""
+"""NewAPI 自动签到辅助逻辑（定时任务与指令已下架，函数保留用于内部兼容调用与测试）。"""
 from __future__ import annotations
 
 from .....compatibility.framework import require
@@ -6,18 +6,8 @@ from .....compatibility.framework import logger
 
 from .newapi_commands import run_scheduled_auto_checkins
 
-scheduler = require("nonebot_plugin_apscheduler").scheduler
 
 
-@scheduler.scheduled_job(
-    "cron",
-    hour=12,
-    minute=30,
-    id="newapi_auto_checkin_daily",
-    misfire_grace_time=600,
-    coalesce=True,
-    max_instances=1,
-)
 async def newapi_auto_checkin_daily():
     try:
         n = await run_scheduled_auto_checkins()

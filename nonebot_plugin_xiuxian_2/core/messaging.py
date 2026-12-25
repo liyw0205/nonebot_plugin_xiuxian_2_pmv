@@ -35,7 +35,13 @@ class TextReply:
 
     @property
     def plain(self) -> str:
-        lines = list(self.lines)
+        def _plain_seg(seg):
+            return f"{seg[0]}（{seg[1]}）" if isinstance(seg, tuple) and len(seg) == 2 else str(seg)
+
+        lines = [
+            "".join(_plain_seg(seg) for seg in item) if isinstance(item, list) else _plain_seg(item)
+            for item in self.lines
+        ]
         lines.extend(self.link_fallbacks or tuple(f"{label}：{command}" for label, command in self.links))
         if self.buttons:
             actions = self.button_fallbacks or tuple(command for _, command in self.buttons)

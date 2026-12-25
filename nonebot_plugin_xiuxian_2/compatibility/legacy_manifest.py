@@ -41,7 +41,6 @@ _JOB_IDS = (
     "demon_invasion_schedule",
     "dungeon_team_invite_expiry",
     "generate_all_bosses",
-    "newapi_auto_checkin_daily",
     "recover_user_stamina",
     "reset_message_rate_limits",
     "reset_data_by_time_job",

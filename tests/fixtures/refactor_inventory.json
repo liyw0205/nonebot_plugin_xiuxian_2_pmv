@@ -49,63 +49,6 @@
     },
     {
       "aliases": [],
-      "feature": "entertainment",
-      "name": "newapi信息",
-      "permission": "user"
-    },
-    {
-      "aliases": [
-        "newapi解绑"
-      ],
-      "feature": "entertainment",
-      "name": "newapi删除",
-      "permission": "user"
-    },
-    {
-      "aliases": [
-        "newapi"
-      ],
-      "feature": "entertainment",
-      "name": "newapi帮助",
-      "permission": "user"
-    },
-    {
-      "aliases": [
-        "newapi列表",
-        "newapi绑定列表"
-      ],
-      "feature": "entertainment",
-      "name": "newapi查看",
-      "permission": "user"
-    },
-    {
-      "aliases": [],
-      "feature": "entertainment",
-      "name": "newapi签到",
-      "permission": "user"
-    },
-    {
-      "aliases": [
-        "newapi签到记录"
-      ],
-      "feature": "entertainment",
-      "name": "newapi签到历史",
-      "permission": "user"
-    },
-    {
-      "aliases": [],
-      "feature": "entertainment",
-      "name": "newapi绑定",
-      "permission": "user"
-    },
-    {
-      "aliases": [],
-      "feature": "entertainment",
-      "name": "newapi自动签到",
-      "permission": "user"
-    },
-    {
-      "aliases": [],
       "feature": "status",
       "name": "ping测试",
       "permission": "superuser"
@@ -4130,12 +4073,6 @@
     },
     {
       "feature": "legacy_scheduler",
-      "id": "newapi_auto_checkin_daily",
-      "owner": "compatibility",
-      "schedule": "legacy"
-    },
-    {
-      "feature": "legacy_scheduler",
       "id": "recover_user_stamina",
       "owner": "compatibility",
       "schedule": "legacy"
@@ -4293,7 +4230,6 @@
     "demon_invasion_schedule",
     "dungeon_team_invite_expiry",
     "generate_all_bosses",
-    "newapi_auto_checkin_daily",
     "recover_user_stamina",
     "reset_data_by_time_job",
     "reset_message_rate_limits",

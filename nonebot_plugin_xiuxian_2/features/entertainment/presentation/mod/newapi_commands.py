@@ -34,15 +34,7 @@ from .newapi_store import (
     toggle_auto_checkin,
 )
 
-_NEWAPI_FUN_KW = dict(
-    md_type="娱乐",
-    k1="查看",
-    v1="newapi查看",
-    k2="签到",
-    v2="newapi签到",
-    k3="帮助",
-    v3="newapi帮助",
-)
+_NEWAPI_FUN_KW = dict(md_type="娱乐")
 
 runtime_ids = UUIDGenerator()
 _MAX_NEWAPI_LIST_RESPONSE_BYTES = 64 * 1024
@@ -344,46 +336,6 @@ async def _fetch_info_for_target(target: NewApiCheckinTarget) -> dict[str, Any]:
     )
 
 
-newapi_help_cmd = on_command("newapi帮助", aliases={"newapi", "NewAPI帮助"}, priority=5, block=True)
-newapi_bind_cmd = on_command("newapi绑定", priority=5, block=True)
-newapi_list_cmd = on_command("newapi查看", aliases={"newapi列表", "newapi绑定列表"}, priority=5, block=True)
-newapi_checkin_cmd = on_command("newapi签到", priority=5, block=True)
-newapi_info_cmd = on_command("newapi信息", priority=5, block=True)
-newapi_del_cmd = on_command("newapi删除", aliases={"newapi解绑"}, priority=5, block=True)
-newapi_history_cmd = on_command("newapi签到历史", aliases={"newapi签到记录"}, priority=5, block=True)
-newapi_auto_cmd = on_command("newapi自动签到", priority=5, block=True)
-
-__NEWAPI_HELP__ = """NewAPI 帮助
-
-【绑定】
-1. newapi绑定 站点用户ID#令牌#接口地址
-2. newapi绑定 cookie 站点用户ID#session或完整Cookie#接口地址
-
-【查询与管理】
-1. newapi查看
-> 本 QQ 已绑定的全部账号（带序号）
-2. newapi签到 [序号]
-> 默认全部；序号可写 1、1,3 或 2-4（会记入签到历史，保留最近 3 次）
-3. newapi签到历史
-> 查看最近签到记录
-4. newapi自动签到 序号
-> 切换该账号每日 12:30 自动签到（开/关）
-5. newapi信息 [序号]
-> 拉取站点用户信息，默认同上
-6. newapi删除 序号|全部
-> 须写序号（如 1、1,3）或写 全部
-
-说明
-> # 用于分隔各项绑定信息。依次填写 站点用户ID#令牌或Cookie#接口地址。密钥中可含 #，接口须为最后一段。"""
-
-
-@newapi_help_cmd.handle(parameterless=[Cooldown(cd_time=2)])
-async def newapi_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    await handle_send(bot, event, __NEWAPI_HELP__, **_NEWAPI_FUN_KW)
-    await newapi_help_cmd.finish()
-
-
-@newapi_bind_cmd.handle(parameterless=[Cooldown(cd_time=3)])
 async def newapi_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     mode, api_user_id, secret, url = _parse_bind_args(args.extract_plain_text())
     if not api_user_id or not secret:
@@ -394,10 +346,10 @@ async def newapi_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             "格式：newapi绑定 站点用户ID#令牌#接口地址\n"
             "或：newapi绑定 cookie 站点用户ID#Cookie#接口地址\n"
             "说明：# 用于分隔各项绑定信息；接口地址放在最后一段。\n"
-            "详见：newapi帮助",
+            "请核对绑定格式后重试。",
             **_NEWAPI_FUN_KW,
         )
-        await newapi_bind_cmd.finish()
+        return
 
     base_url = normalize_base_url(url)
     ok, msg = await run_blocking_io(
@@ -411,17 +363,15 @@ async def newapi_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         timeout=35,
     )
     await handle_send(bot, event, msg if ok else f"绑定失败：{msg}", **_NEWAPI_FUN_KW)
-    await newapi_bind_cmd.finish()
+    return
 
 
-@newapi_list_cmd.handle(parameterless=[Cooldown(cd_time=2)])
 async def newapi_list_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     message = await run_blocking_io(_format_list_message, _qq(event), timeout=10)
     await handle_send(bot, event, message, **_NEWAPI_FUN_KW)
-    await newapi_list_cmd.finish()
+    return
 
 
-@newapi_checkin_cmd.handle(parameterless=[Cooldown(cd_time=8)])
 async def newapi_checkin_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     qq = _qq(event)
     result = await run_blocking_io(
@@ -441,7 +391,7 @@ async def newapi_checkin_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
             "invalid_selector": result.message,
         }
         await handle_send(bot, event, messages.get(result.status, "绑定数据暂不可用。"), **_NEWAPI_FUN_KW)
-        await newapi_checkin_cmd.finish()
+        return
 
     blocks: list[str] = ["【NewAPI 签到】", ""]
     reply_bytes = len("【NewAPI 签到】\n\n".encode("utf-8"))
@@ -468,10 +418,9 @@ async def newapi_checkin_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         blocks.append("部分签到结果因消息长度限制未展示。")
 
     await handle_send(bot, event, "\n".join(blocks).strip(), **_NEWAPI_FUN_KW)
-    await newapi_checkin_cmd.finish()
+    return
 
 
-@newapi_info_cmd.handle(parameterless=[Cooldown(cd_time=8)])
 async def newapi_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     qq = _qq(event)
     result = await run_blocking_io(
@@ -491,7 +440,7 @@ async def newapi_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             "invalid_selector": result.message,
         }
         await handle_send(bot, event, messages.get(result.status, "绑定数据暂不可用。"), **_NEWAPI_FUN_KW)
-        await newapi_info_cmd.finish()
+        return
 
     semaphore = asyncio.Semaphore(_NEWAPI_INFO_CONCURRENCY)
 
@@ -511,10 +460,9 @@ async def newapi_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         format_user_info_reply(blocks, max_bytes=_MAX_NEWAPI_INFO_REPLY_BYTES),
         **_NEWAPI_FUN_KW,
     )
-    await newapi_info_cmd.finish()
+    return
 
 
-@newapi_del_cmd.handle(parameterless=[Cooldown(cd_time=2)])
 async def newapi_del_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     text = args.extract_plain_text()
     indices = _parse_delete_indices(text)
@@ -527,7 +475,7 @@ async def newapi_del_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
             "或：newapi删除 全部",
             **_NEWAPI_FUN_KW,
         )
-        await newapi_del_cmd.finish()
+        return
 
     ok, msg = await run_blocking_io(
         delete_accounts,
@@ -537,7 +485,7 @@ async def newapi_del_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         timeout=35,
     )
     await handle_send(bot, event, msg if ok else f"删除失败：{msg}", **_NEWAPI_FUN_KW)
-    await newapi_del_cmd.finish()
+    return
 
 
 def _format_checkin_history(qq_id: str) -> str:
@@ -562,14 +510,12 @@ def _format_checkin_history(qq_id: str) -> str:
     return message
 
 
-@newapi_history_cmd.handle(parameterless=[Cooldown(cd_time=2)])
 async def newapi_history_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     message = await run_blocking_io(_format_checkin_history, _qq(event), timeout=10)
     await handle_send(bot, event, message, **_NEWAPI_FUN_KW)
-    await newapi_history_cmd.finish()
+    return
 
 
-@newapi_auto_cmd.handle(parameterless=[Cooldown(cd_time=2)])
 async def newapi_auto_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     text = args.extract_plain_text()
     ok, msg = await run_blocking_io(
@@ -580,4 +526,4 @@ async def newapi_auto_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         timeout=35,
     )
     await handle_send(bot, event, msg if ok else f"操作失败：{msg}", **_NEWAPI_FUN_KW)
-    await newapi_auto_cmd.finish()
+    return

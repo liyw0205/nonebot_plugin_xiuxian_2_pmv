@@ -823,291 +823,192 @@
       }
     },
     {
-      "id": "command:entertainment:newapi信息",
-      "kind": "commands",
-      "entry": "entertainment:newapi信息 (aliases: )",
-      "status": "已迁移",
-      "reason": "The information handler resolves credentials from the feature-owned SQLite account repository and returns secret-bearing values only inside a repr-redacted DTO. Remote user-info requests preserve token/cookie inference when mode is absent, use a no-retry client, a 5/15 second timeout, a 512 KiB streaming response cap, at most eight selected accounts, and four concurrent blocking tasks. The compatibility handler formats and sends a UTF-8 byte-bounded reply, including reserved room for its truncation notice. Existing JSON credentials are imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi信息",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi信息",
+      "entry": "newapi信息",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:279 newapi_info_cmd = on_command('newapi信息') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403 newapi_info_ -> run_blocking_io(EntertainmentApplication.resolve_info_targets) -> EntertainmentRepository.resolve_info_targets -> bounded SQLite account query -> NewApiCheckinTarget DTOs",
-        "EntertainmentRepository.resolve_info_targets -> at most 8 selected targets; missing, invalid, corrupt, or over-row database state returns a status without reading or rewriting legacy credential JSON",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403 newapi_info_ -> bounded semaphore(4) -> _fetch_info_for_target -> run_blocking_io(fetch_user_self, timeout=18) -> GET /api/user/self with Authorization or Cookie credentials",
-        "fetch_user_self -> newapi_client._request -> info_http_client(retries=0, timeout=(5,15)) -> streaming JSON response cap 512 KiB -> close response -> bounded result",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403 newapi_info_ -> format_user_info_block -> format_user_info_reply (64 KiB UTF-8 byte bound with truncation notice reserved) -> handle_send -> adapter sender/message-history path"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:42",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:31-35",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:18-27,85-214",
-        "nonebot_plugin_xiuxian_2/features/entertainment/schemas.py:27-50",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_client.py:8-17,45-54,93-191,210-269",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:264-275,402-442",
-        "nonebot_plugin_xiuxian_2/infrastructure/http/proxy.py:155-185",
-        "nonebot_plugin_xiuxian_2/features/entertainment/io_runtime.py:36-73",
-        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-268",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_sender.py:66-85",
-        "tests/test_entertainment_account_list_repository.py:82-111",
-        "tests/test_entertainment_newapi_list_contract.py:61-81",
-        "tests/test_newapi_checkin_client.py:59-94",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:279",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi信息"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi信息"
       }
     },
     {
-      "id": "command:entertainment:newapi删除",
-      "kind": "commands",
-      "entry": "entertainment:newapi删除 (aliases: newapi解绑)",
-      "status": "已迁移",
-      "reason": "Account deletion now mutates feature-owned SQLite rows through EntertainmentApplication and EntertainmentRepository. The account mutation and operation-ledger receipt commit in the same immediate transaction; a prior started operation with unknown outcome is explicitly rejected rather than blindly replayed. Legacy JSON credentials are imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi删除",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi删除",
+      "entry": "newapi删除",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:280 newapi_del_cmd = on_command('newapi删除') aliases=newapi解绑 -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:446 newapi_del_ -> parse requested account indices -> run_blocking_io(newapi_store.delete_accounts, deterministic message operation_id)",
-        "newapi_store.delete_accounts -> EntertainmentApplication.delete_accounts -> EntertainmentRepository.delete_accounts",
-        "EntertainmentRepository._write_operation -> one immediate SQLite UoW begins the operation ledger, mutates entertainment_newapi_accounts, and writes the outcome receipt before commit",
-        "EntertainmentRepository.delete_accounts -> remove all rows or reindex surviving rows in entertainment_newapi_accounts; no runtime JSON read/write",
-        "a legacy started operation whose outcome cannot be confirmed is recorded as rejected and returned without blindly replaying a delete; callers must check account state",
-        "successful outcome -> newapi_del_ handle_send -> adapter sender/message-history path; legacy JSON remains retained migration source data"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:104-129",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:445-468",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:110-130",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:301-430",
-        "nonebot_plugin_xiuxian_2/infrastructure/database/ledger.py:106-143",
-        "tests/test_entertainment_delete_repository.py:1-106",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:280",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:446"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi删除"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi删除"
       }
     },
     {
-      "id": "command:entertainment:newapi帮助",
-      "kind": "commands",
-      "entry": "entertainment:newapi帮助 (aliases: newapi)",
-      "status": "允许保留的兼容路径",
-      "reason": "The default handler sends only the built-in help text and does not read NewAPI account/history state or call the remote API. Startup import creates the module's empty data directories and initializes path-only store objects; the shared cooldown reads runtime config and uses transient rate-limit state, while delivery may write generic message history. Keep this user-facing adapter through the compatibility period; P7 independently governs release-based removal.",
+      "id": "legacy-command-not-registered:entertainment:newapi帮助",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi帮助",
+      "entry": "newapi帮助",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:275 newapi_help_cmd = on_command('newapi帮助') aliases=NewAPI帮助,newapi -> compatibility matcher",
-        "xiuxian_entertainment package import -> newapi_commands imports newapi_store -> ensure newapi_bindings and newapi_checkin_history directories; construct EntertainmentApplication/Repository without opening the database or account files",
-        "newapi_help_cmd parameterless Cooldown -> JsonConfig reads config.json (creates defaults only if missing) through its single class-level mtime cache -> limit_all_run updates process-local user counters, reset by the one-minute scheduler; per-command cooldown entries expire after 2 seconds",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:309 newapi_help_ -> sends static __NEWAPI_HELP__ text through handle_send -> delivery_service.reply -> adapter sender -> shared operational message-history writer when enabled; no newapi_store/newapi_client call and no NewAPI business-state read/write or HTTP request"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:42",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:21-32",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:21-28",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:9-11",
-        "nonebot_plugin_xiuxian_2/features/_migrated_application.py:46-50",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:10-14",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/cooldown.py:38-48,216-264,293-324,399-418",
-        "nonebot_plugin_xiuxian_2/infrastructure/config/main.py:360-363,422-448",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py:1295-1395,1397-1423",
-        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-263",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_records.py:399-432",
-        "nonebot_plugin_xiuxian_2/infrastructure/database/message_archive.py:161-168,781-808",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:239-266",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:275",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:309"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi帮助"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi帮助"
       }
     },
     {
-      "id": "command:entertainment:newapi查看",
-      "kind": "commands",
-      "entry": "entertainment:newapi查看 (aliases: newapi列表, newapi绑定列表)",
-      "status": "已迁移",
-      "reason": "The default listing read now goes through EntertainmentApplication.list_account_summaries -> EntertainmentRepository and returns a bounded, secret-free summary DTO from feature-owned SQLite state. Existing account JSON is imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi查看",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi查看",
+      "entry": "newapi查看",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:277 newapi_list_cmd = on_command('newapi查看') aliases=newapi列表,newapi绑定列表 -> compatibility matcher",
-        "xiuxian_entertainment package import -> newapi_commands imports newapi_store -> constructs EntertainmentApplication/Repository without opening the database or account files",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:346 newapi_list_ -> run_blocking_io(_format_list_message) -> newapi_store.list_account_summaries -> EntertainmentApplication.list_account_summaries -> EntertainmentRepository.list_account_summaries",
-        "repository queries entertainment_newapi_accounts with a 48-row cap; no runtime credential JSON read/write",
-        "repository projects only api_user_id/mode/base_url/label/auto_checkin into NewApiAccountSummary; secret/token/cookie values never leave the repository, URL userinfo/query/fragment are omitted, and display fields are bounded",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:346 newapi_list_ -> handle_send -> delivery_service.reply -> adapter sender -> shared operational message-history writer when enabled; rendered list is capped at 64 KiB and this path makes no business-state mutation or NewAPI HTTP request",
-        "parameterless Cooldown -> shared JsonConfig/config cache and process-local rate counters; this generic command middleware is recorded separately in backlog where its user-cardinality limit is absent"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:42",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:21-32,68-86",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:9-22",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:9-105",
-        "nonebot_plugin_xiuxian_2/features/entertainment/schemas.py:17-31",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/cooldown.py:38-48,216-264,293-324,399-418",
-        "nonebot_plugin_xiuxian_2/infrastructure/config/main.py:360-363,422-448",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py:1295-1395,1397-1423",
-        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-263",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_records.py:399-432",
-        "nonebot_plugin_xiuxian_2/infrastructure/database/message_archive.py:161-168,781-808",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:150-180",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:277",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:346"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi查看"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi查看"
       }
     },
     {
-      "id": "command:entertainment:newapi签到",
-      "kind": "commands",
-      "entry": "entertainment:newapi签到 (aliases: )",
-      "status": "已迁移",
-      "reason": "Manual check-in now resolves credential targets through EntertainmentApplication -> EntertainmentRepository with a 1 MiB file cap, 48-row cap, bounded credential fields, and a selector/range cap; missing, invalid, or oversized files are not created, backed up, or rewritten. The POST response is streamed with a 1 MiB cap, aggregate reply is capped at 64 KiB, and the three-row JSON history is updated through a bounded 64 KiB atomic writer. Persistent credentials/history remain compatibility data, not disposable cache.",
+      "id": "legacy-command-not-registered:entertainment:newapi签到",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi签到",
+      "entry": "newapi签到",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:278 newapi_checkin_cmd = on_command('newapi签到') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353 newapi_checkin_ -> run_blocking_io(newapi_store.resolve_checkin_targets) -> EntertainmentApplication.resolve_checkin_targets -> EntertainmentRepository.resolve_checkin_targets -> bounded SQLite account selection; account index, selector length, range span, credential fields, and account count are capped",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353 newapi_checkin_ -> run_blocking_io(_run_manual_checkin_for_target) -> NewAPI POST /api/user/checkin through shared http_client.request(stream=True); decoded response bytes are capped at 1 MiB and the response is closed",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:194 _run_checkin_for_target -> newapi_store.append_checkin_history -> EntertainmentApplication.append_checkin_history -> EntertainmentRepository.append_checkin_history -> replace the user's three bounded SQL history rows",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353 newapi_checkin_ formats at most 64 KiB of aggregate results and sends through handle_send; scheduled auto-check-in remains on its separate frozen path"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:190-243,352-400",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:100-103",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:23-42",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:90-225",
-        "nonebot_plugin_xiuxian_2/features/entertainment/schemas.py:35-55",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_client.py:92-164,179-186",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:278",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi签到"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi签到"
       }
     },
     {
-      "id": "command:entertainment:newapi签到历史",
-      "kind": "commands",
-      "entry": "entertainment:newapi签到历史 (aliases: newapi签到记录)",
-      "status": "已迁移",
-      "reason": "The history command reads the three-row, bounded NewAPI history owned by entertainment_newapi_checkin_history through EntertainmentApplication and EntertainmentRepository. History URL display data is sanitized and the reply is byte bounded; legacy JSON history is imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi签到历史",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi签到历史",
+      "entry": "newapi签到历史",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:281 newapi_history_cmd = on_command('newapi签到历史') aliases=newapi签到记录 -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:494 newapi_history_ -> run_blocking_io(_format_checkin_history) -> newapi_store.load_checkin_history -> EntertainmentApplication.list_checkin_history -> EntertainmentRepository.list_checkin_history -> bounded SQL history query -> handle_send"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:471-497",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:101-103",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:138-160",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:487-510",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:281",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:494"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi签到历史"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi签到历史"
       }
     },
     {
-      "id": "command:entertainment:newapi绑定",
-      "kind": "commands",
-      "entry": "entertainment:newapi绑定 (aliases: )",
-      "status": "已迁移",
-      "reason": "Account binding validates bounded credentials and inserts them into entertainment_newapi_accounts through EntertainmentApplication and EntertainmentRepository. The SQL account mutation and operation-ledger receipt commit atomically; no runtime JSON account write remains. Existing JSON accounts are imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi绑定",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi绑定",
+      "entry": "newapi绑定",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:276 newapi_bind_cmd = on_command('newapi绑定') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:315 newapi_bind_ -> run_blocking_io(newapi_store.append_account, message operation_id) -> EntertainmentApplication.bind_newapi_account -> EntertainmentRepository.bind_account -> validate fields and cap at 48 -> insert entertainment_newapi_accounts and operation-ledger receipt in one immediate transaction -> handle_send"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:315-342",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:49-78",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:101-109",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:297-355",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:276",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:315"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi绑定"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi绑定"
       }
     },
     {
-      "id": "command:entertainment:newapi自动签到",
-      "kind": "commands",
-      "entry": "entertainment:newapi自动签到 (aliases: )",
-      "status": "已迁移",
-      "reason": "The command toggles auto_checkin in the feature-owned SQL account repository with an operation-ledger receipt in the same transaction. The daily scheduler consumes bounded SQL pages of account snapshots and writes results to the same SQL history owner; check-in POST requests use the no-retry client and remain outside the event loop.",
+      "id": "legacy-command-not-registered:entertainment:newapi自动签到",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi自动签到",
+      "entry": "newapi自动签到",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:282 newapi_auto_cmd = on_command('newapi自动签到') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:501 newapi_auto_ -> run_blocking_io(newapi_store.toggle_auto_checkin, message operation_id) -> EntertainmentApplication.toggle_auto_checkin -> EntertainmentRepository.toggle_auto_checkin -> update account and operation ledger in one immediate transaction -> handle_send",
-        "newapi_scheduler.newapi_auto_checkin_daily -> run_scheduled_auto_checkins -> bounded pages from newapi_store.list_auto_checkin_bindings -> EntertainmentApplication.list_auto_checkin_targets -> EntertainmentRepository.list_auto_checkin_targets -> _run_checkin_for_target -> SQL check-in history"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:225-258,500-512",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:131-151",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:97-142",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:243-291,431-510",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_scheduler.py:7-28",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:282",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:501"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi自动签到"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi自动签到"
@@ -11062,35 +10963,6 @@
       }
     },
     {
-      "id": "job:newapi_auto_checkin_daily",
-      "kind": "legacy_jobs",
-      "entry": "job:newapi_auto_checkin_daily",
-      "status": "允许保留的兼容路径",
-      "reason": "The composition root explicitly keeps legacy APScheduler decorators for the compatibility release. Retain until the independent P7 release gate permits removal; this allowance does not assert that job internals are feature-owned.",
-      "unknown_edge": null,
-      "call_graph": [
-        "production NoneBot startup -> plugin.install_driver_hooks -> ensure_jobs -> legacy scheduler manifest JobSpec registration with handler=legacy_job_handler(job.id)",
-        "admin POST /api/v1/scheduler/newapi_auto_checkin_daily/run -> scheduler blueprint run_job -> JobExecutor.run_sync -> JobExecutor.run -> registered legacy_job_handler(newapi_auto_checkin_daily)",
-        "legacy_job_handler(newapi_auto_checkin_daily) -> _TARGETS/_ALIASES or xiuxian_scheduler fallback -> importlib.import_module -> target(*args, **kwargs)",
-        "separate automatic path when this job has a legacy scheduled_job declaration: plugin startup imports its declaring module -> DeferredScheduler captures the original decorated function -> ensure_jobs.activate_scheduler_bridge -> APScheduler.add_job(original function); this path does not call legacy_job_handler"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/plugin.py:1211-1244",
-        "nonebot_plugin_xiuxian_2/compatibility/legacy_manifest.py:18-68",
-        "nonebot_plugin_xiuxian_2/adapters/web/app.py:466-473",
-        "nonebot_plugin_xiuxian_2/adapters/web/blueprints/scheduler.py:16-32",
-        "nonebot_plugin_xiuxian_2/infrastructure/scheduler/runner.py:22-94",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-18",
-        "nonebot_plugin_xiuxian_2/compatibility/legacy_jobs.py:42-75",
-        "nonebot_plugin_xiuxian_2/compatibility/scheduler.py:48-91,122-128"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "job_id": "newapi_auto_checkin_daily"
-      }
-    },
-    {
       "id": "job:recover_user_stamina",
       "kind": "legacy_jobs",
       "entry": "job:recover_user_stamina",
@@ -14746,63 +14618,6 @@
       },
       {
         "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi信息",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi解绑"
-        ],
-        "feature": "entertainment",
-        "name": "newapi删除",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi"
-        ],
-        "feature": "entertainment",
-        "name": "newapi帮助",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi列表",
-          "newapi绑定列表"
-        ],
-        "feature": "entertainment",
-        "name": "newapi查看",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi签到",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi签到记录"
-        ],
-        "feature": "entertainment",
-        "name": "newapi签到历史",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi绑定",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi自动签到",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
         "feature": "status",
         "name": "ping测试",
         "permission": "superuser"
@@ -17898,7 +17713,6 @@
       "demon_invasion_schedule",
       "dungeon_team_invite_expiry",
       "generate_all_bosses",
-      "newapi_auto_checkin_daily",
       "recover_user_stamina",
       "reset_data_by_time_job",
       "reset_message_rate_limits",

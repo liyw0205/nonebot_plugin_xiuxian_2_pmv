@@ -81,11 +81,11 @@ def test_g2_01_complete_lifetime_reward_and_third_optional_rejected(growth):
     for source in ("boss_attack", "map_mission_complete", "sect_task_complete", "dungeon_clear"):
         growth.app.project(event(growth, source, source))
     for key in OPTIONAL[:2]:
-        assert growth.app.claim(growth.actor, f"claim:{key}", key).reward_text == "5000"
+        assert growth.app.claim(growth.actor, f"claim:{key}", key).reward_text == "5000000"
     rejected = growth.app.claim(growth.actor, "third", OPTIONAL[2])
     assert (rejected.state, rejected.reason) == ("rejected", "growth_optional_limit")
-    assert growth.app.claim(growth.actor, "graduation", "结业").reward_text == "10000"
-    assert balance(growth) == 40010
+    assert growth.app.claim(growth.actor, "graduation", "结业").reward_text == "10000000"
+    assert balance(growth) == 40000010
     assert len(growth.app.repository.claims("u")) == 7
     status = growth.app.status(growth.actor)
     assert status.optional_used == 2 and status.graduation_state == "applied"
@@ -211,7 +211,7 @@ def test_g2_05_two_real_claim_connections_share_two_optional_limit(growth):
         results = [future.result(timeout=5) for future in futures]
     assert sorted(row.state for row in results) == ["applied", "rejected"]
     assert next(row for row in results if row.state == "rejected").reason == "growth_optional_limit"
-    assert growth.app.status(growth.actor).optional_used == 2 and balance(growth) == 30010
+    assert growth.app.status(growth.actor).optional_used == 2 and balance(growth) == 30000010
 
 
 def test_g2_06_basic_goals_claimable_in_any_order_but_optionals_wait_for_basics(growth):
@@ -240,10 +240,10 @@ def test_g2_07_large_stone_and_ignored_financial_write_roll_back_together(growth
     assert balance(growth) == 10**30 and counts(growth) == initial
     with DatabaseUnitOfWork(growth.game, immediate=True) as unit:
         unit.execute("DROP TRIGGER reject_write")
-    assert growth.app.claim(growth.actor, "claim", "sign_once").after_text == str(10**30 + 5000)
+    assert growth.app.claim(growth.actor, "claim", "sign_once").after_text == str(10**30 + 5000000)
     assert growth.app.claim(growth.actor, "claim", "sign_once").replayed
     assert growth.app.claim(growth.actor, "different-message", "sign_once").replayed
-    assert balance(growth) == 10**30 + 5000
+    assert balance(growth) == 10**30 + 5000000
 
 
 def test_alias_replay_binds_message_before_another_goal_is_requested(growth):
@@ -252,7 +252,7 @@ def test_alias_replay_binds_message_before_another_goal_is_requested(growth):
     with pytest.raises(DomainError) as error:
         growth.app.claim(growth.actor, "alias", "cultivate_30")
     assert error.value.code == "operation_conflict"
-    assert balance(growth) == 20010
+    assert balance(growth) == 20000010
 
 
 def test_g2_08_disabled_feature_keeps_receipts_and_separates_avatar(growth):
@@ -321,8 +321,8 @@ def test_configuration_changes_do_not_change_frozen_failure_plan_or_paid_receipt
     with DatabaseUnitOfWork(growth.game, immediate=True) as unit:
         unit.execute("DROP TRIGGER reject_write")
     result = growth.app.claim(growth.actor, "frozen", "sign_once")
-    assert result.reward_text == "5000" and balance(growth) == 5010
-    assert growth.app.claim(growth.actor, "replay", "sign_once").reward_text == "5000"
+    assert result.reward_text == "5000000" and balance(growth) == 5000010
+    assert growth.app.claim(growth.actor, "replay", "sign_once").reward_text == "5000000"
     reply = status_message(growth.app.status(growth.actor), step_reward=7000, graduation_reward=10000)
     assert "已到账5000" in reply.plain and "未领取预计45000" in reply.plain
 
@@ -401,8 +401,8 @@ def test_exact_legacy_integer_and_scientific_balances_survive_claim(growth, raw,
         unit.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(?)" if type(raw) is int else
                      "UPDATE user_xiuxian SET stone=?", (str(raw) if type(raw) is int else raw,))
     result = growth.app.claim(growth.actor, "claim", "sign_once")
-    assert result.before_text == str(expected) and result.after_text == str(expected + 5000)
-    assert balance(growth) == expected + 5000
+    assert result.before_text == str(expected) and result.after_text == str(expected + 5000000)
+    assert balance(growth) == expected + 5000000
 
 
 @pytest.mark.parametrize("raw,reason", ((float(2**53), "stone_precision_lost_real"),
@@ -441,7 +441,7 @@ def test_corrupt_claim_cannot_authorize_next_reward_or_fake_successful_replay(gr
         with pytest.raises(DomainError) as error:
             growth.app.claim(growth.actor, operation, key)
         assert error.value.code == "growth_receipt_invalid"
-    assert counts(growth) == previous and balance(growth) == 5010
+    assert counts(growth) == previous and balance(growth) == 5000010
 
 
 @pytest.mark.parametrize("damage", ("invalid-json", "missing-result", "wrong-state"))
@@ -461,7 +461,7 @@ def test_corrupt_financial_ledger_has_a_specific_failure_not_a_success(growth, d
     with pytest.raises(DomainError) as error:
         growth.app.claim(growth.actor, "sign-claim", "sign_once")
     assert error.value.code == "growth_receipt_invalid"
-    assert counts(growth) == previous and balance(growth) == 5010
+    assert counts(growth) == previous and balance(growth) == 5000010
 
 
 def test_growth_status_latency_and_indexed_per_user_queries(growth):

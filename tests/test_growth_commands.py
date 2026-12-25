@@ -210,14 +210,14 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
             assert "可领取" in delivered.call_args.args[2] and "command=" in delivered.call_args.args[2]
             assert delivered.call_args.kwargs["native_markdown"] is True
             await dispatch("领取成长奖励 初次签到", 100)
-            assert "5000" in delivered.call_args.args[2] and balance(growth) == 5010
+            assert "5000000" in delivered.call_args.args[2] and balance(growth) == 5000010
             row = growth.app.repository.claims("u")[0]
             original_message_id = "100" if transport == "onebot" else f"{transport}-100"
             assert row["operation_id"] == f"growth:{bot.adapter.get_name()}:{bot.self_id}:u:{original_message_id}"
             await dispatch("领取成长奖励 初次签到", 100)
-            assert balance(growth) == 5010
+            assert balance(growth) == 5000010
             await dispatch("领取成长奖励 初次签到", 101)
-            assert "不会再次发奖" in delivered.call_args.args[2] and balance(growth) == 5010
+            assert "不会再次发奖" in delivered.call_args.args[2] and balance(growth) == 5000010
             await dispatch("修行目标 记录")
             assert "初次签到" in delivered.call_args.args[2]
             await dispatch("修行目标帮助")
@@ -245,9 +245,9 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
             await dispatch("修行目标")
             assert "当前目标：结业" in delivered.call_args.kwargs["fallback_msg"]
             await dispatch("领取成长奖励 结业")
-            assert "10000" in delivered.call_args.kwargs["fallback_msg"] and balance(growth) == 40010
+            assert "10000000" in delivered.call_args.kwargs["fallback_msg"] and balance(growth) == 40000010
             await dispatch("领取成长奖励 结业")
-            assert balance(growth) == 40010
+            assert balance(growth) == 40000010
             await dispatch("修行目标")
             assert "已结业" in delivered.call_args.kwargs["fallback_msg"]
             assert len(growth.app.repository.claims("u")) == 7
