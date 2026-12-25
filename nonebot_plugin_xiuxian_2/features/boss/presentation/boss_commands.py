@@ -1411,6 +1411,8 @@ def _world_boss_refresh_failure(reason, subject):
         'world_boss_refresh_state_write_rejected': '世界BOSS状态未能保存，本次刷新已撤销，请稍后重试。',
         'world_boss_refresh_receipt_write_rejected': '刷新记录未能保存，本次刷新已撤销，请稍后重试。',
     }
+    from ....core.player_reasons import reason_text
+    messages = {code: text for code, text in messages.items() if not reason_text(code)}
     return result_failure('世界BOSS全部生成', {'status': reason, 'reason': reason, 'subject': subject}, messages=messages)
 
 
@@ -1497,6 +1499,8 @@ def _world_boss_spawn_failure(reason, subject):
         'world_boss_spawn_state_write_rejected': '世界BOSS场次未能保存，本次生成已撤销，请稍后重试。',
         'world_boss_spawn_receipt_write_rejected': '生成记录未能保存，本次生成已撤销，请稍后重试。',
     }
+    from ....core.player_reasons import reason_text
+    messages = {code: text for code, text in messages.items() if not reason_text(code)}
     return result_failure('世界BOSS生成', {'status': reason, 'reason': reason, 'subject': subject}, messages=messages)
 
 

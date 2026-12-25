@@ -342,6 +342,7 @@ def test_unknown_command_fault_and_flow_and_failed_reply_propagate(state):
                                   'world_boss_refresh_receipt_invalid', 'world_boss_refresh_state_write_rejected',
                                   'world_boss_refresh_receipt_write_rejected'])
 def test_manual_failure_reason_and_subject_survive_real_plain_delivery(state, onebot, reason):
+    from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
     from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossFullRefreshResult
     from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import MessageDeliveryService
     from nonebot_plugin_xiuxian_2.adapters.nonebot.delivery_transport import NoneBotMessageTransport
@@ -360,5 +361,12 @@ def test_manual_failure_reason_and_subject_survive_real_plain_delivery(state, on
             patch(path+'get_message_reference_id', return_value=None), patch(path+'send_group_message', sent):
         asyncio.run(boss.generate_all_bosses(bot, event, args))
     reply = sent.call_args.kwargs['message']
-    assert reason in reply and '主体：subject-test' in reply
+    expected = reason_text(reason) or {
+        'world_boss_generated_invalid': '生成的BOSS不符合配置',
+        'world_boss_state_invalid': '世界BOSS记录无法核对',
+        'world_boss_refresh_receipt_invalid': '历史刷新记录有误',
+        'world_boss_refresh_state_write_rejected': '世界BOSS状态未能保存',
+        'world_boss_refresh_receipt_write_rejected': '刷新记录未能保存',
+    }[reason]
+    assert expected in reply and reason not in reply and '定位号' not in reply
     assert sent.call_args.kwargs['source_message_id'] == 'manual-test'
