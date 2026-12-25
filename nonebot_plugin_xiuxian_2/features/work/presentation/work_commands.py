@@ -571,14 +571,10 @@ def _schedule_work_reminder(
     *,
     offer: dict | None = None,
 ) -> None:
-    from ....infrastructure.clock_parsing import parse_cd_datetime
+    from ....infrastructure.clock_parsing import business_now, to_business_naive_strict
 
-    now = runtime_clock.now()
-    refreshed_at = parse_cd_datetime((offer or {}).get("refresh_time"), default=now)
-    if refreshed_at.tzinfo is None and now.tzinfo is not None:
-        refreshed_at = refreshed_at.replace(tzinfo=timezone.utc)
-    elif refreshed_at.tzinfo is not None and now.tzinfo is None:
-        refreshed_at = refreshed_at.astimezone(timezone.utc).replace(tzinfo=None)
+    now_bj = business_now(runtime_clock)
+    refreshed_at = to_business_naive_strict((offer or {}).get("refresh_time")) or now_bj
     work_reminder_application.schedule(
         user_id,
         status=3,

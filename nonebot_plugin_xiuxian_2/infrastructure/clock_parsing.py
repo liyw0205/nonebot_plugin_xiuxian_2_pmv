@@ -87,6 +87,32 @@ def format_cd_time(value: Any = None) -> str:
     return dt.strftime(CD_TIME_FORMAT)
 
 
+def to_business_naive_strict(value: Any) -> datetime | None:
+    """严格业务时间归一（供秘境/悬赏等结算与过期判定使用）：
+
+    - 带 tzinfo 或时区后缀（+08:00 / Z 等）：按绝对时刻转北京时间 naive；
+    - 带小数秒的 naive：视为 ``format_cd_time`` 写入的北京时间（绝不猜测为 UTC）；
+    - 无小数秒且无 tz 的 naive：历史 ``CURRENT_TIMESTAMP`` / 旧 UTC 写入，按 UTC 还原北京时间；
+    - 空白 / ``'0'`` / 不可解析：返回 ``None``。
+    """
+    if value is None or is_blank_cd_time(value):
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            return to_business_naive(value)
+        return value
+    text = str(value).strip()
+    has_tz = text.endswith(("Z", "z")) or (("+" in text[10:]) or ("-" in text[10:]))
+    dt = to_business_naive(text)
+    if dt is None:
+        return None
+    if has_tz:
+        return dt
+    if "." in text:
+        return dt
+    return to_business_naive(dt, naive_is_utc=True)
+
+
 def is_blank_cd_time(value: Any) -> bool:
     if value is None:
         return True
@@ -130,7 +156,7 @@ def _parse_for_elapsed(value: Any, current_bj: datetime) -> datetime | None:
     has_tz = isinstance(value, str) and ("+" in value or value.strip().endswith("Z")) and "T" in value
     if has_tz:
         return dt  # already converted from explicit tz
-    utc_now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+    utc_now_naive = current_bj.replace(tzinfo=BUSINESS_TZ).astimezone(timezone.utc).replace(tzinfo=None)
     offset_sec = (current_bj - utc_now_naive).total_seconds()  # ≈ +28800 in Asia/Shanghai
     if abs(offset_sec) > 3600 and dt < current_bj:
         # If 'started' sits close to current UTC time (i.e. it was stamped by a UTC clock) and differs

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from ...infrastructure.clock_parsing import elapsed_minutes_from_cd_time, is_blank_cd_time
+from ...infrastructure.clock_parsing import business_now, is_blank_cd_time, to_business_naive_strict
 from .status_repository import WorkStatusSqlRepository, WorkStatusState
 
 
@@ -49,6 +49,12 @@ class WorkStatusApplication:
     ) -> int:
         if is_blank_cd_time(cooldown.get("create_time")):
             return 2
+        raw_now = now
+        now_aware = isinstance(raw_now, datetime) and raw_now.tzinfo is not None
+        from ...infrastructure.clock_parsing import to_business_naive
+        started = to_business_naive_strict(cooldown.get("create_time")) if now_aware else to_business_naive(cooldown.get("create_time"))
+        if started is None:
+            return 2
         task_name = str(cooldown.get("scheduled_time") or "")
         tasks = offer.get("tasks") if isinstance(offer, Mapping) else None
         task = tasks.get(task_name) if isinstance(tasks, Mapping) else None
@@ -56,19 +62,13 @@ class WorkStatusApplication:
             duration = int((task or {}).get("time", 0) or 0)
         except (TypeError, ValueError, AttributeError):
             duration = 0
-        elapsed = elapsed_minutes_from_cd_time(
-            cooldown.get("create_time"), now=now, on_error=0
-        )
+        current_bj = business_now(raw_now) if now_aware else raw_now
+        elapsed = max(0, int((current_bj - started).total_seconds() // 60))
         return 1 if max(duration - elapsed, 0) > 0 else 2
 
     @staticmethod
     def _refresh_time(value: Any) -> datetime | None:
-        for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
-            try:
-                return datetime.strptime(str(value), fmt)
-            except (TypeError, ValueError):
-                continue
-        return None
+        return to_business_naive_strict(value)
 
     def get_user_work_status(
         self,
@@ -79,9 +79,8 @@ class WorkStatusApplication:
     ) -> tuple[int, dict[str, Any] | None]:
         user_id = str(user_id)
         current_time = now or datetime.now()
-        if current_time.tzinfo is not None:
-            # Work's SystemClock timestamps are stored as UTC without an offset.
-            current_time = current_time.astimezone(timezone.utc).replace(tzinfo=None)
+        now_aware = isinstance(current_time, datetime) and current_time.tzinfo is not None
+        current_time = business_now(current_time) if now_aware else current_time
         state: WorkStatusState = self.repository.get_state(user_id)
         cooldown = state.cooldown
         cd_type = int((cooldown or {}).get("type", 0) or 0)
@@ -100,7 +99,11 @@ class WorkStatusApplication:
             return 0, None
 
         if offer.get("status") == 1:
-            refreshed_at = self._refresh_time(offer.get("refresh_time"))
+            from ...infrastructure.clock_parsing import to_business_naive
+            refreshed_at = (
+                self._refresh_time(offer.get("refresh_time")) if now_aware
+                else to_business_naive(offer.get("refresh_time"))
+            )
             if refreshed_at is None:
                 return 4, offer
             if current_time - refreshed_at > timedelta(minutes=expire_minutes):

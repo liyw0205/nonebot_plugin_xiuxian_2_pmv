@@ -121,37 +121,28 @@ def _event_id(event) -> str:
 
 
 def _parse_rift_datetime(value) -> datetime:
-    from ....infrastructure.clock_parsing import is_blank_cd_time, parse_cd_datetime
+    from ....infrastructure.clock_parsing import is_blank_cd_time, to_business_naive
 
-    if isinstance(value, datetime):
-        return value
-    # 坏/空时间：用 epoch，elapsed → 极大，避免 type=3 永远 not_ready
     if is_blank_cd_time(value):
         return datetime(1970, 1, 1)
-    parsed = parse_cd_datetime(value, default=None)
+    parsed = to_business_naive(value)
     if parsed is None:
         return datetime(1970, 1, 1)
     return parsed
 
 
 def _rift_elapsed_minutes(value, *, now: datetime | None = None) -> int:
-    from ....infrastructure.clock_parsing import is_blank_cd_time, parse_cd_datetime
+    from ....infrastructure.clock_parsing import business_now, is_blank_cd_time, to_business_naive_strict
 
     # 坏/空/不可解析时间：给足时长，让 type=3 能走结算而不是卡「尚未到结算时间」
     if is_blank_cd_time(value):
         return 10**9
-    if not isinstance(value, datetime) and parse_cd_datetime(value, default=None) is None:
+    started = to_business_naive_strict(value)
+    if started is None:
         return 10**9
     try:
-        started_at = _parse_rift_datetime(value)
-        current = now or runtime_clock.now()
-        if current.tzinfo is None:
-            current = current.replace(tzinfo=timezone.utc)
-        if started_at.tzinfo is None:
-            current = current.astimezone(timezone.utc).replace(tzinfo=None)
-        else:
-            current = current.astimezone(started_at.tzinfo)
-        return max(0, int((current - started_at).total_seconds() // 60))
+        current = business_now(now if now is not None else runtime_clock)
+        return max(0, int((current - started).total_seconds() // 60))
     except Exception:
         return 10**9
 
@@ -854,7 +845,8 @@ async def complete_rift_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
         try:
             user_cd_message = rift_application.read_cooldown(user_id)
-            exp_time = _rift_elapsed_minutes(user_cd_message['create_time'])
+            create_time = user_cd_message.get('create_time') if isinstance(user_cd_message, dict) else None
+            exp_time = _rift_elapsed_minutes(create_time)
             time2 = int(rift_info["time"])
         except Exception as exc:
             logger.opt(exception=exc).error("秘境结算时间读取失败")

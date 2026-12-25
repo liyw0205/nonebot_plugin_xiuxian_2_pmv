@@ -314,6 +314,19 @@ class RiftEntryServiceTests(unittest.TestCase):
             ),
         )
 
+    def test_runtime_elapsed_treats_beijing_naive_create_time_as_business_time(self):
+        # entry_repository 用 format_cd_time() 写北京时间 naive；now 是 UTC aware。
+        # 2026-12-25 08:00 UTC == 北京时间 16:00。
+        now = datetime(2026, 12, 25, 8, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            10,
+            rift_module._rift_elapsed_minutes("2026-12-25 16:00:00.000000", now=now),
+        )
+        self.assertEqual(
+            90,
+            rift_module._rift_elapsed_minutes("2026-12-25 14:40:00.000000", now=now),
+        )
+
     def test_runtime_event_roll_is_operation_deterministic(self):
         user = {"user_id": "u", "exp": 100, "hp": 80, "mp": 60}
         rift = {"rank": 1}

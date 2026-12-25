@@ -43,34 +43,18 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
 
     @staticmethod
     def _parse_datetime(value: Any) -> datetime | None:
-        if isinstance(value, datetime):
-            parsed = value
-        else:
-            text = str(value or "").strip()
-            if not text:
-                return None
-            try:
-                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            except ValueError:
-                for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
-                    try:
-                        parsed = datetime.strptime(text, fmt)
-                        break
-                    except ValueError:
-                        parsed = None
-                if parsed is None:
-                    return None
-        if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
-        return parsed
+        from ...infrastructure.clock_parsing import to_business_naive_strict
+
+        return to_business_naive_strict(value)
 
     def _elapsed_minutes(self, started_at: Any) -> int | None:
+        from ...infrastructure.clock_parsing import business_now
+
         started = self._parse_datetime(started_at)
-        now = self._parse_datetime(self.clock.now())
-        if started is None or now is None:
+        if started is None:
             return None
-        now = now.astimezone(started.tzinfo)
-        return max(0, int((now - started).total_seconds() // 60))
+        current = business_now(self.clock)
+        return max(0, int((current - started).total_seconds() // 60))
 
     def settle(
         self,

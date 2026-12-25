@@ -94,6 +94,16 @@ class RiftSettlementRepositoryTests(unittest.TestCase):
             self.assertFalse(conn.table_exists("rift_settlement_operations"))
             self.assertEqual(conn.execute("SELECT status FROM rift_entries").fetchone()[0], "active")
 
+    def test_beijing_naive_create_time_uses_business_timezone_for_repository_readiness(self) -> None:
+        # FixedClock 是 2026-09-25 12:00 UTC = 北京时间 20:00。
+        # 北京时间 19:50 进入（10 分钟前）应 not_ready；19:30 进入（30 分钟前）应可结算。
+        with db_backend.transaction(self.game_db) as conn:
+            conn.execute("UPDATE user_cd SET create_time='2026-09-25 19:50:00.000000'")
+        self.assertEqual(self.settle("bj-not-ready").status, "not_ready")
+        with db_backend.transaction(self.game_db) as conn:
+            conn.execute("UPDATE user_cd SET create_time='2026-09-25 19:30:00.000000'")
+        self.assertEqual(self.settle("bj-ready").status, "applied")
+
     def test_startup_migration_backfills_legacy_message_column(self) -> None:
         with db_backend.transaction(self.game_db) as conn:
             conn.execute("DROP TABLE rift_settlement_operations")
