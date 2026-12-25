@@ -105,6 +105,9 @@ async def main():
     importlib.import_module(PREFIX)
     nonebot.init(driver="~none", command_start={"", "/"}, superusers={"900003"}, log_level="ERROR",
                  xiuxian_data_dir=str(tests._data_dir))
+    # Preload apscheduler before importing feature modules whose cooldown imports
+    # call require("nonebot_plugin_apscheduler"), avoiding re-entrant require.
+    nonebot.load_plugin("nonebot_plugin_apscheduler")
     # Configure the same isolated package instance as the deployed matchers.
     mod("adapters.nonebot.delivery_transport").configure_default_delivery_transport()
     buff = mod("features.buff.presentation.buff_commands")
@@ -212,6 +215,9 @@ async def main():
 
 
 if __name__ == "__main__":
+    # Resolve local timezone before offline boundary blocks subprocess.Popen (tzlocal may call getprop).
+    import tzlocal
+    tzlocal.get_localzone()
     original = isolate_source()
     SOURCE = original.parent / "src/plugins/nonebot_plugin_xiuxian_2"
     SOURCE.parent.mkdir(parents=True)
