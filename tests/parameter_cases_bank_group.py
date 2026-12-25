@@ -74,7 +74,7 @@ def register(case):
                        "UPDATE bank_accounts SET updated_at='2026-11-30T10:00:00' WHERE user_id='900001'")
             wallet = state(probe)[0]
             reply = await probe.command("灵庄", "灵庄结算", number=990301)
-            assert "结息成功" in reply and "> 4枚" in reply, reply
+            assert "结息成功" in reply and "获得灵石：4枚" in reply, reply
             assert state(probe)[0][0][1] == wallet[0][1] + 4
             after = state(probe)
             assert "不会再次存取或扣费" in await probe.command("灵庄", "灵庄结算", number=990301)

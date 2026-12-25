@@ -22,9 +22,15 @@ SEPARATORS = ("：", ":")
 def _split_colon_line(line: str) -> tuple[str, str, str] | None:
     """Return (leading_ws, label, rest_including_sep) for 'label: value' lines."""
     stripped = line.lstrip()
-    if not stripped or stripped.startswith((">", "*", "【", "---")):
-        return None
     lead = line[: len(line) - len(stripped)]
+    if stripped.startswith(">"):
+        # Support compact quoted field rows like `> 标签：值`; keep `> ` in lead so output stays quoted small font.
+        after_quote = stripped[1:].lstrip()
+        quote_lead_len = len(stripped[1:]) - len(stripped[1:].lstrip())
+        lead = lead + ">" + stripped[1:1 + quote_lead_len]
+        stripped = after_quote
+    if not stripped or stripped.startswith(("*", "【", "---")):
+        return None
     sep_positions = [stripped.find(sep) for sep in SEPARATORS if sep in stripped]
     if not sep_positions:
         return None
@@ -67,7 +73,8 @@ def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
     auto_map = effect.get("auto_label_icons") or {}
     if isinstance(auto_map, Mapping):
         for orig_label, icon in auto_map.items():
-            new_label = label_map.get(str(orig_label).rstrip("：:").strip(), str(orig_label).rstrip("：:").strip())
+            key_orig = str(orig_label).rstrip("：:").strip()
+            new_label = standalone_map.get(key_orig, label_map.get(key_orig, key_orig))
             if new_label and str(icon).strip():
                 icons.setdefault(new_label, str(icon).strip())
 
@@ -75,7 +82,7 @@ def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
     role_badges = effect.get("role_badges") or {}
     position_fields = set(str(x).strip() for x in (effect.get("position_fields") or ("宗门职位", "道友职位")))
     # Also match renamed position labels to original names for role_badges lookup
-    position_new_labels = {label_map.get(p, p) for p in position_fields}
+    position_new_labels = {standalone_map.get(p, label_map.get(p, p)) for p in position_fields}
 
     # Pass 1: headings, exact phrase replacements, colon labels and standalone labels
     lines: list[str] = []
@@ -102,7 +109,7 @@ def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
         kv = _split_colon_line(line)
         if kv is not None:
             lead, label, rest = kv
-            new_label = label_map.get(label, label)
+            new_label = standalone_map.get(label, label_map.get(label, label))
             if new_label in icons and icons[new_label] and not new_label.startswith(icons[new_label]):
                 rendered_label = f"{icons[new_label]} {new_label}"
             else:
@@ -202,8 +209,17 @@ def apply_skin_effect(effect: Mapping[str, Any] | None, text: str) -> str:
     poem = str(effect.get("poem") or "").strip()
     tail_parts = [part for part in (poem, footer) if part]
     tail = "\n".join(f"> {part}" for part in tail_parts)
-    if header and not result.startswith(header):
-        result = f"{header}\n{result}" if result else header
+    quoted_header = "\n".join(
+        line if line.lstrip().startswith(">") else f"> {line}"
+        for line in header.split("\n") if line.strip()
+    ) if header else ""
+    if quoted_header and not result.startswith(quoted_header):
+        # 页头诗句放在主标题之后、正文之前，用 `> ` 小字引用展示，避免抢走标题层级
+        first_line, sep, rest = result.partition("\n")
+        if first_line.strip().startswith(("**", "【", "#")):
+            result = f"{first_line}{sep}{quoted_header}{sep}{rest}" if sep else f"{first_line}\n{quoted_header}"
+        else:
+            result = f"{quoted_header}\n{result}" if result else quoted_header
     if tail and not result.endswith(tail):
         result = f"{result}\n{tail}" if result else tail
     return result
@@ -275,6 +291,19 @@ def apply_daily_skin(effect: Mapping[str, Any] | None, text: str) -> str:
             leading = line[: len(line) - len(line.lstrip())]
             out_lines.append(f"{leading}{icon} {stripped}")
             continue
+        # New compact quoted row: `> 修仙签到：值` -> `> {icon} 修仙签到：值` (icon after `>` keeps whole line quoted small font)
+        if stripped.startswith(">"):
+            body = stripped[1:].strip()
+            matched_key = next(
+                (k for k in _DAILY_KEYS_ORDER if body.startswith(k + "：") or body.startswith(k + ":")),
+                None,
+            )
+            if matched_key is not None:
+                rest_val = body[len(matched_key):].lstrip("：: ")
+                idx = _DAILY_KEYS_ORDER.index(matched_key)
+                icon = daily_palette[idx]
+                out_lines.append(f"> {icon} {matched_key}：{rest_val}" if icon else f"> {matched_key}：{rest_val}")
+                continue
         out_lines.append(line)
     result = "\n".join(out_lines)
     poem = str(effect.get("poem") or "").strip()

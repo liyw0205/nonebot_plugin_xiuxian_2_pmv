@@ -312,10 +312,10 @@ async def _send_settlement_replay(bot, event, user_id, outcome):
         return outcome.message
     success = {"big": "🎉 悬赏大成功！", "ok": "✅ 悬赏完成！", "half": "⚠️ 悬赏勉强完成"}.get(data.get("success_kind"), "✅ 悬赏完成！")
     exp = int(data.get("exp", 0) or 0)
-    msg = (f"**悬赏结算**\n---\n{success}\n悬赏名称\n> {data.get('scheduled_time') or '历史悬赏'}\n"
-           f"获得修为\n> {number_to(exp)}" + settlement_exp_note(exp, data.get("exp_requested", exp)))
+    msg = (f"**悬赏结算**\n---\n{success}\n> 悬赏名称：{data.get('scheduled_time') or '历史悬赏'}\n"
+           f"> 获得修为：{number_to(exp)}" + settlement_exp_note(exp, data.get("exp_requested", exp)))
     if data.get("item_awarded"):
-        msg += f"\n额外奖励\n> {data.get('item_msg') or '历史奖励'}！"
+        msg += f"\n> 额外奖励：{data.get('item_msg') or '历史奖励'}！"
     msg += "\n✅ 该结算请求已经处理，无需重复提交。"
     if outcome.message:
         msg += f"\n{outcome.message}"
@@ -419,12 +419,12 @@ async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
 
     msg = (
         f"**悬赏结算**\n---\n{success_msg}\n"
-        f"悬赏名称\n> {work_data['scheduled_time']}\n"
-        f"获得修为\n> {number_to(result_exp)}"
+        f"> 悬赏名称：{work_data['scheduled_time']}\n"
+        f"> 获得修为：{number_to(result_exp)}"
         + settlement_exp_note(result_exp, result_data.get("exp_requested", result_exp))
     )
     if result_item_awarded:
-        msg += f"\n额外奖励\n> {item_msg}！"
+        msg += f"\n> 额外奖励：{item_msg}！"
     if result_status == "applied":
         work_settlement_application.apply_effects(
             outcome,

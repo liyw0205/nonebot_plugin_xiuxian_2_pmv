@@ -250,10 +250,8 @@ __arena_help__ = """
 - 每日挑战次数：10次
 每日购买次数
 > 每次2000000灵石，最多3次
-胜利
-> +20积分
-失败
-> 积分不变
+> 胜利：+20积分
+> 失败：积分不变
 无匹配
 > +10积分
 
@@ -515,32 +513,21 @@ async def arena_myinfo_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     msg = f"""
 **竞技场信息**
 ---
-道号
-> {user_info['user_name']}
-当前积分
-> {arena_data['score']}
-当前段位
-> {arena_data['rank']}
-今日挑战
-> {challenge_remaining}/{challenge_cap}次
-今日购买
-> {daily_buys}/{arena_limit.daily_buy_limit}次（{number_to(ARENA_CHALLENGE_BUY_COST)}灵石/次）
+> 道号：{user_info['user_name']}
+> 当前积分：{arena_data['score']}
+> 当前段位：{arena_data['rank']}
+> 今日挑战：{challenge_remaining}/{challenge_cap}次
+> 今日购买：{daily_buys}/{arena_limit.daily_buy_limit}次（{number_to(ARENA_CHALLENGE_BUY_COST)}灵石/次）
 
 **战斗统计**
-总战斗
-> {total_battles}次
-胜利
-> {arena_data['total_wins']}次
-失败
-> {arena_data['total_losses']}次
-胜率
-> {win_rate:.1f}%
+> 总战斗：{total_battles}次
+> 胜利：{arena_data['total_wins']}次
+> 失败：{arena_data['total_losses']}次
+> 胜率：{win_rate:.1f}%
 
 **连胜记录**
-当前连胜
-> {arena_data['win_streak']}次
-最高连胜
-> {arena_data['max_win_streak']}次
+> 当前连胜：{arena_data['win_streak']}次
+> 最高连胜：{arena_data['max_win_streak']}次
 """
     await handle_send(bot, event, msg)
     await arena_myinfo.finish()
@@ -702,24 +689,16 @@ async def arena_honor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     msg = f"""
 **我的荣誉**
 ---
-道号
-> {user_info['user_name']}
-当前段位
-> {arena_data['rank']}
-当前排名
-> 第{user_ranking}名
-当前荣誉值
-> {arena_data['honor_points']}点
-累计获得荣誉值
-> {arena_data['total_honor_earned']}点
+> 道号：{user_info['user_name']}
+> 当前段位：{arena_data['rank']}
+> 当前排名：第{user_ranking}名
+> 当前荣誉值：{arena_data['honor_points']}点
+> 累计获得荣誉值：{arena_data['total_honor_earned']}点
 
 **明日预计奖励**
-基础奖励
-> {base_honor}点（{arena_data['rank']}段位）
-排名奖励
-> {ranking_bonus}点（第{user_ranking}名）
-总计
-> {tomorrow_honor}点
+> 基础奖励：{base_honor}点（{arena_data['rank']}段位）
+> 排名奖励：{ranking_bonus}点（第{user_ranking}名）
+> 总计：{tomorrow_honor}点
 {render_honor_settlements(settlements)}
 """
     await handle_send(bot, event, msg)

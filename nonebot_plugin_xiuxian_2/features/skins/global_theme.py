@@ -346,7 +346,7 @@ def global_rank_effect_text(skin: SkinDefinition, text: str, *, slot_label_hint:
             result = result.replace(orig, f"【{skin.name} · {inner}】", 1)
             break
     poem = skin.effects.get("存档", {}).get("poem") or skin.effects.get("修炼", {}).get("poem") or ""
-    tail = poem
+    tail = "\n".join(f"> {line.strip()}" for line in str(poem).splitlines() if line.strip()) if poem else ""
     if tail and not result.endswith(tail):
         result = f"{result.rstrip()}\n{tail}"
     return result

@@ -723,29 +723,18 @@ async def impart_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     msg = f"""
 **传承总属性**
 ---
-攻击提升
-> {format_impart_percent(impart_data_draw["impart_atk_per"])}
-气血提升
-> {format_impart_percent(impart_data_draw["impart_hp_per"])}
-真元提升
-> {format_impart_percent(impart_data_draw["impart_mp_per"])}
-会心提升
-> {format_impart_percent(impart_data_draw["impart_know_per"])}
-会心伤害提升
-> {format_impart_percent(impart_data_draw["impart_burst_per"])}
-闭关经验提升
-> {format_impart_percent(impart_data_draw["impart_exp_up"])}
-炼丹收获数量提升
-> {impart_data_draw["impart_mix_per"]}颗
-灵田收取数量提升
-> {impart_data_draw["impart_reap_per"]}颗
-每日双修次数提升
-> {impart_data_draw["impart_two_exp"]}次
-boss战攻击提升
-> {format_impart_percent(impart_data_draw["boss_atk"])}
+> 攻击提升：{format_impart_percent(impart_data_draw["impart_atk_per"])}
+> 气血提升：{format_impart_percent(impart_data_draw["impart_hp_per"])}
+> 真元提升：{format_impart_percent(impart_data_draw["impart_mp_per"])}
+> 会心提升：{format_impart_percent(impart_data_draw["impart_know_per"])}
+> 会心伤害提升：{format_impart_percent(impart_data_draw["impart_burst_per"])}
+> 闭关经验提升：{format_impart_percent(impart_data_draw["impart_exp_up"])}
+> 炼丹收获数量提升：{impart_data_draw["impart_mix_per"]}颗
+> 灵田收取数量提升：{impart_data_draw["impart_reap_per"]}颗
+> 每日双修次数提升：{impart_data_draw["impart_two_exp"]}次
+> boss战攻击提升：{format_impart_percent(impart_data_draw["boss_atk"])}
 
-思恋结晶
-> {impart_data_draw["stone_num"]}颗"""
+> 思恋结晶：{impart_data_draw["stone_num"]}颗"""
     await handle_send(bot, event, msg, md_type="传承", k1="祈愿", v1="传承祈愿", k2="背包", v2="传承背包", k3="帮助", v3="传承帮助")
 
 @impart_img.handle(parameterless=[Cooldown(cd_time=0)])

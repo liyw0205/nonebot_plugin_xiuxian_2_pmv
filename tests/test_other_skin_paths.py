@@ -54,6 +54,26 @@ def test_daily_and_rift_render_properly(skin_db):
     assert "6/10" in r_out and "秘境结算" in r_out
 
 
+def test_compact_quoted_label_value_supports_skin_labels_and_poem_quotes(skin_db):
+    skin_db.equip_skin("u", 31029)  # 寒山寺钟
+    msg = "**木仙所在宗门**\n---\n> 宗门名讳：青云宗\n> 道友职位：宗主\n> 宗主：张三\n"
+    out = apply_skin_text("u", "宗门", msg)
+    # compact `> 标签：值` rows stay quoted small-font after label rename, icons and badges
+    assert "> " in out
+    assert "宗门名讳：" not in out
+    assert "青云宗" in out and "宗主）" in out
+    # poem lines are blockquoted small font
+    poem_lines = [ln for ln in out.splitlines() if "云" in ln and ln.startswith(">")]
+    assert poem_lines
+
+    daily_in = "**日常中心**\n---\n> 修仙签到：✅ 今日已签到\n> 灵田状态：🌱 可收获"
+    d_out = apply_skin_text("u", "日常", daily_in)
+    assert "> " in d_out and "修仙签到：✅ 今日已签到" in d_out
+    # poem/footer of daily skin are quoted small font
+    tail_lines = [ln for ln in d_out.splitlines() if ln.startswith(">")][-2:]
+    assert len(tail_lines) == 2
+
+
 def test_send_skinned_text_never_uses_md_type_template(monkeypatch):
     from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as mh
     captured = {}

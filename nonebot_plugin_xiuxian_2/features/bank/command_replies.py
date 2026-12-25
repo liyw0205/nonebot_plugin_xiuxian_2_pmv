@@ -15,11 +15,11 @@ def render_bank_reply(result: Mapping[str, Any], bank_levels: Mapping[str, Any])
         config = bank_levels.get(level, {})
         message = (
             "**灵庄信息**\n---\n"
-            f"已存\n> {as_int_like(result.get('saved_stone', 0))}灵石\n"
-            f"存入时间\n> {result.get('updated_at') or '尚未存入'}\n"
-            f"会员等级\n> {config.get('level', level)}\n"
-            f"当前灵石\n> {as_int_like(result.get('wallet_stone', 0))}\n"
-            f"存款上限\n> {config.get('savemax', '暂不可用')}枚"
+            f"> 已存：{as_int_like(result.get('saved_stone', 0))}灵石\n"
+            f"> 存入时间：{result.get('updated_at') or '尚未存入'}\n"
+            f"> 会员等级：{config.get('level', level)}\n"
+            f"> 当前灵石：{as_int_like(result.get('wallet_stone', 0))}\n"
+            f"> 存款上限：{config.get('savemax', '暂不可用')}枚"
         )
         if "operations" in result:
             message += render_bank_history(result.get("operations") or ())
@@ -63,9 +63,9 @@ def render_bank_reply(result: Mapping[str, Any], bank_levels: Mapping[str, Any])
         if "savemax" in config:
             message += f"灵庄可存有灵石上限{config['savemax']}枚。"
     elif action == "interest":
-        message = f"**灵庄结息**\n---\n结息成功\n获得灵石\n> {result['interest']}枚"
+        message = f"**灵庄结息**\n---\n结息成功\n> 获得灵石：{result['interest']}枚"
         if result.get("interest_hours") is not None:
-            message += f"\n结息时间\n> {result['interest_hours']}小时"
+            message += f"\n> 结息时间：{result['interest_hours']}小时"
     else:
         return "灵庄操作未完成，请稍后重试。"
     return message + replay

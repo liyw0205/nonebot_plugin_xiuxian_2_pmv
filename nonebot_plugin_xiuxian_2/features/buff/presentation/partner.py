@@ -1484,16 +1484,12 @@ async def my_partner_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     affection_level = get_affection_level(affection)
     msg = f"""**我的道侣**
 ---
-道侣
-> {partner_info['user_name']}
-境界
-> {partner_info['level']}
-修为
-> {number_to(partner_info['exp'])}
+> 道侣：{partner_info['user_name']}
+> 境界：{partner_info['level']}
+> 修为：{number_to(partner_info['exp'])}
 
 **结契信息**
-- 绑定时间
-> {bind_time}
+> - 绑定时间：{bind_time}
 - 相伴天数
 > {bound_days}天
 - 亲密度
@@ -2338,24 +2334,16 @@ async def my_mentor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, c
 
     msg = f"""**我的师徒**
 ---
-师父
-> {mentor_line}
+> 师父：{mentor_line}
 
-徒弟（{len(apprentice_lines)}/{MENTOR_MAX_APPRENTICES}）
-> {apprentice_msg}
+> 徒弟（{len(apprentice_lines)}/{MENTOR_MAX_APPRENTICES}）：{apprentice_msg}
 
-拜师保护
-> {mentor_protect_status}
-待处理拜师申请
-> {pending_count}条
-今日剩余传功次数
-> {remain}/{mentor_transmission_limit}
-累计收徒 / 培养出师
-> {safe_int(stats_data.get("收徒次数"))} / {safe_int(stats_data.get("培养出师徒弟"))}
-累计传功 / 接受传功
-> {safe_int(stats_data.get("师徒传功次数"))} / {safe_int(stats_data.get("接受传功次数"))}
-冷却状态
-> {cd_msg}"""
+> 拜师保护：{mentor_protect_status}
+> 待处理拜师申请：{pending_count}条
+> 今日剩余传功次数：{remain}/{mentor_transmission_limit}
+> 累计收徒 / 培养出师：{safe_int(stats_data.get("收徒次数"))} / {safe_int(stats_data.get("培养出师徒弟"))}
+> 累计传功 / 接受传功：{safe_int(stats_data.get("师徒传功次数"))} / {safe_int(stats_data.get("接受传功次数"))}
+> 冷却状态：{cd_msg}"""
 
     await handle_send(bot, event, msg, md_type="buff", k1="拜师", v1="拜师", k2="传功", v2="师徒传功", k3="记录", v3="师徒记录", k4="保护", v4="拜师保护 状态")
     await my_mentor.finish()

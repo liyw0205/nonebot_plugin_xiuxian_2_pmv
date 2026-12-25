@@ -1535,9 +1535,9 @@ async def _settle_infiltration_plan(bot, event, plan):
             bot,
             event,
             f"❌ **潜入失败**\n---\n你潜入【{plan['target_name']}】洞府时触发阵法警示，被当场逼退！\n"
-            f"对方阵法等级\n> {plan['array_level']}\n损失灵石\n> {number_to(plan['loss_stone'])}\n"
-            f"今日剩余{plan['mode_name']}次数\n> {result.infiltrate_left}\n"
-            f"该洞府今日剩余可被潜入次数\n> {result.intrude_left}{guard_msg}{replay_msg}",
+            f"> 对方阵法等级：{plan['array_level']}\n> 损失灵石：{number_to(plan['loss_stone'])}\n"
+            f"> 今日剩余{plan['mode_name']}次数：{result.infiltrate_left}\n"
+            f"> 该洞府今日剩余可被潜入次数：{result.intrude_left}{guard_msg}{replay_msg}",
         )
         return
 

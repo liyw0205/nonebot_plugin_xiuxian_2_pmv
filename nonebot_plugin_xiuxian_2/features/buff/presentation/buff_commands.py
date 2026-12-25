@@ -1121,48 +1121,29 @@ async def mind_state_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     msg = f"""
 **我的状态**
 ---
-道号
-> {player_data['道号']}
-气血
-> {number_to(player_data['气血'])}/{number_to(max_hp)} ({((player_data['气血'] / max_hp) * 100):.2f}%)
-真元
-> {number_to(player_data['真元'])}/{number_to(max_mp)} ({((player_data['真元'] / max_mp) * 100):.2f}%)
-攻击
-> {number_to(user_attack)}
+> 道号：{player_data['道号']}
+> 气血：{number_to(player_data['气血'])}/{number_to(max_hp)} ({((player_data['气血'] / max_hp) * 100):.2f}%)
+> 真元：{number_to(player_data['真元'])}/{number_to(max_mp)} ({((player_data['真元'] / max_mp) * 100):.2f}%)
+> 攻击：{number_to(user_attack)}
 
-突破状态
-> {exp_meg}
-突破概率
-> {jsondata.level_rate_data()[user_info['level']] + leveluprate + main_buff_number}%
+> 突破状态：{exp_meg}
+> 突破概率：{jsondata.level_rate_data()[user_info['level']] + leveluprate + main_buff_number}%
 
-攻击修炼
-> {user_info['atkpractice']}级（+{user_info['atkpractice'] * 4}%）
-元血修炼
-> {user_info['hppractice']}级（+{user_info['hppractice'] * 5}%）
-灵海修炼
-> {user_info['mppractice']}级（+{user_info['mppractice'] * 5}%）
+> 攻击修炼：{user_info['atkpractice']}级（+{user_info['atkpractice'] * 4}%）
+> 元血修炼：{user_info['hppractice']}级（+{user_info['hppractice'] * 5}%）
+> 灵海修炼：{user_info['mppractice']}级（+{user_info['mppractice'] * 5}%）
 
-修炼效率
-> {int(((level_rate * realm_rate) * (1 + main_buff_rate_buff) * (1 + user_blessed_spot_data)) * 100)}%
-会心率
-> {total_crit_rate:.2f}%
-会心伤害
-> {crit_damage:.2f}%
-减伤率
-> {user_js:.2f}%
-抗暴率
-> {crit_resist:.2f}%
-减会伤
-> {crit_damage_reduction:.2f}%
-护甲穿透
-> {armor_penetration:.2f}%
-速度
-> {panel_speed}
-boss增伤
-> {boss_damage_bonus:.2f}%
+> 修炼效率：{int(((level_rate * realm_rate) * (1 + main_buff_rate_buff) * (1 + user_blessed_spot_data)) * 100)}%
+> 会心率：{total_crit_rate:.2f}%
+> 会心伤害：{crit_damage:.2f}%
+> 减伤率：{user_js:.2f}%
+> 抗暴率：{crit_resist:.2f}%
+> 减会伤：{crit_damage_reduction:.2f}%
+> 护甲穿透：{armor_penetration:.2f}%
+> 速度：{panel_speed}
+> boss增伤：{boss_damage_bonus:.2f}%
 
-双修保护
-> {current_status_display}
+> 双修保护：{current_status_display}
 """.strip()
 
     update_last_check_info_time(user_id)
@@ -1240,18 +1221,12 @@ async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         msg = (
             f"**我的修为**\n"
             f"---\n"
-            f"境界\n"
-            f"> {level_name}\n"
-            f"修为\n"
-            f"> {number_to(user_exp)}（上限{number_to(cap_exp)}）\n"
-            f"状态\n"
-            f"> {exp_meg}\n"
-            f"概率\n"
-            f"> 下一次突破成功概率为{next_rate}%\n"
-            f"效率\n"
-            f"> {int(exp_efficiency * 100)}%\n"
-            f"每分钟修为\n"
-            f"> {number_to(exp_per_min)}"
+            f"> 境界：{level_name}\n"
+            f"> 修为：{number_to(user_exp)}（上限{number_to(cap_exp)}）\n"
+            f"> 状态：{exp_meg}\n"
+            f"> 概率：下一次突破成功概率为{next_rate}%\n"
+            f"> 效率：{int(exp_efficiency * 100)}%\n"
+            f"> 每分钟修为：{number_to(exp_per_min)}"
         )
     except (DomainError, MatcherException, ProcessException):
         raise
@@ -1556,32 +1531,19 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     msg = f"""
 **日常中心**
 ---
-修仙签到
-> {sign_msg}
-灵田状态
-> {lingtian_msg}
-秘境状态
-> {rift_status}
-宗门任务
-> {sect_task_msg}
-宗门丹药
-> {sect_elixir_msg}
-悬赏令
-> {work_msg}
-讨伐次数
-> {battle_msg}
-双修次数
-> {two_exp_msg}
-虚神界对决
-> {pk_msg}
-虚神界探索
-> {impart_msg}
-历练状态
-> {training_msg}
-幻境寻心
-> {illusion_msg}
-副本状态
-> {dungeon_msg}
+> 修仙签到：{sign_msg}
+> 灵田状态：{lingtian_msg}
+> 秘境状态：{rift_status}
+> 宗门任务：{sect_task_msg}
+> 宗门丹药：{sect_elixir_msg}
+> 悬赏令：{work_msg}
+> 讨伐次数：{battle_msg}
+> 双修次数：{two_exp_msg}
+> 虚神界对决：{pk_msg}
+> 虚神界探索：{impart_msg}
+> 历练状态：{training_msg}
+> 幻境寻心：{illusion_msg}
+> 副本状态：{dungeon_msg}
 """
     from ...info.status_card import daily_action_buttons, is_can_do_line
     from ...skins.effects import apply_skin_text, send_skinned_text

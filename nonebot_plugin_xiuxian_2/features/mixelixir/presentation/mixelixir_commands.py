@@ -212,10 +212,10 @@ async def mix_elixir_sqdj_up_(bot: Bot, event: GroupMessageEvent | PrivateMessag
         await mix_elixir_sqdj_up.finish()
     msg = (
         f"**炼丹**\n---\n✅ 收取等级升级成功\n"
-        f"消耗经验\n> {upgrade.cost}\n"
-        f"当前等级\n> {upgrade.level}\n"
-        f"灵田额外药材\n> +{upgrade.level}\n"
-        f"剩余炼丹经验\n> {upgrade.experience}"
+            f"> 消耗经验：{upgrade.cost}\n"
+            f"> 当前等级：{upgrade.level}\n"
+            f"> 灵田额外药材：+{upgrade.level}\n"
+            f"> 剩余炼丹经验：{upgrade.experience}"
     )
     await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
     await mix_elixir_sqdj_up.finish()
@@ -634,7 +634,7 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
                 elif recovery:
                     msg = (
                         f"**炼丹结果**\n---\n✅ 补领成功\n"
-                        f"丹药\n> {claimed.reward_name} ×{claimed.reward_quantity}\n"
+                        f"> 丹药：{claimed.reward_name} ×{claimed.reward_quantity}\n"
                         "已补领此前扣材未发的丹药。"
                     )
                 else:
