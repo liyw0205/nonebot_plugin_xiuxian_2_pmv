@@ -285,7 +285,8 @@ def register(case):
         committed = database_projection(probe)
         probe.clear_cooldowns()
         conflict = await probe.command("检查称号", number=998502)
-        assert "另一项内容" in conflict and "暂无新" not in conflict, conflict
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in conflict and "暂无新" not in conflict, conflict
         assert database_projection(probe) == committed
         probe.clear_cooldowns()
         assert "持之以恒" in await probe.command("检测称号", number=998503)

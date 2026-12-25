@@ -12,6 +12,7 @@ def register(case):
           "错误配置不伪报成功且保留旧缓存；恢复有效配置后原命令刷新生效",
           group="title-refresh-parameters")
     async def refresh_cache_validation(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         from nonebot_plugin_xiuxian_2.features.title import title_data
         from nonebot.adapters.onebot.v11 import PrivateMessageEvent
         from unittest.mock import patch
@@ -43,7 +44,7 @@ def register(case):
                 "刷新称号", "刷新称号", actor="900001", number=999821,
                 allow_exception=True,
             )
-            assert "称号配置JSON格式错误" in invalid and "当前共有0个称号" not in invalid, invalid
+            assert reason_text("title_data_invalid") in invalid and "当前共有0个称号" not in invalid, invalid
             assert any("ujson.JSONDecodeError" in error and "Expected object or value" in error
                        for error in probe.calls[-1]["errors"])
             assert title_data.get_all_titles() == first_complete
@@ -55,7 +56,7 @@ def register(case):
                 "刷新称号", "刷新称号", actor="900001", number=999822,
                 allow_exception=True,
             )
-            assert "称号配置JSON格式错误" in invalid_shape and "当前共有0个称号" not in invalid_shape
+            assert reason_text("title_data_invalid") in invalid_shape and "当前共有0个称号" not in invalid_shape
             assert title_data.get_all_titles() == first_complete
             assert title_data.get_title_condition_keys() == {"修仙签到"}
 
@@ -65,7 +66,7 @@ def register(case):
                 "刷新称号", "刷新称号", actor="900001", number=999823,
                 allow_exception=True,
             )
-            assert "称号配置文件缺失" in missing and "当前共有0个称号" not in missing, missing
+            assert reason_text("title_data_missing") in missing and "当前共有0个称号" not in missing, missing
             assert title_data.get_all_titles() == first_complete
             assert title_data.get_title_condition_keys() == {"修仙签到"}
 
