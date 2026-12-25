@@ -220,7 +220,7 @@ class PuppetOperationService:
                 if deducted.rowcount != 1:
                     conn.rollback()
                     return PuppetOperation(
-                        "stone_changed",
+                        "stone_insufficient",
                         user_id,
                         action,
                         previous_level,
@@ -526,7 +526,7 @@ class PuppetHarvestService:
                 )
                 if deducted.rowcount != 1:
                     conn.rollback()
-                    return PuppetHarvest("stone_changed", user_id)
+                    return PuppetHarvest("stone_insufficient", user_id, stone_cost=harvest_cost)
 
                 for reward in rewards:
                     conn.execute(

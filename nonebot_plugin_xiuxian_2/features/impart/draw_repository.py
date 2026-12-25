@@ -188,13 +188,11 @@ class ImpartDrawSqlRepository:
                 return ImpartDrawResult("schema_missing")
             if user is None or state is None:
                 return ImpartDrawResult("schema_missing", reason="user_missing" if user is None else "impart_missing")
-            if as_int_like(user["stone"]) != expected_stone:
-                return ImpartDrawResult("state_changed", reason="stone_changed")
             if int(state["wish"]) != expected_wish:
                 return ImpartDrawResult("state_changed", reason="wish_changed")
             if int(state["impart_num"]) != expected_count:
                 return ImpartDrawResult("state_changed", reason="draw_count_changed")
-            if expected_stone < cost:
+            if as_int_like(user["stone"]) < cost:
                 return ImpartDrawResult("stone_missing")
             if expected_count + pulls > 1000:
                 return ImpartDrawResult("limit_exceeded", reason="impart_daily_limit_reached")
@@ -211,7 +209,7 @@ class ImpartDrawSqlRepository:
                 (cost, user_id, cost),
             )
             if charged.rowcount != 1:
-                return ImpartDrawResult("state_changed", reason="stone_changed")
+                return ImpartDrawResult("stone_missing")
             changed = uow.execute(
                 "UPDATE impart_data.xiuxian_impart SET wish=?,impart_num=impart_num+? "
                 "WHERE rowid=? AND user_id=? AND wish=? AND impart_num=?",

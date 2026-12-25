@@ -8,6 +8,12 @@ from threading import RLock
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
+class _StoneInsufficientRollback(Exception):
+    def __init__(self, user_id: str, stone_cost: int) -> None:
+        self.user_id, self.stone_cost = user_id, stone_cost
+        super().__init__(user_id)
+
+
 @dataclass(frozen=True)
 class PuppetPurchaseResult:
     status: str
@@ -69,6 +75,12 @@ class PuppetPurchaseSqlRepository:
         operation_id, user_id, stone_cost = str(operation_id).strip(), str(user_id), int(stone_cost)
         if not operation_id:
             raise ValueError("operation_id must not be empty")
+        try:
+            return self._purchase(operation_id, user_id, stone_cost)
+        except _StoneInsufficientRollback as exc:
+            return PuppetPurchaseResult("stone_insufficient", exc.user_id, stone_cost=exc.stone_cost)
+
+    def _purchase(self, operation_id: str, user_id: str, stone_cost: int) -> PuppetPurchaseResult:
         with self.lock, DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             uow.execute("ATTACH DATABASE ? AS player_data", (self.player_database,))
             if not self._operations_ready(uow):
@@ -90,7 +102,9 @@ class PuppetPurchaseSqlRepository:
             if as_int_like(user["stone"] or 0) < stone_cost:
                 return PuppetPurchaseResult("stone_insufficient", user_id, stone_cost=stone_cost)
             if uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_sub(stone,?,'stone','actor')) WHERE user_id=? AND xiuxian_int_cmp(stone,?,1,'stone','actor')>=0", (stone_cost, user_id, stone_cost)).rowcount != 1:
-                return PuppetPurchaseResult("stone_changed", user_id, stone_cost=stone_cost)
+                # Live balance dropped below cost inside the atomic statement;
+                # report real insufficiency and roll back via UoW exit.
+                raise _StoneInsufficientRollback(user_id, stone_cost)
             if uow.execute('UPDATE player_data.mix_elixir_info SET "灵田傀儡"=1 WHERE user_id=? AND CAST(COALESCE("灵田傀儡",0) AS INTEGER)=0', (user_id,)).rowcount != 1:
                 return PuppetPurchaseResult("puppet_level_changed", user_id, stone_cost=stone_cost)
             uow.execute("INSERT INTO puppet_operations(operation_id,user_id,action,previous_level,current_level,stone_cost) VALUES(?,?, 'purchase',0,1,?)", (operation_id, user_id, stone_cost))
@@ -98,6 +112,12 @@ class PuppetPurchaseSqlRepository:
 
     def upgrade(self, operation_id: str, user_id: str, upgrade_costs: dict[int, int], *, max_level: int) -> PuppetPurchaseResult:
         operation_id, user_id = str(operation_id).strip(), str(user_id)
+        try:
+            return self._upgrade(operation_id, user_id, upgrade_costs, max_level=max_level)
+        except _StoneInsufficientRollback as exc:
+            return PuppetPurchaseResult("stone_insufficient", exc.user_id, action="upgrade", stone_cost=exc.stone_cost)
+
+    def _upgrade(self, operation_id: str, user_id: str, upgrade_costs: dict[int, int], *, max_level: int) -> PuppetPurchaseResult:
         with self.lock, DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             uow.execute("ATTACH DATABASE ? AS player_data", (self.player_database,))
             if not self._operations_ready(uow):
@@ -122,7 +142,7 @@ class PuppetPurchaseSqlRepository:
             if as_int_like(user["stone"] or 0) < cost:
                 return PuppetPurchaseResult("stone_insufficient", user_id, action="upgrade", previous_level=previous_level, stone_cost=cost)
             if uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_sub(stone,?,'stone','actor')) WHERE user_id=? AND xiuxian_int_cmp(stone,?,1,'stone','actor')>=0", (cost, user_id, cost)).rowcount != 1:
-                return PuppetPurchaseResult("stone_changed", user_id, action="upgrade", previous_level=previous_level, stone_cost=cost)
+                raise _StoneInsufficientRollback(user_id, cost)
             current_level = previous_level + 1
             if uow.execute('UPDATE player_data.mix_elixir_info SET "灵田傀儡"=? WHERE user_id=? AND CAST(COALESCE("灵田傀儡",0) AS INTEGER)=?', (current_level, user_id, previous_level)).rowcount != 1:
                 return PuppetPurchaseResult("puppet_level_changed", user_id, action="upgrade", previous_level=previous_level, stone_cost=cost)

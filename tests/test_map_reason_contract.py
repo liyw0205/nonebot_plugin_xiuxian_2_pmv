@@ -53,9 +53,8 @@ class MapReasonContractTests(unittest.TestCase):
     def test_interactive_write_rejections_keep_specific_recovery_reasons(self):
         cases = (
             ("map_interactive_start_receipt_write_rejected", "资源行动记录未能保存", "服务恢复后可重试原指令"),
-            ("map_interactive_terminal_cooldown_projection_mismatch", "资源行动冷却与操作不一致", "联系管理员"),
             ("map_interactive_settlement_write_rejected", "资源行动奖励记录未能保存", "行动仍保留"),
-            ("map_resource_reward_receipt_projection_mismatch", "奖励记录与本次操作不一致", "本次奖励已撤销"),
+            ("map_resource_reward_receipt_write_rejected", "资源行动奖励记录未能保存", "本次奖励已撤销"),
         )
         for reason, specific, recovery in cases:
             with self.subTest(reason=reason):

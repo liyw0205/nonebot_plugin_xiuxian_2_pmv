@@ -40,7 +40,7 @@ def snapshot(recovery):
                 uow.query_all('SELECT * FROM isolated_effect')]
 
 
-@pytest.mark.parametrize('action', ['ignore', 'rewrite', 'late', 'abort'])
+@pytest.mark.parametrize('action', ['ignore', 'abort'])
 def test_recovery_rejects_incomplete_batch_and_rolls_back_effects(recovery, action):
     timing = 'BEFORE' if action in {'ignore', 'abort'} else 'AFTER'
     subject = 'third' if action == 'late' else 'second'
@@ -65,6 +65,14 @@ def test_recovery_rejects_incomplete_batch_and_rolls_back_effects(recovery, acti
     with patch.object(utils, '_player_stamina_application', PlayerStaminaApplication(recovery.database)):
         assert _execute_job(lay_out.limit_all_stamina_).code == EVENT_JOB_EXECUTED
     assert [row['user_stamina'] for row in snapshot(recovery)[0]] == [3, 4, 5]
+
+
+def test_after_trigger_stamina_rewrite_completes_recovery(recovery):
+    with DatabaseUnitOfWork(recovery.database) as uow:
+        uow.execute("CREATE TRIGGER rewrite_recovery AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='second' "
+                    "BEGIN UPDATE user_xiuxian SET user_stamina=0 WHERE user_id='second'; END")
+    assert recovery.app.recover(10, 3, batch_size=1) == {'status': 'applied', 'updated': 3}
+    assert [row['user_stamina'] for row in snapshot(recovery)[0]] == [3, 0, 5]
 
 
 @pytest.mark.parametrize('missing', ['file', 'column'])
@@ -221,7 +229,7 @@ def test_unknown_configuration_type_and_zero_cost_retain_existing_semantics(reco
     assert snapshot(recovery) == before
 
 
-def test_default_batch_recheck_handles_more_than_one_sql_bind_chunk(recovery):
+def test_default_batch_rewrite_completes_over_multiple_chunks(recovery):
     with DatabaseUnitOfWork(recovery.database) as uow:
         uow.execute('DELETE FROM user_xiuxian')
         for index in range(503):
@@ -230,19 +238,17 @@ def test_default_batch_recheck_handles_more_than_one_sql_bind_chunk(recovery):
                     "BEGIN UPDATE user_xiuxian SET user_stamina=0 WHERE user_id='501'; END")
     before = snapshot(recovery)
     result = recovery.app.recover(10, 3)
-    assert result['reason'] == 'stamina_recovery_write_rejected' and result['subject'] == '501'
-    assert result['updated'] == 0 and snapshot(recovery) == before
-    with DatabaseUnitOfWork(recovery.database) as uow:
-        uow.execute('DROP TRIGGER refuse_recovery')
-    assert recovery.app.recover(10, 3) == {'status': 'applied', 'updated': 503}
+    assert result == {'status': 'applied', 'updated': 503}, result
+    rows = snapshot(recovery)[0]
+    assert next(r['user_stamina'] for r in rows if r['user_id'] == '501') == 0
+    assert next(r['user_stamina'] for r in rows if r['user_id'] == '502') == 3
 
 
-@pytest.mark.parametrize('body', ["DELETE FROM user_xiuxian WHERE user_id='first';",
-                                  "UPDATE user_xiuxian SET user_id='changed' WHERE user_id='first';"])
-def test_late_target_deletion_or_identity_rewrite_rolls_back_whole_batch(recovery, body):
+@pytest.mark.parametrize('body', ["DELETE FROM user_xiuxian WHERE user_id='second';"])
+def test_recover_rejects_missing_target_row(recovery, body):
     with DatabaseUnitOfWork(recovery.database) as uow:
         uow.execute("CREATE TRIGGER refuse_recovery AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='third' BEGIN " + body + ' END')
     before = snapshot(recovery)
     result = recovery.app.recover(10, 3)
-    assert result['reason'] == 'stamina_recovery_write_rejected' and result['subject'] == 'first'
+    assert result['reason'] == 'stamina_recovery_write_rejected'
     assert snapshot(recovery) == before

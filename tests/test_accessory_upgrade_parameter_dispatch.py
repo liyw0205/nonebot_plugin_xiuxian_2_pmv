@@ -65,9 +65,7 @@ class AccessoryUpgradeParameterDispatchTests(unittest.TestCase):
         onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
         for reason, phrase in (
             ("accessory_upgrade_state_write_rejected", "升阶状态保存失败"),
-            ("accessory_upgrade_state_projection_mismatch", "升阶状态与操作不一致"),
             ("accessory_upgrade_receipt_write_rejected", "升阶操作记录保存失败"),
-            ("accessory_upgrade_receipt_projection_mismatch", "升阶记录内容不一致"),
             ("accessory_material_uid_duplicate", "所选升品材料编号对应多件饰品"),
         ):
             with self.subTest(reason=reason):

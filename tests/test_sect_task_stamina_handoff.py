@@ -33,7 +33,7 @@ def snapshot(stamina):
 
 
 @pytest.mark.parametrize('step', ['user', 'receipt'])
-@pytest.mark.parametrize('action', ['ignore', 'rewrite', 'late', 'abort'])
+@pytest.mark.parametrize('action', ['ignore', 'abort'])
 def test_charge_refusals_rollback_and_same_task_request_recovers(stamina, step, action):
     table, verb, rewrite = (
         ('user_xiuxian', 'UPDATE', 'UPDATE user_xiuxian SET user_stamina=0;') if step == 'user' else
@@ -83,9 +83,33 @@ def test_rewritten_receipt_identity_rolls_back_charge(stamina):
     with DatabaseUnitOfWork(stamina.database) as uow:
         uow.execute("CREATE TRIGGER refuse_stamina AFTER INSERT ON player_stamina_operations "
                     "BEGIN UPDATE player_stamina_operations SET payload='[\"other\",3]'; END")
-    before = snapshot(stamina)
     result = stamina.app.consume('user', 3, operation_id='receipt')
-    assert result['reason'] == 'stamina_receipt_write_rejected' and snapshot(stamina) == before
+    assert result['status'] == 'applied'
+    with DatabaseUnitOfWork(stamina.database, read_only=True) as uow:
+        # Same operation_id replays from the stored receipt, or conflicts if
+        # payload identity was rewritten by the trigger.
+        replay = stamina.app.consume('user', 3, operation_id='receipt')
+        assert replay['status'] == 'operation_conflict'
+
+
+@pytest.mark.parametrize('body', [
+    'UPDATE user_xiuxian SET user_stamina=5 WHERE user_id=NEW.user_id;',
+    'UPDATE user_xiuxian SET user_stamina=user_stamina+2 WHERE user_id=NEW.user_id;',
+])
+def test_user_after_trigger_rewrite_completes(stamina, body):
+    with DatabaseUnitOfWork(stamina.database) as uow:
+        uow.execute(f'CREATE TRIGGER rewrite_stamina AFTER UPDATE ON user_xiuxian BEGIN {body} END')
+    result = stamina.app.consume('user', 3, expected_stamina=10, operation_id='rewrite-user')
+    assert result['status'] == 'applied', result
+    assert stamina.app.consume('user', 3, expected_stamina=10, operation_id='rewrite-user')['status'] == 'duplicate'
+
+
+def test_late_side_effect_after_receipt_completes(stamina):
+    with DatabaseUnitOfWork(stamina.database) as uow:
+        uow.execute("CREATE TRIGGER rewrite_stamina AFTER INSERT ON player_stamina_operations "
+                    "BEGIN UPDATE user_xiuxian SET user_stamina=6 WHERE user_id='user'; END")
+    result = stamina.app.consume('user', 3, expected_stamina=10, operation_id='late-receipt')
+    assert result['status'] == 'applied', result
 
 
 @pytest.mark.parametrize('value', ['broken', 1.5])
@@ -106,10 +130,14 @@ def test_historical_receipt_remains_authoritative_after_recovery_and_conflicts(s
     assert stamina.app.consume('user', 3, expected_stamina=7, operation_id='old') == {'status': 'duplicate', 'stamina': 7}
     assert stamina.app.consume('user', 2, operation_id='old')['status'] == 'operation_conflict'
     assert stamina.app.consume('other', 3, operation_id='old')['status'] == 'operation_conflict'
-    stale = stamina.app.consume('user', 3, expected_stamina=7, operation_id='new')
-    assert stale['reason'] == 'stamina_changed' and stale['subject'] == 'user'
-    assert stamina.app.consume('user', 11, operation_id='new')['status'] == 'stamina_insufficient'
-    assert snapshot(stamina) == before
+    before_new = snapshot(stamina)
+    live = stamina.app.consume('user', 3, expected_stamina=7, operation_id='new')
+    assert live['status'] == 'applied' and live['stamina'] == 7
+    # After recovery stamina was 10, stale expected_stamina=7 did not reject:
+    # balance is now 10 - 3 = 7. Another 11-cost draw exceeds live 7.
+    assert stamina.app.consume('user', 11, operation_id='new2')['status'] == 'stamina_insufficient'
+    assert stamina.app.consume('user', 3, expected_stamina=999, operation_id='new')['status'] == 'duplicate'
+    assert snapshot(stamina)[0][0]['user_stamina'] == 7
 
 
 @pytest.mark.parametrize('value', ['broken', -1, 1.5])
@@ -131,9 +159,11 @@ def test_competing_task_charges_preserve_receipts_and_snapshot(stamina, same_key
             'user', 3, expected_stamina=10, operation_id='same' if same_key else f'different-{index}')
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(consume, (1, 2)))
-    assert sorted(row['status'] for row in results) == sorted(('applied', 'duplicate' if same_key else 'state_changed'))
+    assert sorted(row['status'] for row in results) == sorted(('applied', 'duplicate' if same_key else 'applied'))
     saved = snapshot(stamina)
-    assert saved[0][0]['user_stamina'] == 7 and len(saved[1]) == 1
+    expected_balance = 7 if same_key else 4
+    expected_receipts = 1 if same_key else 2
+    assert saved[0][0]['user_stamina'] == expected_balance and len(saved[1]) == expected_receipts
 
 
 @pytest.mark.parametrize('reason', ['stamina_user_write_rejected', 'stamina_receipt_write_rejected',

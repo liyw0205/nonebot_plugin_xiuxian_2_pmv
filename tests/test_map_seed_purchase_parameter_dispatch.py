@@ -67,7 +67,7 @@ def test_seed_purchase_known_reason_survives_onebot_and_qq_formatters():
         code="state_changed",
         data={
             "status": "state_changed",
-            "reason": "map_seed_purchase_inventory_projection_mismatch",
+            "reason": "map_seed_purchase_inventory_write_rejected",
             "subject": "item:21001",
         },
     )
@@ -89,8 +89,8 @@ def test_seed_purchase_known_reason_survives_onebot_and_qq_formatters():
     ):
         asyncio.run(handler(bot=onebot, event=event, args=SimpleNamespace(extract_plain_text=lambda: "青灵草种 2")))
     message = capture.await_args.args[2]
-    assert "背包物品（ID 21001）" in message
-    assert reason_text("map_seed_purchase_inventory_projection_mismatch") in message
+    assert "种子背包未能保存" in message
+    assert reason_text("map_seed_purchase_inventory_write_rejected") in message
 
     for bot, use_markdown, fallback in (
         (onebot, False, False),
@@ -121,5 +121,5 @@ def test_seed_purchase_known_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         rendered = re.sub(r"\r", "", str(delivered.await_args.args[2]))
-        assert "背包物品（ID 21001）" in rendered
-        assert reason_text("map_seed_purchase_inventory_projection_mismatch") in rendered
+        assert "种子背包未能保存" in rendered
+        assert reason_text("map_seed_purchase_inventory_write_rejected") in rendered

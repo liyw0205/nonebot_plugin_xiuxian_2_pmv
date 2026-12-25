@@ -58,7 +58,7 @@ class AccessoryAffixParameterDispatchTests(unittest.TestCase):
             (accessory.lock_accessory_affix, "lock", "1",
              "accessory_affix_state_write_rejected", "饰品词条状态保存失败"),
             (accessory.unlock_accessory_affix, "unlock", "全部",
-             "accessory_affix_receipt_projection_mismatch", "饰品词条操作记录不一致"),
+             "accessory_affix_receipt_write_rejected", "饰品词条操作记录保存失败"),
         )
         for matcher, action, tokens, reason, phrase in cases:
             for fallback in (False, True):

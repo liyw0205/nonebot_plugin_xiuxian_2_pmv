@@ -28,12 +28,12 @@ class PlayerStaminaRepositoryTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.database, read_only=True) as uow:
             return int(uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id='u'")["user_stamina"])
 
-    def test_consume_uses_expected_snapshot_and_cas(self):
+    def test_consume_ignores_expected_snapshot_and_deducts_live(self):
         result = self.repository.consume("u", 3, expected_stamina=10)
         stale = self.repository.consume("u", 3, expected_stamina=10)
         self.assertEqual((result["status"], result["stamina"]), ("applied", 7))
-        self.assertEqual((stale["status"], stale["stamina"]), ("state_changed", 7))
-        self.assertEqual(self._stamina(), 7)
+        self.assertEqual((stale["status"], stale["stamina"]), ("applied", 4))
+        self.assertEqual(self._stamina(), 4)
 
     def test_operation_receipt_makes_same_event_idempotent(self):
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:

@@ -36,10 +36,17 @@ class PetHatchSqlRepositoryTests(unittest.TestCase):
 
     def test_stone_missing_and_rollback(self) -> None:
         repository = PetHatchSqlRepository(self.game, self.player)
-        self.assertEqual(repository.hatch("poor", "u", 5, 10, ["", 0, 0, None], [(self.pet, True)], ["x", 1, 0], 10).status, "state_changed")
+        # Stale expected_stone=5 does not reject when live balance is 100.
+        self.assertEqual(repository.hatch("stale-snapshot", "u", 5, 10, ["", 0, 0, None], [(dict(self.pet, uid="w"), True)], ["w", 1, 0], 10).status, "applied")
+        # Real live balance below cost still rejects.
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("UPDATE user_xiuxian SET stone=5 WHERE user_id='u'")
+        self.assertEqual(repository.hatch("poor", "u", 5, 10, ["x", 1, 0, None], [(self.pet, True)], ["x", 1, 0], 10).status, "stone_missing")
+        with DatabaseUnitOfWork(self.game) as uow:
+            uow.execute("UPDATE user_xiuxian SET stone=100 WHERE user_id='u'")
         with DatabaseUnitOfWork(self.game) as uow:
             uow.execute("CREATE TRIGGER fail_hatch BEFORE INSERT ON pet_hatch_operations BEGIN SELECT RAISE(ABORT, 'failed'); END")
         with self.assertRaises(Exception):
-            repository.hatch("rollback", "u", 100, 10, ["", 0, 0, None], [(self.pet, True)], ["x", 1, 0], 10)
+            repository.hatch("rollback", "u", 100, 10, ["w", 1, 0, None], [(self.pet, True)], ["x", 1, 0], 10)
         with DatabaseUnitOfWork(self.game) as uow:
             self.assertEqual(uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id='u'")["stone"], 100)

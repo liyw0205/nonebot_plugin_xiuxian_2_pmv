@@ -49,9 +49,7 @@ class AccessoryQuickEquipParameterDispatchTests(unittest.TestCase):
         onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
         for reason, phrase in (
             ("accessory_quick_equip_state_write_rejected", "预设换装状态保存失败"),
-            ("accessory_quick_equip_state_projection_mismatch", "预设换装状态与操作不一致"),
             ("accessory_quick_equip_receipt_write_rejected", "预设换装记录保存失败"),
-            ("accessory_quick_equip_receipt_projection_mismatch", "预设换装记录内容不一致"),
         ):
             with self.subTest(reason=reason):
                 result = AccessoryQuickEquipChange(

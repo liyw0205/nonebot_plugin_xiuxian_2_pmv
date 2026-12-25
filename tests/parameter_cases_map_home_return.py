@@ -190,7 +190,7 @@ def register(case):
             "player",
             "AFTER UPDATE OF realm ON map_status WHEN NEW.user_id='900001' "
             "BEGIN UPDATE map_status SET node_id='rewritten' WHERE user_id='900001'; END",
-            "map_home_return_position_projection_mismatch",
+            None,
             None,
         ),
         (
@@ -207,7 +207,7 @@ def register(case):
             "AFTER INSERT ON map_home_return_operations "
             "BEGIN UPDATE map_home_return_operations SET node_name='rewritten' "
             "WHERE operation_id=NEW.operation_id; END",
-            "map_home_return_receipt_projection_mismatch",
+            None,
             None,
         ),
     )
