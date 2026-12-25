@@ -6852,7 +6852,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                     "def test_real_handlers_and_router_share_registered_and_unregistered_state",
                     "def test_failed_write_results_are_never_reported_as_success",
                     "def test_replayed_ban_after_unban_neither_rebans_nor_claims_current_ban",
-                    "def test_storage_failure_blocks_only_routed_nonadmin_matchers",
+                    "def test_storage_failure_does_not_false_ban_routed_matchers",
                     "def test_admin_and_unrouted_candidates_skip_lookup_and_remain_available",
                 ))
             ),
