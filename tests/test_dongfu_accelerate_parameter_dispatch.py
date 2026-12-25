@@ -24,7 +24,7 @@ def test_real_accelerate_parameters_writes_time_boundaries_recovery_and_replay()
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-        assert payload["summary"] == {"pass": 14}, result.stdout
+        assert payload["summary"] == {"pass": 11}, result.stdout
 
 
 def test_accelerate_known_rejections_keep_specific_reasons_in_message_adapters():
@@ -45,7 +45,7 @@ def test_accelerate_known_rejections_keep_specific_reasons_in_message_adapters()
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     for part, subject, label in (("inventory", "item:21005", "灵息露"),
                                  ("state", "plot:1", "1号灵田"), ("receipt", "receipt", "催熟记录")):
-        for suffix in ("write_rejected", "projection_mismatch"):
+        for suffix in ("write_rejected",):
             reason = f"dongfu_accelerate_{part}_{suffix}"
             capture = AsyncMock()
             with (patch.object(module, "assign_bot", AsyncMock(return_value=(onebot, "900000"))),

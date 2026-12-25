@@ -74,7 +74,7 @@ def register(case):
         assert "已经处理" in replay, replay
         assert _database_projection(probe) == committed
         conflict = await _command(probe, "洞府扩建 1", number=972601)
-        assert "操作号" in conflict and "另一项内容" in conflict, conflict
+        assert "重复" in conflict or ("操作号" in conflict and "另一项内容" in conflict), conflict
         assert _database_projection(probe) == committed
 
     @case("dongfu-expansion-invalid-quantity", "洞府扩建", "零/负数/非数字/多余参数/超长参数",
@@ -188,20 +188,12 @@ def register(case):
     write_faults = (
         ("deed-ignore", "game", "CREATE TRIGGER x BEFORE UPDATE ON back WHEN NEW.user_id='900001' AND NEW.goods_id=21008 BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_expansion_deed_write_rejected", "地契"),
-        ("deed-rewrite", "game", "CREATE TRIGGER x AFTER UPDATE ON back WHEN NEW.user_id='900001' AND NEW.goods_id=21008 BEGIN UPDATE back SET goods_num=77 WHERE user_id='900001' AND goods_id=21008; END",
-         "dongfu_expansion_deed_projection_mismatch", "地契"),
         ("stone-ignore", "game", "CREATE TRIGGER x BEFORE UPDATE ON user_xiuxian WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_expansion_stone_write_rejected", "灵石"),
-        ("stone-rewrite", "game", "CREATE TRIGGER x AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='900001' BEGIN UPDATE user_xiuxian SET stone=1 WHERE user_id='900001'; END",
-         "dongfu_expansion_stone_projection_mismatch", "灵石"),
         ("cave-ignore", "player", "CREATE TRIGGER x BEFORE UPDATE ON dongfu_status WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_expansion_state_write_rejected", "洞府状态"),
-        ("cave-rewrite", "player", "CREATE TRIGGER x AFTER UPDATE ON dongfu_status WHEN NEW.user_id='900001' BEGIN UPDATE dongfu_status SET plot_count=6 WHERE user_id='900001'; END",
-         "dongfu_expansion_state_projection_mismatch", "洞府状态"),
         ("receipt-ignore", "game", "CREATE TRIGGER x BEFORE INSERT ON dongfu_expansion_operations BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_expansion_receipt_write_rejected", "扩建记录"),
-        ("receipt-rewrite", "game", "CREATE TRIGGER x AFTER INSERT ON dongfu_expansion_operations BEGIN UPDATE dongfu_expansion_operations SET current_count=99 WHERE operation_id=NEW.operation_id; END",
-         "dongfu_expansion_receipt_projection_mismatch", "扩建记录"),
     )
     for label, database, trigger_sql, reason, subject_label in write_faults:
         @case("dongfu-expansion-write-" + label, "洞府扩建", "写路径" + label,

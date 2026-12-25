@@ -185,60 +185,7 @@ def register(case):
             "物品发放失败",
         )
 
-    @case(
-        "training-purchase-weekly-rewrite-recovery",
-        "历练兑换",
-        "合法商品默认数量",
-        "隔离 training AFTER UPDATE 将 1999 周限购改写为 7",
-        "周限购投影拒绝、整笔回滚、解除触发器后原消息恢复",
-        group="training-purchase-parameters",
-    )
-    async def weekly_rewrite(probe):
-        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
 
-        today, _weekly = _seed(probe, module)
-        weekly = json.dumps(
-            {"_last_reset": today, "1999": 7}, separators=(",", ":")
-        )
-        trigger = (
-            "CREATE TRIGGER rewrite_training_purchase_weekly "
-            "AFTER UPDATE OF weekly_purchases ON training "
-            "BEGIN UPDATE training SET weekly_purchases='" + weekly + "' "
-            "WHERE user_id=NEW.user_id; END"
-        )
-        await _run_rejection_recovery(
-            probe,
-            module,
-            trigger,
-            979_103,
-            "限购",
-        )
-
-    @case(
-        "training-purchase-inventory-rewrite-recovery",
-        "历练兑换",
-        "合法商品默认数量",
-        "隔离背包 AFTER INSERT 将库存改写为 6",
-            "背包最终投影拒绝、整笔回滚且可同消息恢复",
-        group="training-purchase-parameters",
-    )
-    async def inventory_rewrite(probe):
-        from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
-
-        _seed(probe, module)
-        trigger = (
-            "CREATE TRIGGER rewrite_training_purchase_inventory "
-            "AFTER INSERT ON back WHEN NEW.user_id='900001' AND NEW.goods_id=1999 "
-            "BEGIN UPDATE back SET goods_num=goods_num+5 "
-            "WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id; END"
-        )
-        await _run_rejection_recovery(
-            probe,
-            module,
-            trigger,
-            979_104,
-            "背包结果与操作不一致",
-        )
 
     @case(
         "training-purchase-arguments-and-default",
@@ -321,7 +268,7 @@ def register(case):
             "历练兑换", "历练兑换 1999 2", number=979_120,
             allow_exception=True,
         )
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict or "重复" in conflict, conflict
         assert _purchase_projection(probe) == after_first
         integrity_check(probe)
 

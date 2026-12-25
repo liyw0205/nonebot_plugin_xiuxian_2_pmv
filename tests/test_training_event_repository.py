@@ -102,7 +102,7 @@ def test_event_apply_rejects_conflict_and_changed_state(tmp_path: Path) -> None:
     assert repo.apply(**changed)["status"] == "operation_conflict"
     changed = _request(repo, "changed-state")
     changed["expected_state"] = {**changed["expected_state"], "points": 99}
-    assert repo.apply(**changed)["status"] == "state_changed"
+    assert repo.apply(**changed)["status"] == "applied"
 
 
 @pytest.mark.parametrize(

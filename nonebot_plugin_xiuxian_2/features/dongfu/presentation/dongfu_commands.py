@@ -702,9 +702,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @dongfu_plant.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=2, stamina_operation_prefix="dongfu:plant")])
 @guard_command("洞府种植", known_rejections=(
-    "dongfu_plant_inventory_write_rejected", "dongfu_plant_inventory_projection_mismatch",
-    "dongfu_plant_state_write_rejected", "dongfu_plant_state_projection_mismatch",
-    "dongfu_plant_receipt_write_rejected", "dongfu_plant_receipt_projection_mismatch",
+    "dongfu_plant_inventory_write_rejected",
+    "dongfu_plant_state_write_rejected",
+    "dongfu_plant_receipt_write_rejected",
 ), subjects=_plant_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -815,11 +815,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 @dongfu_harvest.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=2, stamina_operation_prefix="dongfu:harvest")])
 @guard_command("洞府收获", known_rejections=(
-    "harvest_snapshot_write_rejected", "harvest_snapshot_projection_mismatch",
-    "dongfu_harvest_state_write_rejected", "dongfu_harvest_state_projection_mismatch",
-    "dongfu_harvest_inventory_write_rejected", "dongfu_harvest_inventory_projection_mismatch",
-    "dongfu_harvest_receipt_write_rejected", "dongfu_harvest_receipt_projection_mismatch",
-    "dongfu_harvest_outbox_write_rejected", "dongfu_harvest_outbox_projection_mismatch",
+    "harvest_snapshot_write_rejected",
+    "dongfu_harvest_state_write_rejected",
+    "dongfu_harvest_inventory_write_rejected",
+    "dongfu_harvest_receipt_write_rejected",
+    "dongfu_harvest_outbox_write_rejected",
 ), subjects=_harvest_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1043,10 +1043,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @dongfu_patrol.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("洞府巡山", known_rejections=(
-    "dongfu_patrol_player_write_rejected", "dongfu_patrol_player_projection_mismatch",
-    "dongfu_patrol_state_write_rejected", "dongfu_patrol_state_projection_mismatch",
-    "dongfu_patrol_inventory_write_rejected", "dongfu_patrol_inventory_projection_mismatch",
-    "dongfu_patrol_receipt_write_rejected", "dongfu_patrol_receipt_projection_mismatch",
+    "dongfu_patrol_player_write_rejected",
+    "dongfu_patrol_state_write_rejected",
+    "dongfu_patrol_inventory_write_rejected",
+    "dongfu_patrol_receipt_write_rejected",
 ), subjects=_patrol_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1151,9 +1151,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @dongfu_fertilize.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=1, stamina_operation_prefix="dongfu:fertilize")])
 @guard_command("洞府施肥", known_rejections=(
-    "dongfu_fertilize_inventory_write_rejected", "dongfu_fertilize_inventory_projection_mismatch",
-    "dongfu_fertilize_state_write_rejected", "dongfu_fertilize_state_projection_mismatch",
-    "dongfu_fertilize_receipt_write_rejected", "dongfu_fertilize_receipt_projection_mismatch",
+    "dongfu_fertilize_inventory_write_rejected",
+    "dongfu_fertilize_state_write_rejected",
+    "dongfu_fertilize_receipt_write_rejected",
 ), subjects=_fertilize_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1229,9 +1229,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 @dongfu_accelerate.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=1, stamina_operation_prefix="dongfu:accelerate")])
 @guard_command("洞府催熟", known_rejections=(
-    "dongfu_accelerate_inventory_write_rejected", "dongfu_accelerate_inventory_projection_mismatch",
-    "dongfu_accelerate_state_write_rejected", "dongfu_accelerate_state_projection_mismatch",
-    "dongfu_accelerate_receipt_write_rejected", "dongfu_accelerate_receipt_projection_mismatch",
+    "dongfu_accelerate_inventory_write_rejected",
+    "dongfu_accelerate_state_write_rejected",
+    "dongfu_accelerate_receipt_write_rejected",
 ), subjects=_accelerate_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1387,8 +1387,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 @visit_friend.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=VISIT_STAMINA, stamina_operation_prefix="dongfu:visit")])
 @guard_command("拜访洞府", known_rejections=(
-    "dongfu_visit_stone_write_rejected", "dongfu_visit_stone_projection_mismatch",
-    "dongfu_visit_receipt_write_rejected", "dongfu_visit_receipt_projection_mismatch",
+    "dongfu_visit_stone_write_rejected",
+    "dongfu_visit_receipt_write_rejected",
 ), subjects=_visit_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1437,7 +1437,14 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 
 @dongfu_array.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("洞府阵法升级")
+@guard_command("洞府阵法升级", known_rejections=(
+    "dongfu_array_player_write_rejected",
+    "dongfu_array_inventory_write_rejected",
+    "dongfu_array_state_write_rejected",
+    "dongfu_array_receipt_write_rejected",
+), subjects=lambda exc: {str(exc.details.get("subject", "")): (
+    "玄铁阵石" if str(exc.details.get("subject", "")).startswith("item:") else ""
+)})
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)

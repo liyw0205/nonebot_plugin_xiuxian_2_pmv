@@ -123,30 +123,14 @@ class DongfuInfiltrateSuccessSqlRepositoryTests(unittest.TestCase):
         faults = (
             (self.game_database, "BEFORE UPDATE ON user_xiuxian WHEN NEW.user_id='u' "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_success_player_write_rejected", "actor"),
-            (self.game_database, "AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='u' "
-             "BEGIN UPDATE user_xiuxian SET stone=777 WHERE user_id='u'; END",
-             "dongfu_infiltrate_success_player_projection_mismatch", "actor"),
             (self.player_database, "BEFORE UPDATE ON dongfu_status WHEN NEW.user_id='u' "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_success_visitor_write_rejected", "visitor"),
-            (self.player_database, "AFTER UPDATE ON dongfu_status WHEN NEW.user_id='u' "
-             "BEGIN UPDATE dongfu_status SET infiltrate_active_count=9 WHERE user_id='u'; END",
-             "dongfu_infiltrate_success_visitor_projection_mismatch", "visitor"),
             (self.player_database, "BEFORE UPDATE ON dongfu_status WHEN NEW.user_id='t' "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_success_target_write_rejected", "target"),
-            (self.player_database, "AFTER UPDATE ON dongfu_status WHEN NEW.user_id='t' AND NEW.patrol_guard=0 "
-             "BEGIN UPDATE dongfu_status SET patrol_guard=2 WHERE user_id='t'; END",
-             "dongfu_infiltrate_success_target_projection_mismatch", "target"),
             (self.game_database, "BEFORE INSERT ON back WHEN NEW.goods_id=3001 "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_success_inventory_write_rejected", "item:3001"),
-            (self.game_database, "AFTER INSERT ON back WHEN NEW.goods_id=3001 "
-             "BEGIN UPDATE back SET bind_num=99 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id; END",
-             "dongfu_infiltrate_success_inventory_projection_mismatch", "item:3001"),
             (self.game_database, "BEFORE INSERT ON dongfu_infiltrate_success_operations "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_success_receipt_write_rejected", "receipt"),
-            (self.game_database, "AFTER INSERT ON dongfu_infiltrate_success_operations "
-             "BEGIN UPDATE dongfu_infiltrate_success_operations SET payload='changed' "
-             "WHERE operation_id=NEW.operation_id; END",
-             "dongfu_infiltrate_success_receipt_projection_mismatch", "receipt"),
         )
         for index, (database, trigger, reason, subject) in enumerate(faults):
             with self.subTest(reason=reason):

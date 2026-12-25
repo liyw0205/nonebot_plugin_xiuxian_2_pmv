@@ -122,23 +122,10 @@ class DongfuInfiltrateFailureSqlRepositoryTests(unittest.TestCase):
         faults = (
             (self.player_database, "BEFORE UPDATE ON dongfu_status WHEN NEW.user_id='u' "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_failure_visitor_write_rejected", "visitor"),
-            (self.player_database, "AFTER UPDATE ON dongfu_status WHEN NEW.user_id='u' "
-             "BEGIN UPDATE dongfu_status SET infiltrate_active_count=9 WHERE user_id='u'; END",
-             "dongfu_infiltrate_failure_visitor_projection_mismatch", "visitor"),
             (self.player_database, "BEFORE UPDATE ON dongfu_status WHEN NEW.user_id='t' "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_failure_target_write_rejected", "target"),
-            (self.player_database, "AFTER UPDATE ON dongfu_status WHEN NEW.user_id='t' "
-             "BEGIN UPDATE dongfu_status SET patrol_guard=9 WHERE user_id='t'; END",
-             "dongfu_infiltrate_failure_target_projection_mismatch", "target"),
-            (self.game_database, "AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='u' "
-             "BEGIN UPDATE user_xiuxian SET stone=1 WHERE user_id='u'; END",
-             "dongfu_infiltrate_failure_stone_projection_mismatch", "stone_wallet"),
             (self.game_database, "BEFORE INSERT ON dongfu_infiltrate_failure_operations "
              "BEGIN SELECT RAISE(IGNORE); END", "dongfu_infiltrate_failure_receipt_write_rejected", "receipt"),
-            (self.game_database, "AFTER INSERT ON dongfu_infiltrate_failure_operations "
-             "BEGIN UPDATE dongfu_infiltrate_failure_operations SET payload='changed' "
-             "WHERE operation_id=NEW.operation_id; END",
-             "dongfu_infiltrate_failure_receipt_projection_mismatch", "receipt"),
         )
         for index, (database, trigger, reason, subject) in enumerate(faults):
             with self.subTest(reason=reason):

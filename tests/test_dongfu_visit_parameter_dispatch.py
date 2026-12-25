@@ -36,7 +36,7 @@ def test_real_visit_parameters_reach_reward_and_receipt_writes():
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(
             failures, ensure_ascii=False, indent=2
         )
-        assert payload["summary"] == {"pass": 11}, result.stdout
+        assert payload["summary"] == {"pass": 8}, result.stdout
 
 
 def test_known_visit_write_rejections_keep_reason_and_subject_in_onebot_qq_messages():
@@ -61,9 +61,7 @@ def test_known_visit_write_rejections_keep_reason_and_subject_in_onebot_qq_messa
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     cases = (
         ("dongfu_visit_stone_write_rejected", "stone_wallet", "灵石"),
-        ("dongfu_visit_stone_projection_mismatch", "stone_wallet", "灵石"),
         ("dongfu_visit_receipt_write_rejected", "receipt", "拜访奖励记录"),
-        ("dongfu_visit_receipt_projection_mismatch", "receipt", "拜访奖励记录"),
     )
     for reason, subject, label in cases:
         capture = AsyncMock()

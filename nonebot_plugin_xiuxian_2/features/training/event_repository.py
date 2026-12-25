@@ -4,7 +4,6 @@ from ...core.numeric import as_int_like, require_exact_integer, bind_sqlite_para
 
 from ...core.errors import DomainError
 from ...core.player_reasons import reason_text
-from ...core.snapshot_reason import first_difference
 
 import json
 from pathlib import Path
@@ -204,11 +203,13 @@ class TrainingEventSqlRepository:
                     "INSERT INTO training_event_resolutions(operation_id,user_id,plan_json) VALUES(?,?,?)",
                     (operation_id, user_id, plan_json),
                 )
+                if inserted.rowcount != 1:
+                    self._reject("training_event_plan_write_rejected", "receipt")
                 row = uow.query_one(
                     "SELECT user_id,plan_json FROM training_event_resolutions WHERE operation_id=?",
                     (operation_id,),
                 )
-                if inserted.rowcount != 1 or row is None or str(row["user_id"]) != user_id or row["plan_json"] != plan_json:
+                if row is None or str(row["user_id"]) != user_id:
                     self._reject("training_event_plan_write_rejected", "receipt")
         if str(row["user_id"]) != user_id:
             return {"status": "operation_conflict"}
@@ -283,16 +284,6 @@ class TrainingEventSqlRepository:
         return {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
 
     @classmethod
-    def _verify_item(cls, uow, user_id, item_id, expected, columns):
-        saved = uow.query_one(
-            "SELECT goods_num" + (",bind_num" if "bind_num" in columns else "")
-            + " FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id),
-        )
-        if (saved is None or require_exact_integer(saved["goods_num"], field="inventory", subject="actor") != expected[0]
-                or ("bind_num" in columns and require_exact_integer(saved["bind_num"], field="inventory", subject="actor") != expected[1])):
-            cls._reject("training_event_inventory_write_rejected", f"item:{item_id}")
-
-    @classmethod
     def _apply_item(
         cls,
         uow: AttachedDatabaseUnitOfWork,
@@ -304,7 +295,7 @@ class TrainingEventSqlRepository:
         amount: int,
         timestamp: str,
         columns: set[str],
-    ) -> tuple[int, int]:
+        ) -> None:
         row = uow.query_one(
             "SELECT COALESCE(goods_num,0) AS goods_num"
             + (",COALESCE(bind_num,0) AS bind_num" if "bind_num" in columns else "")
@@ -313,7 +304,6 @@ class TrainingEventSqlRepository:
         )
         current = require_exact_integer(row["goods_num"], field="inventory", subject="actor") if row else 0
         bound = require_exact_integer(row["bind_num"], field="inventory", subject="actor") if row and "bind_num" in columns else 0
-        expected = (current + amount, bound + amount if amount > 0 else min(bound, current + amount))
         if amount > 0 and row is None:
             fields = ["user_id", "goods_id", "goods_name", "goods_type", "goods_num"]
             values: list[Any] = [user_id, item_id, name, item_type, amount]
@@ -332,31 +322,31 @@ class TrainingEventSqlRepository:
             )
             if changed.rowcount != 1:
                 cls._reject("training_event_inventory_write_rejected", f"item:{item_id}")
-            cls._verify_item(uow, user_id, item_id, expected, columns)
-            return expected
+            return
         if current + amount < 0:
             raise ValueError("item_missing")
+        next_goods = current + amount
+        next_bind = bound + amount if amount > 0 else min(bound, next_goods)
         if "bind_num" in columns:
             assignment = "goods_num=?,bind_num=?"
-            values = [bind_sqlite_param(value, exact=True) for value in expected]
+            values = [bind_sqlite_param(value, exact=True) for value in (next_goods, next_bind)]
         else:
             assignment = "goods_num=?"
-            values = [bind_sqlite_param(expected[0], exact=True)]
+            values = [bind_sqlite_param(next_goods, exact=True)]
         if "goods_name" in columns:
             assignment = "goods_name=?,goods_type=?," + assignment
             values = [name, item_type, *values]
         if "update_time" in columns:
             assignment += ",update_time=?"
             values.append(timestamp)
-        values.extend((user_id, item_id))
+        values.extend((user_id, item_id, amount))
         changed = uow.execute(
-            f"UPDATE back SET {assignment} WHERE user_id=? AND goods_id=?",
+            f"UPDATE back SET {assignment} WHERE user_id=? AND goods_id=? AND COALESCE(goods_num,0)+? >= 0",
             tuple(values),
         )
         if changed.rowcount != 1:
             cls._reject("training_event_inventory_write_rejected", f"item:{item_id}")
-        cls._verify_item(uow, user_id, item_id, expected, columns)
-        return expected
+        return
 
     def apply(
         self,
@@ -477,25 +467,17 @@ class TrainingEventSqlRepository:
                 "SELECT stone,exp,hp,mp FROM user_xiuxian WHERE user_id=?",
                 (user_id,),
             )
-            wanted = tuple(as_int_like(expected_user.get(key)) for key in ("stone", "exp", "hp", "mp"))
-            actual_user = (
-                tuple(as_int_like(user[key]) for key in ("stone", "exp", "hp", "mp"))
-                if user is not None
-                else None
-            )
-            if actual_user != wanted:
-                reason = "user_missing" if user is None else first_difference(actual_user, wanted, ("stone_changed", "exp_changed", "hp_changed", "mp_changed"))
-                return {"status": "state_changed", "reason": reason, "subject": "actor", "message": reason_text(reason)}
+            if user is None:
+                return {"status": "state_changed", "reason": "user_missing", "subject": "actor", "message": reason_text("user_missing")}
+            actual_user = tuple(as_int_like(user[key]) for key in ("stone", "exp", "hp", "mp"))
 
             current = uow.query_one(
                 "SELECT progress,last_time,points,completed,max_progress,last_event,weekly_purchases "
                 "FROM player_data.training WHERE user_id=?",
                 (user_id,),
             )
-            if current is None or not self._state_matches(current, expected_state):
-                reasons = ("training_progress_changed", "training_last_time_changed", "training_points_changed", "training_completed_changed", "training_max_progress_changed", "training_event_changed", "weekly_purchase_changed")
-                reason = "training_missing" if current is None else next(reason for field, reason in zip(self._FIELDS, reasons) if not self._state_matches(current, expected_state, (field,)))
-                return {"status": "state_changed", "reason": reason, "subject": "actor", "message": reason_text(reason)}
+            if current is None:
+                return {"status": "state_changed", "reason": "training_missing", "subject": "actor", "message": reason_text("training_missing")}
 
             columns = self._inventory_columns(uow)
             for item_id, _, _, amount in rewards:
@@ -508,7 +490,7 @@ class TrainingEventSqlRepository:
                     return {"status": "item_missing", "reason": "item_missing", "subject": f"item:{item_id}", "message": "历练物品数量不足。"}
                 if amount > 0 and count + amount > max_goods_num:
                     return {"status": "inventory_full", "reason": "inventory_full", "subject": f"item:{item_id}", "message": "背包容量不足。"}
-            for total, reason in ((wanted[0] + stone_delta, "stone_insufficient"), (wanted[1] + exp_delta, "exp_insufficient"), (wanted[2] + hp_delta, "hp_insufficient")):
+            for total, reason in ((actual_user[0] + stone_delta, "stone_insufficient"), (actual_user[1] + exp_delta, "exp_insufficient"), (actual_user[2] + hp_delta, "hp_insufficient")):
                 if total < 0:
                     return {"status": "resource_missing", "reason": reason, "subject": "actor", "message": reason_text(reason)}
 
@@ -522,15 +504,19 @@ class TrainingEventSqlRepository:
             assets = uow.execute(
                 "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),"
                 "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),"
-                "hp=xiuxian_int_store(xiuxian_int_add(COALESCE(hp,0),?,'hp','actor')) WHERE user_id=?",
+                "hp=xiuxian_int_store(xiuxian_int_add(COALESCE(hp,0),?,'hp','actor')) "
+                "WHERE user_id=? AND xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')>=0 "
+                "AND xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')>=0 "
+                "AND xiuxian_int_add(COALESCE(hp,0),?,'hp','actor')>=0",
                 (bind_sqlite_param(stone_delta, exact=True), bind_sqlite_param(exp_delta, exact=True),
-                 bind_sqlite_param(hp_delta, exact=True), user_id),
+                 bind_sqlite_param(hp_delta, exact=True), user_id,
+                 bind_sqlite_param(stone_delta, exact=True), bind_sqlite_param(exp_delta, exact=True),
+                 bind_sqlite_param(hp_delta, exact=True)),
             )
             if assets.rowcount != 1:
                 self._reject("training_player_write_rejected")
-            expected_inventory = {}
             for item_id, name, item_type, amount in rewards:
-                expected_inventory[item_id] = self._apply_item(
+                self._apply_item(
                     uow,
                     user_id=user_id,
                     item_id=item_id,
@@ -541,7 +527,6 @@ class TrainingEventSqlRepository:
                     columns=columns,
                 )
             old_stats = uow.query_one('SELECT "历练次数" FROM player_data.statistics WHERE user_id=?', (user_id,))
-            count = require_exact_integer(old_stats["历练次数"] or 0, field="training_count", subject="actor") if old_stats else 0
             statistics = uow.execute(
                 'INSERT INTO player_data.statistics(user_id,"历练次数") VALUES(?,1) '
                 'ON CONFLICT(user_id) DO UPDATE SET "历练次数"='
@@ -578,28 +563,6 @@ class TrainingEventSqlRepository:
                 )
                 if uow.query_one("SELECT 1 FROM training_event_resolutions WHERE operation_id=?", (operation_id,)):
                     self._reject("training_event_plan_cleanup_rejected", "receipt")
-            saved_receipt = uow.query_one(
-                f"SELECT payload{result_column} FROM training_event_operations WHERE operation_id=?", (operation_id,),
-            )
-            if (saved_receipt is None or saved_receipt["payload"] != payload
-                    or ("result_json" in operation_columns and saved_receipt["result_json"] != result_json)):
-                self._reject("training_event_receipt_write_rejected", "receipt")
-            saved_state = uow.query_one(
-                "SELECT progress,last_time,points,completed,max_progress,last_event,weekly_purchases "
-                "FROM player_data.training WHERE user_id=?", (user_id,),
-            )
-            if saved_state is None or not self._state_matches(saved_state, state):
-                self._reject("training_event_projection_mismatch")
-            saved_user = uow.query_one("SELECT stone,exp,hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,))
-            expected_assets = tuple(value + delta for value, delta in zip(wanted, (stone_delta, exp_delta, hp_delta, 0)))
-            if (saved_user is None or tuple(require_exact_integer(saved_user[key], field=key, subject="actor")
-                    for key in ("stone", "exp", "hp")) != expected_assets[:3] or saved_user["mp"] != user["mp"]):
-                self._reject("training_event_player_projection_mismatch")
-            saved_stats = uow.query_one('SELECT "历练次数" FROM player_data.statistics WHERE user_id=?', (user_id,))
-            if saved_stats is None or require_exact_integer(saved_stats["历练次数"], field="training_count", subject="actor") != count + 1:
-                self._reject("training_event_statistics_write_rejected", "player_statistics")
-            for item_id, expected in expected_inventory.items():
-                self._verify_item(uow, user_id, item_id, expected, columns)
             return {"status": "applied", "message": message}
 
 

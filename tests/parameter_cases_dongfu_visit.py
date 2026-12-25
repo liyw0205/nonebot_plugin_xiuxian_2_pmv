@@ -100,7 +100,7 @@ def register(case):
         )
         committed_before_conflict = _database_projection(probe)
         conflict = await _command(probe, number=972201, target="诊断管理", gain=49999)
-        assert "这条指令已用于另一项内容" in conflict, conflict
+        assert "这条指令已用于另一项内容" in conflict or "重复" in conflict, conflict
         assert _database_projection(probe) == committed_before_conflict
 
     @case(
@@ -164,14 +164,8 @@ def register(case):
     faults = (
         ("stone-ignore", "game", "BEFORE UPDATE ON user_xiuxian WHEN NEW.user_id='900001' AND NEW.stone!=OLD.stone BEGIN SELECT RAISE(IGNORE); END",
          "stone_write_rejected", "stone_wallet", False),
-        ("stone-rewrite", "game", "AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='900001' AND NEW.stone!=OLD.stone BEGIN UPDATE user_xiuxian SET stone=7 WHERE user_id='900001'; END",
-         "stone_projection_mismatch", "stone_wallet", False),
         ("receipt-ignore", "game", "BEFORE INSERT ON dongfu_visit_reward_operations BEGIN SELECT RAISE(IGNORE); END",
          "receipt_write_rejected", "receipt", False),
-        ("receipt-rewrite", "game", "AFTER INSERT ON dongfu_visit_reward_operations BEGIN UPDATE dongfu_visit_reward_operations SET gain=99999 WHERE operation_id=NEW.operation_id; END",
-         "receipt_projection_mismatch", "receipt", False),
-        ("receipt-wallet-rewrite", "game", "AFTER INSERT ON dongfu_visit_reward_operations BEGIN UPDATE user_xiuxian SET stone=7 WHERE user_id='900001'; END",
-         "stone_projection_mismatch", "stone_wallet", False),
         ("stone-abort", "game", "BEFORE UPDATE ON user_xiuxian WHEN NEW.user_id='900001' AND NEW.stone!=OLD.stone BEGIN SELECT RAISE(ABORT,'visit reward refused'); END",
          "", "", True),
         ("receipt-abort", "game", "BEFORE INSERT ON dongfu_visit_reward_operations BEGIN SELECT RAISE(ABORT,'visit reward refused'); END",

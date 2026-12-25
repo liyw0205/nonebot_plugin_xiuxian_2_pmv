@@ -26,7 +26,7 @@ class DongfuPlantParameterDispatchTests(unittest.TestCase):
             payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
             failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
             assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-            assert payload["summary"] == {"pass": 15}, result.stdout
+            assert payload["summary"] == {"pass": 12}, result.stdout
 
     def test_specific_seed_plot_receipt_reasons_reach_message_adapters(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
@@ -47,7 +47,7 @@ class DongfuPlantParameterDispatchTests(unittest.TestCase):
         subjects = [("inventory", f"item:{seed_id}", config["name"]) for seed_id, config in module.SEED_CONFIG.items()]
         subjects.extend((("state", "plot:1", "1号灵田"), ("receipt", "receipt", "种植记录")))
         for part, subject, label in subjects:
-            for suffix in ("write_rejected", "projection_mismatch"):
+            for suffix in ("write_rejected",):
                 reason = f"dongfu_plant_{part}_{suffix}"
                 capture = AsyncMock()
                 with (patch.object(module, "assign_bot", AsyncMock(return_value=(onebot, "900000"))),

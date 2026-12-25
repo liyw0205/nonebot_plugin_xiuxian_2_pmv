@@ -123,7 +123,6 @@ def _event_reply(outcome):
 
 _EVENT_REJECTIONS = (
     "training_event_write_rejected", "training_player_write_rejected",
-    "training_event_projection_mismatch", "training_event_player_projection_mismatch",
     "training_event_inventory_write_rejected", "training_event_statistics_write_rejected",
     "training_event_receipt_write_rejected", "training_event_plan_cleanup_rejected",
     "training_event_plan_write_rejected",
@@ -358,12 +357,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     known_rejections=(
         "currency_precision_unavailable",
         "training_purchase_state_write_rejected",
-        "training_points_projection_mismatch",
-        "training_weekly_purchases_projection_mismatch",
         "training_inventory_write_rejected",
-        "training_inventory_projection_mismatch",
         "training_purchase_receipt_write_rejected",
-        "training_purchase_receipt_projection_mismatch",
     ),
 )
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):

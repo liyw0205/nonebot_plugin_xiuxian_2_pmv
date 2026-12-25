@@ -26,7 +26,7 @@ class DongfuPatrolParameterDispatchTests(unittest.TestCase):
             payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
             failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
             assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-            assert payload["summary"] == {"pass": 16}, result.stdout
+            assert payload["summary"] == {"pass": 12}, result.stdout
 
     def test_known_patrol_rejections_keep_subject_in_onebot_qq_messages(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
@@ -49,7 +49,7 @@ class DongfuPatrolParameterDispatchTests(unittest.TestCase):
             ("inventory", "item:21005", "灵息露"), ("receipt", "receipt", "巡山记录"),
         )
         for part, subject, label in cases:
-            for suffix in ("write_rejected", "projection_mismatch"):
+            for suffix in ("write_rejected",):
                 reason = f"dongfu_patrol_{part}_{suffix}"
                 capture = AsyncMock()
                 with (patch.object(module, "assign_bot", AsyncMock(return_value=(onebot, "900000"))),

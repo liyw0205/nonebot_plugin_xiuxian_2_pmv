@@ -345,62 +345,6 @@ async def success_stone_write_recovery(probe):
         assert "已经处理" in replay and _database_projection(probe) == committed
 
 
-async def failure_stone_projection_recovery(probe):
-    from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-
-    module = _seed(probe)
-    game, player = probe.context.paths.game_db, probe.context.paths.player_db
-    slots = json.loads(probe.rows(
-        player, "SELECT plant_slots FROM dongfu_status WHERE user_id='900002'"
-    )[0][0])
-    slots[0]["plant_finish"] = "2026-11-22 13:00:00"
-    probe.seed(player,
-               "UPDATE dongfu_status SET plant_slots=?,plant_finish='2026-11-22 13:00:00',patrol_guard=1 "
-               "WHERE user_id='900002'",
-               (json.dumps(slots, ensure_ascii=False),))
-    before = _business(probe)
-    probe.seed(game, "CREATE TRIGGER infiltrate_stone_rewrite AFTER UPDATE ON user_xiuxian "
-               "WHEN NEW.user_id='900001' AND NEW.stone!=OLD.stone "
-               "BEGIN UPDATE user_xiuxian SET stone=7 "
-               "WHERE user_id=NEW.user_id; END")
-    with (patch.object(module.runtime_clock, "now", return_value=datetime(2026, 11, 22, 12, tzinfo=timezone.utc)),
-          patch.object(module.runtime_random, "random", side_effect=(0.0, 0.99)),
-          patch.object(module.runtime_random, "choice", side_effect=lambda rows: rows[0]),
-          patch.object(module.runtime_random, "shuffle", side_effect=lambda rows: None),
-          patch.object(module.runtime_random, "randint", side_effect=lambda low, high: 50000),
-          patch.object(module, "_get_geomancy", return_value={})):
-        refused = await probe.command("潜入洞府", "潜入洞府 诊断对手", number=970909,
-                                      allow_exception=True)
-        call = probe.calls[-1]
-        after_refusal = _business(probe)
-        reason = "dongfu_infiltrate_failure_stone_projection_mismatch"
-        probe.evidence.update(reply=refused, before=before, after_refusal=after_refusal,
-                              errors=call["errors"])
-        assert call["errors"] == [], call
-        assert reason_text(reason) in refused and "灵石" in refused, refused
-        assert "被当场逼退" not in refused, refused
-        assert after_refusal["inventory"] == before["inventory"], after_refusal
-        assert after_refusal["caves"] == before["caves"], after_refusal
-        assert after_refusal["receipts"] == [] and after_refusal["failure_receipts"] == [], after_refusal
-        expected_players = [tuple(row) for row in before["players"]]
-        expected_players[0] = (expected_players[0][0], 1000000, 92)
-        assert after_refusal["players"] == expected_players and len(after_refusal["plans"]) == 1, after_refusal
-
-        probe.seed(game, "DROP TRIGGER infiltrate_stone_rewrite")
-        probe.clear_cooldowns()
-        recovered = await probe.command("潜入洞府", "潜入洞府 诊断对手", number=970909,
-                                        allow_exception=True)
-        assert "潜入失败" in recovered and "损失灵石" in recovered, recovered
-        assert probe.rows(game, "SELECT stone FROM user_xiuxian WHERE user_id='900001'") == [(950000,)]
-        assert probe.rows(player,
-                          "SELECT infiltrate_active_count FROM dongfu_status WHERE user_id='900001'") == [(1,)]
-        assert probe.rows(player,
-                          "SELECT intrude_count,patrol_guard FROM dongfu_status WHERE user_id='900002'") == [(1, 0)]
-        committed = _database_projection(probe)
-        probe.clear_cooldowns()
-        replay = await probe.command("潜入洞府", "潜入洞府 诊断对手", number=970909,
-                                     allow_exception=True)
-        assert "已经处理" in replay and _database_projection(probe) == committed
 
 
 async def maturity_boundary(probe):
@@ -469,53 +413,6 @@ async def maturity_boundary(probe):
     probe.evidence.update(exact_maturity=exact, one_microsecond_before=True)
 
 
-async def plan_projection_recovery(probe):
-    from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
-
-    module = _seed(probe)
-    game, player = probe.context.paths.game_db, probe.context.paths.player_db
-    reward_id = next(item_id for item_id in module.HERB_LOW
-                     if module.items.get_data_by_item_id(item_id))
-    reward = module.items.get_data_by_item_id(reward_id)
-    before = _business(probe)
-    probe.seed(game, "CREATE TRIGGER infiltrate_plan_rewrite AFTER INSERT ON "
-               "dongfu_infiltration_operations BEGIN UPDATE dongfu_infiltration_operations "
-               "SET payload='changed' WHERE operation_id=NEW.operation_id; END")
-    with (patch.object(module.runtime_clock, "now", return_value=datetime(2026, 11, 22, 12, tzinfo=timezone.utc)),
-          patch.object(module.runtime_random, "random", return_value=0.99),
-          patch.object(module.runtime_random, "choice", side_effect=lambda rows: rows[0]),
-          patch.object(module.runtime_random, "shuffle", side_effect=lambda rows: None),
-          patch.object(module.runtime_random, "randint", return_value=20),
-          patch.object(module, "_get_geomancy", return_value={}),
-          patch.object(module, "_roll_harvest",
-                       return_value=[(reward_id, reward["name"], reward["type"], 2)])):
-        refused = await probe.command("潜入洞府", "潜入洞府 诊断对手", number=970912,
-                                      allow_exception=True)
-        call = probe.calls[-1]
-        after_refusal = _business(probe)
-        reason = "dongfu_infiltrate_plan_write_rejected"
-        probe.evidence.update(reply=refused, before=before, after_refusal=after_refusal,
-                              errors=call["errors"])
-        assert call["errors"] == [], call
-        assert reason_text(reason) in refused and "潜入结算计划" in refused and "8点体力" in refused, refused
-        assert "悄然潜入" not in refused, refused
-        assert after_refusal["inventory"] == before["inventory"]
-        assert after_refusal["caves"] == before["caves"]
-        assert after_refusal["receipts"] == [] and after_refusal["failure_receipts"] == []
-        expected_players = [tuple(row) for row in before["players"]]
-        expected_players[0] = (expected_players[0][0], expected_players[0][1], 92)
-        assert after_refusal["players"] == expected_players and after_refusal["plans"] == []
-
-        probe.seed(game, "DROP TRIGGER infiltrate_plan_rewrite")
-        probe.clear_cooldowns()
-        recovered = await probe.command("潜入洞府", "潜入洞府 诊断对手", number=970912,
-                                        allow_exception=True)
-        assert "悄然潜入" in recovered and reward["name"] in recovered, recovered
-        committed = _database_projection(probe)
-        probe.clear_cooldowns()
-        replay = await probe.command("潜入洞府", "潜入洞府 诊断对手", number=970912,
-                                     allow_exception=True)
-        assert "已经处理" in replay and _database_projection(probe) == committed
 
 
 async def abort_recovery(probe):
@@ -640,36 +537,14 @@ def register(case):
          "可控UTC时钟、成功随机源、玩家库拒绝灵石加成写入", "保留潜入方案与具体原因，解除故障后同消息恢复/replay",
          group="dongfu-infiltrate", outcome="recovery")(success_stone_write_recovery)
 
-    case("dongfu-infiltrate-failure-stone-projection-recovery", "潜入洞府", "失败分支灵石余额被AFTER触发器改写",
-         "护府拦截且被逼退，隔离游戏库改写扣损后余额", "核最终账户投影并回滚，恢复后只扣一次并重放",
-         group="dongfu-infiltrate", outcome="recovery")(failure_stone_projection_recovery)
-
     case("dongfu-infiltrate-maturity-boundary", "潜入洞府", "可控时钟跨过恰好成熟边界1微秒",
          "aware UTC业务钟与naive持久化时间，固定成功随机源", "恰好成熟走收获分支；晚1微秒未成熟走灵石/材料分支",
          group="dongfu-infiltrate")(maturity_boundary)
-
-    case("dongfu-infiltrate-plan-projection-recovery", "潜入洞府", "计划INSERT后payload被AFTER触发器改写",
-         "合法成熟目标与隔离游戏库写后改写", "计划投影不符时不结算，解除故障后同消息恢复/replay",
-         group="dongfu-infiltrate", outcome="recovery")(plan_projection_recovery)
 
     case("dongfu-infiltrate-sqlite-abort-recovery", "潜入洞府", "双库结算遇SQLite ABORT",
          "目标状态UPDATE触发真实IntegrityError，消息经OneBot matcher投递",
          "完整traceback与定位号可见、资产事务回滚、冻结方案保留并同消息恢复",
          group="dongfu-infiltrate", outcome="recovery")(abort_recovery)
-
-    @case("dongfu-infiltrate-target-rewrite-recovery", "潜入洞府", "目标防守UPDATE后被触发器改写",
-          "隔离玩家库在目标状态UPDATE后将护府层改为2", "目标状态不一致时整笔回滚并恢复冻结计划",
-          group="dongfu-infiltrate", outcome="recovery")
-    async def target_rewrite_recovery(probe):
-        await success_write_recovery(
-            probe,
-            trigger_database="player",
-            trigger_sql=("AFTER UPDATE ON dongfu_status WHEN NEW.user_id='900002' AND NEW.patrol_guard=0 "
-                         "BEGIN UPDATE dongfu_status SET patrol_guard=2 WHERE user_id=NEW.user_id; END"),
-            reason="dongfu_infiltrate_success_target_projection_mismatch",
-            subject="对方",
-            number=970904,
-        )
 
     @case("dongfu-infiltrate-inventory-ignore-recovery", "潜入洞府", "潜入灵材INSERT OR IGNORE",
           "隔离游戏库拒绝写入来访方背包物品", "具体灵材原因、不伪成功、整笔回滚与同消息恢复",

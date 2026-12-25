@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...core.numeric import require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
@@ -37,32 +36,6 @@ class DongfuInfiltrateFailureSqlRepository:
         raise _InfiltrateFailureStateChanged(
             f"dongfu_infiltrate_failure_{suffix}", subject
         )
-
-    @classmethod
-    def _verify_player(cls, uow: DatabaseUnitOfWork, user_id: str, expected: dict) -> None:
-        row = uow.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (user_id,))
-        if row is not None and row.get("stone") is not None:
-            row["stone"] = require_exact_integer(row["stone"], field="stone", subject="actor")
-        if row is None or row != expected:
-            cls._reject("stone_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_state(cls, uow: DatabaseUnitOfWork, user_id: str, expected: dict, subject: str) -> None:
-        row = uow.query_one(
-            "SELECT * FROM player_data.dongfu_status WHERE user_id=?", (user_id,)
-        )
-        if row is None or row != expected:
-            cls._reject(f"{subject}_projection_mismatch", subject)
-
-    @classmethod
-    def _verify_receipt(cls, uow: DatabaseUnitOfWork, operation_id: str, expected: dict) -> None:
-        row = uow.query_one(
-            "SELECT payload,infiltrate_left,intrude_left "
-            "FROM dongfu_infiltrate_failure_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        if row is None or row != expected:
-            cls._reject("receipt_projection_mismatch", "receipt")
 
     def settle(
         self,
@@ -171,21 +144,6 @@ class DongfuInfiltrateFailureSqlRepository:
 
                 mode_count += 1
                 intrude_count += 1
-                expected_user = dict(user)
-                expected_user["stone"] = require_exact_integer(
-                    user["stone"] if user["stone"] is not None else 0,
-                    field="stone",
-                    subject="actor",
-                ) - loss
-                expected_visitor = dict(visitor)
-                expected_visitor.update(infiltrate_date=day, **{mode_field: mode_count})
-                expected_target = dict(target)
-                expected_target.update(
-                    intrude_date=day,
-                    intrude_count=intrude_count,
-                    patrol_guard=max(0, int(target["patrol_guard"] or 0) - consume_guard),
-                )
-
                 visitor_update = uow.execute(
                     f"UPDATE player_data.dongfu_status SET infiltrate_date=?,{mode_field}=? "
                     "WHERE user_id=?",
@@ -193,7 +151,6 @@ class DongfuInfiltrateFailureSqlRepository:
                 )
                 if visitor_update.rowcount != 1:
                     self._reject("visitor_write_rejected", "visitor")
-                self._verify_state(uow, visitor_id, expected_visitor, "visitor")
 
                 target_update = uow.execute(
                     "UPDATE player_data.dongfu_status "
@@ -203,25 +160,18 @@ class DongfuInfiltrateFailureSqlRepository:
                 )
                 if target_update.rowcount != 1:
                     self._reject("target_write_rejected", "target")
-                self._verify_state(uow, target_id, expected_target, "target")
 
                 stone_update = uow.execute(
                     "UPDATE user_xiuxian SET "
-                    "stone=xiuxian_int_nonneg(xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor')) "
+                    "stone=xiuxian_int_store(xiuxian_int_nonneg(xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor'))) "
                     "WHERE user_id=?",
                     (loss, visitor_id),
                 )
                 if stone_update.rowcount != 1:
                     self._reject("stone_write_rejected", "stone_wallet")
-                self._verify_player(uow, visitor_id, expected_user)
 
                 infiltrate_left = max(0, mode_limit - mode_count)
                 intrude_left = max(0, target_limit - intrude_count)
-                receipt = {
-                    "payload": payload,
-                    "infiltrate_left": infiltrate_left,
-                    "intrude_left": intrude_left,
-                }
                 receipt_write = uow.execute(
                     "INSERT INTO dongfu_infiltrate_failure_operations("
                     "operation_id,payload,infiltrate_left,intrude_left) VALUES(?,?,?,?)",
@@ -229,10 +179,6 @@ class DongfuInfiltrateFailureSqlRepository:
                 )
                 if receipt_write.rowcount != 1:
                     self._reject("receipt_write_rejected", "receipt")
-                self._verify_receipt(uow, operation_id, receipt)
-                self._verify_state(uow, visitor_id, expected_visitor, "visitor")
-                self._verify_state(uow, target_id, expected_target, "target")
-                self._verify_player(uow, visitor_id, expected_user)
                 return DongfuInfiltrateFailureResult(
                     "settled", infiltrate_left, intrude_left
                 )

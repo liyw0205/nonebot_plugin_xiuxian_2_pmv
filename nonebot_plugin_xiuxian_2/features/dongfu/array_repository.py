@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from ...core.numeric import as_int_like, require_exact_integer
+from ...core.numeric import as_int_like
 from ...infrastructure.database import DatabaseUnitOfWork
 from .operation_schema import operation_databases_ready, operation_schema_ready
 
@@ -35,41 +35,6 @@ class DongfuArrayUpgradeSqlRepository:
         raise _ArrayUpgradeStateChanged(
             f"dongfu_array_{suffix}", subject
         )
-
-    @classmethod
-    def _verify_player(cls, uow, user_id: str, expected: dict) -> None:
-        row = uow.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (user_id,))
-        if row is not None and row.get("stone") is not None:
-            row["stone"] = require_exact_integer(
-                row["stone"], field="stone", subject="actor"
-            )
-        if row is None or row != expected:
-            cls._reject("player_projection_mismatch", "stone_wallet")
-
-    @classmethod
-    def _verify_inventory(cls, uow, user_id: str, item_id: int, expected: dict) -> None:
-        row = uow.query_one(
-            "SELECT * FROM back WHERE user_id=? AND goods_id=?", (user_id, item_id)
-        )
-        if row is None or row != expected:
-            cls._reject("inventory_projection_mismatch", f"item:{item_id}")
-
-    @classmethod
-    def _verify_state(cls, uow, user_id: str, expected: dict) -> None:
-        row = uow.query_one(
-            "SELECT * FROM player_data.dongfu_status WHERE user_id=?", (user_id,)
-        )
-        if row is None or row != expected:
-            cls._reject("state_projection_mismatch", "array")
-
-    @classmethod
-    def _verify_receipt(cls, uow, operation_id: str, expected: dict) -> None:
-        row = uow.query_one(
-            "SELECT payload,level FROM dongfu_array_upgrade_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        if row is None or row != expected:
-            cls._reject("receipt_projection_mismatch", "receipt")
 
     def upgrade(
         self,
@@ -133,10 +98,6 @@ class DongfuArrayUpgradeSqlRepository:
                     if item is None:
                         return DongfuArrayUpgradeResult("item_insufficient")
 
-                expected_user = dict(user)
-                expected_user["stone"] = require_exact_integer(
-                    user["stone"], field="stone", subject="actor"
-                ) - stone_cost
                 changed = uow.execute(
                     "UPDATE user_xiuxian SET "
                     "stone=xiuxian_int_store(xiuxian_int_sub(stone,?,'stone','actor')) "
@@ -145,18 +106,10 @@ class DongfuArrayUpgradeSqlRepository:
                 )
                 if changed.rowcount != 1:
                     self._reject("player_write_rejected", "stone_wallet")
-                self._verify_player(uow, user_id, expected_user)
 
-                expected_item = None
                 if item is not None:
-                    expected_item = dict(item)
-                    expected_item["goods_num"] = int(item["goods_num"]) - item_cost
                     bind_update = ""
                     if "bind_num" in item:
-                        expected_item["bind_num"] = min(
-                            max(int(item["bind_num"] or 0) - item_cost, 0),
-                            expected_item["goods_num"],
-                        )
                         bind_update = (
                             ",bind_num=MIN(MAX(COALESCE(bind_num,0)-?,0),goods_num-?)"
                         )
@@ -171,10 +124,7 @@ class DongfuArrayUpgradeSqlRepository:
                     )
                     if consumed.rowcount != 1:
                         self._reject("inventory_write_rejected", f"item:{item_id}")
-                    self._verify_inventory(uow, user_id, item_id, expected_item)
 
-                expected_state = dict(state)
-                expected_state["array_level"] = next_level
                 changed = uow.execute(
                     "UPDATE player_data.dongfu_status SET array_level=? "
                     "WHERE user_id=? AND array_level=?",
@@ -182,9 +132,7 @@ class DongfuArrayUpgradeSqlRepository:
                 )
                 if changed.rowcount != 1:
                     self._reject("state_write_rejected", "array")
-                self._verify_state(uow, user_id, expected_state)
 
-                receipt = {"payload": payload, "level": next_level}
                 inserted = uow.execute(
                     "INSERT INTO dongfu_array_upgrade_operations(operation_id,payload,level) "
                     "VALUES(?,?,?)",
@@ -192,13 +140,6 @@ class DongfuArrayUpgradeSqlRepository:
                 )
                 if inserted.rowcount != 1:
                     self._reject("receipt_write_rejected", "receipt")
-                self._verify_receipt(uow, operation_id, receipt)
-
-                # A receipt trigger may rewrite any earlier projection.
-                self._verify_player(uow, user_id, expected_user)
-                if expected_item is not None:
-                    self._verify_inventory(uow, user_id, item_id, expected_item)
-                self._verify_state(uow, user_id, expected_state)
                 return DongfuArrayUpgradeResult("upgraded", next_level)
         except _ArrayUpgradeStateChanged as exc:
             return DongfuArrayUpgradeResult(

@@ -41,13 +41,6 @@ FAULTS = (
     ("game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END", "inventory_write_rejected", "item:21006"),
     ("player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "state_write_rejected", "plot:1"),
     ("game", "BEFORE INSERT ON dongfu_fertilize_operations BEGIN SELECT RAISE(IGNORE); END", "receipt_write_rejected", "receipt"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET goods_num=99; END", "inventory_projection_mismatch", "item:21006"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=99; END", "inventory_projection_mismatch", "item:21006"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_slots='[]'; END", "state_projection_mismatch", "plot:1"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET harvest_settlement='lost'; END", "state_projection_mismatch", "plot:1"),
-    ("game", "AFTER INSERT ON dongfu_fertilize_operations BEGIN UPDATE dongfu_fertilize_operations SET payload='changed'; END", "receipt_projection_mismatch", "receipt"),
-    ("game", "AFTER INSERT ON dongfu_fertilize_operations BEGIN UPDATE back SET goods_num=99; END", "inventory_projection_mismatch", "item:21006"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN DELETE FROM dongfu_status; END", "state_projection_mismatch", "plot:1"),
 )
 
 

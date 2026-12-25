@@ -24,7 +24,7 @@ def test_real_infiltration_parameters_reach_settlement_and_isolated_databases():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-        assert payload["summary"] == {"pass": 12}, result.stdout
+        assert payload["summary"] == {"pass": 9}, result.stdout
         unexpected = []
         for row in payload["results"]:
             for call in row.get("calls", []):
@@ -68,7 +68,7 @@ def test_known_infiltration_rejections_keep_reasons_in_onebot_qq_messages():
         ("dongfu_infiltrate_plan_write_rejected", "plan", "潜入结算计划"),
         ("dongfu_infiltrate_success_player_write_rejected", "actor", ""),
         ("dongfu_infiltrate_success_inventory_write_rejected", "item:21005", "背包物品"),
-        ("dongfu_infiltrate_failure_stone_projection_mismatch", "stone_wallet", "灵石"),
+        ("dongfu_infiltrate_failure_stone_write_rejected", "stone_wallet", "灵石"),
         ("dongfu_infiltrate_success_receipt_write_rejected", "receipt", ""),
     )
     for reason, subject, label in reasons:

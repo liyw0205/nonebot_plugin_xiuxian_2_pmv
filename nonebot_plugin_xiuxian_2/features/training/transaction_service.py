@@ -491,17 +491,15 @@ class TrainingPurchaseService:
                     conn.rollback()
                     return result("state_changed")
                 current_weekly = normalize_weekly_purchases(training[1], today)
-                if as_int_like(training[0]) != expected_points or current_weekly != weekly:
-                    conn.rollback()
-                    return result("state_changed")
+                current_points = as_int_like(training[0])
                 purchased = int(weekly.get(str(item_id), 0))
                 if purchased + quantity > weekly_limit:
                     conn.rollback()
                     return result("limit_reached", purchased=purchased)
                 cost = quantity * unit_cost
-                if expected_points < cost:
+                if current_points < cost:
                     conn.rollback()
-                    return result("points_insufficient", purchased=purchased)
+                    return result("points_insufficient", points=current_points, purchased=purchased)
                 inventory_row = conn.execute(
                     "SELECT COALESCE(goods_num, 0) FROM back WHERE user_id=%s AND goods_id=%s", (user_id, item_id)
                 ).fetchone()
@@ -509,13 +507,14 @@ class TrainingPurchaseService:
                 if inventory + quantity > max_goods_num:
                     conn.rollback()
                     return result("inventory_full", purchased=purchased, inventory=inventory)
-                points, purchased, inventory = expected_points - cost, purchased + quantity, inventory + quantity
+                points, purchased, inventory = current_points - cost, purchased + quantity, inventory + quantity
                 weekly[str(item_id)] = purchased
                 if conn.execute(
-                    "UPDATE player_data.training SET points=xiuxian_int_store(%s,'training_points','actor'), weekly_purchases=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(points, 0),%s,1,'training_points','actor')=0",
-                    (points, json.dumps(weekly, ensure_ascii=False), user_id, expected_points),
+                    "UPDATE player_data.training SET points=xiuxian_int_store(xiuxian_int_sub(COALESCE(points,0),%s,'training_points','actor')), weekly_purchases=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(points,0),%s,1,'training_points','actor')>=0",
+                    (cost, json.dumps(weekly, ensure_ascii=False), user_id, cost),
                 ).rowcount != 1:
-                    raise DomainError("training_points_write_rejected", "training points write did not affect one row")
+                    conn.rollback()
+                    return result("points_insufficient", purchased=purchased)
                 now = datetime.now()
                 conn.execute(
                     "INSERT INTO back (user_id, goods_id, goods_name, goods_type, goods_num, create_time, update_time, bind_num) "

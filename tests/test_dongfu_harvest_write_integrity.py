@@ -59,29 +59,14 @@ def settle(repo, snapshot):
 FAULTS = [
     ("player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END",
      "dongfu_harvest_state_write_rejected", "plant_slots"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET planting=1; END",
-     "dongfu_harvest_state_projection_mismatch", "plant_slots"),
     ("game", "BEFORE INSERT ON back WHEN NEW.goods_id=2 BEGIN SELECT RAISE(IGNORE); END",
      "dongfu_harvest_inventory_write_rejected", "item:2"),
     ("game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END",
      "dongfu_harvest_inventory_write_rejected", "item:1"),
-    ("game", "AFTER INSERT ON back WHEN NEW.goods_id=2 BEGIN UPDATE back SET bind_num=0 WHERE goods_id=2; END",
-     "dongfu_harvest_inventory_projection_mismatch", "item:2"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET goods_num=99 WHERE goods_id=1; END",
-     "dongfu_harvest_inventory_projection_mismatch", "item:1"),
     ("game", "BEFORE INSERT ON dongfu_harvest_operations BEGIN SELECT RAISE(IGNORE); END",
      "dongfu_harvest_receipt_write_rejected", "receipt"),
-    ("game", "AFTER INSERT ON dongfu_harvest_operations BEGIN UPDATE dongfu_harvest_operations SET rewards='[]'; END",
-     "dongfu_harvest_receipt_projection_mismatch", "receipt"),
     ("game", "BEFORE INSERT ON domain_outbox BEGIN SELECT RAISE(IGNORE); END",
      "dongfu_harvest_outbox_write_rejected", "outbox"),
-    ("game", "AFTER INSERT ON domain_outbox BEGIN UPDATE domain_outbox SET status='sent'; END",
-     "dongfu_harvest_outbox_projection_mismatch", "outbox"),
-    ("game", "AFTER INSERT ON domain_outbox BEGIN UPDATE back SET goods_num=99 WHERE goods_id=1; END",
-     "dongfu_harvest_inventory_projection_mismatch", "item:1"),
-    ("player", "AFTER UPDATE ON dongfu_status WHEN NEW.harvest_settlement='' "
-     "BEGIN UPDATE dongfu_status SET plant_slots='[]'; END",
-     "dongfu_harvest_state_projection_mismatch", "plant_slots"),
 ]
 
 
@@ -129,8 +114,6 @@ def test_sqlite_abort_preserves_original_error_and_retry_plan(harvest, database,
 
 @pytest.mark.parametrize("body,reason", [
     ("BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "harvest_snapshot_write_rejected"),
-    ("AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET harvest_settlement='{}'; END",
-     "harvest_snapshot_projection_mismatch"),
 ])
 def test_snapshot_write_checks_persisted_plan_and_rolls_back(harvest, body, reason):
     game, player, repo, snapshot = harvest
