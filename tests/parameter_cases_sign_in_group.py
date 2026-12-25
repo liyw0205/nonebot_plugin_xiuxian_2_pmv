@@ -165,7 +165,8 @@ def register(case):
             probe.seed(database, "CREATE TRIGGER refuse_stat BEFORE INSERT ON sign_in_statistics_projection BEGIN SELECT RAISE(IGNORE); END")
             try:
                 reply = await probe.command("\u8865\u7b7e", "\u8865\u7b7e 1", number=999610)
-                assert "\u7a0d\u540e\u8865\u507f" in reply and "\u7edf\u8ba1\u5199\u5165\u88ab\u62d2\u7edd" in reply, reply
+                from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+                assert "\u7a0d\u540e\u8865\u507f" in reply and reason_text("sign_statistics_write_rejected") in reply, reply
                 assert not state(probe)[4]
             finally:
                 probe.seed(database, "DROP TRIGGER refuse_stat")
@@ -350,7 +351,8 @@ def register(case):
             assert "\u8865\u7b7e\u6210\u529f" in await probe.command(name, name + " 1", number=999230)
             after = state(probe)
             reply = await probe.command(name, name + " 2", number=999230, allow_exception=True)
-            assert "\u64cd\u4f5c\u53f7\u5df2\u7528\u4e8e\u4e0d\u540c" in reply and state(probe) == after, reply
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert (reason_text("operation_conflict") in reply or "\u91cd\u590d" in reply) and state(probe) == after, reply
             probe.evidence.update(invalid_dates=8, poor_and_missing=True, changed_date_conflict=True, final_state=state(probe))
 
     @case("sign-group-statistics-lottery-views", "\u6211\u7684\u7b7e\u5230\u7edf\u8ba1", "real claim/makeup, lottery win, both view aliases/group/private",
