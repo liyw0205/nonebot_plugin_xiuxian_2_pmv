@@ -40,5 +40,14 @@ class SettlementWindowTests(unittest.TestCase):
         self.assertEqual((result.status, result.minutes, result.next_settlement_time), ("settle", 5, now))
 
 
+    def test_aware_utc_now_with_beijing_naive_last_settlement_does_not_raise(self):
+        last_bj = datetime(2026, 12, 25, 18, 54, 0)
+        now_utc = datetime(2026, 12, 25, 11, 4, 56, tzinfo=timezone.utc)
+        window = decide_tianti_settlement_window(last_settlement=last_bj, now=now_utc)
+        self.assertEqual(window.status, "settle")
+        self.assertEqual(window.minutes, 10)
+        self.assertEqual(window.next_settlement_time, datetime(2026, 12, 25, 19, 4, 56))
+
+
 if __name__ == "__main__":
     unittest.main()

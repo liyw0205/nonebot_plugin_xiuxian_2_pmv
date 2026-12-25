@@ -470,5 +470,36 @@ class ActivityCenterTests(unittest.TestCase):
         assert item.status == IN_PROGRESS
         assert "进行中" in item.gameplay_summary
 
+
+    def test_placeholder_config_text_is_sanitized_for_player_display(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.activity.activity_utils import sanitize_activity_display_config
+
+        raw = {
+            "festival_name": "XX节日",
+            "name": "XX节日签到活动",
+            "description": "完成活动日常。活动玩法细节可在 extensions 中继续补充。",
+        }
+        cleaned = sanitize_activity_display_config(raw)
+        assert cleaned["festival_name"] == "节日庆典"
+        assert cleaned["name"] == "节日庆典活动"
+        assert "extensions" not in cleaned["description"]
+        assert raw["festival_name"] == "XX节日"
+
+    def test_short_claim_labels_keep_target_commands(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.activity.center import _claim_source_entry_commands
+        config = {
+            "extensions": {
+                "activity_pass": {
+                    "enabled": True, "level_exp": 100, "max_level": 5,
+                    "level_rewards": [{"level": 1, "reward": "灵石x10"}],
+                },
+            },
+        }
+        snapshot = {"pass_total_exp": 100, "pass_claimed_levels": set()}
+        pairs = _claim_source_entry_commands(config, snapshot, datetime(2026, 10, 15, 12))
+        labels = [label for label, _ in pairs]
+        assert "活动战令领取" in labels and ("活动战令领取" in [cmd for _, cmd in pairs])
+
+
 if __name__ == "__main__":
     unittest.main()

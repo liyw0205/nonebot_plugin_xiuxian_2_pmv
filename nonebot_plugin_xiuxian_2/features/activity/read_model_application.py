@@ -646,17 +646,17 @@ class ActivityReadModelApplication:
         ):
             lines.extend(("", f"**{item.name}** · {item.status}"))
             if item.description:
-                lines.append(item.description)
+                lines.append(f"> {item.description}")
             if item.gameplay_summary:
-                lines.append(f"玩法：{item.gameplay_summary}")
+                lines.append(f"> 玩法：{item.gameplay_summary}")
             if item.time_hint:
-                lines.append(item.time_hint)
-            lines.append(f"奖励：{item.reward_hint}")
+                lines.append(f"> {item.time_hint}")
+            lines.append(f"> 奖励：{item.reward_hint}")
             if user_id:
-                lines.append(personal_progress_summary(config, snapshot, now))
+                lines.append(f"> {personal_progress_summary(config, snapshot, now)}")
             links = command_row(item.commands)
             if links:
-                lines.append(links)
+                lines.append(("", *links))
             # One compact link row per gameplay activity: every configured
             # entry stays reachable without building a single unbounded row.
             for group_name, group_entries in item.gameplay_entry_groups:
@@ -706,8 +706,17 @@ class ActivityReadModelApplication:
             stage_type = STAGE_TYPE_LABELS.get(
                 active["stage_type"], active["stage_type"]
             )
-            lines.append(f"{active['name']}（{stage_type}）")
-            lines.append(f"阶段时间：{active['start_time']} 至 {active['end_time']}")
+            stage_title = (
+                f"{active['name']}" if active["name"] == stage_type else f"{active['name']}（{stage_type}）"
+            )
+            start_label = "即日起" if str(active["start_time"]) in ("0", "None", "") else str(active["start_time"])
+            end_label = "长期开放" if str(active["end_time"]) in ("无限", "None", "") else str(active["end_time"])
+            stage_window = (
+                "长期开放" if start_label == "即日起" and end_label == "长期开放"
+                else f"{start_label} 至 {end_label}"
+            )
+            lines.append(stage_title)
+            lines.append(f"阶段时间：{stage_window}")
             if active["remaining_text"]:
                 lines.append(active["remaining_text"])
             lines.append("开放内容：" + _stage_feature_text(list(active["features"])))
@@ -1304,7 +1313,7 @@ class ActivityReadModelApplication:
                     f"{_task_status_text(progress, target, bool(state.get('claimed')))}，"
                     f"{description}，奖励：{task.get('reward') or '暂无奖励'}"
                 )
-        lines.extend(("", "领奖：活动任务领取（自动领取全部可领任务）"))
+        lines.extend(("", "领奖：活动任务领取"))
         return "\n".join(lines).strip()
 
     def task_catalog_text(self) -> str:
@@ -1959,7 +1968,7 @@ class ActivityReadModelApplication:
                     f"- Lv.{level} {reward.get('name') or '等级奖励'}：{status}，"
                     f"{reward.get('reward') or '暂无奖励'}"
                 )
-        lines.extend(("", "领奖：活动战令领取（自动领取全部可领等级奖励）"))
+        lines.extend(("", "领奖：活动战令领取"))
         return "\n".join(lines).strip()
 
 

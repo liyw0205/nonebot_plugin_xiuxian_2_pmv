@@ -51,7 +51,7 @@ def synthesis_hint_lines(activity: dict, inventory: dict, claims: dict) -> list:
         source = next((char for char in sources if char != target), None)
         if source is not None:
             command = f"活动换字 {source} {target} {activity['key']}"
-            lines.append(ActivityCommandLink(command, command))
+            lines.append(ActivityCommandLink(f"换{target}", command))
     if len(lines) == 1:
         lines.append("换字格式：活动换字 源字 目标字 " + activity["key"])
     return lines

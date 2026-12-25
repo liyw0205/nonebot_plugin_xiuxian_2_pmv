@@ -172,6 +172,10 @@ def _record_activity_pass_progress(
         )
         before, after = _grant_pass_exp(cur, activity_key, user_id, pass_cfg, exp)
         catchup_text = "（追赶加成）" if catchup.get("active") else ""
+        max_level = int(after.get("max_level") or 0)
+        if max_level > 0 and before["level"] >= max_level and after["level"] >= max_level:
+            # 已满级时不再刷“获得X经验（满值/满值）”误导提示
+            continue
         if after["level"] > before["level"]:
             messages.append(
                 f"活动战令：获得{exp}{exp_name}{catchup_text}，提升至{after['level']}级，发送 活动战令领取 领奖"
