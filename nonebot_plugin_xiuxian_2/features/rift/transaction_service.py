@@ -1290,8 +1290,12 @@ class RiftSettlementService:
                 except (TypeError, ValueError):
                     conn.rollback()
                     return RiftSettlementResult("state_changed")
-                from ...infrastructure.clock_parsing import elapsed_minutes_from_cd_time as _elapsed_min
-                elapsed_value = _elapsed_min(cd[1], on_error=0)
+                from ...infrastructure.clock_parsing import business_now, to_business_naive_strict as _to_bj
+                _started_bj = _to_bj(cd[1])
+                elapsed_value = (
+                    max(0, int((business_now() - _started_bj).total_seconds() // 60))
+                    if _started_bj is not None else 0
+                )
                 if (
                     expected_duration <= 0
                     or scheduled_duration != expected_duration

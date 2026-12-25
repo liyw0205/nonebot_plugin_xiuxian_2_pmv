@@ -345,5 +345,60 @@ class RiftSettlementServiceTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=300").fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM rift_settlement_operations").fetchone()[0], 1)
 
+    def test_complete_rift_command_beijing_naive_cd_counts_minutes_and_settles(self):
+        from datetime import datetime, timezone
+        from nonebot_plugin_xiuxian_2.features.rift.presentation import rift_commands as rift_module
+
+        # 北京 2026-12-25 16:00:00 进入；当前 UTC 08:10 = 北京 16:10。
+        fixed_now = datetime(2026, 12, 25, 8, 10, 0, tzinfo=timezone.utc)
+        rift_module.runtime_clock = type("Clock", (), {"now": staticmethod(lambda: fixed_now)})()
+        bot = SimpleNamespace(self_id="bot")
+        event = SimpleNamespace(message_id="bj-rift-10m")
+        replies = []
+
+        async def capture_reply(*args, **kwargs):
+            replies.append(args[2])
+
+        async def run_once():
+            try:
+                await rift_module.complete_rift_(bot, event)
+            except FinishedException:
+                pass
+
+        # 1) 探索 10 分钟，应提示还剩 80 分钟而不是 90 分钟
+        rift_info = {**self.rift, "name": "妖域", "time": 90}
+        with (
+            patch.object(rift_module, "assign_bot", new=AsyncMock(return_value=(bot, None))),
+            patch.object(rift_module, "check_user", return_value=(True, {"user_id": "u", **self.user}, "")),
+            patch.object(rift_module, "check_user_type", return_value=(True, "")),
+            patch.object(rift_module, "read_rift_data", return_value=rift_info),
+            patch.object(rift_module.rift_application, "read_cooldown", return_value={"create_time": "2026-12-25 16:00:00.000000", "scheduled_time": 90, "type": 3}),
+            patch.object(rift_module.rift_application, "replay_settlement", return_value=None),
+            patch.object(rift_module, "handle_send", new=capture_reply),
+        ):
+            asyncio.run(run_once())
+        self.assertTrue(any("妖域探索，预计80分钟后可结束" in text for text in replies), replies)
+
+        # 2) 满 90 分钟（UTC 09:30 = 北京 17:30），应进入结算分支并回复结算文案
+        fixed_now = datetime(2026, 12, 25, 9, 30, 0, tzinfo=timezone.utc)
+        outcome = {"delta": {"stone": 10, "exp": 20, "hp": 0, "mp": 0}, "items": [], "statistics": {"秘境次数": 1}, "message": "妖域结算完成"}
+        settle_result = SimpleNamespace(succeeded=True, status="applied", message="妖域结算完成")
+        with (
+            patch.object(rift_module, "assign_bot", new=AsyncMock(return_value=(bot, None))),
+            patch.object(rift_module, "check_user", return_value=(True, {"user_id": "u", **self.user}, "")),
+            patch.object(rift_module, "check_user_type", return_value=(True, "")),
+            patch.object(rift_module, "read_rift_data", return_value=rift_info),
+            patch.object(rift_module.rift_application, "read_cooldown", return_value={"create_time": "2026-12-25 16:00:00.000000", "scheduled_time": 90, "type": 3}),
+            patch.object(rift_module.rift_application, "replay_settlement", return_value=None),
+            patch.object(rift_module.rift_application, "settle", return_value=settle_result),
+            patch.object(rift_module, "_roll_rift_event", new=AsyncMock(return_value=(None, None, outcome))),
+            patch.object(rift_module, "_rift_progress_snapshot", return_value=1),
+            patch.object(rift_module, "_roll_rift_progress", return_value=(None, "")),
+            patch.object(rift_module, "handle_send", new=capture_reply),
+            patch.object(rift_module, "log_message"),
+        ):
+            asyncio.run(run_once())
+        self.assertIn("妖域结算完成", replies[-1])
+
 if __name__ == "__main__":
     unittest.main()
