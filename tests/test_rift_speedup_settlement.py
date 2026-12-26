@@ -243,7 +243,7 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database = Path(self.temp_dir.name) / "game.db"
         self.rift = {"name": "test", "rank": 2, "time": 60}
-        self.cd = {"type": 3, "create_time": "2026-07-14 10:00:00.000000", "scheduled_time": "60"}
+        self.cd = {"type": 3, "create_time": "9999-01-01 10:00:00.000000", "scheduled_time": "60"}
         with db_backend.transaction(self.database) as conn:
             conn.execute(
                 "CREATE TABLE rift_entries(user_id TEXT PRIMARY KEY,rift_data TEXT,status TEXT,duration INTEGER)"

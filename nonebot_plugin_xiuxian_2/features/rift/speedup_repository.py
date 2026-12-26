@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Any, Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.clock_parsing import elapsed_minutes_from_cd_time
 
 
 class RiftSpeedupResult:
@@ -146,6 +147,8 @@ class RiftSpeedupSqlRepository:
             current = json.loads(str(entry["rift_data"]))
             current_cd = {"type": int(cd["type"]), "create_time": cd["create_time"], "scheduled_time": cd["scheduled_time"]}
             current_duration = int(entry["duration"])
+            if elapsed_minutes_from_cd_time(cd["create_time"], on_error=0) >= current_duration:
+                return RiftSpeedupResult("not_needed", current_duration, current, cd["create_time"])
             if expected_snapshot is None:
                 # The production command intentionally uses the database as its
                 # snapshot.  Still reject a split cooldown projection instead

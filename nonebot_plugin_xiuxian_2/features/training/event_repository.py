@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ...infrastructure.clock_parsing import to_business_naive
 from ...infrastructure.database.attached_uow import AttachedDatabaseUnitOfWork
 from ...infrastructure.database import DatabaseUnitOfWork
 
@@ -478,6 +479,13 @@ class TrainingEventSqlRepository:
             )
             if current is None:
                 return {"status": "state_changed", "reason": "training_missing", "subject": "actor", "message": reason_text("training_missing")}
+
+            if _require_frozen_plan:
+                # A different operation can settle between freezing and retrying this plan.
+                last = to_business_naive(current["last_time"], naive_is_utc=True)
+                planned = to_business_naive(timestamp, naive_is_utc=True)
+                if last is not None and planned is not None and last >= planned.replace(minute=0, second=0, microsecond=0):
+                    return {"status": "state_changed", "reason": "cooldown", "subject": "actor", "message": reason_text("cooldown")}
 
             columns = self._inventory_columns(uow)
             for item_id, _, _, amount in rewards:

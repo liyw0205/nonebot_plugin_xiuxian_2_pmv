@@ -735,7 +735,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             entry_data = entry_outcome.data or {}
             entry_status = str(entry_data.get("status", entry_outcome.code))
             entry = type("EntryResult", (), {"succeeded": entry_outcome.ok, "status": entry_status, "rift_data": entry_data.get("rift_data", rift_data)})()
-            if entry_outcome.replayed:
+            if entry_outcome.replayed and entry_outcome.ok:
                 _sync_entry_projection(user_id, entry)
                 await handle_send(bot, event, _entry_success_message(entry.rift_data))
                 await explore_rift.finish()
@@ -806,7 +806,7 @@ async def use_rift_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
             )
             entry_data = entry_outcome.data or {}
             entry_status = str(entry_data.get("status", entry_outcome.code))
-            if entry_outcome.replayed:
+            if entry_outcome.replayed and entry_outcome.ok:
                 await handle_send(bot, event, _entry_success_message(entry_data.get("rift_data", rift_data), bypass_position=True))
                 return
             entry = type("EntryResult", (), {"succeeded": entry_outcome.ok, "status": entry_status, "rift_data": entry_data.get("rift_data", rift_data)})()

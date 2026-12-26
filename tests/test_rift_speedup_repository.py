@@ -2,7 +2,9 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, MigrationRunner
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema, build_migrations, migrations_for_database
@@ -104,6 +106,26 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
             with db_backend.connection(database) as conn:
                 self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=9").fetchone()[0], 1)
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM rift_speedup_operations").fetchone()[0], 0)
+
+    def test_already_elapsed_rift_does_not_consume_speedup_ticket(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "game.db"
+            self._create_state(database)
+            with db_backend.transaction(database) as conn:
+                conn.execute(
+                    "UPDATE user_cd SET create_time=? WHERE user_id='u'",
+                    ("2026-11-08 10:00:00.000000",),
+                )
+            with patch(
+                "nonebot_plugin_xiuxian_2.features.rift.speedup_repository.elapsed_minutes_from_cd_time",
+                return_value=100,
+            ):
+                result = RiftSpeedupSqlRepository(database).apply(
+                    "elapsed", "u", 9, None, None, 50
+                )
+            self.assertEqual(result.status, "not_needed")
+            with db_backend.connection(database) as conn:
+                self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=9").fetchone()[0], 1)
 
     def test_missing_startup_migration_is_rejected_without_request_ddl(self):
         with tempfile.TemporaryDirectory() as temp:
