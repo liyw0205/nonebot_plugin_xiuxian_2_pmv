@@ -826,7 +826,13 @@ async def handle_send_markdown(
         return
 
     raw_plain = strip_md_command_links(msg or " ")
-    msg = optimize_md(msg) if msg else " "
+    # Keep inline Markdown links in ordinary native Markdown messages. The
+    # legacy optimizer strips square brackets and breaks mqqapi inlinecmd
+    # links into visible raw URLs (the type-style path has the same guard).
+    if msg:
+        msg = optimize_message(msg, False) if XiuConfig().message_optimization else str(msg).replace("\n", "\r")
+    else:
+        msg = " "
     title = optimize_md(title) if title else " "
     page_param = optimize_md(page_param) if page_param else " "
 

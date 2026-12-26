@@ -83,6 +83,30 @@ def test_native_markdown_type_preserves_rift_inline_command_links():
     assert "[%E5%89%8D%E5%BE%80" not in sent[0]
 
 
+def test_native_markdown_body_preserves_rift_inline_command_links():
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as helpers
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import asyncio
+
+    sent = []
+
+    async def capture(*args, **kwargs):
+        sent.append(args[2] if len(args) > 2 else kwargs.get("markdown", ""))
+
+    event = SimpleNamespace(get_user_id=lambda: "u", message_id="m")
+    config = SimpleNamespace(markdown_status=True, message_optimization=True, at_sender=False, markdown_button_status=False)
+    body = "道友当前在秘境入口：\n[飞鹤试武台](mqqapi://aio/inlinecmd?command=%E5%89%8D%E5%BE%80%20%E9%A3%9E%E9%B9%A4%E8%AF%95%E6%AD%A6%E5%8F%B0&enter=false&reply=false)"
+    with patch.object(helpers, "XiuConfig", return_value=config), \
+         patch.object(helpers, "_allow_native_markdown", return_value=True), \
+         patch.object(helpers, "_send_markdown_or_keyboard", new=capture), \
+         patch.object(helpers, "get_chat_scene", return_value="private"), \
+         patch.object(helpers, "get_real_id_async", return_value="u"):
+        asyncio.run(helpers.handle_send_markdown(None, event, body))
+    assert len(sent) == 1
+    assert "[飞鹤试武台](mqqapi://aio/inlinecmd?" in sent[0]
+
+
 def test_hint_first_heaven_suggests_second_and_last_suggests_previous():
     # Make rift target 仙山 (only absent everywhere except simulate custom map): custom map with type "遗迹" only in day2 & day3
     custom = {
