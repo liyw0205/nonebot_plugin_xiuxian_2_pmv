@@ -47,6 +47,34 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
         send.assert_awaited_once()
         self.assertEqual(send.await_args.args[2], "加速券数量不足，请重新查看背包。")
 
+    def test_handler_keeps_specific_status_when_ledger_outcome_is_generic_rejected(self):
+        rift_module = __import__(
+            "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",
+            fromlist=["_use_rift_speedup"],
+        )
+        bot = SimpleNamespace(self_id="bot")
+        event = SimpleNamespace(message_id="speedup-rejected")
+        outcome = SimpleNamespace(
+            status="rejected",
+            code="item_missing",
+            ok=False,
+            data={"status": "item_missing", "reason": "item_missing"},
+        )
+        send = AsyncMock()
+
+        async def run():
+            with (
+                patch.object(rift_module, "assign_bot", new=AsyncMock(return_value=(bot, None))),
+                patch.object(rift_module, "check_user", return_value=(True, {"user_id": "u"}, "")),
+                patch.object(rift_module, "rift_application", SimpleNamespace(speedup=lambda **_: outcome)),
+                patch.object(rift_module, "handle_send", new=send),
+            ):
+                await rift_module._use_rift_speedup(bot, event, 20012, 50, "50%")
+
+        asyncio.run(run())
+        send.assert_awaited_once()
+        self.assertEqual(send.await_args.args[2], "加速券数量不足，请重新查看背包。")
+
     def test_item_handler_parameter_chain_preserves_normal_and_big_speedup_ratios(self):
         rift_module = __import__(
             "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",

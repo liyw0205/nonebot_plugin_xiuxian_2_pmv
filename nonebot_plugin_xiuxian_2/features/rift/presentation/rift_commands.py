@@ -1274,9 +1274,14 @@ async def _use_rift_speedup(
             item_id=item_id, remaining_ratio=remaining_ratio,
         )
         result_data = dict(outcome.data or {})
-        # The application status is authoritative even when legacy payload data
-        # contains a stale status field from the repository result.
-        result_data.update(status=outcome.status, succeeded=outcome.ok)
+        # Keep the migration application's specific rejection status. The
+        # ledger wrapper reports a rejected outcome as "rejected" while the
+        # repository result (and this handler's reply mapping) uses values
+        # such as item_missing/not_needed/not_active.
+        status = outcome.status
+        if status in {"rejected", "failed"}:
+            status = getattr(outcome, "code", None) or result_data.get("status") or status
+        result_data.update(status=status, succeeded=outcome.ok)
         result = SimpleNamespace(**result_data)
     except Exception as exc:
         logger.opt(exception=exc).error("秘境加速事务执行失败")

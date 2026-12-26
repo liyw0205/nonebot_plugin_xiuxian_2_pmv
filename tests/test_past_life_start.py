@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import nonebot
@@ -21,6 +21,7 @@ from nonebot_plugin_xiuxian_2.features.past_life.transaction_service import (
     PastLifeStartResult,
     PastLifeStartService,
 )
+from nonebot_plugin_xiuxian_2.features.past_life.past_life_limit import PastLifeLimit
 from tests.test_db_backend import db_backend
 
 
@@ -83,11 +84,12 @@ class PastLifeStartTests(unittest.TestCase):
     def start(self, operation="start-1", user_id="u", expected=None, **overrides):
         args = self.plan()
         args.update(overrides)
+        slot = args.pop("refresh_slot_start", self.slot)
         return self.service.start(
             operation,
             user_id,
             expected if expected is not None else new_default_state(),
-            refresh_slot_start=self.slot,
+            refresh_slot_start=slot,
             **args,
         )
 
@@ -174,6 +176,44 @@ class PastLifeStartTests(unittest.TestCase):
         self.assertEqual(0, int(persisted[0]))
         self.assertIsNone(statistic)
         self.assertEqual(0, operations)
+
+    def test_refresh_slot_and_cooldown_normalize_aware_clock_and_legacy_time(self):
+        class FixedClock:
+            @staticmethod
+            def now():
+                # 2026-07-14 12:30 in Asia/Shanghai, represented as aware UTC.
+                return datetime(2026, 7, 14, 4, 30, tzinfo=timezone.utc)
+
+        class Limit(PastLifeLimit):
+            def __init__(self, state):
+                super().__init__(clock=FixedClock())
+                self.state = state
+
+            def get_user_state(self, user_id):
+                return self.state
+
+        state = new_default_state()
+        state["last_run_time"] = "2026-07-14 12:05:00"
+        limit = Limit(state)
+        self.assertEqual(limit.get_refresh_slot_start(), datetime(2026, 7, 14, 12, 0))
+        self.assertFalse(limit.check_cooldown("u"))
+        self.assertEqual(limit.get_next_available_time("u"), datetime(2026, 7, 15, 0, 0))
+        self.assertEqual(limit.get_cooldown_remaining("u"), 690)
+
+        state["last_run_time"] = "2026-07-14T04:30:00+00:00"
+        limit = Limit(state)
+        self.assertFalse(limit.check_cooldown("u"))
+        self.assertEqual(limit.get_cooldown_remaining("u"), 690)
+
+        state["last_run_time"] = "2026-07-14 11:00:00"
+        limit = Limit(state)
+        self.assertTrue(limit.check_cooldown("u"))
+        self.assertIsNone(limit.get_next_available_time("u"))
+        self.assertEqual(limit.get_cooldown_remaining("u"), 0)
+
+    def test_start_accepts_aware_refresh_slot_without_mixed_datetime_error(self):
+        result = self.start(refresh_slot_start=datetime(2026, 7, 14, 4, 0, tzinfo=timezone.utc))
+        self.assertEqual(result.status, "applied")
 
     def test_stale_snapshot_rejects_all_writes(self):
         current = new_default_state()

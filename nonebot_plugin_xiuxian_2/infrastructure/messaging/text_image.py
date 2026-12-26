@@ -46,7 +46,7 @@ class Txt2Img:
 
     # 预处理
     def prepare(self, text, scale):
-        text = unicodedata.normalize("NFKC", text)
+        text = unicodedata.normalize("NFKC", text).replace("\r\n", "\n").replace("\r", "\n")
         if scale:
             max_text_len = self.img_width - self.left_size - self.right_size
         else:
@@ -57,9 +57,15 @@ class Txt2Img:
         text_new = ""
         for x in text:
             text_new += x
-            text_len += use_font.getlength(x)
             if x == "\n":
                 text_len = 0
+                continue
+            try:
+                text_len += use_font.getlength(x)
+            except RuntimeError:
+                # Pillow with Raqm may fail to shape control/newline glyphs;
+                # keep rendering the rest of the player-visible message.
+                text_len += self.font_size
             if text_len >= max_text_len:
                 text_len = 0
                 text_new += "\n"

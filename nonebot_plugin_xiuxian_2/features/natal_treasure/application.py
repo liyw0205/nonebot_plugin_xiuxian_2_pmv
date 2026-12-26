@@ -16,6 +16,7 @@ from .repository import LegacyNatalTreasureRepository, NatalTreasureRepository
 class NatalTreasureApplication(LegacyApplication):
     def __init__(self, player_database: str | Path, game_database: str | Path, *, repository: NatalTreasureRepository | None = None) -> None:
         super().__init__(game_database, repository=repository, feature="natal_treasure")
+        self.game_database = str(game_database)
         self.player_database = str(player_database)
         self._explicit_awaken_repository = repository
 
