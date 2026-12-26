@@ -1179,9 +1179,13 @@ async def handle_send_markdown_type(bot, event, msg: str, md_type, k1, v1, k2, v
             msg = f"<@{open_id}>\r{msg}"
 
     if XiuConfig().message_optimization:
+        # Keep Markdown links in the body intact. ``optimize_md`` is a
+        # legacy template sanitizer which strips square brackets; applying it
+        # here turns ``[节点](mqqapi://...)`` into visible raw URLs in QQ.
         msg = optimize_message(msg, False)
-
-    msg = optimize_md(msg)
+    else:
+        msg = str(msg or " ")
+        msg = msg.replace("\n", "\r")
 
     md_text = f"{msg}\r\r---\r\r[{k1}](mqqapi://aio/inlinecmd?command={v1}&enter=false&reply=false) | [{k2}](mqqapi://aio/inlinecmd?command={v2}&enter=false&reply=false) | [{k3}](mqqapi://aio/inlinecmd?command={v3}&enter=false&reply=false)"
     if k4 and v4:
