@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
+from ...adapters.nonebot.markdown import build_md_command_link
 from ...core.player_reasons import reason_text
 
 
@@ -49,6 +50,8 @@ def render_boss_purchase_reply(result: Mapping[str, Any]) -> str:
     item_name = result.get("item_name")
     if not isinstance(item_name, str) or not item_name.strip():
         return "世界BOSS兑换记录有误，无法确认原结果，请联系管理员核对。"
+    if result.get("item_id") and not item_name.startswith("未知") and item_name not in {"灵石", "修为", "无"}:
+        item_name = build_md_command_link(item_name, f"查看效果 {item_name}")
     message = f"道友成功兑换获得：{item_name}{quantity}个"
     if status == "duplicate" or result.get("replayed"):
         message += "\n这笔兑换已完成，不会重复扣除积分或发放物品。"

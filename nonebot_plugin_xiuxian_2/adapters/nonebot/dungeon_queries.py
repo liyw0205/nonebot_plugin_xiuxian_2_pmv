@@ -1,7 +1,8 @@
 import logging
 from dataclasses import replace
 
-from ...features.dungeon.query_command_service import DungeonQueryCommandService, STATUS_REJECTIONS
+from ...features.dungeon.query_command_service import DungeonNavigationReply, DungeonQueryCommandService, STATUS_REJECTIONS
+from .activity_messages import render_activity_message
 from .command_guard import guard_command
 from .context import context_from_event
 from .cooldown import Cooldown, assign_bot
@@ -52,6 +53,11 @@ async def send(bot, event, value, action):
     if content.reason:
         logger.warning("Dungeon query rejected: reason=%s subject=%s", content.reason, content.subject)
         return await handle_send(bot, event, text)
+    if isinstance(content, DungeonNavigationReply) and content.navigation:
+        return await handle_send(
+            bot, event, render_activity_message(content.navigation), native_markdown=True,
+            fallback_msg=text, keyboard_rows=[list(content.buttons)],
+        )
     options = {}
     for index, (label, command) in enumerate(content.buttons, 1):
         options[f"k{index}"], options[f"v{index}"] = label, command

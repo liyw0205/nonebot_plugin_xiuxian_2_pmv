@@ -15,6 +15,7 @@ import pytest
 
 import tests  # Establish isolated data paths before plugin imports.
 
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link, strip_md_command_links
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError
 from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
 from nonebot_plugin_xiuxian_2.features.boss.purchase_command_application import BossPurchaseCommandApplication
@@ -167,7 +168,9 @@ def test_real_handler_clips_first_quantity_and_replays_original_request_before_l
     context = _context(tmp_path, weekly=8)
     handler = _handler(context)
     message = handler.run("1 5")
-    assert SUCCESS in message and "灵草2个" in message
+    link = build_md_command_link("灵草", "查看效果 灵草")
+    assert message == f"道友成功兑换获得：{link}2个"
+    assert strip_md_command_links(message) == "道友成功兑换获得：灵草2个"
     assert _query(context.player, "SELECT integral FROM boss_limit") == [(80,)]
     assert _query(context.player, "SELECT weekly_purchases FROM boss") == [
         (json.dumps({"_last_reset": TODAY.isoformat(), "1": 10}),)
@@ -180,8 +183,13 @@ def test_real_handler_clips_first_quantity_and_replays_original_request_before_l
     context.integral.get_integral.side_effect = AssertionError("replay integral")
     context.writer.purchase = Mock(side_effect=AssertionError("replay writer"))
     replay = handler.run("1 5")
-    assert REPLAY in replay and "灵草2个" in replay
+    assert REPLAY in replay and f"{link}2个" in replay
     assert _state(context) == before
+
+
+def test_unknown_purchase_reward_stays_plain():
+    result = dict(status="duplicate", item_id=1, item_name="未知物品", quantity=2)
+    assert render_boss_purchase_reply(result).startswith("道友成功兑换获得：未知物品2个")
 
 
 @pytest.mark.parametrize("raw", ["", "1 0", "1 -1", "0 1", "1.5", "1 2 3", "9" * 100])

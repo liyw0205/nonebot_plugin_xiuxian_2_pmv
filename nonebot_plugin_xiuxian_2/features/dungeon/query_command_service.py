@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from ...core.errors import DomainError
@@ -9,6 +10,7 @@ from ...core.number_format import number_to
 from ...core.player_reasons import reason_text
 from ...core.ports import CommandContext
 from ...core.result import INTENT_MARKDOWN, ReplyPlan
+from ..activity.messages import ActivityCommandLink, ActivityMessage
 from .explore_history import format_dungeon_explore_history
 from .team_presentation import build_team_view, build_team_view_message, render_pending_invite
 
@@ -80,7 +82,14 @@ class DungeonHistoryQueries(Protocol):
     def summary(self, user_id: str) -> dict[str, Any]: ...
 
 
-def reply(text: str, buttons: tuple[tuple[str, str], ...] = (), *, reason: str = "", subject: str = "") -> ReplyPlan:
+@dataclass(frozen=True)
+class DungeonNavigationReply(TextReply):
+    navigation: ActivityMessage | None = None
+
+
+def reply(text: str | ActivityMessage, buttons: tuple[tuple[str, str], ...] = (), *, reason: str = "", subject: str = "") -> ReplyPlan:
+    if isinstance(text, ActivityMessage):
+        return ReplyPlan(DungeonNavigationReply((text.plain,), buttons=buttons, navigation=text), intent=INTENT_MARKDOWN)
     return ReplyPlan(TextReply((text,), buttons=buttons, reason=reason, subject=subject), intent=INTENT_MARKDOWN)
 
 
@@ -102,19 +111,22 @@ class DungeonQueryCommandService:
         if action == "shop":
             lines = ["【副本商店】"]
             for item_id, item in self.shop.items():
-                lines.append(f"{item_id} | {item['name']} | {number_to(item['cost'])}灵石")
+                item_link = ActivityCommandLink(item["name"], f"副本兑换 {item_id} 1")
+                lines.append((f"{item_id} | ", item_link, f" | {number_to(item['cost'])}灵石"))
             lines.append("使用：副本兑换 物品ID 数量")
-            return reply("\n".join(lines), (("兑换", "副本兑换"), ("探索", "探索副本"), ("状态", "我的副本状态")))
+            return reply(ActivityMessage.from_lines(lines), (("兑换", "副本兑换"), ("探索", "探索副本"), ("状态", "我的副本状态")))
         if action == "info":
             data = self.manager.get_dungeon_progress()
             return reply(
-                "【今日副本】\n"
-                f"名称：{data['name']}\n"
-                f"简介：{data['description']}\n"
-                f"副本类型：{data.get('type', 'explore')}\n"
-                f"总层数：{data['total_layers']}层\n"
-                f"副本日期：{data['date']}\n"
-                "操作：使用「探索副本」开始冒险。",
+                ActivityMessage.from_lines((
+                    "【今日副本】",
+                    f"名称：{data['name']}",
+                    f"简介：{data['description']}",
+                    f"副本类型：{data.get('type', 'explore')}",
+                    f"总层数：{data['total_layers']}层",
+                    f"副本日期：{data['date']}",
+                    ("操作：使用「", ActivityCommandLink("探索副本", "探索副本"), "」开始冒险。"),
+                )),
                 (("探索副本", "探索副本"), ("副本状态", "我的副本状态"), ("副本帮助", "副本帮助")),
             )
         if not context.user_id:

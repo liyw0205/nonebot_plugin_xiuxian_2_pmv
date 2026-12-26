@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
+from types import SimpleNamespace
 
 import nonebot
 import pytest
@@ -57,7 +57,37 @@ def test_work_list_has_blue_task_name_and_skin_labels(work_env):
     # Skin 寒山寺钟 header/label applied to the list while blue links survive
     assert "寒山寺钟" in md
     assert "除妖卫道" in md and "mqqapi://aio/inlinecmd" in md
-    assert "查看效果" not in md or True
+    assert "mqqapi://" not in sent["kwargs"]["fallback_msg"]
+
+
+def test_completed_work_links_to_settlement_after_skin(work_env):
+    _, captured, ev = work_env
+    work = {"scheduled_time": "除妖卫道"}
+    msg = asyncio.run(wc.get_work_status_message("u1", work, status_result=(2, work)))
+    asyncio.run(wc.send_work_message(None, ev, msg))
+    sent = captured[0]
+    assert "[【悬赏令结算】](mqqapi://aio/inlinecmd?command=%E6%82%AC%E8%B5%8F%E4%BB%A4%E7%BB%93%E7%AE%97&" in sent["msg"]
+    assert "【悬赏令结算】" in sent["kwargs"]["fallback_msg"]
+    assert "mqqapi://" not in sent["kwargs"]["fallback_msg"]
+
+
+@pytest.mark.parametrize("reward", ["一品:灵草&水/火", "", "一品:未知物品", "一品:无", "历史奖励"])
+def test_replay_links_only_named_rewards_and_keeps_plain_receipt(work_env, monkeypatch, reward):
+    _, captured, ev = work_env
+    receipt = SimpleNamespace(ok=True, message="", data={
+        "scheduled_time": "除妖卫道", "item_awarded": True, "item_msg": reward,
+    })
+    monkeypatch.setattr(wc.work_settlement_application, "replay", lambda *_: receipt)
+    result = asyncio.run(wc.settle_work(None, ev, "u1", {}))
+    sent = captured[0]
+    if reward == "一品:灵草&水/火":
+        assert "[灵草&水/火](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E7%9C%8B%E6%95%88%E6%9E%9C%20%E7%81%B5%E8%8D%89%26%E6%B0%B4%2F%E7%81%AB&" in sent["msg"]
+    else:
+        assert "%E6%9F%A5%E7%9C%8B%E6%95%88%E6%9E%9C" not in sent["msg"]
+    assert "[除妖卫道]" not in sent["msg"]
+    assert sent["kwargs"]["native_markdown"] is True
+    assert (reward or "历史奖励") in sent["kwargs"]["fallback_msg"]
+    assert "mqqapi://" not in result + sent["kwargs"]["fallback_msg"]
 
 
 def test_work_status_zero_and_expired_also_apply_skin(work_env):

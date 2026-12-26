@@ -22,6 +22,7 @@ from ....adapters.nonebot.player_checks import check_user_type
 from ....infrastructure.messaging.text_image import get_msg_pic
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import handle_send
+from ....adapters.nonebot.markdown import build_md_command_link
 from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ...info.statistics_service import update_statistics_value
@@ -114,6 +115,12 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await handle_send(bot, event, msg, md_type="幻境寻心", k1="试炼壹", v1="心境试炼 1", k2="试炼贰", v2="心境试炼 2", k3="试炼叁", v3="心境试炼 3")
     await illusion_start.finish()
 
+def _item_reward_message(choice_count, item_type, name):
+    if isinstance(name, str) and name.strip() and not name.startswith("未知") and name not in {"灵石", "修为", "无"}:
+        name = build_md_command_link(name, f"查看效果 {name}")
+    return f"你的选择是平均派的选择(第{choice_count}位道友)，获得：{item_type}:{name}"
+
+
 @illusion_choice.handle(parameterless=[Cooldown(cd_time=0)])
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """心境试炼 - 选择幻境"""
@@ -153,7 +160,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         elif prior.stone > 0:
             reward_msg = f"你的选择是多数派的选择(第{prior.choice_count}位道友)，获得灵石：{number_to(prior.stone)}枚"
         elif prior.item_id:
-            reward_msg = f"你的选择是平均派的选择(第{prior.choice_count}位道友)，获得：{prior.item_type}:{prior.item_name}"
+            reward_msg = _item_reward_message(prior.choice_count, prior.item_type, prior.item_name)
         else:
             reward_msg = f"你的选择是平均派的选择(第{prior.choice_count}位道友)，本次未获得物品"
         msg = (
@@ -274,7 +281,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         elif choice_result.stone > 0:
             reward_msg = f"你的选择是多数派的选择(第{choice_result.choice_count}位道友)，获得灵石：{number_to(choice_result.stone)}枚"
         elif choice_result.item_id:
-            reward_msg = f"你的选择是平均派的选择(第{choice_result.choice_count}位道友)，获得：{choice_result.item_type}:{choice_result.item_name}"
+            reward_msg = _item_reward_message(choice_result.choice_count, choice_result.item_type, choice_result.item_name)
         else:
             reward_msg = f"你的选择是平均派的选择(第{choice_result.choice_count}位道友)，本次未获得物品"
         msg = (
@@ -306,7 +313,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     elif choice_result.stone > 0:
         reward_msg = f"你的选择是多数派的选择(第{choice_count}位道友)，获得灵石：{number_to(choice_result.stone)}枚"
     elif item_reward:
-        reward_msg = f"你的选择是平均派的选择(第{choice_count}位道友)，获得：{item_reward['level']}:{item_reward['name']}"
+        reward_msg = _item_reward_message(choice_count, item_reward['level'], item_reward['name'])
     else:
         reward_msg = f"你的选择是平均派的选择(第{choice_count}位道友)，本次未获得物品"
 

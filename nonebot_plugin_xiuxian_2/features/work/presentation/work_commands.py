@@ -12,7 +12,7 @@ from ....adapters.nonebot.event_bridge import (
     PrivateMessageEvent,
 )
 from ....infrastructure.database.game_storage import XiuxianDateManage, OtherSet
-from urllib.parse import quote
+from ....adapters.nonebot.markdown import build_md_command_link, strip_md_command_links
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
 from ....adapters.nonebot.message_helpers import handle_send
@@ -120,14 +120,15 @@ def format_reward_item(item_id: int) -> str:
         return "未知物品"
     item_name = item_info["name"]
     item_level = item_info.get("level", item_info.get("type", "未知品阶"))
-    view_cmd = quote(f"查看效果 {item_name}", safe="")
-    return f"{item_level}:[{item_name}](mqqapi://aio/inlinecmd?command={view_cmd}&enter=false&reply=false)"
+    return _reward_link(f"{item_level}:{item_name}")
 
 
-def strip_inline_links(msg: str) -> str:
-    """原生 Markdown 不可用时降级为纯文本物品名。"""
-    import re
-    return re.sub(r"\[([^\]]+)\]\(mqqapi://aio/inlinecmd\?[^)]+\)", r"\1", msg)
+def _reward_link(reward: str) -> str:
+    """仅识别悬赏回执的「品阶:物品名」，不把历史占位文本当指令。"""
+    level, _, name = reward.partition(":")
+    if not level or name.strip() in {"", "无", "未知物品", "历史奖励"} or "\n" in name or "\r" in name:
+        return reward
+    return f"{level}:" + build_md_command_link(name, f"查看效果 {name}")
 
 
 def append_native_buttons(msg: str, **kwargs) -> str:
@@ -136,8 +137,7 @@ def append_native_buttons(msg: str, **kwargs) -> str:
         show = kwargs.get(f"k{i}")
         command = kwargs.get(f"v{i}")
         if show and command:
-            command = quote(str(command), safe="")
-            buttons.append(f"[{show}](mqqapi://aio/inlinecmd?command={command}&enter=false&reply=false)")
+            buttons.append(build_md_command_link(show, command))
     if not buttons:
         return msg
     return f"{msg}\n\n---\n" + " | ".join(buttons)
@@ -156,30 +156,18 @@ async def send_work_message(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         pass
     if user_id:
         msg = apply_skin_text(user_id, "悬赏令", msg)
-    if "mqqapi://aio/inlinecmd" in msg:
-        await handle_send(
-            bot,
-            event,
-            append_native_buttons(msg, **kwargs),
-            native_markdown=True,
-            fallback_msg=strip_inline_links(msg),
-            at_msg=False,
+    # 皮肤匹配完整提示句，先套用皮肤再链接其中保留的指令。
+    for command in ("悬赏令结算", "悬赏令刷新"):
+        msg = msg.replace(
+            f"【{command}】",
+            build_md_command_link(f"【{command}】", command),
         )
-        return
-    # Always render work messages natively with keyboard buttons so md_type templates
-    # cannot swallow custom skin labels/icons/poems.
-    kwargs.pop("md_type", None)
-    kwargs.pop("button_id", None)
-    native_kb = append_native_buttons(msg, **kwargs)
-    plain_only = strip_inline_links(msg)
-    # append_native_buttons appended a '---' link block; for fallback keep clean plain text
-    fallback_plain = plain_only
     await handle_send(
         bot,
         event,
-        native_kb,
+        append_native_buttons(msg, **kwargs),
         native_markdown=True,
-        fallback_msg=fallback_plain,
+        fallback_msg=strip_md_command_links(msg),
         at_msg=False,
     )
 
@@ -305,6 +293,15 @@ async def get_work_status_message(user_id: str, work_data: dict, *, status_resul
         return apply_skin_text(user_id, "悬赏令", "悬赏令已过期，请重新刷新获取新悬赏！")
     else:
         return apply_skin_text(user_id, "悬赏令", "没有查到您的悬赏令信息，请输入【悬赏令刷新】获取新悬赏！")
+
+
+async def _send_settlement_message(bot, event, msg: str, reward: str):
+    # 仅渲染发给玩家的副本，业务回执与事件保留原始物品文本。
+    if reward:
+        msg = msg.replace(f"> 额外奖励：{reward}！", f"> 额外奖励：{_reward_link(reward)}！", 1)
+    await send_work_message(bot, event, msg, k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
+
+
 async def _send_settlement_replay(bot, event, user_id, outcome):
     data = outcome.data or {}
     if not outcome.ok:
@@ -314,13 +311,14 @@ async def _send_settlement_replay(bot, event, user_id, outcome):
     exp = int(data.get("exp", 0) or 0)
     msg = (f"**悬赏结算**\n---\n{success}\n> 悬赏名称：{data.get('scheduled_time') or '历史悬赏'}\n"
            f"> 获得修为：{number_to(exp)}" + settlement_exp_note(exp, data.get("exp_requested", exp)))
-    if data.get("item_awarded"):
-        msg += f"\n> 额外奖励：{data.get('item_msg') or '历史奖励'}！"
+    reward = str(data.get("item_msg") or "历史奖励") if data.get("item_awarded") else ""
+    if reward:
+        msg += f"\n> 额外奖励：{reward}！"
     msg += "\n✅ 该结算请求已经处理，无需重复提交。"
     if outcome.message:
         msg += f"\n{outcome.message}"
     work_reminder_application.cancel(user_id)
-    await handle_send(bot, event, msg, md_type="悬赏令", k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
+    await _send_settlement_message(bot, event, msg, reward)
     return msg
 
 
@@ -434,7 +432,7 @@ async def settle_work(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         work_reminder_application.cancel(user_id)
     if outcome.message:
         msg += f"\n{outcome.message}"
-    await handle_send(bot, event, msg, md_type="悬赏令", k1="刷新", v1="悬赏令刷新", k2="数据", v2="统计数据", k3="帮助", v3="悬赏令帮助")
+    await _send_settlement_message(bot, event, msg, item_msg if result_item_awarded else "")
     return msg
 
 def generate_work_message(work_list: list, freenum: int) -> str:
@@ -508,12 +506,11 @@ def _prepare_work_offer(operation_id: str, user_id: str, user_level: str, exp: i
 
 def format_work_name_link(task_name: str, number: int | None = None) -> str:
     """悬赏名称做成可点击蓝字：点击填入『悬赏令接取 编号』（或接取）。"""
-    from urllib.parse import quote
     if number is None:
         cmd = "悬赏令接取"
     else:
         cmd = f"悬赏令接取 {number}"
-    return f"[{task_name}](mqqapi://aio/inlinecmd?command={quote(cmd, safe='')}&enter=false&reply=false)"
+    return build_md_command_link(task_name, cmd)
 
 
 def get_work_msg(work_, number: int | None = None):
@@ -703,7 +700,7 @@ async def do_work_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         
         if status == 1 or status == 2:  # 进行中或可结算的悬赏
             msg = await get_work_status_message(user_id, work_data, status_result=(status, work_data), user_info=user_info)
-            await send_work_message(bot, event, msg, md_type="悬赏令", k1="查看", v1="悬赏令查看 ", k2="结算", v2="悬赏令确认结算", k3="终止", v3="悬赏令终止")
+            await send_work_message(bot, event, msg, md_type="悬赏令", k1="查看", v1="悬赏令查看", k2="结算", v2="悬赏令结算", k3="终止", v3="悬赏令终止")
             await do_work.finish()
             
         usernums = _sql_message().get_work_num(user_id)

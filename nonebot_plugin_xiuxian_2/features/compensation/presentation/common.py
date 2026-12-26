@@ -18,6 +18,7 @@ from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig
 from ..transaction_service import CompensationDefinitionService
 from ....adapters.nonebot.player_checks import check_user
+from ....adapters.nonebot.markdown import build_md_command_link
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....core.number_format import number_to
@@ -452,9 +453,16 @@ def send_reward_to_user(user_id: str, reward_items: List[Dict[str, Any]]) -> Lis
             max_goods_num=int(XiuConfig().max_goods_num),
         )
         if result.succeeded and result.applied > 0:
-            msg_parts.append(f"获得 {goods_name} x{result.applied}")
+            msg_parts.append(_item_delivery_line(item, result.applied))
 
     return msg_parts
+
+
+def _item_delivery_line(item, quantity):
+    name = item["name"]
+    if item.get("id") and isinstance(name, str) and name.strip() and not name.startswith("未知") and name not in {"灵石", "修为", "无"}:
+        name = build_md_command_link(name, f"查看效果 {name}")
+    return f"获得 {name} x{quantity}"
 
 
 def format_reward_delivery(reward_items: List[Dict[str, Any]]) -> List[str]:
@@ -462,7 +470,7 @@ def format_reward_delivery(reward_items: List[Dict[str, Any]]) -> List[str]:
     return [
         f"获得灵石 {number_to(item['quantity'])} 枚"
         if item["type"] == "stone"
-        else f"获得 {item['name']} x{item['quantity']}"
+        else _item_delivery_line(item, item['quantity'])
         for item in reward_items
     ]
 

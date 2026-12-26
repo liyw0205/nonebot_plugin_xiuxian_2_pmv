@@ -861,6 +861,41 @@ def get_random_trial_nodes_by_realm(*, random_source=None) -> list[dict]:
 def _build_go_link(name: str) -> str:
     return build_md_command_link(name, f"前往 {name}")
 
+
+def _map_link(name: str) -> str:
+    return build_md_command_link(name, f"地图 {name}")
+
+
+def _position_text(st, node, *, markdown=False):
+    realm, heaven = st["realm"], st["heaven"]
+    if markdown:
+        realm, heaven = _map_link(realm), _map_link(heaven)
+    text = f"当前位置：{realm}·{heaven}"
+    if node:
+        name = _build_go_link(node["name"]) if markdown else node["name"]
+        text += f"·{name}（{node['type']}）"
+    return text
+
+
+async def _send_map_command(bot, event, prefix, label, suffix, command=None):
+    await handle_send(
+        bot, event, prefix + build_md_command_link(label, command) + suffix,
+        native_markdown=True, fallback_msg=prefix + label + suffix,
+    )
+
+
+async def _send_travel_nodes(bot, event, map_data, st, action):
+    names = [n["name"] for n in _nodes(map_data, st["realm"], st["heaven"]) if n["type"] in TRAVEL_NODE_TYPES]
+    if not names:
+        await handle_send(bot, event, f"本天暂无交通节点，无法{action}。")
+        return
+    prefix = f"{action}需通过【交通/渡口/驿站】节点。\n请先前往："
+    await handle_send(
+        bot, event, prefix + "、".join(map(_build_go_link, names)),
+        native_markdown=True, fallback_msg=prefix + "、".join(names),
+    )
+
+
 def _merge_reward_text(rewards: list[str]) -> str:
     if not rewards:
         return "无"
@@ -1086,12 +1121,12 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         cur_node = _find_node_by_id(map_data, st["realm"], st["heaven"], st["node_id"])
         lines = [
             "【地图信息】",
-            f"当前位置：{st['realm']}·{st['heaven']}·{cur_node['name']}（{cur_node['type']}）" if cur_node else f"当前位置：{st['realm']}·{st['heaven']}",
+            _position_text(st, cur_node),
             "—— 当前天可前往节点 ——"
         ]
         md_lines = [
             "【地图信息】",
-            f"当前位置：{st['realm']}·{st['heaven']}·{_build_go_link(cur_node['name'])}（{cur_node['type']}）" if cur_node else f"当前位置：{st['realm']}·{st['heaven']}",
+            _position_text(st, cur_node, markdown=True),
             "—— 当前天可前往节点 ——"
         ]
         for n in _nodes(map_data, st["realm"], st["heaven"]):
@@ -1110,7 +1145,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if kind == "realm":
         heavens = _get_realm_heaven_order(map_data, parsed)
         lines = [f"【地图 - {parsed}】", "—— 天层列表 ——"]
-        md_lines = [f"【地图 - {parsed}】", "—— 天层列表 ——"]
+        md_lines = [f"【地图 - {_build_go_link(parsed)}】", "—— 天层列表 ——"]
         for h in heavens:
             mark = "📍" if st["heaven"] == h else "▫"
             lines.append(f"{mark} {h}")
@@ -1127,7 +1162,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if kind == "heaven":
         r, h = parsed
         lines = [f"【地图 - {r}·{h}】", "—— 节点列表 ——"]
-        md_lines = [f"【地图 - {r}·{h}】", "—— 节点列表 ——"]
+        md_lines = [f"【地图 - {_map_link(r)}·{_build_go_link(h)}】", "—— 节点列表 ——"]
         for n in _nodes(map_data, r, h):
             mark = "📍" if st["realm"] == r and st["heaven"] == h and st["node_id"] == n["id"] else "▫"
             lines.append(f"{mark} {n['name']}（{n['type']}）")
@@ -1162,8 +1197,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     map_data = _load_map_data()
     st = _get_player_map_status(uid, map_data)
     node = _find_node_by_id(map_data, st["realm"], st["heaven"], st["node_id"])
-    m = f"当前位置：{st['realm']}·{st['heaven']}·{node['name']}（{node['type']}）" if node else f"当前位置：{st['realm']}·{st['heaven']}"
-    await handle_send(bot, event, m)
+    await handle_send(bot, event, _position_text(st, node, markdown=True),
+                      native_markdown=True, fallback_msg=_position_text(st, node))
 
 
 @map_go.handle(parameterless=[Cooldown(cd_time=0)])
@@ -1216,9 +1251,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             await handle_send(bot, event, "你已在此界。")
             return
         if cur_node["type"] not in TRAVEL_NODE_TYPES:
-            travel_nodes = [n["name"] for n in _nodes(map_data, st["realm"], st["heaven"]) if n["type"] in TRAVEL_NODE_TYPES]
-            tip = f"跨界需通过【交通/渡口/驿站】节点。\n请先前往：{'、'.join(travel_nodes)}" if travel_nodes else "本天暂无交通节点，无法跨界。"
-            await handle_send(bot, event, tip)
+            await _send_travel_nodes(bot, event, map_data, st, "跨界")
             return
 
         first_heaven = _get_realm_heaven_order(map_data, tar_realm)[0]
@@ -1245,15 +1278,13 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if t_type == "heaven":
         tar_realm, tar_heaven = t_data
         if st["realm"] != tar_realm:
-            await handle_send(bot, event, f"请先前往【{tar_realm}】。")
+            await _send_map_command(bot, event, "请先前往【", tar_realm, "】。", f"前往 {tar_realm}")
             return
         if st["heaven"] == tar_heaven:
             await handle_send(bot, event, "你已在此天。")
             return
         if cur_node["type"] not in TRAVEL_NODE_TYPES:
-            travel_nodes = [n["name"] for n in _nodes(map_data, st["realm"], st["heaven"]) if n["type"] in TRAVEL_NODE_TYPES]
-            tip = f"跨天需通过【交通/渡口/驿站】节点。\n请先前往：{'、'.join(travel_nodes)}" if travel_nodes else "本天暂无交通节点，无法跨天。"
-            await handle_send(bot, event, tip)
+            await _send_travel_nodes(bot, event, map_data, st, "跨天")
             return
 
         tar_node = _nodes(map_data, tar_realm, tar_heaven)[0]
@@ -1279,10 +1310,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if t_type == "node":
         tar_realm, tar_heaven, tar_node = t_data
         if tar_realm != st["realm"]:
-            await handle_send(bot, event, f"该节点位于【{tar_realm}】，请先前往该界。")
+            await _send_map_command(bot, event, "该节点位于【", tar_realm, "】，请先前往该界。", f"前往 {tar_realm}")
             return
         if tar_heaven != st["heaven"]:
-            await handle_send(bot, event, f"该节点位于【{tar_heaven}】，请先前往该天。")
+            await _send_map_command(bot, event, "该节点位于【", tar_heaven, "】，请先前往该天。", f"前往 {tar_heaven}")
             return
 
         nodes_list = _nodes(map_data, tar_realm, tar_heaven)
@@ -2333,7 +2364,7 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
     st = _get_explore_status(uid)
     if int(st.get("running", 0)) == 1:
-        await handle_send(bot, event, "你已有进行中的探索，请先【探索结算】。")
+        await _send_map_command(bot, event, "你已有进行中的探索，请先【", "探索结算", "】。")
         return
 
     conf = EXPLORE_CONFIG[ntype]
@@ -2400,7 +2431,7 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         subject=str(data.get("subject", "actor")),
     )
     if result.status == "already_running":
-        await handle_send(bot, event, "你已有进行中的探索，请先【探索结算】。")
+        await _send_map_command(bot, event, "你已有进行中的探索，请先【", "探索结算", "】。")
         return
     if result.status == "stamina_insufficient":
         await handle_send(bot, event, f"体力不足！发起探索需 {need_stamina}，当前 {result.stamina}")
@@ -2417,11 +2448,11 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         ))
         return
 
-    await handle_send(
+    await _send_map_command(
         bot, event,
         f"🧭 已开始【{node['name']}】探索\n"
         f"计划时长：{duration_min}分钟（节点上限{conf['max_duration_min']}分钟）\n"
-        f"探索期间将以事件流形式结算，稍后发送【探索结算】领取收益。"
+        "探索期间将以事件流形式结算，稍后发送【", "探索结算", "】领取收益。"
     )
 
 
@@ -2451,11 +2482,8 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
 
     uid = str(user_info["user_id"])
     st = map_application.explore_status(uid)
-    if not st:
-        await handle_send(bot, event, "当前没有进行中的探索。")
-        return
-    if int(st.get("running", 0)) != 1:
-        await handle_send(bot, event, "当前没有进行中的探索。")
+    if not st or int(st.get("running", 0)) != 1:
+        await _send_map_command(bot, event, "当前没有进行中的探索。\n【", "开始探索", "】")
         return
     try:
         start_time = str(st["start_time"])
@@ -2716,10 +2744,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     mission = _get_map_mission(uid)
 
     if not mission.get("mission_type"):
-        await handle_send(
-            bot, event,
-            "今日尚未接取地图委托。\n发送【接取委托】获取今日任务。"
-        )
+        await _send_map_command(bot, event, "今日尚未接取地图委托。\n发送【", "接取委托", "】获取今日任务。")
         return
 
     desc = _get_mission_desc(mission)
@@ -2736,6 +2761,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         f"状态：{status}\n"
         f"奖励：高额灵石 + 额外随机宝物"
     )
+    if not claimed and progress >= target:
+        await _send_map_command(bot, event, msg + "\n【", "委托完成", "】")
+        return
     await handle_send(bot, event, msg)
 
 @map_mission_accept_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
@@ -2765,9 +2793,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         f"已接取今日地图委托！\n"
         f"任务：{desc}\n"
         f"当前进度：{progress}/{target}\n"
-        f"完成后发送【委托完成】领取奖励。"
     )
-    await handle_send(bot, event, msg)
+    await _send_map_command(bot, event, msg + "完成后发送【", "委托完成", "】领取奖励。")
 @map_mission_claim_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
 @guard_command(
     "领取地图委托",
@@ -2784,7 +2811,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     uid = str(user_info["user_id"])
     mission = _get_map_mission(uid)
     if not mission.get("mission_type"):
-        await handle_send(bot, event, "你今日尚未接取地图委托，请先发送【接取委托】。")
+        await _send_map_command(bot, event, "你今日尚未接取地图委托，请先发送【", "接取委托", "】。")
         return
     if int(mission.get("claimed", 0)) == 1:
         await handle_send(bot, event, "今日地图委托奖励已领取。")

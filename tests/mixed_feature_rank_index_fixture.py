@@ -320,7 +320,9 @@ def classify_result(request, result):
                     f"宗门资材增加：{rules['materials']}，宗门贡献度增加：{DONATION}点，蒸蒸日上！")
         valid = lines == [expected]
     elif key == "boss_purchase":
-        valid = lines == [f"道友成功兑换获得：{rules['item_name']}1个"]
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
+
+        valid = [strip_md_command_links(line) for line in lines] == [f"道友成功兑换获得：{rules['item_name']}1个"]
         if lines == ["兑换未完成：活动进度已更新，请重新兑换。"]:
             return {"outcome": "business_rejection", "reason": "purchase_state_changed"}
     elif key == "my_season_rank":

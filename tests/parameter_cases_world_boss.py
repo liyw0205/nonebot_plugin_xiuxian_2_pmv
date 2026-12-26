@@ -136,12 +136,13 @@ def register(case):
           '回复与积分、周限购、背包、永久回执及ledger一致；拒绝零资产写',
           group='world-boss-purchase')
     async def purchase_lifecycle(probe):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         with purchase_setup(probe) as state:
             player, game = probe.context.paths.player_db, probe.context.paths.game_db
             before = purchase_state(probe, state)
             reply = await probe.command('世界BOSS兑换', '世界BOSS兑换 1', number=984010)
-            assert '成功兑换获得：灵草1个' in reply, reply
+            assert '成功兑换获得：灵草1个' in strip_md_command_links(reply), reply
             after_default = purchase_state(probe, state)
             assert after_default[0] == [(90,)]
             assert len(after_default[2]) == 1 and after_default[2][0][3:] == (1, 1)
@@ -154,7 +155,7 @@ def register(case):
 
             set_weekly(probe, state, {'1': 2})
             reply = await probe.command('世界BOSS兑换', '世界boss兑换 1 5', number=984011)
-            assert '成功兑换获得：灵草1个' in reply, reply
+            assert '成功兑换获得：灵草1个' in strip_md_command_links(reply), reply
             after_clip = purchase_state(probe, state)
             assert after_clip[0] == [(80,)] and after_clip[2][0][3:] == (2, 2)
             assert '1": 3' in after_clip[1][0][0]
