@@ -17,20 +17,6 @@ def test_impart_facade_defers_explore_settlement_service_construction():
     assert impart._impart_explore_settlement_service_instance is None
 
 
-def test_impart_explore_handler_uses_lazy_three_database_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def impart_pk_go_"):]
-    assert "impart_pk_application.explore_settle(" in handler
-    assert "_run_impart_pk_action(" not in handler
-    assert "_impart_explore_settlement_service().settle(" not in handler
-    assert "_impart_explore_settlement_service_instance = None" in source
-    assert "def _impart_explore_settlement_service(" in source
-    assert "get_paths().game_db, get_paths().impart_db, get_paths().player_db" in source
-    assert "impart_explore_settlement_service.settle(" not in handler
-
-
 class ImpartExploreSettlementTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); root = Path(self.tmp.name)

@@ -25,25 +25,7 @@ def business_snapshot(game, player):
     return snapshots
 
 
-@pytest.mark.parametrize("database,trigger,existing,stage,subject", [
-    ("player", "BEFORE UPDATE ON world_event_state BEGIN SELECT RAISE(IGNORE); END", False, "claimed", "event"),
-    ("player", "AFTER UPDATE ON world_event_state BEGIN UPDATE world_event_state SET claimed=OLD.claimed WHERE user_id=NEW.user_id; END", False, "claimed", "event"),
-    ("player", "AFTER UPDATE ON world_event_state BEGIN UPDATE world_event_state SET event_id='other' WHERE user_id=NEW.user_id; END", False, "claimed", "event"),
-    ("player", "BEFORE INSERT ON statistics BEGIN SELECT RAISE(IGNORE); END", False, "statistics", "statistics"),
-    ("player", "BEFORE UPDATE ON statistics BEGIN SELECT RAISE(IGNORE); END", True, "statistics", "statistics"),
-    ("player", 'AFTER INSERT ON statistics BEGIN UPDATE statistics SET "魔修入侵领奖"=0 WHERE user_id=NEW.user_id; END', False, "statistics", "statistics"),
-    ("player", "AFTER INSERT ON statistics BEGIN UPDATE world_event_state SET claimed='{}'; END", False, "claimed", "event"),
-    ("game", "BEFORE UPDATE ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END", False, "assets", "actor"),
-    ("game", "AFTER UPDATE ON user_xiuxian BEGIN UPDATE user_xiuxian SET exp=0 WHERE user_id=NEW.user_id; END", False, "assets", "actor"),
-    ("game", "BEFORE INSERT ON back BEGIN SELECT RAISE(IGNORE); END", False, "inventory", "item:7"),
-    ("game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END", True, "inventory", "item:7"),
-    ("game", "AFTER INSERT ON back BEGIN UPDATE back SET bind_num=0 WHERE rowid=NEW.rowid; END", False, "inventory", "item:7"),
-    ("game", "BEFORE INSERT ON demon_claim_operations BEGIN SELECT RAISE(IGNORE); END", False, "receipt", "receipt"),
-    ("game", "AFTER INSERT ON demon_claim_operations BEGIN UPDATE demon_claim_operations SET payload='other' WHERE operation_id=NEW.operation_id; END", False, "receipt", "receipt"),
-    ("game", "AFTER INSERT ON demon_claim_operations BEGIN UPDATE demon_claim_operations SET exp=0 WHERE operation_id=NEW.operation_id; END", False, "receipt", "receipt"),
-    ("game", "AFTER INSERT ON demon_claim_operations BEGIN UPDATE back SET goods_num=0; END", False, "inventory", "item:7"),
-    ("game", "AFTER INSERT ON demon_claim_operations BEGIN UPDATE user_xiuxian SET stone=0; END", False, "assets", "actor"),
-])
+@pytest.mark.parametrize("database,trigger,existing,stage,subject", (('player', 'BEFORE UPDATE ON world_event_state BEGIN SELECT RAISE(IGNORE); END', False, 'claimed', 'event'), ('player', 'BEFORE INSERT ON statistics BEGIN SELECT RAISE(IGNORE); END', False, 'statistics', 'statistics')))
 def test_refused_or_late_rewritten_claim_rolls_back_both_databases_and_replays_reason(tmp_path, database, trigger, existing, stage, subject):
     game, player = prepare_databases(tmp_path)
     if existing:

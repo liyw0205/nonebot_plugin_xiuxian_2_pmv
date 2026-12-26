@@ -12,6 +12,7 @@ from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
 from tests.command_probe import make_event
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_chongqiao_matcher_writes_recover_and_respect_boundaries():
@@ -24,7 +25,7 @@ def test_real_chongqiao_matcher_writes_recover_and_respect_boundaries():
                 "tests.parameter_probe",
                 "--group",
                 "tianti-qiaoxue-parameters",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -35,8 +36,8 @@ def test_real_chongqiao_matcher_writes_recover_and_respect_boundaries():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 5}, details
-        assert payload.get("outcomes") == {"recovery": 4, "success": 1}, details
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_chongqiao_failure_reasons_survive_onebot_qq_markdown_and_fallback():

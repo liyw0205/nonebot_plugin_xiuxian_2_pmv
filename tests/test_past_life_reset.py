@@ -36,12 +36,6 @@ class PastLifeResetTests(unittest.TestCase):
 
         self.assertIsNone(xiuxian_past_life._past_life_reset_service_instance)
 
-    def test_past_life_reset_one_uses_feature_application(self):
-        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
-        handler = source.read_text(encoding="utf-8").split("@reset_past_life_cmd.handle", 1)[1].split("# ═══ 工具函数", 1)[0]
-        self.assertIn("past_life_application.reset_one(", handler)
-        self.assertNotIn("_past_life_reset_service().reset_one(", handler)
-
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
@@ -253,22 +247,6 @@ class PastLifeResetTests(unittest.TestCase):
         self.assertTrue(completed.complete)
         self.assertEqual(2, completed.applied)
         self.assertEqual("", completed.last_error)
-
-    def test_handler_has_no_legacy_reset_write_path(self):
-        root = Path(__file__).resolve().parents[1]
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[source.index("@reset_past_life_cmd.handle"):source.index("# ═══ 工具函数")]
-        self.assertIn("past_life_application.reset_one(", handler)
-        self.assertNotIn("_past_life_reset_service().reset_one(", handler)
-        self.assertIn("past_life_application.reset_all_create(", handler)
-        self.assertIn("past_life_application.reset_all_batch(", handler)
-        self.assertIn("past_life_application.reset_all_pending(", handler)
-        self.assertNotIn("_past_life_reset_service().create_all(", handler)
-        self.assertNotIn("_past_life_reset_service().run_batch(", handler)
-        self.assertNotIn("past_life_limit.reset_", handler)
-
 
 if __name__ == "__main__":
     unittest.main()

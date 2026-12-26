@@ -166,25 +166,3 @@ def test_incremental_capacity_check_accounts_for_current_spool_and_preserves_res
     )
 
 
-def test_default_all_grant_uses_snapshot_without_legacy_full_list_or_reordering() -> None:
-    package_root = (Path(__file__).resolve().parents[1] ) / "nonebot_plugin_xiuxian_2"
-    source_path = ((Path(__file__).resolve().parents[1] )) / 'nonebot_plugin_xiuxian_2/features/title/presentation/title_commands.py'
-    source = source_path.read_text(encoding="utf-8")
-    tree = ast.parse(source, filename=str(source_path))
-    handler = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "title_grant_"
-    )
-    handler_source = ast.get_source_segment(source, handler) or ""
-    query_source = inspect.getsource(TitleGrantTargetSqlRepository.snapshot_user_ids)
-
-    assert "_sql_message().get_all_user_id()" not in handler_source
-    assert "title_grant_target_application.snapshot" in source
-    assert "snapshot.iter_user_ids()" in handler_source
-    assert "snapshot.close()" in handler_source
-    assert "substr(user_id, 1, ?) AS user_id FROM user_xiuxian" in query_source
-    assert "MAX_TITLE_GRANT_USER_ID_BYTES + 1" in query_source
-    assert "DISTINCT" not in query_source.upper()
-    assert "ORDER BY" not in query_source.upper()
-    assert "WHERE" not in query_source.upper()

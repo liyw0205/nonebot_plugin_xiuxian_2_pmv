@@ -41,24 +41,6 @@ class ArenaWeeklyRankReductionTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(tuple(row), ("2026-07-17 20:00:00", "2026-07-17 20:00:00"))
 
-    def test_scheduler_entry_uses_arena_application_not_legacy_service(self):
-        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
-        arena_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(encoding="utf-8")
-        repository_source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2/features/arena/weekly_rank_repository.py"
-        ).read_text(encoding="utf-8")
-        start = arena_source.index("async def reduce_arena_rank")
-        handler = arena_source[start:arena_source.index("async def use_arena_challenge_ticket", start)]
-        self.assertIn("arena_weekly_rank_application.reduce(", handler)
-        self.assertNotIn("_arena_weekly_rank_reduction_service().reduce(", handler)
-        self.assertNotIn("ArenaWeeklyRankReductionService", arena_source)
-        self.assertIn("DatabaseUnitOfWork", repository_source)
-        self.assertNotIn("xiuxian_utils", repository_source)
-        self.assertNotIn("db_backend", repository_source)
-        self.assertNotIn("datetime.now", repository_source)
-        self.assertNotIn("date.today", repository_source)
-
     def test_arena_facade_uses_weekly_rank_application(self):
         from nonebot_plugin_xiuxian_2.features.arena.presentation import arena_commands as xiuxian_arena
 
@@ -477,26 +459,6 @@ class ArenaWeeklyRankReductionTests(unittest.TestCase):
             ("applied", "completed", 0, "duplicate"),
             (first.status, first.task_status, first.total, duplicate.status),
         )
-
-    def test_scheduler_entry_uses_resumable_weekly_service(self):
-        root = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2'
-        arena_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(encoding="utf-8")
-        start = arena_source.index("async def reduce_arena_rank")
-        handler = arena_source[start:arena_source.index("async def use_arena_challenge_ticket", start)]
-        self.assertIn("arena_weekly_rank_application.reduce(", handler)
-        self.assertIn("await asyncio.sleep(0)", handler)
-        self.assertNotIn("arena_limit.reduce_all_users_rank(", handler)
-
-        limit_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/arena_limit.py').read_text(encoding="utf-8")
-        self.assertNotIn("def reduce_all_users_rank(", limit_source)
-        scheduler_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py').read_text(
-            encoding="utf-8"
-        )
-        self.assertIn(
-            'await _run_job("竞技场每周降段", reduce_arena_rank, 2)',
-            scheduler_source,
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

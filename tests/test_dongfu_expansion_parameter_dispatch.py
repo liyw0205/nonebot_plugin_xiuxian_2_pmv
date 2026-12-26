@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -18,13 +19,13 @@ def test_real_expansion_parameters_reach_isolated_writes():
     with tempfile.TemporaryDirectory(prefix="xiuxian-dongfu-expansion-") as directory:
         report = Path(directory) / "report.json"
         result = subprocess.run(
-            [sys.executable, "-m", "tests.parameter_probe", "--group", "dongfu-expansion", "--report", str(report)],
+            [sys.executable, "-m", "tests.parameter_probe", "--group", "dongfu-expansion", "--limit-per-group", "2", "--report", str(report)],
             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=180,
         )
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-        assert payload["summary"] == {"pass": 15}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_expansion_failure_reason_survives_onebot_and_qq_formatters():

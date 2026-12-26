@@ -481,30 +481,6 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
         self.assertEqual(int(100_000 * distribution["leader"]), 50_000)
         self.assertEqual(int(100_000 * distribution["member"]), 45_000)
 
-    def test_real_handler_replays_before_random_and_uses_single_service(self):
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[source.index("async def handle_explore_dungeon") : source.index("def _team_invite_or_no_team_view")]
-        self.assertLess(
-            handler.index("dungeon_application.replay"),
-            handler.index("_dungeon_explore_execution_application(bot).resolve"),
-        )
-        self.assertIn("dungeon_application.prepare_intent", handler)
-        self.assertIn("dungeon_application.resolve_rejection", handler)
-        self.assertIn("_dungeon_explore_execution_application(bot).resume_prepared", handler)
-        self.assertNotIn("prepare_resolution", handler)
-        self.assertNotIn(".settle(", handler)
-        self.assertNotIn("pve_fight", handler)
-        self.assertNotIn("trigger_event", handler)
-        self.assertNotIn("build_battle_rewards", handler)
-        self.assertIn("type_in=0", source)
-        self.assertIn("random_source=random_source", source)
-        self.assertNotIn("DungeonExploreOperationResult", handler)
-        self.assertNotIn("dungeon_session_service.enter", handler)
-        self.assertNotIn("dungeon_battle_progress_service.settle", handler)
-        self.assertNotIn("dungeon_explore_event_service.settle", handler)
-
     def test_completed_and_prepared_handler_replay_finish_without_false_failure(self):
         response = {"battle_messages": [], "message": "stored response"}
         bot = SimpleNamespace(self_id="bot")

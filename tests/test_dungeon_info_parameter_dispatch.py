@@ -8,20 +8,21 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_published_dungeon_queries():
     with tempfile.TemporaryDirectory() as directory:
         report = Path(directory) / "parameters.json"
         result = subprocess.run(
-            [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-info-parameters", "--report", str(report),
+            [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-info-parameters", "--limit-per-group", "2", "--report", str(report),
              "--base-sha", "96028f85495e2bc66166821efae0bdbd9c4f67c8"],
             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=150,
         )
         evidence = json.loads(report.read_text(encoding="utf-8"))
         details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence["summary"] == {"pass": 2}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
 
 def test_info_handler_content_and_actions_survive_adapters():

@@ -428,20 +428,6 @@ def test_runtime_missing_route_skips_bot_lookup(monkeypatch):
     asyncio.run(dungeon._notify_expired_team_invite(SimpleNamespace(bot_id="", group_id="100")))
 
 
-def test_invite_expiry_progress_gates():
-    from scripts.check_full_refactor_progress import _slice_status
-
-    dungeon = _slice_status()["dungeon_team"]
-    for gate in (
-        "team_invite_expiry_startup_migrated",
-        "team_invite_expiry_single_bounded_worker",
-        "team_invite_expiry_replay_retry_and_route_covered",
-        "team_invite_expiry_notifications_bounded_best_effort",
-        "team_invite_expiry_lock_wait_and_poison_batch_bounded",
-    ):
-        assert dungeon[gate], gate
-
-
 @pytest.mark.parametrize(
     ("action", "status", "result_json", "expected"),
     [

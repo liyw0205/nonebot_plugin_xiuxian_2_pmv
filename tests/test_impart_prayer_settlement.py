@@ -158,30 +158,5 @@ class ImpartPrayerSettlementTests(unittest.TestCase):
             self.settle("rollback")
         self.assertEqual(self.state(), ((5, 4), {"A": 1}, (0.0, 0.0)))
 
-    def test_production_handler_has_no_split_write_bypass(self):
-        impart_source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = impart_source.split("async def use_wishing_stone", 1)[1].split(
-            "async def use_love_sand", 1
-        )[0]
-        self.assertIn("impart_application.prayer_settle(", handler)
-        self.assertIn("player_database=get_paths().player_db", handler)
-        self.assertNotIn('update_statistics_value(user_id, "祈愿石使用"', handler)
-        self.assertIn('invalidate_player_data_cache("statistics"', handler)
-        self.assertNotIn("result = _impart_prayer_service().settle(", handler)
-        self.assertNotIn("data_person_add_batch(", handler)
-        self.assertNotIn("update_back_j(", handler)
-        self.assertNotIn("re_impart_data(", handler)
-
-        back_source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py'
-        ).read_text(encoding="utf-8")
-        use_item_handler = back_source.split("async def use_item_", 1)[1].split(
-            "async def use_pet_egg_item", 1
-        )[0]
-        self.assertIn("if goods_id != 20005:", use_item_handler)
-
-
 if __name__ == "__main__":
     unittest.main()

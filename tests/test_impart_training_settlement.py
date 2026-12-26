@@ -30,20 +30,6 @@ def test_impart_facade_defers_sql_manager_construction():
     assert "sql_message = XiuxianDateManage()" not in source
 
 
-def test_impart_training_handler_uses_lazy_three_database_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def impart_pk_exp_"):source.index("async def impart_pk_go_")]
-    assert "impart_pk_application.training_settle(" in handler
-    assert "_run_impart_pk_action(" not in handler
-    assert "_impart_training_settlement_service().settle(" not in handler
-    assert "_impart_training_settlement_service_instance = None" in source
-    assert "def _impart_training_settlement_service(" in source
-    assert "get_paths().game_db, get_paths().impart_db, get_paths().player_db" in source
-    assert "impart_training_settlement_service.settle(" not in handler
-
-
 class ImpartTrainingSettlementTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); root = Path(self.tmp.name)

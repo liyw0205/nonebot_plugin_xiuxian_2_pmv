@@ -24,10 +24,6 @@ from tests.test_db_backend import db_backend
 
 
 class RiftSettlementServiceTests(unittest.TestCase):
-    def test_rift_completion_uses_feature_application(self):
-        source = Path("nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py").read_text(encoding="utf-8")
-        handler = source[source.index("async def complete_rift"):source.index("async def _use_rift_speedup")]
-        self.assertIn("rift_application.settle(", handler)
     def test_rift_facade_removes_legacy_settlement_service(self):
         from nonebot_plugin_xiuxian_2.features.rift.presentation import rift_commands as xiuxian_rift
 

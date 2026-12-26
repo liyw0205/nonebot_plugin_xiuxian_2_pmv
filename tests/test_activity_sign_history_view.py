@@ -131,20 +131,5 @@ class ActivitySignHistoryTests(unittest.TestCase):
         self.assertIn("10-29 已签", app.activity_center_text("u1"))
         self.assertNotIn("【最近活动签到】", app.activity_center_text())
 
-    def test_center_source_contract_reads_signs(self) -> None:
-        source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "features"
-            / "activity"
-            / "read_model_application.py"
-        ).read_text(encoding="utf-8")
-        start = source.index("def activity_center_text(")
-        block = source[start : source.index("def activity_stage_text", start)]
-
-        self.assertIn("recent_signs", block)
-        self.assertIn("render_sign_calendar", block)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -329,37 +329,5 @@ class ItemFlowTests(unittest.TestCase):
             return {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
 
 
-class HandlerSourceContractTests(unittest.TestCase):
-    def test_command_and_handler(self) -> None:
-        root = Path(__file__).resolve().parents[1]
-        source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        matchers = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-                fn = node.value.func
-                if getattr(fn, "id", None) == "on_command" and node.value.args:
-                    name = node.value.args[0]
-                    if isinstance(name, ast.Constant):
-                        for target in node.targets:
-                            if isinstance(target, ast.Name):
-                                matchers[name.value] = target.id
-        self.assertEqual(matchers.get("我的物品流水"), "item_flow")
-
-        handler = None
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for dec in node.decorator_list:
-                    seg = ast.get_source_segment(source, dec) or ""
-                    if "item_flow.handle" in seg:
-                        handler = node
-        self.assertIsNotNone(handler, "handler must be registered")
-        body = ast.get_source_segment(source, handler) or ""
-        self.assertIn('summary(str(user_info["user_id"]))', body)
-        self.assertIn("format_item_flow(", body)
-        self.assertNotIn("extract_plain_text", body)
-        self.assertNotIn("args", body)
-
-
 if __name__ == "__main__":
     unittest.main()

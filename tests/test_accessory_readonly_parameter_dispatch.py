@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryReadOnlyParameterDispatchTests(unittest.TestCase):
@@ -31,7 +32,7 @@ class AccessoryReadOnlyParameterDispatchTests(unittest.TestCase):
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            self.assertEqual({"pass": 5}, evidence["summary"])
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
             rows = {row["key"]: row for row in evidence["results"]}
             self.assertEqual(17, rows["accessory-bag-page-real"]["evidence"]["actual_rows"])
             self.assertTrue(rows["accessory-bag-page-real"]["evidence"]["read_only"])

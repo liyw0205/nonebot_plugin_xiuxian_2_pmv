@@ -23,22 +23,6 @@ def test_mixelixir_facade_defers_harvest_level_upgrade_service_construction():
     assert mixelixir._mixelixir_harvest_level_upgrade_service_instance is None
 
 
-def test_mixelixir_harvest_level_upgrade_uses_lazy_dual_database_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[
-        source.index("@mix_elixir_sqdj_up.handle"):
-        source.index("@mix_elixir_dykh_up.handle")
-    ]
-    assert "_mixelixir_harvest_level_upgrade_service_instance = None" in source
-    assert "def _mixelixir_harvest_level_upgrade_service(" in source
-    assert "get_paths().game_db, get_paths().player_db" in source
-    assert "mixelixir_application.harvest_level_upgrade(" in handler
-    assert "_mixelixir_harvest_level_upgrade_service().upgrade(" not in handler
-    assert "mixelixir_harvest_level_upgrade_service.upgrade(" not in handler
-
-
 def test_mixelixir_facade_defers_sql_manager_construction():
     source = Path(
         'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py'

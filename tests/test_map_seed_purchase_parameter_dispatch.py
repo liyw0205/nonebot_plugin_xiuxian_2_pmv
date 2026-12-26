@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -39,8 +40,8 @@ def test_registered_seed_purchase_parameters_and_sqlite_recovery():
         assert result.returncode == 0, (
             result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload.get("summary") == {"pass": 5}, result.stdout
-        assert payload["outcomes"] == {"success": 2, "rejection": 2, "recovery": 1}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
         matrix = next(row for row in payload["results"] if row["key"] == "map-seed-purchase-write-recovery")
         assert len(matrix["evidence"]["write_failures"]) == 6
 

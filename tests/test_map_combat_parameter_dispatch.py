@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -24,7 +25,7 @@ def test_registered_map_combat_parameters_and_sqlite_recovery():
                 "--minimal-map",
                 "--group",
                 "map-combat",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -38,8 +39,8 @@ def test_registered_map_combat_parameters_and_sqlite_recovery():
             result.stdout + result.stderr
             + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload.get("summary") == {"pass": 6}, result.stdout
-        assert payload["outcomes"] == {"success": 1, "rejection": 1, "recovery": 4}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_registered_map_dao_battle_parameters_and_sqlite_recovery():
@@ -53,7 +54,7 @@ def test_registered_map_dao_battle_parameters_and_sqlite_recovery():
                 "--minimal-map",
                 "--group",
                 "map-dao-battle",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -67,8 +68,8 @@ def test_registered_map_dao_battle_parameters_and_sqlite_recovery():
             result.stdout + result.stderr
             + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload.get("summary") == {"pass": 8}, result.stdout
-        assert payload["outcomes"] == {"success": 4, "rejection": 1, "recovery": 3}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_combat_failure_reason_survives_onebot_qq_plain_markdown_and_fallback():

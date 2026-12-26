@@ -74,22 +74,6 @@ def test_past_life_rank_read_uses_existing_schema_without_ddl(tmp_path: Path) ->
     assert columns == {"user_id", "best_score"}
 
 
-def test_past_life_rank_handler_uses_limit_read_model() -> None:
-    source = (
-        (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/past_life/presentation/past_life_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source.split("@past_rank_cmd.handle", 1)[1].split(
-        "@reset_past_life_cmd.handle", 1
-    )[0]
-    assert "past_life_limit.public_rank_snapshot(30)" in handler
-    assert "player_data_manager" not in handler
-    reset_handler = source.split("@reset_past_life_cmd.handle", 1)[1].split(
-        "# ═══ 工具函数 ═══", 1
-    )[0]
-    assert "if clear_history" in reset_handler
-    assert "invalidate_snapshot_database(_paths.player_db)" in reset_handler
-
-
 def test_past_life_public_rank_snapshot_batches_and_refreshes_explicitly(tmp_path: Path) -> None:
     player_db = tmp_path / "player.db"
     game_db = tmp_path / "game.db"

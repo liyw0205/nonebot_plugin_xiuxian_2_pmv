@@ -118,29 +118,5 @@ class SectCloseMountainServiceTests(unittest.TestCase):
             0,
         )
 
-    def test_manual_and_automatic_paths_use_service(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        auto_start = source.index("async def auto_handle_inactive_sect_owners")
-        auto_end = source.index("@sect_help.handle", auto_start)
-        manual_start = source.index("async def sect_close_mountain2_confirm")
-        manual_end = source.index("@sect_inherit.handle", manual_start)
-        auto_handler = source[auto_start:auto_end]
-        manual_handler = source[manual_start:manual_end]
-
-        self.assertIn("sect_application.close_mountain(", auto_handler)
-        self.assertIn("sect_application.close_mountain(", manual_handler)
-        self.assertNotIn("_sect_close_mountain_service_instance", source)
-        self.assertNotIn("def _sect_close_mountain_service(", source)
-        for old_call in (
-            "sql_message.update_sect_closed_status(",
-            "sql_message.update_usr_sect(",
-            "sql_message.update_sect_owner(",
-        ):
-            self.assertNotIn(old_call, auto_handler)
-            self.assertNotIn(old_call, manual_handler)
-
-
 if __name__ == "__main__":
     unittest.main()

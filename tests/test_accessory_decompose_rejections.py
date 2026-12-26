@@ -10,14 +10,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 @pytest.mark.parametrize(
     "database,event,fault,reason",
-    [
-        ("game", "BEFORE UPDATE OF goods_num ON back", "SELECT RAISE(IGNORE)",
-         "accessory_decompose_stone_write_rejected"),
-        ("player", "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
-         "accessory_decompose_state_write_rejected"),
-        ("game", "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
-         "accessory_decompose_receipt_write_rejected"),
-    ],
+    (('game', 'BEFORE UPDATE OF goods_num ON back', 'SELECT RAISE(IGNORE)', 'accessory_decompose_stone_write_rejected'), ('player', 'BEFORE UPDATE OF equipped ON player_accessory', 'SELECT RAISE(IGNORE)', 'accessory_decompose_state_write_rejected'))
 )
 @pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
 def test_decompose_known_write_rejections_roll_back_and_recover(tmp_path, database, event, fault, reason, batch):

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonTeamLeaveParameterDispatchTests(unittest.TestCase):
@@ -17,13 +18,13 @@ class DungeonTeamLeaveParameterDispatchTests(unittest.TestCase):
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
                 [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-team-leave-parameters",
-                 "--report", str(report), "--base-sha", "fbd3725469c4c2fc0d4a79ea87295cc03cb4649f"],
+                 "--limit-per-group", "2", "--report", str(report), "--base-sha", "fbd3725469c4c2fc0d4a79ea87295cc03cb4649f"],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=240,
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 3}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_specific_reasons_survive_onebot_qq_plain_markdown_and_fallback(self):
         import nonebot

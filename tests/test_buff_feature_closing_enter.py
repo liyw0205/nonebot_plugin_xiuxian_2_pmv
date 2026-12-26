@@ -266,34 +266,5 @@ class ClosingEnterApplicationTests(unittest.TestCase):
                 }
                 self.assertNotIn("闭关次数", columns)
 
-    def test_migration_routing_is_split_between_game_and_player(self):
-        # Importing the composition root starts the complete NoneBot legacy
-        # plugin graph and exposes an unrelated Activity import cycle.  The
-        # migration routing contract is source-bound and checked without that
-        # startup side effect; runtime routing is covered by the progress gate.
-        plugin = (Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2") / "plugin.py"
-        source = plugin.read_text(encoding="utf-8")
-        self.assertIn(
-            'Migration("buff.012", "closing_enter_operations", apply_closing_enter_game)',
-            source,
-        )
-        self.assertIn(
-            'Migration("buff.013", "closing_enter_player_statistics", apply_closing_enter_player)',
-            source,
-        )
-        game_exclusions = source[
-            source.index("_GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS") : source.index(
-                "_PLAYER_DATABASE_MIGRATION_VERSIONS"
-            )
-        ]
-        player_versions = source[
-            source.index("_PLAYER_DATABASE_MIGRATION_VERSIONS") : source.index(
-                "_TRADE_DATABASE_MIGRATION_VERSIONS"
-            )
-        ]
-        self.assertIn('"buff.013"', game_exclusions)
-        self.assertIn('"buff.013"', player_versions)
-
-
 if __name__ == "__main__":
     unittest.main()

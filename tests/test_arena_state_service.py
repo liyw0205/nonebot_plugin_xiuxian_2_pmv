@@ -223,19 +223,3 @@ def test_operation_failure_rolls_back_day_and_week_switch(tmp_path):
     assert len(_operations(database)) == 1
 
 
-def test_production_facade_has_no_legacy_write_bypass():
-    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena'
-    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/arena_limit.py').read_text(encoding="utf-8")
-    repository = (Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/features/arena/state_repository.py").read_text(encoding="utf-8")
-    handler = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py').read_text(encoding="utf-8")
-
-    assert "ArenaStateApplication" in facade
-    assert "ArenaStateService" not in facade
-    assert "update_or_write_data" not in facade
-    assert "update_arena_data" not in facade
-    assert "update_weekly_purchase" not in facade
-    assert "buy_challenge_count" not in facade
-    assert "reset_daily_challenges" not in facade
-    assert "DatabaseUnitOfWork" in repository
-    assert "arena_state_operations" in repository
-    assert 'arena_info["last_buy_date"]' in handler

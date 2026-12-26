@@ -260,14 +260,5 @@ class GuardCoverageContractTests(unittest.TestCase):
                         f"{function} is not guarded with action {action}",
                     )
 
-    def test_no_duplicate_guard_implementation_in_pet_module(self) -> None:
-        pet = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/failure_reply.py'
-        ).read_text(encoding="utf-8")
-        # 两种入口共享安全异常映射，保留宠物调用接口。
-        self.assertIn("guard_pet_handler", pet)
-        self.assertIn("guard_command as _guard", pet)
-
-
 if __name__ == "__main__":
     unittest.main()

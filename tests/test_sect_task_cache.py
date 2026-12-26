@@ -95,16 +95,6 @@ class SectTaskProjectionTests(unittest.TestCase):
         self.assertEqual(task["任务名称"], "试炼")
         self.assertEqual(sect_member_utils.sect_application.refresh_call, ("refresh-op", "user", 1, 3))
 
-    def test_task_handlers_have_no_undefined_membership_service(self) -> None:
-        package = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
-        facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py').read_text(encoding="utf-8")
-        helpers = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/sect_member_utils.py').read_text(encoding="utf-8")
-
-        self.assertNotIn("sect_membership_service", facade)
-        self.assertNotIn("membership_service", helpers)
-        self.assertIn("sect_application.claim_task(", helpers)
-        self.assertIn("sect_application.refresh_task(", helpers)
-
     def test_task_query_returns_fresh_projection_without_retaining_it(self) -> None:
         self.assertTrue(sect_member_utils.isUserTask("user"))
         self.assertEqual(

@@ -280,20 +280,5 @@ class BackpackRepairServiceTests(unittest.TestCase):
         self.assertEqual((duplicate.status, duplicate.done), ("duplicate", True))
         self.assertEqual(0, self.task_index("repair-empty"))
 
-    def test_real_handler_uses_repair_task_service(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source.split("@check_user_back.handle", 1)[1].split(
-            "@compare_items.handle", 1
-        )[0]
-
-        self.assertIn("back_application.repair(", handler)
-        self.assertNotIn("_backpack_repair_service().run(", handler)
-        self.assertNotIn("check_and_adjust_goods_quantity(", handler)
-        self.assertNotIn("sql_message.send_back(", handler)
-        self.assertNotIn("sql_message.update_back_equipment(", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

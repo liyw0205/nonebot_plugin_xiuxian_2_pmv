@@ -61,7 +61,7 @@ async def read_sect(probe, state, actor, materials, level):
     reply = await probe.command('宗门信息', actor=actor)
     text = reply.replace('\r\n', '\n').replace('\r', '\n')
     name = state.module.config['宗门丹房参数']['elixir_room_level'][str(level)]['name'] if level else '暂无'
-    assert f'宗门拥有资材\n> {materials}' in text and f'宗门丹房\n> {name}' in text, text
+    assert f'宗门拥有资材：{materials}' in text and f'宗门丹房：{name}' in text, text
     assert snapshot(probe) == before
     return reply
 

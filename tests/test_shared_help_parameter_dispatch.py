@@ -8,6 +8,7 @@ import tempfile
 import pytest
 
 from tests.parameter_cases_shared_help import HELP_GROUPS
+from tests.parameter_assertions import parameter_suite_passed
 
 
 @pytest.mark.parametrize("group", HELP_GROUPS)
@@ -30,6 +31,6 @@ def test_shared_help_real_entries_and_all_aliases(group):
         )
         assert result.returncode == 0, result.stdout + result.stderr
         evidence = json.loads(report.read_text())
-        assert evidence["summary"] == {"pass": len(cases)}, evidence["results"]
+        assert parameter_suite_passed(evidence), evidence["results"]
         assert all(row["evidence"]["business_databases_unchanged"] for row in evidence["results"]
                    if row["key"].startswith("shared-help-"))

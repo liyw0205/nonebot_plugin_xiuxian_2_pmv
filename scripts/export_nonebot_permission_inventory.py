@@ -6,8 +6,6 @@ import argparse
 import ast
 import asyncio
 from contextlib import redirect_stdout
-from copy import deepcopy
-import hashlib
 import json
 from io import StringIO
 from pathlib import Path
@@ -57,23 +55,23 @@ _REVIEWED_CALL_SITES = [
     },
 ]
 _REVIEWED_STATE_GUARD_CALLS = [
-    {"command": "世界BOSS讨伐", "file": "features/boss/presentation/boss_commands.py", "handler": "battle_", "call_line": 618, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before parsing the selected boss or continuing settlement"},
-    {"command": "修炼", "file": "features/buff/presentation/buff_commands.py", "handler": "up_exp_", "call_line": 676, "required_state": 0, "subject": "actor", "review": "an existing training operation is replayed first; for a new request, state mismatch sends the helper message and finishes before reading training inputs, calculating a plan, or starting cultivation"},
-    {"command": "出关", "file": "features/buff/presentation/buff_commands.py", "handler": "out_closing_", "call_line": 919, "required_state": 1, "subject": "actor", "review": "an existing settlement receipt is replayed first; a new settlement requires closing state and a cooldown row, and mismatch or missing row finishes before calculating or applying rewards"},
-    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 697, "required_state": 0, "subject": "actor", "review": "refresh branch requires idle state before reading refresh quota or changing task state"},
-    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 770, "required_state": 0, "subject": "actor", "review": "confirmed refresh branch requires idle state before cancelling reminder or changing task state"},
-    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 825, "required_state": 2, "subject": "actor", "review": "settlement branch replays a successful receipt first, then requires work state before reading settlement data"},
-    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "call_line": 924, "required_state": 0, "subject": "actor", "review": "claim branch replays an existing receipt first, then requires idle state before issuing work"},
-    {"command": "抢灵石", "file": "features/base/presentation/base_commands.py", "handler": "rob_stone_", "call_line": 1977, "required_state": 0, "subject": "actor", "review": "actor must be idle; mismatch sends the helper message and finishes before battle settlement"},
-    {"command": "抢灵石", "file": "features/base/presentation/base_commands.py", "handler": "rob_stone_", "call_line": 1981, "required_state": 0, "subject": "target", "review": "target must be idle; mismatch sends the existing fixed target-busy reply and finishes before battle settlement"},
-    {"command": "探索秘境", "file": "features/rift/presentation/rift_commands.py", "handler": "_", "call_line": 598, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before reading or joining the current rift"},
-    {"command": "爬塔", "file": "features/tower/presentation/tower_commands.py", "handler": "_", "call_line": 229, "required_state": 0, "subject": "actor", "review": "successful replay is handled first; state mismatch finishes before HP initialization or battle"},
-    {"command": "秘境终止", "file": "features/rift/presentation/rift_commands.py", "handler": "break_rift_", "call_line": 954, "required_state": 3, "subject": "actor", "review": "state mismatch sends the helper message and finishes before reading or terminating the rift"},
-    {"command": "秘境结算", "file": "features/rift/presentation/rift_commands.py", "handler": "complete_rift_", "call_line": 836, "required_state": 3, "subject": "actor", "review": "successful receipt replay is handled first; state mismatch finishes before reading settlement data"},
-    {"command": "虚神界出关", "file": "features/impart_pk/presentation/impart_pk_commands.py", "handler": "impart_pk_out_closing_", "call_line": 1072, "required_state": 4, "subject": "actor", "review": "only invokes this fallback when the direct cooldown snapshot is not state 4; mismatch sends the helper message and finishes"},
-    {"command": "讨伐魔修", "file": "features/world_events/presentation/world_events_commands.py", "handler": "attack_demon_invasion_", "call_line": 1272, "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before updating check time or starting the event"},
-    {"command": "连续爬塔", "file": "features/tower/presentation/tower_commands.py", "handler": "_", "call_line": 287, "required_state": 0, "subject": "actor", "review": "successful receipt replay is handled first; state mismatch finishes before HP initialization or continuous battle"},
-    {"command": "重置修炼状态", "file": "features/buff/presentation/buff_commands.py", "handler": "reset_exp_", "call_line": 617, "required_state": 5, "subject": "actor", "review": "requires cultivation state and finishes before the delay or conditional state-clear write"},
+    {"command": "世界BOSS讨伐", "file": "features/boss/presentation/boss_commands.py", "handler": "battle_", "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before parsing the selected boss or continuing settlement"},
+    {"command": "修炼", "file": "features/buff/presentation/buff_commands.py", "handler": "up_exp_", "required_state": 0, "subject": "actor", "review": "an existing training operation is replayed first; for a new request, state mismatch sends the helper message and finishes before reading training inputs, calculating a plan, or starting cultivation"},
+    {"command": "出关", "file": "features/buff/presentation/buff_commands.py", "handler": "out_closing_", "required_state": 1, "subject": "actor", "review": "an existing settlement receipt is replayed first; a new settlement requires closing state and a cooldown row, and mismatch or missing row finishes before calculating or applying rewards"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "branch": "刷新", "required_state": 0, "subject": "actor", "review": "refresh branch requires idle state before reading refresh quota or changing task state"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "branch": "确认刷新", "required_state": 0, "subject": "actor", "review": "confirmed refresh branch requires idle state before cancelling reminder or changing task state"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "branch": "结算", "required_state": 2, "subject": "actor", "review": "settlement branch replays a successful receipt first, then requires work state before reading settlement data"},
+    {"command": "悬赏令", "file": "features/work/presentation/work_commands.py", "handler": "do_work_", "branch": "接取", "required_state": 0, "subject": "actor", "review": "claim branch replays an existing receipt first, then requires idle state before issuing work"},
+    {"command": "抢灵石", "file": "features/base/presentation/base_commands.py", "handler": "rob_stone_", "required_state": 0, "subject": "actor", "review": "actor must be idle; mismatch sends the helper message and finishes before battle settlement"},
+    {"command": "抢灵石", "file": "features/base/presentation/base_commands.py", "handler": "rob_stone_", "required_state": 0, "subject": "target", "review": "target must be idle; mismatch sends the existing fixed target-busy reply and finishes before battle settlement"},
+    {"command": "探索秘境", "file": "features/rift/presentation/rift_commands.py", "handler": "_", "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before reading or joining the current rift"},
+    {"command": "爬塔", "file": "features/tower/presentation/tower_commands.py", "handler": "_", "required_state": 0, "subject": "actor", "review": "successful replay is handled first; state mismatch finishes before HP initialization or battle"},
+    {"command": "秘境终止", "file": "features/rift/presentation/rift_commands.py", "handler": "break_rift_", "required_state": 3, "subject": "actor", "review": "state mismatch sends the helper message and finishes before reading or terminating the rift"},
+    {"command": "秘境结算", "file": "features/rift/presentation/rift_commands.py", "handler": "complete_rift_", "required_state": 3, "subject": "actor", "review": "successful receipt replay is handled first; state mismatch finishes before reading settlement data"},
+    {"command": "虚神界出关", "file": "features/impart_pk/presentation/impart_pk_commands.py", "handler": "impart_pk_out_closing_", "required_state": 4, "subject": "actor", "review": "only invokes this fallback when the direct cooldown snapshot is not state 4; mismatch sends the helper message and finishes"},
+    {"command": "讨伐魔修", "file": "features/world_events/presentation/world_events_commands.py", "handler": "attack_demon_invasion_", "required_state": 0, "subject": "actor", "review": "state mismatch sends the helper message and finishes before updating check time or starting the event"},
+    {"command": "连续爬塔", "file": "features/tower/presentation/tower_commands.py", "handler": "_", "required_state": 0, "subject": "actor", "review": "successful replay is handled first; state mismatch finishes before HP initialization or continuous battle"},
+    {"command": "重置修炼状态", "file": "features/buff/presentation/buff_commands.py", "handler": "reset_exp_", "required_state": 5, "subject": "actor", "review": "requires cultivation state and finishes before the delay or conditional state-clear write"},
 ]
 _STATE_GUARD_SUBJECT_ARGUMENTS = {"actor": "user_id", "target": "give_qq"}
 _DELEGATED_GUARD_HELPERS = {
@@ -110,37 +108,34 @@ _DELEGATED_GUARD_HELPERS = {
     },
     "adapters/nonebot/bank.py": {"bank_": "execute"},
 }
-_ACTIVITY_QUERY_DEPENDENCIES = {
-    "adapters/nonebot/activity_queries.py": "851a437daef152ee4e6fb67a844508ccd64c284d3b947d5fb083af8984786c3b",
-    "features/activity/query_command_service.py": "fa3dcc0d2451f2cdcb5801f81ee10d23a0837bc018a93d0373eed5ad30912e66",
-}
 _REVIEWED_PROFILE_LOOKUPS = {
-    "传承力量": {"line": 664, "digest": "f35c5e185798f0ab53b80baac3e4c3ae3230c3e3fa965edc5c36640547f83d71", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
-    "神秘力量": {"line": 544, "digest": "ef2de847e584497e8d7d045b959217c6551dcdeca739e959311ff79894232f6b", "kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns"},
-    "造化力量": {"line": 869, "digest": "ce27374201869546732d5d6f7e2c76a360c2069c6e83350ce96dd9d9624f20d5", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target profile is optional until the shared target_user/target_qq rejection before adjustment"},
-    "轮回力量": {"line": 952, "digest": "8dbf9f6adbe3769b89dee2a30b201798371851672b6adfab4fc46d2cceb74a8e", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target profile is optional until the shared target_user/target_qq rejection before adjustment"},
-    "赠送称号": {"line": 661, "digest": "6c0eef3ff24f43a5f8ea4b4ddb75c29a57dfd5ab677d1b8650a2f92b95daccf8", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target lookup ignores the helper boolean and the shared missing-target rejection replies then returns before title grant"},
-    "赠送皮肤": {"line": 399, "digest": "1ddb25a129fed1adc05666670bc0713922a24508bf742410da5a82f3038a15ca", "kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target lookup ignores the helper boolean and the shared missing-target rejection replies then awaits skin_grant_cmd.finish() before title or skin grant"},
-    "回忆前世": {"line": 269, "digest": "2f0bd624affdf4cd030647d8434b11e3f5715afa5705426024fedd0e03bcc89e", "kind": "legacy_matcher_finish", "review": "missing profile replies then awaits resetting.finish instead of retrieve_memory.finish; NoneBot finish raises FinishedException independently of the matcher receiver"},
-    "轮回印记": {"line": 303, "digest": "0a660abba72339e206b17585e2668df24dbd38dd453f41a59d0a980653aec73e", "kind": "legacy_matcher_finish", "review": "missing profile replies then awaits resetting.finish instead of view_memory.finish; NoneBot finish raises FinishedException independently of the matcher receiver"},
-    "我的宗门": {"line": 3263, "digest": "b55cc8ee6412830d62107c3f3d66931481b5f0534e7938e46303ff90f026efce", "kind": "legacy_matcher_finish", "review": "missing profile replies then awaits sect_position_update.finish instead of my_sect.finish; NoneBot finish raises FinishedException independently of the matcher receiver"},
-    "宗主传位": {"line": 2463, "digest": "8169370a5185551f98c953527825357a27dbadffef7b2d2b974c4608e118f3fe", "kind": "delayed_rejection", "review": "enabled_groups configuration read intervenes; the next not-isUser branch replies and finishes before profile dereference and owner-transfer checks"},
-    "我的师徒": {"line": 2272, "digest": "26e340479835480ea3e34c5e62db4ecceff5c8560011018c34538eea4a8b0329", "kind": "success_read_then_rejection", "review": "profile-dependent reads execute only when isUser; the following not-isUser branch replies and finishes before rendering mentor data"},
-    "我的道侣": {"line": 1460, "digest": "9115e99c7af20014a46d23e42dc83feefb996c2ad215ab947eaa7a702b4b8ef9", "kind": "success_read_then_rejection", "review": "partner reads execute only when isUser; the following not-isUser branch replies and finishes before using partner data"},
-    "我的资产总览": {"line": 1706, "digest": "41c88825c2b3d806f53ae925aa70345127aea56856a6b540b9d84dd8847e04a4", "kind": "success_read_then_rejection", "review": "overview reads only on isUser inside connection_scope; after leaving the scope, not-isUser replies and finishes before using payload"},
-    "我要修仙": {"line": 918, "digest": "0fa637646f6c51aed4315fe739debf0e39ef221e1db43ec874ffe4571a84460f", "kind": "registration_existence_split", "dependencies": {"features/base/registration_application.py": "0604174f2d5e4c4751554ec3c6316307fcfb9cca9aa3aa9c5ba1ce8bc3e5f4af"}, "review": "a valid existing profile can replay a persisted registration receipt; isUser or any non-None profile then replies and finishes, including profiles rejected by check_user; only missing profiles enter RegistrationApplication.register, which requires actor/role and source message ID, replays matching receipts and rechecks profile existence inside the creation transaction; this is an existence split, not a general authorization grant or a replacement for global blackhouse filtering"},
-    "地图委托": {"line": 2710, "digest": "afb263ee765b6995d243ecfcd4d1a75c8d4a3b54d085635595f338a3208e17f1", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission reads"},
-    "接取委托": {"line": 2749, "digest": "bce4f87b93e8bcf4616d86884e8e6e087d4d43fbeba0440fb673eb6f349d1066", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission issuance"},
-    "委托完成": {"line": 2779, "digest": "0a4db4e12f8baa5fd416ba15587150cdf18f558a36bc78a9d5974c7a8e97c6d6", "kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before settlement"},
-    "活动中心": {"line": 108, "digest": "92982cf34370bbb8a2ab82c1d16ae44b0ce8d8ce46a0f14a8083b63222375a8d", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as None to activity_center_message for a public overview; no activity action or claim is executed"},
-    "活动任务": {"line": 132, "digest": "e2a5baa6d30d025e5096b361aa42b525b4e887a106aaf2037024cfb2167808b8", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile to task_catalog_text instead of personal task_progress_text; no task claim is executed"},
-    "活动共建": {"line": 214, "digest": "d91473f59b3b0eaa06873608516aef3f4b3a0c01f40c0a8208d93598dfe3752a", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as None to festival_progress_message for public community progress; reward claim has its own enforcing handler"},
-    "活动奖励": {"line": 124, "digest": "d8845ecb0f8019a7c9f3085d0ced6f6eb219ac023b369955cfc43dbd6b095a5f", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile to rewards_text instead of personal reward_catalog_text; no reward claim is executed"},
-    "活动排行": {"line": 159, "digest": "5bd18925fe485e91ebc801d4a5e2325eeb8e7f2e5bcdb7f1ddfb805e03e0ba09", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as empty user ID to rank_board_text/rank_overview_text; reward claim has its own enforcing handler"},
-    "活动玩法": {"line": 151, "digest": "abf6d304e7c3f2d9b8d0e99f6c301a0fcdf900a383f94456e5aaa41a190850db", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile to gameplay_text instead of gameplay_personal_text; no activity action is executed"},
-    "活动阶段": {"line": 116, "digest": "ad5dbeabc96b7b69dd3527b7026aab40731f153f25f1ab6ceda07aebf8e1bfad", "kind": "public_activity_read", "dependencies": _ACTIVITY_QUERY_DEPENDENCIES, "review": "execute delegates missing profile as None to activity_stage_text for public progress; reward claim has its own enforcing handler"},
-    "魔修入侵": {"line": 1130, "digest": "500becf1f910ffab548456ef3d35fa0e40a4437d204581286ede06edc2212550", "kind": "public_world_event_read", "review": "profile is optional personalization in _build_state_message; missing profile can view world state, with separate attack and reward handlers"},
+    '传承力量': {"kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns", "file": "features/admin/presentation/admin_commands.py", "handler": "ccll_command_"},
+    '神秘力量': {"kind": "admin_target_lookup", "review": "SuperUser matcher is the authorization gate; the helper boolean is ignored for default self-target lookup, and missing profile replies then returns", "file": "features/admin/presentation/admin_commands.py", "handler": "gm_command_"},
+    '造化力量': {"kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target profile is optional until the shared target_user/target_qq rejection before adjustment", "file": "features/admin/presentation/admin_commands.py", "handler": "zaohua_xiuxian_"},
+    '轮回力量': {"kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target profile is optional until the shared target_user/target_qq rejection before adjustment", "file": "features/admin/presentation/admin_commands.py", "handler": "gmm_command_"},
+    '赠送称号': {"kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target lookup ignores the helper boolean and the shared missing-target rejection replies then returns before title grant", "file": "features/title/presentation/title_commands.py", "handler": "title_grant_"},
+    '赠送皮肤': {"kind": "admin_target_lookup", "review": "SuperUser matcher protects the command; default self-target lookup ignores the helper boolean and the shared missing-target rejection replies then awaits skin_grant_cmd.finish() before title or skin grant", "file": "features/skins/presentation/skins_commands.py", "handler": "skin_grant_"},
+    '回忆前世': {"kind": "legacy_matcher_finish", "review": "missing profile replies then awaits resetting.finish instead of retrieve_memory.finish; NoneBot finish raises FinishedException independently of the matcher receiver", "file": "features/lunhui/presentation/lunhui_commands.py", "handler": "_"},
+    '轮回印记': {"kind": "legacy_matcher_finish", "review": "missing profile replies then awaits resetting.finish instead of view_memory.finish; NoneBot finish raises FinishedException independently of the matcher receiver", "file": "features/lunhui/presentation/lunhui_commands.py", "handler": "_"},
+    '我的宗门': {"kind": "legacy_matcher_finish", "review": "missing profile replies then awaits sect_position_update.finish instead of my_sect.finish; NoneBot finish raises FinishedException independently of the matcher receiver", "file": "features/sect/presentation/sect_commands.py", "handler": "my_sect_"},
+    '宗主传位': {"kind": "delayed_rejection", "review": "enabled_groups configuration read intervenes; the next not-isUser branch replies and finishes before profile dereference and owner-transfer checks", "file": "features/sect/presentation/sect_commands.py", "handler": "sect_owner_change_"},
+    '我的师徒': {"kind": "success_read_then_rejection", "review": "profile-dependent reads execute only when isUser; the following not-isUser branch replies and finishes before rendering mentor data", "file": "features/buff/presentation/partner.py", "handler": "my_mentor_"},
+    '我的道侣': {"kind": "success_read_then_rejection", "review": "partner reads execute only when isUser; the following not-isUser branch replies and finishes before using partner data", "file": "features/buff/presentation/partner.py", "handler": "my_partner_"},
+    '我的资产总览': {"kind": "success_read_then_rejection", "review": "overview reads only on isUser inside connection_scope; after leaving the scope, not-isUser replies and finishes before using payload", "file": "features/base/presentation/base_commands.py", "handler": "assets_overview_"},
+    '我要修仙': {"kind": "registration_existence_split", "review": "a valid existing profile can replay a persisted registration receipt; isUser or any non-None profile then replies and finishes, including profiles rejected by check_user; only missing profiles enter RegistrationApplication.register, which requires actor/role and source message ID, replays matching receipts and rechecks profile existence inside the creation transaction; this is an existence split, not a general authorization grant or a replacement for global blackhouse filtering", "file": "features/base/presentation/base_commands.py", "handler": "run_xiuxian_"},
+    '地图委托': {"kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission reads", "file": "features/map/presentation/map_commands.py", "handler": "_"},
+    '接取委托': {"kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before mission issuance", "file": "features/map/presentation/map_commands.py", "handler": "_"},
+    '委托完成': {"kind": "map_eligibility", "review": "check_user false becomes None for map_mission_eligibility; user_missing causes the existing helper message then return before settlement", "file": "features/map/presentation/map_commands.py", "handler": "_"},
+    '活动中心': {"kind": "public_activity_read", "review": "execute delegates missing profile as None to activity_center_message for a public overview; no activity action or claim is executed", "file": "adapters/nonebot/activity_queries.py", "handler": "center_"},
+    '活动任务': {"kind": "public_activity_read", "review": "execute delegates missing profile to task_catalog_text instead of personal task_progress_text; no task claim is executed", "file": "adapters/nonebot/activity_queries.py", "handler": "tasks_"},
+    '活动共建': {"kind": "public_activity_read", "review": "execute delegates missing profile as None to festival_progress_message for public community progress; reward claim has its own enforcing handler", "file": "adapters/nonebot/activity_queries.py", "handler": "community_"},
+    '活动奖励': {"kind": "public_activity_read", "review": "execute delegates missing profile to rewards_text instead of personal reward_catalog_text; no reward claim is executed", "file": "adapters/nonebot/activity_queries.py", "handler": "rewards_"},
+    '活动排行': {"kind": "public_activity_read", "review": "execute delegates missing profile as empty user ID to rank_board_text/rank_overview_text; reward claim has its own enforcing handler", "file": "adapters/nonebot/activity_queries.py", "handler": "rank_"},
+    '活动玩法': {"kind": "public_activity_read", "review": "execute delegates missing profile to gameplay_text instead of gameplay_personal_text; no activity action is executed", "file": "adapters/nonebot/activity_queries.py", "handler": "gameplay_"},
+    '活动阶段': {"kind": "public_activity_read", "review": "execute delegates missing profile as None to activity_stage_text for public progress; reward claim has its own enforcing handler", "file": "adapters/nonebot/activity_queries.py", "handler": "stage_"},
+    '魔修入侵': {"kind": "public_world_event_read", "review": "profile is optional personalization in _build_state_message; missing profile can view world state, with separate attack and reward handlers", "file": "features/world_events/presentation/world_events_commands.py", "handler": "world_event_info_"},
 }
+
 _MATCHER_PERMISSION_NOTES = {
     "nonebot.permission.SuperUser": {
         "meaning": "event user ID must match an adapter-prefixed or legacy raw value in bot.config.superusers; no persisted XiuConfig lookup is implied",
@@ -401,26 +396,38 @@ def _delegated_guard_calls(path: Path, name: str, line: int | None, command: str
     return results
 
 
-def _function_at_call(path: Path, name: str, call_line: int, symbol: str = "check_user_type") -> tuple[ast.AST | None, ast.Call | None]:
-    if not path.is_file():
-        return None, None
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    except (OSError, SyntaxError):
-        return None, None
-    candidates = []
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or node.name != name:
+def _branch_guard_calls(function: ast.AST, expected_arg: str, required_state: int, branch: str | None = None) -> list[tuple[ast.Call, ast.If | None]]:
+    """Find semantic ``check_user_type`` guards by subject, required state and optional command branch."""
+    calls: list[tuple[ast.Call, ast.If | None]] = []
+    enclosing_ifs: dict[int, list[ast.If]] = {}
+    for node in ast.walk(function):
+        if isinstance(node, ast.If):
+            for child in ast.walk(node):
+                if isinstance(child, ast.Call) and _call_name(child.func) == "check_user_type":
+                    enclosing_ifs.setdefault(id(child), []).append(node)
+    for node in ast.walk(function):
+        if not isinstance(node, ast.Call) or _call_name(node.func) != "check_user_type" or len(node.args) < 2:
             continue
-        calls = [
-            item for item in ast.walk(node)
-            if isinstance(item, ast.Call) and item.lineno == call_line and _call_name(item.func) == symbol
-        ]
-        if calls:
-            candidates.append((node, calls))
-    if len(candidates) != 1 or len(candidates[0][1]) != 1:
-        return None, None
-    return candidates[0][0], candidates[0][1][0]
+        if ast.unparse(node.args[0]) != expected_arg or _resolved_int(node.args[1], function, node.lineno) != required_state:
+            continue
+        matched_branch = None
+        if branch is not None:
+            candidates = []
+            for item in enclosing_ifs.get(id(node), []):
+                # Must sit in item.body (the branch taking this mode), not a later elif chain.
+                if not any(stmt.lineno <= node.lineno <= (stmt.end_lineno or stmt.lineno) for stmt in item.body):
+                    continue
+                # Innermost branch for this mode: item.test is a comparison on the mode variable with branch literal.
+                rendered = ast.unparse(item.test)
+                if f"'{branch}'" in rendered or f'"{branch}"' in rendered:
+                    candidates.append(item)
+            # Pick the innermost matching branch (smallest span)
+            candidates.sort(key=lambda item: (item.end_lineno or item.lineno) - item.lineno)
+            if not candidates:
+                continue
+            matched_branch = candidates[0]
+        calls.append((node, matched_branch))
+    return calls
 
 
 def _resolved_int(expression: ast.AST, function: ast.AST, before_line: int) -> int | None:
@@ -540,84 +547,60 @@ def _bound_rejection(function: ast.AST, call: ast.Call) -> dict[str, Any]:
     }
 
 
-def _review_source_digest(function: ast.AST) -> str:
-    """Keep reviewed Python 3.11 AST snapshots stable on newer interpreters."""
-    snapshot = deepcopy(function)
-    for node in ast.walk(snapshot):
-        # Empty PEP 695 metadata is not a source change; real type params are.
-        if getattr(node, "type_params", None) == []:
-            del node.type_params
-    options = {"show_empty": True} if sys.version_info >= (3, 13) else {}
-    source = ast.dump(snapshot, include_attributes=False, **options)
-    return hashlib.sha256(source.encode("utf-8")).hexdigest()
+def _handler_rejects_missing_profile(function: ast.AST) -> bool:
+    """Return True if the handler terminates when profile lookup fails (AST semantics)."""
+    for call in ast.walk(function):
+        if not isinstance(call, ast.Call) or _call_name(call.func) not in {"check_user", "check_user_type", "_ensure_user"}:
+            continue
+        binding = _bound_rejection(function, call)
+        if binding and binding.get("termination"):
+            return True
+    # Fallback for multi-branch or compound conditions: a not isUser / isUser branch that sends a reply and finishes.
+    for node in ast.walk(function):
+        if isinstance(node, ast.If):
+            test_s = ast.unparse(node.test)
+            if "isUser" in test_s:
+                branches = [node.body] if ("not isUser" in test_s) else []
+                if not branches:
+                    branches = [node.body, node.orelse]
+                for body in branches:
+                    rendered = [ast.unparse(stmt) for stmt in body]
+                    if any("send" in r or "reply" in r for r in rendered) and any("finish" in r for r in rendered):
+                        return True
+    return False
 
 
 def _profile_review(function: ast.AST, call: ast.Call, command: str, checkers: list[str]) -> dict[str, Any] | None:
     note = _REVIEWED_PROFILE_LOOKUPS.get(command)
-    if not note:
+    if not note or _call_name(call.func) != "check_user":
         return None
-    # Match by command's registered handler and semantic structure, not hardcoded line numbers or body digests.
-    binding = _bound_rejection(function, call)
-    rejects_missing = bool(
-        binding
-        and binding.get("replies_and_finishes")
-
-    )
-    # Verify the handler still terminates when not isUser (either via binding or explicit matcher finish on same condition)
-    if not rejects_missing:
-        for node in ast.walk(function):
-            if isinstance(node, ast.If) and node.lineno >= call.lineno:
-                test_s = ast.unparse(node.test)
-                if ("not isUser" in test_s or "isUser" in test_s) and any(
-                    isinstance(sub, ast.Await) and "finish" in ast.unparse(sub) for sub in ast.walk(node)
-                ):
-                    rejects_missing = True
-                    break
-    if note["kind"] in ("public_activity_read", "public_world_event_read"):
-        # Public read-only views intentionally tolerate missing profile (pass None); verify no claim/write call in this handler.
+    # Match by registered handler file/symbol and AST semantics, never line numbers or body digests.
+    if note.get("handler") and function.name != note["handler"]:
+        return None
+    kind = note["kind"]
+    if kind in ("public_activity_read", "public_world_event_read"):
         writes = any(
             isinstance(sub, ast.Call) and _call_name(sub.func) in {"claim", "buy", "exchange", "attack", "sign_in", "execute_claim", "activity_claim"}
             for sub in ast.walk(function)
         )
-        checks_public = {"public_read_only_without_claim_or_write": not writes}
-        return {
-            **note,
-            "actual_digest": _review_source_digest(function),
-            "checks": checks_public,
-            "status": "verified" if all(checks_public.values()) else "not_verified",
-            "scope": "public read-only activity/world view verified by AST absence of claim/write calls",
-        }
-    if note["kind"] == "admin_target_lookup":
+        checks = {"public_read_only_without_claim_or_write": not writes}
+    elif kind == "admin_target_lookup":
         checks = {
             "superuser_matcher_permission": set(checkers) == {"nonebot.permission.SuperUser"},
             "profile_boolean_used_for_optional_target_lookup": any(
                 isinstance(sub, ast.Call) and _call_name(sub.func) == "check_user" for sub in ast.walk(function)
             ),
         }
-        return {
-            **note,
-            "actual_digest": _review_source_digest(function),
-            "checks": checks,
-            "status": "verified" if all(checks.values()) else "not_verified",
-            "scope": "superuser-gated target lookup verified via matcher SuperUser permission and AST guard structure",
-        }
-    if note["kind"] in ("map_eligibility", "map_mission_eligibility"):
+    elif kind in ("map_eligibility", "map_mission_eligibility"):
         source_text = "\n".join(ast.unparse(n) for n in function.body)
         checks = {"delegates_missing_profile_to_eligibility_or_lookup": "check_user(" in source_text}
-        return {
-            **note,
-            "actual_digest": _review_source_digest(function),
-            "checks": checks,
-            "status": "verified" if all(checks.values()) else "not_verified",
-            "scope": "map eligibility delegates profile lookup before mission action",
-        }
-    checks = {"handler_call_rejects_missing_profile": bool(rejects_missing)}
+    else:
+        checks = {"handler_call_rejects_missing_profile": _handler_rejects_missing_profile(function)}
     return {
         **note,
-        "actual_digest": _review_source_digest(function),
         "checks": checks,
         "status": "verified" if all(checks.values()) else "not_verified",
-        "scope": "manual interpretation of this source snapshot, not a runtime or transaction guarantee",
+        "scope": "AST semantic check bound to the registered handler symbol; no line number or source hash",
     }
 
 
@@ -677,7 +660,8 @@ def _guard_bindings(path: Path, name: str, line: int | None, command: str, check
 
 def _review_state_guard(note: dict[str, Any], entries: list[dict[str, Any]], repository_path) -> dict[str, Any]:
     path = PACKAGE / note["file"]
-    function, call = None, None
+    function, call, branch_node = None, None, None
+    candidates: list[tuple[ast.AST, ast.Call, ast.If | None]] = []
     if path.is_file():
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -704,15 +688,10 @@ def _review_state_guard(note: dict[str, Any], entries: list[dict[str, Any]], rep
                 fn_lines = {fn.lineno, *(d.lineno for d in fn.decorator_list)}
                 if registered_lines and not (fn_lines & registered_lines):
                     continue
-                for node in ast.walk(fn):
-                    if isinstance(node, ast.Call) and _call_name(node.func) == "check_user_type" and len(node.args) >= 2:
-                        if ast.unparse(node.args[0]) == expected_arg and _resolved_int(node.args[1], fn, node.lineno) == note["required_state"]:
-                            function, call = fn, node
-                            break
-                if call is not None:
-                    break
-    if function is None:
-        function, call = _function_at_call(path, note["handler"], note["call_line"])
+                for node, br_node in _branch_guard_calls(fn, expected_arg, note["required_state"], note.get("branch")):
+                    candidates.append((fn, node, br_node))
+    if len(candidates) == 1:
+        function, call, branch_node = candidates[0]
     actual_argument = ast.unparse(call.args[0]) if call and call.args else None
     state_expression = call.args[1] if call and len(call.args) > 1 else None
     actual_state = _resolved_int(state_expression, function, call.lineno) if state_expression and function and call else None
@@ -739,27 +718,37 @@ def _review_state_guard(note: dict[str, Any], entries: list[dict[str, Any]], rep
     )
 
     binding = _bound_rejection(function, call) if function and call else None
-    rejection = binding if binding and binding["replies_and_finishes"] else None
+    # Rejection branch may live inside an enclosing If (e.g. user_cd row check) rather than adjacent to the call.
+    if not (binding and binding.get("replies_and_finishes")) and function and call:
+        for parent in ast.walk(function):
+            if isinstance(parent, ast.If) and any(sub is call for sub in ast.walk(parent)):
+                body_text = "\n".join(ast.unparse(stmt) for stmt in parent.body)
+                orelse_text = "\n".join(ast.unparse(stmt) for stmt in parent.orelse)
+                has_reply = any(word in body_text for word in ("handle_send", "send(", "reply")) or any(word in orelse_text for word in ("handle_send", "send(", "reply"))
+                has_finish = "finish(" in body_text or "finish(" in orelse_text or "return" in body_text or "return" in orelse_text
+                if has_reply and has_finish:
+                    binding = {"replies_and_finishes": True, "scope": "enclosing state-guard branch replies and terminates"}
 
     checks = {
         "registered_matcher_links_handler": registration_matches_handler,
-        "handler_call_at_reviewed_line": function is not None and call is not None,
+        "handler_call_found_semantically": call is not None,
         "required_state_matches": actual_state == note["required_state"],
         "subject_argument_matches": actual_argument == expected_argument,
-        "rejection_branch_replies_and_finishes": rejection is not None,
+        "rejection_branch_replies_and_finishes": bool(binding and binding.get("replies_and_finishes")),
     }
     issues = [key for key, passed in checks.items() if not passed]
     return {
         **note,
         "expected_subject_argument": expected_argument,
         "actual_call": ast.unparse(call) if call else None,
+        "actual_branch_condition": ast.unparse(branch_node.test) if branch_node else None,
         "actual_subject_argument": actual_argument,
         "actual_required_state": actual_state,
         "source_validation": {
             "status": "verified" if not issues else "not_verified",
             "checks": checks,
             "issues": issues,
-            "rejection_branch": rejection,
+            "rejection_branch": binding if binding and binding.get("replies_and_finishes") else None,
         },
     }
 

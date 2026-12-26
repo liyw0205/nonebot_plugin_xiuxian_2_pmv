@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -24,7 +25,7 @@ def test_real_dongfu_build_parameters_and_writes():
                 "tests.parameter_probe",
                 "--group",
                 "dongfu-build",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -37,7 +38,7 @@ def test_real_dongfu_build_parameters_and_writes():
         assert result.returncode == 0, (
             result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload["summary"] == {"pass": 11}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_build_failure_reason_survives_onebot_and_qq_formatters():

@@ -200,37 +200,3 @@ def test_operation_failure_rolls_back_bosses_and_revision(tmp_path):
     assert count == 0
 
 
-def test_scheduled_and_manual_entries_share_full_refresh_operation():
-    source = (
-        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
-    ).read_text(encoding="utf-8")
-    helper = source[
-        source.index("def _refresh_all_world_bosses") : source.index(
-            "async def generate_all_bosses_task"
-        )
-    ]
-    assert helper.index("_world_boss_full_refresh_service().get_result(") < helper.index(
-        "create_all_bosses()"
-    )
-    assert "_world_boss_full_refresh_service().snapshot()" in helper
-    assert "_world_boss_full_refresh_service().refresh(" in helper
-    assert "_world_boss_full_refresh_service_instance = None" in source
-    assert "def _world_boss_full_refresh_service(" in source
-    assert "_sync_world_boss_cache(" in helper
-
-    scheduled = source[
-        source.index("async def generate_all_bosses_task") : source.index(
-            "@register_legacy_shutdown"
-        )
-    ]
-    manual = source[
-        source.index("async def generate_all_bosses(") : source.index(
-            "@create.handle"
-        )
-    ]
-    for section in (scheduled, manual):
-        assert "_refresh_all_world_bosses(" in section
-        assert "create_all_bosses()" not in section
-        assert "old_boss_info.save_boss(" not in section
-    assert 'result.status == "duplicate"' in scheduled
-    assert "world-boss-full-refresh:manual:{event_id}" in manual

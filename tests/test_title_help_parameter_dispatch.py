@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 @pytest.mark.parametrize("case_key", ["title-help-live-readonly"])
@@ -24,7 +25,7 @@ def test_real_title_help(case_key):
         evidence = json.loads(report.read_text(encoding="utf-8")) if report.stat().st_size else {}
         details = json.dumps(evidence.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence.get("summary") == {"pass": 1}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
         reply = evidence["results"][0]["evidence"]["group_reply"].split("\r", 1)[-1]
         import nonebot

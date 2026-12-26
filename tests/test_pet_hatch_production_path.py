@@ -128,32 +128,5 @@ class PetHatchProductionPathTests(unittest.TestCase):
             self.assertEqual(prior.cost, 0)
 
     # ------------------------------------------------------ handler contract
-    def test_handler_source_passes_operation_id_by_keyword(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py'
-        )
-        tree = ast.parse(source_path.read_text(encoding="utf-8"))
-        calls = [
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "hatch_result"
-        ]
-        self.assertGreaterEqual(len(calls), 2)
-        for call in calls:
-            keyword_names = {kw.arg for kw in call.keywords}
-            self.assertIn(
-                "operation_id",
-                keyword_names,
-                msg=f"hatch_result call at line {call.lineno} must pass operation_id=",
-            )
-            self.assertEqual(
-                call.args,
-                [],
-                msg=f"hatch_result call at line {call.lineno} must not be positional",
-            )
-
-
 if __name__ == "__main__":
     unittest.main()

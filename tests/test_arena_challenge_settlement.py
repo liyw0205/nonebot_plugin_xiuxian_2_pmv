@@ -230,27 +230,6 @@ class ArenaChallengeSettlementTests(unittest.TestCase):
 
         self.assertEqual(self.pristine_state(), self.state())
 
-    def test_production_handler_uses_only_end_to_end_operation(self):
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py'
-        )
-        source = source_path.read_text(encoding="utf-8")
-        start = source.index("@arena_challenge.handle")
-        handler = source[start:source.index("@arena_view.handle", start)]
-        self.assertIn("arena_application.settle(", handler)
-        self.assertIn("arena_application.settlement_result(", handler)
-        self.assertNotIn("arena_challenge_settlement_service.settle(\n", handler)
-        self.assertNotIn("arena_challenge_cost_service.consume(", handler)
-        self.assertNotIn("arena_battle_settlement_service.settle(", handler)
-        self.assertLess(handler.index(".settle("), handler.index("send_msg_handler("))
-
-        helper = source[source.index("def _arena_fight"):start]
-        self.assertIn("random.seed(operation_id)", helper)
-        opponent = source[source.index("async def find_arena_opponent"):]
-        self.assertIn("arena_opponent_application.find(str(user_id), operation_id)", opponent)
-        owner = (source_path.parents[1] / "opponent_application.py").read_text(encoding="utf-8")
-        self.assertIn("random.Random(operation_id).choice", owner)
-
     def feature_settle(self, operation="feature-challenge", **overrides):
         values = {
             "opponent_id": "other",

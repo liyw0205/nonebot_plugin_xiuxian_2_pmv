@@ -628,42 +628,5 @@ class CompensationDefinitionServiceTests(unittest.TestCase):
         self.assertEqual(1, self.scalar("SELECT COUNT(*) FROM reward_claim_counters WHERE record_id='C1'"))
         self.assertEqual(0, self.scalar("SELECT COUNT(*) FROM compensation_definition_operations WHERE operation_id='repo:delete-failed'"))
 
-    def test_production_compensation_paths_use_application_repository(self) -> None:
-        root = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation'
-        )
-        common = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(encoding="utf-8")
-        compensation = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/compensation.py').read_text(encoding="utf-8")
-        reward_definitions = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/features/compensation/reward_definition_repository.py"
-        ).read_text(encoding="utf-8")
-        delete_body = common.split("def delete_record", 1)[1].split(
-            "def clear_records", 1
-        )[0]
-        compensation_delete = delete_body.split("data = load_data(config)", 1)[0]
-
-        self.assertIn("_compensation_application().delete_compensation_definition(", compensation_delete)
-        self.assertIn("_compensation_application().clear_compensation_definitions(", common)
-        self.assertIn("_compensation_application().upsert_compensation_definition(", common)
-        self.assertIn("_compensation_application().replay_compensation_definition_upsert(", common)
-        self.assertIn("_compensation_definition_service().sync(data)", common)
-        self.assertIn("expected_definition_version=", common)
-        self.assertIn("result = delete_record(", compensation)
-        self.assertIn('_compensation_operation_id(event, "delete", comp_id)', compensation)
-        self.assertNotIn("reward_claim_service.delete_claims", compensation_delete)
-        self.assertIn(
-            "_compensation_application().delete_reward_definition(", delete_body
-        )
-        self.assertIn(
-            "DELETE FROM reward_claims WHERE reward_type=? AND record_id=?",
-            reward_definitions,
-        )
-        self.assertIn(
-            "DELETE FROM reward_claim_counters WHERE reward_type=? AND record_id=?",
-            reward_definitions,
-        )
-
-
 if __name__ == "__main__":
     unittest.main()

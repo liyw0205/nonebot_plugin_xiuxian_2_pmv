@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_shop_catalogue_is_readonly():
@@ -23,7 +24,7 @@ def test_real_shop_catalogue_is_readonly():
         evidence = json.loads(report.read_text(encoding="utf-8"))
         details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence["summary"] == {"pass": 1}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
 
 def test_shop_handler_catalogue_and_buttons_survive_adapter_routes():

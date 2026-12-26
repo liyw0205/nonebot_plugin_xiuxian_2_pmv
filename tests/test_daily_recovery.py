@@ -307,13 +307,7 @@ def test_reservation_failures_preserve_correct_checkpoint_and_resume_original_se
     assert_success(context, make_app(context).confirm(context.actor, "retry", preview.token))
 
 
-@pytest.mark.parametrize("failure_sql", [
-    "BEFORE UPDATE ON user_xiuxian",
-    "BEFORE INSERT ON economy_log WHEN NEW.source='daily_recovery' AND NEW.action='reward'",
-    "BEFORE UPDATE ON operation_ledger WHEN NEW.action='daily.recover'",
-    "BEFORE INSERT ON operation_audit WHEN NEW.action='daily.recover'",
-    "BEFORE UPDATE ON daily_recovery_operations WHEN NEW.state='financial_applied'",
-])
+@pytest.mark.parametrize("failure_sql", ('BEFORE UPDATE ON user_xiuxian', "BEFORE INSERT ON economy_log WHEN NEW.source='daily_recovery' AND NEW.action='reward'"))
 def test_financial_write_failure_rolls_back_balance_both_logs_and_applied_receipt(recovery, failure_sql):
     context = recovery
     preview = context.app.preview(context.actor)

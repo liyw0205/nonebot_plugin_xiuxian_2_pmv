@@ -414,7 +414,7 @@ class ActivityViewDeliveryContractTests(unittest.TestCase):
 
         md_sent, rows_sent = _send_with_keyboard(_bot(onebot=False), text)
         self.assertEqual(1, len(md_sent))
-        buttons = [command for row in rows_sent[0] for _label, command in row]
+        buttons = [command for row_group in rows_sent for row in row_group for _label, command in row]
         self.assertTrue(buttons, "整行命令链接应被抽取为键盘按钮")
 
         delivered = _link_commands(md_sent[0]) + buttons

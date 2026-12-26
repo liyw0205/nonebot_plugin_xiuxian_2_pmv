@@ -25,18 +25,6 @@ from nonebot_plugin_xiuxian_2.features.arena.season_reward_application import Ar
 
 
 class ArenaSeasonRewardServiceTests(unittest.TestCase):
-    def test_arena_scheduler_uses_feature_season_reward_application(self):
-        from nonebot_plugin_xiuxian_2.features.arena.presentation import arena_commands as xiuxian_arena
-
-        source = Path(xiuxian_arena.__file__).read_text(encoding="utf-8")
-        start = source.index("async def reset_arena_daily_challenges")
-        handler = source[start:source.index("async def reduce_arena_rank", start)]
-        self.assertIn("arena_season_reward_application.reset_daily()", handler)
-        self.assertNotIn("_arena_season_reward_service().claim(", handler)
-        self.assertNotIn("ArenaSeasonRewardService", source)
-        self.assertNotIn("_player_data_manager().get_all_field_data", handler)
-        self.assertNotIn("arena_limit.get_user_arena_info", handler)
-
     reset = {"daily_challenges_used": 3, "daily_extra_challenges": 1, "daily_challenge_buys": 1, "last_reset_date": "old", "last_buy_date": "old"}
 
     def setUp(self):

@@ -298,19 +298,5 @@ class XianshiFastPurchaseStaminaTransactionTests(unittest.TestCase):
                 self.assertTrue(conn.column_exists("xianshi_operations", column))
             self.assertTrue(conn.table_exists("xianshi_stamina_operations"))
 
-    def test_fast_purchase_command_has_no_stamina_precharge_or_refund(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-        )
-        source = source_path.read_text(encoding="utf-8")
-        start = source.index("@xianshi_fast_buy.handle")
-        command = source[start:source.index("@xian_shop_off_all.handle", start)]
-
-        self.assertIn("Cooldown(cd_time=0)", command)
-        self.assertNotIn("update_user_stamina", command)
-        self.assertIn("stamina_operation_id=stamina_operation_id", command)
-        self.assertIn("stamina_cost=10", command)
-
-
 if __name__ == "__main__":
     unittest.main()

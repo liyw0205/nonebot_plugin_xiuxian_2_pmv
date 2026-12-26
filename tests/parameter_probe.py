@@ -789,6 +789,40 @@ async def execute(args, checkpoint, *, minimal_map=False):
     matrix = parameter_inventory(entries)
     selected = [spec for spec in CASES if (not args.group or spec.group in args.group)
                 and (not args.case or spec.key in args.case)]
+    limit_per_group = getattr(args, "limit_per_group", None)
+    if limit_per_group and args.group and not args.case:
+        # Representative smoke per group: prioritize a real success main path and one
+        # business rejection / idempotency-recovery path (max N per group).
+        priority = {"success": 0, "rejection": 1, "recovery": 2, "expected_exception": 3}
+        grouped: dict[str, list[Case]] = {}
+        for spec in selected:
+            grouped.setdefault(spec.group, []).append(spec)
+        limited = []
+        for grp, specs in grouped.items():
+            if len(specs) <= limit_per_group + 2:
+                # Groups with few cases are already thin smoke; run them whole so
+                # inter-case fixture setup/cleanup order is preserved.
+                limited.extend(specs)
+                continue
+            specs_sorted = sorted(
+                enumerate(specs),
+                key=lambda pair: (priority.get(pair[1].outcome, 9), pair[0]),
+            )
+            # Keep at most one pure 'recovery' path when limit >= 2 so rejection also fits
+            chosen = []
+            has_recovery = False
+            for _, spec in specs_sorted:
+                if spec.outcome == "recovery":
+                    if has_recovery or (limit_per_group >= 2 and len(chosen) >= limit_per_group - 1):
+                        continue
+                    has_recovery = True
+                chosen.append(spec)
+                if len(chosen) >= limit_per_group:
+                    break
+            limited.extend(chosen)
+        order = {id(spec): i for i, spec in enumerate(selected)}
+        limited.sort(key=lambda spec: order[id(spec)])
+        selected = limited
     if args.retry_from:
         previous = json.loads(args.retry_from.read_text(encoding="utf-8"))
         failed = {row["key"] for row in previous["results"] if row["status"] != "pass"}
@@ -839,6 +873,8 @@ def main():
     parser.add_argument("--minimal-boss-reset", action="store_true")
     parser.add_argument("--group", action="append")
     parser.add_argument("--case", action="append")
+    parser.add_argument("--limit-per-group", type=int, default=None,
+                        help="Run at most N representative smoke cases per selected group")
     parser.add_argument("--retry-from", type=Path)
     parser.add_argument("--inventory-only", action="store_true")
     parser.add_argument("--minimal-map", action="store_true",

@@ -30,6 +30,37 @@ def _imports(path: Path) -> set[str]:
     return names
 
 
+def check_no_bare_except_or_absolute_package_imports() -> list[str]:
+    """Keep exception handling explicit and preserve relative-import package relocation."""
+    errors: list[str] = []
+    for path in PACKAGE.rglob("*.py"):
+        if "vendor" in path.parts:
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ExceptHandler) and node.type is None:
+                errors.append(f"{path.relative_to(ROOT)}:{node.lineno} uses bare except")
+            if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("nonebot_plugin_xiuxian_2"):
+                errors.append(f"{path.relative_to(ROOT)}:{node.lineno} imports absolute package module")
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.startswith("nonebot_plugin_xiuxian_2"):
+                        errors.append(f"{path.relative_to(ROOT)}:{node.lineno} imports absolute package module")
+    return errors
+
+
+def check_data_dir_paths_are_centralized() -> list[str]:
+    """Gameplay code must resolve data/xiuxian through paths.py rather than hardcoded cwd paths."""
+    errors: list[str] = []
+    for path in PACKAGE.rglob("*.py"):
+        if path.name == "paths.py" or "vendor" in path.parts:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if 'Path() / "data" / "xiuxian"' in source or "Path() / 'data' / 'xiuxian'" in source:
+            errors.append(f"{path.relative_to(ROOT)} builds hardcoded data/xiuxian path")
+    return errors
+
+
 def check_core_imports() -> list[str]:
     errors: list[str] = []
     for path in (PACKAGE / "core").rglob("*.py"):
@@ -933,6 +964,8 @@ def main() -> int:
     with redirect_stdout(sys.stderr):
         checks = {
             "core_imports": check_core_imports(),
+            "source_hygiene": check_no_bare_except_or_absolute_package_imports(),
+            "centralized_data_paths": check_data_dir_paths_are_centralized(),
             "framework_import_boundaries": check_framework_import_boundaries(),
             "feature_connections": check_feature_connections(),
             "feature_lifecycle_hooks": check_feature_lifecycle_hooks(),

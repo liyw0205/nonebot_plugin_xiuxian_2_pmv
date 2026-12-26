@@ -236,45 +236,6 @@ class LotterySettlementServiceTests(unittest.TestCase):
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM lottery_winner_history"), 0)
         self.assertEqual(self.scalar("SELECT COUNT(*) FROM economy_log"), 0)
 
-    def test_production_entry_uses_stable_transactional_lottery_operation(self) -> None:
-        base_path = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base'
-        )
-        source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
-        sign_handler = source.split("async def sign_in_", 1)[1].split(
-            "async def hongyun_", 1
-        )[0]
-        lottery_handler = source.split("async def handle_lottery", 1)[1].split(
-            "@help_in.handle", 1
-        )[0]
-
-        self.assertIn("sign_in_application.claim(", sign_handler)
-        self.assertIn("operation_id=sign_operation_id", sign_handler)
-        self.assertIn("sign_result.succeeded", sign_handler)
-        self.assertIn("settle_lottery(", lottery_handler)
-        self.assertNotIn("legacy_settle=", lottery_handler)
-        self.assertNotIn("_legacy_lottery_service()", lottery_handler)
-        self.assertNotIn("lottery_settlement_service =", source)
-        self.assertIn("_lottery_application().snapshot(", source)
-        self.assertNotIn("lottery_settlement_service.get_snapshot", source)
-        transaction_source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py').read_text(encoding="utf-8")
-        compatibility_source = (
-            base_path.parents[1] / "compatibility" / "legacy_base_lottery.py"
-        ).read_text(encoding="utf-8")
-        self.assertNotIn("class LotterySettlementService", transaction_source)
-        self.assertIn("class LotterySettlementService", compatibility_source)
-        self.assertNotIn("random.randint", lottery_handler)
-        self.assertNotIn("update_ls", lottery_handler)
-        self.assertNotIn("lottery_pool", sign_handler + lottery_handler)
-        self.assertFalse((base_path / "lottery_pool.py").exists())
-        self.assertNotIn("_legacy_lottery_service", source)
-        self.assertIn("鸿运功能暂不可用，请联系管理员处理。", source)
-
-        plugin_source = (Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/plugin.py").read_text(encoding="utf-8")
-        self.assertNotIn("XIUXIAN_SIGN_IN_LEGACY_LOTTERY", plugin_source)
-        self.assertNotIn("LotterySettlementService", plugin_source)
-        self.assertIn("lottery_service = LotteryApplication(", plugin_source)
-
     def test_unmigrated_default_path_returns_migrations_required(self) -> None:
         from nonebot_plugin_xiuxian_2.features.sign_in.commands import settle_lottery
 

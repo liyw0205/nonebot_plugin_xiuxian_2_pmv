@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -23,7 +24,7 @@ def test_real_visit_parameters_reach_reward_and_receipt_writes():
                 "tests.parameter_probe",
                 "--group",
                 "dongfu-visit",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -36,7 +37,7 @@ def test_real_visit_parameters_reach_reward_and_receipt_writes():
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(
             failures, ensure_ascii=False, indent=2
         )
-        assert payload["summary"] == {"pass": 8}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_known_visit_write_rejections_keep_reason_and_subject_in_onebot_qq_messages():

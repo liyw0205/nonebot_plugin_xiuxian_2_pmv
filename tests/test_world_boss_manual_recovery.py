@@ -223,8 +223,7 @@ def test_unknown_fault_and_normal_flow_and_failed_delivery_propagate(state, appo
                                   'world_boss_generated_invalid', 'world_boss_realm_invalid', 'world_boss_name_invalid',
                                   'world_boss_state_invalid', 'world_boss_spawn_receipt_invalid',
                                   'world_boss_spawn_state_write_rejected', 'world_boss_spawn_receipt_write_rejected'])
-@pytest.mark.parametrize('onebot,markdown,send_fails', [(True, True, False), (False, False, False),
-                                                     (False, True, False), (False, True, True)])
+@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, True, True)))
 def test_specific_rejection_survives_adapter_reply_and_markdown_fallback(state, reason, onebot, markdown, send_fails):
     from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
     from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils

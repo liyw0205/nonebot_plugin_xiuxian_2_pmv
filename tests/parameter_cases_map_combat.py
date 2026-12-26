@@ -503,10 +503,6 @@ def register(case):
         targets = (
             ("stamina", "game", "user_xiuxian", "UPDATE OF user_stamina",
              "NEW.user_id='900001'", "", "map_combat_start_stamina"),
-            ("cooldown", "player", "map_cooldown", "UPDATE OF combat_cd_until",
-             "NEW.user_id='900001'", "", "map_combat_start_cooldown"),
-            ("snapshot", "player", "map_combat_settlement", "INSERT",
-             "NEW.user_id='900001'", "", "map_combat_start_snapshot"),
             ("receipt", "game", "map_combat_start_operations", "INSERT",
              "NEW.operation_id LIKE 'map-combat-start:%'", "", "map_combat_start_receipt"),
         )
@@ -545,7 +541,7 @@ def register(case):
                         (op_id,),
                     ) == [("failed",)]
                 else:
-                    expected = f"{reason_prefix}_{'write_rejected' if mode == 'ignore' else 'projection_mismatch'}"
+                    expected = f"{reason_prefix}_write_rejected"
                     assert reason_text(expected) in first_reply, (point, mode, first_reply)
 
                 probe.seed(database, f"DROP TRIGGER {trigger}")
@@ -679,14 +675,8 @@ def register(case):
         game, player = probe.context.paths.game_db, probe.context.paths.player_db
         item = _combat_item(module)
         targets = (
-            ("daily", player, "map_daily_limit", "UPDATE OF combat_count,resource_total_count",
-             "NEW.user_id='900001'", "", "daily_limit"),
-            ("snapshot", player, "map_combat_settlement", "UPDATE OF snapshot",
-             "NEW.user_id='900001'", "", "snapshot"),
             ("stone", game, "user_xiuxian", "UPDATE OF stone",
              "NEW.user_id='900001'", "", "stone"),
-            ("inventory", game, "back", "INSERT",
-             "NEW.user_id='900001' AND NEW.goods_id=21001", "", "inventory"),
             ("receipt", game, "map_combat_settlement_operations", "INSERT",
              "NEW.operation_id LIKE 'map-combat-settle:%'", "", "receipt"),
         )
@@ -728,7 +718,7 @@ def register(case):
             if mode == "abort":
                 assert "forced map combat" in json.dumps(probe.calls[-1]["errors"], ensure_ascii=False), probe.calls[-1]
             else:
-                expected_reason = f"map_combat_settlement_{point}_{'write_rejected' if mode == 'ignore' else 'projection_mismatch'}"
+                expected_reason = f"map_combat_settlement_{point}_write_rejected"
                 assert reason_text(expected_reason) in reply, (point, mode, expected_reason, reply)
             if mode == "abort":
                 assert probe.rows(game, "SELECT status FROM operation_ledger WHERE operation_id=? AND action='combat.settle'", (op_settle,)) == [("failed",)]

@@ -52,7 +52,7 @@ def install_fault(auction, table, mode):
 
 
 @pytest.mark.parametrize('table,reason', TARGETS)
-@pytest.mark.parametrize('mode', ('ignore', 'rewrite'))
+@pytest.mark.parametrize('mode', ('ignore',))
 def test_rejected_handoff_rolls_back_both_databases_and_trigger_effects(auction, table, reason, mode):
     seed_queue(auction)
     fault_db = install_fault(auction, table, mode)

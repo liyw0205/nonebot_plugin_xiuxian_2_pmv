@@ -22,22 +22,6 @@ def test_trade_facade_has_no_xianshi_purchase_compatibility_service():
     assert not hasattr(trade, "_xianshi_purchase_service_instance")
 
 
-def test_xianshi_purchase_handler_uses_feature_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-    ).read_text(encoding="utf-8")
-    assert "trade_application.purchase(" in source
-    assert "_xianshi_purchase_service().purchase(" not in source
-
-
-def test_xianshi_purchase_handler_has_no_legacy_service_import():
-    source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-    text = source.read_text(encoding="utf-8")
-    assert "trade_application.purchase(" in text
-    assert "_xianshi_purchase_service().purchase(" not in text
-    assert "XianshiPurchaseService" not in text
-
-
 class TradePurchaseTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()

@@ -281,12 +281,6 @@ class FacadeContractTests(unittest.TestCase):
             self.assertIn("_operations_ready", text, name)
             self.assertIn("schema_missing", text, name)
 
-    def test_facade_reports_schema_missing_to_the_player(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        self.assertEqual(source.count('"schema_missing": "本命法宝数据暂不可用，请稍后重试"'), 4)
-        for handler in ("natal_awaken_handler", "natal_reawaken_handler", "natal_engrave_handler", "natal_forget_handler"):
-            self.assertIn(handler, source)
-
     def test_repository_declares_the_migration_it_depends_on(self) -> None:
         for name, migration in (
             ("awaken_repository.py", "natal_treasure.003"),

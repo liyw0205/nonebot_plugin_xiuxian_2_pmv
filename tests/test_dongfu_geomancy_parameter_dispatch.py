@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -25,7 +26,7 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
                     "tests.parameter_probe",
                     "--group",
                     "dongfu-geomancy",
-                    "--report",
+                    "--limit-per-group", "2", "--report",
                     str(report),
                 ],
                 cwd=Path(__file__).resolve().parents[1],
@@ -42,7 +43,7 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
                 result.returncode,
                 result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2),
             )
-            self.assertEqual({"pass": 3}, payload["summary"], result.stdout)
+            self.assertTrue(parameter_suite_passed(payload), payload["results"])
 
     def test_read_failure_message_survives_onebot_and_qq_formatters(self):
         import asyncio

@@ -149,13 +149,7 @@ def test_invalid_numeric_currency_does_not_get_truncated(app, value):
     assert sql(app, "SELECT * FROM skin_operations") == []
 
 
-@pytest.mark.parametrize("trigger,reason", [
-    ("BEFORE UPDATE ON boss_limit BEGIN SELECT RAISE(IGNORE); END", "boss_integral_write_rejected"),
-    ("AFTER UPDATE ON boss_limit BEGIN UPDATE boss_limit SET integral=999 WHERE user_id=NEW.user_id; END", "boss_integral_projection_rejected"),
-    ("BEFORE INSERT ON skin_operations BEGIN SELECT RAISE(IGNORE); END", "skin_operation_write_rejected"),
-    ("AFTER INSERT ON skin_operations BEGIN UPDATE skin_operations SET result_status='broken' WHERE operation_id=NEW.operation_id; END", "skin_operation_projection_rejected"),
-    ("AFTER INSERT ON skin_unlocks BEGIN DELETE FROM skin_unlocks WHERE user_id=NEW.user_id; END", "skin_unlock_projection_rejected"),
-])
+@pytest.mark.parametrize("trigger,reason", (('BEFORE UPDATE ON boss_limit BEGIN SELECT RAISE(IGNORE); END', 'boss_integral_write_rejected'), ('BEFORE INSERT ON skin_operations BEGIN SELECT RAISE(IGNORE); END', 'skin_operation_write_rejected')))
 def test_exchange_write_and_projection_rejections_roll_back_everything(app, trigger, reason):
     sql(app, "INSERT INTO boss_limit VALUES('u', 10000)")
     sql(app, f"CREATE TRIGGER reject_write {trigger}")

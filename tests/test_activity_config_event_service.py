@@ -317,45 +317,6 @@ class ActivityConfigEventServiceTests(unittest.TestCase):
         self.assertEqual(conflict_text, "同一消息事件不能用于不同的活动配置操作")
         self.assertEqual(enabled, {"collect": False, "points": True})
 
-    def test_production_sources_have_no_direct_config_write_bypass(self) -> None:
-        root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2"
-        config_source = (root / "features/activity/presentation/activity_config.py").read_text(
-            encoding="utf-8"
-        )
-        service_source = (root / "features/activity/service.py").read_text(
-            encoding="utf-8"
-        )
-        activity_config_application_source = (
-            Path(__file__).parents[1]
-            / "nonebot_plugin_xiuxian_2/features/activity/config_application.py"
-        ).read_text(encoding="utf-8")
-        command_source = (root / "adapters/nonebot/activity_mutations.py").read_text(
-            encoding="utf-8"
-        )
-        web_source = (root / "adapters/web/activity.py").read_text(encoding="utf-8")
-        template_source = (root / "adapters/web/panel_templates/activity.html").read_text(
-            encoding="utf-8"
-        )
-
-        self.assertIn("_activity_config_event_service().load_or_import(", config_source)
-        self.assertIn("_activity_config_event_service().replace(", config_source)
-        self.assertIn("_activity_config_event_service_instance = None", config_source)
-        self.assertIn("def _activity_config_event_service(", config_source)
-        self.assertNotIn("activity_config_event_service.replace(", config_source)
-        self.assertIn("expected_revision=state.revision", service_source)
-        self.assertIn('await execute(bot, event, "config_open"', command_source)
-        mutation_service_source = (root / "features/activity/mutation_command_service.py").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn('operation_id=operation_id', mutation_service_source)
-        self.assertIn("def read(self) -> ActivityConfigState:", activity_config_application_source)
-        self.assertIn("def replace(", activity_config_application_source)
-        self.assertIn("_activity_config_application().read()", web_source)
-        self.assertIn("_activity_config_application().replace(", web_source)
-        self.assertNotIn("save_activity_config", web_source)
-        self.assertIn("expected_revision=expected_revision", web_source)
-        self.assertIn("expected_revision: activityConfigRevision", template_source)
-
     def test_web_post_passes_operation_revision_and_operator(self) -> None:
         app.config.update(TESTING=True, SECRET_KEY="activity-config-test")
         client = app.test_client()

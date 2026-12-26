@@ -157,21 +157,6 @@ class NoRequestPathDdlTests(unittest.TestCase):
         ]
         self.assertEqual(offenders, [])
 
-    def test_legacy_compat_service_is_the_only_remaining_ddl_owner(self) -> None:
-        """迁入的显式回滚服务与管理员处理是唯一 DDL 所有者。"""
-        offenders = [
-            path.name
-            for path in sorted(LEGACY_DIR.glob("*.py"))
-            if path.name not in {"transaction_service.py", "migrations.py", "schema.py"}
-            and (
-                "CREATE TABLE" in path.read_text(encoding="utf-8")
-                or "ALTER TABLE" in path.read_text(encoding="utf-8")
-            )
-        ]
-        self.assertEqual(offenders, [])
-        rollback = (LEGACY_DIR / "transaction_service.py").read_text(encoding="utf-8")
-        self.assertIn("CREATE TABLE", rollback)
-
     def test_every_repository_consults_the_shared_contract(self) -> None:
         for name in ("start_repository.py", "choice_repository.py", "final_repository.py", "reset_repository.py"):
             source = (FEATURE_DIR / name).read_text(encoding="utf-8")

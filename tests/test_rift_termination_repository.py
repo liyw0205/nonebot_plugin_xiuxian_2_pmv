@@ -226,18 +226,6 @@ class TestRiftTerminationRepository(unittest.TestCase):
             self.assertTrue(replay.replayed)
             self.assertEqual(replay.data["rift_name"], "trial")
 
-    def test_termination_handler_uses_feature_application(self):
-        source = Path(
-            'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[
-            source.index("async def break_rift_(") : source.index("async def use_rift_key(")
-        ]
-
-        self.assertIn("rift_application.replay_termination(", handler)
-        self.assertIn("rift_application.terminate(", handler)
-        self.assertNotIn("_rift_termination_service()", handler)
-
     def test_termination_migration_is_game_only(self):
         migrations = build_migrations()
         routed = {

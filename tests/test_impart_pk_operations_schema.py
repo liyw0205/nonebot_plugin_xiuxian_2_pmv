@@ -358,29 +358,6 @@ class FacadeContractTests(unittest.TestCase):
             self.assertIn("operations_ready", text, name)
             self.assertIn("'schema_missing'", text, name)
 
-    def test_facade_surfaces_schema_missing_to_the_player(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        self.assertEqual(source.count("schema_missing"), 6)
-        for handler in (
-            "impart_pk_project_",
-            "impart_pk_go_",
-            "impart_pk_exp_",
-            "impart_pk_in_closing_",
-            "impart_pk_out_closing_",
-        ):
-            self.assertIn(f"async def {handler}", source)
-
-    def test_statistics_column_helper_is_still_the_only_column_writer(self) -> None:
-        """The documented `statistics` column contract must survive this slice."""
-        helper = (FEATURE / "statistics_columns.py").read_text(encoding="utf-8")
-        self.assertIn("ALTER TABLE", helper)
-        for name in ("project_join_repository.py", "closing_settlement_repository.py"):
-            text = (FEATURE / name).read_text(encoding="utf-8")
-            # 两种情况都不得再自建 statistics 表（no-op 建表会掩盖缺列）
-            self.assertNotIn("CREATE TABLE IF NOT EXISTS statistics", text, name)
-        project_join = (FEATURE / "project_join_repository.py").read_text(encoding="utf-8")
-        self.assertNotIn("ALTER TABLE", project_join, "project_join must delegate column work")
-
     def test_json_payload_shape_is_unchanged(self) -> None:
         """Receipt payloads stay the same compact JSON lists the replay path reads."""
         text = (FEATURE / "closing_enter_repository.py").read_text(encoding="utf-8")

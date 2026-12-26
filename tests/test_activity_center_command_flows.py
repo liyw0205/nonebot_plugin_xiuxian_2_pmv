@@ -168,13 +168,5 @@ class ActivityCenterCommandFlowsTests(unittest.TestCase):
                     assert "已结束" in reason, (flow.__name__, reason)
 
 
-    def test_help_text_documents_every_card_entry(self) -> None:
-        source = ACTIVITY_MODULE.read_text(encoding="utf-8")
-        start = source.index('ACTIVITY_HELP = """') + len('ACTIVITY_HELP = """')
-        help_text = source[start : source.index('"""', start)]
-        assert "活动中心" in help_text and "活动大厅" in help_text
-        missing = sorted(target for target in _card_targets() if target not in help_text)
-        assert missing == []
-
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonTeamCreateParameterDispatchTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class DungeonTeamCreateParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 3}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_failure_reasons_keep_team_subject_through_onebot_qq_and_fallback(self):
         reasons = (

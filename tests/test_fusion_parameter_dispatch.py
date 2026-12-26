@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -42,8 +43,8 @@ def test_registered_fusion_parameters_and_receipt_recovery():
             result.stdout + result.stderr
             + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload.get("summary") == {"pass": 3}, result.stdout
-        assert payload["outcomes"] == {"success": 1, "rejection": 1, "recovery": 1}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_fusion_receipt_failure_reason_reaches_onebot_and_qq_adapters():

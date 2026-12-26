@@ -97,17 +97,5 @@ class ImpartPkFrozenCommandOwnerTests(unittest.TestCase):
                 self.assertIn(location, evidence)
                 self.assertIn(OWNER_TEST, evidence)
 
-    def test_virtual_realm_public_reads_keep_batch_and_snapshot_paths(self) -> None:
-        source = (ROOT / SOURCE).read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        handlers = {
-            node.name: ast.get_source_segment(source, node)
-            for node in tree.body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
-        self.assertIn("get_user_names_by_ids(xu_list)", handlers["impart_pk_list_"])
-        self.assertIn("get_impart_rank_display()", handlers["impart_top_"])
-
-
 if __name__ == "__main__":
     unittest.main()

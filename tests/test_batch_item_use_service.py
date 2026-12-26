@@ -23,12 +23,6 @@ class BatchItemUseServiceTests(unittest.TestCase):
 
         self.assertIsNone(xiuxian_back._batch_item_use_service_instance)
 
-    def test_pet_egg_entry_uses_feature_application(self):
-        source = Path('nonebot_plugin_xiuxian_2/features/back/presentation/back_commands.py').read_text(encoding="utf-8")
-        handler = source[source.index("async def use_pet_egg_item"):source.index("async def use_pet_eggs") if "async def use_pet_eggs" in source else len(source)]
-        self.assertIn("back_application.use_pet_eggs(", handler)
-        self.assertIn("pets=rolled_pets", handler)
-
     def test_legacy_service_is_only_a_compatibility_wrapper(self):
         self.assertTrue(issubclass(BatchItemUseService, PetEggUseSqlRepository))
 

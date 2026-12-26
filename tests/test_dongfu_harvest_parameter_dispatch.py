@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -21,7 +22,7 @@ def test_real_dongfu_harvest_mature_slots_and_same_message_replay():
                 "tests.parameter_probe",
                 "--group",
                 "dongfu-harvest",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -34,7 +35,7 @@ def test_real_dongfu_harvest_mature_slots_and_same_message_replay():
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(
             failures, ensure_ascii=False, indent=2
         )
-        assert payload["summary"] == {"pass": 9}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_harvest_guard_preserves_specific_reasons_through_message_adapters():

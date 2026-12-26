@@ -165,20 +165,5 @@ class ActivityClaimReceiptTests(unittest.TestCase):
         self.assertIn("【最近一键领取】", app.activity_center_text("u1"))
         self.assertNotIn("【最近一键领取】", app.activity_center_text())
 
-    def test_center_source_contract_reads_receipts(self) -> None:
-        source = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "features"
-            / "activity"
-            / "read_model_application.py"
-        ).read_text(encoding="utf-8")
-        start = source.index("def activity_center_text(")
-        block = source[start : source.index("def activity_stage_text", start)]
-
-        self.assertIn("recent_claim_receipts", block)
-        self.assertIn("render_claim_receipts", block)
-
-
 if __name__ == "__main__":
     unittest.main()

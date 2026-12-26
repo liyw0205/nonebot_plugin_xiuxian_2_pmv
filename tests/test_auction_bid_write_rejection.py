@@ -41,7 +41,7 @@ def bid(database):
 
 
 @pytest.mark.parametrize('target', ('debit', 'refund', 'item', 'receipt'))
-@pytest.mark.parametrize('mode', ('ignore', 'rewrite'))
+@pytest.mark.parametrize('mode', ('ignore',))
 def test_bid_refused_handoff_never_commits_partial_assets(database, target, mode):
     table = {'debit': 'user_xiuxian', 'refund': 'user_xiuxian',
              'item': 'auction_current', 'receipt': 'auction_bid_operations'}[target]

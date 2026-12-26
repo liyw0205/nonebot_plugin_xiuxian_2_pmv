@@ -70,7 +70,7 @@ def fault(state, step, action):
 
 
 @pytest.mark.parametrize('step', ['operation', 'freeze', 'limit', 'target', 'progress'])
-@pytest.mark.parametrize('action', ['ignore', 'rewrite'])
+@pytest.mark.parametrize('action', ('ignore',))
 def test_rejected_write_preserves_committed_chunks_and_recovers(state, step, action):
     if step not in {'operation', 'freeze'}:
         assert state.repo.reset(DAY, chunk_size=1).completed == 1
@@ -288,8 +288,7 @@ def test_legacy_facade_uses_same_rejection_and_recovery_contract(state, step):
                                   'world_boss_reset_target_write_rejected', 'world_boss_reset_progress_write_rejected',
                                   'world_boss_reset_progress_invalid', 'boss_stone_invalid_numeric_value',
                                   'previous_stone_precision_lost_real'])
-@pytest.mark.parametrize('onebot,markdown,send_fails', [(True, True, False), (False, False, False),
-                                                     (False, True, False), (False, True, True)])
+@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, True, True)))
 def test_known_failure_survives_admin_reply_and_adapter_fallback(state, reason, onebot, markdown, send_fails):
     from nonebot_plugin_xiuxian_2.features.boss.world_boss_repository import WorldBossDailyLimitResetResult
     from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils

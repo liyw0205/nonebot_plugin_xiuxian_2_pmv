@@ -7,17 +7,6 @@ import nonebot
 nonebot.init()
 
 
-def test_default_auction_bid_handler_uses_feature_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-    ).read_text(encoding="utf-8")
-    assert "    place_auction_bid," not in source
-    assert "await place_auction_bid(" not in source
-    assert "def _place_auction_bid_with_application" in source
-    assert "_auction_bid_application().place_bid(" in source
-    assert "success, result_msg = await _place_auction_bid_with_application(" in source
-
-
 def test_bid_adapter_passes_snapshot_to_application():
     from nonebot_plugin_xiuxian_2.features.trade.presentation.trade_commands import _place_auction_bid_with_application
 

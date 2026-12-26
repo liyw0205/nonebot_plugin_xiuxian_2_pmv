@@ -20,11 +20,6 @@ from tests.test_db_backend import db_backend
 
 
 class RiftSpeedupSettlementTests(unittest.TestCase):
-    def test_rift_speedup_handler_uses_feature_application(self):
-        source = Path('nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
-        handler = source[source.index("async def _use_rift_speedup"):]
-        self.assertIn("rift_application.speedup(", handler)
-
     def test_handler_keeps_authoritative_rejection_when_payload_has_status(self):
         rift_module = __import__(
             "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",

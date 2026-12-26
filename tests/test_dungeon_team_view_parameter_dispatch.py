@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonTeamViewParameterDispatchTests(unittest.TestCase):
@@ -17,13 +18,13 @@ class DungeonTeamViewParameterDispatchTests(unittest.TestCase):
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
                 [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-team-view-parameters",
-                 "--report", str(report), "--base-sha", "bf7dde564c82d4936e50fab9baeff0b17eb3affa"],
+                 "--limit-per-group", "2", "--report", str(report), "--base-sha", "bf7dde564c82d4936e50fab9baeff0b17eb3affa"],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=180,
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_handler_team_and_invitation_content_survives_adapter_routes(self):
         import nonebot

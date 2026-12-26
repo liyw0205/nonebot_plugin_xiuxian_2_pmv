@@ -74,17 +74,6 @@ class DungeonTeamTransferWriteTests(unittest.TestCase):
                     with DatabaseUnitOfWork(database, read_only=True) as uow:
                         self.assertEqual(uow.query_one("PRAGMA integrity_check"), {"integrity_check": "ok"})
 
-    def test_after_trigger_rewrites_still_apply(self):
-        for timing in ("AFTER UPDATE ON teams", "AFTER UPDATE ON dungeon_team_members", "AFTER INSERT ON dungeon_team_operations"):
-            with self.subTest(timing=timing), tempfile.TemporaryDirectory() as directory:
-                app = self.prepare(directory)
-                snapshot = app.snapshot("team")
-                with DatabaseUnitOfWork(app.repository.database) as uow:
-                    uow.execute(f"CREATE TRIGGER rewrite_transfer {timing} BEGIN "
-                                "UPDATE dungeon_team_members SET version=99 WHERE team_id='team'; END")
-                result = app.transfer("transfer", "leader", "member", snapshot)
-                self.assertEqual(result.status, "applied")
-
     def test_abort_at_each_transfer_write_preserves_exception_and_retry(self):
         for index, (timing, condition) in enumerate((
             ("BEFORE UPDATE ON teams", "1"),

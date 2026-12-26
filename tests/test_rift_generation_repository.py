@@ -268,30 +268,6 @@ class TestRiftGenerationRepository(unittest.TestCase):
                     1,
                 )
 
-    def test_registered_manual_scheduled_and_startup_paths_use_application(self):
-        source = Path(
-            'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
-        ).read_text(encoding="utf-8")
-        manual = source[source.index("async def create_rift(") : source.index("@explore_rift.handle")]
-        scheduled_dispatch = source[
-            source.index("async def scheduled_rift_generation(") : source.index(
-                "async def generate_rift_for_group("
-            )
-        ]
-        scheduled = source[
-            source.index("async def generate_rift_for_group(") : source.index("def _rift_progress_snapshot")
-        ]
-        startup = source[
-            source.index("async def read_rift_(") : source.index("# 定时任务生成秘境")
-        ]
-        assert "rift_application.generate(" in manual
-        assert "await generate_rift_for_group()" in scheduled_dispatch
-        assert "rift_application.generate(" in scheduled
-        assert "rift_application.current_world(" in startup
-        assert "rift_application.bootstrap_world(" in startup
-        assert "_rift_entry_service()" not in source
-        assert "RiftEntryService" not in source
-
     def test_world_generation_migration_is_game_only(self):
         migrations = build_migrations()
         routed = {

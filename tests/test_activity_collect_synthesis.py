@@ -368,7 +368,7 @@ class CollectSynthesisTests(unittest.TestCase):
         self.assertEqual(1, len(md))
         self.assertTrue(rows)
         # 按钮 label 使用简短词避免省略号，command 仍是完整换字指令
-        labels_and_cmds = [(label, cmd) for row in rows[0] for label, cmd in row]
+        labels_and_cmds = [(label, cmd) for row_group in rows for row in row_group for label, cmd in row]
         self.assertIn(("换运", "活动换字 福 运 collect"), labels_and_cmds)
         self.assertTrue(all(len(label) <= 4 for label, _ in labels_and_cmds))
         self.assertNotIn("活动换字 福 运 collect", md[0])

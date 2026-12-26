@@ -466,21 +466,3 @@ class SectCommandContractProductionPathTests(unittest.TestCase):
             self.assertFalse(result.applied)
 
     # ------------------------------------------------------ handler contract
-    def test_handler_source_contract(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        # 宗主传位 gates on the dict-backed result's real predicate.
-        self.assertIn("if result.applied:", source)
-        self.assertNotIn("if result.succeeded:", source)
-        # Both 搜寻 handlers pass owner_position through, right after the
-        # buff_search operation id.
-        search_calls = [
-            block
-            for block in source.split("apply_buff_search(")[1:]
-            if "]" in block
-        ]
-        self.assertEqual(len(search_calls), 2)
-        for block in search_calls:
-            call_text = block.split("if not result.applied:")[0]
-            self.assertIn("owner_position=owner_position", call_text)

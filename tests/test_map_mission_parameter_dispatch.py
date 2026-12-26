@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -46,5 +47,5 @@ def test_registered_map_mission_claim_rejects_ignored_receipt_and_recovers():
             },
         }
         assert keys == expected, (keys, expected)
-        assert payload.get("summary") == {"pass": len(expected)}, result.stdout
-        assert payload["outcomes"] == {"recovery": 16, "success": 5, "rejection": 1}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]

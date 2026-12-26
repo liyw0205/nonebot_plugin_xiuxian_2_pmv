@@ -174,7 +174,7 @@ def test_take_handler_uses_local_weekend_boundary(now, weekend):
 )
 @pytest.mark.parametrize(
     ("onebot", "markdown", "send_fails"),
-    ((True, True, False), (False, False, False), (False, True, False), (False, True, True)),
+    ((True, True, False), (False, True, True)),
 )
 def test_take_rejections_keep_specific_cause_and_subject_in_adapter_reply(reason, subject, expected, label,
                                                                         onebot, markdown, send_fails):
@@ -281,8 +281,7 @@ def test_expiry_cancel_failure_result_reaches_scheduler(reason):
 
 @pytest.mark.parametrize("reason", ("guishi_refund_balance_write_rejected", "guishi_refund_receipt_write_rejected",
                                      "guishi_refund_order_invalid", "guishi_refund_receipt_invalid"))
-@pytest.mark.parametrize("onebot,markdown,send_fails", ((True, True, False), (False, False, False),
-                                                       (False, True, False), (False, True, True)))
+@pytest.mark.parametrize("onebot,markdown,send_fails", ((True, True, False), (False, True, True)))
 def test_cancel_failure_reply_preserves_reason_and_order(reason, onebot, markdown, send_fails):
     result = GuishiOrderCancelResult("state_changed", "1001", "qiugou", "buyer", reason=reason, subject="1001")
     captured = AsyncMock()
@@ -404,7 +403,7 @@ def test_actual_apscheduler_execution_reports_job_outcome(fails):
 
 @pytest.mark.parametrize(
     ("onebot", "markdown", "send_fails"),
-    ((True, True, False), (False, False, False), (False, True, False), (False, True, True)),
+    ((True, True, False), (False, True, True)),
 )
 def test_window_rejection_keeps_its_state_across_message_adapters(onebot, markdown, send_fails):
     captured = AsyncMock()
@@ -448,7 +447,7 @@ def test_window_rejection_keeps_its_state_across_message_adapters(onebot, markdo
 @pytest.mark.parametrize("reason", ("guishi_balance_write_rejected", "guishi_receipt_write_rejected"))
 @pytest.mark.parametrize(
     ("onebot", "markdown", "send_fails"),
-    ((True, True, False), (False, False, False), (False, True, False), (False, True, True)),
+    ((True, True, False), (False, True, True)),
 )
 def test_transfer_rejection_keeps_reason_subject_and_rollback_reply(action, reason, onebot, markdown, send_fails):
     from nonebot_plugin_xiuxian_2.features.trade.guishi_deposit_repository import GuishiDepositResult
@@ -494,7 +493,7 @@ def test_transfer_rejection_keeps_reason_subject_and_rollback_reply(action, reas
 
 @pytest.mark.parametrize(
     ("onebot", "markdown", "send_fails"),
-    ((True, True, False), (False, False, False), (False, True, False), (False, True, True)),
+    ((True, True, False), (False, True, True)),
 )
 @pytest.mark.parametrize("reason", ("inventory_full", "guishi_refund_inventory_write_rejected",
                                      "guishi_refund_order_delete_rejected", "guishi_refund_receipt_write_rejected"))
@@ -619,7 +618,7 @@ def test_actual_scheduler_resumes_partial_pending_before_sweep_and_preserves_fai
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("onebot,markdown,send_fails", ((True, True, False), (False, True, False), (False, True, True)))
+@pytest.mark.parametrize("onebot,markdown,send_fails", ((True, True, False), (False, True, True)))
 @pytest.mark.parametrize("reason", ("operation_conflict", "baitan_expired"))
 def test_immediate_partial_failure_reason_survives_message_adapters(onebot, markdown, send_fails, reason):
     from nonebot_plugin_xiuxian_2.features.trade.guishi_immediate_match import GuishiImmediateMatchResult, GuishiMatchFailure

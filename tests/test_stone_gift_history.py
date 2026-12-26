@@ -159,19 +159,5 @@ class StoneGiftHistoryTests(unittest.TestCase):
                 EMPTY_TEXT,
             )
 
-    def test_handler_and_manifest_contract(self) -> None:
-        source = COMMANDS.read_text(encoding="utf-8")
-        self.assertIn('on_command(\n        "我的赠送流水",', source)
-        self.assertIn('aliases={"赠送流水", "灵石赠送流水"}', source)
-        self.assertIn("async def _stone_history_handler(bot: Bot, event: Event):", source)
-        self.assertIn("_build_stone_history", source)
-        self.assertIn("context.user_id", source)
-        self.assertIn("StoneGiftHistoryApplication", source)
-        self.assertIn("我的赠送流水", [spec.name for spec in FEATURE.commands])
-        help_text = HELP.read_text(encoding="utf-8")
-        self.assertIn("- 我的赠送流水", help_text)
-        self.assertIn("近7天送出与收到的灵石、主要对象与最近记录", help_text)
-
-
 if __name__ == "__main__":
     unittest.main()

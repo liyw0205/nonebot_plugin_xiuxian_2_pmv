@@ -20,17 +20,6 @@ def test_base_facade_does_not_construct_theft_compatibility_service():
     assert not hasattr(base, "_stone_contest_service_instance")
 
 
-def test_stone_theft_handler_uses_base_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("@steal_stone.handle"):source.index("@rob_stone.handle")]
-    assert "base_application.get_stone_theft_result(" in handler
-    assert "base_application.settle_stone_theft(" in handler
-    assert "StoneContestService" not in source
-    assert "_stone_contest_service(" not in source
-
-
 class StoneContestServiceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()

@@ -1,6 +1,8 @@
 """Focused real-dispatch crystal prayer cases, isolated from player storage."""
 from __future__ import annotations
 
+from tests.parameter_assertions import parameter_suite_passed
+
 import asyncio
 from types import SimpleNamespace
 
@@ -68,7 +70,7 @@ async def sixty_seven_pulls(probe):
     seed_balance(probe, 670)
     before = snapshot(probe)
     info = await probe.command("传承信息", "传承信息")
-    assert "> 670颗" in info, info
+    assert "思恋结晶：670颗" in info, info
     assert snapshot(probe) == before
     text = await probe.command("传承祈愿", "传承祈愿67", number=920067)
     assert "消耗思恋结晶：670颗" in text, text
@@ -92,7 +94,7 @@ async def sixty_seven_pulls(probe):
     assert stats == [(67, 670)], stats
     once = snapshot(probe)
     info = await probe.command("传承信息", "传承信息")
-    assert "> 0颗" in info and snapshot(probe) == once, info
+    assert "思恋结晶：0颗" in info and snapshot(probe) == once, info
     replay = await probe.command("传承祈愿", "传承祈愿67", number=920067)
     assert "已经处理" in replay and snapshot(probe) == once, replay
     probe.evidence.update(exact_debit=670, exact_remaining="0", requested_pulls=67)
@@ -155,7 +157,7 @@ async def divergent_info(probe):
     seed_divergent_rows(probe)
     before = snapshot(probe)
     reply = await probe.command("传承信息", "传承信息")
-    assert "> 670颗" in reply and snapshot(probe) == before, reply
+    assert "思恋结晶：670颗" in reply and snapshot(probe) == before, reply
     probe.evidence.update(effective_balance=670, ignored_history=[460, 310], zero_write=True)
 
 
@@ -164,7 +166,7 @@ async def divergent_info_argument(probe):
     seed_divergent_rows(probe)
     before = snapshot(probe)
     reply = await probe.command("传承信息", "传承信息 67")
-    assert "> 670颗" in reply and snapshot(probe) == before, reply
+    assert "思恋结晶：670颗" in reply and snapshot(probe) == before, reply
     probe.evidence.update(effective_balance=670, ignored_history=[460, 310], argument=True, zero_write=True)
 
 
@@ -205,7 +207,7 @@ async def zero_balance(probe):
     seed_balance(probe, 0)
     before = snapshot(probe)
     info = await probe.command("传承信息", "传承信息 67")
-    assert "> 0颗" in info, info
+    assert "思恋结晶：0颗" in info, info
     reply = await probe.command("传承祈愿", "传承祈愿")
     assert "不足" in reply, reply
     assert snapshot(probe) == before
@@ -215,7 +217,7 @@ async def zero_balance(probe):
 async def missing_state(probe):
     probe.seed(probe.context.paths.impart_db, "DELETE FROM xiuxian_impart WHERE user_id='900001'")
     info = await probe.command("传承信息", "传承信息")
-    assert "> 0颗" in info, info
+    assert "思恋结晶：0颗" in info, info
     before = snapshot(probe)
     reply = await probe.command("传承祈愿", "传承祈愿 67")
     assert "不足" in reply and snapshot(probe) == before, reply
@@ -255,7 +257,7 @@ def main():
     install_boundary(tests._data_dir)
     result = asyncio.run(execute(SimpleNamespace(group=["crystal-exact"], case=None,
         retry_from=None, inventory_only=False, base_sha="crystal-exact-regression"), lambda value: None))
-    assert result["summary"] == {"pass": 12}, result["results"]
+    assert parameter_suite_passed(result), result["results"]
     print("Crystal dispatch: 12 isolated matcher cases; zero exceptions/blocked")
 
 

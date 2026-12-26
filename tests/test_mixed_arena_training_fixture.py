@@ -41,11 +41,11 @@ def reply(request):
                 + f"\n公共榜单更新于 2026-11-27\n你的名次：第{expected['rank']}名 / 共{expected['total']}人"
                   f"（{label} {number_to(expected['value'])}{unit}）")
     if key == "arena_info":
-        return (f"**竞技场信息**\n当前积分\n> {expected['score']}\n当前段位\n> {expected['rank']}\n"
-                f"今日挑战\n> {expected['remaining']}/{expected['cap']}次\n今日购买\n> {expected['buys']}/3次\n")
-    return (f"**我的荣誉**\n当前段位\n> {expected['rank']}\n当前排名\n> 第{expected['position']}名\n"
-            f"当前荣誉值\n> {expected['honor_points']}点\n累计获得荣誉值\n> {expected['total_honor_earned']}点\n"
-            f"基础奖励\n> {expected['base']}点\n排名奖励\n> {expected['bonus']}点\n总计\n> {expected['total']}点\n"
+        return (f"**竞技场信息**\n当前积分：{expected['score']}\n当前段位：{expected['rank']}\n"
+                f"今日挑战：{expected['remaining']}/{expected['cap']}次\n今日购买：{expected['buys']}/3次\n")
+    return (f"**我的荣誉**\n当前段位：{expected['rank']}\n当前排名：第{expected['position']}名\n"
+            f"当前荣誉值：{expected['honor_points']}点\n累计获得荣誉值：{expected['total_honor_earned']}点\n"
+            f"基础奖励：{expected['base']}点\n排名奖励：{expected['bonus']}点\n总计：{expected['total']}点\n"
             "【最近荣誉结算】")
 
 

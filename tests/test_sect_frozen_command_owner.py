@@ -130,20 +130,6 @@ def test_sect_frozen_handlers_bind_current_matchers_and_application_owners():
         _evidence_mentions_line(item, SOURCE_PATH, frozen_handler_line)
 
 
-def test_sect_mainbuff_handler_does_not_prefetch_legacy_service_or_buffinfo():
-    tree = _tree()
-    handler = _handler_for(tree, "sect_mainbuff_learn")
-    calls = {_call_name(call) for call in _calls(handler)}
-    assert "sect_application.learn_main" in calls
-    assert "sect_mainbuff_learn_service.learn" not in calls
-    assert "sql_message.updata_user_main_buff" not in calls
-    assert "sql_message.get_user_buff" not in calls
-    assert "get_sect_mainbuff_id_list" not in calls
-    source = ast.get_source_segment(SOURCE.read_text(encoding="utf-8"), handler) or ""
-    assert "UserBuffDate" not in source
-    assert "BuffInfo" not in source
-
-
 def test_sect_join_handler_does_not_use_legacy_mutation_service():
     handler = _handler_for(_tree(), "join_sect")
     calls = {_call_name(call) for call in _calls(handler)}

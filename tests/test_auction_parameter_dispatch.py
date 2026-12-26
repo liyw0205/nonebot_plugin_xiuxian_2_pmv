@@ -1,9 +1,27 @@
+from pathlib import Path
+import tempfile
+import sys
+import subprocess
+import json
 import unittest
+
+from tests.parameter_assertions import parameter_suite_passed
 from tests import test_guishi_parameter_dispatch as dispatch
 
 
 class AuctionParameterDispatchTests(unittest.TestCase):
-    check_group = dispatch.GuishiParameterDispatchTests.check_group
+    def check_group(self, group, count=None, outcomes=None, *, probe_flags=()):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "parameters.json"
+            result = subprocess.run(
+                [sys.executable, "-m", "tests.parameter_probe", *probe_flags, "--group", group,
+                 "--report", str(report), "--base-sha", "group-smoke"],
+                cwd=Path(__file__).resolve().parents[1], text=True,
+                capture_output=True, timeout=180,
+            )
+            evidence = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(parameter_suite_passed(evidence), evidence.get("results"))
 
     def test_auction_queue_handoff_recovery_and_boundaries(self):
         self.check_group('market-auction-queue', 2, {'success': 2})

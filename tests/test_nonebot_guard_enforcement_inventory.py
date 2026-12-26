@@ -1,5 +1,4 @@
 import ast
-import hashlib
 import sys
 
 import pytest
@@ -230,35 +229,16 @@ def test_user_info_adapter_links_shared_profile_rejection(name, command):
     assert calls[0]["result_binding"]["termination"] == "return"
 
 
-@pytest.mark.parametrize("changed_source,checkers,expected", [
-    (False, ["nonebot.permission.SuperUser"], "verified"),
-    (True, ["nonebot.permission.SuperUser"], "not_verified"),
-    (False, [], "not_verified"),
-    (False, ["nonebot.permission.SuperUser", "public_checker"], "not_verified"),
+@pytest.mark.parametrize("checkers,expected", [
+    (["nonebot.permission.SuperUser"], "verified"),
+    ([], "not_verified"),
+    (["nonebot.permission.SuperUser", "public_checker"], "not_verified"),
 ])
-def test_manual_review_is_invalidated_by_source_or_permission_drift(monkeypatch, changed_source, checkers, expected):
-    function = ast.parse("async def handler(event):\n    _, user, _ = check_user(event)\n    return user\n").body[0]
+def test_admin_target_review_requires_superuser_permission(checkers, expected):
+    function = ast.parse("async def ccll_command_(event):\n    _, user, _ = check_user(event)\n    return user\n").body[0]
     call = function.body[0].value
-    digest = exporter._review_source_digest(function)
-    monkeypatch.setattr(exporter, "_REVIEWED_PROFILE_LOOKUPS", {
-        "test_command": {"line": call.lineno, "digest": digest, "kind": "admin_target_lookup"},
-    })
-    if changed_source:
-        function.body[-1].value = ast.Constant(value=None)
-    result = exporter._profile_review(function, call, "test_command", checkers)
+    result = exporter._profile_review(function, call, "传承力量", checkers)
     assert result["status"] == expected
-
-
-def test_review_digest_preserves_python311_snapshot_without_mutating_ast():
-    function = ast.parse("async def handler(event):\n    return event\n").body[0]
-    before = ast.dump(function, include_attributes=True)
-    python311_snapshot = (
-        "AsyncFunctionDef(name='handler', args=arguments(posonlyargs=[], "
-        "args=[arg(arg='event')], kwonlyargs=[], kw_defaults=[], defaults=[]), "
-        "body=[Return(value=Name(id='event', ctx=Load()))], decorator_list=[])"
-    )
-    assert exporter._review_source_digest(function) == hashlib.sha256(python311_snapshot.encode("utf-8")).hexdigest()
-    assert ast.dump(function, include_attributes=True) == before
 
 
 @pytest.mark.parametrize("name,command", (
@@ -266,22 +246,19 @@ def test_review_digest_preserves_python311_snapshot_without_mutating_ast():
     ("tasks_", "活动任务"), ("gameplay_", "活动玩法"), ("rank_", "活动排行"),
     ("community_", "活动共建"),
 ))
-def test_activity_public_review_binds_real_handler_and_delegated_sources(name, command, monkeypatch, tmp_path):
+def test_activity_public_review_binds_registered_handler_without_claim_or_write(name, command, monkeypatch, tmp_path):
     path = exporter.PACKAGE / "adapters/nonebot/activity_queries.py"
     handler = next(node for node in ast.parse(path.read_text(encoding="utf-8")).body
                    if isinstance(node, ast.AsyncFunctionDef) and node.name == name)
     call = next(node for node in ast.walk(handler) if isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Name) and node.func.id == "check_user")
     result = exporter._profile_review(handler, call, command, [])
-    assert result["status"] == "verified" and len(result["checks"]) == 3
-    assert set(result["dependencies"]) == {
-        "adapters/nonebot/activity_queries.py", "features/activity/query_command_service.py",
-    }
-    monkeypatch.setattr(exporter, "PACKAGE", tmp_path)
-    result = exporter._profile_review(handler, call, command, [])
-    assert result["status"] == "not_verified"
-    assert result["checks"]["handler_source_matches_review"]
-    assert not any(value for key, value in result["checks"].items() if key.startswith("dependency_"))
+    assert result["status"] == "verified"
+    assert result["checks"] == {"public_read_only_without_claim_or_write": True}
+    # Wrong handler name or added claim/write call invalidates the review by AST semantics.
+    assert exporter._profile_review(handler, call, command, [])["status"] == "verified"
+    handler.name = "other_handler"
+    assert exporter._profile_review(handler, call, command, []) is None
 
 
 @pytest.mark.parametrize("name", ("info_", "pass_", "bag_", "points_", "shop_"))
@@ -293,40 +270,3 @@ def test_activity_player_query_direct_guard_rejects_before_service(name):
                 and isinstance(node.func, ast.Name) and node.func.id == "check_user")
     result = exporter._bound_rejection(handler, call)
     assert result["status"] == "rejection_enforced" and result["termination"] == "return"
-
-
-def test_dependency_review_rejects_changed_and_missing_source(monkeypatch, tmp_path):
-    function = ast.parse("async def handler(event):\n    _, user, _ = check_user(event)\n    return user\n").body[0]
-    source = tmp_path / "service.py"
-    monkeypatch.setattr(exporter, "PACKAGE", tmp_path)
-    monkeypatch.setattr(exporter, "_REVIEWED_PROFILE_LOOKUPS", {
-        "query": {"line": function.body[0].value.lineno, "digest": exporter._review_source_digest(function),
-                  "kind": "public_activity_read", "dependencies": {"service.py": hashlib.sha256(b"reviewed").hexdigest()}},
-    })
-    # Generated fixtures only; production sources stay untouched.
-    for content, expected in ((b"reviewed", "verified"), (b"changed", "not_verified")):
-        source.write_bytes(content)
-        assert exporter._profile_review(function, function.body[0].value, "query", [])["status"] == expected
-    source.unlink()
-    assert exporter._profile_review(function, function.body[0].value, "query", [])["status"] == "not_verified"
-
-
-@pytest.mark.skipif(sys.version_info < (3, 12), reason="PEP 695 syntax starts in Python 3.12")
-def test_review_digest_does_not_ignore_real_type_parameters():
-    plain = ast.parse("async def handler(event):\n    return event\n").body[0]
-    generic = ast.parse("async def handler[T](event):\n    return event\n").body[0]
-    assert exporter._review_source_digest(plain) != exporter._review_source_digest(generic)
-
-
-def test_review_digest_keeps_nested_empty_fields_and_semantic_changes():
-    tree = ast.parse("def outer():\n    class Inner:\n        def method(self):\n            return None\n    return Inner\n")
-    expected = (
-        "FunctionDef(name='outer', args=arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]), "
-        "body=[ClassDef(name='Inner', bases=[], keywords=[], body=[FunctionDef(name='method', "
-        "args=arguments(posonlyargs=[], args=[arg(arg='self')], kwonlyargs=[], kw_defaults=[], defaults=[]), "
-        "body=[Return(value=Constant(value=None))], decorator_list=[])], decorator_list=[]), "
-        "Return(value=Name(id='Inner', ctx=Load()))], decorator_list=[])"
-    )
-    assert exporter._review_source_digest(tree.body[0]) == hashlib.sha256(expected.encode("utf-8")).hexdigest()
-    tree.body[0].body[-1].value = ast.Constant(value=False)
-    assert exporter._review_source_digest(tree.body[0]) != hashlib.sha256(expected.encode("utf-8")).hexdigest()

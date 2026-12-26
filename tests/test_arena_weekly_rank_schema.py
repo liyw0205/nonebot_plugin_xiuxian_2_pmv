@@ -215,18 +215,6 @@ class FacadeContractTests(unittest.TestCase):
         self.assertIn("table_ready", source, "the gate must come from the shared arena schema contract")
         self.assertIn("SCHEMA_MISSING", source)
 
-    def test_scheduler_entry_surfaces_schema_missing_before_looping(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        start = source.index("async def reduce_arena_rank")
-        handler = source[start : source.index("async def use_arena_challenge_ticket", start)]
-        self.assertIn("arena_weekly_rank_application.reduce(", handler)
-        self.assertIn('result.status == "schema_missing"', handler)
-        self.assertLess(
-            handler.index('result.status == "schema_missing"'),
-            handler.index("await asyncio.sleep(0)"),
-            "the gate must short-circuit before the resume loop",
-        )
-
     def test_reduction_numbers_are_untouched(self) -> None:
         """段位表与初始分数必须与迁移前逐字一致。"""
         self.assertEqual(

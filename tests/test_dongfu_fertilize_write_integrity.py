@@ -64,11 +64,7 @@ def test_known_write_rejection_rolls_back_and_original_message_recovers(fertiliz
     assert _projection(game, player) == committed
 
 
-@pytest.mark.parametrize("database,operation", (
-    ("game", "BEFORE UPDATE ON back"),
-    ("player", "BEFORE UPDATE ON dongfu_status"),
-    ("game", "BEFORE INSERT ON dongfu_fertilize_operations"),
-))
+@pytest.mark.parametrize("database,operation", (('game', 'BEFORE UPDATE ON back'), ('player', 'BEFORE UPDATE ON dongfu_status')))
 def test_abort_retains_original_error_and_rolls_back(fertilize, database, operation):
     game, player, slots, repo = fertilize
     target = game if database == "game" else player

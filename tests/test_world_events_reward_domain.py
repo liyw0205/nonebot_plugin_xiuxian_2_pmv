@@ -239,19 +239,6 @@ class RecordContributionTests(unittest.TestCase):
 
 
 class FacadeOwnershipContractTests(unittest.TestCase):
-    def test_command_module_delegates_reward_computation(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        claim = source[source.index("async def claim_demon_reward_") :]
-        self.assertIn("plan = demon_claim_application.prepare_reward(user_id)", claim)
-        self.assertIn('**plan["request"]', claim)
-        self.assertNotIn("build_demon_reward_plan(", claim)
-        for token in (
-            "runtime_random.choice(reward_pool)",
-            "min(int(DEMON_STONE_REWARD_CAP * contribution)",
-            "int((contribution + 1e-12) / DEMON_TALISMAN_CONTRIBUTION_STEP)",
-        ):
-            self.assertNotIn(token, source)
-
     def test_rule_module_is_pure(self) -> None:
         module = ROOT / "nonebot_plugin_xiuxian_2" / "features" / "world_events" / "reward_rules.py"
         text = module.read_text(encoding="utf-8")

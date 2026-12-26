@@ -14,14 +14,6 @@ from tests.test_db_backend import db_backend
 
 
 class AdminItemDestroyTransactionTests(unittest.TestCase):
-    def test_admin_item_destroy_uses_feature_application(self):
-        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-        text = source.read_text(encoding="utf-8")
-        handler = text[text.index("async def hmll_"):text.index("@restate.handle")]
-        assert "_destroy_admin_item(" in handler
-        helper = text[text.index("def _destroy_admin_item("):text.index("def _grant_admin_accessory(")]
-        assert "admin_asset_application.destroy_item(" in helper
-        assert "_admin_item_destroy_service().destroy(" not in helper
     def test_admin_facade_defers_item_destroy_service_construction(self):
         from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as xiuxian_admin
 

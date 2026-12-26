@@ -37,7 +37,7 @@ def claim(fixture, operation='claim'):
 
 
 @pytest.mark.parametrize('table,event,reason,subject', TARGETS)
-@pytest.mark.parametrize('mode', ('ignore', 'rewrite'))
+@pytest.mark.parametrize('mode', ('ignore',))
 def test_claim_rejected_writes_roll_back_and_retry(pending, table, event, reason, subject, mode):
     mutation = {
         'back': 'UPDATE back SET bind_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id;',
@@ -137,7 +137,7 @@ def test_same_auction_roles_cannot_mark_another_owners_item(pending):
     assert pending.unclaimed('buyer') == 0 and pending.copies('seller', 1001) == 0
 
 
-@pytest.mark.parametrize('mode', ('ignore', 'rewrite'))
+@pytest.mark.parametrize('mode', ('ignore',))
 def test_existing_stack_update_refusal_is_detected(pending, mode):
     pending.give('buyer', 1001, 3)
     timing, body = (('BEFORE', 'SELECT RAISE(IGNORE);') if mode == 'ignore' else

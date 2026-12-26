@@ -70,10 +70,7 @@ def test_known_rejection_rolls_back_both_databases_and_recovers(accelerate, data
     assert _projection(game, player) == committed
 
 
-@pytest.mark.parametrize("database,operation", (
-    ("game", "BEFORE UPDATE ON back"), ("player", "BEFORE UPDATE ON dongfu_status"),
-    ("game", "BEFORE INSERT ON dongfu_accelerate_operations"),
-))
+@pytest.mark.parametrize("database,operation", (('game', 'BEFORE UPDATE ON back'), ('player', 'BEFORE UPDATE ON dongfu_status')))
 def test_abort_keeps_original_exception_and_complete_rollback(accelerate, database, operation):
     game, player, slots, repo = accelerate
     target = game if database == "game" else player

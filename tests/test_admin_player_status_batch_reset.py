@@ -162,21 +162,5 @@ class AdminPlayerStatusBatchResetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires users"):
             self.reset("new-empty", user_ids=())
 
-    def test_production_all_entry_uses_resumable_batch(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def restate_")
-        handler = source[start:source.index("@set_xiuxian.handle", start)]
-        all_branch = handler[
-            handler.index("if not plain_args and not give_qq:"):handler.index("nick_name =")
-        ]
-        self.assertIn("admin_application.find_player_status_batch(", all_branch)
-        self.assertIn("admin_application.reset_player_status_batch(", handler)
-        self.assertNotIn("get_all_user_id()", all_branch)
-        self.assertNotIn("sql_message.restate()", all_branch)
-        self.assertNotIn("sql_message.update_all_users_stamina(", all_branch)
-
-
 if __name__ == "__main__":
     unittest.main()

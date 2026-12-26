@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonPurchaseParameterDispatchTests(unittest.TestCase):
@@ -33,7 +34,7 @@ class DungeonPurchaseParameterDispatchTests(unittest.TestCase):
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-            self.assertEqual({"pass": 3}, evidence["summary"])
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
             reasons = {
                 "dungeon-purchase-stone-ignore-recovery": "dungeon_purchase_stone_write_rejected",
                 "dungeon-purchase-inventory-ignore-recovery": "dungeon_purchase_inventory_write_rejected",

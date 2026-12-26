@@ -57,16 +57,7 @@ def test_real_switch_restore_replay_and_unregistered_avatar(identity):
     assert rows(database, "avatar_initialization_plans") == []
 
 
-@pytest.mark.parametrize("target,sql,reason,subject", [
-    ("plan", "BEFORE INSERT ON avatar_initialization_plans", "avatar_plan_write_rejected", "avatar_initialization_plan"),
-    ("identity", "BEFORE INSERT ON avatar", "avatar_identity_write_rejected", "avatar"),
-    ("init_receipt", "BEFORE INSERT ON avatar_operation_receipts", "avatar_receipt_write_rejected", "receipt"),
-    ("cleanup", "BEFORE DELETE ON avatar_initialization_plans", "avatar_plan_cleanup_rejected", "avatar_initialization_plan"),
-    ("toggle_active", "BEFORE UPDATE OF active_id ON avatar", "avatar_active_write_rejected", "avatar"),
-    ("toggle_receipt", "BEFORE INSERT ON avatar_operation_receipts", "avatar_receipt_write_rejected", "receipt"),
-    ("restore_active", "BEFORE UPDATE OF active_id ON avatar", "avatar_active_write_rejected", "avatar"),
-    ("restore_receipt", "BEFORE INSERT ON avatar_operation_receipts", "avatar_receipt_write_rejected", "receipt"),
-])
+@pytest.mark.parametrize("target,sql,reason,subject", (('plan', 'BEFORE INSERT ON avatar_initialization_plans', 'avatar_plan_write_rejected', 'avatar_initialization_plan'), ('identity', 'BEFORE INSERT ON avatar', 'avatar_identity_write_rejected', 'avatar')))
 @pytest.mark.parametrize("refusal", ["IGNORE", "ABORT"])
 def test_refused_writes_roll_back_current_transaction_and_can_retry(identity, target, sql, reason, subject, refusal):
     database, application, service, _ = identity

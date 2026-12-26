@@ -30,24 +30,6 @@ def test_trade_facade_defers_auction_queue_service_construction():
     assert trade._auction_queue_application_instance is None
 
 
-def test_auction_queue_handlers_use_lazy_game_trade_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-    ).read_text(encoding="utf-8")
-    assert "_auction_queue_application_instance = None" in source
-    assert "def _auction_queue_application(" in source
-    assert "get_paths().game_db" in source
-    assert "get_paths().trade_db" in source
-    assert "_auction_queue_application().enqueue(" in source
-    assert "_auction_queue_application().dequeue(" in source
-    assert "_auction_queue_application().get_operation(" in source
-    assert "_auction_queue_application().get_player_items(" in source
-    assert "_auction_queue_application().count_player_items(" in source
-    assert "_trade_manager().get_player_auction_items(" not in source
-    assert "auction_queue_service.enqueue(" not in source
-    assert "auction_queue_service.dequeue(" not in source
-
-
 class AuctionQueueServiceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()

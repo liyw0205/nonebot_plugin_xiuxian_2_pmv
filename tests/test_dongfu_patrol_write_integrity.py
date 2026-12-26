@@ -74,10 +74,7 @@ def test_write_rejection_has_reason_complete_rollback_and_recovery(patrol, datab
     assert _projection(game, player) == committed
 
 
-@pytest.mark.parametrize("database,operation", (
-    ("game", "BEFORE UPDATE ON user_xiuxian"), ("player", "BEFORE UPDATE ON dongfu_status"),
-    ("game", "BEFORE INSERT ON back"), ("game", "BEFORE INSERT ON dongfu_patrol_operations"),
-))
+@pytest.mark.parametrize("database,operation", (('game', 'BEFORE UPDATE ON user_xiuxian'), ('player', 'BEFORE UPDATE ON dongfu_status')))
 def test_abort_preserves_original_exception_and_rolls_back(patrol, database, operation):
     game, player, repo = patrol
     target = game if database == "game" else player

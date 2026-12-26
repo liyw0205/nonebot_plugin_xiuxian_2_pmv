@@ -126,14 +126,14 @@ class ArenaDisplayLiveTests(unittest.TestCase):
         with patch.object(self.application.repository, "initialize", wraps=self.application.repository.initialize) as reads:
             text, _ = run_handler("arena_myinfo_", self.rules)
             self.assertEqual(1, reads.call_count)
-        self.assertIn("今日挑战\n> 5/12次", text)
-        self.assertIn("今日购买\n> 2/3次", text)
+        self.assertIn("今日挑战：5/12次", text)
+        self.assertIn("今日购买：2/3次", text)
         self.now = datetime(2021, 1, 4, 0, 1, tzinfo=timezone.utc)
         with patch.object(self.application.repository, "initialize", wraps=self.application.repository.initialize) as reads:
             text, _ = run_handler("arena_myinfo_", self.rules)
             self.assertEqual(1, reads.call_count)
-        self.assertIn("今日挑战\n> 3/10次", text)
-        self.assertIn("今日购买\n> 0/3次", text)
+        self.assertIn("今日挑战：3/10次", text)
+        self.assertIn("今日购买：0/3次", text)
         with DatabaseUnitOfWork(self.database, read_only=True) as uow:
             row = uow.query_one("SELECT daily_challenges_used,weekly_purchases FROM arena WHERE user_id='u'")
             operations = uow.query_all("SELECT kind,period_key FROM arena_state_operations ORDER BY kind")
@@ -147,18 +147,18 @@ class ArenaDisplayLiveTests(unittest.TestCase):
                 patch.object(self.application.repository, "ranking", wraps=self.application.repository.ranking) as rankings:
             text, history = run_handler("arena_honor_", self.rules)
             self.assertEqual((1, 1), (states.call_count, rankings.call_count))
-        self.assertIn("当前荣誉值\n> 20点", text)
-        self.assertIn("当前排名\n> 第1名", text)
-        self.assertIn("总计\n> 800点", text)
+        self.assertIn("当前荣誉值：20点", text)
+        self.assertIn("当前排名：第1名", text)
+        self.assertIn("总计：800点", text)
         self.assertIn("【最近荣誉结算】", text)
         history.assert_called_once_with("u")
         with DatabaseUnitOfWork(self.database) as uow:
             uow.execute("INSERT INTO arena(user_id,score) VALUES('rival',2000)")
             uow.execute("UPDATE arena SET honor_points=75 WHERE user_id='u'")
         text, _ = run_handler("arena_honor_", self.rules)
-        self.assertIn("当前荣誉值\n> 75点", text)
-        self.assertIn("当前排名\n> 第2名", text)
-        self.assertIn("总计\n> 600点", text)
+        self.assertIn("当前荣誉值：75点", text)
+        self.assertIn("当前排名：第2名", text)
+        self.assertIn("总计：600点", text)
 
     def test_ranking_is_read_only_and_missing_database_is_not_created(self):
         original_enter = DatabaseUnitOfWork.__enter__

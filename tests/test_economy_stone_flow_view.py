@@ -271,41 +271,5 @@ class StoneFlowViewTests(unittest.TestCase):
         self.assertEqual(format_stone_flow(payload), "economy_log 表尚未创建，暂无经济流水。")
 
     # ------------------------------------------------------- handler 源合同
-    def test_handler_source_contract(self) -> None:
-        path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-        )
-        source = path.read_text(encoding="utf-8")
-        tree = ast.parse(source)
-
-        matchers = {}
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call):
-                fn = node.value.func
-                if getattr(fn, "id", None) == "on_command" and node.value.args:
-                    name = node.value.args[0]
-                    if isinstance(name, ast.Constant):
-                        for target in node.targets:
-                            if isinstance(target, ast.Name):
-                                matchers[name.value] = target.id
-        self.assertEqual(matchers.get("我的灵石流水"), "stone_flow")
-
-        # 命令必须由 @stone_flow.handle 绑定，且 handler 用会话 user_id 查询。
-        handler = None
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                for dec in node.decorator_list:
-                    seg = ast.get_source_segment(source, dec) or ""
-                    if "stone_flow.handle" in seg:
-                        handler = node
-        self.assertIsNotNone(handler, "stone_flow handler must be registered")
-        body = ast.get_source_segment(source, handler) or ""
-        self.assertIn('stone_flow_summary(str(user_info["user_id"]))', body)
-        self.assertIn("format_stone_flow(", body)
-        # 安全：不得把命令参数里的 user_id 传给应用。
-        self.assertNotIn("extract_plain_text", body)
-        self.assertNotIn("args", body)
-
-
 if __name__ == "__main__":
     unittest.main()

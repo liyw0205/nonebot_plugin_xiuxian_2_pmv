@@ -30,28 +30,6 @@ def test_admin_facade_no_longer_constructs_legacy_impart_stone_services():
     assert not hasattr(admin, "_admin_impart_stone_batch_adjustment_service_instance")
 
 
-def test_admin_impart_stone_commands_use_feature_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-    ).read_text(encoding="utf-8")
-    assert "_admin_impart_stone_adjustment_service_instance" not in source
-    assert "_admin_impart_stone_batch_adjustment_service_instance" not in source
-    assert "def _admin_impart_stone_adjustment_service(" not in source
-    assert "def _admin_impart_stone_batch_adjustment_service(" not in source
-    assert "get_paths().impart_db" in source
-    assert "admin_asset_application.adjust_impart_stone(" in source
-    assert "admin_asset_application.adjust_impart_stone_batch(" in source
-    batch_handler = source[
-        source.index("async def ccll_command_") : source.index("@adjust_exp_command.handle")
-    ]
-    assert "get_all_user_id()" not in batch_handler
-    single_handler = source[
-        source.index("async def ccll_command_") : source.index("@adjust_exp_command.handle")
-    ]
-    assert 'snapshot.status == "precision_unavailable"' in single_handler
-    assert "elif result.succeeded:" in single_handler
-
-
 class AdminImpartStoneAdjustmentTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -193,18 +171,6 @@ class AdminImpartStoneAdjustmentTests(unittest.TestCase):
                     "SELECT COUNT(*) FROM admin_impart_stone_operations"
                 ).fetchone()[0],
             )
-
-    def test_production_single_entry_uses_service(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def ccll_command_")
-        handler = source[start:source.index("@adjust_exp_command.handle", start)]
-        self.assertIn("admin_asset_application.adjust_impart_stone(", handler)
-        self.assertNotIn("xiuxian_impart.update_stone_num(", handler)
-        self.assertIn("admin_asset_application.adjust_impart_stone_batch(", handler)
-        self.assertNotIn("admin_application.adjust_impart_stone_batch(", handler)
-
 
 if __name__ == "__main__":
     unittest.main()

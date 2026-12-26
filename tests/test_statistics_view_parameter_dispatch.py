@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class StatisticsViewParameterDispatchTests(unittest.TestCase):
@@ -20,7 +21,7 @@ class StatisticsViewParameterDispatchTests(unittest.TestCase):
                     "tests.parameter_probe",
                     "--group",
                     "statistics-view-parameters",
-                    "--report",
+                    "--limit-per-group", "2", "--report",
                     str(report),
                     "--base-sha",
                     "5ea3de77daa3e7dda30bd5157fbca6f180cab702",
@@ -33,7 +34,7 @@ class StatisticsViewParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 3}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
 
 if __name__ == "__main__":

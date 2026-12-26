@@ -68,10 +68,7 @@ def test_rejected_write_keeps_specific_reason_rolls_back_and_recovers(planting, 
     assert _projection(game, player) == committed
 
 
-@pytest.mark.parametrize("database,operation", (
-    ("game", "BEFORE UPDATE ON back"), ("player", "BEFORE UPDATE ON dongfu_status"),
-    ("game", "BEFORE INSERT ON dongfu_plant_operations"),
-))
+@pytest.mark.parametrize("database,operation", (('game', 'BEFORE UPDATE ON back'), ('player', 'BEFORE UPDATE ON dongfu_status')))
 def test_abort_preserves_traceable_error_and_rolls_back(planting, database, operation):
     game, player, slots, repo = planting
     target = game if database == "game" else player

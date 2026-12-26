@@ -19,22 +19,6 @@ def test_tower_facade_does_not_construct_legacy_settlement_service():
     assert not hasattr(tower, "_tower_settlement_service_instance")
 
 
-def test_tower_challenge_replay_uses_lazy_settlement_reader():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py'
-    ).read_text(encoding="utf-8")
-    battle_source = Path(
-        'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py'
-    ).read_text(encoding="utf-8")
-    assert "_tower_settlement_service_instance" not in source
-    assert "def _tower_settlement_service(" not in source
-    assert source.count("tower_application.settlement_result(operation_id=operation_id)") == 2
-    assert "_tower_settlement_service().get_result(" not in source
-    assert "TowerSettlementService" not in source
-    assert "tower_application.settle(" in battle_source
-    assert "tower_application.settlement_result(" in battle_source
-
-
 def test_tower_battle_defers_sql_manager_construction():
     battle_source = Path(
         'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_battle.py'

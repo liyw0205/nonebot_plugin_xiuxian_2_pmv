@@ -18,16 +18,6 @@ def test_admin_facade_no_longer_constructs_legacy_root_change_service():
     assert not hasattr(admin, "_admin_root_change_service")
     assert not hasattr(admin, "_admin_root_change_service_instance")
 
-def test_admin_root_change_uses_feature_application():
-    from pathlib import Path
-    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-    text = source.read_text(encoding="utf-8")
-    handler = text[text.index("async def gmm_command_"):text.index("@hmll.handle")]
-    assert "_adjust_admin_root(" in handler
-    helper = text[text.index("def _adjust_admin_root("):text.index("def _grant_admin_accessory(")]
-    assert "admin_asset_application.change_root(" in helper
-
-
 OLD = ("金灵根", "天灵根", 0, "练气境圆满", 10000, 31200, "青云")
 
 

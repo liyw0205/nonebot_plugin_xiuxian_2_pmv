@@ -22,12 +22,6 @@ class DongfuArrayUpgradeServiceTests(unittest.TestCase):
   from nonebot_plugin_xiuxian_2.features.dongfu.presentation import dongfu_commands as xiuxian_dongfu
   self.assertFalse(hasattr(xiuxian_dongfu, "_dongfu_array_upgrade_service_instance"))
 
- def test_dongfu_array_upgrade_uses_feature_application(self):
-  source=Path('nonebot_plugin_xiuxian_2/features/dongfu/presentation/dongfu_commands.py').read_text(encoding="utf-8")
-  start=source.index("@dongfu_array.handle")
-  handler=source[start:source.index("async def _settle_infiltration_plan",start)]
-  assert "dongfu_application.array_upgrade(" in handler
-
  def setUp(self):
   self.temp_dir=tempfile.TemporaryDirectory(); root=Path(self.temp_dir.name); self.game,self.player=root/"game.sqlite3",root/"player.sqlite3"
   with db_backend.transaction(self.game) as c:

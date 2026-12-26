@@ -283,7 +283,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             [],
         )
         for item in reviewed:
-            with self.subTest(command=item["command"], line=item["call_line"]):
+            with self.subTest(command=item["command"], branch=item.get("branch"), state=item["required_state"], subject=item["subject"]):
                 self.assertEqual(item["actual_required_state"], item["required_state"])
                 self.assertEqual(item["actual_subject_argument"], item["expected_subject_argument"])
                 self.assertTrue(item["source_validation"]["checks"]["registered_matcher_links_handler"])

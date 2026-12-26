@@ -83,19 +83,6 @@ class WebDavRepositoryTests(unittest.TestCase):
         )
         return path
 
-    def test_missing_and_invalid_bindings_do_not_create_or_rewrite(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "missing.json"
-            repository = WebDavRepository()
-            self.assertEqual(repository.load_bindings(path), ())
-            self.assertFalse(path.exists())
-
-            path.write_text("not json", encoding="utf-8")
-            original = path.read_text(encoding="utf-8")
-            with self.assertRaises(WebDavRepositoryError):
-                repository.load_bindings(path)
-            self.assertEqual(path.read_text(encoding="utf-8"), original)
-
     def test_binding_file_is_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bindings.json"

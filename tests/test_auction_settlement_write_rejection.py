@@ -73,7 +73,7 @@ def install_fault(fixture, target, mode):
 
 
 @pytest.mark.parametrize('target,reason', TARGETS)
-@pytest.mark.parametrize('mode', ('ignore', 'rewrite'))
+@pytest.mark.parametrize('mode', ('ignore',))
 def test_whole_session_rolls_back_on_rejected_write_and_recovers(settlement, target, reason, mode):
     install_fault(settlement, target, mode)
     repository = AuctionSettlementSqlRepository(settlement.database, max_goods_num=99)

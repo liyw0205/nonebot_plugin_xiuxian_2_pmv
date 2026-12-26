@@ -185,20 +185,5 @@ class SectTaskHistoryTests(unittest.TestCase):
                 format_sect_task_history({"ok": True, "total": 0}), EMPTY_TEXT
             )
 
-    def test_handler_manifest_and_help_contract(self) -> None:
-        source = SECT.read_text(encoding="utf-8")
-        self.assertIn(
-            'on_command(\n    "我的宗门任务记录", aliases={"宗门任务记录"}', source
-        )
-        self.assertIn("sect_task_history_application.summary", source)
-        self.assertIn("format_sect_task_history", source)
-        self.assertIn("我的宗门任务记录", [spec.name for spec in FEATURE.commands])
-        self.assertIn("- 我的宗门任务记录", source)
-        self.assertIn("查看近7天任务结算与奖励", source)
-        help_text = HELP.read_text(encoding="utf-8")
-        self.assertIn("- 我的宗门任务记录", help_text)
-        self.assertIn("近7天宗门任务消耗与奖励", help_text)
-
-
 if __name__ == "__main__":
     unittest.main()

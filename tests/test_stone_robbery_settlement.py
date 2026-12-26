@@ -22,19 +22,6 @@ def test_base_facade_does_not_construct_robbery_compatibility_service():
     assert not hasattr(base, "_stone_robbery_service_instance")
 
 
-def test_stone_robbery_handler_uses_base_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("@rob_stone.handle"):source.index("@view_logs.handle")]
-    assert "base_application.get_stone_robbery_result(" in handler
-    assert "base_application.settle_stone_robbery(" in handler
-    assert "StoneRobberySettlementService" not in source
-    assert "_stone_robbery_service(" not in source
-    assert "get_paths().game_db, get_paths().player_db" in source
-    assert "stone_robbery_service.settle(" not in source
-
-
 class StoneRobberySettlementTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()

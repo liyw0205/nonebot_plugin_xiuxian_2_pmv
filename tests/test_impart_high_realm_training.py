@@ -152,27 +152,5 @@ class HighRealmTrainingTests(unittest.TestCase):
 class NoStorageLimitClampTests(unittest.TestCase):
     """结算路径不得再按 SQLite 存储上限截断数值。"""
 
-    def test_training_settlement_source_has_no_int64_clamp(self) -> None:
-        source = Path(
-            'nonebot_plugin_xiuxian_2/features/impart_pk/transaction_service.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("class ImpartTrainingSettlementService")
-        section = source[start:]
-
-        self.assertNotIn("SQLITE_MAX_INT", section)
-        self.assertNotIn("min(SQLITE_MAX_INT", section)
-
-    def test_training_handler_does_not_clamp_power(self) -> None:
-        source = Path(
-            'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[
-            source.index("async def impart_pk_exp_") : source.index("async def impart_pk_go_")
-        ]
-
-        self.assertNotIn("min(SQLITE_MAX_INT", handler)
-        self.assertIn("power=int(round((current_exp + exp) * level_rate * realm_rate))", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

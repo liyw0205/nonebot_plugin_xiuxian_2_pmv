@@ -50,7 +50,7 @@ async def read_materials(probe, state, materials, power=400, *, alias=False):
     before = (sect_rows(probe), receipts(probe), unrelated_assets(probe))
     reply = await probe.command('宗门信息' if alias else '我的宗门')
     rendered = reply.replace('\r\n', '\n').replace('\r', '\n')
-    assert f'宗门拥有资材\n> {materials}' in rendered and f'宗门战力\n> {power}' in rendered, reply
+    assert f'宗门拥有资材：{materials}' in rendered and f'宗门战力：{power}' in rendered, reply
     assert '参数测试宗' in reply
     assert (sect_rows(probe), receipts(probe), unrelated_assets(probe)) == before
     return reply
@@ -77,7 +77,7 @@ async def transport_contract(reply):
         else:
             md.assert_awaited_once()
             assert '宗门拥有资材' in md.call_args.args[2] and '宗门战力' in md.call_args.args[2]
-            assert '> 530' in md.call_args.args[2] and '> 400' in md.call_args.args[2]
+            assert ('530' in md.call_args.args[2]) and ('400' in md.call_args.args[2])
         if onebot:
             md.assert_not_awaited()
 
@@ -157,7 +157,7 @@ def register(case):
                 await read_materials(probe, state, 291, alias=True)
                 reply = await probe.command('我的宗门', actor='900003')
                 rendered = reply.replace('\r\n', '\n').replace('\r', '\n')
-                assert '参数第二宗' in rendered and '宗门拥有资材\n> 220' in rendered and '宗门战力\n> 200' in rendered, reply
+                assert '参数第二宗' in rendered and '宗门拥有资材：220' in rendered and '宗门战力：200' in rendered, reply
                 assert receipts(probe) == [('sect-materials:2026-11-18', state.sid, 240, 400),
                                            ('sect-materials:2026-11-18', second.sect_id, 200, 200)]
                 before = (sect_rows(probe), receipts(probe), unrelated_assets(probe))

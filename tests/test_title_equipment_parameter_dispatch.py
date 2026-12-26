@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class TitleEquipmentParameterDispatchTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class TitleEquipmentParameterDispatchTests(unittest.TestCase):
                 for row in evidence["results"]
             ], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_equipment_reasons_and_title_id_survive_onebot_qq_and_fallback(self):
         import nonebot

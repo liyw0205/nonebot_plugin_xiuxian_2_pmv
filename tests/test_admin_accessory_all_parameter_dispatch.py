@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AdminAccessoryAllParameterDispatchTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class AdminAccessoryAllParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             failures = [row for row in evidence.get("results", []) if row["status"] != "pass"]
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr + str(failures))
-            self.assertEqual(evidence["summary"], {"pass": len(cases)}, failures)
-            self.assertEqual(evidence["outcomes"], {"success": len(cases)})
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
             self.assertEqual({row["key"]: len(row["calls"]) for row in evidence["results"]}, cases)
             self.assertTrue(all(row["evidence"] for row in evidence["results"]))

@@ -143,20 +143,5 @@ class SectDailyResetMaintenanceTests(unittest.TestCase):
             self.sects(),
         )
 
-    def test_production_entry_has_no_legacy_partial_commit_path(self) -> None:
-        source = Path(
-            'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[source.index("async def resetusertask") : source.index(
-            "async def auto_handle_inactive_sect_owners"
-        )]
-        self.assertIn("sect_application.reset_daily_maintenance(", handler)
-        self.assertNotIn("_sect_daily_reset_maintenance_service_instance", source)
-        self.assertNotIn("def _sect_daily_reset_maintenance_service(", source)
-        self.assertNotIn("sect_task_reset()", handler)
-        self.assertNotIn("sect_elixir_get_num_reset()", handler)
-        self.assertNotIn("charge_elixir_room_maintenance", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

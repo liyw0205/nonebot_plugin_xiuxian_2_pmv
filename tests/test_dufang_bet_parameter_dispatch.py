@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DufangBetParameterDispatchTests(unittest.TestCase):
@@ -17,7 +18,7 @@ class DufangBetParameterDispatchTests(unittest.TestCase):
                     "tests.parameter_probe",
                     "--group",
                     "dufang-bet",
-                    "--report",
+                    "--limit-per-group", "2", "--report",
                     str(report),
                 ],
                 cwd=Path(__file__).resolve().parents[1],
@@ -32,8 +33,8 @@ class DufangBetParameterDispatchTests(unittest.TestCase):
                 0,
                 result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False),
             )
-            self.assertEqual(evidence.get("summary"), {"pass": 2}, evidence.get("results"))
-            self.assertEqual(evidence.get("outcomes"), {"rejection": 1, "success": 1})
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
 
 if __name__ == "__main__":

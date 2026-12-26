@@ -203,17 +203,17 @@ def classify_result(request, result):
                   [f"你还没有{label}记录。"])
         lines += ["公共榜单更新于"]
     elif key == "arena_info":
-        lines = ["**竞技场信息**", f"当前积分\n> {expected['score']}\n",
-                 f"当前段位\n> {expected['rank']}\n",
-                 f"今日挑战\n> {expected['remaining']}/{expected['cap']}次\n",
-                 f"今日购买\n> {expected['buys']}/3次"]
+        lines = ["**竞技场信息**", f"当前积分：{expected['score']}\n",
+                 f"当前段位：{expected['rank']}\n",
+                 f"今日挑战：{expected['remaining']}/{expected['cap']}次\n",
+                 f"今日购买：{expected['buys']}/3次"]
     else:
-        lines = ["**我的荣誉**", f"当前段位\n> {expected['rank']}\n",
-                 f"当前排名\n> 第{expected['position']}名\n",
-                 f"当前荣誉值\n> {expected['honor_points']}点\n",
-                 f"累计获得荣誉值\n> {expected['total_honor_earned']}点\n",
-                 f"基础奖励\n> {expected['base']}点", f"排名奖励\n> {expected['bonus']}点",
-                 f"总计\n> {expected['total']}点", "【最近荣誉结算】"]
+        lines = ["**我的荣誉**", f"当前段位：{expected['rank']}\n",
+                 f"当前排名：第{expected['position']}名\n",
+                 f"当前荣誉值：{expected['honor_points']}点\n",
+                 f"累计获得荣誉值：{expected['total_honor_earned']}点\n",
+                 f"基础奖励：{expected['base']}点", f"排名奖励：{expected['bonus']}点",
+                 f"总计：{expected['total']}点", "【最近荣誉结算】"]
     if not all(text.count(line) == 1 for line in lines):
         return {"outcome": "unclassified", "reason": "arena_training_exact_reply_mismatch"}
     if key.startswith("training_"):

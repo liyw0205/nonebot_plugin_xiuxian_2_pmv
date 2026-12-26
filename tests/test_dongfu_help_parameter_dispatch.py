@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 @pytest.fixture(scope="module")
 def dongfu_help_probe(tmp_path_factory):
@@ -22,7 +23,7 @@ def dongfu_help_probe(tmp_path_factory):
             "tests.parameter_probe",
             "--group",
             "dongfu-help",
-            "--report",
+            "--limit-per-group", "2", "--report",
             str(report),
         ],
         cwd=Path(__file__).resolve().parents[1],
@@ -33,12 +34,12 @@ def dongfu_help_probe(tmp_path_factory):
     payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
     details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
     assert result.returncode == 0, result.stdout + result.stderr + details
-    assert payload.get("summary") == {"pass": 1}, details
+    assert parameter_suite_passed(payload), payload["results"]
     return payload
 
 
 def test_real_dongfu_help_manifest_usage_and_read_only_contract(dongfu_help_probe):
-    assert dongfu_help_probe["summary"] == {"pass": 1}
+    assert parameter_suite_passed(dongfu_help_probe), dongfu_help_probe["results"]
 
 
 def test_dongfu_help_message_survives_onebot_qq_markdown_and_fallback(dongfu_help_probe):

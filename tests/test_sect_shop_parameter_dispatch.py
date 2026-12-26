@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class SectShopParameterDispatchTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class SectShopParameterDispatchTests(unittest.TestCase):
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual({"pass": 3}, evidence["summary"])
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
             receipt_case = next(row for row in evidence["results"] if row["key"] == "sect-shop-receipt-recovery")
             self.assertEqual(4, receipt_case["evidence"]["adapter_contracts"])
 

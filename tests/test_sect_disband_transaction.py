@@ -122,19 +122,5 @@ class SectDisbandServiceTests(unittest.TestCase):
             (1, 0, 100),
         )
 
-    def test_confirm_entry_uses_feature_application_without_legacy_service(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def sect_disband2_confirm")
-        end = source.index("@sect_power_top.handle", start)
-        handler = source[start:end]
-
-        self.assertIn("sect_application.disband(", handler)
-        self.assertNotIn("_sect_disband_service().disband(", handler)
-        self.assertNotIn("def _sect_disband_service(", source)
-        self.assertNotIn("sql_message.delete_sect(", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

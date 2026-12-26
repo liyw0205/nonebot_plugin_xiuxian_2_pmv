@@ -292,16 +292,3 @@ def test_tower_rankings_query_only_top_fifty_with_stable_tie_order(tmp_path):
     assert application.ranking("score", limit=0) == []
 
 
-def test_tower_global_floor_reset_scheduler_and_admin_entries_have_stable_identity():
-    limit = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")
-    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py').read_text(encoding="utf-8")
-    scheduler = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/scheduler/presentation/scheduler_commands.py').read_text(encoding="utf-8")
-    admin = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py').read_text(encoding="utf-8")
-
-    assert "PlayerDataManager" not in limit
-    assert "update_all_records" not in limit
-    assert "await asyncio.to_thread(" in facade
-    assert 'f"tower-reset:weekly:{period_key}"' in scheduler
-    assert "business_date = _scheduler_business_date()" in scheduler
-    assert 'f"tower-reset:admin:{operator_id}:{message_id}"' in admin
-    assert "if not result.succeeded:" in admin

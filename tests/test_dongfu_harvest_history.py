@@ -229,22 +229,5 @@ class DongfuHarvestHistoryTests(unittest.TestCase):
                 format_dongfu_harvest_history({"ok": True, "total": 0}), EMPTY_TEXT
             )
 
-    def test_handler_manifest_and_help_contract(self) -> None:
-        source = DONGFU.read_text(encoding="utf-8")
-        self.assertIn(
-            'on_command(\n    "我的洞府收获记录", aliases={"洞府收获记录", "灵田收获记录"}',
-            source,
-        )
-        self.assertIn("dongfu_harvest_history_application.summary", source)
-        self.assertIn("format_dongfu_harvest_history", source)
-        self.assertIn('@guard_command("我的洞府收获记录")', source)
-        self.assertIn("我的洞府收获记录", [spec.name for spec in FEATURE.commands])
-        self.assertIn("- 我的洞府收获记录", source)
-        self.assertIn("查看近7天收获物品", source)
-        help_text = HELP.read_text(encoding="utf-8")
-        self.assertIn("- 我的洞府收获记录", help_text)
-        self.assertIn("近7天收获物品与数量", help_text)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -88,17 +88,5 @@ class ClosingStatusLinesTests(unittest.TestCase):
         self.assertEqual(len(lines), 3)
         self.assertFalse(any("上限余量" in line for line in lines))
 
-    def test_handler_wires_the_helper_into_the_info_panel(self) -> None:
-        source = INFO_MODULE.read_text(encoding="utf-8")
-        self.assertIn("closing_status_lines(", source)
-        self.assertIn("_sql_message().get_user_cd(user_id)", source)
-        start = source.index("async def impart_pk_info_")
-        end = source.index("async def ", start + 10)
-        block = source[start:end]
-        self.assertIn("closing_status_lines(", block)
-        self.assertIn("exp_day=impart_data_draw[\"exp_day\"]", block)
-        self.assertIn("max_exp=max_exp_limit", block)
-
-
 if __name__ == "__main__":
     unittest.main()

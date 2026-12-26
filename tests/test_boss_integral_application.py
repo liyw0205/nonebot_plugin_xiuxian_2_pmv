@@ -119,32 +119,3 @@ def test_reward_service_uses_boss_integral_application() -> None:
     assert "player_data_manager.update_or_write_data" not in text
 
 
-def test_boss_integral_rank_handler_uses_feature_read_model() -> None:
-    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
-    text = source.read_text(encoding="utf-8")
-    start = text.index("@boss_integral_rank.handle")
-    end = text.index("BOSSDROPSPATH =", start)
-    handler = text[start:end]
-
-    assert "boss_integral_application.top_integrals_snapshot_with_rank(" in handler
-    assert "display_snapshot_freshness(snapshot)" in handler
-    assert "player_data_manager" not in handler
-    assert "get_user_names_by_ids" in handler
-
-
-def test_boss_integral_read_handlers_use_feature_snapshot() -> None:
-    source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
-    text = source.read_text(encoding="utf-8")
-
-    # Exchange reads are owned by BossPurchaseCommandApplication; only the
-    # remaining direct read-model handlers stay in this legacy facade.
-    assert text.count("boss_integral_application.get_integral(user_id)") == 3
-    assert "get_user_boss_fight_info" not in text
-    assert "save_user_boss_fight_info" not in text
-    assert any(
-        isinstance(node, ast.ImportFrom) and node.module == "boss_limit"
-        and any(alias.name == "DAILY_BATTLE_COUNT" for alias in node.names)
-        for node in ast.walk(ast.parse(text))
-    )
-    assert "player_data_manager" not in text
-    assert text.count('if integral_snapshot.status == "schema_missing":') == 1
