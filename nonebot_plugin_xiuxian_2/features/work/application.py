@@ -445,7 +445,7 @@ class WorkSettlementApplication:
                             audit_category="work",
                         ).replay()
                     elif normalized["reason"] in WORK_SETTLEMENT_RETRYABLE_REJECTIONS:
-                        diagnostic = reason_text(normalized["reason"]) or "悬赏结算写入未完成，可在故障解除后重试。"
+                        diagnostic = reason_text(normalized["reason"]) or "悬赏结算未能保存，请稍后重试；如果一直失败，请联系管理员。"
                         if normalized["subject"]:
                             diagnostic += f"（原因：{normalized['reason']}；主体：{normalized['subject']}）"
                         outcome = OperationOutcome.failed(

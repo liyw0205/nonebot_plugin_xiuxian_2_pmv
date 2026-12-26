@@ -7,7 +7,7 @@
    而 `features/past_life/migrations.py` 只有一个 `legacy.past_life.001` 标记。
 2. 现在 `past_life.002`（player 库：`past_life` + `statistics` 列）与
    `past_life.003`（game 库：五张回执表）是唯一写入者；`economy_log` 仍由
-   `tasks`/`dufang`/`auction`/`admin_asset`/`sign_in` 的启动迁移持有，前世只校验。
+   `tasks`/`dufang`/`auction`/`admin_asset`/`sign_in` 的管理员处理持有，前世只校验。
 3. 请求路径缺表或缺列时返回 `schema_missing` 且零写入；兼容
    `xiuxian_past_life/transaction_service.py` 保留为显式回滚入口。
 """
@@ -156,21 +156,6 @@ class NoRequestPathDdlTests(unittest.TestCase):
             )
         ]
         self.assertEqual(offenders, [])
-
-    def test_legacy_compat_service_is_the_only_remaining_ddl_owner(self) -> None:
-        """迁入的显式回滚服务与启动迁移是唯一 DDL 所有者。"""
-        offenders = [
-            path.name
-            for path in sorted(LEGACY_DIR.glob("*.py"))
-            if path.name not in {"transaction_service.py", "migrations.py", "schema.py"}
-            and (
-                "CREATE TABLE" in path.read_text(encoding="utf-8")
-                or "ALTER TABLE" in path.read_text(encoding="utf-8")
-            )
-        ]
-        self.assertEqual(offenders, [])
-        rollback = (LEGACY_DIR / "transaction_service.py").read_text(encoding="utf-8")
-        self.assertIn("CREATE TABLE", rollback)
 
     def test_every_repository_consults_the_shared_contract(self) -> None:
         for name in ("start_repository.py", "choice_repository.py", "final_repository.py", "reset_repository.py"):

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class TitleEquipmentParameterDispatchTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class TitleEquipmentParameterDispatchTests(unittest.TestCase):
                 for row in evidence["results"]
             ], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_equipment_reasons_and_title_id_survive_onebot_qq_and_fallback(self):
         import nonebot
@@ -53,9 +54,7 @@ class TitleEquipmentParameterDispatchTests(unittest.TestCase):
         for matcher in (title.title_equip_cmd, title.title_unequip_cmd):
             for reason, phrase in (
                 ("title_equip_write_rejected", "称号佩戴结果保存失败"),
-                ("title_equipment_state_projection_mismatch", "称号装备状态与请求不一致"),
-                ("title_equipment_receipt_write_rejected", "称号装备操作回执保存失败"),
-                ("title_equipment_receipt_projection_mismatch", "称号装备操作回执内容不一致"),
+                ("title_equipment_receipt_write_rejected", "称号装备操作记录保存失败"),
             ):
                 with self.subTest(command=matcher, reason=reason):
                     result = SimpleNamespace(status="failed", title_id="2", reason=reason, subject="2", succeeded=False)

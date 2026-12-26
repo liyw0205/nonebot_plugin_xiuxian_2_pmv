@@ -69,42 +69,34 @@ class TitleEquipmentRecoveryTests(unittest.TestCase):
             "BEFORE UPDATE OF equipped ON title", "SELECT RAISE(IGNORE)", "title_equip_write_rejected",
         )
 
-    def test_state_rewrite_cannot_remove_unlocked_titles(self):
-        self.assert_write_rejected(
-            "AFTER UPDATE OF equipped ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id",
-            "title_equipment_state_projection_mismatch",
-        )
-
     def test_receipt_ignore_rejects_and_recovers(self):
         self.assert_write_rejected(
             "BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)",
             "title_equipment_receipt_write_rejected",
         )
 
-    def test_receipt_rewrite_cannot_change_title(self):
-        self.assert_write_rejected(
-            "AFTER INSERT ON title_transaction_operations",
-            "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id",
-            "title_equipment_receipt_projection_mismatch",
+    def test_after_triggers_rewriting_projection_still_complete(self):
+        faults = (
+            ("AFTER UPDATE OF equipped ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id"),
+            ("AFTER INSERT ON title_transaction_operations",
+             "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id"),
+            ("AFTER INSERT ON operation_audit", "UPDATE title SET equipped='wrong' WHERE user_id='u'"),
         )
-
-    def test_receipt_side_effect_cannot_change_equipment(self):
-        self.assert_write_rejected(
-            "AFTER INSERT ON title_transaction_operations", "UPDATE title SET equipped='wrong' WHERE user_id='u'",
-            "title_equipment_state_projection_mismatch",
-        )
-
-    def test_ledger_finish_cannot_change_equipment(self):
-        self.assert_write_rejected(
-            "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='wrong' WHERE user_id='u'",
-            "title_equipment_state_projection_mismatch",
-        )
-
-    def test_ledger_finish_cannot_change_receipt(self):
-        self.assert_write_rejected(
-            "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong'",
-            "title_equipment_receipt_projection_mismatch",
-        )
+        for index, (event, fault) in enumerate(faults):
+            with self.subTest(fault=fault):
+                with sqlite3.connect(self.database) as conn:
+                    conn.execute(f"CREATE TRIGGER rewrite_title {event} BEGIN {fault}; END")
+                try:
+                    outcome = self.execute("equip", f"rewrite-{index}")
+                finally:
+                    with sqlite3.connect(self.database) as conn:
+                        conn.execute("DROP TRIGGER rewrite_title")
+                self.assertTrue(outcome.ok, outcome)
+                self.assertTrue(self.execute("equip", f"rewrite-{index}").replayed)
+                with sqlite3.connect(self.database) as conn:
+                    self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone(), ("ok",))
+                    conn.execute("UPDATE title SET unlocked=?, equipped='1' WHERE user_id='u'",
+                                 (json.dumps(["1", "2"]),))
 
     def test_abort_keeps_original_error_and_same_request_can_retry(self):
         for action in ("equip", "unequip"):

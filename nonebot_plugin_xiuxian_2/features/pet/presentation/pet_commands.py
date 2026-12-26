@@ -1275,7 +1275,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             "stone_missing": f"砸蛋{count}次需要{number_to(total_cost)}灵石，道友当前灵石不足。",
             "inventory_full": "宠物背包容量不足，请先放生或整理后再砸蛋。",
             "user_missing": "角色不存在，无法砸蛋。",
-            "receipt_unreadable": "砸蛋回执损坏，本次不会重复扣除灵石；请联系管理员核对数据。",
+            "receipt_unreadable": "原砸蛋记录无法读取，本次不会重复扣除灵石；请联系管理员核对数据。",
             "uid_conflict": "砸蛋未结算：宠物编号冲突，本次不会扣除灵石，请重新砸蛋。",
         })
         await handle_send(bot, event, status_msg)

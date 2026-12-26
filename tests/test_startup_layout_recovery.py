@@ -437,6 +437,7 @@ module.recover_legacy_layout(installed, backups)
             with patch("nonebot_plugin_xiuxian_2.features.config_backups.factory.get_paths", return_value=paths):
                 backup_app = build_config_backup_application(manager)
             manager._config_backup_application = lambda: backup_app
+            manager.backup_all_configs_for_update = backup_app.backup_all_configs_for_update
             ok, message = UpdateApplication(manager).perform_update_with_backup("v1.3.25")
             self.assertTrue(ok, message)
             self.assertEqual(self.current.read_text(), NEW_CONFIG)

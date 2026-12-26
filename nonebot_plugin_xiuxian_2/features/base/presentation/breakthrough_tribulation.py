@@ -47,6 +47,7 @@ from ..direct_breakthrough_inputs import (
     check_direct_breakthrough_preconditions,
     direct_breakthrough_root_rate,
 )
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 player_state_application = PlayerStateApplication(get_paths().player_db)
@@ -311,18 +312,18 @@ def _ordinary_tribulation_message(result, share_msg=""):
         return (
             f"**渡劫结果**\n---\n✅ 渡劫成功\n"
             f"历经九九雷劫，道友终成{result.target_level}！\n"
-            f"当前境界\n> {result.target_level}{share_msg}"
+            f"> 当前境界：{result.target_level}{share_msg}"
         )
     if result.item_used:
         return (
             f"**渡劫结果**\n---\n❌ 渡劫失败\n"
             f"雷劫之下，道心受损！\n"
-            f"幸得天命丹护体，下次渡劫成功率\n> {result.rate}%"
+            f"> 下次渡劫成功率：{result.rate}%（天命丹护体）"
         )
     return (
         f"**渡劫结果**\n---\n❌ 渡劫失败\n"
         f"雷劫之下，道心受损！\n"
-        f"下次渡劫成功率\n> {result.rate}%"
+        f"> 下次渡劫成功率：{result.rate}%"
     )
 
 
@@ -330,7 +331,7 @@ def _destiny_tribulation_message(result, share_msg=""):
     return (
         f"**渡劫结果**\n---\n✅ 天命所归，渡劫成功\n"
         f"道友轻松突破至{result.target_level}！\n"
-        f"当前境界\n> {result.target_level}{share_msg}"
+        f"> 当前境界：{result.target_level}{share_msg}"
     )
 
 
@@ -377,7 +378,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     else:
         next_level = levels[current_index + 1]
         next_level_data = jsondata.level_data()[next_level]
-        current_exp = int(user_info['exp'])
+        current_exp = as_int_like(user_info['exp'])
         required_exp = int(next_level_data['power'])
         
         # 检查渡劫条件：境界圆满且修为达到下一境界要求
@@ -585,7 +586,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     
     next_level = levels[current_index + 1]
     next_level_data = jsondata.level_data()[next_level]
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     required_exp = int(next_level_data['power'])
     
     # 检查渡劫条件：境界圆满且修为达标
@@ -732,7 +733,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     
     next_level = levels[current_index + 1]
     next_level_data = jsondata.level_data()[next_level]
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     required_exp = int(next_level_data['power'])
     
     # 检查渡劫条件：境界圆满且修为达标
@@ -844,7 +845,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     
     next_level = levels[current_index + 1]
     next_level_data = jsondata.level_data()[next_level]
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     required_exp = int(next_level_data['power'])
     
     # 检查渡劫条件：境界圆满且修为达标

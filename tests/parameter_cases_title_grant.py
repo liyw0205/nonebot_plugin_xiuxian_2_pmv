@@ -19,14 +19,13 @@ def register(case):
         faults = [
             (False, "BEFORE INSERT ON title", "SELECT RAISE(IGNORE)", "赠送称号状态保存失败"),
             (True, "BEFORE UPDATE ON title", "SELECT RAISE(IGNORE)", "赠送称号状态保存失败"),
-            (False, "AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id", "赠送称号状态与请求不一致"),
-            (True, "AFTER UPDATE ON title", "UPDATE title SET equipped='changed' WHERE user_id=NEW.user_id", "赠送称号状态与请求不一致"),
-            (True, "BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)", "赠送称号操作回执保存失败"),
-            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id", "赠送称号回执内容不一致"),
-            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "赠送称号状态与请求不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "赠送称号状态与请求不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "赠送称号回执内容不一致"),
-            (True, "AFTER INSERT ON operation_audit", "UPDATE operation_ledger SET request_hash='wrong' WHERE operation_id=NEW.operation_id", "赠送称号账本与发放结果不一致"),
+            (False, "AFTER INSERT ON title", "UPDATE title SET unlocked='[]' WHERE user_id=NEW.user_id", "赠送称号状态与操作不一致"),
+            (True, "AFTER UPDATE ON title", "UPDATE title SET equipped='changed' WHERE user_id=NEW.user_id", "赠送称号状态与操作不一致"),
+            (True, "BEFORE INSERT ON title_transaction_operations", "SELECT RAISE(IGNORE)", "赠送称号操作记录保存失败"),
+            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title_transaction_operations SET payload='[]' WHERE operation_id=NEW.operation_id", "赠送称号记录内容不一致"),
+            (True, "AFTER INSERT ON title_transaction_operations", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "赠送称号状态与操作不一致"),
+            (True, "AFTER INSERT ON operation_audit", "UPDATE title SET equipped='changed' WHERE user_id='900001'", "赠送称号状态与操作不一致"),
+            (True, "AFTER INSERT ON operation_audit", "UPDATE title_transaction_operations SET title_id='wrong' WHERE operation_id=NEW.operation_id", "赠送称号记录内容不一致"),
         ]
         for fault_index, (existing, timing, body, phrase) in enumerate(faults):
             title_input = "初入仙途" if existing else "30101"
@@ -41,10 +40,19 @@ def register(case):
             try:
                 probe.clear_cooldowns()
                 failed = await probe.command("赠送称号", f"赠送称号 {title_input} 诊断道友", actor="900003", number=number)
-                assert phrase in failed and "称号【初入仙途】" in failed, failed
-                assert "成功给" not in failed and database_projection(probe) == before
+                if timing.startswith("BEFORE"):
+                    assert phrase in failed and "称号【初入仙途】" in failed, failed
+                    assert "成功给" not in failed and database_projection(probe) == before
+                else:
+                    assert "成功给 诊断道友" in failed, failed
             finally:
                 probe.seed(player, "DROP TRIGGER isolated_grant_fault")
+            if not timing.startswith("BEFORE"):
+                committed = database_projection(probe)
+                probe.clear_cooldowns()
+                replay = await probe.command("赠送称号", f"赠送称号 {title_input} 诊断道友", actor="900003", number=number)
+                assert ("成功给 诊断道友" in replay or "用户已拥有称号【初入仙途】" in replay) and database_projection(probe) == committed, replay
+                continue
             probe.clear_cooldowns()
             recovered = await probe.command("赠送称号", f"赠送称号 {title_input} 诊断道友", actor="900003", number=number)
             assert "成功给 诊断道友 赠送称号【初入仙途】" in recovered, recovered
@@ -77,7 +85,7 @@ def register(case):
             probe.clear_cooldowns()
             failed = await probe.command("赠送称号", "赠送称号 30101 诊断道友", actor="900003", number=999700,
                                          allow_exception=True)
-            assert "定位号：" in failed and "内部异常" in failed and "成功给" not in failed, failed
+            assert "定位号：" in failed and "暂时无法确认操作结果" in failed and "成功给" not in failed, failed
             assert any("isolated real grant abort" in row["exception"] for row in probe.calls[-1]["logs"])
             current = database_projection(probe)
             for database in before:
@@ -216,7 +224,7 @@ def register(case):
                                   partial_receipts=partial_receipts, failure_triggered_target="900002")
             assert "title_grant_receipt_write_rejected" in partial, partial
             assert "玩家900002" in partial and "称号30101" in partial, partial
-            assert "赠送称号操作回执保存失败" in partial, partial
+            assert "赠送称号操作记录保存失败" in partial, partial
             assert probe.rows(
                 player,
                 "SELECT user_id,unlocked FROM title WHERE user_id IN ('900001','900003') ORDER BY user_id",
@@ -309,7 +317,7 @@ def register(case):
                 "赠送称号", "赠送称号 30101 all", actor="900003", number=999732,
                 allow_exception=True,
             )
-        assert "赠送称号处理提示" in reply and "定位号：" in reply, reply
+        assert "赠送称号：" in reply and "定位号：" in reply, reply
         assert "isolated task registration failure" not in reply
         assert snapshots and snapshots[0]._stream.closed
         assert database_projection(probe) == before

@@ -447,7 +447,7 @@ async def impart_pk_now_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             challenger_stones=player_1_stones,
         )
         if settlement.status == "duplicate":
-            msg = f"**对决结束**（重放）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
+            msg = f"**对决结束**（显示原结果）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
             await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="祈愿", v3="传承祈愿")
             await impart_pk_now.finish()
         if not settlement.succeeded:
@@ -488,14 +488,14 @@ async def impart_pk_now_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     try:
         num = int(target_num) - 1
     except (TypeError, ValueError):
-        msg = f"编号解析异常，应全为数字!"
+        msg = f"道友编号应全部为数字！"
         await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="帮助", v3="虚神界帮助")
         await impart_pk_now.finish()
 
     xu_world_list = xu_world.all_xu_world_user()
 
     if num + 1 > len(xu_world_list) or num < 0:
-        msg = f"编号解析异常，虚神界没有此编号道友!"
+        msg = f"虚神界没有这个编号的道友！"
         await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="帮助", v3="虚神界帮助")
         await impart_pk_now.finish()
 
@@ -590,7 +590,7 @@ async def impart_pk_now_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         opponent_stones=player_2_stones,
     )
     if settlement.status == "duplicate":
-        msg = f"**对决结束**（重放）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
+        msg = f"**对决结束**（显示原结果）\n---\n剩余对决次数\n> {settlement.challenger_pk_num}\n该对决请求已经处理，无需重复提交。"
         await handle_send(bot, event, msg, md_type="虚神界", k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="祈愿", v3="传承祈愿")
         await impart_pk_now.finish()
     if not settlement.succeeded:
@@ -688,7 +688,7 @@ async def impart_pk_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
     closing_type = OtherSet().set_closing_type(user_info['level'])
     max_exp = int(closing_type * XiuConfig().closing_exp_upper_limit)
-    current_exp = int(user_info['exp'])
+    current_exp = as_int_like(user_info['exp'])
     realm_remaining_exp = max(0, max_exp - current_exp)
     if realm_remaining_exp <= 0:
         msg = "道友当前修为已达本境界可承载上限，请先尝试突破后再修炼。"
@@ -726,7 +726,7 @@ async def impart_pk_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     )
     if result.status == "duplicate":
         msg = (
-            f"虚神界修炼结束（重放），共修炼{impaer_exp_time}分钟\n"
+            f"虚神界修炼结束（显示原结果），共修炼{impaer_exp_time}分钟\n"
             f"今日虚神界修炼收益：{number_to(result.exp_gain)}\n"
             f"该修炼请求已经处理，无需重复提交。"
         )
@@ -978,7 +978,7 @@ async def impart_pk_go_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     )
     if result.status == "duplicate":
         msg = (
-            f"探索完成（重放）。\n现位于层级：{result.impart_lv}\n"
+            f"探索完成（显示原结果）。\n现位于层级：{result.impart_lv}\n"
             f"剩余时间：{result.exp_day}\n该探索请求已经处理，无需重复提交。"
         )
         await handle_send(bot, event, msg, md_type="虚神界", k1="探索", v1="虚神界探索", k2="信息", v2="虚神界信息", k3="帮助", v3="虚神界帮助")
@@ -1021,7 +1021,8 @@ async def impart_pk_in_closing_(bot: Bot, event: GroupMessageEvent | PrivateMess
     user_id = user_info['user_id']
     # 先回放：成功后 type=4 会挡住同事件幂等；started_at 每次不同不能进 payload。
     op_id = _impart_operation_id(event, "closing-enter", user_id)
-    started_at = runtime_clock.now().strftime("%Y-%m-%d %H:%M:%S.%f")
+    from ....infrastructure.clock_parsing import format_cd_time
+    started_at = format_cd_time()
     result = impart_pk_application.closing_enter(
         operation_id=op_id,
         user_id=user_id,
@@ -1173,7 +1174,7 @@ async def impart_pk_out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMes
     )
     if settlement.status == "duplicate":
         msg = (
-            f"虚神界闭关结束（重放），本次闭关增加修为：{number_to(settlement.exp_gain)}\n"
+            f"虚神界闭关结束（显示原结果），本次闭关增加修为：{number_to(settlement.exp_gain)}\n"
             f"该出关请求已经处理，无需重复提交。"
         )
         replay_lines = closing_settlement_lines(
@@ -1192,19 +1193,27 @@ async def impart_pk_out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, msg)
         await impart_pk_out_closing.finish()
 
-    # 构造返回消息
+    # 构造返回消息（分条排版，祝福明细统一由下方回执段说明，不重复赘述）
+    double_minutes = int(round(effective_double_exp_time))
+    title = f"虚神界闭关结束（共闭关{exp_time}分钟）"
+    if double_minutes > 0:
+        title += f"，祝福加持 {double_minutes} 分钟"
     if total_exp >= user_get_exp_max:
-        msg = f"虚神界闭关结束，本次虚神界闭关到达上限，共增加修为：{number_to(total_exp)}(修炼效率：{base_exp_rate2}){result_msg[0]}{result_msg[1]}{spirit_vein_msg}"
-    else:
-        if effective_single_exp_time == 0:
-            msg = (f"虚神界闭关结束，共闭关{exp_time}分钟，"
-                   f"其中{int(effective_double_exp_time)}分钟获得虚神界祝福，"
-                   f"本次闭关增加修为：{number_to(total_exp)}(修炼效率：{base_exp_rate2}){result_msg[0]}{result_msg[1]}{spirit_vein_msg}")
-        else:
-            msg = (f"虚神界闭关结束，共闭关{exp_time}分钟，"
-                   f"其中{int(effective_double_exp_time)}分钟获得虚神界祝福，"
-                   f"{int(effective_single_exp_time)}分钟没有获得祝福，"
-                   f"本次闭关增加修为：{number_to(total_exp)}(修炼效率：{base_exp_rate2}){result_msg[0]}{result_msg[1]}{spirit_vein_msg}")
+        title += "，已达本境上限"
+    recovery_parts = []
+    for part in (*result_msg[:2],):
+        cleaned = str(part or "").strip().lstrip(",").rstrip("！!。 ")
+        if cleaned:
+            recovery_parts.append(cleaned.replace("已回满", "已回满"))
+    lines = [
+        title,
+        f"本次增加修为：{number_to(total_exp)}（修炼效率：{base_exp_rate2}）",
+    ]
+    if recovery_parts:
+        lines.append("状态恢复：" + "、".join(recovery_parts))
+    if spirit_vein_msg:
+        lines.append(spirit_vein_msg.strip())
+    msg = "\n".join(lines)
     log_message(
         user_id,
         f"[虚神界出关] 闭关{exp_time}分钟，祝福{int(exp_day_cost)}分钟，获得修为{number_to(total_exp)}"
@@ -1212,7 +1221,7 @@ async def impart_pk_out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMes
     settlement_lines = closing_settlement_lines(
         blessing_cost=settlement.blessing_cost,
         exp_day_remaining=settlement.exp_day_remaining,
-        minutes=exp_time,
+        minutes=0,
     )
     if settlement_lines:
         msg += "\n" + "\n".join(settlement_lines)

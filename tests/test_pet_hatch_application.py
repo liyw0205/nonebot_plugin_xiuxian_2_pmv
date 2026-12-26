@@ -86,9 +86,3 @@ def test_pet_hatch_migration_is_game_db_only() -> None:
     assert "pet.002" not in routed["trade_db"]
 
 
-def test_pet_egg_handler_uses_application_hatch() -> None:
-    source = Path('nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
-    start = source.index("@pet_egg.handle")
-    handler = source[start : source.index("@pet_set_active.handle", start)]
-    assert "pet_application.hatch(" in handler
-    assert "_pet_hatch_service().hatch(" not in handler

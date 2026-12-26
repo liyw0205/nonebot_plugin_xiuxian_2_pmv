@@ -22,31 +22,6 @@ def test_base_facade_does_not_construct_legacy_player_rename_service():
     assert not hasattr(base, "_player_rename_service_instance")
 
 
-def test_player_rename_replay_reads_use_feature_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def remaname_"):source.index("@run_xiuxian.handle")]
-    assert "base_application.get_rename_result(" in handler
-    assert "base_application.rename(" in handler
-    assert "_player_rename_service" not in source
-    assert "player_rename_service.rename_user(" not in source
-
-
-def test_player_rename_handlers_use_feature_application():
-    source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-    text = source.read_text(encoding="utf-8")
-    assert "base_application.rename(" in text
-
-
-def test_player_rename_compatibility_implementation_is_isolated():
-    root = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
-    transaction_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/transaction_service.py').read_text(encoding="utf-8")
-    compatibility_source = (root / "compatibility/legacy_base_player_rename.py").read_text(encoding="utf-8")
-    assert "class PlayerRenameService" not in transaction_source
-    assert "class PlayerRenameService" in compatibility_source
-
-
 class PlayerRenameServiceTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp_dir = tempfile.TemporaryDirectory()

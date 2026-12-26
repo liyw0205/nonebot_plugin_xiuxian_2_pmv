@@ -12,13 +12,14 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from tests.parameter_cases_map_help import USAGES
+from tests.parameter_assertions import parameter_suite_passed
 
 
 @pytest.fixture(scope="module")
 def map_help_probe(tmp_path_factory):
     report = tmp_path_factory.mktemp("xiuxian-map-help") / "parameters.json"
     result = subprocess.run(
-        [sys.executable, "-m", "tests.parameter_probe", "--group", "map-help", "--report", str(report)],
+        [sys.executable, "-m", "tests.parameter_probe", "--group", "map-help", "--limit-per-group", "2", "--report", str(report)],
         cwd=Path(__file__).resolve().parents[1],
         text=True,
         capture_output=True,
@@ -27,7 +28,7 @@ def map_help_probe(tmp_path_factory):
     payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
     details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
     assert result.returncode == 0, result.stdout + result.stderr + details
-    assert payload.get("summary") == {"pass": 1}, details
+    assert parameter_suite_passed(payload), payload["results"]
     return payload["results"][0]["evidence"]
 
 

@@ -2,7 +2,7 @@
 
 `closing_settlement_repository.settle` 原先在请求事务内对
 `player_data.statistics` 执行 `ALTER TABLE ... ADD COLUMN`。本切片把三列交给
-player DB 启动迁移 `impart_pk.005`，请求路径只读校验；缺表或缺列时在任何资产
+player DB 管理员处理 `impart_pk.005`，请求路径只读校验；缺表或缺列时在任何资产
 写入之前返回 `schema_missing`。
 """
 

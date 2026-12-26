@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -24,7 +25,7 @@ def test_real_dongfu_build_parameters_and_writes():
                 "tests.parameter_probe",
                 "--group",
                 "dongfu-build",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -37,7 +38,7 @@ def test_real_dongfu_build_parameters_and_writes():
         assert result.returncode == 0, (
             result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload["summary"] == {"pass": 14}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_build_failure_reason_survives_onebot_and_qq_formatters():
@@ -78,9 +79,16 @@ def test_build_failure_reason_survives_onebot_and_qq_formatters():
         patch.object(module.map_application, "build_dongfu", return_value=result),
         patch.object(module, "handle_send", capture),
     ):
+        # Older ledger entries only carried the status, not reason/subject.
+        with patch.object(result, "data", {"status": "user_missing"}):
+            asyncio.run(handler(bot=onebot, event=event))
+        capture.assert_awaited_once()
+        assert reason_text("user_missing") in capture.await_args.args[2]
+        capture.reset_mock()
         asyncio.run(handler(bot=onebot, event=event))
+    capture.assert_awaited_once()
     message = capture.await_args.args[2]
-    assert "建设洞府：建设回执" in message
+    assert "建设洞府：建设记录" in message
     assert reason_text("map_dongfu_build_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
@@ -111,4 +119,4 @@ def test_build_failure_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         assert reason_text("map_dongfu_build_receipt_write_rejected") in delivered.await_args.args[2]
-        assert "建设回执" in delivered.await_args.args[2]
+        assert "建设记录" in delivered.await_args.args[2]

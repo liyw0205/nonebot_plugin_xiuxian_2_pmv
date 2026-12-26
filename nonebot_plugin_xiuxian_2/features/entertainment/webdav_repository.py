@@ -378,7 +378,7 @@ class WebDavRepository:
                 finally:
                     os.close(directory_fd)
         except OSError as exc:
-            raise WebDavRepositoryError("WebDAV 绑定文件写入失败") from exc
+            raise WebDavRepositoryError("WebDAV 绑定信息保存失败") from exc
         finally:
             if temp_path is not None:
                 try:

@@ -98,7 +98,7 @@ def register(case):
         probe.seed(probe.context.paths.game_db, "CREATE TRIGGER refuse_work BEFORE INSERT ON work_active_snapshots BEGIN SELECT RAISE(IGNORE); END")
         reply = await command(probe, "悬赏令接取 1", number=1002002, allow_exception=True)
         probe.evidence.update(before=before, after=snapshot(probe), reply=reply)
-        assert "悬赏活动快照保存失败" in reply, reply
+        assert "悬赏活动记录保存失败" in reply, reply
         assert snapshot(probe) == before
         probe.seed(probe.context.paths.game_db, "DROP TRIGGER refuse_work")
         restored = await command(probe, "悬赏令接取 1", number=1002002)

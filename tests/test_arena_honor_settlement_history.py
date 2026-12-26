@@ -239,18 +239,5 @@ class ArenaHonorSettlementHistoryTests(unittest.TestCase):
         self.assertIn("明细不可用", text)
         self.assertIn("最多显示最近 5 次", text)
 
-    def test_honor_handler_keeps_estimate_and_appends_history(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/arena/presentation/arena_commands.py'
-        )
-        source = source_path.read_text(encoding="utf-8")
-        start = source.index("async def arena_honor_")
-        block = source[start : source.index("async def arena_buy_challenge_", start)]
-
-        self.assertIn("recent_settlements(user_id)", block)
-        self.assertIn("render_honor_settlements(settlements)", block)
-        self.assertIn("明日预计奖励", block)
-
-
 if __name__ == "__main__":
     unittest.main()

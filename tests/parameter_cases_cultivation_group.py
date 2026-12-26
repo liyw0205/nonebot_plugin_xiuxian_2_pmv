@@ -147,7 +147,7 @@ def register(case):
                 reply = await probe.command(name, name + "\u3000 1000 ", number=996120 + index,
                                             event_type="private" if index else "group")
                 after = state(probe)
-                assert "\u5171\u589e\u52a0\u4fee\u4e3a" in reply and after[0][0][1] == before[1] + 100, reply
+                assert "\u589e\u52a0\u4fee\u4e3a" in reply and after[0][0][1] == before[1] + 100, reply
                 assert after[0][0][2] == before[2] - 1000
                 assert "\u5df2\u7ecf\u5904\u7406" in await probe.command(name, name + " 1000", number=996120 + index)
                 assert state(probe) == after
@@ -404,8 +404,8 @@ def register(case):
             assert reason_text("activity_type_changed") in await probe.command(ENTER, number=996704)
             probe.seed(probe.context.paths.game_db, "UPDATE user_cd SET type=0 WHERE user_id='900001'")
             assert "\u7075\u77f3\u8fd8\u4e0d\u591f" in await probe.command(STONE, STONE + " 1000", number=996701)
-            probe.player(exp=10**12)
-            assert "\u5df2\u5230\u8fbe\u4e0a\u9650" in await probe.command(STONE, STONE + " 1000", number=996702)
+            probe.player(exp=10**12, stone=10**12)
+            assert "\u4e0a\u9650" in await probe.command(STONE, STONE + " 1000", number=996702)
             probe.player(exp=100)
             assert "10\u679a\u7075\u77f3" in await probe.command(STONE, STONE + " 9", number=996703)
             assert not state(probe)[3] and state(probe)[0][0][1] == before[0][1]

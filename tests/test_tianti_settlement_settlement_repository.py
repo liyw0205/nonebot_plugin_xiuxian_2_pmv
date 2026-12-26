@@ -1,7 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.tianti_settlement.repository import TiantiSettlementSqlRepository
@@ -35,6 +35,24 @@ class SettlementRepositoryTests(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_utc_settlement_preserves_local_marker_and_active_bath(self):
+        with sqlite3.connect(self.database) as conn:
+            conn.execute(
+                "UPDATE tianti_info SET medicine_end_time=?, medicine_effect=? WHERE user_id='u'",
+                ("2026-09-14 10:30:00", "1.5"),
+            )
+        now = datetime(2026, 9, 14, 2, tzinfo=timezone.utc)
+        first = self.repo.settle("utc", "u", now)["detail"]
+        self.assertEqual((first["mins"], first["real_gain"]), (60, 180))
+        second = self.repo.settle("local", "u", datetime(2026, 9, 14, 10, 0, 59))["detail"]
+        self.assertEqual((second["status"], second["mins"]), ("empty", 0))
+
+    def test_iso_utc_marker_is_not_treated_as_a_new_profile(self):
+        with sqlite3.connect(self.database) as conn:
+            conn.execute("UPDATE tianti_info SET last_settle_time='2026-09-14T01:00:00Z' WHERE user_id='u'")
+        result = self.repo.settle("iso", "u", datetime(2026, 9, 14, 10))
+        self.assertEqual(result["detail"]["mins"], 60)
 
     def test_settlement_and_replay(self):
         first = self.repo.settle("op", "u", datetime(2026, 9, 14, 10), sect_fairyland_level=0)

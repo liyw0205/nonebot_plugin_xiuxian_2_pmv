@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import random
+from urllib.parse import quote
 import re
 from pathlib import Path
 from threading import RLock
@@ -76,6 +77,8 @@ def _flow(tmp_path, *, migration=True):
         "_rift_from_world_state", "_sync_world_projection", "_generation_outcome",
         "_normalise_rift_target_node", "get_rift_target_nodes", "format_rift_target_nodes",
         "assign_rift_trial_node", "build_rift_data", "build_rift_appear_msg",
+        "get_rift_target_types", "build_rift_position_hint", "_nodes_of_types_in_heaven",
+        "_nearest_heavens_with_types", "_format_node_go_links",
     ), {
         "__package__": "nonebot_plugin_xiuxian_2.features.rift.presentation",
         "SimpleNamespace": SimpleNamespace, "hashlib": hashlib, "random": random,
@@ -87,7 +90,8 @@ def _flow(tmp_path, *, migration=True):
         "get_random_trial_nodes_by_realm": lambda: [{
             "realm": "realm", "heaven": "heaven", "node_id": "trial", "node_name": "Trial",
         }],
-        "get_random_trial_node": lambda: None,
+        "get_random_trial_node": lambda: None, "quote": quote,
+        "_load_map_data": lambda: {}, "_get_realm_heaven_order": lambda d, r: [],
         "assign_bot": assign_bot, "handle_send": send, "logger": logger,
         "report_exception": report_exception, "result_failure": result_failure,
     })
@@ -183,7 +187,7 @@ def test_conflicting_same_request_never_claims_generation_or_changes_state(flow)
     original = flow.projection.data_path.read_bytes()
     flow.namespace["config"]["rift"]["alpha"]["rank"] = 3
     message = flow.run()
-    assert message == "生成秘境处理提示：" + reason_text("operation_conflict")
+    assert message == "生成秘境：" + reason_text("operation_conflict")
     assert "野生的" not in message
     assert flow.current()["rift_data"]["rank"] == 1
     assert flow.projection.data_path.read_bytes() == original
@@ -208,7 +212,7 @@ def test_receipt_storage_failure_rolls_back_world_without_success_reply(flow):
             "BEGIN SELECT RAISE(ABORT,'private-storage-detail'); END"
         )
     message = flow.run()
-    assert re.fullmatch(re.escape("生成秘境处理提示：" + GENERIC_FAILURE_TEXT) + r"（定位号：[0-9a-f]{12}）", message)
+    assert re.fullmatch(re.escape("生成秘境：" + GENERIC_FAILURE_TEXT) + r"（定位号：[0-9a-f]{12}）", message)
     assert "野生的" not in message
     assert "private-storage-detail" not in message
     assert flow.current() is None and _generations(flow) == 0

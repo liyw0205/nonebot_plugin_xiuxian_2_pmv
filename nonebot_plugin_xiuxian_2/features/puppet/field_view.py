@@ -153,15 +153,15 @@ class PuppetFieldApplication:
         if not user_id:
             return PuppetFieldSnapshot(False, "缺少玩家身份，无法查询灵田。")
         if not Path(self.player_database).is_file():
-            return PuppetFieldSnapshot(False, "灵田数据暂不可用（玩家数据库缺失）。")
+            return PuppetFieldSnapshot(False, "灵田资料暂不可用，请联系管理员核查。")
         now = self.clock.now()
         try:
             with DatabaseUnitOfWork(self.game_database, read_only=True) as uow:
                 if not self._table_exists(uow, "user_xiuxian"):
-                    return PuppetFieldSnapshot(False, "暂无灵田数据：玩家主表尚未创建。")
+                    return PuppetFieldSnapshot(False, "角色资料尚未准备好，请联系管理员处理。")
                 user_columns = self._columns(uow, "user_xiuxian")
                 if "user_id" not in user_columns:
-                    return PuppetFieldSnapshot(False, "暂无灵田数据：玩家主表结构不完整。")
+                    return PuppetFieldSnapshot(False, "角色资料不完整，请联系管理员核查。")
                 level_sql = '"level"' if "level" in user_columns else "''"
                 stone_sql = "COALESCE(stone,0)" if "stone" in user_columns else "0"
                 blessed_sql = (
@@ -187,14 +187,14 @@ class PuppetFieldApplication:
                 if not self._table_exists(uow, "mix_elixir_info", "player_data"):
                     return PuppetFieldSnapshot(
                         False,
-                        "暂无灵田记录：灵田数据表尚未创建。",
+                        "灵田资料尚未准备好，请联系管理员处理。",
                         stone=as_int(user["stone"]),
                     )
                 elixir_columns = self._columns(uow, "mix_elixir_info", "player_data")
                 if not {"user_id", "收取时间", "灵田傀儡"} <= elixir_columns:
                     return PuppetFieldSnapshot(
                         False,
-                        "暂无灵田记录：灵田数据结构不完整。",
+                        "灵田资料不完整，请联系管理员核查。",
                         stone=as_int(user["stone"]),
                     )
                 field_sql = '"灵田数量"' if "灵田数量" in elixir_columns else "0"

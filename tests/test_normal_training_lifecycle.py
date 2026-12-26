@@ -20,21 +20,6 @@ from tests.test_db_backend import db_backend
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_buff_training_handler_uses_feature_application_for_start_and_completion():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def up_exp_"):source.index("async def stone_exp_")]
-    assert "buff_application.training_start(" in handler
-    assert "buff_application.training_complete(" in handler
-    assert "_normal_training_lifecycle_service" not in handler
-    assert "_normal_training_lifecycle_service" not in source
-    assert "if not start_result.ok" in handler
-    assert 'start_result.status not in {"started", "duplicate"}' not in handler
-    assert "if not result.ok" in handler
-    assert "result.data" in handler
-
-
 def test_normal_training_migrations_are_routed_to_game_and_player_owners():
     # The full plugin graph can be partially initialized by this module's
     # legacy command imports.  Inspect the startup catalog in a clean process.

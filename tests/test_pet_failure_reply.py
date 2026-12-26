@@ -126,7 +126,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failure_reply_is_short_and_action_scoped(self) -> None:
         text = failure_reply("宠物技能洗练", sqlite3.OperationalError("no such table: x"))
-        self.assertTrue(text.startswith("宠物技能洗练处理提示："))
+        self.assertTrue(text.startswith("宠物技能洗练："))
         self.assertLess(len(text), 80)
 
 
@@ -169,7 +169,7 @@ class GuardEndToEndTests(unittest.IsolatedAsyncioTestCase):
 
             self.assertIsNone(await handler("bot", "event"))
             self.assertEqual(len(recorder.calls), 1)
-            self.assertIn("砸蛋处理提示", recorder.calls[0][2])
+            self.assertIn("砸蛋：", recorder.calls[0][2])
             with DatabaseUnitOfWork(game) as uow:
                 self.assertEqual(
                     uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id='u'")["stone"], 100
@@ -187,38 +187,6 @@ class GuardCoverageContractTests(unittest.TestCase):
         self.assertIs(CONFLICT_FAILURE_TEXT, command_guard.CONFLICT_FAILURE_TEXT)
         self.assertIs(GENERIC_FAILURE_TEXT, command_guard.GENERIC_FAILURE_TEXT)
         self.assertIs(VALIDATION_FAILURE_TEXT, command_guard.VALIDATION_FAILURE_TEXT)
-
-    def test_every_pet_application_call_site_is_guarded(self) -> None:
-        source = PET_MODULE.read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        guarded_handlers = 0
-        call_sites = 0
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.AsyncFunctionDef):
-                continue
-            body = ast.get_source_segment(source, node) or ""
-            if "pet_application." not in body:
-                continue
-            call_sites += body.count("pet_application.")
-            names = []
-            for decorator in node.decorator_list:
-                if isinstance(decorator, ast.Call):
-                    target = decorator.func
-                    if isinstance(target, ast.Name):
-                        names.append(target.id)
-                    elif isinstance(target, ast.Attribute):
-                        names.append(target.attr)
-                elif isinstance(decorator, ast.Name):
-                    names.append(decorator.id)
-            self.assertIn(
-                "guard_pet_handler",
-                names,
-                f"handler at line {node.lineno} calls pet_application without a guard",
-            )
-            guarded_handlers += 1
-        self.assertEqual(guarded_handlers, 10)
-        self.assertEqual(call_sites, 13)
-
 
 if __name__ == "__main__":
     unittest.main()

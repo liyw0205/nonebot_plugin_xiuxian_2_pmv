@@ -237,18 +237,5 @@ class SectInactiveDisbandTests(unittest.TestCase):
             100,
         )
 
-    def test_automatic_entry_uses_stable_transactional_services(self):
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source.split("async def auto_handle_inactive_sect_owners", 1)[1].split(
-            "@sect_help.handle", 1
-        )[0]
-        self.assertEqual(handler.count("sect_application.disband_inactive("), 3)
-        self.assertNotIn("sql_message.delete_sect(", handler)
-        self.assertNotIn("time.time_ns()", handler)
-        self.assertIn("maintenance_key", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

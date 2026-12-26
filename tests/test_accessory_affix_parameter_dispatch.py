@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryAffixParameterDispatchTests(unittest.TestCase):
@@ -36,7 +37,7 @@ class AccessoryAffixParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_qq_affix_reply_preserves_failure_and_uid_on_fallback(self):
         import nonebot
@@ -58,7 +59,7 @@ class AccessoryAffixParameterDispatchTests(unittest.TestCase):
             (accessory.lock_accessory_affix, "lock", "1",
              "accessory_affix_state_write_rejected", "饰品词条状态保存失败"),
             (accessory.unlock_accessory_affix, "unlock", "全部",
-             "accessory_affix_receipt_projection_mismatch", "饰品词条操作回执不一致"),
+             "accessory_affix_receipt_write_rejected", "饰品词条操作记录保存失败"),
         )
         for matcher, action, tokens, reason, phrase in cases:
             for fallback in (False, True):

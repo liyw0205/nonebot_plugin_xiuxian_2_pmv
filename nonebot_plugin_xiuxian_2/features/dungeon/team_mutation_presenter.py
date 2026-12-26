@@ -11,11 +11,11 @@ from .team_presentation import (
 
 
 _SUBJECT_LABELS = {
-    "actor": "发起方",
-    "target": "目标方",
+    "actor": "",
+    "target": "对方",
     "source": "材料",
     "destination": "目标",
-    "receipt": "操作回执",
+    "receipt": "操作记录",
     "player_profile": "玩家档案",
 }
 
@@ -98,7 +98,7 @@ class TeamMutationPresenter:
                 "group_required": "组队功能只能在群聊中使用！",
                 "user_missing": "未找到道友数据，创建队伍失败！",
                 "user_has_team": "你已经在一个队伍中了，请先退出当前队伍！",
-                "session_active": "副本探索会话进行中，无法创建队伍！",
+                "session_active": "正在探索副本，无法创建队伍！",
             }
             if result.status == "cooldown_active":
                 return f"你当前处于组队冷却中，剩余：{_format_seconds(result.cooldown_seconds)}，不可创建队伍。"
@@ -115,7 +115,7 @@ class TeamMutationPresenter:
                 "team_full": "队伍已满，无法邀请新成员！",
                 "user_has_team": f"{target_name}已有队伍！",
                 "invite_pending": "对方已有待处理的组队邀请，请稍后再试！",
-                "session_active": "副本探索会话进行中，无法变更队伍！",
+                "session_active": "正在探索副本，无法变更队伍！",
             }
             if result.status == "cooldown_active":
                 return f"{target_name}当前处于组队冷却中（剩余{_format_seconds(result.cooldown_seconds)}），不可被邀请。"
@@ -134,7 +134,7 @@ class TeamMutationPresenter:
                 "team_disbanded": "该队伍已解散！",
                 "user_has_team": "你已经在一个队伍中了，无法接受邀请！",
                 "team_full": "该队伍已满员！",
-                "session_active": "副本探索会话进行中，无法变更队伍！",
+                "session_active": "正在探索副本，无法变更队伍！",
             }
             if result.status == "cooldown_active":
                 return "你当前处于组队冷却中，无法加入队伍！"
@@ -153,7 +153,7 @@ class TeamMutationPresenter:
                 "actor_not_leader": "只有队长才能转移队长职位！",
                 "self_target": build_transfer_team_self_message(),
                 "target_not_member": build_transfer_team_not_member_message(),
-                "session_active": "副本探索会话进行中，无法变更队伍！",
+                "session_active": "正在探索副本，无法变更队伍！",
             }.get(result.status) or self.failure("转移队长", result)
         raise ValueError(f"unsupported team mutation action: {action}")
 
@@ -195,7 +195,7 @@ class TeamMutationPresenter:
                 "actor_not_leader": "只有队长才能执行此操作！",
                 "target_not_member": "该成员不在你的队伍中！",
                 "self_target": "不能踢出自己！",
-                "session_active": "副本探索会话进行中，无法变更队伍！",
+                "session_active": "正在探索副本，无法变更队伍！",
             }.get(result.status) or self.failure("退出队伍", result)
         if action == "leave":
             cooldown = f"\n组队冷却至{result.cooldown_until}。" if result.target_id in result.cooldown_members else ""

@@ -7,7 +7,7 @@ from tests.parameter_cases_team_invite import clock
 
 
 def register(case):
-    @case("dungeon-team-transfer-write-recovery", "转移队长", "成员索引拒写、同消息恢复及重放",
+    @case("dungeon-team-transfer-write-recovery", "转移队长", "成员记录拒写、同消息恢复及重放",
           "真实创建/邀请/接受链、隔离 SQLite 和故障触发器", "具体原因、整笔回滚、故障解除后恢复且重放零写",
           group="dungeon-team-transfer-parameters")
     async def transfer_write_recovery(probe):
@@ -28,7 +28,7 @@ def register(case):
             failed = await probe.command("转移队长", "转移队长 诊断对手", number=974503)
         finally:
             probe.seed(player, "DROP TRIGGER ignore_transfer_index")
-        assert "队伍成员索引更新失败" in failed and "队伍【转移红测队】" in failed, failed
+        assert "队伍成员记录更新失败" in failed and "队伍【转移红测队】" in failed, failed
         assert "队长已成功转移" not in failed, failed
         assert probe.rows(player, "SELECT leader,version FROM teams WHERE user_id=?", (team_id,)) == before_team
         assert probe.rows(player, "SELECT team_id,member_id,version FROM dungeon_team_members WHERE team_id=? ORDER BY member_id", (team_id,)) == before_members
@@ -75,12 +75,7 @@ def register(case):
             await probe.command("同意组队", actor="900002", number=974702)
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "队长转移状态保存失败"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET description='changed' WHERE user_id=NEW.user_id", "队长转移状态与请求不一致"),
-            ("AFTER UPDATE ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "队伍成员索引与队长状态不一致"),
-            ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='transfer'", "SELECT RAISE(IGNORE)", "队长转移回执保存失败"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "队长转移回执与请求不一致"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE teams SET leader='changed'", "队长转移状态与请求不一致"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "DELETE FROM dungeon_team_members", "队伍成员索引与队长状态不一致"),
+            ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='transfer'", "SELECT RAISE(IGNORE)", "队长转移记录保存失败"),
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(ABORT,'isolated command transfer abort')", None),
             ("BEFORE UPDATE ON dungeon_team_members", "1", "SELECT RAISE(ABORT,'isolated command transfer abort')", None),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='transfer'", "SELECT RAISE(ABORT,'isolated command transfer abort')", None),
@@ -95,7 +90,7 @@ def register(case):
                 if phrase:
                     assert phrase in failed and "队伍【转移故障队】" in failed, failed
                 else:
-                    assert "定位号：" in failed and "内部异常" in failed, failed
+                    assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
                     assert any("isolated command transfer abort" in row["exception"] for row in probe.calls[-1]["logs"])
                 assert projection(probe) == before
                 probe.evidence[str(index)] = {"failed_reply": failed, "logs": probe.calls[-1]["logs"], "rollback": True}
@@ -152,7 +147,7 @@ def register(case):
             probe.seed(player, "INSERT INTO player_dungeon_status(user_id,dungeon_status) VALUES('900001','exploring') "
                        "ON CONFLICT(user_id) DO UPDATE SET dungeon_status='exploring'")
             active = await probe.command("队长转让", "队长转让 [CQ:at,qq=900002]", number=974516)
-            assert "副本探索会话进行中" in active, active
+            assert "正在探索副本" in active, active
             probe.seed(player, "UPDATE player_dungeon_status SET dungeon_status='not_started' WHERE user_id='900001'")
             for table in ("teams", "dungeon_team_members", "team_cd"):
                 assert projection(probe)[table] == before[table], table
@@ -163,7 +158,8 @@ def register(case):
             same_target = await probe.command("转让队长", "转让队长 诊断对手", number=974517)
             assert "队长已成功转移给 诊断对手" in same_target and projection(probe) == committed, same_target
             changed_target = await probe.command("转移队长", "转移队长 诊断管理", number=974517)
-            assert "该操作号已用于不同内容的请求" in changed_target
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert reason_text("operation_conflict") in changed_target
             assert "队长已成功转移" not in changed_target and projection(probe) == committed, changed_target
 
             make_group = command_probe.make_event
@@ -208,7 +204,7 @@ def register(case):
             await probe.command("同意组队", actor="900002", number=974522)
             with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed transfer reply failure"))):
                 failed = await probe.command("转移队长", "转移队长 诊断对手", number=974523, allow_exception=True)
-        assert "定位号：" in failed and "内部异常" in failed, failed
+        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
         assert any("isolated committed transfer reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
         assert module.dungeon_team_application.snapshot("900100_974520").leader_id == "900002"
         assert probe.rows(probe.context.paths.player_db, "SELECT result_status FROM dungeon_team_operations WHERE operation_id='dungeon-team-transfer:974523:900001'") == [("applied",)]

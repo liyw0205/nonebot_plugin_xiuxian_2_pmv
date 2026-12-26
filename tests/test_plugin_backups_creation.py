@@ -159,7 +159,7 @@ def test_cleanup_uses_backup_timestamp_and_never_follows_symlinks(tmp_path: Path
     assert link.is_symlink()
 
 
-def test_creation_upload_and_cleanup_failures_do_not_fail_local_backup(tmp_path: Path) -> None:
+def test_creation_upload_failure_reports_partial_failure_and_preserves_local_backup(tmp_path: Path) -> None:
     repository, data, plugin = _repository(tmp_path)
     data.mkdir(parents=True)
     plugin.mkdir(parents=True)
@@ -171,9 +171,10 @@ def test_creation_upload_and_cleanup_failures_do_not_fail_local_backup(tmp_path:
 
     result = application.create_backup_with_details()
 
-    assert result.success is True
+    assert result.success is False
     assert result.cloud_uploaded is False
-    assert Path(result.result).is_file()
+    assert "部分失败" in str(result.result) and "offline" in str(result.result)
+    assert (data / "backups" / "backup_20261007_010203_v1.2.3.zip").is_file()
     assert runtime.cleanup_calls == 0
 
     runtime.upload_result = (True, "uploaded")

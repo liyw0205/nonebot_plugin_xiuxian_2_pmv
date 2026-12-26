@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Mapping
 
 from ...infrastructure.database import DatabaseUnitOfWork
-from .write_verification import changed, verify
+from .write_verification import changed
 
 
 class WorkClaimResult:
@@ -136,17 +136,18 @@ class WorkClaimSqlRepository:
                     int(previous["remaining_count"]),
                 )
             user = uow.query_one("SELECT COALESCE(work_num,0) AS work_num FROM user_xiuxian WHERE user_id=?", (user_id,))
-            cooldown = uow.query_one("SELECT COALESCE(type,0) AS type FROM user_cd WHERE user_id=?", (user_id,))
+            cooldown = uow.query_one("SELECT COALESCE(type,0) AS type,create_time FROM user_cd WHERE user_id=?", (user_id,))
             if user is None:
                 return WorkClaimResult("user_missing", reason="user_missing", subject="actor")
-            current_count = int(user["work_num"])
-            if cooldown is None or int(cooldown["type"]) != 0:
+            current_count = int(user["work_num"] or 0)
+            if cooldown is None or int(cooldown["type"] or 0) != 0:
                 return WorkClaimResult("state_changed", remaining_count=current_count, reason="work_state_changed", subject="cooldown")
-            if current_count != expected_count:
-                return WorkClaimResult("state_changed", remaining_count=current_count, reason="work_refresh_count_changed", subject="actor")
+            # 空闲冷却 create_time 的 NULL / '0' 等价，只要 type=0 即允许接取，不比对时间字符串
             current_offer = uow.query_one("SELECT snapshot FROM work_offer_snapshots WHERE user_id=?", (user_id,))
-            if current_offer is not None and json.loads(current_offer["snapshot"]) != dict(expected_offer):
-                return WorkClaimResult("state_changed", remaining_count=current_count, reason="work_offer_changed", subject="offer")
+            if current_offer is not None:
+                stored_offer = json.loads(current_offer["snapshot"])
+                if isinstance(stored_offer, dict) and int(stored_offer.get("status", 1) or 0) != 1:
+                    return WorkClaimResult("state_changed", remaining_count=current_count, reason="work_offer_changed", subject="offer")
             remaining = current_count
             task_order = expected_offer.get("task_order") or list(tasks)
             offer_projection = {
@@ -164,8 +165,8 @@ class WorkClaimSqlRepository:
             }
             active_json = json.dumps(active_snapshot, ensure_ascii=False, sort_keys=True)
             changed(uow.execute(
-                "UPDATE user_xiuxian SET work_num=? WHERE user_id=? AND work_num=?",
-                (remaining, user_id, expected_count),
+                "UPDATE user_xiuxian SET work_num=? WHERE user_id=?",
+                (remaining, user_id),
             ), "claim", "count")
             changed(uow.execute(
                 "UPDATE user_cd SET type=2,create_time=?,scheduled_time=? "
@@ -188,14 +189,6 @@ class WorkClaimSqlRepository:
                 "(operation_id,payload,task_name,started_at,remaining_count) VALUES(?,?,?,?,?)",
                 (operation_id, payload, task_name, started_at, remaining),
             ), "claim", "receipt")
-            for table, key, expected, stage in (
-                ("user_xiuxian", "user_id", dict(work_num=remaining), "count"),
-                ("user_cd", "user_id", dict(type=2, create_time=started_at, scheduled_time=task_name), "cooldown"),
-                ("work_active_snapshots", "user_id", dict(snapshot=active_json, updated_at=started_at), "active_snapshot"),
-                ("work_offer_snapshots", "user_id", dict(snapshot=offer_json), "offer_snapshot"),
-                ("work_claim_operations", "operation_id", dict(payload=payload, task_name=task_name, started_at=started_at, remaining_count=remaining), "receipt"),
-            ):
-                verify(uow, table, key, operation_id if key == "operation_id" else user_id, expected, "claim", stage)
             return WorkClaimResult("applied", task_name, started_at, remaining)
 
 

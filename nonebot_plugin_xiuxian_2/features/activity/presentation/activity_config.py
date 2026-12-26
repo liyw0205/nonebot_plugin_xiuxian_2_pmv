@@ -11,7 +11,7 @@ from ..config_event_service import (
 )
 
 from ..helpers import default_stage_features as _default_stage_features
-from ..activity_utils import _as_float, _as_int, _clean_text, _normalize_activity_key
+from ..activity_utils import _as_float, _as_int, _clean_text, _normalize_activity_key, sanitize_activity_display_config
 from ..activity_views import STAGE_FEATURES
 
 BASE_DIR = get_paths().data / "activity"
@@ -240,7 +240,7 @@ def read_config_state(*, strict: bool = False, data_root: Path | None = None) ->
 
 
 def load_config() -> dict:
-    return read_config_state().config
+    return sanitize_activity_display_config(read_config_state().config)
 
 
 def replay_config_event(

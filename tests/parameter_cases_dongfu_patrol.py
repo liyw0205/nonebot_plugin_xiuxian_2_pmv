@@ -78,14 +78,10 @@ def register(case):
 
     faults = (
         ("player-ignore", "game", "BEFORE UPDATE ON user_xiuxian BEGIN SELECT RAISE(IGNORE); END", "player_write_rejected", "玩家体力与灵石", False),
-        ("player-rewrite", "game", "AFTER UPDATE ON user_xiuxian BEGIN UPDATE user_xiuxian SET user_stamina=99; END", "player_projection_mismatch", "玩家体力与灵石", False),
         ("state-ignore", "player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "state_write_rejected", "巡山记录", False),
-        ("state-rewrite", "player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET patrol_guard=0; END", "state_projection_mismatch", "巡山记录", False),
         ("inventory-insert-ignore", "game", "BEFORE INSERT ON back BEGIN SELECT RAISE(IGNORE); END", "inventory_write_rejected", "灵息露", False),
         ("inventory-update-ignore", "game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END", "inventory_write_rejected", "灵息露", True),
-        ("inventory-rewrite", "game", "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=99; END", "inventory_projection_mismatch", "灵息露", True),
-        ("receipt-ignore", "game", "BEFORE INSERT ON dongfu_patrol_operations BEGIN SELECT RAISE(IGNORE); END", "receipt_write_rejected", "巡山回执", False),
-        ("receipt-rewrite", "game", "AFTER INSERT ON dongfu_patrol_operations BEGIN UPDATE dongfu_patrol_operations SET payload='changed'; END", "receipt_projection_mismatch", "巡山回执", False),
+        ("receipt-ignore", "game", "BEFORE INSERT ON dongfu_patrol_operations BEGIN SELECT RAISE(IGNORE); END", "receipt_write_rejected", "巡山记录", False),
     )
     for index, (label, database, trigger, suffix, subject_label, existing_item) in enumerate(faults):
         def build(database, trigger, suffix, subject_label, existing_item, index):
@@ -252,7 +248,7 @@ def register(case):
         reply = await _command(probe, number=970802)
         probe.evidence.update(reply=reply, before=before, after=_business(probe))
         assert _business(probe) == before, (reply, before, _business(probe))
-        assert reason_text("dongfu_patrol_receipt_write_rejected") in reply and "巡山回执" in reply, reply
+        assert reason_text("dongfu_patrol_receipt_write_rejected") in reply and "巡山记录" in reply, reply
         probe.seed(game, "DROP TRIGGER patrol_fault")
         success = await _command(probe, number=970802)
         assert "洞府巡山完成" in success and "今日巡山：1/3" in success, success

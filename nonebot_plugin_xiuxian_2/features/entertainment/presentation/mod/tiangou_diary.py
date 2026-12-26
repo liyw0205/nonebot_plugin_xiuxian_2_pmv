@@ -24,7 +24,7 @@ async def tiangou_diary_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessage
     if not text:
         await handle_send(
             bot, event,
-            "获取舔狗日记失败：接口返回为空",
+            "获取舔狗日记失败：未能取得日记内容",
             md_type="娱乐",
             k1="重试", v1="舔狗日记",
             k2="随机一言", v2="随机一言",

@@ -91,16 +91,25 @@ class InteractiveExpDailyRewardServiceTests(unittest.TestCase):
             (refused.status, refused.granted, duplicate.status, granted.status),
         )
 
-    def test_state_change_and_operation_failure_leave_state_unchanged(self) -> None:
-        self.assertEqual("state_changed", self.settle(expected_exp=99_999).status)
+    def test_balance_change_still_applies_and_operation_failure_rolls_back(self) -> None:
+        # Exp changed by other rewards must NOT block a daily reward claim (idempotency is via claim table + operation_id)
+        changed = self.settle("balance-changed-exp", expected_exp=99_999)
+        self.assertEqual("applied", changed.status)
+        with db_backend.connection(self.database) as conn:
+            self.assertLess(conn.execute("SELECT exp FROM user_xiuxian").fetchone()[0], 200_000)
 
         def fail(checkpoint: str) -> None:
             if checkpoint == "after_claim":
                 raise RuntimeError("injected failure")
 
+        # Fresh user with no prior claim -> failure rollback leaves balance unchanged
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("DELETE FROM interactive_exp_daily_reward_operations")
+            conn.execute("DELETE FROM interactive_exp_daily_claims")
+            conn.execute("UPDATE user_xiuxian SET exp=100000")
         self.service = InteractiveExpDailyRewardService(self.database, failure_hook=fail)
         with self.assertRaisesRegex(RuntimeError, "injected failure"):
-            self.settle(self.grant_operation)
+            self.settle("rollback-exp-op", expected_exp=100000)
         with db_backend.connection(self.database) as conn:
             self.assertEqual(100_000, conn.execute("SELECT exp FROM user_xiuxian").fetchone()[0])
             has_claim = conn.table_exists("interactive_exp_daily_claims") and conn.execute(

@@ -283,7 +283,7 @@ def register(case):
             "INSERT INTO illusion_user_state(user_id,period_key,question_index,today_choice) VALUES('900001',?,0,'已选择')",
             (period_key(MOMENT),))
         reply = await probe.command("日常")
-        assert "幻境寻心\n> ✅ 已参与" in reply.replace("\r", "\n"), reply
+        assert "幻境寻心：✅ 已参与" in reply.replace("\r", "\n"), reply
         probe.evidence["reply"] = reply
 
     for table, field in (("mix_elixir_info", "收取时间"), ("boss", "boss_battle_count")):

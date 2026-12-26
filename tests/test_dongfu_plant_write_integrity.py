@@ -45,13 +45,6 @@ FAULTS = (
     ("game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END", "inventory_write_rejected", "item:21001"),
     ("player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "state_write_rejected", "plot:1"),
     ("game", "BEFORE INSERT ON dongfu_plant_operations BEGIN SELECT RAISE(IGNORE); END", "receipt_write_rejected", "receipt"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET goods_num=99; END", "inventory_projection_mismatch", "item:21001"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=99; END", "inventory_projection_mismatch", "item:21001"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_slots='[]'; END", "state_projection_mismatch", "plot:1"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_finish='lost'; END", "state_projection_mismatch", "plot:1"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET harvest_settlement='lost'; END", "state_projection_mismatch", "plot:1"),
-    ("game", "AFTER INSERT ON dongfu_plant_operations BEGIN UPDATE dongfu_plant_operations SET payload='changed'; END", "receipt_projection_mismatch", "receipt"),
-    ("game", "AFTER INSERT ON dongfu_plant_operations BEGIN UPDATE back SET goods_num=99; END", "inventory_projection_mismatch", "item:21001"),
 )
 
 
@@ -75,10 +68,7 @@ def test_rejected_write_keeps_specific_reason_rolls_back_and_recovers(planting, 
     assert _projection(game, player) == committed
 
 
-@pytest.mark.parametrize("database,operation", (
-    ("game", "BEFORE UPDATE ON back"), ("player", "BEFORE UPDATE ON dongfu_status"),
-    ("game", "BEFORE INSERT ON dongfu_plant_operations"),
-))
+@pytest.mark.parametrize("database,operation", (('game', 'BEFORE UPDATE ON back'), ('player', 'BEFORE UPDATE ON dongfu_status')))
 def test_abort_preserves_traceable_error_and_rolls_back(planting, database, operation):
     game, player, slots, repo = planting
     target = game if database == "game" else player

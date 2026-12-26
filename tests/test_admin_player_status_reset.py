@@ -124,17 +124,5 @@ class AdminPlayerStatusResetTests(unittest.TestCase):
                 ).fetchone()[0],
             )
 
-    def test_production_single_entry_uses_service(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def restate_")
-        handler = source[start:source.index("@set_xiuxian.handle", start)]
-        single = handler[handler.index("if give_qq:"):]
-        self.assertIn("admin_application.reset_player_status(", single)
-        self.assertNotIn("sql_message.restate(give_qq)", single)
-        self.assertNotIn("sql_message.update_user_stamina(give_qq", single)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -55,9 +55,19 @@ class WorkStatusApplicationTests(unittest.TestCase):
     def test_aware_clock_uses_utc_offer_time_and_strict_expiration_boundary(self):
         with tempfile.TemporaryDirectory() as temp:
             db = Path(temp) / "game.db"
-            self._database(db, offer={"status": 1, "refresh_time": "2026-10-08 09:50:00"})
+            self._database(db, offer={"status": 1, "refresh_time": "2026-10-08T09:50:00+00:00"})
             app = WorkStatusApplication(db)
             boundary = datetime(2026, 10, 8, 18, 20, tzinfo=timezone(timedelta(hours=8)))
+            self.assertEqual(app.get_user_work_status("u", now=boundary)[0], 3)
+            self.assertEqual(app.get_user_work_status("u", now=boundary + timedelta(microseconds=1))[0], 4)
+
+    def test_beijing_naive_refresh_time_written_by_format_cd_time_expires_correctly(self):
+        with tempfile.TemporaryDirectory() as temp:
+            db = Path(temp) / "game.db"
+            # 北京时间 2026-10-08 17:50 刷新（= 09:50 UTC），30 分钟有效期到 18:20 北京
+            self._database(db, offer={"status": 1, "refresh_time": "2026-10-08 17:50:00.000000"})
+            app = WorkStatusApplication(db)
+            boundary = datetime(2026, 10, 8, 10, 20, tzinfo=timezone.utc)  # 18:20 北京
             self.assertEqual(app.get_user_work_status("u", now=boundary)[0], 3)
             self.assertEqual(app.get_user_work_status("u", now=boundary + timedelta(microseconds=1))[0], 4)
 

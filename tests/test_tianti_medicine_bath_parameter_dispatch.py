@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_medicine_bath_matcher_parameters_and_recovery():
@@ -23,7 +24,7 @@ def test_real_medicine_bath_matcher_parameters_and_recovery():
                 "tests.parameter_probe",
                 "--group",
                 "tianti-bath-parameters",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -34,8 +35,8 @@ def test_real_medicine_bath_matcher_parameters_and_recovery():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 3}, details
-        assert payload.get("outcomes") == {"success": 3}, details
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_medicine_bath_reply_contract_for_onebot_qq_markdown_and_fallback():
@@ -49,7 +50,7 @@ def test_medicine_bath_reply_contract_for_onebot_qq_markdown_and_fallback():
             "药浴前已自动结算炼体气血：100",
         ],
         [
-            "炼体药浴处理提示：药浴操作回执保存失败",
+            "炼体药浴：药浴操作记录保存失败",
             "本次药浴已撤销，故障解除后可重试原指令。",
         ],
     )

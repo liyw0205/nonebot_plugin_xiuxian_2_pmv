@@ -162,7 +162,7 @@ def download_xiuxian_data():
         if not success:
             logger.info(f"<yellow>所有代理下载失败，尝试直连下载...</yellow>")
             try:
-                response = requests.get(XIUXIAN_ZIP_URL, stream=True, timeout=30)
+                response = requests.get(XIUXIAN_ZIP_URL, stream=True, timeout=(10, 20))
                 response.raise_for_status()
 
                 total_size = int(response.headers.get('content-length', 0))
@@ -459,7 +459,7 @@ class UpdateManager:
             proxy_url = f"{proxy['url']}{original_url}"
             logger.info(f"尝试使用代理 {proxy['name']} 下载: {proxy_url}")
 
-            response = requests.get(proxy_url, stream=True, timeout=30)
+            response = requests.get(proxy_url, stream=True, timeout=(10, 20))
             response.raise_for_status()
 
             total_size = int(response.headers.get('content-length', 0))
@@ -623,11 +623,15 @@ class UpdateManager:
         return f"{base}/{enc}" if enc else base
 
     def _webdav_remote_exists(self, url: str, auth: tuple) -> bool:
+        r = None
         try:
             r = requests.head(url, auth=auth, timeout=15, allow_redirects=False)
-            return r.status_code in (200, 204, 206, 301, 302)
+            return r.status_code in (200, 204, 206)
         except Exception:
             return False
+        finally:
+            if r is not None:
+                r.close()
 
     def _webdav_mkcol_recursive(self, base_url: str, target_subdir: str, rel_dir: str, auth: tuple):
         """
@@ -645,8 +649,11 @@ class UpdateManager:
                 current = f"{current}/{p}" if current else p
                 url = self._webdav_join_url(base_url, current)
                 r = requests.request("MKCOL", url, auth=auth, timeout=15, allow_redirects=False)
-                if r.status_code not in (200, 201, 204, 301, 302, 405):
-                    return False, f"MKCOL失败: {current} HTTP {r.status_code}"
+                try:
+                    if r.status_code not in (200, 201, 204, 405):
+                        return False, f"MKCOL失败: {current} HTTP {r.status_code}"
+                finally:
+                    r.close()
             return True, "ok"
         except Exception as e:
             return False, f"创建目录异常: {e}"
@@ -698,6 +705,7 @@ class UpdateManager:
     # =========================
     def upload_backup_to_webdav(self, local_file: Path):
         """上传备份文件到WebDAV（保留 backups 下相对结构）"""
+        r = None
         try:
             cfg = XiuConfig()
             if not getattr(cfg, "cloud_backup_enabled", False):
@@ -707,16 +715,22 @@ class UpdateManager:
             if not ok:
                 return False, msg
 
-            if not local_file.exists():
+            local_file = Path(local_file)
+            if local_file.is_symlink() or not local_file.is_file():
                 return False, f"本地文件不存在: {local_file}"
 
             auth = paths["auth"]
 
             backup_root = get_paths().backups
             try:
-                rel = local_file.relative_to(backup_root).as_posix()
+                rel_path = local_file.resolve().relative_to(backup_root.resolve())
+                rel = rel_path.as_posix()
             except Exception:
-                rel = local_file.name
+                return False, "本地备份不在允许目录内"
+            from ...features.plugin_backups.retention import is_known_backup_name
+            folder = "" if rel_path.parent == Path(".") else rel_path.parent.as_posix()
+            if not is_known_backup_name(folder, rel_path.name):
+                return False, "不是已知类型的备份文件"
 
             cloud_rel = "/".join(x for x in [paths["plugin_rel"], rel] if x)
 
@@ -724,16 +738,13 @@ class UpdateManager:
             if rel_dir == ".":
                 rel_dir = ""
 
-            if self._webdav_remote_exists(self._webdav_join_url(paths["base_url"], cloud_rel), auth):
-                return True, f"远端已存在，跳过上传: {cloud_rel}"
-
             mk_ok, mk_msg = self._webdav_mkcol_recursive(paths["base_url"], "", rel_dir, auth)
             if not mk_ok:
                 return False, mk_msg
 
             remote_file_url = self._webdav_join_url(paths["base_url"], cloud_rel)
             with open(local_file, "rb") as f:
-                r = requests.put(remote_file_url, data=f, auth=auth, timeout=120)
+                r = requests.put(remote_file_url, data=f, auth=auth, timeout=120, allow_redirects=False)
 
             if r.status_code in (200, 201, 204):
                 return True, f"上传成功: {cloud_rel}"
@@ -741,85 +752,20 @@ class UpdateManager:
 
         except Exception as e:
             return False, f"WebDAV上传异常: {e}"
+        finally:
+            if r is not None:
+                r.close()
 
     def cleanup_webdav_old_backups(self):
-        """清理云端旧备份（按 webdav_delete_days）"""
+        """三类云端备份固定保留10天，仅清理同源同根的已知文件。"""
         try:
-            cfg = XiuConfig()
-            days_raw = getattr(cfg, "webdav_delete_days", 0)
-
-            if days_raw in ("", None):
-                return True, "未设置删除天数，跳过"
-
-            try:
-                days = int(days_raw)
-            except Exception:
-                return False, f"webdav_delete_days 非法: {days_raw}"
-
-            if days <= 0:
-                return True, "删除天数<=0，跳过"
-
+            if not self.plugin_backup_cloud_enabled():
+                return True, "云备份未开启，跳过云端清理"
             ok, msg, paths = self._get_webdav_paths()
             if not ok:
                 return False, msg
-
-            base_url = paths["base_url"]
-            auth = paths["auth"]
-            root_url = paths["plugin_url"]
-
-            headers = {"Depth": "infinity"}
-            body = """<?xml version="1.0" encoding="utf-8" ?>
-<d:propfind xmlns:d="DAV:">
-  <d:prop>
-    <d:getlastmodified />
-    <d:resourcetype />
-  </d:prop>
-</d:propfind>"""
-
-            r = requests.request(
-                "PROPFIND",
-                root_url,
-                data=body.encode("utf-8"),
-                headers=headers,
-                auth=auth,
-                timeout=30
-            )
-            if r.status_code not in (207, 200):
-                return False, f"PROPFIND失败 HTTP {r.status_code}"
-
-            import xml.etree.ElementTree as ET
-            ns = {"d": "DAV:"}
-            root = ET.fromstring(r.text)
-
-            deadline = datetime.utcnow() - timedelta(days=days)
-            deleted = 0
-            checked = 0
-
-            for resp in root.findall("d:response", ns):
-                href_el = resp.find("d:href", ns)
-                if href_el is None or not href_el.text:
-                    continue
-                href = href_el.text
-
-                rt = resp.find(".//d:resourcetype", ns)
-                is_collection = (rt is not None and rt.find("d:collection", ns) is not None)
-                if is_collection:
-                    continue
-
-                lm_el = resp.find(".//d:getlastmodified", ns)
-                lm = self._parse_webdav_time(lm_el.text if lm_el is not None else "")
-                if lm is None:
-                    continue
-
-                checked += 1
-                if lm < deadline:
-                    file_url = href if href.startswith(("http://", "https://")) else f"{base_url.rstrip('/')}/{href.lstrip('/')}"
-                    dr = requests.delete(file_url, auth=auth, timeout=20)
-                    if dr.status_code in (200, 202, 204):
-                        deleted += 1
-
-            return True, f"云端清理完成：检查{checked}个文件，删除{deleted}个（>{days}天）"
-
+            from ...features.plugin_backups.retention import cleanup_cloud_backups
+            return cleanup_cloud_backups(paths, datetime.now(timezone.utc), request=requests.request, delete=requests.delete)
         except Exception as e:
             return False, f"云端清理异常: {e}"
 
@@ -898,6 +844,12 @@ class UpdateManager:
 
     def backup_all_configs(self):
         return self._config_backup_application().backup_all_configs()
+
+    def backup_all_configs_for_update(self):
+        return self._config_backup_application().backup_all_configs_for_update()
+
+    def cleanup_update_config_backup(self, path):
+        return self._config_backup_application().cleanup_update_config_backup(path)
 
     def cleanup_download(self, archive_path):
         path = Path(archive_path).resolve()
@@ -1446,14 +1398,10 @@ class UpdateManager:
         return self._database_backup_application().create_backup()
 
     @staticmethod
-    def _local_backup_keep_days(default: int = 10) -> int:
-        """本地备份保留天数：XiuConfig.local_backup_keep_days；0=不清理。"""
-        try:
-            raw = getattr(XiuConfig(), "local_backup_keep_days", default)
-            days = int(raw)
-        except Exception:
-            days = int(default)
-        return max(0, days)
+    def _local_backup_keep_days(default: int = 7) -> int:
+        """兼容旧入口，三类本地备份固定保留7天。"""
+        from ...features.plugin_backups.retention import LOCAL_KEEP_DAYS
+        return LOCAL_KEEP_DAYS
 
     @staticmethod
     def _backup_file_timestamp(path: Path) -> datetime | None:
@@ -1480,45 +1428,16 @@ class UpdateManager:
         keep_days: int | None = None,
         patterns: tuple[str, ...] | list[str] | str | None = None,
     ):
-        """清理本地旧备份。
-
-        - keep_days: None 用配置 local_backup_keep_days；0 表示跳过
-        - patterns: 文件 glob，默认 *.zip（兼容旧调用）
-        """
+        """兼容旧参数，但只按统一固定策略清理已知三类目录。"""
         try:
-            backup_dir = Path(backup_dir)
-            if not backup_dir.exists():
-                return True, "备份目录不存在，跳过清理"
-            if keep_days is None:
-                keep_days = self._local_backup_keep_days()
-            keep_days = int(keep_days)
-            if keep_days <= 0:
-                return True, "本地保留天数<=0，跳过清理"
-
-            if patterns is None:
-                patterns = ("*.zip",)
-            elif isinstance(patterns, str):
-                patterns = (patterns,)
-
-            now = datetime.now()
-            deleted = 0
-            seen: set[Path] = set()
-            for pattern in patterns:
-                for f in backup_dir.glob(pattern):
-                    if not f.is_file() or f in seen:
-                        continue
-                    seen.add(f)
-                    t = self._backup_file_timestamp(f)
-                    if t is None:
-                        continue
-                    if (now - t).days > keep_days:
-                        try:
-                            f.unlink()
-                            deleted += 1
-                            logger.info(f"[本地备份] 清理旧文件: {f.name}")
-                        except Exception as e:
-                            logger.warning(f"[本地备份] 删除失败 {f.name}: {e}")
-            return True, f"本地旧备份清理完成：删除{deleted}个（>{keep_days}天）"
+            if self.plugin_backup_cloud_enabled():
+                return True, "云备份已开启，跳过本地按龄清理"
+            root = get_paths().backups
+            candidate = Path(backup_dir)
+            if candidate not in (root, root / "db_backup", root / "config_backups"):
+                return False, "清理目录不在允许的备份根目录内"
+            from ...features.plugin_backups.retention import cleanup_local_backups
+            return cleanup_local_backups(root, datetime.now())
         except Exception as e:
             return False, f"清理旧备份失败: {e}"
 

@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.clock_parsing import to_business_naive
 from .schema import (
     PAST_LIFE_COLUMNS,
     SCHEMA_MISSING,
@@ -79,14 +80,7 @@ class PastLifeStartSqlRepository:
 
     @staticmethod
     def _parse_time(value):
-        if not value:
-            return None
-        if isinstance(value, datetime):
-            return value
-        try:
-            return datetime.strptime(str(value), "%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            return None
+        return to_business_naive(value)
 
     def _schema_ready(self, uow) -> bool:
         """Startup migration `past_life.002` owns these tables; verify, never create."""

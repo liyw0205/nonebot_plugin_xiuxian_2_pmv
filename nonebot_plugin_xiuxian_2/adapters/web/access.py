@@ -12,8 +12,6 @@ class WebPermission(str, Enum):
     BACKUP = "backup"
     UPDATE = "update"
     SCHEDULER = "scheduler"
-    TERMINAL_CONFIRM = "terminal_confirm"
-    TERMINAL = "terminal"
     LOCAL_UPLOAD = "local_upload"
 
 
@@ -63,6 +61,10 @@ WEB_ENDPOINT_PERMISSIONS = {
     "delete_backup": WebPermission.BACKUP,
     "delete_config_backup": WebPermission.BACKUP,
     "command_registry": WebPermission.READ,
+    "skin_theme_page": WebPermission.READ,
+    "skin_theme_apply": WebPermission.DATABASE_WRITE,
+    "skin_theme_set_slot": WebPermission.DATABASE_WRITE,
+    "skin_theme_clear": WebPermission.DATABASE_WRITE,
     "api_command_registry_toggle": WebPermission.DATABASE_WRITE,
     "api_command_registry_bulk_toggle": WebPermission.DATABASE_WRITE,
     "scheduler_management": WebPermission.SCHEDULER,
@@ -111,6 +113,7 @@ WEB_ENDPOINT_PERMISSIONS = {
     "api_messages_revoke": WebPermission.MESSAGE,
     "api_messages_bots": WebPermission.READ,
     "api_messages_media_proxy": WebPermission.READ,
+    "api_messages_uploaded_media": WebPermission.READ,
     "api_messages_markdown_preview": WebPermission.READ,
     "api_messages_group_remark": WebPermission.MESSAGE,
     "api_messages_session_pin": WebPermission.MESSAGE,
@@ -135,11 +138,6 @@ WEB_ENDPOINT_PERMISSIONS = {
     "api_dashboard_summary": WebPermission.READ,
     "search_users": WebPermission.READ,
     "download_file": WebPermission.READ,
-    "terminal_confirm": WebPermission.TERMINAL_CONFIRM,
-    "terminal": WebPermission.TERMINAL,
-    "terminal_output": WebPermission.TERMINAL,
-    "terminal_write": WebPermission.TERMINAL,
-    "terminal_pwd": WebPermission.TERMINAL,
     "upload_api_image": WebPermission.LOCAL_UPLOAD,
 }
 

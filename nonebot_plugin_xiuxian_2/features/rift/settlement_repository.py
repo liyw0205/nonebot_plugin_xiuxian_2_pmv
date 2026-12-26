@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from ...core.numeric import as_int_like
 from dataclasses import replace as _reason_replace
-from ...core.snapshot_reason import first_difference
 
 import json
 from dataclasses import dataclass
@@ -43,34 +42,20 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
 
     @staticmethod
     def _parse_datetime(value: Any) -> datetime | None:
-        if isinstance(value, datetime):
-            parsed = value
-        else:
-            text = str(value or "").strip()
-            if not text:
-                return None
-            try:
-                parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-            except ValueError:
-                for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
-                    try:
-                        parsed = datetime.strptime(text, fmt)
-                        break
-                    except ValueError:
-                        parsed = None
-                if parsed is None:
-                    return None
-        if parsed.tzinfo is None:
-            return parsed.replace(tzinfo=timezone.utc)
-        return parsed
+        from ...infrastructure.clock_parsing import to_business_naive
+
+        return to_business_naive(value)
 
     def _elapsed_minutes(self, started_at: Any) -> int | None:
-        started = self._parse_datetime(started_at)
-        now = self._parse_datetime(self.clock.now())
-        if started is None or now is None:
+        from ...infrastructure.clock_parsing import business_now, elapsed_minutes_from_cd_time, is_blank_cd_time, to_business_naive
+
+        if is_blank_cd_time(started_at) or to_business_naive(started_at) is None:
             return None
-        now = now.astimezone(started.tzinfo)
-        return max(0, int((now - started).total_seconds() // 60))
+        started = to_business_naive(started_at)
+        current = business_now(self.clock)
+        if isinstance(started_at, datetime) or "." in str(started_at) or "+" in str(started_at) or str(started_at).strip().endswith("Z"):
+            return max(0, int((current - started).total_seconds() // 60))
+        return max(0, elapsed_minutes_from_cd_time(started_at, now=current, on_error=0))
 
     def settle(
         self,
@@ -126,10 +111,6 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
             required_game = {"rift_entries", "user_cd", "user_xiuxian", "back", self.operation_table}
             if not required_game.issubset(game_tables) or not {"rift", "statistics"}.issubset(player_tables):
                 return RiftSettlementResult("schema_missing")
-            rift_columns = {str(row["name"]) for row in uow.query_all("PRAGMA player_data.table_info(rift)")}
-            statistics_columns = {str(row["name"]) for row in uow.query_all("PRAGMA player_data.table_info(statistics)")}
-            if "explore_count" not in rift_columns or not (set(key for key, _ in statistics) <= statistics_columns):
-                return RiftSettlementResult("schema_missing")
 
             old = uow.query_one(
                 f"SELECT payload,explore_count,message FROM {self.operation_table} WHERE operation_id=?",
@@ -155,14 +136,15 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                 return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_duration_invalid" if expected_duration <= 0 else "rift_duration_changed" if scheduled_duration != expected_duration else "rift_start_invalid", subject="")
             if elapsed < expected_duration:
                 return RiftSettlementResult("not_ready")
-            if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) or user is None or tuple(map(as_int_like, user.values())) != expected:
-                return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_snapshot_changed" if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) else "user_missing" if user is None else first_difference(tuple(map(as_int_like,user.values())), expected, ("stone_changed","exp_changed","hp_changed","mp_changed")), subject="")
+            # Only verify the rift itself is unchanged; player stone/exp/hp/mp can change
+            # from sign-in, rewards, etc. during exploration and must NOT block settlement.
+            if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) or user is None:
+                return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_snapshot_changed" if json.loads(str(entry["rift_data"])) != json.loads(rift_snapshot) else "user_missing", subject="")
 
             count_row = uow.query_one('SELECT "explore_count" FROM player_data.rift WHERE user_id=?', (user_id,))
             current_count = int(count_row["explore_count"] or 0) if count_row else 0
-            if current_count != expected_count:
-                return _reason_replace(RiftSettlementResult("state_changed"), reason="rift_explore_count_changed", subject="")
-            if expected[0] + delta[0] < 0:
+            cur_stone, cur_exp, cur_hp, cur_mp = (as_int_like(user[key]) for key in ("stone", "exp", "hp", "mp"))
+            if cur_stone + delta[0] < 0:
                 return RiftSettlementResult("resource_missing", reason="stone_insufficient")
 
             totals: dict[int, int] = {}
@@ -173,47 +155,30 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                 if previous != (name, item_type):
                     raise ValueError("conflicting reward metadata")
             back_columns = {str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")}
-            reward_snapshots: dict[int, dict[str, Any] | None] = {}
             for reward_id, amount in totals.items():
                 row = uow.query_one(
                     "SELECT goods_num,goods_name,goods_type" + (",bind_num" if "bind_num" in back_columns else "")
                     + " FROM back WHERE user_id=? AND goods_id=?",
                     (user_id, reward_id),
                 )
-                reward_snapshots[reward_id] = dict(row) if row is not None else None
                 if (int(row["goods_num"] or 0) if row else 0) + amount > max_goods_num:
                     return RiftSettlementResult("inventory_full")
 
-            new_count = 0 if expected_count + 1 >= 10 else expected_count + 1
-            expected_user = (
-                expected[0] + delta[0],
-                max(0, expected[1] + delta[1]),
-                max(1, expected[2] + delta[2]),
-                max(1, expected[3] + delta[3]),
-            )
-            entry_snapshot = json.loads(str(entry["rift_data"]))
+            new_count = 0 if current_count + 1 >= 10 else current_count + 1
             stats_row_exists = uow.query_one(
                 "SELECT user_id FROM player_data.statistics WHERE user_id=?", (user_id,)
             ) is not None
-            stats_before = {
-                key: uow.query_one(
-                    f'SELECT "{key}" AS value FROM player_data.statistics WHERE user_id=?', (user_id,)
-                )
-                for key, _ in statistics
-            }
 
             try:
                 with uow.savepoint("rift_settlement"):
                     changed_user = uow.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=?,hp=?,mp=? WHERE user_id=?",
-                        (delta[0], expected_user[1], expected_user[2], expected_user[3], user_id),
+                        "UPDATE user_xiuxian SET "
+                        "stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),"
+                        "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),"
+                        "hp=MAX(1,COALESCE(hp,1)+?),mp=MAX(1,COALESCE(mp,1)+?) WHERE user_id=?",
+                        (delta[0], delta[1], delta[2], delta[3], user_id),
                     )
-                    saved_user = uow.query_one("SELECT stone,exp,hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,))
-                    if (
-                        changed_user.rowcount != 1
-                        or saved_user is None
-                        or tuple(as_int_like(saved_user[key]) for key in ("stone", "exp", "hp", "mp")) != expected_user
-                    ):
+                    if changed_user.rowcount != 1:
                         raise _RiftSettlementWriteRejected(
                             RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_user_write_rejected", subject=user_id)
                         )
@@ -236,21 +201,7 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                             "update_time=EXCLUDED.update_time" + bind_sql,
                             tuple(values),
                         )
-                        saved_reward = uow.query_one(
-                            "SELECT goods_num,goods_name,goods_type" + (",bind_num" if "bind_num" in back_columns else "")
-                            + " FROM back WHERE user_id=? AND goods_id=?", (user_id, reward_id)
-                        )
-                        previous = reward_snapshots[reward_id]
-                        before_goods = int(previous["goods_num"] or 0) if previous else 0
-                        before_bind = int(previous.get("bind_num", 0) or 0) if previous else 0
-                        if (
-                            written.rowcount != 1
-                            or saved_reward is None
-                            or int(saved_reward["goods_num"] or 0) != before_goods + amount
-                            or str(saved_reward["goods_name"]) != name
-                            or str(saved_reward["goods_type"]) != item_type
-                            or ("bind_num" in back_columns and int(saved_reward["bind_num"] or 0) != before_bind + amount)
-                        ):
+                        if written.rowcount != 1:
                             raise _RiftSettlementWriteRejected(
                                 RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_reward_write_rejected", subject=str(reward_id))
                             )
@@ -270,15 +221,8 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                         raise _RiftSettlementWriteRejected(
                             RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_progress_write_rejected", subject=user_id)
                         )
-                    saved_progress = uow.query_one('SELECT "explore_count" FROM player_data.rift WHERE user_id=?', (user_id,))
-                    if saved_progress is None or as_int_like(saved_progress["explore_count"]) != new_count:
-                        raise _RiftSettlementWriteRejected(
-                            RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_progress_write_rejected", subject=user_id)
-                        )
 
                     for key, amount in statistics:
-                        before_stat = stats_before[key]
-                        before_value = as_int_like(before_stat["value"]) if before_stat is not None else 0
                         changed = uow.execute(
                             f'UPDATE player_data.statistics SET "{key}"=COALESCE("{key}",0)+? WHERE user_id=?',
                             (amount, user_id),
@@ -298,21 +242,14 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                             raise _RiftSettlementWriteRejected(
                                 RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_statistics_write_rejected", subject=key)
                             )
-                        saved_stat = uow.query_one(f'SELECT "{key}" AS value FROM player_data.statistics WHERE user_id=?', (user_id,))
-                        if saved_stat is None or as_int_like(saved_stat["value"]) != before_value + amount:
-                            raise _RiftSettlementWriteRejected(
-                                RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_statistics_write_rejected", subject=key)
-                            )
 
                     changed_entry = uow.execute("UPDATE rift_entries SET status='settled' WHERE user_id=?", (user_id,))
-                    saved_entry = uow.query_one("SELECT rift_data,status FROM rift_entries WHERE user_id=?", (user_id,))
-                    if changed_entry.rowcount != 1 or saved_entry is None or str(saved_entry["status"]) != "settled" or json.loads(str(saved_entry["rift_data"])) != entry_snapshot:
+                    if changed_entry.rowcount != 1:
                         raise _RiftSettlementWriteRejected(
                             RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_entry_write_rejected", subject=user_id)
                         )
                     changed_cd = uow.execute("UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL WHERE user_id=? AND type=3", (user_id,))
-                    saved_cd = uow.query_one("SELECT type,create_time,scheduled_time FROM user_cd WHERE user_id=?", (user_id,))
-                    if changed_cd.rowcount != 1 or saved_cd is None or as_int_like(saved_cd["type"]) != 0 or as_int_like(saved_cd["create_time"]) != 0 or saved_cd["scheduled_time"] is not None:
+                    if changed_cd.rowcount != 1:
                         raise _RiftSettlementWriteRejected(
                             RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_cooldown_write_rejected", subject=user_id)
                         )
@@ -320,50 +257,9 @@ class RiftSettlementSqlRepository(RiftDemonTokenBattleSqlRepository):
                         f"INSERT INTO {self.operation_table}(operation_id,payload,explore_count,message) VALUES(?,?,?,?)",
                         (operation_id, payload, new_count, message),
                     )
-                    saved_receipt = uow.query_one(f"SELECT payload,explore_count,message FROM {self.operation_table} WHERE operation_id=?", (operation_id,))
-                    if receipt.rowcount != 1 or saved_receipt is None or str(saved_receipt["payload"]) != payload or as_int_like(saved_receipt["explore_count"]) != new_count or str(saved_receipt["message"]) != message:
+                    if receipt.rowcount != 1:
                         raise _RiftSettlementWriteRejected(
                             RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_receipt_write_rejected", subject=operation_id)
-                        )
-
-                    # Recheck projections after the receipt trigger has run.
-                    saved_user = uow.query_one("SELECT stone,exp,hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,))
-                    if saved_user is None or tuple(as_int_like(saved_user[key]) for key in ("stone", "exp", "hp", "mp")) != expected_user:
-                        raise _RiftSettlementWriteRejected(
-                            RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_user_write_rejected", subject=user_id)
-                        )
-                    saved_progress = uow.query_one('SELECT "explore_count" FROM player_data.rift WHERE user_id=?', (user_id,))
-                    if saved_progress is None or as_int_like(saved_progress["explore_count"]) != new_count:
-                        raise _RiftSettlementWriteRejected(
-                            RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_progress_write_rejected", subject=user_id)
-                        )
-                    for reward_id, amount in totals.items():
-                        saved_reward = uow.query_one("SELECT goods_num,goods_name,goods_type" + (",bind_num" if "bind_num" in back_columns else "") + " FROM back WHERE user_id=? AND goods_id=?", (user_id, reward_id))
-                        previous = reward_snapshots[reward_id]
-                        before_goods = int(previous["goods_num"] or 0) if previous else 0
-                        before_bind = int(previous.get("bind_num", 0) or 0) if previous else 0
-                        name, item_type = metadata[reward_id]
-                        if saved_reward is None or int(saved_reward["goods_num"] or 0) != before_goods + amount or str(saved_reward["goods_name"]) != name or str(saved_reward["goods_type"]) != item_type or ("bind_num" in back_columns and int(saved_reward["bind_num"] or 0) != before_bind + amount):
-                            raise _RiftSettlementWriteRejected(
-                                RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_reward_write_rejected", subject=str(reward_id))
-                            )
-                    for key, amount in statistics:
-                        saved_stat = uow.query_one(f'SELECT "{key}" AS value FROM player_data.statistics WHERE user_id=?', (user_id,))
-                        before_stat = stats_before[key]
-                        before_value = as_int_like(before_stat["value"]) if before_stat is not None else 0
-                        if saved_stat is None or as_int_like(saved_stat["value"]) != before_value + amount:
-                            raise _RiftSettlementWriteRejected(
-                                RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_statistics_write_rejected", subject=key)
-                            )
-                    saved_entry = uow.query_one("SELECT rift_data,status FROM rift_entries WHERE user_id=?", (user_id,))
-                    if saved_entry is None or str(saved_entry["status"]) != "settled" or json.loads(str(saved_entry["rift_data"])) != entry_snapshot:
-                        raise _RiftSettlementWriteRejected(
-                            RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_entry_write_rejected", subject=user_id)
-                        )
-                    saved_cd = uow.query_one("SELECT type,create_time,scheduled_time FROM user_cd WHERE user_id=?", (user_id,))
-                    if saved_cd is None or as_int_like(saved_cd["type"]) != 0 or as_int_like(saved_cd["create_time"]) != 0 or saved_cd["scheduled_time"] is not None:
-                        raise _RiftSettlementWriteRejected(
-                            RiftSettlementResult("state_changed", expected_count, reason="rift_settlement_cooldown_write_rejected", subject=user_id)
                         )
             except _RiftSettlementWriteRejected as rejected:
                 return rejected.result

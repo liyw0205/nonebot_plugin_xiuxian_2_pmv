@@ -44,8 +44,9 @@ class PluginEntrypointTests(unittest.TestCase):
         from nonebot_plugin_xiuxian_2.bootstrap.entrypoints import feature_plugin_modules
 
         modules = feature_plugin_modules("nonebot_plugin_xiuxian_2")
-        self.assertEqual(len(modules), 41)
-        self.assertEqual(len({name.rsplit(".", 1)[-1] for name in modules}), 41)
+        self.assertEqual(len(modules), 42)
+        self.assertEqual(len({name.rsplit(".", 1)[-1] for name in modules}), 42)
+        self.assertIn("nonebot_plugin_xiuxian_2.features.skins.presentation.skins_commands", modules)
         self.assertIn("nonebot_plugin_xiuxian_2.features.growth.presentation.growth_commands", modules)
         self.assertIn("nonebot_plugin_xiuxian_2.features.daily.presentation.daily_commands", modules)
         for name in modules:
@@ -160,6 +161,8 @@ assert settings.get("p4_test_value") == "later-host"
             self.assertEqual(command_feature_identity(prefix + ".adapters.nonebot.growth.helper"), "")
 
     def test_bank_regex_matcher_is_registered_under_its_feature_control_identity(self) -> None:
+        import nonebot
+        nonebot.init(_env_file=None)
         from nonebot_plugin_xiuxian_2.adapters.nonebot import bank as bank_adapter
         from nonebot_plugin_xiuxian_2.adapters.nonebot import matchers
 
@@ -214,9 +217,9 @@ assert settings.get("p4_test_value") == "later-host"
         registry = FeatureRegistry()
         registry.register(FEATURE)
         self.assertEqual(set(legacy_command_candidates("growth")), {
-            ("修行目标", ("新手引导",), "user"),
-            ("领取成长奖励", (), "user"),
-            ("修行目标帮助", (), "user"),
+            ("修行目标", ("修仙目标", "成长目标", "新手引导"), "user"),
+            ("领取成长奖励", ("领取修仙目标奖励", "领取新手奖励"), "user"),
+            ("修行目标帮助", ("修仙目标帮助", "新手引导帮助"), "user"),
         })
 
 

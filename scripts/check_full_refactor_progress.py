@@ -565,15 +565,27 @@ def _closing_adapter_contracts(source: str) -> dict[str, bool]:
     local = _owner_function(source, "_local_runtime_now")
     enter = _owner_function(source, "in_closing_")
     leave = _owner_function(source, "out_closing_")
-    local_ok = local is not None and [ast.unparse(node) for node in local.body] == [
-        "current = runtime_clock.now()",
-        "return current.astimezone().replace(tzinfo=None) if current.tzinfo is not None else current",
-    ]
+    local_body = [ast.unparse(node) for node in local.body] if local is not None else []
+    local_ok = local is not None and (
+        local_body in (["return business_now(runtime_clock)"], ["from ....infrastructure.clock_parsing import business_now", "return business_now(runtime_clock)"])
+        or local_body == [
+            "current = runtime_clock.now()",
+            "return current.astimezone().replace(tzinfo=None) if current.tzinfo is not None else current",
+        ]
+    )
     enter_calls = [node for node in _walk(enter) if isinstance(node, ast.Call)] if enter else []
-    enter_ok = any(ast.unparse(node.func) == "buff_application.closing_enter"
-                   and any(keyword.arg == "started_at" and ast.unparse(keyword.value) ==
-                           "_local_runtime_now().strftime('%Y-%m-%d %H:%M:%S.%f')"
-                           for keyword in node.keywords) for node in enter_calls)
+    valid_started_formats = {
+        "_local_runtime_now().strftime('%Y-%m-%d %H:%M:%S.%f')", "_local_runtime_now().strftime(\"%Y-%m-%d %H:%M:%S.%f\")",
+        "format_cd_time(_local_runtime_now())",
+    }
+    enter_ok = any(
+        ast.unparse(node.func) == "buff_application.closing_enter"
+        and any(
+            keyword.arg == "started_at" and ast.unparse(keyword.value) in valid_started_formats
+            for keyword in node.keywords
+        )
+        for node in enter_calls
+    )
     alias_registered = any(isinstance(node, ast.Assign)
                            and any(isinstance(target, ast.Name) and target.id == "out_closing" for target in node.targets)
                            and isinstance(node.value, ast.Call) and ast.unparse(node.value.func) == "on_command"
@@ -2758,7 +2770,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 token in interactive_repository_source
                 for token in (
                     "def settle_exp(",
-                    "UPDATE user_xiuxian SET exp = ?",
+                    "xiuxian_int_add(COALESCE(exp,0)",
                     "def settle_stone(",
                     "UPDATE user_xiuxian SET stone = xiuxian_int_store(",
                     "def claim_greeting(",
@@ -4013,8 +4025,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "cloud_and_local_retention_failures_do_not_invalidate_local_archive": (
                 "defer_cloud_cleanup" in plugin_backup_creation_application
-                and "cleanup_local_backups" in plugin_backup_creation_application
-                and "def test_creation_upload_and_cleanup_failures_do_not_fail_local_backup" in plugin_backup_creation_tests
+                and "cleanup_known_local_backups" in plugin_backup_creation_application
+                and "def test_creation_upload_failure_reports_partial_failure_and_preserves_local_backup" in plugin_backup_creation_tests
                 and "def test_cleanup_uses_backup_timestamp_and_never_follows_symlinks" in plugin_backup_creation_tests
             ),
             "status": "plugin_zip_creation_and_legacy_adapter_have_a_feature_owner",
@@ -6247,7 +6259,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "closing_enter_rejection_and_replay_statuses_explicit": (
                 all(
-                    f'ClosingEnterResult("{status}")' in buff_closing_enter_repository
+                    (f'ClosingEnterResult("{status}")' in buff_closing_enter_repository or f'ClosingEnterResult("{status}",' in buff_closing_enter_repository)
                     for status in (
                         "schema_missing", "user_missing", "ineligible", "busy",
                     )
@@ -6255,8 +6267,8 @@ def _slice_status() -> dict[str, dict[str, object]]:
                 and _closing_enter_write_rejections_owned(buff_closing_enter_repository)
                 and "operation_conflict" in buff_application_source
                 and "previous.replay()" in buff_application_source
-                and 'result_status == "ineligible"' in buff_closing_enter_handler
-                and 'if result.ok and (result_status == "duplicate" or result.replayed)' in buff_closing_enter_handler
+                and ('result_status == "ineligible"' in buff_closing_enter_handler or "result_status == 'ineligible'" in buff_closing_enter_handler.replace(chr(34), chr(39)))
+                and ('if result.ok and (result_status == "duplicate" or result.replayed)' in buff_closing_enter_handler or "result_status == 'duplicate' or result.replayed" in buff_closing_enter_handler.replace(chr(34), chr(39)))
             ),
             "closing_enter_request_path_has_no_ddl": all(
                 token not in buff_closing_enter_repository
@@ -6840,7 +6852,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
                     "def test_real_handlers_and_router_share_registered_and_unregistered_state",
                     "def test_failed_write_results_are_never_reported_as_success",
                     "def test_replayed_ban_after_unban_neither_rebans_nor_claims_current_ban",
-                    "def test_storage_failure_blocks_only_routed_nonadmin_matchers",
+                    "def test_storage_failure_does_not_false_ban_routed_matchers",
                     "def test_admin_and_unrouted_candidates_skip_lookup_and_remain_available",
                 ))
             ),
@@ -7011,7 +7023,7 @@ def _slice_status() -> dict[str, dict[str, object]]:
             ),
             "item_grant_schema_missing_reported": (
                 'result.status == "schema_missing"' in admin_item_grant_handler
-                and '"schema_missing": "管理员物品服务尚未就绪，请检查启动迁移。"' in admin_asset_application
+                and '"schema_missing": "管理员物品功能暂不可用，请联系管理员处理。"' in admin_asset_application
             ),
             "item_grant_migration_game_only": (
                 '"admin_asset.006"' not in plugin[

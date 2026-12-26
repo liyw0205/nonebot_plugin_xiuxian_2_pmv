@@ -40,6 +40,7 @@ def register(case):
     @case("map-seed-purchase-valid", "购买种子", "真实种子名 数量2", "真实种子商店节点、100000000灵石、空库存",
           "精确购买2份种子，扣真实价格并写库存，重放不重复", group="map-seed-purchase")
     async def seed_buy(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_seed_purchase
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from nonebot_plugin_xiuxian_2.infrastructure.database.ledger import OperationLedger
@@ -70,7 +71,7 @@ def register(case):
         changed = await probe.command(
             "购买种子", f"购买种子 {seed['name']} 3", number=970002, allow_exception=True
         )
-        assert "不同内容" in changed and backpack(probe) == saved and balances(probe) == after, changed
+        assert reason_text("operation_conflict") in changed and backpack(probe) == saved and balances(probe) == after, changed
         database = probe.context.paths.game_db
         legacy_operation = "map-seed-purchase:900001:970004"
         probe.seed(
@@ -168,9 +169,10 @@ def register(case):
 
     @case("map-seed-purchase-input-and-business-boundaries", "购买种子", "非法/未知/非商店/余额/背包上限",
           "隔离真实节点、钱包、背包和迁移表",
-          "拒绝路径返回具体状态且不改钱包、库存或购买回执",
+          "拒绝路径返回具体状态且不改钱包、库存或购买记录",
           group="map-seed-purchase", outcome="rejection")
     async def seed_purchase_boundaries(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_seed_purchase
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from nonebot_plugin_xiuxian_2.infrastructure.database.ledger import OperationLedger
@@ -229,7 +231,7 @@ def register(case):
         conflict_reply = await probe.command(
             "购买种子", f"购买种子 {seed['name']} 2", number=970059, timeout=30
         )
-        assert "不同内容" in conflict_reply, conflict_reply
+        assert reason_text("operation_conflict") in conflict_reply, conflict_reply
         assert before_conflict == (
             probe.rows(game, "SELECT stone FROM user_xiuxian WHERE user_id='900001'"),
             probe.rows(game, "SELECT goods_num,bind_num FROM back WHERE user_id='900001' ORDER BY goods_id"),
@@ -286,14 +288,16 @@ def register(case):
         )
         assert after_full == before_full
 
-        probe.seed(game, "UPDATE back SET goods_num=1,bind_num=-1 WHERE user_id='900001' AND goods_id=21001")
+        # AGENTS 业务契约：派生列 bind_num 与手算值不同不作为拒绝理由，正常完成购买；
+        # goods_num 为负数属于真实非法库存，仍拒绝并保留物品 ID 提示。
+        probe.seed(game, "UPDATE back SET goods_num=-1,bind_num=-1 WHERE user_id='900001' AND goods_id=21001")
         reply = await probe.command(
             "购买种子", f"购买种子 {seed['name']} 1", number=970064, timeout=30, allow_exception=True
         )
         assert reason_text("map_seed_purchase_inventory_invalid") in reply, reply
         assert "背包物品（ID 21001）" in reply, reply
         assert probe.rows(game, "SELECT stone FROM user_xiuxian WHERE user_id='900001'") == before_full[0]
-        assert probe.rows(game, "SELECT goods_num,bind_num FROM back WHERE user_id='900001' AND goods_id=21001") == [(1, -1)]
+        assert probe.rows(game, "SELECT goods_num,bind_num FROM back WHERE user_id='900001' AND goods_id=21001") == [(-1, -1)]
         assert probe.rows(game, "SELECT * FROM map_seed_purchase_operations ORDER BY operation_id") == before_full[2]
         probe.evidence["boundary_branches"] = len(checks) + 6
 
@@ -359,23 +363,14 @@ def register(case):
         faults = (
             ("stone", "BEFORE UPDATE OF stone ON user_xiuxian WHEN NEW.user_id='900001' "
              "BEGIN SELECT RAISE(IGNORE); END", "map_seed_purchase_stone_write_rejected"),
-            ("stone", "AFTER UPDATE OF stone ON user_xiuxian WHEN NEW.user_id='900001' "
-             "BEGIN UPDATE user_xiuxian SET stone=NEW.stone+1 WHERE user_id=NEW.user_id; END",
-             "map_seed_purchase_stone_projection_mismatch"),
             ("stone", "BEFORE UPDATE OF stone ON user_xiuxian WHEN NEW.user_id='900001' "
              "BEGIN SELECT RAISE(ABORT,'seed stone blocked'); END", None),
             ("inventory", "BEFORE UPDATE OF goods_num ON back WHEN NEW.user_id='900001' AND NEW.goods_id=21001 "
              "BEGIN SELECT RAISE(IGNORE); END", "map_seed_purchase_inventory_write_rejected"),
-            ("inventory", "AFTER UPDATE OF goods_num ON back WHEN NEW.user_id='900001' AND NEW.goods_id=21001 "
-             "BEGIN UPDATE back SET goods_num=NEW.goods_num+1 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id; END",
-             "map_seed_purchase_inventory_projection_mismatch"),
             ("inventory", "BEFORE UPDATE OF goods_num ON back WHEN NEW.user_id='900001' AND NEW.goods_id=21001 "
              "BEGIN SELECT RAISE(ABORT,'seed inventory blocked'); END", None),
             ("receipt", "BEFORE INSERT ON map_seed_purchase_operations BEGIN SELECT RAISE(IGNORE); END",
              "map_seed_purchase_receipt_write_rejected"),
-            ("receipt", "AFTER INSERT ON map_seed_purchase_operations BEGIN UPDATE map_seed_purchase_operations "
-             "SET cost=NEW.cost+1 WHERE operation_id=NEW.operation_id; END",
-             "map_seed_purchase_receipt_projection_mismatch"),
             ("receipt", "BEFORE INSERT ON map_seed_purchase_operations "
              "BEGIN SELECT RAISE(ABORT,'seed receipt blocked'); END", None),
         )
@@ -399,11 +394,11 @@ def register(case):
             if reason:
                 assert reason_text(reason) in reply, (reason, reply)
                 if subject == "stone":
-                    assert "灵石钱包" in reply, reply
+                    assert "灵石" in reply, reply
                 elif subject == "inventory":
                     assert "背包物品" in reply, reply
                 else:
-                    assert "购买回执" in reply, reply
+                    assert "购买记录" in reply, reply
                 assert probe.rows(game, "SELECT status FROM operation_ledger WHERE operation_id=? AND action='map.purchase_seed'", (f"map-seed-purchase:900001:{number}",)) == []
             else:
                 assert "定位号" in reply and "blocked" not in reply, reply

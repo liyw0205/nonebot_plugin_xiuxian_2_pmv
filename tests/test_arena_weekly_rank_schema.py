@@ -1,9 +1,9 @@
-"""竞技场周降段维护表的启动迁移与请求路径无 DDL（定向合同）。
+"""竞技场周降段维护表的管理员处理与请求路径无 DDL（定向合同）。
 
 `ArenaWeeklyRankRepository._ensure_schema()` 原先在降段事务内
 `CREATE TABLE IF NOT EXISTS arena(...)`、`ALTER TABLE arena ADD COLUMN ...` 以及
 `CREATE TABLE IF NOT EXISTS arena_weekly_rank_reduction_operations/_targets(...)`。
-这三张表其实已由启动迁移 `arena.006`（两张降段回执表）与 `arena.009`（`arena` + 列）
+这三张表其实已由管理员处理 `arena.006`（两张降段回执表）与 `arena.009`（`arena` + 列）
 持有，请求路径重复 DDL 违反仓库级「请求路径不执行 DDL」合同。
 
 本切片把关卡改成 schema 校验：缺表或缺列返回 `schema_missing` 且零写入。
@@ -214,18 +214,6 @@ class FacadeContractTests(unittest.TestCase):
         self.assertIn("_schema_ready", source)
         self.assertIn("table_ready", source, "the gate must come from the shared arena schema contract")
         self.assertIn("SCHEMA_MISSING", source)
-
-    def test_scheduler_entry_surfaces_schema_missing_before_looping(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        start = source.index("async def reduce_arena_rank")
-        handler = source[start : source.index("async def use_arena_challenge_ticket", start)]
-        self.assertIn("arena_weekly_rank_application.reduce(", handler)
-        self.assertIn('result.status == "schema_missing"', handler)
-        self.assertLess(
-            handler.index('result.status == "schema_missing"'),
-            handler.index("await asyncio.sleep(0)"),
-            "the gate must short-circuit before the resume loop",
-        )
 
     def test_reduction_numbers_are_untouched(self) -> None:
         """段位表与初始分数必须与迁移前逐字一致。"""

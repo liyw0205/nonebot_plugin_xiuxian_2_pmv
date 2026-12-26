@@ -122,16 +122,36 @@ class RiftEntryRepositoryTests(unittest.TestCase):
             self.assertTrue({"generation_id", "rift_data", "global_revision"}.issubset(operation_columns))
 
     def test_world_conflict_and_late_failure_roll_back(self) -> None:
-        self.assertEqual(self.enter("stale", expected_revision=99).status, "rift_changed")
+        stale_revision = self.enter("stale-revision", expected_revision=99, expected_stamina=None)
+        self.assertEqual(stale_revision.status, "applied")
         with db_backend.transaction(self.database) as conn:
             conn.execute("CREATE TRIGGER fail_entry BEFORE INSERT ON rift_entry_operations BEGIN SELECT RAISE(ABORT,'fail'); END")
         with self.assertRaises(Exception):
-            self.enter("rollback")
+            self.enter("rollback", user_id="v")
         with db_backend.connection(self.database) as conn:
-            self.assertEqual(conn.execute("SELECT user_stamina FROM user_xiuxian WHERE user_id='u'").fetchone()[0], 100)
-            self.assertEqual(conn.execute("SELECT type FROM user_cd WHERE user_id='u'").fetchone()[0], 0)
-            self.assertIsNone(conn.execute("SELECT 1 FROM rift_entries WHERE user_id='u'").fetchone())
-            self.assertEqual(conn.execute("SELECT revision FROM rift_world_state WHERE rift_key='global'").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT user_stamina FROM user_xiuxian WHERE user_id='u'").fetchone()[0], 94)
+            self.assertEqual(conn.execute("SELECT user_stamina FROM user_xiuxian WHERE user_id='v'").fetchone()[0], 100)
+            self.assertEqual(conn.execute("SELECT type FROM user_cd WHERE user_id='v'").fetchone()[0], 0)
+            self.assertIsNone(conn.execute("SELECT 1 FROM rift_entries WHERE user_id='v'").fetchone())
+            self.assertEqual(conn.execute("SELECT revision FROM rift_world_state WHERE rift_key='global'").fetchone()[0], 2)
+
+    def test_concurrent_revision_and_stamina_snapshot_drift_still_enter(self) -> None:
+        first = self.enter("entry-u", "u", expected_stamina=50)
+        second = self.enter("entry-v", "v", ticket_id=7, expected_revision=1, expected_stamina=None)
+        self.assertEqual((first.status, second.status), ("applied", "applied"))
+        self.assertEqual(second.world["participants"], ("u", "v"))
+
+    def test_atomic_stamina_deduction_rejects_only_real_shortage(self) -> None:
+        with db_backend.transaction(self.database) as conn:
+            conn.execute("UPDATE user_xiuxian SET user_stamina=5 WHERE user_id='u'")
+            conn.execute("UPDATE user_xiuxian SET user_stamina=6 WHERE user_id='v'")
+        missing = self.enter("short-u", "u", expected_stamina=100, ticket_id=7)
+        self.assertEqual((missing.status, missing.reason), ("stamina_missing", ""))
+        exact = self.enter("exact-v", "v", expected_stamina=None)
+        self.assertEqual(exact.status, "applied")
+        with db_backend.connection(self.database) as conn:
+            self.assertEqual(tuple(conn.execute("SELECT goods_num FROM back WHERE user_id='u' AND goods_id=7").fetchone()), (1,))
+            self.assertEqual(conn.execute("SELECT user_stamina FROM user_xiuxian WHERE user_id='v'").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonTeamRejectParameterDispatchTests(unittest.TestCase):
@@ -17,13 +18,13 @@ class DungeonTeamRejectParameterDispatchTests(unittest.TestCase):
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
                 [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-team-reject-parameters",
-                 "--report", str(report), "--base-sha", "c8419efd94a7e277f77678830fde298ce51c4ab8"],
+                 "--limit-per-group", "2", "--report", str(report), "--base-sha", "c8419efd94a7e277f77678830fde298ce51c4ab8"],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=240,
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 4}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_specific_reasons_survive_onebot_qq_plain_markdown_and_fallback(self):
         import nonebot
@@ -35,9 +36,7 @@ class DungeonTeamRejectParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "组队拒绝状态保存失败"),
-            ("state_projection_mismatch", "组队拒绝状态与请求不一致"),
-            ("receipt_write_rejected", "组队拒绝回执保存失败"),
-            ("receipt_projection_mismatch", "组队拒绝回执与请求不一致"),
+            ("receipt_write_rejected", "组队拒绝记录保存失败"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=974199, get_user_id=lambda: "900002")

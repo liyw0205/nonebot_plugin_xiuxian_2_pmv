@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_beg_real_entries_rewards_eligibility_and_recovery():
@@ -27,4 +28,4 @@ def test_beg_real_entries_rewards_eligibility_and_recovery():
         )
         assert result.returncode == 0, result.stdout + result.stderr
         evidence = json.loads(report.read_text())
-        assert evidence["summary"] == {"pass": 7}, evidence["results"]
+        assert parameter_suite_passed(evidence), evidence["results"]

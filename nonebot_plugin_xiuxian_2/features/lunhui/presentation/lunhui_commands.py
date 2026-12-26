@@ -227,7 +227,7 @@ async def lunhui_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     if list_level_all.index(level) >= list_level_all.index(lunhui_level):
         await confirm_lunhui_invite(bot, event, user_id, root_level, lunhui_level2, msg)
     else:
-        msg = f"**境界不足**\n---\n当前进入\n> {lunhui_level2}\n最低境界\n> {lunhui_level}"
+        msg = f"**境界不足**\n---\n> 当前进入：{lunhui_level2}\n> 最低境界：{lunhui_level}"
         await handle_send(bot, event, msg, md_type="轮回", k1="修为", v1="我的修为", k2="存档", v2="我的修仙信息", k3="帮助", v3="轮回帮助")
     await lunhui.finish()
 
@@ -355,7 +355,7 @@ async def confirm_lunhui_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     prior = lunhui_application.settle_result(operation_id)
     if prior is not None and prior.succeeded:
         msg = (
-            f"轮回已完成（重放）。\n保留灵石至{number_to(prior.stone)}"
+            f"轮回已完成（显示原结果）。\n保留灵石至{number_to(prior.stone)}"
             f"{f'，祈愿石 x{prior.wishing_stones}' if prior.wishing_stones else ''}"
             f"\n该轮回请求已经处理，无需重复提交。"
         )
@@ -390,7 +390,7 @@ async def confirm_lunhui_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     )
     if result.status == "duplicate":
         msg = (
-            f"轮回已完成（重放）。\n保留灵石至{number_to(result.stone)}"
+            f"轮回已完成（显示原结果）。\n保留灵石至{number_to(result.stone)}"
             f"{f'，祈愿石 x{result.wishing_stones}' if result.wishing_stones else ''}"
             f"\n该轮回请求已经处理，无需重复提交。"
         )

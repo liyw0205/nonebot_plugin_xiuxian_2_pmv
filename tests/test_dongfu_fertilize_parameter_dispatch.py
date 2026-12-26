@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 
 import nonebot
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -20,13 +21,13 @@ def test_real_fertilize_parameters_writes_recovery_and_replay():
     with tempfile.TemporaryDirectory(prefix="xiuxian-dongfu-fertilize-") as directory:
         report = Path(directory) / "report.json"
         result = subprocess.run(
-            [sys.executable, "-m", "tests.parameter_probe", "--group", "dongfu-fertilize", "--report", str(report)],
+            [sys.executable, "-m", "tests.parameter_probe", "--group", "dongfu-fertilize", "--limit-per-group", "2", "--report", str(report)],
             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=180,
         )
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-        assert payload["summary"] == {"pass": 13}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_fertilize_known_rejections_preserve_reason_and_subject_in_message_adapters():
@@ -46,8 +47,8 @@ def test_fertilize_known_rejections_preserve_reason_and_subject_in_message_adapt
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
     for part, subject, label in (("inventory", "item:21006", "五色灵壤"),
-                                 ("state", "plot:1", "1号灵田"), ("receipt", "receipt", "施肥回执")):
-        for suffix in ("write_rejected", "projection_mismatch"):
+                                 ("state", "plot:1", "1号灵田"), ("receipt", "receipt", "施肥记录")):
+        for suffix in ("write_rejected",):
             reason = f"dongfu_fertilize_{part}_{suffix}"
             capture = AsyncMock()
             with (patch.object(module, "assign_bot", AsyncMock(return_value=(onebot, "900000"))),

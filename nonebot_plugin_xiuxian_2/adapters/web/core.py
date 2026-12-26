@@ -254,15 +254,6 @@ def undeclared_web_endpoints() -> set[str]:
     return undeclared_endpoints(app)
 
 
-def terminal_authorization_is_valid() -> bool:
-    if not web_auth_is_enabled():
-        return True
-    try:
-        return float(session.get("terminal_authorized_until", 0)) > time.time()
-    except (TypeError, ValueError):
-        return False
-
-
 def safe_path_under(base_dir, *parts) -> Path:
     base = Path(base_dir).resolve()
     candidate = base.joinpath(*[str(part) for part in parts]).resolve()
@@ -299,15 +290,11 @@ def _authorization_error():
         if endpoint in {
             "home", "logout", "update", "backups", "database", "commands", "logs",
             "messages_page", "activity_management", "reward_center", "command_registry",
-            "config_management", "economy_logs", "economy_logs.page", "terminal", "terminal_confirm",
+            "config_management", "economy_logs", "economy_logs.page", "skin_theme_page",
             "scheduler_management",
         }:
             return redirect(url_for("login"))
         return api_error("未登录", status=401)
-    if permission == WebPermission.TERMINAL and not terminal_authorization_is_valid():
-        if endpoint == "terminal":
-            return redirect(url_for("terminal_confirm"))
-        return api_error("Web 终端需要重新确认密码", status=403)
     return None
 
 
@@ -402,7 +389,6 @@ def audit_sensitive_web_operation(response):
         WebPermission.BACKUP,
         WebPermission.UPDATE,
         WebPermission.SCHEDULER,
-        WebPermission.TERMINAL,
     }:
         target = ",".join(
             f"{key}={value}" for key, value in sorted((request.view_args or {}).items())

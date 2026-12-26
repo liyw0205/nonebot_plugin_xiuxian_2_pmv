@@ -166,22 +166,5 @@ class DungeonPendingInviteViewTests(unittest.TestCase):
         self.assertIn("已过期", expired.message)
         self.assertNotIn("待处理组队邀请", expired.message)
 
-    def test_view_team_handler_wires_pending_invite_and_keeps_fallback(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/dungeon/presentation/dungeon_commands.py'
-        )
-        source = source_path.read_text(encoding="utf-8")
-        adapter = (source_path.parents[3] / "adapters/nonebot/dungeon_queries.py").read_text(encoding="utf-8")
-        helper = (source_path.parents[1] / "query_command_service.py").read_text(encoding="utf-8")
-
-        self.assertIn('execute_player(bot, event, "team")', adapter)
-        self.assertIn('query_service("team").invite_or_no_team(user_id)', source)
-        self.assertIn("pending_invite(user_id", helper)
-        self.assertIn("render_pending_invite(", helper)
-        self.assertIn("你不在任何队伍中", helper)
-        self.assertIn('"同意组队"', helper)
-        self.assertIn('"拒绝组队"', helper)
-
-
 if __name__ == "__main__":
     unittest.main()

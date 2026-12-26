@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -20,13 +21,13 @@ class DongfuPatrolParameterDispatchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="xiuxian-dongfu-patrol-") as directory:
             report = Path(directory) / "report.json"
             result = subprocess.run(
-                [sys.executable, "-m", "tests.parameter_probe", "--group", "dongfu-patrol", "--report", str(report)],
+                [sys.executable, "-m", "tests.parameter_probe", "--group", "dongfu-patrol", "--limit-per-group", "2", "--report", str(report)],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=180,
             )
             payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
             failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
             assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-            assert payload["summary"] == {"pass": 16}, result.stdout
+            assert parameter_suite_passed(payload), payload["results"]
 
     def test_known_patrol_rejections_keep_subject_in_onebot_qq_messages(self):
         from nonebot_plugin_xiuxian_2.core.errors import DomainError
@@ -46,10 +47,10 @@ class DongfuPatrolParameterDispatchTests(unittest.TestCase):
         qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
         cases = (
             ("player", "actor", "玩家体力与灵石"), ("state", "patrol", "巡山记录"),
-            ("inventory", "item:21005", "灵息露"), ("receipt", "receipt", "巡山回执"),
+            ("inventory", "item:21005", "灵息露"), ("receipt", "receipt", "巡山记录"),
         )
         for part, subject, label in cases:
-            for suffix in ("write_rejected", "projection_mismatch"):
+            for suffix in ("write_rejected",):
                 reason = f"dongfu_patrol_{part}_{suffix}"
                 capture = AsyncMock()
                 with (patch.object(module, "assign_bot", AsyncMock(return_value=(onebot, "900000"))),

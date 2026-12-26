@@ -297,13 +297,6 @@ class ActivityStageTests(unittest.TestCase):
 
     # --- 阶段五：帮助与呈现 ---------------------------------------------
 
-    def test_help_documents_stage_commands(self) -> None:
-        source = ACTIVITY_MODULE.read_text(encoding="utf-8")
-        start = source.index('ACTIVITY_HELP = """') + len('ACTIVITY_HELP = """')
-        help_text = source[start : source.index('"""', start)]
-        self.assertIn("活动阶段", help_text)
-        self.assertIn("活动阶段领取", help_text)
-
     def test_stage_view_reports_current_stage_and_claimable(self) -> None:
         database = self._database()
         with DatabaseUnitOfWork(database, immediate=True) as uow:

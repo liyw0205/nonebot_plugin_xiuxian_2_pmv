@@ -555,7 +555,7 @@ class BuffApplication(LegacyApplication):
                     self.outbox.mark_failed(uow, str(event_id))
             except Exception:
                 logger.error("closing effects retry marker failed event_id=%s reference=%s", event_id, reference, exc_info=True)
-            detail = reason_text(reason) or f"处理时发生内部异常（定位号：{reference}）"
+            detail = reason_text(reason) or f"暂时无法确认操作结果（定位号：{reference}）"
             return replace(
                 outcome,
                 message=f"闭关结算已完成，统计和进度正在补偿。{detail}",

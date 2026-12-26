@@ -43,6 +43,20 @@ def test_feature_training_state_application_initializes_once_with_injected_clock
     ]
 
 
+def test_legacy_none_string_last_time_is_treated_as_missing(tmp_path):
+    database = tmp_path / "player.db"
+    with DatabaseUnitOfWork(database) as uow:
+        apply_training_state(uow)
+        uow.execute(
+            "INSERT INTO training(user_id,last_time,weekly_purchases) VALUES(?,?,?)",
+            ("u", "None", '{"_last_reset":"2026-07-14"}'),
+        )
+
+    state = TrainingStateApplication(database, clock=FixedClock()).read("u")
+
+    assert state["last_time"] is None
+
+
 def test_read_state_does_not_create_or_normalize_persisted_weekly_state(tmp_path):
     database = tmp_path / "player.db"
     with DatabaseUnitOfWork(database) as uow:

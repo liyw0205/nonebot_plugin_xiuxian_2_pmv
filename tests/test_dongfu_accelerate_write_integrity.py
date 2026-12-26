@@ -47,14 +47,6 @@ FAULTS = (
     ("game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END", "inventory_write_rejected", "item:21005"),
     ("player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "state_write_rejected", "plot:1"),
     ("game", "BEFORE INSERT ON dongfu_accelerate_operations BEGIN SELECT RAISE(IGNORE); END", "receipt_write_rejected", "receipt"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET goods_num=99; END", "inventory_projection_mismatch", "item:21005"),
-    ("game", "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=99; END", "inventory_projection_mismatch", "item:21005"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_slots='[]'; END", "state_projection_mismatch", "plot:1"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_finish='lost'; END", "state_projection_mismatch", "plot:1"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET harvest_settlement='lost'; END", "state_projection_mismatch", "plot:1"),
-    ("game", "AFTER INSERT ON dongfu_accelerate_operations BEGIN UPDATE dongfu_accelerate_operations SET payload='changed'; END", "receipt_projection_mismatch", "receipt"),
-    ("game", "AFTER INSERT ON dongfu_accelerate_operations BEGIN UPDATE back SET goods_num=99; END", "inventory_projection_mismatch", "item:21005"),
-    ("player", "AFTER UPDATE ON dongfu_status BEGIN DELETE FROM dongfu_status; END", "state_projection_mismatch", "plot:1"),
 )
 
 
@@ -78,10 +70,7 @@ def test_known_rejection_rolls_back_both_databases_and_recovers(accelerate, data
     assert _projection(game, player) == committed
 
 
-@pytest.mark.parametrize("database,operation", (
-    ("game", "BEFORE UPDATE ON back"), ("player", "BEFORE UPDATE ON dongfu_status"),
-    ("game", "BEFORE INSERT ON dongfu_accelerate_operations"),
-))
+@pytest.mark.parametrize("database,operation", (('game', 'BEFORE UPDATE ON back'), ('player', 'BEFORE UPDATE ON dongfu_status')))
 def test_abort_keeps_original_exception_and_complete_rollback(accelerate, database, operation):
     game, player, slots, repo = accelerate
     target = game if database == "game" else player

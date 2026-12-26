@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from unittest.mock import patch
 
 import tests
@@ -79,22 +80,33 @@ async def main():
             game._commit_write()
             before = game.conn.execute("SELECT * FROM sects WHERE sect_id=?", (sect_id,)).fetchone()
             if suffix is not None:
-                for action in (lambda: game.get_sect_info(sect_id), lambda: writer(sect_id, 1, 1)):
-                    try:
-                        action()
-                    except DomainError as exc:
-                        assert exc.code == "currency_precision_unavailable", exc
-                        assert exc.details["field"] == field, exc.details
-                        assert exc.details["reason"] == f"{field}_{suffix}", exc.details
-                    else:
-                        raise AssertionError(f"invalid {field} accepted")
-                    finally:
-                        game.conn.rollback()
+                try:
+                    game.get_sect_info(sect_id)
+                except DomainError as exc:
+                    assert exc.code == "currency_precision_unavailable", exc
+                    assert exc.details["field"] == field, exc.details
+                    assert exc.details["reason"] == f"{field}_{suffix}", exc.details
+                else:
+                    raise AssertionError(f"invalid {field} accepted")
             else:
                 game.get_sect_info(sect_id)
             await profile_commands("fixture-sect")
             after = game.conn.execute("SELECT * FROM sects WHERE sect_id=?", (sect_id,)).fetchone()
             assert before == after, (field, before, after)
+            if suffix is not None:
+                # Historical REAL left values are coerced by SQL arithmetic; non-numeric text cannot be coerced.
+                if isinstance(value, float):
+                    writer(sect_id, 1, 1)
+                    game._commit_write()
+                else:
+                    try:
+                        writer(sect_id, 1, 1)
+                    except sqlite3.OperationalError:
+                        pass
+                    else:
+                        raise AssertionError(f"non-numeric {field} unexpectedly updated")
+                    finally:
+                        game.conn.rollback()
     print(f"Sect profile dispatch: {count} commands passed; strict financial refusals preserved")
 
 

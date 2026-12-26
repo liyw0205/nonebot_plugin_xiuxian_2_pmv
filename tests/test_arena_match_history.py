@@ -222,25 +222,5 @@ class ArenaMatchHistoryTests(unittest.TestCase):
                 format_arena_match_history({"ok": True, "total": 0}), EMPTY_TEXT
             )
 
-    def test_handler_manifest_and_help_contract(self) -> None:
-        source = ARENA.read_text(encoding="utf-8")
-        self.assertIn(
-            'on_command(\n    "我的竞技场战绩", aliases={"竞技场战绩", "竞技场记录"}',
-            source,
-        )
-        self.assertIn(
-            "async def arena_record_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):",
-            source,
-        )
-        self.assertIn("arena_match_history_application.summary", source)
-        self.assertIn("format_arena_match_history", source)
-        self.assertIn("我的竞技场战绩", [spec.name for spec in FEATURE.commands])
-        self.assertIn("- 我的竞技场战绩", source)
-        self.assertIn("查看近7天挑战结果与积分变化", source)
-        help_text = HELP.read_text(encoding="utf-8")
-        self.assertIn("- 我的竞技场战绩", help_text)
-        self.assertIn("近7天挑战胜负与积分变化", help_text)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from ...core.numeric import as_int_like
+from ...core.numeric import as_int_like, bind_sqlite_param
 from ...core.errors import DomainError
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -447,7 +447,7 @@ class TrainingPurchaseService:
         if not operation_id or quantity <= 0 or min(item_id, unit_cost, weekly_limit, expected_points, max_goods_num) < 0:
             raise ValueError("valid operation, item, quantity and purchase limits are required")
         payload = json.dumps(
-            [user_id, item_id, item_name, item_type, quantity, unit_cost, weekly_limit, expected_points, weekly, max_goods_num, bind_flag],
+            [user_id, item_id, item_name, item_type, quantity, unit_cost, weekly_limit, max_goods_num, bind_flag],
             ensure_ascii=True, sort_keys=True,
         )
 
@@ -491,17 +491,15 @@ class TrainingPurchaseService:
                     conn.rollback()
                     return result("state_changed")
                 current_weekly = normalize_weekly_purchases(training[1], today)
-                if as_int_like(training[0]) != expected_points or current_weekly != weekly:
-                    conn.rollback()
-                    return result("state_changed")
-                purchased = int(weekly.get(str(item_id), 0))
+                current_points = as_int_like(training[0])
+                purchased = int(current_weekly.get(str(item_id), 0))
                 if purchased + quantity > weekly_limit:
                     conn.rollback()
                     return result("limit_reached", purchased=purchased)
                 cost = quantity * unit_cost
-                if expected_points < cost:
+                if current_points < cost:
                     conn.rollback()
-                    return result("points_insufficient", purchased=purchased)
+                    return result("points_insufficient", points=current_points, purchased=purchased)
                 inventory_row = conn.execute(
                     "SELECT COALESCE(goods_num, 0) FROM back WHERE user_id=%s AND goods_id=%s", (user_id, item_id)
                 ).fetchone()
@@ -509,13 +507,26 @@ class TrainingPurchaseService:
                 if inventory + quantity > max_goods_num:
                     conn.rollback()
                     return result("inventory_full", purchased=purchased, inventory=inventory)
-                points, purchased, inventory = expected_points - cost, purchased + quantity, inventory + quantity
+                weekly = dict(current_weekly)
+                points, purchased, inventory = current_points - cost, purchased + quantity, inventory + quantity
                 weekly[str(item_id)] = purchased
                 if conn.execute(
-                    "UPDATE player_data.training SET points=xiuxian_int_store(%s,'training_points','actor'), weekly_purchases=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(points, 0),%s,1,'training_points','actor')=0",
-                    (points, json.dumps(weekly, ensure_ascii=False), user_id, expected_points),
+                    "UPDATE player_data.training SET points=xiuxian_int_store(xiuxian_int_sub(COALESCE(points,0),%s,'training_points','actor')), weekly_purchases=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(points,0),%s,1,'training_points','actor')>=0",
+                    (bind_sqlite_param(cost, exact=True), json.dumps(weekly, ensure_ascii=False), user_id, bind_sqlite_param(cost, exact=True)),
                 ).rowcount != 1:
-                    raise DomainError("training_points_write_rejected", "training points write did not affect one row")
+                    live = conn.execute(
+                        "SELECT COALESCE(points, 0) FROM player_data.training WHERE user_id=%s", (user_id,)
+                    ).fetchone()
+                    live_points = as_int_like(live[0]) if live else 0
+                    if live_points < cost:
+                        conn.rollback()
+                        return result("points_insufficient", points=live_points, purchased=purchased)
+                    conn.rollback()
+                    raise DomainError(
+                        "training_points_write_rejected",
+                        "training points write did not affect one row",
+                        {"reason": "training_points_write_rejected", "subject": user_id},
+                    )
                 now = datetime.now()
                 conn.execute(
                     "INSERT INTO back (user_id, goods_id, goods_name, goods_type, goods_num, create_time, update_time, bind_num) "

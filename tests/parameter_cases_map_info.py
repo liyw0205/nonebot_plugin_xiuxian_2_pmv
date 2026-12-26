@@ -121,7 +121,7 @@ def register(case):
             call = probe.calls[-1]
             state["deny"] = False
             recovered = _plain(await probe.command("地图", "地图 " + realm, number=975080, timeout=30))
-        assert "地图处理提示" in failed and "定位号" in failed and "【地图 -" not in failed, failed
+        assert "地图：" in failed and "定位号" in failed and "【地图 -" not in failed, failed
         assert len(call["errors"]) == 1 and "map_status.realm" in call["errors"][0], call
         assert f"【地图 - {realm}】" in recovered and heaven in recovered, recovered
         assert _position(probe) == [(realm, heaven, node["id"], json.dumps([node["id"]], ensure_ascii=False))]

@@ -132,7 +132,7 @@ class StoneGiftSchemaOwnershipTests(unittest.TestCase):
             )
             self.assertFalse(outcome.ok)
             self.assertEqual(outcome.code, "schema_missing")
-            self.assertIn("启动迁移", outcome.message)
+            self.assertIn("管理员处理", outcome.message)
             self.assertEqual(fixture.balances(), (1000, 100))
             self.assertNotIn("stone_gift_limits", fixture.tables())
 
@@ -162,16 +162,6 @@ class StoneGiftSchemaOwnershipTests(unittest.TestCase):
                 self.assertEqual(
                     conn.execute("SELECT COUNT(*) FROM stone_gift_limits").fetchone()[0], 2
                 )
-
-    def test_request_path_has_no_ddl(self) -> None:
-        source = (FEATURE / "repository.py").read_text(encoding="utf-8")
-        self.assertNotIn("CREATE TABLE", source)
-        self.assertNotIn("ALTER TABLE", source)
-        self.assertIn("table_ready", source)
-        migrations = (FEATURE / "migrations.py").read_text(encoding="utf-8")
-        self.assertIn("OPERATIONS_DDL", migrations)
-        self.assertIn("LIMITS_DDL", migrations)
-
 
 if __name__ == "__main__":
     unittest.main()

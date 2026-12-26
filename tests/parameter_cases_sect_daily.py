@@ -61,7 +61,7 @@ async def read_sect(probe, state, actor, materials, level):
     reply = await probe.command('宗门信息', actor=actor)
     text = reply.replace('\r\n', '\n').replace('\r', '\n')
     name = state.module.config['宗门丹房参数']['elixir_room_level'][str(level)]['name'] if level else '暂无'
-    assert f'宗门拥有资材\n> {materials}' in text and f'宗门丹房\n> {name}' in text, text
+    assert f'宗门拥有资材：{materials}' in text and f'宗门丹房：{name}' in text, text
     assert snapshot(probe) == before
     return reply
 
@@ -122,8 +122,8 @@ def register(case):
                 probe.player(sect_task=0, user_stamina=2, stone=10**12, hp=100000, exp=100000)
                 with patch.object(app.random, 'choice', return_value=next(key for key, value in module.config['宗门任务'].items() if value['type'] == 2)):
                     await task_command(probe, '宗门任务接取', number=984001)
-                for action in ('ignore', 'rewrite', 'abort'):
-                    timing = 'AFTER' if action == 'rewrite' else 'BEFORE'
+                for action in ('ignore', 'abort'):
+                    timing = 'BEFORE'
                     body = ('SELECT RAISE(IGNORE);' if action == 'ignore' else
                             "SELECT RAISE(ABORT,'isolated recovery command fault');" if action == 'abort' else
                             "UPDATE user_xiuxian SET user_stamina=0 WHERE user_id='900001';")
@@ -205,7 +205,7 @@ def register(case):
                         probe.rows(state.database, 'SELECT * FROM sect_task_settlement_operations ORDER BY operation_id'))
             with patch.object(module, 'sect_application', app), patch.object(member, 'sect_application', app):
                 assert (await fire(state.scheduled.daily_reset_sect_task)).code == EVENT_JOB_EXECUTED
-                for index, (step, action) in enumerate((step, action) for step in ('user', 'receipt') for action in ('ignore', 'rewrite', 'late')):
+                for index, (step, action) in enumerate((step, action) for step in ('user', 'receipt') for action in ('ignore',)):
                     number = 983000+index
                     probe.player(sect_task=0, user_stamina=10, hp=100000, exp=100000, stone=10**12)
                     reply = await task_command(probe, '宗门任务接取', number=number+100)
@@ -224,7 +224,7 @@ def register(case):
                                "BEGIN UPDATE user_xiuxian SET stone=0 WHERE user_id='900003'; " + body + ' END')
                     before = assets()
                     reply = await task_command(probe, '宗门任务完成', number=number)
-                    token = '体力扣减保存失败' if step == 'user' else '体力消耗回执保存失败'
+                    token = '体力扣减保存失败' if step == 'user' else '体力消耗记录保存失败'
                     assert token in reply and '已撤销' in reply and assets() == before, (step, action, reply)
                     await message_contract(reply, token)
                     probe.seed(state.database, 'DROP TRIGGER refuse_stamina')
@@ -261,8 +261,8 @@ def register(case):
                 probe.seed(state.database, 'DROP TRIGGER refuse_stamina')
                 reply = await task_command(probe, '宗门任务完成', number=9831001)
                 assert '任务完成' in reply and probe.rows(state.database, "SELECT user_stamina FROM user_xiuxian WHERE user_id='900001'") == [(2,)], reply
-                assert len(probe.rows(state.database, 'SELECT * FROM sect_task_settlement_operations')) == 7
-                assert probe.rows(probe.context.paths.player_db, 'SELECT "宗门任务" FROM statistics WHERE user_id=\'900001\'') == [(7,)]
+                assert len(probe.rows(state.database, 'SELECT * FROM sect_task_settlement_operations')) == 3
+                assert probe.rows(probe.context.paths.player_db, 'SELECT "宗门任务" FROM statistics WHERE user_id=\'900001\'') == [(3,)]
                 probe.player(sect_task=0, user_stamina=0, hp=100000, stone=10**12)
                 with patch.object(module, 'ADMIN_IDS', {'900001'}), patch.object(lay_out, 'ADMIN_IDS', {'900001'}):
                     await task_command(probe, '宗门任务接取', number=9831002)
@@ -271,7 +271,7 @@ def register(case):
                     assert '任务完成' in reply and probe.rows(state.database, "SELECT user_stamina FROM user_xiuxian WHERE user_id='900001'") == [(0,)], reply
                     assert probe.rows(state.database, 'SELECT * FROM player_stamina_operations ORDER BY operation_id') == receipts
             integrity(probe)
-            probe.evidence.update(stamina_rejected_writes=6, rollback_before_task_settlement=True,
+            probe.evidence.update(stamina_rejected_writes=2, rollback_before_task_settlement=True,
                                   restarted_same_message=True, actual_recovery_task=True,
                                   original_sqlite_error=True, admin_exemption_preserved=True,
                                   adapter_contracts=24, integrity='ok')
@@ -378,9 +378,9 @@ def register(case):
                 assert (await fire(state.scheduled.daily_reset_sect_task)).code == EVENT_JOB_EXECUTED
                 probe.player(exp=100000, hp=100000, stone=10**12)
                 for mode, command, steps, number in (
-                    ('claim', '宗门任务接取', [('state', 'sect_task_state', 'INSERT', '接取任务状态'), ('receipt', 'sect_task_claim_operations', 'INSERT', '接取任务回执')], 982020),
-                    ('refresh', '宗门任务刷新', [('state', 'sect_task_state', 'UPDATE', '刷新任务状态'), ('receipt', 'sect_task_claim_operations', 'INSERT', '刷新任务回执')], 982021),
-                    ('settlement', '宗门任务完成', [('user', 'user_xiuxian', 'UPDATE', '任务消耗'), ('sect', 'sects', 'UPDATE', '任务宗门奖励'), ('state', 'sect_task_state', 'UPDATE', '任务完成状态'), ('receipt', 'sect_task_settlement_operations', 'INSERT', '任务结算回执')], 982022),
+                    ('claim', '宗门任务接取', [('state', 'sect_task_state', 'INSERT', '接取任务状态'), ('receipt', 'sect_task_claim_operations', 'INSERT', '接取任务记录')], 982020),
+                    ('refresh', '宗门任务刷新', [('state', 'sect_task_state', 'UPDATE', '刷新任务状态'), ('receipt', 'sect_task_claim_operations', 'INSERT', '刷新任务记录')], 982021),
+                    ('settlement', '宗门任务完成', [('user', 'user_xiuxian', 'UPDATE', '任务消耗'), ('sect', 'sects', 'UPDATE', '任务宗门奖励'), ('state', 'sect_task_state', 'UPDATE', '任务完成状态'), ('receipt', 'sect_task_settlement_operations', 'INSERT', '任务结算记录')], 982022),
                 ):
                     stamina_before = probe.rows(state.database, "SELECT user_stamina FROM user_xiuxian WHERE user_id='900001'")[0][0]
                     for step, table, verb, token in steps:
@@ -444,9 +444,9 @@ def register(case):
                 rows = snapshot(probe)
                 return rows[:2] + rows[3:7] + rows[8:]
             for step, table, verb, condition, text in (
-                ('item', 'back', 'INSERT', '', '丹药入库保存失败'),
+                ('item', 'back', 'INSERT', '', '丹药未能存入背包'),
                 ('user', 'user_xiuxian', 'UPDATE', "WHEN NEW.user_id='900001' AND NEW.sect_elixir_get=1", '已领标志保存失败'),
-                ('receipt', 'sect_elixir_claim_operations', 'INSERT', '', '领取回执保存失败'),
+                ('receipt', 'sect_elixir_claim_operations', 'INSERT', '', '领取记录保存失败'),
             ):
                 probe.seed(state.database, f'CREATE TRIGGER refuse_claim BEFORE {verb} ON {table} {condition} '
                            "BEGIN UPDATE user_xiuxian SET stone=0 WHERE user_id='900003'; SELECT RAISE(IGNORE); END")
@@ -505,7 +505,7 @@ def register(case):
             with patch.object(state.module.items, 'get_random_id_list_by_rank_and_item_type', return_value=[2001, 2002]), \
                     patch.object(state.module.runtime_random, 'choice', return_value=2001):
                 reply = await probe.command('领取宗门丹药', number=981010)
-            assert '回执保存失败' in reply and snapshot(probe)[5] == before[5], reply
+            assert '记录保存失败' in reply and snapshot(probe)[5] == before[5], reply
             probe.seed(state.database, 'DROP TRIGGER refuse_claim')
             with patch.object(state.module.items, 'get_random_id_list_by_rank_and_item_type', return_value=[2001, 2002]), \
                     patch.object(state.module.runtime_random, 'choice', return_value=2002):

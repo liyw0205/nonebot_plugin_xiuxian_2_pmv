@@ -8,6 +8,7 @@ from threading import RLock
 from ...infrastructure.database import backend as db_backend
 from ..base.receipt_payload import build_payload, payload_identity, payload_matches
 from datetime import datetime
+from ...infrastructure.clock_parsing import business_now, to_business_naive
 from .past_life_state import (
     INTEGER_FIELDS,
     PAST_LIFE_FIELDS,
@@ -349,14 +350,7 @@ class PastLifeStartService:
 
     @staticmethod
     def _parse_time(value) -> datetime | None:
-        if isinstance(value, datetime):
-            return value
-        if not value:
-            return None
-        try:
-            return datetime.strptime(str(value), "%Y-%m-%d %H:%M:%S")
-        except ValueError:
-            return None
+        return to_business_naive(value)
 
     @staticmethod
     def _read_state(conn, user_id: str) -> tuple[dict, bool]:
@@ -655,7 +649,7 @@ class PastLifeFinalSettlementService:
                 "type": str(item_reward["type"]),
                 "num": max(0, int(item_reward.get("num", 1))),
             }
-        completed_at = str(completed_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        completed_at = str(completed_at or business_now().strftime("%Y-%m-%d %H:%M:%S"))
         choice_response = None if choice_response is None else dict(choice_response)
         expected_snapshot = normalize_state(expected_state)
         snapshot = _canonical({
@@ -1002,7 +996,7 @@ class PastLifeResetService:
         user_id = str(user_id).strip()
         clear_history = bool(clear_history)
         updated_at = str(
-            updated_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            updated_at or business_now().strftime("%Y-%m-%d %H:%M:%S")
         )
         if not operation_id or not user_id:
             raise ValueError("operation_id and user_id are required")
@@ -1068,7 +1062,7 @@ class PastLifeResetService:
         operation_id = str(operation_id).strip()
         clear_history = bool(clear_history)
         updated_at = str(
-            updated_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            updated_at or business_now().strftime("%Y-%m-%d %H:%M:%S")
         )
         if not operation_id:
             raise ValueError("operation_id is required")
@@ -1174,7 +1168,7 @@ class PastLifeResetService:
         operation_id = str(operation_id).strip()
         batch_size = max(1, int(batch_size))
         updated_at = str(
-            updated_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            updated_at or business_now().strftime("%Y-%m-%d %H:%M:%S")
         )
         if not operation_id:
             raise ValueError("operation_id is required")

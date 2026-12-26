@@ -319,35 +319,3 @@ def test_invalid_time_window_is_rejected(tmp_path):
     assert read_state(database)[:3] == ("idle", "", 0)
 
 
-def test_all_production_entries_use_lifecycle_operations():
-    source = (
-        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/world_events/presentation/world_events_commands.py'
-    ).read_text(encoding="utf-8")
-    assert "_save_state(state, SPIRIT_VEIN_EVENT_KEY)" not in source
-
-    for start, end in (
-        ("def _ensure_spirit_vein_state", "def _is_spirit_vein_active"),
-        ("def _try_start_auto_spirit_vein", "def _start_spirit_vein_manual"),
-        ("def _start_spirit_vein_manual", "def _close_spirit_vein_manual"),
-        ("def _close_spirit_vein_manual", "def _ensure_daily_state"),
-    ):
-        section = source[source.index(start) : source.index(end, source.index(start))]
-        assert "spirit_vein_lifecycle_application." in section
-
-    assert "spirit_vein_lifecycle_application = SpiritVeinLifecycleApplication(" in source
-    assert "SpiritVeinLifecycleService" not in source
-
-    start_handler = source[
-        source.index("async def start_spirit_vein_") : source.index(
-            "@close_world_event.handle"
-        )
-    ]
-    close_handler = source[
-        source.index("async def close_spirit_vein_") : source.index(
-            "@attack_demon_invasion.handle"
-        )
-    ]
-    assert "spirit-vein:manual-start:{message_id}" in start_handler
-    assert "_start_spirit_vein_manual(operation_id)" in start_handler
-    assert "spirit-vein:manual-finish:{message_id}" in close_handler
-    assert "_close_spirit_vein_manual(operation_id)" in close_handler

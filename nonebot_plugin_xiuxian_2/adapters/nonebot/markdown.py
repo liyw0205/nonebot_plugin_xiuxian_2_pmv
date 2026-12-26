@@ -102,10 +102,12 @@ _BRACKET_LINE_RE = re.compile(
 
 
 def enhance_markdown_display(msg: str) -> str:
-    """不再自动插入 `>`。
+    """保持业务文案自身的 Markdown 格式原样输出，不做全局引用改写。
 
-    QQ MD 引用字号会让消息忽大忽小；是否使用 `>` 由业务文案自行编写
-    （如欢迎里的 `> 发送：`）。关 MD 时仍由 strip_md_command_links 清理引用符。
+    字号层级（`>` 是否使用）由各业务文案按具体结构在源头决定：
+    - 短结果卡不缩小；帮助列表命令正常+说明缩小；
+    - 多字段面板标签正常、字段值统一缩小；
+    - 长段说明标题正常、正文缩小。
     """
     return str(msg or "")
 

@@ -118,6 +118,20 @@ def extract_text_from_message_obj(message: Any) -> str:
                     else:
                         parts.append(_normalize_attachment_repr_text(seg_str))
 
+                elif seg_type == "reference":
+                    # Reference tokens are message-reference metadata, not visible chat text.
+                    continue
+
+                elif seg_type in ("file_image", "file_audio", "file_video", "file_file"):
+                    kind_map = {"file_image": "image", "file_audio": "audio", "file_video": "video", "file_file": "file"}
+                    mtype = kind_map.get(seg_type, "file")
+                    u = data.get("url") or data.get("path") or ""
+                    if isinstance(u, str) and u.startswith(("http://", "https://", "/api/")):
+                        parts.append(f"<attachment[{mtype}]:{_normalize_logged_http_url(u)}>")
+                    else:
+                        label = {"image": "图片", "audio": "语音", "video": "视频", "file": "文件"}[mtype]
+                        parts.append(f"[{label}]")
+
                 else:
                     seg_str = _normalize_attachment_repr_text(str(seg))
                     if seg_str:
@@ -318,6 +332,72 @@ def _get_author_username_avatar(event: BaseEvent) -> tuple[str, str]:
     return username, avatar
 
 
+
+def _extract_quote_preview(event: BaseEvent) -> tuple[str, str]:
+    """Return (quoted_text, quoted_author) for a received reply message."""
+    quoted = None
+    try:
+        quoted = getattr(event, "reply", None)
+    except Exception:
+        quoted = None
+    if quoted is None:
+        # Fallback: match message_scene.ext ref_msg_idx against msg_elements.
+        try:
+            elements = getattr(event, "msg_elements", None) or []
+            scene = getattr(event, "message_scene", None)
+            ref_idx = None
+            if scene is not None:
+                for value in (getattr(scene, "ext", None) or []):
+                    if isinstance(value, str) and value.startswith("ref_msg_idx="):
+                        ref_idx = value.split("=", 1)[1]
+                        break
+            if ref_idx:
+                for element in elements:
+                    if str(getattr(element, "msg_idx", "") or "") == ref_idx:
+                        quoted = element
+                        break
+            elif elements:
+                quoted = elements[0]
+        except Exception:
+            quoted = None
+    if quoted is None:
+        return "", ""
+    text = ""
+    try:
+        text = str(getattr(quoted, "content", "") or "")
+    except Exception:
+        text = ""
+    if not text:
+        try:
+            get_msg = getattr(quoted, "get_message", None)
+            if callable(get_msg):
+                text = extract_text_from_message_obj(get_msg())
+        except Exception:
+            text = ""
+    if not text:
+        # QQReplyMessage may carry attachments only
+        try:
+            atts = getattr(quoted, "attachments", None) or []
+            if atts:
+                att = atts[0]
+                ctype = str(getattr(att, "content_type", "") or "file")
+                kind = "image" if "image" in ctype else "audio" if "voice" in ctype or "audio" in ctype else "video" if "video" in ctype else "file"
+                text = f"[{_QUOTE_KIND_LABELS.get(kind, '附件')}]"
+        except Exception:
+            text = ""
+    author = ""
+    try:
+        a = getattr(quoted, "author", None)
+        if a is not None:
+            author = str(getattr(a, "username", "") or getattr(a, "member_openid", "") or getattr(a, "user_openid", "") or "")
+    except Exception:
+        author = ""
+    return text.strip()[:500], author.strip()[:120]
+
+
+_QUOTE_KIND_LABELS = {"image": "图片", "audio": "语音", "video": "视频", "file": "文件"}
+
+
 def record_recv_message(bot: Any, event: BaseEvent):
     """记录收到的消息。"""
     try:
@@ -365,6 +445,10 @@ def record_recv_message(bot: Any, event: BaseEvent):
         avatar = author_avatar or avatar
 
         group_name = str(getattr(event, "group_name", "") or "")
+        quote_content, quote_user = _extract_quote_preview(event)
+        if not reference_id and quote_content:
+            # Try to keep a quote marker so the frontend can still show a quote card.
+            reference_id = str(getattr(event, "msg_idx", "") or "")
 
         _insert_message_record(
             adapter=adapter,
@@ -417,7 +501,19 @@ def record_send_message(
         adapter = get_adapter_name(bot)
         bot_id = get_bot_id(bot)
         content = extract_text_from_message_obj(message)
-        reference_id = str(reference_id or extract_result_reference_id(raw_result) or "")
+        ref_from_seg = ""
+        try:
+            if hasattr(message, "__iter__"):
+                for seg in message:
+                    if str(getattr(seg, "type", "") or "") == "reference":
+                        rdata = getattr(seg, "data", {}) or {}
+                        robj = rdata.get("reference") if isinstance(rdata, dict) else None
+                        ref_from_seg = str(getattr(robj, "message_id", "") or (robj.get("message_id") if isinstance(robj, dict) else "") or "")
+                        if ref_from_seg:
+                            break
+        except Exception:
+            ref_from_seg = ""
+        reference_id = str(reference_id or extract_result_reference_id(raw_result) or ref_from_seg or "")
 
         _insert_message_record(
             adapter=adapter,

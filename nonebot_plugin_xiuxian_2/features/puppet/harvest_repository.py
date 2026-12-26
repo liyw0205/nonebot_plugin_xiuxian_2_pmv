@@ -239,7 +239,16 @@ class PuppetHarvestSqlRepository:
                 (stone_cost, user_id, stone_cost),
             )
             if deducted.rowcount != 1:
-                raise RuntimeError("puppet harvest stone target changed")
+                # Roll back any partial time/reward change and disable the
+                # unfunded puppet in a fresh transaction.
+                uow.connection.rollback()
+                uow.connection.execute("BEGIN IMMEDIATE")
+                uow.execute(
+                    "UPDATE user_xiuxian SET puppet_status=0 WHERE user_id=? AND puppet_status=1",
+                    (user_id,),
+                )
+                uow.commit()
+                return PuppetHarvestResult("stone_insufficient", user_id, stone_cost=stone_cost)
 
             for reward in rewards:
                 existing = uow.query_one(

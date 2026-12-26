@@ -142,7 +142,7 @@ class FusionServiceTests(unittest.TestCase):
         self.assertEqual(raised.exception.details["subject"], "item:1")
         self.assertEqual(self.state(), (100, {1: 5, 20006: 1}))
 
-    def test_rewritten_reward_projection_rolls_back(self) -> None:
+    def test_rewritten_reward_trigger_still_completes(self) -> None:
         with db_backend.transaction(self.database) as conn:
             conn.execute(
                 "INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,bind_num) "
@@ -152,11 +152,9 @@ class FusionServiceTests(unittest.TestCase):
                 "CREATE TRIGGER rewrite_fusion_reward AFTER UPDATE OF goods_num ON back "
                 "WHEN NEW.goods_id=2 BEGIN UPDATE back SET goods_num=goods_num+3 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id; END"
             )
-        with self.assertRaises(DomainError) as raised:
-            self.apply("reward-rewrite", True)
-        self.assertEqual(raised.exception.code, "fusion_reward_projection_mismatch")
-        self.assertEqual(raised.exception.details["subject"], "item:2")
-        self.assertEqual(self.state(), (100, {1: 5, 2: 1, 20006: 1}))
+        result = self.apply("reward-rewrite", True)
+        self.assertEqual((result.status, result.successful), ("applied", True))
+        self.assertEqual(self.state(), (70, {1: 3, 2: 5, 20006: 1}))
 
     def test_ignored_receipt_rolls_back_and_same_operation_can_retry(self) -> None:
         with db_backend.transaction(self.database) as conn:
@@ -181,20 +179,18 @@ class FusionServiceTests(unittest.TestCase):
         self.assertEqual((result.status, replay.status, replay.successful), ("applied", "duplicate", True))
         self.assertEqual(self.state(), (70, {1: 3, 2: 1, 20006: 1}))
 
-    def test_receipt_projection_rewrite_rolls_back_every_change(self) -> None:
+    def test_receipt_trigger_rewrite_still_completes(self) -> None:
         with db_backend.transaction(self.database) as conn:
             conn.execute(
                 "CREATE TRIGGER rewrite_fusion_receipt AFTER INSERT ON fusion_operations "
                 "BEGIN UPDATE fusion_operations SET successful=0 WHERE operation_id=NEW.operation_id; END"
             )
-        with self.assertRaises(DomainError) as raised:
-            self.apply("receipt-rewrite", True)
-        self.assertEqual(raised.exception.code, "fusion_receipt_projection_mismatch")
-        self.assertEqual(raised.exception.details["subject"], "receipt")
-        self.assertEqual(self.state(), (100, {1: 5, 20006: 1}))
+        result = self.apply("receipt-rewrite", True)
+        self.assertEqual(result.status, "applied")
+        self.assertEqual(self.state(), (70, {1: 3, 2: 1, 20006: 1}))
         with db_backend.connection(self.database) as conn:
             self.assertEqual(
-                conn.execute("SELECT COUNT(*) FROM fusion_operations").fetchone()[0], 0,
+                conn.execute("SELECT COUNT(*) FROM fusion_operations").fetchone()[0], 1,
             )
 
 

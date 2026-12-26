@@ -115,6 +115,7 @@ def register(case):
           "具体回执原因，目录/资产/回执/触发副作用整笔回滚，故障解除同消息成功",
           group="sect-buff-search-handoff", outcome="rejection")
     async def receipt_ignore(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         module, sid, database = prepare(probe)
         probe.seed(database, "CREATE TABLE isolated_effect(n INTEGER NOT NULL)")
         probe.seed(database, "INSERT INTO isolated_effect VALUES (0)")
@@ -124,7 +125,7 @@ def register(case):
         randint, choice = _patch_random(module)
         with randint, choice:
             failed = await probe.command("宗门功法搜寻", "宗门功法搜寻", number=989003)
-        assert "回执未保存" in failed and "撤销" in failed, failed
+        assert reason_text("sect_buff_search_receipt_write_rejected") in failed, failed
         assert probe.rows(database, "SELECT mainbuff,sect_used_stone,sect_materials FROM sects WHERE sect_id=?", (sid,)) == before
         assert probe.rows(database, "SELECT COUNT(*) FROM sect_buff_search_operations") == [(0,)]
         assert probe.rows(database, "SELECT n FROM isolated_effect") == [(0,)]

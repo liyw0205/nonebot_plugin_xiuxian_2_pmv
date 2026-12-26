@@ -25,10 +25,6 @@ from tests.test_db_backend import db_backend
 
 
 class RiftKeyEventSettlementTests(unittest.TestCase):
-    def test_key_event_handler_uses_feature_application(self):
-        source = Path('nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
-        handler = source[source.index("async def use_rift_key"):source.index("async def use_rift_boss")]
-        self.assertIn("rift_application.event_settle(", handler)
     def test_rift_facade_removes_legacy_key_event_service(self):
         from nonebot_plugin_xiuxian_2.features.rift.presentation import rift_commands as xiuxian_rift
 
@@ -41,7 +37,7 @@ class RiftKeyEventSettlementTests(unittest.TestCase):
             subject="key-operation",
         )
         message = result_failure("秘境钥匙", result)
-        self.assertIn("秘境钥匙结算回执保存失败", message)
+        self.assertIn("秘境钥匙结算记录保存失败", message)
         self.assertNotIn("斩妖令结算", message)
 
     def test_registered_key_command_surfaces_key_reason_after_receipt_rejection(self):
@@ -108,7 +104,7 @@ class RiftKeyEventSettlementTests(unittest.TestCase):
 
         asyncio.run(invoke())
         self.assertEqual(len(replies), 1)
-        self.assertIn("秘境钥匙结算回执保存失败", replies[0][0][2])
+        self.assertIn("秘境钥匙结算记录保存失败", replies[0][0][2])
         self.assertNotIn("斩妖令结算", replies[0][0][2])
 
     def setUp(self):

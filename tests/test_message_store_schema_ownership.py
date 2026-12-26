@@ -3,7 +3,7 @@
 审计结论：`messages`、`user_nicknames`、`season_rank` 三张表此前只由请求路径创建 ——
 `message_db._ensure_message_db_schema` 在每次连接消息库时建 `messages` + `user_nicknames`
 + 15 个索引并对历史库补 `messages.reference_id`；`season_rank_service.ensure_season_rank_table`
-在赛季榜每次读/写前建表。两者都没有启动迁移，`message_db` 库此前只路由 `platform.001`。
+在赛季榜每次读/写前建表。两者都没有管理员处理，`message_db` 库此前只路由 `platform.001`。
 
 `message.001` 现在是唯一创建者；请求路径只校验形状：
 
@@ -94,6 +94,7 @@ class MigrationRoutingTests(unittest.TestCase):
         self.assertIn("message.001", message_db_versions)
         self.assertIn("message.002", message_db_versions)
         self.assertIn("message.003", message_db_versions)
+        self.assertIn("message.004", message_db_versions)
         self.assertNotIn("season_rank.001", message_db_versions)
         game_versions = {item.version for item in migrations_for_database(migrations, "game_db")}
         self.assertIn("season_rank.001", game_versions)
@@ -105,6 +106,7 @@ class MigrationRoutingTests(unittest.TestCase):
             self.assertNotIn("message.001", versions, key)
             self.assertNotIn("message.002", versions, key)
             self.assertNotIn("message.003", versions, key)
+            self.assertNotIn("message.004", versions, key)
         for key in ("player_db", "trade_db", "impart_db", "message_db"):
             versions = {item.version for item in migrations_for_database(migrations, key)}
             self.assertNotIn("season_rank.001", versions, key)
@@ -212,7 +214,7 @@ class NoRequestPathDdlTests(unittest.TestCase):
     def test_message_db_verifier_uses_the_shared_contract(self) -> None:
         source = MESSAGE_DB_SOURCE.read_text(encoding="utf-8")
         self.assertIn("message_store.schema_ready", source)
-        self.assertIn("请检查启动迁移", source)
+        self.assertIn("消息记录暂时无法读取", source)
 
 
 class UnmigratedDegradationTests(unittest.TestCase):

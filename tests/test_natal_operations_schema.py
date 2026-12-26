@@ -1,8 +1,8 @@
-"""本命法宝回执表的启动迁移与请求路径无 DDL（定向合同）。
+"""本命法宝回执表的管理员处理与请求路径无 DDL（定向合同）。
 
 六张回执表（觉醒/重塑/养成/升阶/铭刻/遗忘）此前都在请求事务里
 ``CREATE TABLE IF NOT EXISTS``：觉醒写在 player DB，另五张写在附库后的 game DB。
-本切片把它们移入启动迁移（``natal_treasure.002`` game 侧、``natal_treasure.003``
+本切片把它们移入管理员处理（``natal_treasure.002`` game 侧、``natal_treasure.003``
 player 侧），请求路径只校验 schema，缺表/缺列返回 ``schema_missing`` 且零变化。
 """
 
@@ -280,12 +280,6 @@ class FacadeContractTests(unittest.TestCase):
             self.assertNotIn("CREATE TABLE", text, name)
             self.assertIn("_operations_ready", text, name)
             self.assertIn("schema_missing", text, name)
-
-    def test_facade_reports_schema_missing_to_the_player(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        self.assertEqual(source.count('"schema_missing": "本命法宝数据尚未就绪，请稍后重试"'), 4)
-        for handler in ("natal_awaken_handler", "natal_reawaken_handler", "natal_engrave_handler", "natal_forget_handler"):
-            self.assertIn(handler, source)
 
     def test_repository_declares_the_migration_it_depends_on(self) -> None:
         for name, migration in (

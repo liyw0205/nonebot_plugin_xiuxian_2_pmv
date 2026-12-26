@@ -7,6 +7,7 @@ from nonebot_plugin_xiuxian_2.features.entertainment.music_application import (
     MUSIC_SEARCH_RESPONSE_MAX_BYTES,
     MUSIC_SEARCH_TOTAL_BUDGET_SECONDS,
     EntertainmentMusicApplication,
+    MusicSelectionScope, music_selection_command, parse_music_selection,
 )
 
 
@@ -134,6 +135,74 @@ class EntertainmentMusicApplicationTests(unittest.TestCase):
         self.assertIsNotNone(app.get_selection("u1"))
         now[0] = 321.0
         self.assertIsNone(app.get_selection("u1"))
+
+    def test_owner_openid_and_legacy_numeric_arguments_are_compatible_and_bounded(self):
+        for owner in ("123456", "A1b_opaque-OPENID"):
+            with self.subTest(owner=owner):
+                self.assertEqual(music_selection_command(owner, 1), f"选歌 {owner}:1")
+                self.assertEqual(parse_music_selection(f" {owner}:1 ", "actor"), (owner, 1))
+                self.assertEqual(parse_music_selection("1", owner), (owner, 1))
+                self.assertEqual(parse_music_selection("001", owner), (owner, 1))
+        for argument in ("", ":1", "a:b:1", "a b:1", "a\n:1", "a:１", "a:-1",
+                         "a:1.0", "a:1 extra", "a:1000", "a" * 513 + ":1"):
+            with self.subTest(argument=argument):
+                with self.assertRaises(ValueError):
+                    parse_music_selection(argument, "actor")
+
+    def test_same_owner_sessions_are_isolated_by_transport_conversation_and_legacy_scope(self):
+        app = EntertainmentMusicApplication(_ExternalQueries([]))
+        scopes = [MusicSelectionScope("OneBot V11", "bot", "group", "group"),
+                  MusicSelectionScope("QQ", "bot", "group", "group"),
+                  MusicSelectionScope("OneBot V11", "other-bot", "group", "group"),
+                  MusicSelectionScope("OneBot V11", "bot", "group", "other-group"),
+                  MusicSelectionScope("OneBot V11", "bot", "private", "owner", "owner"),
+                  MusicSelectionScope("OneBot V11", "bot", "channel_group", "group"),
+                  MusicSelectionScope("OneBot V11", "bot", "channel_private", "guild", "owner"),
+                  None]
+        for index, scope in enumerate(scopes, 1):
+            app.save_selection("owner", _songs(index, 1), "netease", scope=scope)
+        for index, scope in enumerate(scopes, 1):
+            self.assertEqual(app.select_song("owner", 1, scope=scope)["id"], str(index))
+        unknown = MusicSelectionScope("QQ", "unknown", "group", "group")
+        self.assertIsNone(app.get_selection("owner", scope=unknown))
+        self.assertIsNone(app.set_selection_page("owner", 2, scope=unknown))
+        self.assertIsNone(app.select_song("actor", 1, scope=unknown, owner_id="owner"))
+
+    def test_group_shared_selection_preserves_owner_page_ttl_and_actor_results(self):
+        now = [100.0]
+        app = EntertainmentMusicApplication(_ExternalQueries([]), clock=lambda: now[0])
+        scope = MusicSelectionScope("QQ", "bot", "group", "group-openid")
+        app.set_config("page_size", "1")
+        app.save_selection("owner-openid", _songs(1, 2), "netease", scope=scope)
+        app.save_selection("actor-openid", _songs(9, 2), "netease", scope=scope)
+        before = app.set_selection_page("owner-openid", 2, scope=scope)
+        actor_before = app.get_selection("actor-openid", scope=scope)
+        now[0] = 200.0
+        selected = app.select_song("actor-openid", 1, scope=scope, owner_id="owner-openid")
+        self.assertEqual(selected["id"], "1")
+        selected["name"] = "changed copy"
+        self.assertEqual(app.get_selection("owner-openid", scope=scope), before)
+        self.assertEqual(app.get_selection("actor-openid", scope=scope), actor_before)
+        for index in (0, -1, 3, 999):
+            self.assertIsNone(app.select_song("owner-openid", index, scope=scope))
+            self.assertEqual(app.get_selection("owner-openid", scope=scope), before)
+        now[0] = 220.0
+        self.assertIsNone(app.select_song("actor-openid", 1, scope=scope, owner_id="owner-openid"))
+        self.assertIsNone(app.set_selection_page("owner-openid", 1, scope=scope))
+        self.assertIsNone(app.get_selection("owner-openid", scope=scope))
+
+    def test_private_and_legacy_selection_never_allow_another_actor_or_owner(self):
+        app = EntertainmentMusicApplication(_ExternalQueries([]))
+        for scene in ("private", "channel_private"):
+            scope = MusicSelectionScope("QQ", "bot", scene, "chat", "owner")
+            app.save_selection("owner", _songs(1, 2), "netease", scope=scope)
+            self.assertIsNone(app.select_song("actor", 1, scope=scope, owner_id="owner"))
+            self.assertIsNone(app.get_selection("actor", scope=scope))
+            with self.assertRaises(ValueError):
+                app.save_selection("actor", _songs(1, 2), "netease", scope=scope)
+            self.assertEqual(app.select_song("owner", 2, scope=scope)["id"], "2")
+        app.save_selection("owner", _songs(1, 2), "netease")
+        self.assertIsNone(app.select_song("actor", 1, owner_id="owner"))
 
 
 if __name__ == "__main__":

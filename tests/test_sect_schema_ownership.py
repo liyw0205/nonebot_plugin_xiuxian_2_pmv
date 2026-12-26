@@ -1,4 +1,4 @@
-"""宗门（sect）操作回执表的 schema 归属与 fail-closed 合同。
+"""宗门（sect）操作记录表的 schema 归属与 fail-closed 合同。
 
 审计结论：11 份仓储原先在**业务方法写事务内** `CREATE TABLE IF NOT EXISTS`
 建 12 张回执表（其中入宗开关是动态的 `sect_{open,close}_join_operations`）。

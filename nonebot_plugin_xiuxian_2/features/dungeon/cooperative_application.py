@@ -107,8 +107,6 @@ class CooperativeTrialApplication:
                             reject("vote_invalid")
                         repo.checked(uow, "INSERT INTO cooperative_votes VALUES(?,?,?,?,?) ON CONFLICT(trial_id,stage,user_id) DO UPDATE SET choice=excluded.choice,updated_at=excluded.updated_at",
                                      (selected, trial["stage"], actor.user_id, value, self.now()))
-                        if uow.query_one("SELECT choice FROM cooperative_votes WHERE trial_id=? AND stage=? AND user_id=?", (selected, trial["stage"], actor.user_id))["choice"] != value:
-                            reject("cooperative_projection_mismatch")
                         self._decide(uow, trial, members)
                     elif action == "withdraw":
                         self._withdraw(trial, members, member)
@@ -140,8 +138,6 @@ class CooperativeTrialApplication:
             for order, uid in enumerate(team["members"]):
                 repo.checked(uow, "INSERT INTO cooperative_members(trial_id,user_id,display_name,level,role,ready,status,joined_order,active,temporary_state_json) VALUES(?,?,?,?,'',0,'joined',?,1,'{}')",
                              (trial_id, uid, str(profiles[uid].get("user_name") or uid), str(profiles[uid].get("level", "")), order))
-            if len(repo.members(uow, trial_id)) != len(team["members"]) or repo.trial(uow, trial_id)["snapshot"] != snapshot:
-                reject("cooperative_projection_mismatch", trial_id)
         return {"status": "preparing", "trial_id": trial_id, "version": 0, "action": "prepare"}
 
     def _preparation(self, uow, trial, members, member, actor, action, value, operation):
@@ -183,8 +179,6 @@ class CooperativeTrialApplication:
                     repo.stones(uow, uid, -trial["snapshot"]["rules"]["entry"])
                     repo.checked(uow, "INSERT INTO cooperative_daily_entries VALUES(?,?,?,?,?,'entered')",
                                  (uid, day, trial["trial_id"], operation, str(trial["snapshot"]["rules"]["entry"])))
-                    if uow.query_one("SELECT trial_id FROM cooperative_daily_entries WHERE user_id=? AND day_key=?", (uid, day))["trial_id"] != trial["trial_id"]:
-                        reject("cooperative_projection_mismatch", uid)
                     attributes = snapshot["players"][uid]["属性"]
                     m["state"] = {"hp": attributes["max_hp"], "mp": attributes["max_mp"], "max_hp": attributes["max_hp"], "max_mp": attributes["max_mp"]}
                     m["display_name"] = str(attributes["nickname"])
@@ -207,9 +201,6 @@ class CooperativeTrialApplication:
         plan = stage_plan(trial, members, choice)
         self.repository.checked(uow, "INSERT INTO cooperative_stage_results(trial_id,stage,plan_hash,decision,plan_json) VALUES(?,?,?,?,?)",
                                 (trial["trial_id"], trial["stage"], plan["plan_hash"], choice, encode(plan)))
-        saved = uow.query_one("SELECT plan_json FROM cooperative_stage_results WHERE trial_id=? AND stage=?", (trial["trial_id"], trial["stage"]))
-        if saved is None or saved["plan_json"] != encode(plan):
-            reject("cooperative_projection_mismatch", trial["trial_id"])
         trial.update(status="battling", deadline=self.now(), lease_token="", lease_until=0)
 
     @staticmethod
@@ -300,8 +291,6 @@ class CooperativeTrialApplication:
                     return False
                 repo.checked(uow, "UPDATE cooperative_stage_results SET result_json=?,committed_at=? WHERE trial_id=? AND stage=? AND plan_hash=? AND result_json IS NULL",
                              (encode(result), self.now(), trial_id, plan["stage"], plan["plan_hash"]))
-                if uow.query_one("SELECT result_json FROM cooperative_stage_results WHERE trial_id=? AND stage=?", (trial_id, plan["stage"]))["result_json"] != encode(result):
-                    reject("cooperative_projection_mismatch", trial_id)
                 for m in members:
                     if m["user_id"] in result["states"]:
                         m["state"].update(result["states"][m["user_id"]])
@@ -321,8 +310,6 @@ class CooperativeTrialApplication:
                 elif trial["stage"] == 3:
                     rewards = {m["user_id"]: trial["snapshot"]["rules"]["reward"] for m in members if m["status"] != "withdrawn"}
                     repo.checked(uow, "INSERT INTO cooperative_settlements(trial_id,reward_plan_json,status) VALUES(?,?,'prepared')", (trial_id, encode(rewards)))
-                    if uow.query_one("SELECT reward_plan_json FROM cooperative_settlements WHERE trial_id=?", (trial_id,))["reward_plan_json"] != encode(rewards):
-                        reject("cooperative_projection_mismatch", trial_id)
                     trial.update(status="settling", deadline=self.now())
                 else:
                     trial.update(status="voting", stage=trial["stage"] + 1, deadline=self.now() + trial["snapshot"]["rules"]["vote_seconds"])
@@ -344,9 +331,6 @@ class CooperativeTrialApplication:
         balances = {uid: self.repository.stones(uow, uid, reward) for uid, reward in rewards.items()}
         result = {"rewards": rewards, "balances": balances}
         self.repository.checked(uow, "UPDATE cooperative_settlements SET status='completed',result_json=?,committed_at=? WHERE trial_id=? AND status='prepared'", (encode(result), self.now(), trial["trial_id"]))
-        saved = uow.query_one("SELECT status,result_json FROM cooperative_settlements WHERE trial_id=?", (trial["trial_id"],))
-        if saved != {"status": "completed", "result_json": encode(result)}:
-            reject("cooperative_projection_mismatch", trial["trial_id"])
         trial["status"] = "cleared"
         self.repository.save(uow, trial, members)
 

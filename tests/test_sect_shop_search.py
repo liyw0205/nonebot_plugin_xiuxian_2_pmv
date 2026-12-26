@@ -84,17 +84,5 @@ class ShopFilterTests(unittest.TestCase):
             [row["name"] for row in filter_rows(rows, "灵芝", fields=("name",))], ["灵芝"]
         )
 
-    def test_handler_contract(self) -> None:
-        src = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        self.assertIn("parse_page_arg(args.extract_plain_text()", src)
-        self.assertIn("matches_keyword(", src)
-        self.assertIn('empty_notice(keyword, "宗门商店")', src)
-        self.assertIn("- 宗门商店 [页码|关键词]", src)
-        # 防回归：不得再出现「int(page_input) 失败静默第 1 页」的写法
-        self.assertNotIn("page = int(page_input) if page_input else 1", src)
-
-
 if __name__ == "__main__":
     unittest.main()

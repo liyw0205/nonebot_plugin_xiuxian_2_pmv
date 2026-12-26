@@ -26,16 +26,6 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
     def test_transaction_module_reexports_legacy_service_identity(self):
         self.assertIs(WorkDailyRefreshResetService, LegacyWorkDailyRefreshResetService)
 
-    def test_work_facade_defers_daily_refresh_reset_service_construction(self):
-        from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
-
-        source = Path(xiuxian_work.__file__).read_text(encoding="utf-8")
-        handler = source.split("async def resetrefreshnum", 1)[1].split(
-            "async def _send_work_reminder", 1
-        )[0]
-        self.assertIn("await asyncio.to_thread(work_daily_refresh_application.reset,", handler)
-        self.assertNotIn("_work_daily_refresh_reset_service().reset(", handler)
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.database = Path(self.temp.name) / "work.db"
@@ -192,20 +182,6 @@ class WorkDailyRefreshResetTests(unittest.TestCase):
                 ("normal", "applied", 5, 5),
             ],
         )
-
-    def test_production_reset_entry_uses_batch_service(self):
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/work/presentation/work_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source.split("async def resetrefreshnum", 1)[1].split(
-            "async def _send_work_reminder", 1
-        )[0]
-        self.assertIn("await asyncio.to_thread(work_daily_refresh_application.reset,", handler)
-        self.assertNotIn("_work_daily_refresh_reset_service().reset(", handler)
-        self.assertIn("return result", handler)
-        self.assertIn("await asyncio.sleep(0)", handler)
-        self.assertNotIn("sql_message.reset_work_num(", handler)
-
 
 if __name__ == "__main__":
     unittest.main()

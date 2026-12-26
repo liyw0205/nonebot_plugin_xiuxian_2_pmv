@@ -906,7 +906,7 @@ def build_activity_task_progress_text(user_id: str) -> str:
                     f"{desc}，奖励：{task.get('reward') or '暂无奖励'}"
                 )
         lines.append("")
-        lines.append("领奖：活动任务领取（自动领取全部可领任务）")
+        lines.append("领奖：活动任务领取")
         return "\n".join(lines).strip()
     finally:
         conn.close()
@@ -1106,7 +1106,7 @@ def build_activity_pass_text(user_id: str) -> str:
                     f"{reward.get('reward') or '暂无奖励'}"
                 )
         lines.append("")
-        lines.append("领奖：活动战令领取（自动领取全部可领等级奖励）")
+        lines.append("领奖：活动战令领取")
         return "\n".join(lines).strip()
     finally:
         conn.close()
@@ -2694,7 +2694,7 @@ def set_enabled(
         if result.status == "state_changed":
             return "活动配置已更新，请重新载入后再操作"
         if not result.succeeded:
-            return "活动配置保存失败：写入冲突"
+            return "活动设置保存失败：内容已变化，请刷新后重试。"
         return result.result_text
 
     if not target_text:

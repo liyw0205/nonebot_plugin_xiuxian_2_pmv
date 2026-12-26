@@ -13,7 +13,12 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import math
 from typing import Any
+from zoneinfo import ZoneInfo
+
+
+BUSINESS_TZ = ZoneInfo("Asia/Shanghai")
 
 
 def to_utc(value: Any) -> datetime | None:
@@ -45,11 +50,12 @@ def training_hour_window(*, last_time: Any, now: Any) -> dict[str, Any]:
     if not in_same_hour:
         return {"in_same_hour": False, "next_time": None, "next_time_local": "现在", "wait_minutes": 0}
     next_time = (last_utc + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
-    wait_minutes = max(0, int((next_time - now_utc).total_seconds() // 60))
+    wait_seconds = max(0, (next_time - now_utc).total_seconds())
+    wait_minutes = max(0, math.ceil(wait_seconds / 60))
     return {
         "in_same_hour": True,
         "next_time": next_time,
-        "next_time_local": next_time.astimezone().strftime("%H:%M"),
+        "next_time_local": next_time.astimezone(BUSINESS_TZ).strftime("%H:%M"),
         "wait_minutes": wait_minutes,
     }
 

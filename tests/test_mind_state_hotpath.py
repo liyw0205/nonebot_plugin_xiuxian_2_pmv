@@ -11,22 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class MindStateHotpathTests(unittest.TestCase):
-    def test_state_handler_reuses_checked_profile_and_buff_snapshot(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[source.index("async def mind_state_(") : source.index("async def my_exp_")]
-        self.assertIn("user_info = user_msg", handler)
-        self.assertIn("get_base_attributes(user_id, user_info=user_info)", handler)
-        self.assertIn("base_provider=lambda _user_id: base_attr", handler)
-        self.assertIn("buff_data_provider=user_buff_data", handler)
-        self.assertEqual(handler.count("user_buff_data = UserBuffDate(user_id)"), 1)
-        self.assertNotIn("get_user_impart_info_with_id", handler)
-        self.assertNotIn("_sql_message().get_user_info_with_id(user_id)", handler)
-        self.assertNotIn("_sql_message().get_player_data(user_id)", handler)
-        self.assertIn('"气血": final_attr["current_hp"]', handler)
-        self.assertIn('"真元": final_attr["current_mp"]', handler)
-
     def test_my_exp_reuses_live_profile_and_buff_snapshot(self) -> None:
         import nonebot
 

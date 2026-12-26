@@ -112,8 +112,6 @@ def register(case):
         _database_projection(probe)
 
     fault_cases = (
-        ("state", "player", "AFTER UPDATE ON dongfu_status WHEN NEW.harvest_settlement='' "
-         "BEGIN UPDATE dongfu_status SET planting=0; END", "dongfu_harvest_state_projection_mismatch"),
         ("inventory", "game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_harvest_inventory_write_rejected"),
         ("receipt", "game", "BEFORE INSERT ON dongfu_harvest_operations BEGIN SELECT RAISE(IGNORE); END",

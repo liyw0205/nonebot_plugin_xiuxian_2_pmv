@@ -46,7 +46,7 @@ class MixelixirHarvestLevelUpgradeSqlRepository:
         expected_level, expected_experience, next_level, cost = map(int, (expected_level, expected_experience, next_level, cost))
         if expected_stone is not None:
             expected_stone = int(expected_stone)
-        if not operation_id or min(expected_level, expected_experience) < 0 or (expected_stone is not None and expected_stone < 0) or next_level != expected_level + 1 or cost <= 0:
+        if not operation_id or expected_level < 0 or next_level != expected_level + 1 or cost <= 0:
             raise ValueError("valid operation, state snapshot, next level and cost are required")
         payload = json.dumps([user_id, next_level, cost], separators=(",", ":"))
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
@@ -64,12 +64,12 @@ class MixelixirHarvestLevelUpgradeSqlRepository:
                 if row is None or state is None:
                     return MixelixirHarvestLevelUpgradeResult("state_changed")
                 current_level, current_exp, current_stone = as_int_like(state["level"]), as_int_like(state["experience"]), as_int_like(row["stone"])
-                if (current_level, current_exp) != (expected_level, expected_experience) or (expected_stone is not None and current_stone != expected_stone):
+                if current_level != expected_level:
                     return MixelixirHarvestLevelUpgradeResult("state_changed", wallet_stone=current_stone, level=current_level, experience=current_exp)
                 if current_exp < cost:
                     return MixelixirHarvestLevelUpgradeResult("experience_insufficient", wallet_stone=current_stone, level=current_level, experience=current_exp)
                 remaining = current_exp - cost
-                changed = uow.execute("UPDATE player_data.mix_elixir_info SET \"收取等级\"=?,\"炼丹经验\"=? WHERE user_id=? AND xiuxian_int_cmp(\"收取等级\",?)=0 AND xiuxian_int_cmp(\"炼丹经验\",?)=0", (str(next_level), str(remaining), user_id, expected_level, expected_experience))
+                changed = uow.execute("UPDATE player_data.mix_elixir_info SET \"收取等级\"=?,\"炼丹经验\"=? WHERE user_id=? AND xiuxian_int_cmp(\"收取等级\",?)=0 AND xiuxian_int_cmp(\"炼丹经验\",?,1,'炼丹经验','actor')>=0", (str(next_level), str(remaining), user_id, current_level, cost))
                 if changed.rowcount != 1:
                     return MixelixirHarvestLevelUpgradeResult("state_changed")
                 uow.execute("INSERT INTO mixelixir_harvest_level_upgrade_operations(operation_id,payload,cost,wallet_stone,level,experience) VALUES(?,?,xiuxian_int_store(?,'stone','actor'),xiuxian_int_store(?,'stone','actor'),?,?)", (operation_id, payload, cost, current_stone, next_level, remaining))

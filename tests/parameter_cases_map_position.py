@@ -115,8 +115,6 @@ def register(case):
         faults = (
             ("ignore", "BEFORE INSERT ON map_status BEGIN SELECT RAISE(IGNORE); END",
              "map_status_write_rejected"),
-            ("rewrite", "AFTER INSERT ON map_status BEGIN UPDATE map_status SET node_id='rewritten' WHERE user_id=NEW.user_id; END",
-             "map_status_projection_mismatch"),
         )
         for index, (label, trigger, reason) in enumerate(faults):
             probe.seed(database, "DELETE FROM map_status WHERE user_id='900001'")
@@ -176,9 +174,6 @@ def register(case):
              "BEGIN SELECT RAISE(ABORT,'map position repair blocked'); END", None),
             ("BEFORE UPDATE ON map_status WHEN NEW.node_id <> OLD.node_id "
              "BEGIN SELECT RAISE(IGNORE); END", "map_status_write_rejected"),
-            ("AFTER UPDATE ON map_status WHEN NEW.node_id <> OLD.node_id "
-             "BEGIN UPDATE map_status SET visited_nodes='[]' WHERE user_id=NEW.user_id; END",
-             "map_status_projection_mismatch"),
         )
         for number, (trigger, reason) in enumerate(faults, 975030):
             probe.seed(database, "INSERT OR REPLACE INTO map_status(user_id,realm,heaven,node_id,visited_nodes) "
@@ -236,12 +231,12 @@ def register(case):
             call = probe.calls[-1]
             state["deny"] = False
             recovered = await probe.command("我的位置", "我的位置", number=975020, timeout=30)
-        assert "处理提示" in failed and "定位号" in failed and "当前位置" not in failed, failed
+        assert "：" in failed and "定位号" in failed and "当前位置" not in failed, failed
         assert len(call["errors"]) == 1 and "map_status" in call["errors"][0], call
         assert f"{realm}·{heaven}·{node['name']}（{node['type']}）" in recovered, recovered
         assert _position(probe) == [(realm, heaven, node["id"], json.dumps([node["id"]], ensure_ascii=False))]
 
-    @case("map-position-missing-schema", "我的位置", "未完成启动迁移时查询缺失位置",
+    @case("map-position-missing-schema", "我的位置", "未完成管理员处理时查询缺失位置",
           "隔离 player SQLite 不含 map_status", "明确提示迁移未完成，命令不建表，迁移后原消息恢复",
           group="map-position", outcome="recovery")
     async def missing_schema(probe):

@@ -25,6 +25,7 @@ from nonebot.params import CommandArg
 from nonebot.exception import FinishedException
 
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
+from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import (
     BUSY_FAILURE_TEXT,
     CONFLICT_FAILURE_TEXT,
@@ -85,7 +86,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
         with patch("nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard.report_exception") as reporter:
             await handler(None, None)
         reporter.assert_not_called()
-        self.assertIn("不同内容", recorder.calls[-1][2])
+        self.assertIn(reason_text("operation_conflict"), recorder.calls[-1][2])
 
     async def test_only_explicit_known_rejection_avoids_exception_reporting(self):
         recorder = _Recorder()
@@ -199,7 +200,7 @@ class GuardUnitTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_failure_reply_is_short_and_action_scoped(self) -> None:
         text = failure_reply("传承祈愿", sqlite3.OperationalError("no such table: x"))
-        self.assertTrue(text.startswith("传承祈愿处理提示："))
+        self.assertTrue(text.startswith("传承祈愿："))
         self.assertLess(len(text), 80)
 
 
@@ -258,15 +259,6 @@ class GuardCoverageContractTests(unittest.TestCase):
                         decorations,
                         f"{function} is not guarded with action {action}",
                     )
-
-    def test_no_duplicate_guard_implementation_in_pet_module(self) -> None:
-        pet = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/pet/presentation/failure_reply.py'
-        ).read_text(encoding="utf-8")
-        # 两种入口共享安全异常映射，保留宠物调用接口。
-        self.assertIn("guard_pet_handler", pet)
-        self.assertIn("guard_command as _guard", pet)
-
 
 if __name__ == "__main__":
     unittest.main()

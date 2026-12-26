@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from ...core.numeric import bind_sqlite_param, require_exact_integer
 from .season_reward_domain import RANK_TYPES, SOURCE_MONTH_SQL, local_time, reward
+from ...core.numeric import as_int_like
 
 
 def exact_score(value, subject):
@@ -126,7 +127,7 @@ class SeasonRewardRepository:
             days = int(row["days"])
             if not 0 <= days <= 5:
                 raise RuntimeError("season participation proof exceeds five days")
-            position = cursor["rank"] if cursor["score"] is not None and score == int(cursor["score"]) else cursor["processed"] + 1
+            position = cursor["rank"] if cursor["score"] is not None and score == as_int_like(cursor['score']) else cursor["processed"] + 1
             eligible = score > 0 and days >= minimum
             expected = (cycle["snapshot_id"], name, row["user_id"], str(score), position, days, int(eligible),
                         reward(name, position) if eligible else "")

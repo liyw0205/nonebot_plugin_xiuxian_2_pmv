@@ -18,8 +18,8 @@ except ImportError:  # legacy number_binding can be loaded as a source file
         raise ImportError(f"Cannot load numeric rules: {_numeric_path}")
     _numeric = importlib.util.module_from_spec(_numeric_spec)
     _numeric_spec.loader.exec_module(_numeric)
-    as_int_like = _numeric.as_int_like
     compute_fate_root_rate = _numeric.compute_fate_root_rate
+    as_int_like = _numeric.as_int_like
 
 
 GAP_JUMP_SOFT_MULT = 8

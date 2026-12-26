@@ -138,13 +138,14 @@ class GrowthRepository:
 
     @staticmethod
     def blocked(key, claimed, progress):
-        if key in BASIC:
-            position = BASIC.index(key)
-            missing = next((prior for prior in BASIC[:position] if prior not in claimed), None)
-            if missing:
-                return "growth_prerequisite_missing", missing
-        elif any(prior not in claimed for prior in BASIC):
-            return "growth_prerequisite_missing", next(prior for prior in BASIC if prior not in claimed)
+        # New-user friendly: basic rewards can be claimed in ANY order once completed
+        # (new users do tasks at their own pace and should never be told "先领前面的" for basic goals).
+        # Optional gameplay goals unlock after all 4 basic rewards are claimed (or after finishing 4 basics).
+        basics_done = all(prior in claimed for prior in BASIC)
+        basics_done_any_way = len(claimed & set(BASIC)) >= 4
+        if key in OPTIONAL and not (basics_done or basics_done_any_way):
+            missing = next((prior for prior in BASIC if prior not in claimed), BASIC[0])
+            return "growth_prerequisite_missing", missing
         optional_count = sum(prior in claimed for prior in OPTIONAL)
         if key in OPTIONAL and optional_count >= 2:
             return "growth_optional_limit", key

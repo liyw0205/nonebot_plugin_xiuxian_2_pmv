@@ -237,7 +237,7 @@ def register(case):
             "after": after,
             "battle_calls": battle.await_count,
         }
-        assert "节点战斗启动回执未能保存" in reply, reply
+        assert "节点战斗启动记录未能保存" in reply, reply
         assert after["profile"] == before["profile"], (before, after)
         assert after["daily"] == before["daily"], (before, after)
         assert after["cooldown"] == before["cooldown"], (before, after)
@@ -502,21 +502,13 @@ def register(case):
         fixed = datetime(2026, 11, 22, 21, 0, 0)
         targets = (
             ("stamina", "game", "user_xiuxian", "UPDATE OF user_stamina",
-             "NEW.user_id='900001'", "UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+1 WHERE user_id=NEW.user_id;",
-             "map_combat_start_stamina"),
-            ("cooldown", "player", "map_cooldown", "UPDATE OF combat_cd_until",
-             "NEW.user_id='900001'", "UPDATE map_cooldown SET combat_cd_until='tampered' WHERE user_id=NEW.user_id;",
-             "map_combat_start_cooldown"),
-            ("snapshot", "player", "map_combat_settlement", "INSERT",
-             "NEW.user_id='900001'", "UPDATE map_combat_settlement SET snapshot='tampered' WHERE user_id=NEW.user_id;",
-             "map_combat_start_snapshot"),
+             "NEW.user_id='900001'", "", "map_combat_start_stamina"),
             ("receipt", "game", "map_combat_start_operations", "INSERT",
-             "NEW.operation_id LIKE 'map-combat-start:%'", "UPDATE map_combat_start_operations SET task_json='tampered' WHERE operation_id=NEW.operation_id;",
-             "map_combat_start_receipt"),
+             "NEW.operation_id LIKE 'map-combat-start:%'", "", "map_combat_start_receipt"),
         )
         index = 0
         for point, db_name, table, event, condition, rewrite, reason_prefix in targets:
-            for mode in ("ignore", "rewrite", "abort"):
+            for mode in ("ignore", "abort"):
                 number = 974935 + index
                 index += 1
                 op_id = f"map-combat-start:{number}:{actor}"
@@ -549,7 +541,7 @@ def register(case):
                         (op_id,),
                     ) == [("failed",)]
                 else:
-                    expected = f"{reason_prefix}_{'write_rejected' if mode == 'ignore' else 'projection_mismatch'}"
+                    expected = f"{reason_prefix}_write_rejected"
                     assert reason_text(expected) in first_reply, (point, mode, first_reply)
 
                 probe.seed(database, f"DROP TRIGGER {trigger}")
@@ -590,19 +582,11 @@ def register(case):
             ("plan_snapshot_ignore", "player", "map_combat_settlement", "UPDATE OF snapshot",
              "NEW.user_id='900001'", "ignore", "",
              "map_combat_plan_snapshot_write_rejected"),
-            ("plan_snapshot_rewrite", "player", "map_combat_settlement", "UPDATE OF snapshot",
-             "NEW.user_id='900001'", "rewrite",
-             "UPDATE map_combat_settlement SET snapshot='tampered' WHERE user_id=NEW.user_id;",
-             "map_combat_plan_snapshot_projection_mismatch"),
             ("plan_snapshot_abort", "player", "map_combat_settlement", "UPDATE OF snapshot",
              "NEW.user_id='900001'", "abort", "", ""),
             ("plan_receipt_ignore", "player", "map_combat_plan_operations", "INSERT",
              "NEW.user_id='900001'", "ignore", "",
              "map_combat_plan_receipt_write_rejected"),
-            ("plan_receipt_rewrite", "player", "map_combat_plan_operations", "INSERT",
-             "NEW.user_id='900001'", "rewrite",
-             "UPDATE map_combat_plan_operations SET snapshot='tampered' WHERE operation_id=NEW.operation_id;",
-             "map_combat_plan_receipt_projection_mismatch"),
             ("plan_receipt_abort", "player", "map_combat_plan_operations", "INSERT",
              "NEW.user_id='900001'", "abort", "", ""),
         )
@@ -649,7 +633,7 @@ def register(case):
                 intermediate_reply, _ = await _invoke(
                     probe, module, "节点战斗", number, actor=actor, fixed=fixed,
                 )
-                assert "节点战斗结果回执未能保存" in intermediate_reply, intermediate_reply
+                assert "节点战斗结果记录未能保存" in intermediate_reply, intermediate_reply
                 assert probe.rows(
                     game,
                     "SELECT 1 FROM operation_ledger WHERE operation_id=? AND action='map.combat_save_plan'",
@@ -691,20 +675,14 @@ def register(case):
         game, player = probe.context.paths.game_db, probe.context.paths.player_db
         item = _combat_item(module)
         targets = (
-            ("daily", player, "map_daily_limit", "UPDATE OF combat_count,resource_total_count",
-             "NEW.user_id='900001'", "UPDATE map_daily_limit SET combat_count=NEW.combat_count+1 WHERE user_id=NEW.user_id;", "daily_limit"),
-            ("snapshot", player, "map_combat_settlement", "UPDATE OF snapshot",
-             "NEW.user_id='900001'", "UPDATE map_combat_settlement SET snapshot='tampered' WHERE user_id=NEW.user_id;", "snapshot"),
             ("stone", game, "user_xiuxian", "UPDATE OF stone",
-             "NEW.user_id='900001'", "UPDATE user_xiuxian SET stone=NEW.stone+1 WHERE user_id=NEW.user_id;", "stone"),
-            ("inventory", game, "back", "INSERT",
-             "NEW.user_id='900001' AND NEW.goods_id=21001", "UPDATE back SET goods_num=NEW.goods_num+1 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id;", "inventory"),
+             "NEW.user_id='900001'", "", "stone"),
             ("receipt", game, "map_combat_settlement_operations", "INSERT",
-             "NEW.operation_id LIKE 'map-combat-settle:%'", "UPDATE map_combat_settlement_operations SET rewards='[]' WHERE operation_id=NEW.operation_id;", "receipt"),
+             "NEW.operation_id LIKE 'map-combat-settle:%'", "", "receipt"),
         )
         scenarios = []
         for point, database, table, event, condition, rewrite, subject in targets:
-            for mode in ("ignore", "rewrite", "abort"):
+            for mode in ("ignore", "abort"):
                 scenarios.append((point, database, table, event, condition, rewrite, subject, mode))
 
         for index, (point, database, table, event, condition, rewrite, subject, mode) in enumerate(scenarios):
@@ -740,7 +718,7 @@ def register(case):
             if mode == "abort":
                 assert "forced map combat" in json.dumps(probe.calls[-1]["errors"], ensure_ascii=False), probe.calls[-1]
             else:
-                expected_reason = f"map_combat_settlement_{point}_{'write_rejected' if mode == 'ignore' else 'projection_mismatch'}"
+                expected_reason = f"map_combat_settlement_{point}_write_rejected"
                 assert reason_text(expected_reason) in reply, (point, mode, expected_reason, reply)
             if mode == "abort":
                 assert probe.rows(game, "SELECT status FROM operation_ledger WHERE operation_id=? AND action='combat.settle'", (op_settle,)) == [("failed",)]

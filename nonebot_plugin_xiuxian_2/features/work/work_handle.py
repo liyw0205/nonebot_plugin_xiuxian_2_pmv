@@ -2,6 +2,7 @@ from .workmake import workmake
 from .reward_data_source import savef, readf
 from ..base.cultivation_rules import XiuxianJsonDate
 from ...infrastructure.clock import SystemClock
+from ...infrastructure.clock_parsing import format_cd_time
 import random
 
 class workhandle(XiuxianJsonDate):
@@ -42,7 +43,7 @@ class workhandle(XiuxianJsonDate):
                 "tasks": {},
                 "task_order": [],
                 "status": 1,
-                "refresh_time": (clock.now() if clock is not None else SystemClock().now()).strftime('%Y-%m-%d %H:%M:%S'),
+                "refresh_time": format_cd_time(clock.now() if clock is not None else SystemClock().now()),
                 "user_level": level
             }
             

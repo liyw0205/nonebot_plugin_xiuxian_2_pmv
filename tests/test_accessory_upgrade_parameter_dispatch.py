@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryUpgradeParameterDispatchTests(unittest.TestCase):
@@ -39,7 +40,7 @@ class AccessoryUpgradeParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 3}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_known_reasons_preserve_main_uid_on_onebot_qq_and_fallback(self):
         import nonebot
@@ -65,9 +66,7 @@ class AccessoryUpgradeParameterDispatchTests(unittest.TestCase):
         onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
         for reason, phrase in (
             ("accessory_upgrade_state_write_rejected", "升阶状态保存失败"),
-            ("accessory_upgrade_state_projection_mismatch", "升阶状态与请求不一致"),
-            ("accessory_upgrade_receipt_write_rejected", "升阶操作回执保存失败"),
-            ("accessory_upgrade_receipt_projection_mismatch", "升阶回执内容不一致"),
+            ("accessory_upgrade_receipt_write_rejected", "升阶操作记录保存失败"),
             ("accessory_material_uid_duplicate", "所选升品材料编号对应多件饰品"),
         ):
             with self.subTest(reason=reason):

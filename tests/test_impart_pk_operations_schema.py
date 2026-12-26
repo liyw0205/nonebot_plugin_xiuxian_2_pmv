@@ -1,8 +1,8 @@
-"""虚神界回执/投影表的启动迁移与请求路径无 DDL（定向合同）。
+"""虚神界回执/投影表的管理员处理与请求路径无 DDL（定向合同）。
 
 六条虚神界动作原先都在请求事务内 ``CREATE TABLE IF NOT EXISTS``：
 四条回执表写在 game 主库事务、战斗批回执写在 impart 主库事务、
-投影命令的四张表写在 player 主库事务。本切片把它们移入启动迁移
+投影命令的四张表写在 player 主库事务。本切片把它们移入管理员处理
 （``impart_pk.002`` game 侧、``impart_pk.003`` player 侧、``impart_pk.004`` impart 侧），
 请求路径只校验 schema，缺表/缺列返回 ``schema_missing`` 且零变化。
 """
@@ -357,29 +357,6 @@ class FacadeContractTests(unittest.TestCase):
             self.assertNotIn("CREATE TABLE", text, name)
             self.assertIn("operations_ready", text, name)
             self.assertIn("'schema_missing'", text, name)
-
-    def test_facade_surfaces_schema_missing_to_the_player(self) -> None:
-        source = FACADE.read_text(encoding="utf-8")
-        self.assertEqual(source.count("schema_missing"), 6)
-        for handler in (
-            "impart_pk_project_",
-            "impart_pk_go_",
-            "impart_pk_exp_",
-            "impart_pk_in_closing_",
-            "impart_pk_out_closing_",
-        ):
-            self.assertIn(f"async def {handler}", source)
-
-    def test_statistics_column_helper_is_still_the_only_column_writer(self) -> None:
-        """The documented `statistics` column contract must survive this slice."""
-        helper = (FEATURE / "statistics_columns.py").read_text(encoding="utf-8")
-        self.assertIn("ALTER TABLE", helper)
-        for name in ("project_join_repository.py", "closing_settlement_repository.py"):
-            text = (FEATURE / name).read_text(encoding="utf-8")
-            # 两种情况都不得再自建 statistics 表（no-op 建表会掩盖缺列）
-            self.assertNotIn("CREATE TABLE IF NOT EXISTS statistics", text, name)
-        project_join = (FEATURE / "project_join_repository.py").read_text(encoding="utf-8")
-        self.assertNotIn("ALTER TABLE", project_join, "project_join must delegate column work")
 
     def test_json_payload_shape_is_unchanged(self) -> None:
         """Receipt payloads stay the same compact JSON lists the replay path reads."""

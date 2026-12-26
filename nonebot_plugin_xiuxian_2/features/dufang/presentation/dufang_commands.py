@@ -26,6 +26,7 @@ from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.ids import UUIDGenerator
 from ..application import DufangApplication
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 runtime_clock = SystemClock()
@@ -258,7 +259,7 @@ async def unseal_share_on_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     user_id = user_info['user_id']
     changed = add_sharing_user(user_id)
     if changed is None:
-        await handle_send(bot, event, "鉴石共享配置尚未就绪，请先完成数据迁移。", md_type="鉴石")
+        await handle_send(bot, event, "鉴石共享功能暂不可用，请联系管理员处理。", md_type="鉴石")
         return
     if not changed:
         msg = "你已经开启了鉴石结果共享！"
@@ -279,7 +280,7 @@ async def unseal_share_off_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     user_id = user_info['user_id']
     changed = remove_sharing_user(user_id)
     if changed is None:
-        await handle_send(bot, event, "鉴石共享配置尚未就绪，请先完成数据迁移。", md_type="鉴石")
+        await handle_send(bot, event, "鉴石共享功能暂不可用，请联系管理员处理。", md_type="鉴石")
         return
     if not changed:
         msg = "你尚未开启鉴石结果共享！"
@@ -376,7 +377,7 @@ async def unseal_message_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     user_id = user_info['user_id']
     snapshot = dufang_application.player_stats_snapshot(user_id)
     if snapshot.status == "schema_missing":
-        await handle_send(bot, event, "鉴石统计数据尚未就绪，请先完成数据迁移。", md_type="鉴石")
+        await handle_send(bot, event, "鉴石统计暂不可用，请联系管理员处理。", md_type="鉴石")
         return
     data = snapshot.legacy_data()
     
@@ -523,14 +524,14 @@ async def unseal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
         await handle_send(bot, event, msg, md_type="我要修仙")
         return
     user_id = str(user_info['user_id'])
-    current_stone = int(user_info['stone'])
+    current_stone = as_int_like(user_info['stone'])
 
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
     operation_id = f"dufang-bet:{event_id}:{user_id}" if event_id else f"dufang-bet:{user_id}:{runtime_ids.new_id()}"
     payout_operation_id = f"dufang-payout:{operation_id}"
     frozen = dufang_application.resolution(operation_id)
     if frozen.status == "schema_missing":
-        await handle_send(bot, event, "鉴石暂不可用：下注数据迁移尚未就绪。", md_type="鉴石")
+        await handle_send(bot, event, "鉴石暂不可用，请联系管理员处理。", md_type="鉴石")
         return
     if frozen.status == "resolution_missing":
         await handle_send(bot, event, "本次鉴石记录缺少已保存结果，已停止自动结算以避免重抽。", md_type="鉴石")
@@ -568,7 +569,7 @@ async def unseal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
             ),
         )
         if planned.status == "schema_missing":
-            await handle_send(bot, event, "鉴石暂不可用：下注数据迁移尚未就绪。", md_type="鉴石")
+            await handle_send(bot, event, "鉴石暂不可用，请联系管理员处理。", md_type="鉴石")
             return
         if planned.status == "resolution_missing":
             await handle_send(bot, event, "本次鉴石记录缺少已保存结果，已停止自动结算以避免重抽。", md_type="鉴石")
@@ -599,7 +600,7 @@ async def unseal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
     bet_data["succeeded"] = bet_outcome.ok
     bet = SimpleNamespace(**bet_data)
     if bet.status == "schema_missing":
-        await handle_send(bot, event, "鉴石暂不可用：下注数据迁移尚未就绪。", md_type="鉴石")
+        await handle_send(bot, event, "鉴石暂不可用，请联系管理员处理。", md_type="鉴石")
         return
     if bet.status == "stone_insufficient":
         await handle_send(bot, event, f"灵石不足：本次需{cost}，当前余额{bet.wallet_stone}，请补足灵石后再鉴石。", md_type="鉴石")
@@ -623,7 +624,7 @@ async def unseal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
     payout_data["succeeded"] = payout_outcome.ok
     payout = SimpleNamespace(**payout_data)
     if payout.status == "schema_missing":
-        await handle_send(bot, event, "鉴石暂不可用：派彩数据迁移尚未就绪。", md_type="鉴石")
+        await handle_send(bot, event, "鉴石奖励结算暂不可用，请联系管理员处理。", md_type="鉴石")
         return
     if not payout.succeeded:
         await handle_send(bot, event, result_failure("鉴石派彩", payout), md_type="鉴石")

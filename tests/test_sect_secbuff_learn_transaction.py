@@ -84,19 +84,5 @@ class SectSecBuffLearnServiceTests(unittest.TestCase):
         self.assertEqual(self.row("SELECT sect_materials FROM sects WHERE sect_id=1")[0], 500)
         self.assertEqual(self.row("SELECT sec_buff FROM BuffInfo WHERE user_id='user'")[0], 1900)
 
-    def test_handler_uses_service_without_old_writes(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def sect_secbuff_learn_")
-        end = source.index("@upatkpractice.handle", start)
-        handler = source[start:end]
-
-        self.assertIn("sect_application.learn_secondary(", handler)
-        self.assertNotIn("sect_secbuff_learn_service.learn(", handler)
-        self.assertNotIn("sql_message.update_sect_materials(", handler)
-        self.assertNotIn("sql_message.updata_user_sec_buff(", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

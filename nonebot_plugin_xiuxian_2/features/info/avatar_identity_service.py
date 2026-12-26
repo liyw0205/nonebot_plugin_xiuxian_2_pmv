@@ -89,8 +89,8 @@ class AvatarIdentityCommandService:
                 avatar_id = info.get("avatar_id")
                 registered = bool(self.profile_lookup(str(avatar_id)))
                 extra = (
-                    "\n（化身已建档，指令将作用于化身）" if registered else
-                    "\n（化身尚未建档：请先对本状态执行【我要修仙】创建化身角色；\n切回本号：身外化身 本体）"
+                    "\n（化身角色已创建，后续修仙指令将用于化身）" if registered else
+                    "\n（化身角色尚未创建：请在当前化身状态下发送【我要修仙】；\n切回本号：身外化身 本体）"
                 )
                 return ReplyPlan(TextReply((
                     f"✨ 身外化身已启用！\n已从【本号】切换至【化身】\n化身ID：{avatar_id}{extra}",
@@ -111,10 +111,10 @@ def _info_failure(action: str, info: dict) -> ReplyPlan:
 
 
 def _failure(action: str, reason: str, subject: str) -> ReplyPlan:
-    labels = {"actor": "发起方", "avatar": "化身档案", "avatar_id": "化身编号",
-              "avatar_initialization_plan": "化身初始化计划", "receipt": "操作回执",
-              "operation": "操作请求"}
-    text = {"request_missing": "缺少真实消息编号，无法安全切换身份，请重新发送指令。"}.get(reason) or reason_text(reason)
+    labels = {"actor": "", "avatar": "化身角色", "avatar_id": "化身编号",
+              "avatar_initialization_plan": "化身创建记录", "receipt": "切换记录",
+              "operation": "本次切换"}
+    text = {"request_missing": "无法识别这条指令，暂时不能切换身份，请重新发送指令。"}.get(reason) or reason_text(reason)
     if not text:
         raise DomainError(reason, "Unmapped avatar rejection", {"reason": reason, "subject": subject})
     label = labels.get(subject, "")

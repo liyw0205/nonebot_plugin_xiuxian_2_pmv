@@ -150,7 +150,7 @@ class MixelixirRefineClaimBoundaryTests(unittest.TestCase):
             self.assertEqual(refine_cost.call_args.kwargs["furnace_id"], 4)
             self.assertEqual(refine_reward.call_count, 2)
             self.assertEqual(send.await_count, 3)
-            self.assertIn("内部异常", str(send.await_args_list[1].args[2]))
+            self.assertIn("暂时无法确认操作结果", str(send.await_args_list[1].args[2]))
             self.assertIn("已经处理", str(send.await_args_list[2].args[2]))
             with db_backend.transaction(game) as conn:
                 self.assertEqual(

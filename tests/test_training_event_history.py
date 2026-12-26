@@ -210,20 +210,5 @@ class TrainingEventHistoryTests(unittest.TestCase):
                 format_training_event_history({"ok": True, "total": 0}), EMPTY_TEXT
             )
 
-    def test_handler_manifest_and_help_contract(self) -> None:
-        source = TRAINING.read_text(encoding="utf-8")
-        self.assertIn(
-            'on_command(\n    "我的历练记录", aliases={"历练记录"}', source
-        )
-        self.assertIn("training_event_history_application.summary", source)
-        self.assertIn("format_training_event_history", source)
-        self.assertIn("我的历练记录", [spec.name for spec in FEATURE.commands])
-        self.assertIn("- 我的历练记录", source)
-        self.assertIn("查看近7天事件、资源变化与奖励", source)
-        help_text = HELP.read_text(encoding="utf-8")
-        self.assertIn("- 我的历练记录", help_text)
-        self.assertIn("近7天事件、资源变化与奖励", help_text)
-
-
 if __name__ == "__main__":
     unittest.main()

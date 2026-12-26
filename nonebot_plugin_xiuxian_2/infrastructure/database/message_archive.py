@@ -322,7 +322,7 @@ def _ensure_message_db_schema(conn) -> None:
     """Verify the message-database schema; `message.001` owns every DDL here."""
     if message_store.schema_ready(conn):
         return
-    raise RuntimeError("消息库数据尚未就绪，请检查启动迁移。")
+    raise RuntimeError("消息记录暂时无法读取，请联系管理员处理。")
 
 
 def connect_message_db(row_factory: bool = False):
@@ -584,9 +584,10 @@ def _execute_insert_message_record(cur, payload: dict[str, Any]):
             group_id, group_name,
             user_id, username, nickname, avatar,
             content,
-            created_at
+            created_at,
+            quote_content, quote_user
         )
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
         (
             str(payload.get("adapter") or ""),
@@ -604,6 +605,8 @@ def _execute_insert_message_record(cur, payload: dict[str, Any]):
             str(payload.get("avatar") or ""),
             str(payload.get("content") or ""),
             str(payload.get("created_at") or _now_str()),
+            str(payload.get("quote_content") or ""),
+            str(payload.get("quote_user") or ""),
         ),
     )
 
@@ -767,6 +770,8 @@ def insert_message_record(
     nickname: str = "",
     avatar: str = "",
     content: str = "",
+    quote_content: str = "",
+    quote_user: str = "",
 ):
     _enqueue_message_db_job(
         "insert",
@@ -785,6 +790,8 @@ def insert_message_record(
             "nickname": nickname,
             "avatar": avatar,
             "content": content,
+            "quote_content": quote_content,
+            "quote_user": quote_user,
             "created_at": _now_str(),
         },
     )

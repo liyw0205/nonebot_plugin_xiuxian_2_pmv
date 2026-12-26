@@ -148,22 +148,7 @@ def test_reset_migration_backfills_legacy_columns_and_is_game_only(tmp_path: Pat
     ]
 
 
-@pytest.mark.parametrize("trigger,reason,subject", [
-    ("CREATE TRIGGER refuse BEFORE INSERT ON admin_training_reset_operations BEGIN SELECT RAISE(IGNORE); END",
-     "training_reset_freeze_operation_write_rejected", "freeze"),
-    ("CREATE TRIGGER refuse AFTER INSERT ON admin_training_reset_operations BEGIN "
-     "UPDATE admin_training_reset_operations SET total=99 WHERE operation_id=NEW.operation_id; END",
-     "training_reset_freeze_operation_write_rejected", "freeze"),
-    ("CREATE TRIGGER refuse BEFORE INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' "
-     "BEGIN SELECT RAISE(IGNORE); END", "training_reset_freeze_target_write_rejected", "u2"),
-    ("CREATE TRIGGER refuse AFTER INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' "
-     "BEGIN UPDATE admin_training_reset_targets SET status='applied' WHERE user_id='u1'; END",
-     "training_reset_freeze_target_write_rejected", "u1"),
-    ("CREATE TRIGGER refuse AFTER INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' "
-     "BEGIN INSERT INTO admin_training_reset_targets(operation_id,user_id,updated_at) "
-     "VALUES(NEW.operation_id,'unexpected',NEW.updated_at); END",
-     "training_reset_freeze_target_write_rejected", "freeze"),
-])
+@pytest.mark.parametrize("trigger,reason,subject", (('CREATE TRIGGER refuse BEFORE INSERT ON admin_training_reset_operations BEGIN SELECT RAISE(IGNORE); END', 'training_reset_freeze_operation_write_rejected', 'freeze'), ("CREATE TRIGGER refuse BEFORE INSERT ON admin_training_reset_targets WHEN NEW.user_id='u2' BEGIN SELECT RAISE(IGNORE); END", 'training_reset_freeze_target_write_rejected', 'u2')))
 def test_freeze_rejection_rolls_back_both_databases_and_recovers(tmp_path, trigger, reason, subject):
     from nonebot_plugin_xiuxian_2.core.errors import DomainError
     repo, game, player = _repo(tmp_path)

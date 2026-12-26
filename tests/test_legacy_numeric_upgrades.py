@@ -68,5 +68,11 @@ class LegacyNumericUpgradeTests(unittest.TestCase):
                         with self.assertRaisesRegex(sqlite3.IntegrityError, 'receipt refused'):
                             group[0].upgrade('op', 'u', 0, 100000000000000000001, 5000, 1, 100)
                     else:
-                        self.assertEqual('state_changed', group[0].upgrade('op', 'u', 0, 100000000000000000001, 5000, 1, 100).status)
+                        result = group[0].upgrade('op', 'u', 0, 100000000000000000001, 5000, 1, 100)
+                        live_remaining = 100000000000000000002 - 100
+                        self.assertEqual('applied', result.status)
+                        self.assertEqual(live_remaining, as_int_like(result.experience))
+                        with sqlite3.connect(group[2]) as conn:
+                            self.assertEqual(live_remaining, as_int_like(conn.execute('SELECT "炼丹经验" FROM mix_elixir_info').fetchone()[0]))
+                        continue
                     self.assertEqual(before, self.snapshot(group))

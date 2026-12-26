@@ -474,7 +474,7 @@ async def admin_rename_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     elif status == "unchanged":
         message = f"{old_name} 的道号未变化"
     elif status == "schema_missing":
-        message = "改名服务尚未就绪，请检查启动迁移。"
+        message = "改名功能暂不可用，请联系管理员处理。"
     elif status == "user_missing":
         message = "目标角色资料不存在，请确认目标角色已创建。"
     elif outcome.ok:
@@ -579,7 +579,7 @@ async def gm_command_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
             messages = {
                 "in_progress": "同一管理员的相同全服灵石调整已有批次正在执行，请稍后再试。",
                 "operation_conflict": "本次全服灵石调整与已记录计划冲突",
-                "not_ready": "全服灵石调整服务尚未就绪，请检查启动迁移。",
+                "not_ready": "全服灵石调整功能暂不可用，请联系管理员处理。",
                 "invalid_schema": "玩家灵石数据结构异常，未执行全服调整。",
                 "insufficient_space": "可用磁盘空间不足，未启动全服灵石调整。",
                 "progress_corrupt": "全服灵石调整进度记录异常，操作已停止。",
@@ -696,7 +696,7 @@ async def ccll_command_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             if result.status == "insufficient_space":
                 return "磁盘空间不足，未创建全服传承石调整任务"
             if result.status == "not_ready":
-                return "管理员传承石服务尚未就绪，请检查传承数据库和启动迁移。"
+                return "管理员传承石功能暂不可用，请联系管理员处理。"
             if result.status in {"invalid_schema", "progress_corrupt"}:
                 return "全服传承石调整未执行：用户名单或任务进度数据无效，请检查数据库。"
             if result.status == "legacy_payload_too_large":
@@ -733,7 +733,7 @@ async def ccll_command_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             user_id, impart_database=get_paths().impart_db
         )
         if snapshot.status == "schema_missing":
-            await handle_send(bot, event, "管理员传承石服务尚未就绪，请检查传承数据库和启动迁移。")
+            await handle_send(bot, event, "管理员传承石功能暂不可用，请联系管理员处理。")
             return
         if snapshot.status == "precision_unavailable":
             await handle_send(
@@ -756,7 +756,7 @@ async def ccll_command_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         elif result.status == "user_missing":
             msg = "该玩家已不存在"
         elif result.status == "schema_missing":
-            msg = "管理员传承石服务尚未就绪，请检查传承数据库和启动迁移。"
+            msg = "管理员传承石功能暂不可用，请联系管理员处理。"
         elif result.succeeded:
             action = "赠送" if result.applied_delta > 0 else "扣除"
             msg = (
@@ -814,7 +814,7 @@ async def adjust_exp_command_(bot: Bot, event: GroupMessageEvent | PrivateMessag
             elif result.status == "operation_conflict":
                 msg = "本次管理员操作与已记录事件冲突"
             elif result.status == "schema_missing":
-                msg = "管理员修为服务尚未就绪，请检查启动迁移。"
+                msg = "管理员修为调整功能暂不可用，请联系管理员处理。"
             elif result.status == "user_missing":
                 msg = "对方未踏入修仙界，不可操作！"
             elif result.applied_delta > 0:
@@ -900,7 +900,7 @@ async def zaohua_xiuxian_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     elif result.status == "user_missing":
         msg = "目标玩家已不存在"
     elif result.status == "schema_missing":
-        msg = "管理员境界服务尚未就绪，请检查启动迁移。"
+        msg = "管理员境界调整功能暂不可用，请联系管理员处理。"
     else:
         msg = f"已将 {target_user['user_name']} 的境界变更为 【{result.level}】！"
     await handle_send(bot, event, msg)
@@ -986,7 +986,7 @@ async def gmm_command_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     elif result.status == "user_missing":
         msg = "目标玩家已不存在"
     elif result.status == "schema_missing":
-        msg = "管理员灵根服务尚未就绪，请检查启动迁移。"
+        msg = "管理员灵根调整功能暂不可用，请联系管理员处理。"
     else:
         msg = f"已将 {target_user['user_name']} 的灵根变更为 【{result.root_type}】！"
     await handle_send(bot, event, msg)
@@ -1092,7 +1092,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
                 if result.status == "insufficient_space":
                     return "可用磁盘空间不足，未启动全服饰品发放。"
                 if result.status == "not_ready":
-                    return "全服饰品发放服务尚未就绪，请检查启动迁移和玩家饰品数据。"
+                    return "全服饰品发放功能暂不可用，请联系管理员处理。"
                 if result.status == "no_targets":
                     return "当前没有可发放的用户。"
                 return (
@@ -1148,7 +1148,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
                 if result.status == "insufficient_space":
                     return "可用磁盘空间不足，未启动全服物品发放。"
                 if result.status == "not_ready":
-                    return "全服物品发放服务尚未就绪，请检查启动迁移和物品数据。"
+                    return "全服物品发放功能暂不可用，请联系管理员处理。"
                 if result.status == "no_targets":
                     return "当前没有可发放的用户。"
                 if result.status == "invalid_schema":
@@ -1203,7 +1203,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
             elif result.status == "operation_conflict":
                 msg = "本次管理员饰品操作与已记录事件冲突"
             elif result.status == "schema_missing":
-                msg = "管理员饰品服务尚未就绪，请检查启动迁移。"
+                msg = "管理员饰品功能暂不可用，请联系管理员处理。"
             elif result.status == "user_missing":
                 msg = f"玩家 {target} 已不存在！"
             elif result.status == "invalid_plan":
@@ -1229,7 +1229,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
             elif result.status == "operation_conflict":
                 msg = "本次管理员操作与已记录事件冲突"
             elif result.status == "schema_missing":
-                msg = "管理员物品服务尚未就绪，请检查启动迁移。"
+                msg = "管理员物品发放功能暂不可用，请联系管理员处理。"
             elif result.status == "user_missing":
                 msg = f"玩家 {target} 已不存在！"
             else:
@@ -1263,7 +1263,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
         elif result.status == "operation_conflict":
             msg = "本次管理员饰品操作与已记录事件冲突"
         elif result.status == "schema_missing":
-            msg = "管理员饰品服务尚未就绪，请检查启动迁移。"
+            msg = "管理员饰品调整功能暂不可用，请联系管理员处理。"
         elif result.status == "user_missing":
             msg = "您的修仙数据已不存在！"
         elif result.status == "invalid_plan":
@@ -1289,7 +1289,7 @@ async def cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
         elif result.status == "operation_conflict":
             msg = "本次管理员操作与已记录事件冲突"
         elif result.status == "schema_missing":
-            msg = "管理员物品服务尚未就绪，请检查启动迁移。"
+            msg = "管理员物品扣除功能暂不可用，请联系管理员处理。"
         elif result.status == "user_missing":
             msg = "您的修仙数据已不存在！"
         else:
@@ -1377,7 +1377,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
                 if result.status == "insufficient_space":
                     return "可用磁盘空间不足，未启动全服饰品扣除。"
                 if result.status == "not_ready":
-                    return "全服饰品扣除服务尚未就绪，请检查启动迁移和玩家饰品数据。"
+                    return "全服饰品扣除功能暂不可用，请联系管理员处理。"
                 if result.status == "no_targets":
                     return "当前没有可扣除的用户。"
                 return (
@@ -1431,7 +1431,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
                 if result.status == "insufficient_space":
                     return "可用磁盘空间不足，未启动全服物品扣除。"
                 if result.status == "not_ready":
-                    return "全服物品扣除服务尚未就绪，请检查启动迁移和物品数据。"
+                    return "全服物品扣除功能暂不可用，请联系管理员处理。"
                 if result.status == "no_targets":
                     return "当前没有可扣除的用户。"
                 if result.status == "invalid_schema":
@@ -1480,7 +1480,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
             elif result.status == "operation_conflict":
                 msg = "本次管理员饰品操作与已记录事件冲突"
             elif result.status == "schema_missing":
-                msg = "管理员饰品服务尚未就绪，请检查启动迁移。"
+                msg = "管理员饰品功能暂不可用，请联系管理员处理。"
             elif result.status == "user_missing":
                 msg = f"玩家 {target} 已不存在！"
             elif result.status == "item_missing":
@@ -1508,7 +1508,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
             elif result.status == "operation_conflict":
                 msg = "本次管理员操作与已记录事件冲突"
             elif result.status == "schema_missing":
-                msg = "管理员物品服务尚未就绪，请检查启动迁移。"
+                msg = "管理员物品功能暂不可用，请联系管理员处理。"
             elif result.status == "user_missing":
                 msg = f"玩家 {target} 已不存在！"
             elif result.status == "item_missing":
@@ -1542,7 +1542,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
         elif result.status == "operation_conflict":
             msg = "本次管理员饰品操作与已记录事件冲突"
         elif result.status == "schema_missing":
-            msg = "管理员饰品服务尚未就绪，请检查启动迁移。"
+            msg = "管理员饰品功能暂不可用，请联系管理员处理。"
         elif result.status == "user_missing":
             msg = "您的修仙数据已不存在！"
         elif result.status == "item_missing":
@@ -1570,7 +1570,7 @@ async def hmll_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: 
         elif result.status == "operation_conflict":
             msg = "本次管理员操作与已记录事件冲突"
         elif result.status == "schema_missing":
-            msg = "管理员物品服务尚未就绪，请检查启动迁移。"
+            msg = "管理员物品功能暂不可用，请联系管理员处理。"
         elif result.status == "user_missing":
             msg = "您的修仙数据已不存在！"
         elif result.status == "item_missing":
@@ -1614,7 +1614,7 @@ async def restate_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
             if result.status == "operation_conflict":
                 return "本次全服状态重置与已记录计划冲突"
             if result.status == "schema_missing":
-                return "全服状态重置服务尚未就绪，请检查启动迁移。"
+                return "全服状态重置功能暂不可用，请联系管理员处理。"
             if result.status == "insufficient_storage":
                 return "磁盘空间不足，已停止全服状态重置；释放空间后可重新执行。"
             if result.total == 0:
@@ -1649,7 +1649,7 @@ async def restate_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         except Exception as e:
             logger.opt(exception=e).error(f"重置状态快照失败 user={give_qq}")
             msg = (
-                "状态重置服务尚未就绪，请检查启动迁移。"
+                "状态重置功能暂不可用，请联系管理员处理。"
                 if str(e) == "schema_missing"
                 else report_exception("读取角色状态", e)
             )
@@ -1671,7 +1671,7 @@ async def restate_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         if result.status == "state_changed":
             msg = result_failure("重置角色状态", result)
         elif result.status == "schema_missing":
-            msg = "状态重置服务尚未就绪，请检查启动迁移。"
+            msg = "状态重置功能暂不可用，请联系管理员处理。"
         elif result.status == "operation_conflict":
             msg = "本次管理员状态重置与已记录事件冲突"
         elif result.status == "user_missing":
@@ -1797,7 +1797,7 @@ async def xiuxian_novice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         operator_id=operator_id,
     )
     if result.status == "schema_missing":
-        msg = "新手礼包重置服务尚未就绪，请检查启动迁移。"
+        msg = "新手礼包重置功能暂不可用，请联系管理员处理。"
     elif result.status == "operation_conflict":
         msg = "本次新手礼包重置请求与已记录操作冲突。"
     elif result.status == "duplicate":
@@ -1829,7 +1829,7 @@ async def do_work_cz_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         count,
     )
     if result.status == "schema_missing":
-        msg = "悬赏令刷新次数重置服务尚未就绪，请检查启动迁移。"
+        msg = "悬赏令刷新次数重置功能暂不可用，请联系管理员处理。"
     elif result.status == "operation_conflict":
         msg = "本次悬赏令刷新次数重置与已记录操作冲突。"
     elif result.status == "duplicate":
@@ -1932,21 +1932,21 @@ async def boss_reset_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
 
 def _boss_reset_failure(reason, subject):
     messages = {
-        'schema_missing': '世界BOSS额度重置服务尚未就绪，请检查启动迁移。',
-        'world_boss_reset_operation_write_rejected': '重置任务写入被拒绝，本次登记已回滚。',
-        'world_boss_reset_freeze_write_rejected': '重置名单写入被拒绝，本次登记已回滚。',
-        'world_boss_reset_limit_write_rejected': '玩家额度写入被拒绝，当前分块已回滚，已完成分块保留。',
-        'world_boss_reset_target_write_rejected': '玩家处理回执写入被拒绝，当前分块已回滚，已完成分块保留。',
-        'world_boss_reset_progress_write_rejected': '重置进度写入被拒绝，当前分块已回滚，已完成分块保留。',
+        'schema_missing': '世界BOSS额度重置功能暂不可用，请联系管理员处理。',
+        'world_boss_reset_operation_write_rejected': '重置任务未能保存，本次登记已撤销。',
+        'world_boss_reset_freeze_write_rejected': '重置名单未能保存，本次登记已撤销。',
+        'world_boss_reset_limit_write_rejected': '玩家额度未能保存，当前这一批已撤销，之前已完成的部分保留。',
+        'world_boss_reset_target_write_rejected': '玩家处理记录未能保存，当前这一批已撤销，之前已完成的部分保留。',
+        'world_boss_reset_progress_write_rejected': '重置进度未能保存，当前这一批已撤销，之前已完成的部分保留。',
         'world_boss_reset_progress_invalid': '已有重置进度不一致，请联系管理员核对。',
     }
     for field, label in (
         ('boss_integral', '今日世界积分'), ('boss_stone', '今日BOSS灵石'), ('boss_battle_count', '今日讨伐次数'),
-        ('previous_integral', '重置前积分回执'), ('previous_stone', '重置前灵石回执'),
-        ('previous_battle_count', '重置前次数回执'),
+        ('previous_integral', '重置前积分记录'), ('previous_stone', '重置前灵石记录'),
+        ('previous_battle_count', '重置前次数记录'),
     ):
-        messages[field + '_invalid_numeric_value'] = f'{label}不是有效整数，当前分块未重置，请核对原始数据。'
-        messages[field + '_precision_lost_real'] = f'{label}的历史REAL已丢失整数精度，当前分块未重置，请核对可信记录。'
+        messages[field + '_invalid_numeric_value'] = f'{label}的数量记录有误，当前这一批未重置，请核对原始数据。'
+        messages[field + '_precision_lost_real'] = f'{label}的历史数量已丢失精度，当前这一批未重置，请核对可信记录。'
     msg = result_failure('世界BOSS额度重置', {'status': reason, 'reason': reason}, messages=messages)
     return f"{msg}（原因：{reason}；主体：{subject}）"
 
@@ -1994,7 +1994,7 @@ def _resolve_blackhouse_target(args: Message) -> tuple[str | None, str | None]:
 def _blackhouse_storage_error(exc: Exception) -> str:
     logger.warning("admin blackhouse storage failed: {}", type(exc).__name__)
     if isinstance(exc, RuntimeError) and str(exc) == "schema_missing":
-        return "小黑屋服务尚未就绪，请检查启动迁移。"
+        return "小黑屋功能暂不可用，请联系管理员处理。"
     return "小黑屋操作失败：存储服务异常，请检查服务日志。"
 
 
@@ -2025,7 +2025,7 @@ async def blackhouse_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
     if status == "duplicate":
         msg = "该请求已处理，请查看小黑屋名单确认当前状态。"
     elif status == "schema_missing":
-        msg = "小黑屋服务尚未就绪，请检查启动迁移。"
+        msg = "小黑屋功能暂不可用，请联系管理员处理。"
     elif not result.succeeded or status not in {"changed", "unchanged"}:
         msg = f"小黑屋操作失败：{status}，请重新查询名单后重试。"
     elif status == "unchanged":
@@ -2062,7 +2062,7 @@ async def unblackhouse_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     if status == "duplicate":
         msg = "该请求已处理，请查看小黑屋名单确认当前状态。"
     elif status == "schema_missing":
-        msg = "小黑屋服务尚未就绪，请检查启动迁移。"
+        msg = "小黑屋功能暂不可用，请联系管理员处理。"
     elif not result.succeeded or status not in {"changed", "unchanged"}:
         msg = f"小黑屋操作失败：{status}，请重新查询名单后重试。"
     elif status == "unchanged":
@@ -2584,7 +2584,7 @@ async def update_id_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
     old_id, new_id = arg_list[0], arg_list[1]
 
-    await handle_send(bot, event, f"开始执行手动ID更新：{old_id} -> {new_id}\n正在校验并更新 SQLite，请稍候...")
+    await handle_send(bot, event, f"开始执行手动ID更新：{old_id} -> {new_id}\n正在校验并更新数据库，请稍候...")
 
     outcome = await asyncio.to_thread(
         admin_application.update_user_id,
@@ -2610,7 +2610,7 @@ async def swap_id_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         return
 
     id1, id2 = arg_list[0], arg_list[1]
-    await handle_send(bot, event, f"开始执行ID交换：{id1} - {id2}\n正在校验并更新 SQLite，请稍候...")
+    await handle_send(bot, event, f"开始执行ID交换：{id1} - {id2}\n正在校验并更新数据库，请稍候...")
 
     outcome = await asyncio.to_thread(
         admin_application.swap_user_ids,

@@ -143,7 +143,7 @@ def test_known_failure_content_is_sent_without_rendering(adapter, caplog):
     ):
         asyncio.run(module.execute(bot, event, image=True))
     render.assert_not_called()
-    send.assert_awaited_once_with(bot, event, "我的修仙信息图片版处理提示：具体拒绝")
+    send.assert_awaited_once_with(bot, event, "我的修仙信息图片版：具体拒绝")
     assert "reason=profile_impart_read_failed subject=player_impart" in caplog.text
 
 

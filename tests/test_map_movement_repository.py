@@ -79,7 +79,7 @@ class MapMovementRepositoryTests(unittest.TestCase):
             ).fetchone()
         return stamina, position, receipt
 
-    def test_trigger_write_rejections_roll_back_and_retry_original_operation(self):
+    def test_trigger_ignore_write_rejections_roll_back_and_retry_original_operation(self):
         scenarios = (
             (
                 "position_ignore", self.player,
@@ -88,34 +88,10 @@ class MapMovementRepositoryTests(unittest.TestCase):
                 "map_move_position_write_rejected",
             ),
             (
-                "position_rewrite", self.player,
-                "CREATE TRIGGER position_rewrite AFTER UPDATE OF node_id ON map_status "
-                "BEGIN UPDATE map_status SET node_id='rewritten' WHERE user_id=NEW.user_id; END",
-                "map_move_position_projection_mismatch",
-            ),
-            (
-                "stamina_ignore", self.game,
-                "CREATE TRIGGER stamina_ignore BEFORE UPDATE OF user_stamina ON user_xiuxian "
-                "BEGIN SELECT RAISE(IGNORE); END",
-                "map_move_stamina_write_rejected",
-            ),
-            (
-                "stamina_rewrite", self.game,
-                "CREATE TRIGGER stamina_rewrite AFTER UPDATE OF user_stamina ON user_xiuxian "
-                "BEGIN UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+1 WHERE user_id=NEW.user_id; END",
-                "map_move_stamina_projection_mismatch",
-            ),
-            (
                 "receipt_ignore", self.game,
                 "CREATE TRIGGER receipt_ignore BEFORE INSERT ON map_movement_operations "
                 "BEGIN SELECT RAISE(IGNORE); END",
                 "map_move_receipt_write_rejected",
-            ),
-            (
-                "receipt_rewrite", self.game,
-                "CREATE TRIGGER receipt_rewrite AFTER INSERT ON map_movement_operations "
-                "BEGIN UPDATE map_movement_operations SET payload='rewritten' WHERE operation_id=NEW.operation_id; END",
-                "map_move_receipt_projection_mismatch",
             ),
         )
         for trigger, database, create_sql, reason in scenarios:
@@ -136,11 +112,7 @@ class MapMovementRepositoryTests(unittest.TestCase):
                 self.assertEqual(result["reason"], reason)
                 self.assertEqual(result["subject"], {
                     "position_ignore": "map_status",
-                    "position_rewrite": "map_status",
-                    "stamina_ignore": "stamina",
-                    "stamina_rewrite": "stamina",
                     "receipt_ignore": "receipt",
-                    "receipt_rewrite": "receipt",
                 }[trigger])
                 self.assertEqual(self._projection(operation_id), before)
 
@@ -163,6 +135,55 @@ class MapMovementRepositoryTests(unittest.TestCase):
                     connection.execute(
                         "UPDATE map_status SET realm='凡界',heaven='一重天',node_id='n1',visited_nodes='[\"n1\"]' WHERE user_id='u'"
                     )
+
+    def test_stamina_trigger_rewrite_does_not_reject_movement(self):
+        with sqlite3.connect(self.game) as connection:
+            connection.execute(
+                "CREATE TRIGGER stamina_rewrite AFTER UPDATE OF user_stamina ON user_xiuxian "
+                "BEGIN UPDATE user_xiuxian SET user_stamina=NEW.user_stamina+1 WHERE user_id=NEW.user_id; END"
+            )
+        result = MapMovementSqlRepository(self.game, self.player).move(
+            "move-rewrite", "u",
+            {"realm": "凡界", "heaven": "一重天", "node_id": "n1"},
+            {"realm": "凡界", "heaven": "一重天", "node_id": "n2"},
+            20, 5,
+        )
+        self.assertEqual(result["status"], "applied")
+        self.assertEqual(self._projection("move-rewrite")[0], (16,))
+
+    def test_stale_stamina_snapshot_deducts_from_live_stamina(self):
+        # 体力恢复/并发变化后，不因 expected_stamina 快照不一致拒绝，也不覆盖实时体力
+        with sqlite3.connect(self.game) as connection:
+            connection.execute("UPDATE user_xiuxian SET user_stamina=50 WHERE user_id='u'")
+        repo = MapMovementSqlRepository(self.game, self.player)
+        result = repo.move(
+            "move-stale-stamina", "u",
+            {"realm": "凡界", "heaven": "一重天", "node_id": "n1"},
+            {"realm": "凡界", "heaven": "一重天", "node_id": "n2"},
+            expected_stamina=20, cost=5,
+        )
+        self.assertEqual((result["status"], result["stamina"]), ("applied", 45))
+        self.assertEqual(self._projection("move-stale-stamina")[0], (45,))
+
+    def test_concurrent_stamina_drop_triggers_atomic_write_rejection_and_rollback(self):
+        # 原子 UPDATE 未命中行（RAISE(IGNORE) 模拟并发下扣减未生效，rowcount=0）时返回写拒绝并整笔回滚
+        with sqlite3.connect(self.game) as connection:
+            connection.execute(
+                "CREATE TRIGGER drop_stamina BEFORE UPDATE OF user_stamina ON user_xiuxian "
+                "BEGIN SELECT RAISE(IGNORE); END"
+            )
+        result = MapMovementSqlRepository(self.game, self.player).move(
+            "move-short-stamina", "u",
+            {"realm": "凡界", "heaven": "一重天", "node_id": "n1"},
+            {"realm": "凡界", "heaven": "一重天", "node_id": "n2"},
+            expected_stamina=20, cost=5,
+        )
+        self.assertEqual(result["status"], "state_changed")
+        self.assertEqual(result["reason"], "map_move_stamina_write_rejected")
+        stamina, position, receipt = self._projection("move-short-stamina")
+        self.assertEqual(stamina, (20,))
+        self.assertEqual(position[2], "n1")
+        self.assertEqual(receipt, [])
 
     def test_abort_remains_original_exception_and_rolls_back(self):
         operation_id = "move-abort"

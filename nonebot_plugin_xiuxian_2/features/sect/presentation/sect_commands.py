@@ -109,6 +109,7 @@ from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.database import DatabaseUnitOfWork
+from ....core.numeric import as_int_like
 
 items = Items()
 sect_ids = UUIDGenerator()
@@ -1157,7 +1158,7 @@ async def _claim_sect_elixir(bot, event):
                 }
                 subject = str(getattr(result, "subject", ""))
                 reason = getattr(result, "reason", "") or result.status
-                label = "本次领取回执" if "receipt" in reason else "本人" if subject == str(user_id) else f"编号{subject}"
+                label = "本次领取记录" if "receipt" in reason else "本人" if subject == str(user_id) else f"编号{subject}"
                 await handle_send(bot, event, result_failure(
                     "领取宗门丹药", result, messages=failure_messages, subjects={subject: label} if subject else None
                 ))
@@ -1684,8 +1685,8 @@ async def upatkpractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         total_stone_cost = sum(LEVLECOST[str(useratkpractice + i)] for i in range(level_up_count))
         total_materials_cost = int(total_stone_cost * 10)
 
-        if int(user_info['stone']) < total_stone_cost:
-            msg = f"道友的灵石不够，升级到攻击修炼等级 {useratkpractice + level_up_count} 还需 {total_stone_cost - int(user_info['stone'])} 灵石!"
+        if as_int_like(user_info['stone']) < total_stone_cost:
+            msg = f"道友的灵石不够，升级到攻击修炼等级 {useratkpractice + level_up_count} 还需 {total_stone_cost - as_int_like(user_info['stone'])} 灵石!"
             await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级攻击修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
             await upatkpractice.finish()
 
@@ -1710,7 +1711,7 @@ async def upatkpractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         if not result.applied:
             await handle_send(bot, event, result_failure("升级宗门修炼", result))
             await upatkpractice.finish()
-        msg = f"升级成功！\n道友当前攻击修炼等级\n> {useratkpractice + level_up_count}\n消耗灵石\n> {number_to(total_stone_cost)}枚\n消耗宗门资材\n> {number_to(total_materials_cost)}"
+        msg = f"升级成功！\n> 道友当前攻击修炼等级：{useratkpractice + level_up_count}\n> 消耗灵石：{number_to(total_stone_cost)}枚\n> 消耗宗门资材：{number_to(total_materials_cost)}"
         await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级攻击修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
         await upatkpractice.finish()
     else:
@@ -1771,8 +1772,8 @@ async def uphppractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         total_stone_cost = sum(LEVLECOST[str(userhppractice + i)] for i in range(level_up_count))
         total_materials_cost = int(total_stone_cost * 10)
 
-        if int(user_info['stone']) < total_stone_cost:
-            msg = f"道友的灵石不够，升级到元血修炼等级 {userhppractice + level_up_count} 还需 {total_stone_cost - int(user_info['stone'])} 灵石!"
+        if as_int_like(user_info['stone']) < total_stone_cost:
+            msg = f"道友的灵石不够，升级到元血修炼等级 {userhppractice + level_up_count} 还需 {total_stone_cost - as_int_like(user_info['stone'])} 灵石!"
             await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级元血修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
             await uphppractice.finish()
 
@@ -1797,7 +1798,7 @@ async def uphppractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         if not result.applied:
             await handle_send(bot, event, result_failure("升级宗门修炼", result))
             await uphppractice.finish()
-        msg = f"升级成功！\n道友当前元血修炼等级\n> {userhppractice + level_up_count}\n消耗灵石\n> {number_to(total_stone_cost)}枚\n消耗宗门资材\n> {number_to(total_materials_cost)}"
+        msg = f"升级成功！\n> 道友当前元血修炼等级：{userhppractice + level_up_count}\n> 消耗灵石：{number_to(total_stone_cost)}枚\n> 消耗宗门资材：{number_to(total_materials_cost)}"
         await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级元血修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
         await uphppractice.finish()
     else:
@@ -1858,8 +1859,8 @@ async def upmppractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         total_stone_cost = sum(LEVLECOST[str(usermppractice + i)] for i in range(level_up_count))
         total_materials_cost = int(total_stone_cost * 10)
 
-        if int(user_info['stone']) < total_stone_cost:
-            msg = f"道友的灵石不够，升级到灵海修炼等级 {usermppractice + level_up_count} 还需 {total_stone_cost - int(user_info['stone'])} 灵石!"
+        if as_int_like(user_info['stone']) < total_stone_cost:
+            msg = f"道友的灵石不够，升级到灵海修炼等级 {usermppractice + level_up_count} 还需 {total_stone_cost - as_int_like(user_info['stone'])} 灵石!"
             await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级灵海修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
             await upmppractice.finish()
 
@@ -1884,7 +1885,7 @@ async def upmppractice_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         if not result.applied:
             await handle_send(bot, event, result_failure("升级宗门修炼", result))
             await upmppractice.finish()
-        msg = f"升级成功！\n道友当前灵海修炼等级\n> {usermppractice + level_up_count}\n消耗灵石\n> {number_to(total_stone_cost)}枚\n消耗宗门资材\n> {number_to(total_materials_cost)}"
+        msg = f"升级成功！\n> 道友当前灵海修炼等级：{usermppractice + level_up_count}\n> 消耗灵石：{number_to(total_stone_cost)}枚\n> 消耗宗门资材：{number_to(total_materials_cost)}"
         await handle_send(bot, event, msg, md_type="宗门", k1="升级", v1="升级灵海修炼", k2="宗门", v2="我的宗门", k3="捐献", v3="宗门捐献")
         await upmppractice.finish()
     else:
@@ -1914,7 +1915,7 @@ async def _run_daily_sect_task(action, handler, bot, event):
 def _task_failure(action, result, user_id):
     subject = str(result.get('subject') or '')
     reason = str(result.get('reason') or '')
-    label = '本次任务回执' if 'receipt' in reason else '本人' if subject == str(user_id) else f'宗门编号{subject}'
+    label = '本次任务记录' if 'receipt' in reason else '本人' if subject == str(user_id) else f'宗门编号{subject}'
     return result_failure(action, result, subjects={subject: label} if subject else None)
 
 
@@ -2294,7 +2295,7 @@ async def _complete_sect_task(bot, event):
                 stamina = {**stamina, 'reason': 'stamina_changed', 'subject': str(user_id)}
             subject = str(stamina.get('subject') or '')
             await handle_send(bot, event, result_failure('宗门任务体力消耗', stamina,
-                             subjects={subject: '本次体力回执' if 'receipt' in str(stamina.get('reason')) else '本人'} if subject else None))
+                             subjects={subject: '体力消耗记录' if 'receipt' in str(stamina.get('reason')) else '本人'} if subject else None))
             await sect_task_complete.finish()
     if sect_id:
         active_task = _daily_sect_task(user_id)
@@ -2306,7 +2307,7 @@ async def _complete_sect_task(bot, event):
         sect_info = sect_application.get_sect_info(sect_id)
         eligible, reason, subject = sect_task_eligibility(user_info, True, sect_exists=sect_info is not None)
         if eligible != "true":
-            await handle_send(bot, event, "宗门任务处理提示：未找到所属宗门，请联系管理员核对宗门资料。", md_type="宗门")
+            await handle_send(bot, event, "宗门任务：未找到所属宗门，请联系管理员核对宗门资料。", md_type="宗门")
             await sect_task_complete.finish()
         plan = plan_sect_task_completion(
             profile=user_info, frozen_task=active_task, sect=sect_info,
@@ -3305,39 +3306,33 @@ async def my_sect_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         msg = f"""
 **{user_name}所在宗门**
 ---
-宗门名讳
-> {sect_info['sect_name']}
-宗门编号
-> {sect_id}
-宗主
-> {sect_application.get_user_profile(sect_info['sect_owner'])['user_name'] if sect_info['sect_owner'] else "暂无"}
-道友职位
-> {position_config[f"{sect_position}"]["title"]}
-宗门状态
-> {join_status}{closed_status}
-宗门人数
-> {current_members}/{max_members}
-宗门建设度
-> {number_to(sect_info['sect_scale'])}
-炼体堂
-> {fairyland_text}
-宗门排名
-> {position if position is not None else "未上榜"}
-宗门拥有资材
-> {number_to(sect_info['sect_materials'])}
-宗门贡献度
-> {number_to(user_info['sect_contribution'])}
-宗门战力
-> {number_to(sect_power)}
-宗门丹房
-> {elixir_room_name}
+> 宗门名讳：{sect_info['sect_name']}
+> 宗门编号：{sect_id}
+> 宗主：{sect_application.get_user_profile(sect_info['sect_owner'])['user_name'] if sect_info['sect_owner'] else "暂无"}
+> 道友职位：{position_config[f"{sect_position}"]["title"]}
+> 宗门状态：{join_status}{closed_status}
+> 宗门人数：{current_members}/{max_members}
+> 宗门建设度：{number_to(sect_info['sect_scale'])}
+> 炼体堂：{fairyland_text}
+> 宗门排名：{position if position is not None else "未上榜"}
+> 宗门拥有资材：{number_to(sect_info['sect_materials'])}
+> 宗门贡献度：{number_to(user_info['sect_contribution'])}
+> 宗门战力：{number_to(sect_power)}
+> 宗门丹房：{elixir_room_name}
 """
         if sect_position == owner_position:
             msg += f"\n宗门储备：{number_to(sect_info['sect_used_stone'])}枚灵石"
     else:
         msg = f"一介散修，莫要再问。"
 
-    await handle_send(bot, event, msg, md_type="宗门", k1="加入", v1="宗门加入", k2="列表", v2="宗门列表", k3="帮助", v3="宗门帮助")
+    from ...skins.effects import apply_skin_text, send_skinned_text, equipped_skin_effect
+    from ...skins.global_theme import global_skin_for_slot
+    msg = apply_skin_text(user_info['user_id'], "宗门", msg)
+    has_sect_skin = equipped_skin_effect(user_info['user_id'], "宗门") is not None or global_skin_for_slot("宗门") is not None
+    if has_sect_skin:
+        await send_skinned_text(bot, event, msg, buttons=[("加入", "宗门加入"), ("列表", "宗门列表"), ("帮助", "宗门帮助")])
+    else:
+        await handle_send(bot, event, msg, md_type="宗门", k1="加入", v1="宗门加入", k2="列表", v2="宗门列表", k3="帮助", v3="宗门帮助")
     await my_sect.finish()
 
 

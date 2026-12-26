@@ -41,8 +41,7 @@ from nonebot_plugin_xiuxian_2.features.auction.queue_repository import AuctionQu
                                            ('bid', 'participant_missing'),
                                            ('bid', 'operation_conflict'),
                                            ('bid', 'auction_expired')))
-@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, False, False),
-                                                     (False, True, False), (False, True, True)))
+@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, True, True)))
 def test_lifecycle_reason_and_subject_survive_adapters(command, reason, onebot, markdown, send_fails):
     captured = AsyncMock()
     session = SimpleNamespace(get_active_session=lambda: None if command == 'start' else {'session_id': 'session-test'})

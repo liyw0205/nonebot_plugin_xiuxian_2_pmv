@@ -275,7 +275,11 @@ class WorkReminderScheduler:
             self._states[user_id] = skipped
             return ReminderResult("skipped", skipped)
 
-        now = self.clock.now()
+        from ...infrastructure.clock_parsing import business_now, to_business_naive_strict
+
+        now = business_now(self.clock)
+        refreshed_at = to_business_naive_strict(state.refresh_time) or business_now(state.refresh_time)
+        state = replace(state, refresh_time=refreshed_at)
         elapsed_minutes = (now - state.refresh_time).total_seconds() / 60
         remaining_minutes = max(int(self.expire_minutes - elapsed_minutes), 0)
         notification = ReminderNotification(

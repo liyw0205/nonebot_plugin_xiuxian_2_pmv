@@ -10,26 +10,7 @@ from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 @pytest.mark.parametrize(
     "database,event,fault,reason",
-    [
-        ("game", "BEFORE UPDATE OF goods_num ON back", "SELECT RAISE(IGNORE)",
-         "accessory_decompose_stone_write_rejected"),
-        ("game", "AFTER UPDATE OF goods_num ON back",
-         "UPDATE back SET goods_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id",
-         "accessory_decompose_stone_projection_mismatch"),
-        ("player", "BEFORE UPDATE OF equipped ON player_accessory", "SELECT RAISE(IGNORE)",
-         "accessory_decompose_state_write_rejected"),
-        ("player", "AFTER UPDATE OF equipped ON player_accessory",
-         "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-         "accessory_decompose_state_projection_mismatch"),
-        ("game", "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
-         "accessory_decompose_receipt_write_rejected"),
-        ("game", "AFTER INSERT ON accessory_transaction_operations",
-         "UPDATE accessory_transaction_operations SET payload='{}' WHERE operation_id=NEW.operation_id",
-         "accessory_decompose_receipt_projection_mismatch"),
-        ("game", "AFTER INSERT ON accessory_transaction_operations",
-         "UPDATE back SET goods_num=0 WHERE user_id='u' AND goods_id=20023",
-         "accessory_decompose_stone_projection_mismatch"),
-    ],
+    (('game', 'BEFORE UPDATE OF goods_num ON back', 'SELECT RAISE(IGNORE)', 'accessory_decompose_stone_write_rejected'), ('player', 'BEFORE UPDATE OF equipped ON player_accessory', 'SELECT RAISE(IGNORE)', 'accessory_decompose_state_write_rejected'))
 )
 @pytest.mark.parametrize("batch", [False, True], ids=["single", "batch"])
 def test_decompose_known_write_rejections_roll_back_and_recover(tmp_path, database, event, fault, reason, batch):

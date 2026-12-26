@@ -65,7 +65,8 @@ class FailureReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(missing, item)
         self.assertNotIn("SELECT", missing + item)
         conflict = failure_reply("双修", OperationConflictError("private", "x"))
-        self.assertIn("操作号", conflict)
+        self.assertIn("重复", conflict)
+        self.assertNotIn("private", conflict)
         self.assertNotIn("处理中", conflict)
 
     async def test_framework_control_flow_propagates_for_both_guards(self):

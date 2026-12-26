@@ -251,7 +251,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
         from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
 
         active = {
-            "tasks": {"采药": {"rate": 80, "award": 10, "time": 5, "item_id": 0}},
+            "tasks": {"采药": {"rate": 80, "award": 10, "time": 5, "item_id": 123}},
             "status": 2,
             "scheduled_time": "采药",
             "create_time": "2026-10-04 10:00:00",
@@ -261,14 +261,14 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
             ok=True,
             message="",
             replayed=False,
-            data={"status": "applied", "exp": 10, "item_awarded": False},
+            data={"status": "applied", "exp": 10, "item_awarded": True},
         )
         decision = SimpleNamespace(
             exp_gain=10,
             success=True,
             big_success=False,
             success_kind="ok",
-            item_id=0,
+            item_id=123,
         )
         event = SimpleNamespace(message_id="settle-1")
 
@@ -291,9 +291,13 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
             patch.object(xiuxian_work, "XiuConfig", return_value=SimpleNamespace(
                 closing_exp_upper_limit=100, max_goods_num=99
             )),
-            patch.object(xiuxian_work.work_settlement_application, "settle", return_value=outcome),
-            patch.object(xiuxian_work.work_settlement_application, "apply_effects"),
-            patch.object(xiuxian_work, "handle_send", new=AsyncMock()),
+            patch.object(xiuxian_work.items, "get_data_by_item_id", return_value={
+                "level": "一品", "name": "灵草", "type": "药材",
+            }),
+            patch.object(xiuxian_work.work_settlement_application, "replay", return_value=None),
+            patch.object(xiuxian_work.work_settlement_application, "settle", return_value=outcome) as settle,
+            patch.object(xiuxian_work.work_settlement_application, "apply_effects") as effects,
+            patch.object(xiuxian_work, "handle_send", new=AsyncMock()) as send,
             patch.object(xiuxian_work, "number_to", side_effect=str),
         ):
             await xiuxian_work.settle_work(
@@ -303,6 +307,11 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
 
         resolve.assert_called_once()
         self.assertIs(resolve.call_args.kwargs["offer_snapshot"], active)
+        self.assertEqual(settle.call_args.kwargs["item_msg"], "一品:灵草")
+        self.assertNotIn("mqqapi://", effects.call_args.kwargs["message"])
+        self.assertIn("一品:[灵草](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E7%9C%8B%E6%95%88%E6%9E%9C%20%E7%81%B5%E8%8D%89&", send.await_args.args[2])
+        self.assertIn("一品:灵草", send.await_args.kwargs["fallback_msg"])
+        self.assertNotIn("mqqapi://", send.await_args.kwargs["fallback_msg"])
 
     async def test_registered_abort_command_surfaces_cleanup_reason(self):
         from nonebot_plugin_xiuxian_2.features.work.presentation import work_commands as xiuxian_work
@@ -416,7 +425,7 @@ class WorkSettlementHandlerTests(unittest.IsolatedAsyncioTestCase):
                 {"create_time": "2026-10-04 10:00:00", "scheduled_time": "采药"},
             )
 
-        self.assertIn("悬赏结算回执保存失败", message)
+        self.assertIn("悬赏结算记录保存失败", message)
         self.assertIn("work_settlement_receipt_write_rejected", message)
         self.assertIn("work-op-1", message)
         send.assert_awaited_once()

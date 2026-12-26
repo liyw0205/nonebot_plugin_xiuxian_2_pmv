@@ -207,20 +207,6 @@ def test_operation_failure_rolls_back_week_switch(tmp_path):
     assert len(_operations(database)) == 1
 
 
-def test_production_facade_has_no_per_field_write_bypass():
-    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'
-    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")
-    repository = (Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/features/tower/state_repository.py").read_text(encoding="utf-8")
-
-    assert "TowerStateApplication" in facade
-    assert "TowerStateService" not in facade
-    assert "update_or_write_data" not in facade
-    assert "save_user_tower_info" not in facade
-    assert "update_weekly_purchase" not in facade
-    assert "DatabaseUnitOfWork" in repository
-    assert "tower_state_operations" in repository
-
-
 def test_tower_limit_uses_only_feature_owned_state_application():
     root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower'
     source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/tower_limit.py').read_text(encoding="utf-8")

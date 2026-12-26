@@ -153,7 +153,7 @@ def register(case):
                 assert 'guishi_refund_receipt_write_rejected' in str(event.exception) and buyer_order in str(event.exception)
                 assert state(probe) == before
                 reply = await probe.command('鬼市信息')
-                assert '到期处理未完成' in reply and '鬼市返还回执保存失败' in reply and buyer_order in reply, reply
+                assert '到期处理未完成' in reply and '鬼市返还记录保存失败' in reply and buyer_order in reply, reply
                 assert state(probe) == before
                 probe.seed(database, 'DROP TRIGGER reject_return')
                 probe.seed(database, 'CREATE TRIGGER reject_return BEFORE INSERT ON guishi_expired_order_operations '

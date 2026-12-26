@@ -1,4 +1,4 @@
-"""测试夹具：按启动迁移形状建 past_life 的表。
+"""测试夹具：按管理员处理形状建 past_life 的表。
 
 `past_life.002` 建 player 库的 `past_life` 与 `statistics` 列，
 `past_life.003` 建 game 库的五张回执表；测试不再依赖仓储在请求期惰性建表。

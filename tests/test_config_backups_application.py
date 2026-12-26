@@ -75,6 +75,7 @@ class ConfigBackupApplicationTests(unittest.TestCase):
         self.assertNotIn("webdav_pass", {key: value for key, value in exported.items() if key != "_metadata"})
         self.assertEqual(exported["_metadata"]["backup_fields"], ["debug"])
 
+        self.runtime.configuration_backup_cloud_enabled = lambda: False
         path = self.application.create_local_backup(["debug"])
         self.assertEqual(path.name, "config_backup_20261007_020304.json")
         data, metadata = self.repository.read_local_backup(path.name)
@@ -104,7 +105,12 @@ class ConfigBackupApplicationTests(unittest.TestCase):
 
     def test_full_backup_uploads_once_and_preserves_auto_cloud_cleanup(self) -> None:
         uploaded: list[str] = []
-        self.repository.upload_cloud_backup = lambda filename: uploaded.append(filename) or (True, "ok")
+        captured = []
+        def upload(filename):
+            captured.append(self.repository.read_local_backup(filename))
+            uploaded.append(filename)
+            return True, "ok"
+        self.repository.upload_cloud_backup = upload
 
         success, path = self.application.backup_all_configs()
 
@@ -112,7 +118,8 @@ class ConfigBackupApplicationTests(unittest.TestCase):
         self.assertIsInstance(path, Path)
         self.assertEqual(uploaded, ["config_backup_20261007_020304.json"])
         self.assertEqual(self.runtime.cleanup_calls, ["cloud"])
-        data, metadata = self.repository.read_local_backup(path.name)
+        self.assertFalse(path.exists())
+        data, metadata = captured[0]
         self.assertEqual(data, self.runtime.values)
         self.assertEqual(metadata["type"], "config_backup")
         self.assertEqual(metadata["backup_type"], "full")
@@ -148,7 +155,8 @@ class ConfigBackupApplicationTests(unittest.TestCase):
         success, result = self.application.backup_cloud_config()
 
         self.assertFalse(success)
-        self.assertEqual(result, "offline")
+        self.assertIn("offline", result)
+        self.assertIn("部分失败", result)
         self.assertTrue((self.directory / "config_backup_20261007_020304.json").is_file())
         self.assertEqual(self.runtime.cleanup_calls, [])
 

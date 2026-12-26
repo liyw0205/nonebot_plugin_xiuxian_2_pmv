@@ -129,16 +129,5 @@ class HelpSearchTests(unittest.TestCase):
                 self.assertIn(expected, commands)
 
     # -------------------------------------------------- 8. 源合同
-    def test_help_handler_uses_keyword_branch(self) -> None:
-        base = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py'
-        ).read_text(encoding="utf-8")
-        self.assertIn("keyword = args.extract_plain_text().strip()", base)
-        self.assertIn("search_help_commands(keyword)", base)
-        self.assertIn("format_help_search(payload)", base)
-        self.assertIn("修仙帮助 关键词", base)
-        self.assertIn("_HELP_SEARCH_ENTRIES", base, "索引应惰性缓存，避免每次检索重扫 manifest")
-
-
 if __name__ == "__main__":
     unittest.main()

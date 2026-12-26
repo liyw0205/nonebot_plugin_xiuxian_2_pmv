@@ -77,7 +77,7 @@ class EntertainmentAutoCheckinRepositoryTests(unittest.TestCase):
 
             self.assertEqual(result.status, "rejected")
             self.assertEqual(len(targets), 2)
-            self.assertIn("自动重放", result.message)
+            self.assertIn("自动重试", result.message)
             self.assertEqual([entry[2].api_user_id for entry in repository.list_auto_checkin_targets()], ["22"])
 
     def test_scheduler_account_pages_are_stable_and_bounded(self):

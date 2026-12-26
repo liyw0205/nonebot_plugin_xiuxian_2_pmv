@@ -35,7 +35,7 @@ def test_position_failure_reason_survives_handler_and_qq_fallbacks():
         asyncio.run(handler(bot=onebot, event=event))
 
     message = capture.await_args.args[2]
-    assert "我的位置处理提示：地图位置" in message
+    assert "我的位置：地图位置" in message
     assert reason_text("map_status_write_rejected") in message
 
     for bot, markdown_enabled, fail_markdown in (
@@ -66,5 +66,5 @@ def test_position_failure_reason_survives_handler_and_qq_fallbacks():
 
         delivered = markdown if markdown_enabled and not fail_markdown else plain
         delivered.assert_awaited_once()
-        assert "我的位置处理提示：地图位置" in delivered.await_args.args[2]
+        assert "我的位置：地图位置" in delivered.await_args.args[2]
         assert reason_text("map_status_write_rejected") in delivered.await_args.args[2]

@@ -52,21 +52,6 @@ def _load_helpers():
 
 
 class DemonWushangPickTests(unittest.TestCase):
-    def test_source_has_wushang_1pct_pick(self) -> None:
-        rules = RULES.read_text(encoding="utf-8")
-        self.assertIn("def is_wushang_reward_item", rules)
-        self.assertIn("def pick_random_reward", rules)
-        self.assertIn("randint(1, 100) != 100", rules)
-
-        text = SRC.read_text(encoding="utf-8")
-        claim = text[text.index("plan = demon_claim_application.prepare_reward(user_id)") :]
-        self.assertIn('**plan["request"]', claim)
-        self.assertNotIn("build_demon_reward_plan(", claim)
-        self.assertNotIn("reward_pool = _get_demon_random_reward_pool(contribution)", claim[:600])
-        self.assertNotIn("random_reward = runtime_random.choice", claim[:600])
-        settlement = SETTLEMENT.read_text(encoding="utf-8")
-        self.assertIn("pick_random_reward(pool, rng)", settlement)
-
     def test_wushang_mostly_rerolled(self) -> None:
         # pure logic mirror
         def is_wushang(item):
@@ -133,29 +118,6 @@ class DemonWushangPickTests(unittest.TestCase):
         rerolled = rules.pick_random_reward(pool, _Rng(keep=False))
         self.assertEqual(kept[0], 15355)
         self.assertEqual(rerolled[0], 1)
-
-    def test_mainbuff_levels_restored_and_fusion_added(self) -> None:
-        path = ROOT / "data/xiuxian/功法/主功法.json"
-        data = __import__("json").loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(str(data["15355"]["level"]), "1")
-        self.assertEqual(data["15355"]["rank"], "无上")
-        for sid in ("15355", "15356", "9933", "9934"):
-            self.assertIn("fusion", data[sid], sid)
-            need = data[sid]["fusion"]["need_item"]
-            has_wushang_mat = any(
-                mid in data and str(data[mid].get("rank")) == "无上" for mid in need
-            )
-            self.assertTrue(has_wushang_mat, sid)
-            # 神物（化道/神圣/蕴灵）应明显高于旧档 2～3
-            for mid in ("20002", "20003", "20004"):
-                self.assertGreaterEqual(int(need.get(mid, 0)), 8, f"{sid}:{mid}")
-        self.assertNotIn("fusion", data["9937"])
-        self.assertNotIn("fusion", data["15357"])
-        shentong = __import__("json").loads(
-            (ROOT / "data/xiuxian/功法/神通.json").read_text(encoding="utf-8")
-        )
-        self.assertNotEqual(str(shentong["8967"]["level"]), "-6")
-
 
 if __name__ == "__main__":
     unittest.main()

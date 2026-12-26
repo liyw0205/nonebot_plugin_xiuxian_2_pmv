@@ -153,7 +153,7 @@ def register(case):
             errors=failed_call.get("errors", []),
             caught_exceptions=failed_call.get("caught_exceptions", []),
         )
-        assert "记录处理提示" in reply and "定位号" in reply, reply
+        assert "记录：" in reply and "定位号" in reply, reply
         assert "近7天没有洞府收获记录" not in reply, reply
         assert "access to dongfu_harvest_operations.payload is prohibited" in errors, failed_call
         assert "收获：3 次（共 7 件，3 种物品）" in recovered, recovered

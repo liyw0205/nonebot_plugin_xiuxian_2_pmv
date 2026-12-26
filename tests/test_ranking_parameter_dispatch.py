@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_ranking_categories_top50_empty_and_isolation():
@@ -36,7 +37,9 @@ def test_real_ranking_categories_top50_empty_and_isolation():
             timeout=120,
         )
         assert result.returncode == 0, result.stdout + result.stderr
-        assert '"summary": {"pass": 1}' in result.stdout, result.stdout
+        import json as _json
+        _evidence = _json.loads(report.read_text(encoding='utf-8'))
+        assert parameter_suite_passed(_evidence), _evidence['results']
 
 
 def test_ranking_output_onebot_qq_markdown_and_failure_fallback():

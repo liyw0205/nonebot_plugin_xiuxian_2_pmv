@@ -47,7 +47,7 @@ def test_movement_reason_survives_real_handler_and_qq_formatters():
     ):
         asyncio.run(handler(bot=onebot, event=event, args=Message("终点")))
     message = capture.await_args.args[2]
-    assert "地图移动：移动回执" in message
+    assert "地图移动：移动记录" in message
     assert reason_text("map_move_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
@@ -77,5 +77,5 @@ def test_movement_reason_survives_real_handler_and_qq_formatters():
             asyncio.run(utils.send_msg_handler(bot, event, "前往", "900000", [message]))
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
-        assert "地图移动：移动回执" in delivered.await_args.args[2]
+        assert "地图移动：移动记录" in delivered.await_args.args[2]
         assert reason_text("map_move_receipt_write_rejected") in delivered.await_args.args[2]

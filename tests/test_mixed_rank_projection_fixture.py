@@ -50,7 +50,7 @@ def reply(request):
         f"第{index}位 | {row['name']} | {number_to(row['value'])}\n"
         for index, row in enumerate(expected["top"], 1))
         + f"你的名次：第{expected['rank']}名 / 共{expected['total']}人"
-          f"（世界积分 {number_to(expected['value'])}点）\n公共榜单快照截至 2026-11-28")
+          f"（世界积分 {number_to(expected['value'])}点）\n公共榜单更新于 2026-11-28")
 
 
 class RankProjectionPlanTests(unittest.TestCase):

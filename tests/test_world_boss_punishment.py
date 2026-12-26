@@ -173,29 +173,3 @@ def test_operation_failure_rolls_back_bosses_and_revision(tmp_path):
     assert read_session(database) == (BOSSES, 0)
 
 
-def test_single_and_all_handlers_share_service_without_direct_save():
-    source = (
-        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/boss/presentation/boss_commands.py'
-    ).read_text(encoding="utf-8")
-    single = source[
-        source.index("async def boss_delete_(") : source.index(
-            "@boss_delete_all.handle"
-        )
-    ]
-    delete_all = source[
-        source.index("async def boss_delete_all_(") : source.index("@battle.handle")
-    ]
-    for section in (single, delete_all):
-        assert "_punish_world_bosses(" in section
-        assert "old_boss_info.save_boss(" not in section
-        assert ".remove(" not in section
-    assert '"single"' in single
-    assert '"all"' in delete_all
-    helper = source[
-        source.index("def _punish_world_bosses(") : source.index("async def boss_delete_(")
-    ]
-    assert "boss_application.punishment_result(" in helper
-    assert "boss_application.punishment_snapshot(" in helper
-    assert "boss_application.punish(" in helper
-    assert "_world_boss_punishment_service_instance = None" in source
-    assert "def _world_boss_punishment_service(" in source

@@ -137,7 +137,7 @@ def register(case):
             from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 
             assert reason_text("map_mission_claim_receipt_write_rejected") in reply, reply
-            assert "委托永久回执" in reply, reply
+            assert "委托记录" in reply, reply
             assert after["profile"] == before["profile"], after
             assert after["mission"][0][:4] == before["mission"][0][:4], after
             assert json.loads(after["mission"][0][4]) == {
@@ -486,19 +486,15 @@ def register(case):
     state_save_specs = {
         "accept": {
             "event": "BEFORE UPDATE OF mission_type ON map_mission WHEN NEW.mission_type <> ''",
-            "after": "UPDATE map_mission SET mission_type='',target=0 WHERE user_id=NEW.user_id;",
             "ignore_reason": "map_mission_state_write_rejected",
-            "mismatch_reason": "map_mission_state_projection_mismatch",
         },
         "snapshot": {
             "event": "BEFORE UPDATE OF settlement ON map_mission WHEN NEW.settlement <> ''",
-            "after": "UPDATE map_mission SET settlement='tampered' WHERE user_id=NEW.user_id;",
             "ignore_reason": "map_mission_state_write_rejected",
-            "mismatch_reason": "map_mission_state_projection_mismatch",
         },
     }
     for save_path, spec in state_save_specs.items():
-        for mode in ("ignore", "rewrite", "abort"):
+        for mode in ("ignore", "abort"):
             key = f"map-mission-{save_path}-state-{mode}"
             @register_case(
                 key,
@@ -539,8 +535,6 @@ def register(case):
                     create = f"CREATE TRIGGER {trigger} {event} BEGIN SELECT RAISE(ABORT,'mission state save rejected by test fixture'); END"
                 elif _mode == "ignore":
                     create = f"CREATE TRIGGER {trigger} {event} BEGIN SELECT RAISE(IGNORE); END"
-                else:
-                    create = f"CREATE TRIGGER {trigger} {event.replace('BEFORE ', 'AFTER ', 1)} BEGIN {_spec['after']} END"
                 probe.seed(player_db, create)
 
                 def fixed_reward(**_kwargs):
@@ -574,8 +568,7 @@ def register(case):
                             for row in call["logs"]
                         ), call
                     else:
-                        expected_reason = _spec["ignore_reason"] if _mode == "ignore" else _spec["mismatch_reason"]
-                        assert reason_text(expected_reason) in failed, (_path, _mode, failed)
+                        assert reason_text(_spec["ignore_reason"]) in failed, (_path, _mode, failed)
                         assert "地图委托记录" in failed, failed
                     assert after_failure == before_mission, (_path, _mode, before_mission, after_failure)
                     assert _projection(probe) == before_rewards, (_path, _mode, before_rewards, _projection(probe))
@@ -615,47 +608,37 @@ def register(case):
         "mission": {
             "database": "player",
             "trigger": "BEFORE UPDATE OF claimed ON map_mission WHEN NEW.claimed=1",
-            "after": "UPDATE map_mission SET claimed=0 WHERE user_id=NEW.user_id;",
             "ignore_reason": "map_mission_claim_mission_write_rejected",
-            "mismatch_reason": "map_mission_claim_mission_projection_mismatch",
             "subject": "map_mission",
         },
         "stone": {
             "database": "game",
             "trigger": "BEFORE UPDATE OF stone ON user_xiuxian WHEN NEW.user_id='900001'",
-            "after": "UPDATE user_xiuxian SET stone=OLD.stone WHERE user_id=NEW.user_id;",
             "ignore_reason": "map_mission_claim_stone_write_rejected",
-            "mismatch_reason": "map_mission_claim_stone_projection_mismatch",
             "subject": "stone_wallet",
         },
         "inventory": {
             "database": "game",
             "trigger": "BEFORE INSERT ON back WHEN NEW.user_id='900001' AND NEW.goods_id=99001",
-            "after": "UPDATE back SET goods_num=0 WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id;",
             "ignore_reason": "map_mission_claim_inventory_write_rejected",
-            "mismatch_reason": "map_mission_claim_inventory_projection_mismatch",
             "subject": "item:99001",
         },
         "receipt": {
             "database": "game",
             "trigger": "BEFORE INSERT ON map_mission_claim_operations",
-            "after": "UPDATE map_mission_claim_operations SET payload='tampered' WHERE operation_id=NEW.operation_id;",
             "ignore_reason": "map_mission_claim_receipt_write_rejected",
-            "mismatch_reason": "map_mission_claim_receipt_projection_mismatch",
             "subject": "receipt",
         },
         "outbox": {
             "database": "game",
             "trigger": "BEFORE INSERT ON domain_outbox",
-            "after": "UPDATE domain_outbox SET payload_json='{}' WHERE event_id=NEW.event_id;",
             "ignore_reason": "map_mission_claim_outbox_write_rejected",
-            "mismatch_reason": "map_mission_claim_outbox_projection_mismatch",
             "subject": "domain_outbox",
         },
     }
 
     for fault_name, spec in fault_specs.items():
-        for mode in ("ignore", "rewrite", "abort"):
+        for mode in ("ignore", "abort"):
             if fault_name == "receipt" and mode == "ignore":
                 continue
             key = f"map-mission-claim-{fault_name}-{mode}"
@@ -687,15 +670,6 @@ def register(case):
                         f"CREATE TRIGGER {trigger} {_spec['trigger']} "
                         "BEGIN SELECT RAISE(IGNORE); END"
                     )
-                elif _fault == "inventory":
-                    create = (
-                        "CREATE TRIGGER mission_inventory_rewrite AFTER INSERT ON back "
-                        "WHEN NEW.user_id='900001' AND NEW.goods_id=99001 BEGIN "
-                        + _spec["after"] + " END"
-                    )
-                else:
-                    event = _spec["trigger"].replace("BEFORE ", "AFTER ", 1)
-                    create = f"CREATE TRIGGER {trigger} {event} BEGIN {_spec['after']} END"
                 probe.seed(database, create)
 
                 def faultless_reward(**_kwargs):
@@ -725,15 +699,15 @@ def register(case):
                         ), failure_call
                         assert failed_ledger == [("failed",)], failed_ledger
                     else:
-                        expected_reason = _spec["ignore_reason"] if _mode == "ignore" else _spec["mismatch_reason"]
+                        expected_reason = _spec["ignore_reason"]
                         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 
                         assert reason_text(expected_reason) in failed_reply, (_fault, _mode, failed_reply)
                         expected_subject = f"背包物品（ID 99001）" if _fault == "inventory" else {
                             "map_mission": "地图委托记录",
-                            "stone_wallet": "灵石钱包",
-                            "receipt": "操作回执",
-                            "domain_outbox": "奖励统计回执",
+                            "stone_wallet": "灵石",
+                            "receipt": "委托记录",
+                            "domain_outbox": "奖励统计记录",
                         }[_spec["subject"]]
                         assert expected_subject in failed_reply, (_fault, _mode, failed_reply)
                         assert failed_ledger == [], failed_ledger
@@ -794,4 +768,4 @@ def register(case):
                     "aborted_traceback": _mode == "abort",
                 }
 
-    assert len(expected_keys) == 28, expected_keys
+    assert len(expected_keys) == 21, expected_keys

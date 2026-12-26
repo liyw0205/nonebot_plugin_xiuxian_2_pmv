@@ -88,6 +88,7 @@ from ..team_repository import TeamExitResult, TeamMutationResult, TeamStateSnaps
 from ..repository import DUNGEON_EXPLORE_WRITE_REJECTIONS
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.clock import SystemClock
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 items = Items()
@@ -525,7 +526,7 @@ def _explore_failure_subjects(exc):
 
 @explore_dungeon.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("探索副本", known_rejections=DUNGEON_EXPLORE_WRITE_REJECTIONS + (
-    "dungeon_status_initialization_write_rejected", "dungeon_status_initialization_projection_mismatch",
+    "dungeon_status_initialization_write_rejected",
 ), subjects=_explore_failure_subjects)
 async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -546,7 +547,7 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
     replay = dungeon_application.replay(operation_id=operation_id, user_id=user_id)
 
     if replay.get("status") == "operation_conflict":
-        await handle_send(bot, event, "该探索事件身份冲突，无法重放。")
+        await handle_send(bot, event, "这条探索指令与原记录不一致，无法恢复原结果，请重新发送探索指令。")
         await explore_dungeon.finish()
     if replay.get("phase") == "completed":
         await _send_explore_response(bot, event, replay.get("response") or {})
@@ -700,7 +701,7 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
                 player_status,
             )
             await explore_dungeon.finish()
-        if int(member["hp"]) <= int(member["exp"]) / 8:
+        if int(member["hp"]) <= as_int_like(member['exp']) / 8:
             harm_minutes = leave_harm_time(member_id)
             await reject(
                 "member_injured",
@@ -709,12 +710,12 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
             )
             await explore_dungeon.finish()
 
-    user_exp = int(user_info["exp"])
+    user_exp = as_int_like(user_info['exp'])
     if len(members_info) > 1:
         exp_ratios = {
             str(member["user_id"]): (
-                max(0.5, min(1.0, user_exp / int(member["exp"])))
-                if int(member["exp"]) > 0 and user_exp > 0
+                max(0.5, min(1.0, user_exp / as_int_like(member['exp'])))
+                if as_int_like(member['exp']) > 0 and user_exp > 0
                 else 1.0
             )
             for member in members_info

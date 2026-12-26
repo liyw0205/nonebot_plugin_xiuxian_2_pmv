@@ -74,14 +74,25 @@ class TrainingStateRepository:
         result = dict(row)
         for key in ("progress", "points", "completed", "max_progress"):
             result[key] = as_int_like(result[key])
-        if result["last_time"]:
-            result["last_time"] = datetime.fromisoformat(str(result["last_time"]))
-        else:
-            result["last_time"] = None
+        result["last_time"] = cls._parse_last_time(result["last_time"])
         weekly, weekly_changed = cls._weekly(result["weekly_purchases"], today)
         result["weekly_purchases"] = weekly
         result["last_event"] = str(result["last_event"] or "")
         return result, weekly_changed
+
+    @staticmethod
+    def _parse_last_time(value: Any) -> datetime | None:
+        if value is None:
+            return None
+        if isinstance(value, datetime):
+            return value
+        text = str(value).strip()
+        if not text or text.lower() in {"none", "null"}:
+            return None
+        try:
+            return datetime.fromisoformat(text)
+        except ValueError:
+            return None
 
     def read(self, user_id: str, today: date) -> dict[str, Any]:
         """Return a normalized view without creating rows or advancing weekly state."""

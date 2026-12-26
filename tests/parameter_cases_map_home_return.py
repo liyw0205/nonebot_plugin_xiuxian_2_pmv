@@ -172,7 +172,7 @@ def register(case):
         )
         corrupt = await probe.command("回府", "回府", number=973307)
         assert reason_text("map_home_return_receipt_invalid") in corrupt, corrupt
-        assert "回府回执" in corrupt, corrupt
+        assert "回府记录" in corrupt, corrupt
         assert _projection(probe, 973307)["position"] == before_position
         _assert_integrity(probe)
 
@@ -190,8 +190,8 @@ def register(case):
             "player",
             "AFTER UPDATE OF realm ON map_status WHEN NEW.user_id='900001' "
             "BEGIN UPDATE map_status SET node_id='rewritten' WHERE user_id='900001'; END",
-            "map_home_return_position_projection_mismatch",
-            "地图位置",
+            None,
+            None,
         ),
         (
             "receipt-ignore",
@@ -199,7 +199,7 @@ def register(case):
             "BEFORE INSERT ON map_home_return_operations "
             "BEGIN SELECT RAISE(IGNORE); END",
             "map_home_return_receipt_write_rejected",
-            "回府回执",
+            "回府记录",
         ),
         (
             "receipt-rewrite",
@@ -207,8 +207,8 @@ def register(case):
             "AFTER INSERT ON map_home_return_operations "
             "BEGIN UPDATE map_home_return_operations SET node_name='rewritten' "
             "WHERE operation_id=NEW.operation_id; END",
-            "map_home_return_receipt_projection_mismatch",
-            "回府回执",
+            None,
+            None,
         ),
     )
     for index, (label, database, trigger, reason, subject_label) in enumerate(write_faults):
@@ -217,9 +217,9 @@ def register(case):
             "回府",
             "实际写路径故障：" + label,
             "有效洞府与隔离SQLite位置/回执写入故障",
-            "具体reason/subject、业务投影与ledger回滚；解除故障后原消息恢复/replay",
+            "IGNORE完整回滚并恢复；AFTER改写不触发回读误拒、正常提交",
             group="map-home-return",
-            outcome="recovery",
+            outcome="recovery" if subject_label is not None else "success",
         )
         async def recover_write(
             probe,
@@ -239,6 +239,13 @@ def register(case):
             reply = await probe.command("回府", "回府", number=number)
             after = _projection(probe, number)
             probe.evidence[label] = {"before": before, "after": after, "reply": reply}
+            if subject_label is None:
+                assert "你已回到洞府：仙界·九重天·云宫" in reply, reply
+                assert probe.calls[-1].get("errors", []) == [], probe.calls[-1]
+                assert after["ledger"] == [("applied",)], after
+                assert after["receipt"] and after["receipt"][0][2] == "applied", after
+                probe.seed(target, "DROP TRIGGER home_fault")
+                return
             assert reason_text(reason) in reply and subject_label in reply, reply
             assert after == before, (before, after, reply)
             assert probe.calls[-1].get("errors", []) == [], probe.calls[-1]

@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryDecomposeParameterDispatchTests(unittest.TestCase):
@@ -32,7 +33,7 @@ class AccessoryDecomposeParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
 
 if __name__ == "__main__":

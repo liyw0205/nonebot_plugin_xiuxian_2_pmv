@@ -55,7 +55,7 @@ def md_title_card(title: str, body: str) -> str:
 
 
 def md_kv_lines(pairs: list[tuple[str, str]], *, quote_values: bool = True) -> str:
-    """标签/值行；真 MD 下值可整段 `>` 缩小。"""
+    """标签/值行：标签正常字号，值用 `>` 缩小保持面板紧凑精致。"""
     lines: list[str] = []
     for k, v in pairs:
         k = str(k or "").strip()

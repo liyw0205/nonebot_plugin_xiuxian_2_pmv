@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.features.combat_settlement.application import CombatSettlementApplication
+from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 from nonebot_plugin_xiuxian_2.features.combat_settlement.migrations import (
     apply_dao_battle_operations,
     apply_dao_battle_record,
@@ -88,7 +89,7 @@ class DaoBattleReasonContractTests(unittest.TestCase):
                 (conflict.code, conflict.data["status"], conflict.data["reason"], conflict.data["subject"]),
                 ("operation_conflict", "state_changed", "operation_conflict", "actor"),
             )
-            self.assertEqual(conflict.message, "该操作号已用于不同内容的请求，请发送一条新命令。")
+            self.assertEqual(conflict.message, reason_text("operation_conflict"))
             with DatabaseUnitOfWork(Path(directory) / "player.db", read_only=True) as uow:
                 ledger = uow.query_one(
                     "SELECT status,result_json FROM operation_ledger WHERE operation_id=? AND action=?",

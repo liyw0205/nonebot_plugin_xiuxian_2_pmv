@@ -4,18 +4,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Callable, Mapping, Sequence
 
+from ...infrastructure.clock_parsing import business_now, to_business_naive
+
 
 def parse_tianti_time(value: Any) -> datetime | None:
-    if not value:
-        return None
-    if isinstance(value, datetime):
-        return value
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S.%f"):
-        try:
-            return datetime.strptime(str(value), fmt)
-        except ValueError:
-            continue
-    return None
+    return to_business_naive(value)
 
 
 def calc_qiaoxue_bonus(data: Mapping[str, Any]) -> tuple[float, float]:
@@ -35,7 +28,7 @@ def calc_qiaoxue_bonus(data: Mapping[str, Any]) -> tuple[float, float]:
 
 def get_active_medicine_bath(data: Mapping[str, Any], now: datetime) -> dict[str, Any] | None:
     end_time = parse_tianti_time(data.get("medicine_end_time"))
-    if end_time is None or now > end_time:
+    if end_time is None or business_now(now) > end_time:
         return None
     try:
         effect = float(data.get("medicine_effect", 0) or 0)
@@ -163,7 +156,7 @@ def bath_remaining_text(end_time: Any, now: datetime) -> str:
     if end_time is None or not isinstance(now, datetime):
         return ""
     try:
-        minutes = int((end_time - now).total_seconds() // 60)
+        minutes = int((end_time - business_now(now)).total_seconds() // 60)
     except (TypeError, ValueError, OverflowError, OSError):
         return ""
     if minutes <= 0:
@@ -211,7 +204,7 @@ def _remaining_minutes(end_time: Any, now: datetime) -> int:
     if end_time is None or not isinstance(now, datetime):
         return 0
     try:
-        return max(0, int((end_time - now).total_seconds() // 60))
+        return max(0, int((end_time - business_now(now)).total_seconds() // 60))
     except (TypeError, ValueError, OverflowError, OSError):
         return 0
 

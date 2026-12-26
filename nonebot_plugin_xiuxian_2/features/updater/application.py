@@ -48,6 +48,7 @@ class UpdateApplication:
             return False, "已有更新任务正在执行"
 
         archive_path: Path | None = None
+        config_backup_path: Path | None = None
         try:
             prepared, asset_or_message = self._provider.prepare_release_asset(release_tag)
             if not prepared:
@@ -62,9 +63,8 @@ class UpdateApplication:
             backups = (
                 ("插件", self._provider.enhanced_backup_current_version),
                 ("数据库", self._provider.backup_db_files),
-                ("配置", self._provider.backup_all_configs),
+                ("配置", self._provider.backup_all_configs_for_update),
             )
-            config_backup_path: Path | None = None
             for label, create_backup in backups:
                 backed_up, backup_result = create_backup()
                 if not backed_up:
@@ -94,13 +94,20 @@ class UpdateApplication:
                     )
                     if not restored:
                         _logger.warning("配置恢复失败: %s", restore_message)
+                        return False, f"更新已完成，配置恢复部分失败: {restore_message}"
                 except Exception as exc:
                     _logger.warning("配置恢复失败: %s", exc)
+                    return False, f"更新已完成，配置恢复部分失败: {exc}"
 
             return True, message
         except Exception as exc:
             return False, f"更新过程中出现错误: {exc}"
         finally:
+            if config_backup_path is not None:
+                try:
+                    self._provider.cleanup_update_config_backup(config_backup_path)
+                except Exception as exc:
+                    _logger.warning("清理升级配置恢复副本失败: %s", exc)
             if archive_path is not None:
                 try:
                     self._provider.cleanup_download(archive_path)

@@ -51,7 +51,7 @@ class MixelixirFireControlUpgradeSqlRepository:
         expected_level, expected_experience, next_level, cost = map(int, (expected_level, expected_experience, next_level, cost))
         if expected_stone is not None:
             expected_stone = int(expected_stone)
-        if not operation_id or min(expected_level, expected_experience) < 0 or (expected_stone is not None and expected_stone < 0) or next_level != expected_level + 1 or cost <= 0:
+        if not operation_id or expected_level < 0 or next_level != expected_level + 1 or cost <= 0:
             raise ValueError("valid operation, state snapshot, next level and cost are required")
         payload = json.dumps([user_id, next_level, cost], separators=(",", ":"))
         level_field = f'"{self._LEVEL_FIELD}"'
@@ -76,15 +76,15 @@ class MixelixirFireControlUpgradeSqlRepository:
                 if row is None or state is None:
                     return MixelixirFireControlUpgradeResult("state_changed")
                 current_level, current_exp, current_stone = as_int_like(state["level"]), as_int_like(state["experience"]), as_int_like(row["stone"])
-                if (current_level, current_exp) != (expected_level, expected_experience) or (expected_stone is not None and current_stone != expected_stone):
+                if current_level != expected_level:
                     return MixelixirFireControlUpgradeResult("state_changed", wallet_stone=current_stone, level=current_level, experience=current_exp)
                 if current_exp < cost:
                     return MixelixirFireControlUpgradeResult("experience_insufficient", wallet_stone=current_stone, level=current_level, experience=current_exp)
                 remaining = current_exp - cost
                 changed = uow.execute(
                     f"UPDATE player_data.mix_elixir_info SET {level_field}=?,{experience_field}=? "
-                    f"WHERE user_id=? AND xiuxian_int_cmp({level_field},?)=0 AND xiuxian_int_cmp({experience_field},?)=0",
-                    (str(next_level), str(remaining), user_id, expected_level, expected_experience),
+                    f"WHERE user_id=? AND xiuxian_int_cmp({level_field},?)=0 AND xiuxian_int_cmp({experience_field},?,1,'炼丹经验','actor')>=0",
+                    (str(next_level), str(remaining), user_id, current_level, cost),
                 )
                 if changed.rowcount != 1:
                     return MixelixirFireControlUpgradeResult("state_changed")

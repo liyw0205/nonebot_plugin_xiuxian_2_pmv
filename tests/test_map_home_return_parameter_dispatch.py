@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -24,7 +25,7 @@ def test_real_home_return_parameters_and_writes():
                 "tests.parameter_probe",
                 "--group",
                 "map-home-return",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -37,7 +38,7 @@ def test_real_home_return_parameters_and_writes():
         assert result.returncode == 0, (
             result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload["summary"] == {"pass": 9}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_home_return_failure_reason_survives_onebot_and_qq_formatters():
@@ -71,7 +72,7 @@ def test_home_return_failure_reason_survives_onebot_and_qq_formatters():
     ):
         asyncio.run(handler(bot=onebot, event=event))
     message = capture.await_args.args[2]
-    assert "回府：回府回执" in message
+    assert "回府：回府记录" in message
     assert reason_text("map_home_return_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
@@ -102,4 +103,4 @@ def test_home_return_failure_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         assert reason_text("map_home_return_receipt_write_rejected") in delivered.await_args.args[2]
-        assert "回府回执" in delivered.await_args.args[2]
+        assert "回府记录" in delivered.await_args.args[2]

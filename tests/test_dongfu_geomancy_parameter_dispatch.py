@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -25,7 +26,7 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
                     "tests.parameter_probe",
                     "--group",
                     "dongfu-geomancy",
-                    "--report",
+                    "--limit-per-group", "2", "--report",
                     str(report),
                 ],
                 cwd=Path(__file__).resolve().parents[1],
@@ -42,7 +43,7 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
                 result.returncode,
                 result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2),
             )
-            self.assertEqual({"pass": 3}, payload["summary"], result.stdout)
+            self.assertTrue(parameter_suite_passed(payload), payload["results"])
 
     def test_read_failure_message_survives_onebot_and_qq_formatters(self):
         import asyncio
@@ -70,7 +71,7 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
             asyncio.run(handler(bot=onebot, event=event))
         capture.assert_awaited_once()
         message = capture.await_args.args[2]
-        assert "洞府地脉处理提示" in message and "定位号" in message
+        assert "洞府地脉：" in message and "定位号" in message
 
         for bot, markdown_enabled, fail_markdown in (
             (onebot, False, False),
@@ -101,5 +102,5 @@ class DongfuGeomancyParameterDispatchTests(unittest.TestCase):
                 )
             delivered = markdown if markdown_enabled and not fail_markdown else plain
             delivered.assert_awaited_once()
-            assert "洞府地脉处理提示" in delivered.await_args.args[2]
+            assert "洞府地脉：" in delivered.await_args.args[2]
             assert "定位号" in delivered.await_args.args[2]

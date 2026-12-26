@@ -14,6 +14,24 @@ nonebot.init()
 
 
 class WorkRewardApplicationTests(unittest.TestCase):
+    def test_both_offer_generators_work_without_top_level_clock_module(self):
+        from nonebot_plugin_xiuxian_2.features.work import work_handle
+
+        clock = SimpleNamespace(now=lambda: datetime(2026, 10, 9, 20, tzinfo=timezone.utc))
+        # A plugin loaded under src.plugins has no top-level clock module.
+        with (
+            patch("nonebot_plugin_xiuxian_2.features.work.workmake.workmake", return_value={}),
+            patch.object(work_handle, "workmake", return_value={}),
+            patch.dict("sys.modules", {"nonebot_plugin_xiuxian_2.infrastructure.clock_parsing": None}),
+        ):
+            _, offer = WorkRewardApplication().generate_offer(
+                user_id="u", user_level="筑基", exp=100, clock=clock, random_source=SimpleNamespace(),
+            )
+            _, legacy = work_handle.workhandle().do_work(0, persist=False, clock=clock)
+
+        for snapshot in (offer, legacy):
+            self.assertEqual(snapshot["refresh_time"], "2026-10-10 04:00:00.000000")
+
     def test_generation_uses_supplied_profile_and_builds_stable_snapshot(self):
         app = WorkRewardApplication()
         clock = SimpleNamespace(now=lambda: datetime(2026, 10, 9, 12, tzinfo=timezone.utc))
@@ -80,6 +98,18 @@ class WorkRewardApplicationTests(unittest.TestCase):
             (decision.exp_gain, decision.success_kind, decision.item_id),
             (20, "big", 7),
         )
+
+
+    def test_offer_uses_relative_format_cd_time_without_absolute_package_import(self):
+        import ast
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2/features/work"
+        for name in ("reward_application.py", "work_handle.py"):
+            tree = ast.parse((root / name).read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "__import__":
+                    arg = node.args[0]
+                    assert not (isinstance(arg, ast.Constant) and str(arg.value).startswith("nonebot_plugin_xiuxian_2"))
 
 
 if __name__ == "__main__":

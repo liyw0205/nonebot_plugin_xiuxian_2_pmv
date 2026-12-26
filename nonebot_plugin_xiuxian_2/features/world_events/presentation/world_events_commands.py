@@ -1339,7 +1339,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
     prior_attack = demon_attack_application.get_result(operation_id)
     if prior_attack is not None and prior_attack.status in {"applied", "duplicate"}:
         msg = (
-            f"讨伐已结算（重放）。\n"
+            f"讨伐已结算（显示原结果）。\n"
             f"本次贡献：{number_to(prior_attack.real_damage)}\n"
             f"该讨伐请求已经处理，无需重复提交。"
         )
@@ -1374,7 +1374,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         )
     if settlement.status == "duplicate":
         msg = (
-            f"讨伐已结算（重放）。\n"
+            f"讨伐已结算（显示原结果）。\n"
             f"本次贡献：{number_to(settlement.real_damage)}\n"
             f"该讨伐请求已经处理，无需重复提交。"
         )
@@ -1447,7 +1447,10 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
 
 
 @claim_demon_reward.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("领取魔修奖励")
+@guard_command("领取魔修奖励", known_rejections=(
+    "demon_reward_no_event", "demon_reward_no_contribution", "demon_reward_pending",
+    "demon_reward_already_claimed",
+))
 async def claim_demon_reward_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, msg = check_user(event)

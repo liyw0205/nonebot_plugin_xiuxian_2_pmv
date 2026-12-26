@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_qiaoxue_query_and_configuration_error_paths():
@@ -39,7 +40,7 @@ def test_real_qiaoxue_query_and_configuration_error_paths():
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(
             failures, ensure_ascii=False, indent=2
         )
-        assert payload["summary"] == {"pass": len(case_keys)}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_qiaoxue_group_content_survives_onebot_qq_markdown_and_fallback():

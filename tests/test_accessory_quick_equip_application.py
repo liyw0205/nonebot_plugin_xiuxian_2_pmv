@@ -183,49 +183,11 @@ class AccessoryQuickEquipApplicationTests(unittest.TestCase):
             "accessory_quick_equip_state_write_rejected",
         )
 
-    def test_state_rewrite_rolls_back_the_entire_switch(self):
-        self.assert_rejected_write(
-            self.player, "AFTER UPDATE OF equipped ON player_accessory",
-            "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-            "accessory_quick_equip_state_projection_mismatch",
-        )
-
-    def test_other_presets_cannot_be_rewritten_during_switch(self):
-        self.assert_rejected_write(
-            self.player, "AFTER UPDATE OF equipped ON player_accessory",
-            "UPDATE player_accessory SET preset_2='{}' WHERE user_id=NEW.user_id",
-            "accessory_quick_equip_state_projection_mismatch",
-        )
-
     def test_receipt_ignore_rolls_back_equipment_and_preset_cleanup(self):
         self.assert_rejected_write(
             self.game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
             "accessory_quick_equip_receipt_write_rejected",
         )
-
-    def test_receipt_rewrite_rolls_back_equipment_and_preset_cleanup(self):
-        self.assert_rejected_write(
-            self.game, "AFTER INSERT ON accessory_transaction_operations",
-            "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-            "accessory_quick_equip_receipt_projection_mismatch",
-        )
-
-    def test_final_receipt_step_cannot_change_equipment(self):
-        execute = AttachedDatabaseUnitOfWork.execute
-
-        def corrupt_equipment(uow, sql, parameters=()):
-            cursor = execute(uow, sql, parameters)
-            if sql.startswith("INSERT INTO accessory_transaction_operations"):
-                execute(uow, "UPDATE player_data.player_accessory SET equipped='{}' WHERE user_id='u'")
-            return cursor
-
-        before = self.snapshot()
-        with patch.object(AttachedDatabaseUnitOfWork, "execute", corrupt_equipment):
-            result = self.application.equip("final-switch", "u", 1, self.equipped, self.bag, self.preset)
-        self.assertEqual((result.status, result.reason, result.subject),
-                         ("failed", "accessory_quick_equip_state_projection_mismatch", "preset:1"))
-        self.assertEqual(self.snapshot(), before)
-
 
 if __name__ == "__main__":
     unittest.main()

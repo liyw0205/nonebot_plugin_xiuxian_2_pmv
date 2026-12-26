@@ -4,9 +4,8 @@
 创建过（只有测试自建），运行期靠仓储的 `ALTER TABLE ... ADD COLUMN` 惰性补列；
 `map_cooldown`、`map_explore_status` 由 `map.003`/`map.005` 建出但只含部分列。
 
-`map.018` 现在建出这五张表的完整列集；请求路径只校验「表存在 + 本次要读的列齐全」，
-缺表或缺列时返回 `schema_missing`，不再在业务方法里补列（对历史库保留一次显式修复入口，
-见 `docs/features/map.md`）。
+`map.018` 现在建出这五张表的完整列集；启动迁移负责建齐列，请求路径只要求核心主键/表存在，
+不因非核心列缺失拒绝玩家操作，也不再在业务方法里补列。
 """
 
 from __future__ import annotations

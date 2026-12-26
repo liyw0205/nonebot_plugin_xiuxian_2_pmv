@@ -493,9 +493,7 @@ class PetHatchSqlRepository:
             user = uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,))
             if user is None:
                 return PetHatchResult("user_missing")
-            if as_int_like(user["stone"] or 0) != expected_stone:
-                return PetHatchResult("state_changed", reason="stone_changed")
-            if expected_stone < cost:
+            if as_int_like(user["stone"] or 0) < cost:
                 return PetHatchResult("stone_missing")
             meta = uow.query_one("SELECT active_uid,egg_pity_count,egg_pity_no_mythic_count,travel FROM player_data.player_pet WHERE user_id=?", (user_id,))
             expected = list(expected_meta or []) + [None] * 4
@@ -529,7 +527,7 @@ class PetHatchSqlRepository:
                 if "player_pet_item.user_id" in str(exc):
                     return PetHatchResult(UID_CONFLICT)
                 raise
-            if uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_sub(stone,?,'stone','actor')) WHERE user_id=? AND xiuxian_int_cmp(stone,?,1,'stone','actor')=0", (cost, user_id, expected_stone)).rowcount != 1:
+            if uow.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor')) WHERE user_id=? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')>=0", (cost, user_id, cost)).rowcount != 1:
                 raise DomainError("stone_write_rejected", "stone row count changed inside hatch transaction")
             if meta is None:
                 uow.execute("INSERT INTO player_data.player_pet(user_id,active_uid,egg_pity_count,egg_pity_no_mythic_count,travel) VALUES(?,?,?,?,NULL)", (user_id, updated_meta[0], updated_meta[1], updated_meta[2]))

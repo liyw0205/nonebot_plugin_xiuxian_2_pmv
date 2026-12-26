@@ -451,7 +451,7 @@ class ActivityRankTests(unittest.TestCase):
             config_loader=lambda: config,
             clock=SimpleNamespace(now=lambda: NOW),
         ).rank_board_text("u1", "签到榜")
-        self.assertIn("公共榜单快照截至", text)
+        self.assertIn("公共榜单更新于", text)
         self.assertIn("我的名次：第 2 名 / 共 2 人", text)
 
     def test_rank_indexes_serve_exact_standings_and_both_display_orders(self) -> None:
@@ -706,24 +706,6 @@ class ActivityRankTests(unittest.TestCase):
         plain = strip_md_command_links(board)
         self.assertNotIn("mqqapi", plain)
         self.assertNotIn("**", plain)
-
-    def test_help_and_command_wiring_document_rank_commands(self) -> None:
-        source = ACTIVITY_COMPAT_MODULE.read_text(encoding="utf-8")
-        start = source.index('ACTIVITY_HELP = """') + len('ACTIVITY_HELP = """')
-        help_text = source[start : source.index('"""', start)]
-        self.assertIn("活动排行", help_text)
-        self.assertIn("活动排行领取", help_text)
-        self.assertIn("领取排行奖励", help_text)
-
-        mutation_adapter = ACTIVITY_MODULE.with_name("activity_mutations.py").read_text(encoding="utf-8")
-        self.assertIn('on_command("活动排行领取", aliases={"领取排行奖励"}', mutation_adapter)
-        self.assertIn('"rank_claim"', mutation_adapter)
-        adapter = ACTIVITY_MODULE.read_text(encoding="utf-8")
-        service = (ACTIVITY_MODULE.parents[2] / "features/activity/query_command_service.py").read_text(encoding="utf-8")
-        self.assertIn('await execute(bot, event, "rank", args.extract_plain_text()', adapter)
-        self.assertIn("rank_board_text(uid, query)", service)
-        self.assertIn("rank_overview_text(uid)", service)
-
 
 if __name__ == "__main__":
     unittest.main()

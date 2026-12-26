@@ -77,7 +77,7 @@ class ActivityPassClaimRepository:
         seen = set()
         for raw in rewards:
             if not isinstance(raw, Mapping):
-                raise DomainError("activity_reward_request_invalid", "战令奖励字段无效。", {"subject": "rewards"})
+                raise DomainError("activity_reward_request_invalid", "战令奖励内容有误。", {"subject": "rewards"})
             level = claim_integer(raw.get("level"), "reward.level", 1)
             if level <= 0 or level in seen or level > current_level:
                 raise ValueError("reward levels must be unique and claimable")
@@ -87,7 +87,7 @@ class ActivityPassClaimRepository:
             reward_items = []
             for raw_item in raw.get("reward_items") or ():
                 if not isinstance(raw_item, Mapping):
-                    raise DomainError("activity_reward_request_invalid", "战令物品字段无效。", {"subject": "reward_items"})
+                    raise DomainError("activity_reward_request_invalid", "战令物品内容有误。", {"subject": "reward_items"})
                 item = dict(raw_item)
                 quantity = claim_integer(item.get("quantity", 0), "reward.quantity", 1)
                 if quantity <= 0:

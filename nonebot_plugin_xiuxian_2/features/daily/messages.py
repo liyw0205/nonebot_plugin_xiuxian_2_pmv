@@ -11,15 +11,15 @@ from .recovery_domain import RecoveryOperation, amount
 SOURCE_NAMES = {source: name for name, source in CATEGORIES.items()}
 PROJECT_NAMES = {"work": "悬赏", "sect_task": "宗门", "map_mission": "委托"}
 REASONS = {
-    "source_schema_missing": "缺少必要数据表或字段，请联系管理员修复。",
-    "source_duplicate_record": "同一实例存在重复记录，请联系管理员核对。",
+    "source_schema_missing": "修行数据不完整，请联系管理员修复。",
+    "source_duplicate_record": "同一项修行有重复记录，请联系管理员核对。",
     "source_duplicate_definition": "配置中存在重复条目，请联系管理员核对。",
     "source_data_invalid": "已有记录格式异常，暂时无法核对。",
     "source_time_invalid": "开始或结束时间记录异常，暂时无法核对。",
-    "source_period_ahead": "任务记录周期晚于服务器当前日期，请联系管理员核对时间。",
-    "source_definition_missing": "对应物品或玩法定义缺失，请联系管理员补齐。",
+    "source_period_ahead": "任务记录的日期晚于服务器当前日期，请联系管理员核对时间。",
+    "source_definition_missing": "对应物品或玩法的设置不完整，请联系管理员补齐。",
     "source_definition_changed": "目标配置与已保存的记录不一致，请联系管理员核对。",
-    "source_instance_missing": "当前操作关联的记录已缺失，请联系管理员核对。",
+    "source_instance_missing": "找不到本次操作对应的修行记录，请联系管理员核对。",
     "source_disabled": "该玩法暂未开放。",
     "source_unavailable": "暂时无法读取，请稍后重试。",
     "reward_in_progress": "原奖励正在结算，请查看领取记录。",
@@ -47,17 +47,17 @@ REASONS = {
     "daily_task_state_unknown": "昨日任务状态无法核对，不能追回。",
     "daily_recovery_preview_missing": "没有可确认的预览，请先查看修行追回。",
     "daily_recovery_preview_expired": "预览已过期，请重新查看修行追回。",
-    "daily_recovery_preview_replaced": "这份预览已被替换，请使用最新预览。",
+    "daily_recovery_preview_replaced": "已有新的追回预览，请使用最新预览。",
     "daily_recovery_preview_cancelled": "这份预览已取消，请重新选择追回项目。",
     "daily_recovery_date_expired": "已跨过每日重置时间，请重新查看昨日可追回项目。",
     "daily_recovery_config_changed": "追回规则已调整，请重新预览费用和奖励。",
     "daily_recovery_rule_changed": "保存的资格规则与追回项目不一致，请联系管理员核对。",
-    "request_missing": "未取得真实消息编号，本次操作未开始，请重新发送指令。",
+    "request_missing": "无法识别这条指令，本次操作尚未开始，请重新发送指令。",
     "daily_recovery_in_progress": "已有追回正在处理，请查看领取记录。",
     "daily_claim_in_progress": "已有领取正在处理，请查看领取记录。",
-    "daily_source_prepare_failed": "奖励读取发生异常，尚未生成该来源的领取计划。",
+    "daily_source_prepare_failed": "暂时无法读取这项奖励，这项奖励还未开始领取；其他奖励请按各自结果核对。",
     "daily_source_retry_required": "奖励结果需要核对，请查看领取记录，不要重复操作。",
-    "daily_source_unavailable": "该来源的领取服务暂不可用，请查看领取记录。",
+    "daily_source_unavailable": "这项奖励暂时无法领取，请查看领取记录。",
     "insufficient_stone": "灵石不足，未完成本次追回。",
 }
 
@@ -145,13 +145,13 @@ def recovery_message(value):
         if value.state == "completed":
             lines.extend(("本次追回已完成。", f"费用{value.plan['cost_text']}灵石，奖励{value.plan['reward_text']}灵石。"))
         elif value.state == "financial_applied":
-            lines.append("费用和奖励已入账，正在确认任务领取记录，请勿重复扣费。")
+            lines.append("费用已扣除，奖励已到账，正在确认任务领取记录，请勿重复操作。")
         elif value.state == "rejected":
             lines.append(explanation(value.reason))
             if value.reason == "insufficient_stone":
                 lines.append(f"费用：{value.plan['cost_text']}灵石。")
             if value.release_pending:
-                lines.append("正在解除本次预留，请稍后查看记录。")
+                lines.append("正在解除本次占用的领奖资格，请稍后查看记录。")
         else:
             lines.append("本次追回正在处理，请通过领取记录核对结果。")
         return message(lines, buttons=(("记录", "修行领取记录"), ("今日", "今日修行")),

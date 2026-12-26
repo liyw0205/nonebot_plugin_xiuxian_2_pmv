@@ -135,18 +135,18 @@ class BossPurchaseService:
                     conn.rollback()
                     return rejected("state_changed")
                 current_weekly = normalize_weekly_purchases(current_weekly, today)
-                if as_int_like(integral_row[0]) != expected_integral or current_weekly != weekly:
-                    conn.rollback()
-                    return rejected("state_changed")
-
-                purchased = int(weekly.get(str(item_id), 0))
+                current_integral = as_int_like(integral_row[0])
+                purchased = int(current_weekly.get(str(item_id), 0))
                 if purchased + quantity > weekly_limit:
                     conn.rollback()
-                    return rejected("limit_reached", purchased)
+                    return rejected("limit_reached", purchased=purchased)
                 cost = quantity * unit_cost
-                if expected_integral < cost:
+                if current_integral < cost:
                     conn.rollback()
-                    return rejected("integral_insufficient", purchased)
+                    result_balance = current_integral
+                    return BossPurchaseResult(
+                        "integral_insufficient", 0, 0, result_balance, purchased, 0
+                    )
                 item = conn.execute(
                     "SELECT COALESCE(goods_num, 0) FROM back WHERE user_id=%s AND goods_id=%s", (user_id, item_id)
                 ).fetchone()
@@ -155,19 +155,39 @@ class BossPurchaseService:
                     conn.rollback()
                     return rejected("inventory_full", purchased, inventory)
 
-                new_integral = expected_integral - cost
+                weekly = dict(current_weekly)
+                new_integral = current_integral - cost
                 new_purchased = purchased + quantity
                 new_inventory = inventory + quantity
                 weekly[str(item_id)] = new_purchased
-                if conn.execute(
-                    "UPDATE player_data.boss_limit SET integral=xiuxian_int_store(%s,'boss_integral','actor') WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(integral, 0),%s,1,'boss_integral','actor')=0",
-                    (new_integral, user_id, expected_integral),
-                ).rowcount != 1:
-                    raise DomainError("boss_integral_write_rejected", "boss integral write did not affect one row")
-                conn.execute(
+                cursor = conn.execute(
+                    "UPDATE player_data.boss_limit SET integral=xiuxian_int_store(xiuxian_int_sub(COALESCE(integral,0),%s,'boss_integral','actor')) WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(integral, 0),%s,1,'boss_integral','actor')>=0",
+                    (str(cost), user_id, str(cost)),
+                )
+                if cursor.rowcount != 1:
+                    live = conn.execute(
+                        "SELECT COALESCE(integral, 0) FROM player_data.boss_limit WHERE user_id=%s", (user_id,)
+                    ).fetchone()
+                    live_integral = as_int_like(live[0]) if live else 0
+                    conn.rollback()
+                    if live_integral < cost:
+                        return BossPurchaseResult("integral_insufficient", 0, 0, live_integral, purchased, inventory)
+                    raise DomainError(
+                        "boss_integral_write_rejected",
+                        "boss integral write did not affect one row",
+                        {"reason": "boss_integral_write_rejected", "subject": user_id},
+                    )
+                weekly_updated = conn.execute(
                     "UPDATE player_data.boss SET weekly_purchases=%s WHERE user_id=%s",
                     (json.dumps(weekly, ensure_ascii=False), user_id),
                 )
+                if weekly_updated.rowcount != 1:
+                    conn.rollback()
+                    raise DomainError(
+                        "boss_integral_write_rejected",
+                        "boss weekly purchase write did not affect one row",
+                        {"reason": "boss_integral_write_rejected", "subject": user_id},
+                    )
                 now = datetime.now()
                 conn.execute(
                     "INSERT INTO back (user_id, goods_id, goods_name, goods_type, goods_num, create_time, update_time, bind_num) "

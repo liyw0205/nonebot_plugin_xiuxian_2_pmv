@@ -115,16 +115,6 @@ assert.throws(() => picker.normalizeCatalog({}));
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_all_reward_editors_share_the_picker_and_keep_the_original_input():
-    activity = (ROOT / "panel_templates/activity.html").read_text(encoding="utf-8")
-    for field in ("reward-value", "task-reward", "phrase-reward", "shop-item-reward"):
-        assert f'class="{field}" type="text" data-reward-input' in activity
-    assert "if (field.key === 'reward') input.dataset.rewardInput = '';" in activity
-    assert 'id="rewardValue" type="text" data-reward-input' in (ROOT / "panel_templates/reward_center.html").read_text(encoding="utf-8")
-    base = (ROOT / "panel_templates/base.html").read_text(encoding="utf-8")
-    assert "components/reward-picker.css" in base and "components/reward-picker.js" in base
-
-
 def test_reward_picker_lists_and_sections_have_responsive_boundaries():
     css = (ROOT / "panel_static/components/reward-picker.css").read_text(encoding="utf-8")
     lists = css.split(".reward-picker-list, .reward-picker-selected {", 1)[1].split("}", 1)[0]

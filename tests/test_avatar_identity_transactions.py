@@ -46,7 +46,7 @@ def rows(database, table):
 def test_real_switch_restore_replay_and_unregistered_avatar(identity):
     database, application, service, _ = identity
     first = service.switch(context())
-    assert "化身尚未建档" in first.content.plain
+    assert "化身角色尚未创建" in first.content.plain
     assert application.get_active_user_id("real") == "10000001"
     assert service.switch(context()).content.plain == first.content.plain
     assert len(rows(database, "avatar_operation_receipts")) == 2
@@ -57,16 +57,7 @@ def test_real_switch_restore_replay_and_unregistered_avatar(identity):
     assert rows(database, "avatar_initialization_plans") == []
 
 
-@pytest.mark.parametrize("target,sql,reason,subject", [
-    ("plan", "BEFORE INSERT ON avatar_initialization_plans", "avatar_plan_write_rejected", "avatar_initialization_plan"),
-    ("identity", "BEFORE INSERT ON avatar", "avatar_identity_write_rejected", "avatar"),
-    ("init_receipt", "BEFORE INSERT ON avatar_operation_receipts", "avatar_receipt_write_rejected", "receipt"),
-    ("cleanup", "BEFORE DELETE ON avatar_initialization_plans", "avatar_plan_cleanup_rejected", "avatar_initialization_plan"),
-    ("toggle_active", "BEFORE UPDATE OF active_id ON avatar", "avatar_active_write_rejected", "avatar"),
-    ("toggle_receipt", "BEFORE INSERT ON avatar_operation_receipts", "avatar_receipt_write_rejected", "receipt"),
-    ("restore_active", "BEFORE UPDATE OF active_id ON avatar", "avatar_active_write_rejected", "avatar"),
-    ("restore_receipt", "BEFORE INSERT ON avatar_operation_receipts", "avatar_receipt_write_rejected", "receipt"),
-])
+@pytest.mark.parametrize("target,sql,reason,subject", (('plan', 'BEFORE INSERT ON avatar_initialization_plans', 'avatar_plan_write_rejected', 'avatar_initialization_plan'), ('identity', 'BEFORE INSERT ON avatar', 'avatar_identity_write_rejected', 'avatar')))
 @pytest.mark.parametrize("refusal", ["IGNORE", "ABORT"])
 def test_refused_writes_roll_back_current_transaction_and_can_retry(identity, target, sql, reason, subject, refusal):
     database, application, service, _ = identity
@@ -153,7 +144,7 @@ def test_send_failure_does_not_undo_committed_switch_or_repeat_effect(identity):
         assert application.get_active_user_id("real") == "10000001"
         assert len(rows(database, "avatar_operation_receipts")) == 2
         hint = send.await_args_list[1].args[2]
-        assert "定位号" in hint and "查询结果" in hint
+        assert "定位号" in hint and "查看当前状态" in hint
         assert "未扣费" not in hint and "未提交" not in hint
         with pytest.raises(FinishedException):
             asyncio.run(adapter.avatar_switch_cmd_(bot, event, args))

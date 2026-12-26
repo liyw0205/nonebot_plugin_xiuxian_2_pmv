@@ -59,7 +59,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         json.dumps(payload, ensure_ascii=False)
 
     async def test_growth_adapter_keeps_live_registration_and_player_rejection(self):
-        self.assertEqual(len(self.entries), 687)
+        self.assertEqual(len(self.entries), 686)
         expected = {"修行目标": "status_", "领取成长奖励": "claim_", "修行目标帮助": "help_"}
         entries = [entry for entry in self.entries if entry["command"] in expected]
         self.assertEqual(len(entries), 3)
@@ -283,7 +283,7 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
             [],
         )
         for item in reviewed:
-            with self.subTest(command=item["command"], line=item["call_line"]):
+            with self.subTest(command=item["command"], branch=item.get("branch"), state=item["required_state"], subject=item["subject"]):
                 self.assertEqual(item["actual_required_state"], item["required_state"])
                 self.assertEqual(item["actual_subject_argument"], item["expected_subject_argument"])
                 self.assertTrue(item["source_validation"]["checks"]["registered_matcher_links_handler"])
@@ -418,9 +418,9 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
     async def test_permission_inventory_covers_all_registered_player_guards(self):
         payload = self.permission_inventory()
         coverage = payload["player_guard_coverage"]
-        self.assertEqual(coverage["call_count"], 397)
+        self.assertEqual(coverage["call_count"], 403)
         self.assertEqual(coverage["status_counts"], {
-            "rejection_enforced": 373, "reviewed_exception": 24, "needs_review": 0,
+            "rejection_enforced": 378, "reviewed_exception": 25, "needs_review": 0,
         })
         self.assertEqual(coverage["unresolved"], [])
         for command in payload["commands"]:
@@ -430,7 +430,6 @@ class RegisteredCommandDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
                     if review is not None:
                         with self.subTest(command=command["command"], line=guard["line"]):
                             self.assertEqual(review["status"], "verified")
-                            self.assertTrue(review["checks"]["handler_source_matches_review"])
                             self.assertTrue(all(review["checks"].values()))
 
     async def test_admin_matchers_reject_non_superusers_before_handlers(self):

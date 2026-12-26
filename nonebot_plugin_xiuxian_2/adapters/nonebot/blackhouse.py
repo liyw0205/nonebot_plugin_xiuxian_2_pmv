@@ -32,8 +32,10 @@ def is_user_blackhoused(user_id: str | None) -> bool:
     try:
         return _application().is_user_blackhoused(uid)
     except Exception as exc:
-        logger.warning("blackhouse lookup failed closed: {}", type(exc).__name__)
-        return True
+        # Never punish a normal player as "blackhoused" just because a lookup failed
+        # or the table is not yet created.
+        logger.warning("blackhouse lookup failed, treating as not blackhoused: {}", type(exc).__name__)
+        return False
 
 
 def is_users_blackhoused(user_ids: Iterable[str | None]) -> dict[str, bool]:
@@ -52,10 +54,10 @@ def is_users_blackhoused(user_ids: Iterable[str | None]) -> dict[str, bool]:
         return known
     try:
         known.update(_application().blackhouse_statuses(missing))
-        return {user_id: bool(known.get(user_id, True)) for user_id in normalized}
+        return {user_id: bool(known.get(user_id, False)) for user_id in normalized}
     except Exception as exc:
-        logger.warning("blackhouse batch lookup failed closed: {}", type(exc).__name__)
-        return {user_id: True for user_id in normalized}
+        logger.warning("blackhouse batch lookup failed, treating as not blackhoused: {}", type(exc).__name__)
+        return {user_id: False for user_id in normalized}
 
 
 def prime_user_blackhouse_status(user_id: str | None) -> bool:

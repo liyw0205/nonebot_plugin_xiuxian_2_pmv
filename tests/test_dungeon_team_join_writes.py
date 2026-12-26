@@ -43,23 +43,12 @@ class DungeonTeamJoinWriteTests(unittest.TestCase):
     def test_known_failures_roll_back_all_steps_and_recover_same_request(self):
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "state_write_rejected", "team", False),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET leader='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch", "team", False),
             ("BEFORE DELETE ON dungeon_team_members", "OLD.member_id='leader'", "SELECT RAISE(IGNORE)", "members_write_rejected", "team", False),
-            ("AFTER DELETE ON dungeon_team_members", "OLD.member_id='leader'", "INSERT INTO dungeon_team_members VALUES('team','ghost',9)", "members_projection_mismatch", "team", False),
             ("BEFORE INSERT ON dungeon_team_members", "NEW.member_id='member'", "SELECT RAISE(IGNORE)", "members_write_rejected", "team", False),
-            ("AFTER INSERT ON dungeon_team_members", "NEW.member_id='member'", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "members_projection_mismatch", "team", False),
             ("BEFORE INSERT ON team_cd", "NEW.user_id='member'", "SELECT RAISE(IGNORE)", "cooldown_write_rejected", "member", False),
-            ("AFTER INSERT ON team_cd", "NEW.user_id='member'", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id=NEW.user_id", "cooldown_projection_mismatch", "member", False),
             ("BEFORE UPDATE ON team_cd", "NEW.user_id='member'", "SELECT RAISE(IGNORE)", "cooldown_write_rejected", "member", True),
-            ("AFTER UPDATE ON teams", "1", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id='member'", "cooldown_projection_mismatch", "member", True),
             ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "invite_write_rejected", "invite", False),
-            ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "invite_projection_mismatch", "invite", False),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='join'", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "team", False),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE dungeon_team_operations SET action='invite' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch", "team", False),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE teams SET team_name='changed' WHERE user_id=NEW.team_id", "state_projection_mismatch", "team", False),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "DELETE FROM dungeon_team_members WHERE member_id='member'", "members_projection_mismatch", "team", False),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE team_cd SET had_first_join=0 WHERE user_id='member'", "cooldown_projection_mismatch", "member", False),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE dungeon_team_invites SET status='pending' WHERE invite_id='invite'", "invite_projection_mismatch", "invite", False),
         )
         for timing, condition, body, reason, subject, existing in faults:
             with self.subTest(reason=reason, body=body), tempfile.TemporaryDirectory() as directory:
@@ -98,6 +87,19 @@ class DungeonTeamJoinWriteTests(unittest.TestCase):
                 for database in (app.repository.database, app.repository.game_database):
                     with DatabaseUnitOfWork(database, read_only=True) as uow:
                         self.assertEqual(uow.query_one("PRAGMA integrity_check"), {"integrity_check": "ok"})
+
+    def test_after_trigger_rewrites_still_apply(self):
+        faults = (
+            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET leader='changed' WHERE user_id=NEW.user_id"),
+            ("AFTER INSERT ON team_cd", "NEW.user_id='member'", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id=NEW.user_id"),
+            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id='invite'"),
+        )
+        for timing, condition, body in faults:
+            with self.subTest(body=body), tempfile.TemporaryDirectory() as directory:
+                app = self.prepare(directory)
+                with DatabaseUnitOfWork(app.repository.database) as uow:
+                    uow.execute(f"CREATE TRIGGER rewrite_join {timing} WHEN {condition} BEGIN {body}; END")
+                self.assertEqual(self.join(app).status, "applied")
 
     def test_abort_at_each_step_retains_exception_rolls_back_and_recovers(self):
         faults = (("BEFORE UPDATE ON teams", "1"),

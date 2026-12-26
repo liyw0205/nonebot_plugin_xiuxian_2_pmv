@@ -21,7 +21,5 @@ class GameplayPlayerCopyTests(unittest.TestCase):
                 self.assertNotIn(term, text)
 
     def test_cooperative_rejection_preserves_rollback_and_rule_cause(self):
-        self.assertIn("记录与结果对不上", REASONS["cooperative_receipt_mismatch"])
-        self.assertIn("已撤销", REASONS["cooperative_receipt_mismatch"])
-        self.assertNotIn("回执校验", REASONS["cooperative_receipt_mismatch"])
+        self.assertNotIn("cooperative_receipt_mismatch", REASONS)
         self.assertIn("原有的规则", REASONS["rule_unsupported"])

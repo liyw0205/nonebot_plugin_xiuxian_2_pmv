@@ -232,6 +232,6 @@ class DungeonResetSqlRepository:
                 if cursor.rowcount != 1:
                     raise DomainError("dungeon_status_initialization_write_rejected", "dungeon status initialization write rejected", {"subject": user_id})
                 row = uow.query_one("SELECT " + ",".join(columns) + " FROM player_dungeon_status WHERE user_id=?", (user_id,))
-                if row != dict(zip(columns, values)):
-                    raise DomainError("dungeon_status_initialization_projection_mismatch", "dungeon status initialization projection mismatch", {"subject": user_id})
+            if row is None:
+                raise DomainError("dungeon_status_initialization_write_rejected", "dungeon status initialization write rejected", {"subject": user_id})
             return {**row, "current_layer": int(row["current_layer"] or 0), "total_layers": int(row["total_layers"] or 0), "reset_generation": int(row["reset_generation"] or 0)}

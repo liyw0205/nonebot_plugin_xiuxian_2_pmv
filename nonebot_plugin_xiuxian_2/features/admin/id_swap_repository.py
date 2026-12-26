@@ -63,7 +63,7 @@ class AdminIdSwapSqlRepository:
             return OperationOutcome.failed(
                 operation_id,
                 ACTION,
-                "ID交换迁移尚未就绪：缺少一个或多个数据库文件。",
+                "ID交换功能暂不可用：缺少必要的角色数据，请管理员检查。",
                 code="schema_missing",
                 audit_category="admin",
             )
@@ -136,7 +136,7 @@ class AdminIdSwapSqlRepository:
                 return None, OperationOutcome.failed(
                     operation_id,
                     ACTION,
-                    "ID交换迁移尚未就绪：请先完成启动迁移。",
+                    "ID交换功能暂不可用，请管理员处理后重试。",
                     code="schema_missing",
                     audit_category="admin",
                 )
@@ -148,7 +148,7 @@ class AdminIdSwapSqlRepository:
                 return None, OperationOutcome.rejected(
                     operation_id,
                     ACTION,
-                    "同一操作号对应了不同的 ID 参数，已拒绝重放。",
+                    "这条操作已用于不同的 ID 参数，未重复执行。",
                     code="operation_payload_conflict",
                     audit_category="admin",
                 )
@@ -160,7 +160,7 @@ class AdminIdSwapSqlRepository:
                 return None, OperationOutcome.failed(
                     operation_id,
                     ACTION,
-                    "ID交换操作回执缺少结果，需人工检查。",
+                    "ID交换操作缺少结果，需管理员检查。",
                     code="operation_receipt_invalid",
                     audit_category="admin",
                 )
@@ -174,7 +174,7 @@ class AdminIdSwapSqlRepository:
                     return None, OperationOutcome.rejected(
                         operation_id,
                         ACTION,
-                        "同一操作号对应了不同的 ID 参数，已拒绝重放。",
+                        "这条操作已用于不同的 ID 参数，未重复执行。",
                         code="operation_payload_conflict",
                         audit_category="admin",
                     )
@@ -451,7 +451,7 @@ class AdminIdSwapSqlRepository:
                     (operation_id,),
                 )
             if row is None:
-                raise RuntimeError(f"{database_key} 缺少 ID交换步骤回执")
+                raise RuntimeError(f"{database_key} 缺少 ID交换步骤记录")
             total += int(row["updated_cells"])
 
         id1, id2 = str(plan["id1"]), str(plan["id2"])

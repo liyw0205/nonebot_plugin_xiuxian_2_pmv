@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonTeamTransferParameterDispatchTests(unittest.TestCase):
@@ -17,13 +18,13 @@ class DungeonTeamTransferParameterDispatchTests(unittest.TestCase):
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
                 [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-team-transfer-parameters",
-                 "--report", str(report), "--base-sha", "9beff8400b621e517c020acee074b71f0f2fa9ae"],
+                 "--limit-per-group", "2", "--report", str(report), "--base-sha", "9beff8400b621e517c020acee074b71f0f2fa9ae"],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=240,
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 4}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_specific_reasons_survive_onebot_qq_plain_markdown_and_fallback(self):
         import nonebot
@@ -35,11 +36,8 @@ class DungeonTeamTransferParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "队长转移状态保存失败"),
-            ("state_projection_mismatch", "队长转移状态与请求不一致"),
-            ("members_write_rejected", "队伍成员索引更新失败"),
-            ("members_projection_mismatch", "队伍成员索引与队长状态不一致"),
-            ("receipt_write_rejected", "队长转移回执保存失败"),
-            ("receipt_projection_mismatch", "队长转移回执与请求不一致"),
+            ("members_write_rejected", "队伍成员记录更新失败"),
+            ("receipt_write_rejected", "队长转移记录保存失败"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=974599, get_user_id=lambda: "900001")

@@ -320,7 +320,9 @@ def classify_result(request, result):
                     f"宗门资材增加：{rules['materials']}，宗门贡献度增加：{DONATION}点，蒸蒸日上！")
         valid = lines == [expected]
     elif key == "boss_purchase":
-        valid = lines == [f"道友成功兑换获得：{rules['item_name']}1个"]
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
+
+        valid = [strip_md_command_links(line) for line in lines] == [f"道友成功兑换获得：{rules['item_name']}1个"]
         if lines == ["兑换未完成：活动进度已更新，请重新兑换。"]:
             return {"outcome": "business_rejection", "reason": "purchase_state_changed"}
     elif key == "my_season_rank":
@@ -347,8 +349,8 @@ def classify_result(request, result):
                    f"（世界积分 {sect._number(value)}点）" for value in expected["values"]}
         valid = (len(lines) == len(prefix) + 2 and lines[:len(prefix)] == prefix
                  and lines[-2] in choices and bool(re.fullmatch(
-                     r"公共榜单快照截至 [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC"
-                     r"（最长缓存 60 分钟）；个人名次与资格按实时数据计算。", lines[-1])))
+                     r"公共榜单更新于 [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2} UTC"
+                     r"（最多延迟 60 分钟）；个人名次与资格按实时数据计算。", lines[-1])))
     elif key == "season_power_rank":
         public = request["expected_public"]
         periods = public["periods"]

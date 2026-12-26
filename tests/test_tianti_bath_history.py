@@ -204,21 +204,6 @@ class BathHistoryTests(unittest.TestCase):
         self.assertEqual(json.dumps(summary, ensure_ascii=False, sort_keys=True), snapshot)
 
     # ---------------------------------------------------------------- wiring
-    def test_handler_and_help_contract(self):
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tianti/presentation/tianti_commands.py'
-        ).read_text(encoding="utf-8")
-        self.assertIn('on_command(\n    "我的药浴记录", aliases={"药浴记录"}', source)
-        self.assertIn("format_tianti_bath_history(summary)", source)
-        self.assertIn(
-            'tianti_bath_history_application.summary(str(user_info["user_id"]))',
-            source,
-        )
-        self.assertNotIn("args.extract_plain_text", source.split("tianti_bath_history.handle")[1])
-        # 帮助块登记（发现性合同由 test_help_discoverability 覆盖）
-        self.assertIn("- 我的药浴记录", source)
-
-
 class BathLifecycleHelperTests(unittest.TestCase):
     """P1–P3 纯渲染 helper 的形态断言。"""
 

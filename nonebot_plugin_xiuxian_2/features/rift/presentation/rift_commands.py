@@ -1,5 +1,6 @@
 import hashlib
 import random
+from urllib.parse import quote
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -47,6 +48,8 @@ from ...map.presentation.map_commands import (
     get_player_current_position,
     get_random_trial_node,
     get_random_trial_nodes_by_realm,
+    _load_map_data,
+    _get_realm_heaven_order,
 )
 from ...combat_settlement.engine import (
     Boss_fight,
@@ -121,37 +124,32 @@ def _event_id(event) -> str:
 
 
 def _parse_rift_datetime(value) -> datetime:
-    from ....infrastructure.clock_parsing import is_blank_cd_time, parse_cd_datetime
+    from ....infrastructure.clock_parsing import is_blank_cd_time, to_business_naive
 
-    if isinstance(value, datetime):
-        return value
-    # 坏/空时间：用 epoch，elapsed → 极大，避免 type=3 永远 not_ready
     if is_blank_cd_time(value):
         return datetime(1970, 1, 1)
-    parsed = parse_cd_datetime(value, default=None)
+    parsed = to_business_naive(value)
     if parsed is None:
         return datetime(1970, 1, 1)
     return parsed
 
 
 def _rift_elapsed_minutes(value, *, now: datetime | None = None) -> int:
-    from ....infrastructure.clock_parsing import is_blank_cd_time, parse_cd_datetime
+    from ....infrastructure.clock_parsing import business_now, elapsed_minutes_from_cd_time, is_blank_cd_time, to_business_naive
 
     # 坏/空/不可解析时间：给足时长，让 type=3 能走结算而不是卡「尚未到结算时间」
     if is_blank_cd_time(value):
         return 10**9
-    if not isinstance(value, datetime) and parse_cd_datetime(value, default=None) is None:
+    if to_business_naive(value) is None:
         return 10**9
     try:
-        started_at = _parse_rift_datetime(value)
-        current = now or runtime_clock.now()
-        if current.tzinfo is None:
-            current = current.replace(tzinfo=timezone.utc)
-        if started_at.tzinfo is None:
-            current = current.astimezone(timezone.utc).replace(tzinfo=None)
-        else:
-            current = current.astimezone(started_at.tzinfo)
-        return max(0, int((current - started_at).total_seconds() // 60))
+        current = business_now(now if now is not None else runtime_clock)
+        # 带微秒的 format_cd_time 标准北京 naive 严格按北京时间差计算（避免任何 UTC 猜测）；
+        # 无微秒的历史串交由 elapsed_minutes_from_cd_time 兼容旧 UTC 写入。
+        if isinstance(value, datetime) or "." in str(value) or "+" in str(value) or str(value).strip().endswith("Z"):
+            started = to_business_naive(value)
+            return max(0, int((current - started).total_seconds() // 60))
+        return elapsed_minutes_from_cd_time(value, now=current, on_error=10**9)
     except Exception:
         return 10**9
 
@@ -402,21 +400,121 @@ def format_rift_target_nodes(rift: Rift) -> str:
     )
 
 
-def _entry_success_message(rift_data: dict, *, bypass_position=False) -> str:
-    target_nodes = [
-        node
-        for node in rift_data.get("target_nodes", [])
-        if isinstance(node, dict)
-    ]
-    target_msg = "\n".join(
-        f"{index}. {node.get('realm', '')}·{node.get('heaven', '')}·"
-        f"{node.get('node_name', '')}"
-        for index, node in enumerate(target_nodes, 1)
+def get_rift_target_types(rift: Rift) -> tuple[str, ...]:
+    """秘境可进入的地图节点类型（默认试炼），玩家站在任一对应类型节点即可进入。"""
+    types: list[str] = []
+    for node in get_rift_target_nodes(rift):
+        t = str(node.get("node_type") or "试炼").strip()
+        if t and t not in types:
+            types.append(t)
+    return tuple(types) if types else ("试炼",)
+
+
+def _nodes_of_types_in_heaven(map_data: dict, realm: str, heaven: str, types: tuple[str, ...]) -> list[dict]:
+    heavens = (map_data.get(realm) or {}).get("heavens") or {}
+    result = []
+    for node in heavens.get(heaven) or []:
+        if isinstance(node, dict) and str(node.get("type") or "") in types:
+            result.append({
+                "realm": realm,
+                "heaven": heaven,
+                "node_id": str(node.get("id") or ""),
+                "node_name": str(node.get("name") or ""),
+                "node_type": str(node.get("type") or ""),
+            })
+    return result
+
+
+def _nearest_heavens_with_types(map_data: dict, realm: str, current_heaven: str, types: tuple[str, ...]) -> tuple[str, list[dict]] | None:
+    """按天的顺序由近及远寻找最近存在目标类型节点的天（第1天优先找第2天，最后1天优先找上1天）。"""
+    try:
+        order = list(_get_realm_heaven_order(map_data, realm))
+    except Exception:
+        order = list((map_data.get(realm) or {}).get("heavens") or {})
+    if not order:
+        return None
+    if current_heaven in order:
+        idx = order.index(current_heaven)
+        # Offsets: +1, -1, +2, -2 ... -> for idx=0 yields 1 then 0(skip self), for last yields idx-1 immediately
+        candidates = []
+        for delta in range(1, len(order)):
+            candidates.append(idx + delta)
+            candidates.append(idx - delta)
+    else:
+        candidates = list(range(len(order)))
+    for i in candidates:
+        if i < 0 or i >= len(order) or order[i] == current_heaven:
+            continue
+        found = _nodes_of_types_in_heaven(map_data, realm, order[i], types)
+        if found:
+            return order[i], found
+    # Fallback: if current_heaven is not in order but map_data has heavens, search every other heaven in this realm
+    for h in (map_data.get(realm) or {}).get("heavens", {}):
+        if h == current_heaven:
+            continue
+        found = _nodes_of_types_in_heaven(map_data, realm, h, types)
+        if found:
+            return h, found
+    return None
+
+
+def _format_node_go_links(nodes: list[dict], limit: int = 4) -> str:
+    parts = []
+    for node in nodes[:limit]:
+        name = node.get("node_name") or node.get("node_id") or "目标节点"
+        parts.append(f"[{name}](mqqapi://aio/inlinecmd?command=%E5%89%8D%E5%BE%80%20{quote(str(name))}&enter=false&reply=false)")
+    return "、".join(parts)
+
+
+def build_rift_position_hint(user_id: int, rift: Rift) -> str:
+    """位置不满足时，给出玩家当前天可进入的节点；没有则给最近的天里的可进入节点。"""
+    types = get_rift_target_types(rift)
+    type_label = "、".join(types)
+    try:
+        current = get_player_current_position(str(user_id))
+    except Exception:
+        current = None
+    try:
+        map_data = _load_map_data()
+    except Exception:
+        map_data = None
+
+    if not map_data or not current:
+        return (
+            f"本次秘境在任意【{type_label}】类型的地图节点均可探索。"
+            "可发送【地图】查看当前各天节点分布，前往任意一处【" + type_label + "】后再发送【探索秘境】即可进入。"
+        )
+
+    realm = current["realm"]
+    heaven = current["heaven"]
+    here = _nodes_of_types_in_heaven(map_data, realm, heaven, types)
+    if here:
+        links = _format_node_go_links(here, limit=4)
+        return (
+            f"道友当前在【{realm}·{heaven}·{current['node_name']}】，周围还不是秘境入口，"
+            f"不过【{heaven}】本天就有可以直接进入的地方：\n"
+            f"> {links}\n"
+            f"点击上方节点名即可前往，到达任意一处【{type_label}】后发送【探索秘境】就能进入啦！"
+        )
+
+    nearest = _nearest_heavens_with_types(map_data, realm, heaven, types)
+    if nearest:
+        n_heaven, n_nodes = nearest
+        links = _format_node_go_links(n_nodes, limit=4)
+        return (
+            f"道友当前在【{realm}·{heaven}·{current['node_name']}】，本天暂时没有【{type_label}】类的秘境入口，"
+            f"距离最近的【{n_heaven}】里有这些入口可前往：\n"
+            f"> {links}\n"
+            f"点击上方节点名前往后，再发送【探索秘境】即可进入。"
+        )
+    return (
+        f"道友当前所在界暂时没有可用的【{type_label}】入口，"
+        "可发送【地图】前往其它界寻找【" + type_label + "】节点后再探索秘境。"
     )
-    suffix = ""
-    if target_msg:
-        bypass_msg = "\n秘藏令已绕过位置要求。" if bypass_position else ""
-        suffix = f"{bypass_msg}\n秘境可探索地点：\n{target_msg}"
+
+
+def _entry_success_message(rift_data: dict, *, bypass_position=False) -> str:
+    suffix = "\n秘藏令已绕过位置要求。" if bypass_position else ""
     return (
         f"进入秘境：{rift_data['name']}，探索需要花费时间："
         f"{rift_data['time']}分钟！{suffix}"
@@ -424,7 +522,7 @@ def _entry_success_message(rift_data: dict, *, bypass_position=False) -> str:
 
 
 def assign_rift_trial_node(rift: Rift):
-    """给秘境在每一界各绑定一个地图试炼节点。"""
+    """给秘境随机绑定代表试炼节点（保留兼容字段；实际进入按节点类型判定）。"""
     node_infos = get_random_trial_nodes_by_realm()
     if not node_infos:
         node_info = get_random_trial_node()
@@ -441,14 +539,14 @@ def assign_rift_trial_node(rift: Rift):
 
 
 def build_rift_appear_msg(rift: Rift) -> str:
-    target_msg = format_rift_target_nodes(rift)
-    if target_msg:
-        return (
-            f"野生的{rift.name}出现在以下地点：\n"
-            f"{target_msg}\n"
-            f"请诸位道友前往任一目标节点后发送 探索秘境 来加入吧！"
-        )
-    return f"野生的{rift.name}出现了！请诸位道友发送 探索秘境 来加入吧！"
+    types = get_rift_target_types(rift)
+    type_label = "、".join(types)
+    examples = "、".join(node["node_name"] for node in get_rift_target_nodes(rift)[:3] if node.get("node_name"))
+    example_part = f"（例如 {examples}）" if examples else ""
+    return (
+        f"野生的{rift.name}出现了！\n"
+        f"道友前往任意【{type_label}】类型的地图节点{example_part}，发送 探索秘境 即可加入！"
+    )
 
 
 def build_rift_data(rift: Rift) -> dict:
@@ -459,6 +557,7 @@ def build_rift_data(rift: Rift) -> dict:
         "time": rift.time,
         "rank": rift.rank,
         "target_nodes": target_nodes,
+        "target_types": list(get_rift_target_types(rift)),
         "target_realm": first_node.get("realm", getattr(rift, "target_realm", "")),
         "target_heaven": first_node.get("heaven", getattr(rift, "target_heaven", "")),
         "target_node_id": first_node.get("node_id", getattr(rift, "target_node_id", "")),
@@ -467,28 +566,15 @@ def build_rift_data(rift: Rift) -> dict:
 
 
 def check_rift_target_position(user_id: int, rift: Rift) -> tuple[bool, str]:
-    """普通探索需要玩家位于秘境绑定的任一试炼节点。"""
-    target_nodes = get_rift_target_nodes(rift)
-    if not target_nodes:
+    """普通探索只需玩家当前所在节点的类型与秘境入口类型一致，不再限定固定三个节点。"""
+    target_types = get_rift_target_types(rift)
+    if not target_types:
         return True, ""
 
     current = get_player_current_position(str(user_id))
-    target_positions = {
-        (node["realm"], node["heaven"], node["node_id"])
-        for node in target_nodes
-    }
-    if current and (
-        current.get("realm"),
-        current.get("heaven"),
-        current.get("node_id"),
-    ) in target_positions:
+    if current and str(current.get("node_type") or "") in target_types:
         return True, ""
-
-    target_msg = format_rift_target_nodes(rift)
-    if current:
-        current_msg = f"{current['realm']}·{current['heaven']}·{current['node_name']}"
-        return False, f"本次秘境可在以下地点探索：\n{target_msg}\n道友当前在【{current_msg}】，请先前往任一目标节点再探索。"
-    return False, f"本次秘境可在以下地点探索：\n{target_msg}\n请先前往任一目标节点再探索。"
+    return False, build_rift_position_hint(user_id, rift)
 
 def update_rift_explore_count(user_id: int, do_give: bool = True) -> str:
     """Return the authoritative progress without mutating query state."""
@@ -517,8 +603,15 @@ async def show_rift_progress(bot: Bot, event: GroupMessageEvent | PrivateMessage
 
     # 只查询，不赠送
     progress_msg = update_rift_explore_count(user_id, do_give=False)
+    from ...skins.effects import apply_skin_text, send_skinned_text, equipped_skin_effect
+    from ...skins.global_theme import global_skin_for_slot
 
-    await handle_send(bot, event, progress_msg)
+    has_rift_skin = equipped_skin_effect(user_id, "秘境") is not None or global_skin_for_slot("秘境") is not None
+    progress_msg = apply_skin_text(user_id, "秘境", progress_msg)
+    if has_rift_skin:
+        await send_skinned_text(bot, event, progress_msg, buttons=[("秘境结算", "秘境结算"), ("秘境查看", "秘境查看"), ("秘境帮助", "秘境帮助")])
+    else:
+        await handle_send(bot, event, progress_msg)
     await my_rift_count.finish()
 
 @rift_help.handle(parameterless=[Cooldown(cd_time=0)])
@@ -642,7 +735,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             entry_data = entry_outcome.data or {}
             entry_status = str(entry_data.get("status", entry_outcome.code))
             entry = type("EntryResult", (), {"succeeded": entry_outcome.ok, "status": entry_status, "rift_data": entry_data.get("rift_data", rift_data)})()
-            if entry_outcome.replayed:
+            if entry_outcome.replayed and entry_outcome.ok:
                 _sync_entry_projection(user_id, entry)
                 await handle_send(bot, event, _entry_success_message(entry.rift_data))
                 await explore_rift.finish()
@@ -713,7 +806,7 @@ async def use_rift_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
             )
             entry_data = entry_outcome.data or {}
             entry_status = str(entry_data.get("status", entry_outcome.code))
-            if entry_outcome.replayed:
+            if entry_outcome.replayed and entry_outcome.ok:
                 await handle_send(bot, event, _entry_success_message(entry_data.get("rift_data", rift_data), bypass_position=True))
                 return
             entry = type("EntryResult", (), {"succeeded": entry_outcome.ok, "status": entry_status, "rift_data": entry_data.get("rift_data", rift_data)})()
@@ -847,7 +940,8 @@ async def complete_rift_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
         try:
             user_cd_message = rift_application.read_cooldown(user_id)
-            exp_time = _rift_elapsed_minutes(user_cd_message['create_time'])
+            create_time = user_cd_message.get('create_time') if isinstance(user_cd_message, dict) else None
+            exp_time = _rift_elapsed_minutes(create_time)
             time2 = int(rift_info["time"])
         except Exception as exc:
             logger.opt(exception=exc).error("秘境结算时间读取失败")
@@ -1180,9 +1274,14 @@ async def _use_rift_speedup(
             item_id=item_id, remaining_ratio=remaining_ratio,
         )
         result_data = dict(outcome.data or {})
-        # The application status is authoritative even when legacy payload data
-        # contains a stale status field from the repository result.
-        result_data.update(status=outcome.status, succeeded=outcome.ok)
+        # Keep the migration application's specific rejection status. The
+        # ledger wrapper reports a rejected outcome as "rejected" while the
+        # repository result (and this handler's reply mapping) uses values
+        # such as item_missing/not_needed/not_active.
+        status = outcome.status
+        if status in {"rejected", "failed"}:
+            status = getattr(outcome, "code", None) or result_data.get("status") or status
+        result_data.update(status=status, succeeded=outcome.ok)
         result = SimpleNamespace(**result_data)
     except Exception as exc:
         logger.opt(exception=exc).error("秘境加速事务执行失败")

@@ -13,3 +13,4 @@ merged from upstream:
 - bot.py: Guard GroupAtMessageCreateEvent from producing empty message (#216)
 source scope: nonebot/adapters/qq runtime package and LICENSE
 update command: curl -L -o adapter-qq.zip https://codeload.github.com/nonebot/adapter-qq/zip/refs/heads/master
+- bot.py/models/qq.py: synced 2026-11/official 1.7.4 ref_msg_idx matching and GroupMemberAuthor avatar/member_nickname fields

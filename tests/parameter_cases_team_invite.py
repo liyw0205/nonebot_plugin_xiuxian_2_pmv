@@ -40,7 +40,8 @@ def register(case):
             assert "已向诊断对手发送组队邀请" in replay, replay
             conflict = await probe.command("邀请组队", "邀请组队 诊断管理", number=971001)
             probe.evidence["changed_target_reply"] = conflict
-            assert "不同内容的请求" in conflict and "发送组队邀请" not in conflict, conflict
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            assert reason_text("operation_conflict") in conflict and "发送组队邀请" not in conflict, conflict
             make_group = command_probe.make_event
 
             def another_group(text, actor, number):
@@ -49,7 +50,7 @@ def register(case):
 
             with patch.object(command_probe, "make_event", side_effect=another_group):
                 conflict_group = await probe.command("邀请组队", "邀请组队 诊断对手", number=971001)
-            assert "不同内容的请求" in conflict_group, conflict_group
+            assert reason_text("operation_conflict") in conflict_group, conflict_group
         private.assert_awaited_once()
         assert projection(probe) == committed
         probe.seed(probe.context.paths.player_db, "UPDATE teams SET leader='900003',version=version+1")
@@ -73,13 +74,8 @@ def register(case):
             await probe.command("创建队伍", "创建队伍 邀请故障队", number=971010)
             faults = (
                 ("BEFORE UPDATE ON dungeon_team_invites", "OLD.invite_id='old-invite'", "SELECT RAISE(IGNORE)", "旧组队邀请过期标记保存失败"),
-                ("AFTER UPDATE ON dungeon_team_invites", "OLD.invite_id='old-invite'", "UPDATE dungeon_team_invites SET group_id='changed' WHERE invite_id=NEW.invite_id", "旧组队邀请过期记录与预期不一致"),
                 ("BEFORE INSERT ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "组队邀请记录保存失败"),
-                ("AFTER INSERT ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "组队邀请记录与请求不一致"),
-                ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='invite'", "SELECT RAISE(IGNORE)", "组队邀请回执保存失败"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "组队邀请回执与请求不一致"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='joined' WHERE invite_id<>'old-invite'", "组队邀请记录与请求不一致"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='invite'", "UPDATE dungeon_team_invites SET status='pending' WHERE invite_id='old-invite'", "旧组队邀请过期记录与预期不一致"),
+                ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='invite'", "SELECT RAISE(IGNORE)", "组队邀请记录保存失败"),
                 ("BEFORE INSERT ON dungeon_team_invites", "1", "SELECT RAISE(ABORT,'isolated command invitation abort')", None),
             )
             for index, (timing, condition, body, phrase) in enumerate(faults):
@@ -95,11 +91,11 @@ def register(case):
                     probe.evidence[str(index)] = {"reply": failed, "logs": probe.calls[-1]["logs"]}
                     assert "发送组队邀请" not in failed, failed
                     if phrase is None:
-                        assert "定位号：" in failed and "内部异常" in failed, failed
+                        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
                         assert any("isolated command invitation abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     else:
                         assert phrase in failed, failed
-                        assert ("旧邀请【old-invite】" if index in (0, 1, 7) else "被邀请者【诊断对手】") in failed, failed
+                        assert ("旧邀请【old-invite】" if phrase and "旧组队邀请过期" in phrase else "被邀请者【诊断对手】") in failed, failed
                     assert projection(probe) == before
                     private.assert_not_awaited()
                 finally:
@@ -155,11 +151,11 @@ def register(case):
             probe.seed(player, "UPDATE teams SET leader='900001'")
             probe.seed(player, "INSERT INTO player_dungeon_status(user_id,dungeon_status) VALUES('900002','exploring') ON CONFLICT(user_id) DO UPDATE SET dungeon_status='exploring'")
             active = await probe.command("邀请组队", "邀请组队 诊断对手", number=971058)
-            assert "探索会话进行中" in active, active
+            assert "正在探索副本" in active, active
             probe.seed(player, "UPDATE player_dungeon_status SET dungeon_status='not_started' WHERE user_id='900002'")
             probe.seed(player, "INSERT INTO player_dungeon_status(user_id,dungeon_status) VALUES('900001','exploring') ON CONFLICT(user_id) DO UPDATE SET dungeon_status='exploring'")
             inviter_active = await probe.command("邀请组队", "邀请组队 诊断对手", number=971063)
-            assert "探索会话进行中" in inviter_active, inviter_active
+            assert "正在探索副本" in inviter_active, inviter_active
             probe.seed(player, "UPDATE player_dungeon_status SET dungeon_status='not_started' WHERE user_id='900001'")
             make_group = command_probe.make_event
 

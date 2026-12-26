@@ -52,7 +52,7 @@ async def world_60s_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     if not content:
         await handle_send(
             bot, event,
-            "获取60S读世界失败：接口未返回新闻内容",
+            "获取60S读世界失败：未能取得新闻内容",
             md_type="娱乐",
             k1="重试", v1="60S读世界",
             k2="每日60S图片", v2="每日60S图片",

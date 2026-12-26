@@ -88,7 +88,7 @@ def register(case):
                 probe.seed(game_db, "UPDATE user_cd SET last_check_info_time='2000-01-01 00:00:00' WHERE user_id='900002'")
                 with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated delivery refusal"))):
                     reply = await probe.command("我的修仙信息", number=989902, allow_exception=True)
-                assert "定位号" in reply and "查询结果" in reply, reply
+                assert "定位号" in reply and "查看当前状态" in reply, reply
                 assert probe.rows(game_db, "SELECT last_check_info_time FROM user_cd WHERE user_id='900002'")[0][0] != "2000-01-01 00:00:00"
 
                 probe.seed(game_db, "UPDATE user_cd SET last_check_info_time='2000-01-01 00:00:00' WHERE user_id='900002'")
@@ -118,7 +118,7 @@ def register(case):
                          ("avatar", "avatar_operation_receipts", "avatar_initialization_plans"))
 
         first = await probe.command("身外化身", number=989100)
-        assert "化身尚未建档" in first, first
+        assert "化身角色尚未创建" in first, first
         avatar_id, active_id = probe.rows(player, "SELECT avatar_id,active_id FROM avatar WHERE user_id='900001'")[0]
         assert active_id == avatar_id and avatar_id != "900001", (avatar_id, active_id)
         before = state()
@@ -138,7 +138,7 @@ def register(case):
         game.create_user(avatar_id, "金", "天灵根", 1000, "2026-11-11 00:00:00", "隔离化身")
         for index, token in enumerate(("本体", "回来", "返回", "切回")):
             switched = await probe.command("身外化身", number=989110 + 2 * index)
-            assert "化身已建档" in switched, switched
+            assert "化身角色已创建" in switched, switched
             returned = await probe.command("身外化身", f"身外化身 {token}", number=989111 + 2 * index)
             assert "已切回本体" in returned, returned
             assert probe.rows(player, "SELECT active_id FROM avatar WHERE user_id='900001'") == [("900001",)]

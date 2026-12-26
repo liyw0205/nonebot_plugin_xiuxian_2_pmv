@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryQuickEquipParameterDispatchTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class AccessoryQuickEquipParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_known_reasons_survive_onebot_qq_and_fallback(self):
         import nonebot
@@ -49,9 +50,7 @@ class AccessoryQuickEquipParameterDispatchTests(unittest.TestCase):
         onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
         for reason, phrase in (
             ("accessory_quick_equip_state_write_rejected", "预设换装状态保存失败"),
-            ("accessory_quick_equip_state_projection_mismatch", "预设换装状态与请求不一致"),
-            ("accessory_quick_equip_receipt_write_rejected", "预设换装回执保存失败"),
-            ("accessory_quick_equip_receipt_projection_mismatch", "预设换装回执内容不一致"),
+            ("accessory_quick_equip_receipt_write_rejected", "预设换装记录保存失败"),
         ):
             with self.subTest(reason=reason):
                 result = AccessoryQuickEquipChange(

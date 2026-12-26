@@ -32,14 +32,18 @@ class ManualBackupApplication:
                 )
             )
 
-            if plugin.cloud_uploaded or config_cloud_uploaded:
-                self._plugin_backup.cleanup_cloud_backups()
-
             errors: list[str] = []
             if not plugin.success:
                 errors.append(f"插件备份失败: {plugin.result}")
             if not config_success:
                 errors.append(f"配置备份失败: {config_result}")
+            if plugin.cloud_uploaded or config_cloud_uploaded:
+                try:
+                    cleaned, message = self._plugin_backup.cleanup_cloud_backups()
+                    if not cleaned:
+                        errors.append(f"云端清理部分失败: {message}")
+                except Exception as exc:
+                    errors.append(f"云端清理部分失败: {exc}")
             return ManualBackupResult(
                 not errors,
                 plugin.result,

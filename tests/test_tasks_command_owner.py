@@ -25,7 +25,7 @@ def test_task_command_handlers_keep_one_shared_owner_boundary() -> None:
         if isinstance(node, ast.AsyncFunctionDef)
     }
 
-    expected_cycles = {"task_info_": None, "daily_task_": "daily", "weekly_task_": "weekly"}
+    expected_cycles = {"task_info_": "daily", "daily_task_": "daily", "weekly_task_": "weekly"}
     for handler, cycle in expected_cycles.items():
         calls = {
             node.func.attr

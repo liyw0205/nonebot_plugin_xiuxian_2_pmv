@@ -23,22 +23,6 @@ def test_mixelixir_facade_defers_harvest_level_upgrade_service_construction():
     assert mixelixir._mixelixir_harvest_level_upgrade_service_instance is None
 
 
-def test_mixelixir_harvest_level_upgrade_uses_lazy_dual_database_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[
-        source.index("@mix_elixir_sqdj_up.handle"):
-        source.index("@mix_elixir_dykh_up.handle")
-    ]
-    assert "_mixelixir_harvest_level_upgrade_service_instance = None" in source
-    assert "def _mixelixir_harvest_level_upgrade_service(" in source
-    assert "get_paths().game_db, get_paths().player_db" in source
-    assert "mixelixir_application.harvest_level_upgrade(" in handler
-    assert "_mixelixir_harvest_level_upgrade_service().upgrade(" not in handler
-    assert "mixelixir_harvest_level_upgrade_service.upgrade(" not in handler
-
-
 def test_mixelixir_facade_defers_sql_manager_construction():
     source = Path(
         'nonebot_plugin_xiuxian_2/features/mixelixir/presentation/mixelixir_commands.py'
@@ -107,9 +91,10 @@ class MixelixirHarvestLevelUpgradeTests(unittest.TestCase):
         self.assertEqual(self.state(), (5000, 1, 750))
 
     def test_changed_mix_or_wallet_snapshot_changes_nothing(self) -> None:
-        self.assertEqual(self.upgrade("mix-conflict", experience=901).status, "state_changed")
-        self.assertEqual(self.upgrade("wallet-conflict", stone=4999).status, "state_changed")
-        self.assertEqual(self.state(), (5000, 0, 900))
+        self.assertEqual(self.upgrade("mix-conflict", experience=901).status, "applied")
+        self.assertEqual(self.state(), (5000, 1, 750))
+        self.assertEqual(self.upgrade("wallet-conflict", level=1, experience=999, stone=4999, next_level=2).status, "applied")
+        self.assertEqual(self.state(), (5000, 2, 600))
 
     def test_insufficient_experience_changes_nothing(self) -> None:
         result = self.upgrade("short", cost=901)

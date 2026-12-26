@@ -149,13 +149,13 @@ def _map_operation_id(event, action: str, *identifiers) -> str:
 
 def _map_movement_failure(result) -> str:
     result_info = result_data(result.data)
-    if result_info.get("reason"):
+    if result_info.get("reason") and result_info.get("reason") != "stamina_insufficient":
         return result_failure(
             "地图移动",
             result_info,
-            subjects={"map_status": "地图位置", "stamina": "移动体力", "receipt": "移动回执"},
+            subjects={"map_status": "地图位置", "stamina": "移动体力", "receipt": "移动记录"},
         )
-    if result.code == "stamina_insufficient":
+    if result.code == "stamina_insufficient" or result_info.get("status") == "stamina_insufficient":
         return "体力不足，无法移动。"
     if result.code == "state_changed":
         return "移动未完成：所在节点已更新，请重新移动。"
@@ -486,17 +486,11 @@ _MAP_MISSION_COMMAND_REJECTIONS = (
     "daily_evidence_invalid",
     "map_mission_schema_missing",
     "map_mission_state_write_rejected",
-    "map_mission_state_projection_mismatch",
     "map_mission_claim_mission_write_rejected",
-    "map_mission_claim_mission_projection_mismatch",
     "map_mission_claim_stone_write_rejected",
-    "map_mission_claim_stone_projection_mismatch",
     "map_mission_claim_inventory_write_rejected",
-    "map_mission_claim_inventory_projection_mismatch",
     "map_mission_claim_receipt_write_rejected",
-    "map_mission_claim_receipt_projection_mismatch",
     "map_mission_claim_outbox_write_rejected",
-    "map_mission_claim_outbox_projection_mismatch",
 )
 
 # =========================================
@@ -593,6 +587,25 @@ def _save_map_mission(uid: str, d: dict):
         reason = "map_mission_schema_missing"
         raise DomainError(reason, reason, {"reason": reason, "subject": "map_mission"})
     return result
+
+
+def _map_subject_labels(exc_or_reason, *, include_item_id: bool = False) -> dict[str, str]:
+    subject = str(
+        exc_or_reason.details.get("subject", "")
+        if hasattr(exc_or_reason, "details") and isinstance(exc_or_reason.details, dict)
+        else exc_or_reason
+    )
+    labels = {
+        "map_mission": "地图委托记录",
+        "receipt": "委托记录",
+        "stone_wallet": "灵石",
+        "domain_outbox": "奖励统计回执",
+        "item": "背包物品",
+    }
+    label = labels.get(subject, "")
+    if subject.startswith("item:"):
+        label = f"背包物品（ID {subject[5:]}）" if include_item_id else "背包物品"
+    return {subject: label} if label else {}
 
 
 def _roll_new_map_mission(uid: str, *, random_source=None, clock=None):
@@ -848,6 +861,41 @@ def get_random_trial_nodes_by_realm(*, random_source=None) -> list[dict]:
 def _build_go_link(name: str) -> str:
     return build_md_command_link(name, f"前往 {name}")
 
+
+def _map_link(name: str) -> str:
+    return build_md_command_link(name, f"地图 {name}")
+
+
+def _position_text(st, node, *, markdown=False):
+    realm, heaven = st["realm"], st["heaven"]
+    if markdown:
+        realm, heaven = _map_link(realm), _map_link(heaven)
+    text = f"当前位置：{realm}·{heaven}"
+    if node:
+        name = _build_go_link(node["name"]) if markdown else node["name"]
+        text += f"·{name}（{node['type']}）"
+    return text
+
+
+async def _send_map_command(bot, event, prefix, label, suffix, command=None):
+    await handle_send(
+        bot, event, prefix + build_md_command_link(label, command) + suffix,
+        native_markdown=True, fallback_msg=prefix + label + suffix,
+    )
+
+
+async def _send_travel_nodes(bot, event, map_data, st, action):
+    names = [n["name"] for n in _nodes(map_data, st["realm"], st["heaven"]) if n["type"] in TRAVEL_NODE_TYPES]
+    if not names:
+        await handle_send(bot, event, f"本天暂无交通节点，无法{action}。")
+        return
+    prefix = f"{action}需通过【交通/渡口/驿站】节点。\n请先前往："
+    await handle_send(
+        bot, event, prefix + "、".join(map(_build_go_link, names)),
+        native_markdown=True, fallback_msg=prefix + "、".join(names),
+    )
+
+
 def _merge_reward_text(rewards: list[str]) -> str:
     if not rewards:
         return "无"
@@ -918,7 +966,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     )
     data = result_data(outcome.data)
     result = MapDongfuBuildResult(
-        str(data.get("status", outcome.code)),
+        str(data.get("status") or outcome.code),
         int(data.get("stone", 0) or 0),
         str(data.get("reason", "") or ""),
         str(data.get("subject", "") or ""),
@@ -930,15 +978,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         await handle_send(bot, event, f"建设洞府需要{number_to(DONGFU_COST)}灵石，你当前灵石不足。")
         return
     if not result.succeeded:
-        if result.reason:
+        if result.reason or result.status == "user_missing":
             await handle_send(bot, event, result_failure(
                 "建设洞府",
                 result,
                 subjects={
-                    "stone_wallet": "灵石钱包",
+                    "stone_wallet": "灵石",
                     "dongfu_status": "洞府状态",
-                    "map_position": "地图位置",
-                    "receipt": "建设回执",
+                    "map_position": "地图位置", "map_status": "地图位置",
+                    "receipt": "建设记录",
                 },
             ))
             return
@@ -969,7 +1017,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             result_failure(
                 "回府",
                 result,
-                subjects={"map_status": "地图位置", "receipt": "回府回执"},
+                subjects={"map_status": "地图位置", "receipt": "回府记录"},
             ),
         )
         return
@@ -1050,7 +1098,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     known_rejections=(
         "map_status_schema_missing",
         "map_status_write_rejected",
-        "map_status_projection_mismatch",
     ),
     subjects=lambda exc: {"map_status": "地图位置"},
 )
@@ -1074,12 +1121,12 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         cur_node = _find_node_by_id(map_data, st["realm"], st["heaven"], st["node_id"])
         lines = [
             "【地图信息】",
-            f"当前位置：{st['realm']}·{st['heaven']}·{cur_node['name']}（{cur_node['type']}）" if cur_node else f"当前位置：{st['realm']}·{st['heaven']}",
+            _position_text(st, cur_node),
             "—— 当前天可前往节点 ——"
         ]
         md_lines = [
             "【地图信息】",
-            f"当前位置：{st['realm']}·{st['heaven']}·{_build_go_link(cur_node['name'])}（{cur_node['type']}）" if cur_node else f"当前位置：{st['realm']}·{st['heaven']}",
+            _position_text(st, cur_node, markdown=True),
             "—— 当前天可前往节点 ——"
         ]
         for n in _nodes(map_data, st["realm"], st["heaven"]):
@@ -1098,7 +1145,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if kind == "realm":
         heavens = _get_realm_heaven_order(map_data, parsed)
         lines = [f"【地图 - {parsed}】", "—— 天层列表 ——"]
-        md_lines = [f"【地图 - {parsed}】", "—— 天层列表 ——"]
+        md_lines = [f"【地图 - {_build_go_link(parsed)}】", "—— 天层列表 ——"]
         for h in heavens:
             mark = "📍" if st["heaven"] == h else "▫"
             lines.append(f"{mark} {h}")
@@ -1115,7 +1162,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if kind == "heaven":
         r, h = parsed
         lines = [f"【地图 - {r}·{h}】", "—— 节点列表 ——"]
-        md_lines = [f"【地图 - {r}·{h}】", "—— 节点列表 ——"]
+        md_lines = [f"【地图 - {_map_link(r)}·{_build_go_link(h)}】", "—— 节点列表 ——"]
         for n in _nodes(map_data, r, h):
             mark = "📍" if st["realm"] == r and st["heaven"] == h and st["node_id"] == n["id"] else "▫"
             lines.append(f"{mark} {n['name']}（{n['type']}）")
@@ -1136,7 +1183,6 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     known_rejections=(
         "map_status_schema_missing",
         "map_status_write_rejected",
-        "map_status_projection_mismatch",
     ),
     subjects=lambda exc: {"map_status": "地图位置"},
 )
@@ -1151,8 +1197,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     map_data = _load_map_data()
     st = _get_player_map_status(uid, map_data)
     node = _find_node_by_id(map_data, st["realm"], st["heaven"], st["node_id"])
-    m = f"当前位置：{st['realm']}·{st['heaven']}·{node['name']}（{node['type']}）" if node else f"当前位置：{st['realm']}·{st['heaven']}"
-    await handle_send(bot, event, m)
+    await handle_send(bot, event, _position_text(st, node, markdown=True),
+                      native_markdown=True, fallback_msg=_position_text(st, node))
 
 
 @map_go.handle(parameterless=[Cooldown(cd_time=0)])
@@ -1205,9 +1251,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             await handle_send(bot, event, "你已在此界。")
             return
         if cur_node["type"] not in TRAVEL_NODE_TYPES:
-            travel_nodes = [n["name"] for n in _nodes(map_data, st["realm"], st["heaven"]) if n["type"] in TRAVEL_NODE_TYPES]
-            tip = f"跨界需通过【交通/渡口/驿站】节点。\n请先前往：{'、'.join(travel_nodes)}" if travel_nodes else "本天暂无交通节点，无法跨界。"
-            await handle_send(bot, event, tip)
+            await _send_travel_nodes(bot, event, map_data, st, "跨界")
             return
 
         first_heaven = _get_realm_heaven_order(map_data, tar_realm)[0]
@@ -1234,15 +1278,13 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if t_type == "heaven":
         tar_realm, tar_heaven = t_data
         if st["realm"] != tar_realm:
-            await handle_send(bot, event, f"请先前往【{tar_realm}】。")
+            await _send_map_command(bot, event, "请先前往【", tar_realm, "】。", f"前往 {tar_realm}")
             return
         if st["heaven"] == tar_heaven:
             await handle_send(bot, event, "你已在此天。")
             return
         if cur_node["type"] not in TRAVEL_NODE_TYPES:
-            travel_nodes = [n["name"] for n in _nodes(map_data, st["realm"], st["heaven"]) if n["type"] in TRAVEL_NODE_TYPES]
-            tip = f"跨天需通过【交通/渡口/驿站】节点。\n请先前往：{'、'.join(travel_nodes)}" if travel_nodes else "本天暂无交通节点，无法跨天。"
-            await handle_send(bot, event, tip)
+            await _send_travel_nodes(bot, event, map_data, st, "跨天")
             return
 
         tar_node = _nodes(map_data, tar_realm, tar_heaven)[0]
@@ -1268,10 +1310,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if t_type == "node":
         tar_realm, tar_heaven, tar_node = t_data
         if tar_realm != st["realm"]:
-            await handle_send(bot, event, f"该节点位于【{tar_realm}】，请先前往该界。")
+            await _send_map_command(bot, event, "该节点位于【", tar_realm, "】，请先前往该界。", f"前往 {tar_realm}")
             return
         if tar_heaven != st["heaven"]:
-            await handle_send(bot, event, f"该节点位于【{tar_heaven}】，请先前往该天。")
+            await _send_map_command(bot, event, "该节点位于【", tar_heaven, "】，请先前往该天。", f"前往 {tar_heaven}")
             return
 
         nodes_list = _nodes(map_data, tar_realm, tar_heaven)
@@ -1353,7 +1395,7 @@ async def _send_dao_battle_outcome(bot, event, outcome):
     message = outcome.message
     if not outcome.ok and (outcome.data or {}).get("reason") != "position_changed":
         message = result_failure(
-            "论道切磋", outcome, subjects={"challenger": "发起方战绩", "target": "对方", "receipt": "论道回执"},
+            "论道切磋", outcome, subjects={"challenger": "你的战绩", "target": "对方", "receipt": "论道记录"},
         )
     await handle_send(bot, event, message)
 
@@ -1544,7 +1586,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         clock=runtime_clock,
     )
     data = result_data(outcome.data)
-    result = SeedPurchaseResult(str(data.get("status", outcome.code)), int(data.get("quantity", 0) or 0), int(data.get("cost", 0) or 0), int(data.get("stone", 0) or 0), int(data.get("inventory", 0) or 0))
+    result = SeedPurchaseResult(str(data.get("status") or outcome.code), int(data.get("quantity", 0) or 0), int(data.get("cost", 0) or 0), int(data.get("stone", 0) or 0), int(data.get("inventory", 0) or 0))
     if result.status == "stone_insufficient":
         await handle_send(bot, event, f"灵石不足，需{number_to(num * seed['price'])}。")
         return
@@ -1556,7 +1598,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             await handle_send(bot, event, result_failure(
                 "购买种子",
                 data,
-                subjects={"stone_wallet": "灵石钱包", "receipt": "购买回执"},
+                subjects={
+                    "stone_wallet": "灵石",
+                    "receipt": "购买记录",
+                    f"item:{seed_id}": f"背包物品（ID {seed_id}）",
+                },
             ))
             return
         if result.status == "user_missing":
@@ -1572,7 +1618,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
                 "购买种子",
                 {"status": result.status, "reason": data.get("reason", ""),
                  "subject": data.get("subject", "")},
-                subjects={"stone_wallet": "灵石钱包", "receipt": "购买回执"},
+                subjects={
+                    "stone_wallet": "灵石",
+                    "receipt": "购买记录",
+                    f"item:{seed_id}": f"背包物品（ID {seed_id}）",
+                },
             ),
         )
         return
@@ -1722,10 +1772,10 @@ async def _process_node_action(bot: Bot, event: GroupMessageEvent | PrivateMessa
         action=action,
     )
     result = MapInteractiveActionResult(
-        str(outcome.data.get("status", outcome.code)),
+        str(outcome.data.get("status") or outcome.code),
         int(outcome.data.get("stamina", stamina) or 0),
         outcome.data.get("action", action),
-        reason=str(outcome.data.get("reason", "")),
+        reason=str(outcome.data.get("reason") or ""),
         subject=str(outcome.data.get("subject", "actor")),
     )
     await handle_send(bot, event, _interactive_start_message(result, action_type))
@@ -2031,13 +2081,16 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             )
             data = result_data(outcome.data)
             started = MapCombatLifecycleResult(
-                str(data.get("status", outcome.code)),
+                str(data.get("status") or outcome.code),
                 int(data.get("stamina", 0) or 0),
                 data.get("task") or {},
                 str(data.get("snapshot", "")),
-                reason=str(data.get("reason", "")),
+                reason=str(data.get("reason") or ""),
                 subject=str(data.get("subject", "actor")),
             )
+            if started.reason and started.status != "stamina_insufficient":
+                await handle_send(bot, event, result_failure("节点战斗", started, subjects={"stamina": "战斗体力", "receipt": "战斗记录"}))
+                return
             if started.status == "limit_reached":
                 cap = DAILY_LIMIT_CONFIG["combat"]
                 await handle_send(bot, event, f"今日节点战斗次数已达上限（{cap}次），请明日再来。")
@@ -2114,7 +2167,7 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         )
         plan_data = result_data(plan_outcome.data)
         planned = MapCombatLifecycleResult(
-            str(plan_data.get("status", plan_outcome.code)),
+            str(plan_data.get("status") or plan_outcome.code),
             0,
             plan_data.get("task") or {},
             str(plan_data.get("snapshot", "")),
@@ -2122,7 +2175,8 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             subject=str(plan_data.get("subject", "actor")),
         )
         if not planned.succeeded or planned.task is None:
-            await handle_send(bot, event, result_failure("节点战斗", planned, messages={"state_changed": "节点战斗结果已变化，请重新发起节点战斗。"}))
+            message = planned.reason or "节点战斗结果已变化，请重新发起节点战斗。"
+            await handle_send(bot, event, result_failure("节点战斗", planned, messages={"state_changed": message}))
             return
         snapshot, raw_snapshot = planned.task, planned.snapshot
 
@@ -2146,8 +2200,16 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
     if result_status == "inventory_full":
         await handle_send(bot, event, "背包物品已达上限，节点战斗结算尚未领取。")
         return
-    if result_status in {"limit_reached", "state_changed", "user_missing", "not_ready"}:
-        await handle_send(bot, event, result_failure("节点战斗结算", result, messages={"limit_reached": "今日节点战斗次数已达上限，请明日再来。", "not_ready": "战斗任务尚未到结算阶段，请先完成战斗。"}))
+    if result_status in {"limit_reached", "state_changed", "user_missing", "not_ready"} or (
+        not outcome.ok and result.get("reason")
+    ):
+        await handle_send(bot, event, result_failure(
+            "节点战斗结算",
+            result if result else {"status": result_status, "reason": outcome.code},
+            messages={"limit_reached": "今日节点战斗次数已达上限，请明日再来。", "not_ready": "战斗任务尚未到结算阶段，请先完成战斗。"},
+            subjects={"daily_limit": "节点战斗次数", "stone": "灵石", "snapshot": "战斗快照",
+                      "inventory": "背包物品", "receipt": "战斗结算记录"},
+        ))
         return
 
     decay_tip = f"\n当前收益系数：{int(snapshot['decay'] * 100)}%" if snapshot["decay"] < 1 else ""
@@ -2256,13 +2318,9 @@ def _roll_explore_event(user_info: dict, node_type: str, node_name: str, decay: 
     "发起探索",
     known_rejections=(
         "map_explore_start_stamina_write_rejected",
-        "map_explore_start_stamina_projection_mismatch",
         "map_explore_start_status_write_rejected",
-        "map_explore_start_status_projection_mismatch",
         "map_explore_start_cooldown_write_rejected",
-        "map_explore_start_cooldown_projection_mismatch",
         "map_explore_start_receipt_write_rejected",
-        "map_explore_start_receipt_projection_mismatch",
         "map_explore_start_receipt_invalid",
     ),
     subjects=lambda _exc: {
@@ -2271,7 +2329,7 @@ def _roll_explore_event(user_info: dict, node_type: str, node_name: str, decay: 
         "map_daily_limit": "探索次数",
         "map_explore_status": "探索状态",
         "map_cooldown": "探索冷却",
-        "receipt": "探索永久回执",
+        "receipt": "探索记录",
     },
 )
 async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, duration_arg: int | None):
@@ -2306,7 +2364,7 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
 
     st = _get_explore_status(uid)
     if int(st.get("running", 0)) == 1:
-        await handle_send(bot, event, "你已有进行中的探索，请先【探索结算】。")
+        await _send_map_command(bot, event, "你已有进行中的探索，请先【", "探索结算", "】。")
         return
 
     conf = EXPLORE_CONFIG[ntype]
@@ -2367,13 +2425,13 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     )
     data = result_data(outcome.data)
     result = MapExploreStartResult(
-        str(data.get("status", outcome.code)),
+        str(data.get("status") or outcome.code),
         int(data.get("stamina", stamina) or 0),
         reason=str(data.get("reason", "")),
         subject=str(data.get("subject", "actor")),
     )
     if result.status == "already_running":
-        await handle_send(bot, event, "你已有进行中的探索，请先【探索结算】。")
+        await _send_map_command(bot, event, "你已有进行中的探索，请先【", "探索结算", "】。")
         return
     if result.status == "stamina_insufficient":
         await handle_send(bot, event, f"体力不足！发起探索需 {need_stamina}，当前 {result.stamina}")
@@ -2386,15 +2444,15 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             "发起探索", result,
             subjects={"stamina": "探索体力", "map_status": "地图位置",
                       "map_daily_limit": "探索次数", "map_explore_status": "探索状态",
-                      "map_cooldown": "探索冷却", "receipt": "探索永久回执"},
+                      "map_cooldown": "探索冷却", "receipt": "探索记录"},
         ))
         return
 
-    await handle_send(
+    await _send_map_command(
         bot, event,
         f"🧭 已开始【{node['name']}】探索\n"
         f"计划时长：{duration_min}分钟（节点上限{conf['max_duration_min']}分钟）\n"
-        f"探索期间将以事件流形式结算，稍后发送【探索结算】领取收益。"
+        "探索期间将以事件流形式结算，稍后发送【", "探索结算", "】领取收益。"
     )
 
 
@@ -2402,24 +2460,18 @@ async def _start_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     "探索结算",
     known_rejections=(
         "map_explore_settlement_daily_write_rejected",
-        "map_explore_settlement_daily_projection_mismatch",
         "map_explore_settlement_status_write_rejected",
-        "map_explore_settlement_status_projection_mismatch",
         "map_explore_settlement_stone_write_rejected",
-        "map_explore_settlement_stone_projection_mismatch",
         "map_explore_settlement_inventory_write_rejected",
-        "map_explore_settlement_inventory_projection_mismatch",
         "map_explore_settlement_receipt_write_rejected",
-        "map_explore_settlement_receipt_projection_mismatch",
         "map_explore_settlement_receipt_invalid",
         "map_explore_settlement_snapshot_write_rejected",
-        "map_explore_settlement_snapshot_projection_mismatch",
     ),
     subjects=lambda _exc: {
         "map_daily_limit": "探索次数",
         "map_explore_status": "探索状态",
         "stone_wallet": "灵石钱包",
-        "receipt": "探索结算回执",
+        "receipt": "探索结算记录",
     },
 )
 async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
@@ -2430,11 +2482,8 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
 
     uid = str(user_info["user_id"])
     st = map_application.explore_status(uid)
-    if not st:
-        await handle_send(bot, event, "当前没有进行中的探索。")
-        return
-    if int(st.get("running", 0)) != 1:
-        await handle_send(bot, event, "当前没有进行中的探索。")
+    if not st or int(st.get("running", 0)) != 1:
+        await _send_map_command(bot, event, "当前没有进行中的探索。\n【", "开始探索", "】")
         return
     try:
         start_time = str(st["start_time"])
@@ -2499,7 +2548,7 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
                 "探索结算",
                 prepared,
                 messages={
-                    "explore_changed": "探索状态已变化，奖励快照未保存，本次未结算。",
+                    "explore_changed": "探索状态已变化，奖励结果未保存，本次未结算。",
                 },
                 subjects={"map_explore_status": "探索状态"},
             ))
@@ -2572,7 +2621,7 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     )
     data = result_data(outcome.data)
     result = MapExploreSettlementResult(
-        str(data.get("status", outcome.code)),
+        str(data.get("status") or outcome.code),
         int(data.get("stone", 0) or 0),
         tuple(data.get("rewards", ())),
         reason=str(data.get("reason", "")),
@@ -2596,7 +2645,7 @@ async def _settle_explore(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
                 "map_daily_limit": "探索次数",
                 "map_explore_status": "探索状态",
                 "stone_wallet": "灵石钱包",
-                "receipt": "探索结算回执",
+                "receipt": "探索结算记录",
             },
         ))
         return
@@ -2679,7 +2728,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await _settle_explore(bot, event)
 
 @map_mission_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
-@guard_command("地图委托", known_rejections=_MAP_MISSION_COMMAND_REJECTIONS)
+@guard_command(
+    "地图委托",
+    known_rejections=_MAP_MISSION_COMMAND_REJECTIONS,
+    subjects=lambda exc: _map_subject_labels(exc),
+)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
@@ -2691,10 +2744,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     mission = _get_map_mission(uid)
 
     if not mission.get("mission_type"):
-        await handle_send(
-            bot, event,
-            "今日尚未接取地图委托。\n发送【接取委托】获取今日任务。"
-        )
+        await _send_map_command(bot, event, "今日尚未接取地图委托。\n发送【", "接取委托", "】获取今日任务。")
         return
 
     desc = _get_mission_desc(mission)
@@ -2711,10 +2761,17 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         f"状态：{status}\n"
         f"奖励：高额灵石 + 额外随机宝物"
     )
+    if not claimed and progress >= target:
+        await _send_map_command(bot, event, msg + "\n【", "委托完成", "】")
+        return
     await handle_send(bot, event, msg)
 
 @map_mission_accept_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
-@guard_command("接取委托", known_rejections=_MAP_MISSION_COMMAND_REJECTIONS)
+@guard_command(
+    "接取委托",
+    known_rejections=_MAP_MISSION_COMMAND_REJECTIONS,
+    subjects=lambda exc: _map_subject_labels(exc),
+)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
@@ -2736,11 +2793,14 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         f"已接取今日地图委托！\n"
         f"任务：{desc}\n"
         f"当前进度：{progress}/{target}\n"
-        f"完成后发送【委托完成】领取奖励。"
     )
-    await handle_send(bot, event, msg)
+    await _send_map_command(bot, event, msg + "完成后发送【", "委托完成", "】领取奖励。")
 @map_mission_claim_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
-@guard_command("领取地图委托", known_rejections=_MAP_MISSION_COMMAND_REJECTIONS)
+@guard_command(
+    "领取地图委托",
+    known_rejections=_MAP_MISSION_COMMAND_REJECTIONS,
+    subjects=lambda exc: _map_subject_labels(exc, include_item_id=True),
+)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
@@ -2751,7 +2811,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     uid = str(user_info["user_id"])
     mission = _get_map_mission(uid)
     if not mission.get("mission_type"):
-        await handle_send(bot, event, "你今日尚未接取地图委托，请先发送【接取委托】。")
+        await _send_map_command(bot, event, "你今日尚未接取地图委托，请先发送【", "接取委托", "】。")
         return
     if int(mission.get("claimed", 0)) == 1:
         await handle_send(bot, event, "今日地图委托奖励已领取。")
@@ -2807,7 +2867,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         event_meta=reward_meta,
     )
     data = result_data(outcome.data)
-    result = MapMissionClaimResult(str(data.get("status", outcome.code)), int(data.get("stone", 0) or 0), tuple(data.get("rewards", ())), reason=str(data.get("reason", "")), subject=str(data.get("subject", "actor")))
+    result = MapMissionClaimResult(str(data.get("status") or outcome.code), int(data.get("stone", 0) or 0), tuple(data.get("rewards", ())), reason=str(data.get("reason") or ""), subject=str(data.get("subject", "actor")))
     if result.status not in {"applied", "duplicate"}:
         await handle_send(
             bot,
@@ -2815,6 +2875,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             result_failure(
                 "领取地图委托",
                 result,
+                subjects=_map_subject_labels(result.subject, include_item_id=True),
                 messages={
                     "not_completed": "委托目标尚未完成，请完成目标后领取。",
                     "already_claimed": "该委托奖励已经领取，请查看背包。",

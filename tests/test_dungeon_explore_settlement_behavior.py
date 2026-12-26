@@ -54,13 +54,13 @@ class DungeonExploreSettlementBehaviorTests(unittest.TestCase):
         self.assertEqual((first["status"], replay["status"]), ("applied", "duplicate"))
         self.assertEqual(self.state(), ((55, 12, 107, 1009), (1, 1), ("exploring", 1)))
 
-    def test_snapshot_conflict_completes_rejection_without_rewards(self):
+    def test_live_stone_drift_does_not_block_settlement_and_applies_delta(self):
         self.repo.prepare("op", "u", self.plan())
         with db_backend.transaction(self.game) as conn:
             conn.execute("UPDATE user_xiuxian SET stone=101 WHERE user_id='u'")
         result = self.repo.settle("op", "u", 99)
-        self.assertEqual(result["result_status"], "state_changed")
-        self.assertEqual(self.state(), ((80, 30, 101, 1000), None, ("not_started", 0)))
+        self.assertEqual(result["result_status"], "applied")
+        self.assertEqual(self.state(), ((55, 12, 108, 1009), (1, 1), ("exploring", 1)))
 
     def test_inventory_full_rejection_leaves_prepared_operation_and_assets(self):
         self.repo.prepare("op", "u", self.plan())

@@ -48,14 +48,12 @@ class MixelixirHarvestLevelUpgradeRepositoryTests(unittest.TestCase):
             stale = repo.upgrade("u2", "u", 1, 100, 100, 2, 50)
             self.assertEqual((first.status, duplicate.status, stale.status), ("applied", "duplicate", "state_changed"))
 
-    def test_wallet_snapshot_must_match_the_real_balance(self):
-        """The snapshot is a concurrency guard: a stale wallet must refuse."""
+    def test_wallet_snapshot_mismatch_still_upgrades(self):
+        """Wallet stone is not charged by this upgrade; a stale snapshot must not reject."""
         with tempfile.TemporaryDirectory() as temp:
             game, player = self.build(temp, stone=5000)
             repo = MixelixirHarvestLevelUpgradeSqlRepository(game, player)
-            stale = repo.upgrade("u1", "u", 1, 100, 4999, 2, 50)
-            self.assertEqual(stale.status, "state_changed")
-            applied = repo.upgrade("u2", "u", 1, 100, 5000, 2, 50)
+            applied = repo.upgrade("u1", "u", 1, 100, 4999, 2, 50)
             self.assertEqual((applied.status, applied.level, applied.experience), ("applied", 2, 50))
 
     def test_none_snapshot_skips_the_wallet_check(self):

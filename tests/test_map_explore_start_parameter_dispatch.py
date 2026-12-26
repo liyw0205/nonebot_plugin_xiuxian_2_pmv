@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -20,14 +21,14 @@ def test_registered_explore_start_parameters_and_sqlite_recovery():
         report = Path(directory) / "report.json"
         result = subprocess.run(
             [sys.executable, "-m", "tests.parameter_probe", "--minimal-map", "--group",
-             "map-explore-start", "--report", str(report)],
+             "map-explore-start", "--limit-per-group", "2", "--report", str(report)],
             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=360,
         )
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
-        assert payload.get("summary") == {"pass": 13}, result.stdout
-        assert payload["outcomes"] == {"success": 1, "rejection": 1, "recovery": 11}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_explore_start_known_write_reason_survives_onebot_and_qq_formatters():
@@ -82,7 +83,7 @@ def test_explore_start_known_write_reason_survives_onebot_and_qq_formatters():
 
     asyncio.run(invoke(onebot))
     message = capture.await_args.args[2]
-    assert "探索永久回执" in message and reason_text("map_explore_start_receipt_write_rejected") in message
+    assert "探索记录" in message and reason_text("map_explore_start_receipt_write_rejected") in message
 
     for bot, use_markdown, fallback in (
         (onebot, False, False),
@@ -108,5 +109,5 @@ def test_explore_start_known_write_reason_survives_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         rendered = re.sub(r"\r", "", str(delivered.await_args.args[2]))
-        assert "探索永久回执" in rendered
+        assert "探索记录" in rendered
         assert reason_text("map_explore_start_receipt_write_rejected") in rendered

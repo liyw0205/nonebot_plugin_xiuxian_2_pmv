@@ -291,21 +291,5 @@ class XianshiListingStaminaTransactionTests(unittest.TestCase):
                 conn.column_exists("xianshi_plan_listing_operations", "stamina_cost")
             )
 
-    def test_commands_do_not_precharge_or_manually_refund_stamina(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-        )
-        source = source_path.read_text(encoding="utf-8")
-        auto_start = source.index("@xianshi_auto_add.handle")
-        auto_end = source.index("@xianshi_fast_add.handle", auto_start)
-        fast_start = auto_end
-        fast_end = source.index("@xiuxian_shop_view.handle", fast_start)
-
-        for command in (source[auto_start:auto_end], source[fast_start:fast_end]):
-            self.assertIn("Cooldown(cd_time=0)", command)
-            self.assertNotIn("stamina_cost=", command.split("async def", 1)[0])
-            self.assertNotIn("update_user_stamina", command)
-
-
 if __name__ == "__main__":
     unittest.main()

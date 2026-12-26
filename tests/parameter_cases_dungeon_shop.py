@@ -26,7 +26,7 @@ def register(case):
 
         def check(reply):
             lines = reply.replace("\r", "\n").splitlines()
-            assert "【副本商店】" in lines and "使用：副本兑换 物品ID 数量" in lines, reply
+            assert lines[0].endswith("【副本商店】") and "使用：副本兑换 物品ID 数量" in lines, reply
             assert [line for line in lines if " | " in line] == expected, (expected, reply)
             assert database_projection(probe) == before
 

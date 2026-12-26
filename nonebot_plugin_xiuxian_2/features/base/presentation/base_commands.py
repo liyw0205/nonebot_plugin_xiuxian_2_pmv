@@ -99,6 +99,7 @@ from ..registration_application import (
 )
 from .breakthrough_tribulation import *  # noqa: F401,F403
 from .xiangyuan import clear_all_xiangyuan, reset_xiangyuan_daily  # noqa: F401
+from ....core.numeric import as_int_like
 
 _sql_message_instance = None
 _HELP_SEARCH_ENTRIES: list[dict] | None = None
@@ -449,7 +450,7 @@ def _stone_robbery_player(user):
     user_id = str(user['user_id'])
     impart_data = xiuxian_impart.get_user_impart_info_with_id(user_id)
     armor_data = UserBuffDate(user_id).get_user_armor_buff_data()
-    exp = int(user['exp'])
+    exp = as_int_like(user['exp'])
     return {
         "user_id": user_id,
         "道号": user['user_name'],
@@ -473,25 +474,13 @@ __level_help__ = """
 **灵根帮助**
 ---
 **至高道果**
-- 命运道果
-- 永恒道果
-- 轮回道果
-- 异界道果
-
+> 命运道果 · 永恒道果 · 轮回道果 · 异界道果
 **特殊灵根**
-- 机械灵根
-- 混沌灵根
-- 融合灵根
-
+> 机械灵根 · 混沌灵根 · 融合灵根
 **普通灵根**
-- 超品灵根
-- 龙灵根
-- 天灵根
-- 异灵根
-- 真灵根
-- 伪灵根
-
-> 灵根品质影响修炼速度。
+> 超品灵根 · 龙灵根 · 天灵根 · 异灵根 · 真灵根 · 伪灵根
+> 灵根品质越高修炼越快，发【修炼】时按灵根倍率加成。
+> 提示：伪灵根角色发【修炼】为挖矿赚灵石，可用灵石修炼。
 """.strip()
 
 
@@ -499,35 +488,35 @@ __level1_help__ = """
 **品阶帮助**
 ---
 **功法品阶**
-- 至高
+> 至高
 > 无上
-- 仙阶
+> 仙阶
 > 极品 / 上品 / 下品
-- 天阶
+> 天阶
 > 上品 / 下品
-- 地阶
+> 地阶
 > 上品 / 下品
-- 玄阶
+> 玄阶
 > 上品 / 下品
-- 黄阶
+> 黄阶
 > 上品 / 下品
-- 人阶
+> 人阶
 > 上品 / 下品
 
 **法器品阶**
-- 至高
+> 至高
 > 无上
-- 仙器
+> 仙器
 > 极品 / 上品 / 下品
-- 通天
+> 通天
 > 上品 / 下品
-- 纯阳
+> 纯阳
 > 上品 / 下品
-- 玄器
+> 玄器
 > 上品 / 下品
-- 法器
+> 法器
 > 上品 / 下品
-- 符器
+> 符器
 > 上品 / 下品
 
 > 品阶越高，效果越强。
@@ -862,7 +851,7 @@ async def remaname_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, ar
     if result.status == "stone_insufficient":
         msg = f"修改道号需要消耗{XiuConfig().remaname}灵石，你的灵石不足！"
     elif result.status == "schema_missing":
-        msg = "改名服务尚未就绪，请检查启动迁移。"
+        msg = "改名功能暂不可用，请联系管理员处理。"
     elif result.status == "item_missing":
         msg = "修改道号需要消耗1个易名符！"
     elif result.status == "name_conflict":
@@ -1072,7 +1061,7 @@ async def hongyun_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     with DatabaseUnitOfWork(get_paths().game_db) as uow:
         migrated_lottery = LotteryRepository.schema_exists(uow)
     if not migrated_lottery:
-        await handle_send(bot, event, "鸿运功能需要完成数据库迁移后才能使用。")
+        await handle_send(bot, event, "鸿运功能暂不可用，请联系管理员处理。")
         await hongyun.finish()
     snapshot = LotteryApplication(str(get_paths().game_db)).snapshot(business_date)
     from ...sign_in.commands import format_lottery_snapshot
@@ -1100,71 +1089,151 @@ async def handle_lottery(user_info: dict, operation_id: str):
 
 __base_help__ = """**修仙帮助**
 ---
-> 发送 `修仙帮助 关键词` 可直接检索命令，例如 `修仙帮助 签到`
+> 发送 `修仙帮助 关键词` 可搜索具体指令，例如 `修仙帮助 签到`
 **基础指令**
-- 我要修仙
-> 创建角色
+- 修炼
+> 不消耗灵石，修炼60秒获得修为；伪灵根改为挖矿获得灵石
+- 突破
+> 修为足够后提升境界
+- 灵石修炼 数量
+> 必填正整数灵石数量，消耗灵石提升修为，受修为上限限制
 - 我的修仙信息
-> 查看存档
+> 查看角色存档与属性
 - 修仙签到
-> 每日签到
-- 修仙补签 [日期]
-> 补签本月内漏签的一天（消耗灵石）
-- 鸿运
-> 查看签到奖池
-- 修仙改名 新道号
-> 修改道号
-- 灵根改名 新灵根名
-> 修改灵根名
-- 重入仙途
-> 重置灵根
-- 突破 / 直接突破
-> 提升境界
+> 每日签到领灵石
+- 背包
+> 查看背包与使用物品
+**功能入口**
+**新手入门**：先跟【新手引导】一步步领奖励、熟悉玩法
+- 修仙目标
+> 新手分步指引，按当前目标点按钮去操作即可
+
+**分类菜单（点击下方按钮或发送对应指令查看）**
+- 修仙帮助 新手
+> 新人起步、灵根境界与常用小指令
+- 修仙帮助 修炼
+> 闭关、灵石修炼、补签与日常修行
+- 修仙帮助 玩法
+> 秘境、副本、BOSS、宗门、交易等玩法入口
+- 修仙帮助 外观
+> 背包、饰品、称号与皮肤外观
+- 修仙帮助 数据
+> 排行榜、统计周报与流水记录
+- 修行记录帮助
+> 查看修为、资产、往来流水与近期战绩
+- 仙途共闯帮助
+> 结伴组队玩法（需在活动开启时使用）
+""".strip()
+
+
+_BASE_HELP_PAGES = {
+    "新手": """**修仙帮助 · 新人起步**
+---
+**新手引导**
+- 修仙目标
+> 打开当前这一步该做什么，点按钮直接去做，完成领灵石
+**前期必备**
+- 我要修仙
+> 还没建号时创建角色（仅首次）
+- 修仙签到
+> 每天点一下领灵石
+- 修炼
+> 挂机修炼60秒拿修为，不花灵石
+- 突破
+> 修为够了就突破境界
+- 灵根帮助
+> 查看灵根品质与修炼倍率
+- 境界帮助
+> 查看境界等级顺序
+- 品阶帮助
+> 查看功法与装备品阶""",
+    "修炼": """**修仙帮助 · 修炼日常**
+---
 - 修炼
 > 不消耗灵石，修炼60秒获得修为；伪灵根改为挖矿获得灵石
 - 灵石修炼 数量
-> 必填正整数灵石数量，消耗灵石提升修为，受修为上限限制
-- 闭关 / 出关
-> 闭关积累修为，出关时结算
-- 我的体力
-> 查看体力
-- 背包
-> 查看物品
-- 我的任务
-> 查看任务
-- 送灵石 道号 数量
-> 赠送灵石
-- 偷灵石 / 抢灵石 道号
-> 夺取灵石
-
-**常用入口**
-- 修仙数据 / 修仙日志 / 修仙界信息
-- 战力拆解
-> 修为、灵根、境界三因子如何合成战力，以及突破预估
-- 修仙排行榜 / 赛季榜 / 我的赛季
-- 赛季奖励 / 赛季记录：月榜纪念称号与领取记录
-- 境界帮助 / 品阶帮助 / 灵根帮助
-
-**流水与总览**
+> 消耗指定数量的灵石快速换修为
+- 闭关
+> 长时间闭关积累修为，发送【出关】结算
+- 出关
+> 结束闭关并领取闭关收益
+- 修仙补签 日期
+> 补签本月漏签的一天（消耗灵石）
+- 修仙改名 新道号
+> 给自己换个道号
+- 灵根改名 新灵根名
+> 修改灵根的显示名称
+- 重入仙途
+> 花费灵石重置灵根
+- 鸿运
+> 查看签到奖池与抽奖记录
 - 修行帮助
-> 今日修行、集中领取与昨日追回
-- 修行目标帮助
-> 新手引导、当前目标与一次性成长奖励
+> 今日修行任务与集中领奖""",
+    "玩法": """**修仙帮助 · 玩法目录**
+---
+> 发送对应的「XX帮助」查看该玩法的详细指令
+**秘境与战斗**
+- 秘境帮助
+- 地图帮助
+- 副本帮助
+- 历练帮助
+- 世界BOSS帮助
+- 世界事件帮助
+- 炼体帮助
+- 通天塔帮助
+**宗门与社交**
+- 宗门帮助
+- 关系帮助
+- 称号帮助
+- 宠物帮助
+- 传承帮助
+- 虚神界帮助
+- 前尘帮助
+**交易与经济**
+- 交易帮助
+- 拍卖活动
+- 灵庄帮助
+- 炼丹帮助
+- 功法帮助
+- 洞府帮助
+- 仙途共闯帮助""",
+    "外观": """**修仙帮助 · 背包与外观**
+---
+- 背包
+> 打开背包，查看物品数量与使用物品
+- 背包帮助
+> 背包分类、整理与物品合成说明
+- 饰品帮助
+> 饰品穿戴、洗练与升级说明
+- 称号帮助
+> 称号获取、佩戴与加成说明
+- 皮肤背包
+> 查看已拥有的皮肤，点蓝色名字即可穿戴
+- 皮肤列表
+> 浏览全部皮肤与获取方式，可分类筛选
+- 皮肤帮助
+> 皮肤使用、恢复默认与兑换说明""",
+    "数据": """**修仙帮助 · 排行与数据**
+---
+- 修仙排行榜
+> 查看修为、灵石、战力等榜单
+- 赛季榜
+> 查看当前赛季累计排行榜
+- 我的赛季
+> 查看自己在当前赛季的积分
+- 修仙数据
+> 查看个人累计统计（签到、修炼、突破等）
+- 战力拆解
+> 查看修为、灵根、境界如何影响战力
+- 修仙日志
+> 查看自己的近期操作记录
+- 修仙界信息
+> 查看全服人数与基础数据
 - 修行记录帮助
-> 查看修为、资产、往来流水与近期战绩
-
-**功能入口**
-- 背包帮助 / 饰品帮助 / 称号帮助
-- 宗门帮助 / 关系帮助 / 炼体帮助
-- 炼丹帮助 / 功法帮助 / 洞府帮助
-- 地图帮助 / 秘境帮助 / 历练帮助
-- 世界BOSS帮助 / 世界事件帮助
-- 交易帮助 / 拍卖活动 / 灵庄帮助
-- 宠物帮助 / 本命法宝帮助
-- 仙途共闯帮助
-> 结伴叩山门、穿灵阵、战守将，三关共进退
-- 传承帮助 / 虚神界帮助 / 前尘帮助
-""".strip()
+> 周报、资产总览与各类玩法流水记录
+- 修行目标
+> 查看成长目标详情与已领奖励记录""",
+}
 
 
 @help_in.handle(parameterless=[Cooldown(cd_time=0)])
@@ -1173,8 +1242,19 @@ async def help_in_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
     bot, send_group_id = await assign_bot(bot=bot, event=event)
 
     keyword = args.extract_plain_text().strip() if args else ""
+    if keyword in _BASE_HELP_PAGES:
+        page_text = _BASE_HELP_PAGES[keyword]
+        await send_help_message(
+            bot, event, page_text,
+            k1="返回总菜单", v1="修仙帮助",
+            k2="新手起步", v2="修仙帮助 新手",
+            k3="玩法目录", v3="修仙帮助 玩法",
+            k4="背包外观", v4="修仙帮助 外观",
+            button_id=XiuConfig().button_id2,
+        )
+        await help_in.finish()
+
     if keyword:
-        # 有参数时走关键词检索，不返回整页菜单。
         payload = search_help_commands(keyword)
         await handle_send(
             bot,
@@ -1189,19 +1269,14 @@ async def help_in_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         await help_in.finish()
 
     msg = __base_help__
-
     await send_help_message(
         bot,
         event,
         msg,
-        k1="存档",
-        v1="我的修仙信息",
-        k2="关系",
-        v2="关系帮助",
-        k3="背包",
-        v3="背包帮助",
-        k4="地图",
-        v4="地图帮助",
+        k1="新手引导", v1="新手引导",
+        k2="玩法目录", v2="修仙帮助 玩法",
+        k3="背包外观", v3="修仙帮助 外观",
+        k4="排行数据", v4="修仙帮助 数据",
         button_id=XiuConfig().button_id2,
     )
     await help_in.finish()
@@ -1342,7 +1417,7 @@ async def restart_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, sta
         elif result.status == "state_changed":
             msg = result_failure("重入仙途", result)
         else:
-            msg = "重入仙途服务暂不可用，请检查数据库迁移后重试。"
+            msg = "重入仙途功能暂不可用，请联系管理员处理。"
         await handle_send(bot, event, msg)
         await restart.finish()
     else:
@@ -1409,7 +1484,7 @@ async def handle_user_choice(bot: Bot, event: GroupMessageEvent | PrivateMessage
     elif result.status == "state_changed":
         msg += result_failure("重入仙途", result)
     else:
-        msg += "重入仙途服务暂不可用，请检查数据库迁移后重试。"
+        msg += "重入仙途功能暂不可用，请联系管理员处理。"
 
     await handle_send(bot, event, msg)
 
@@ -1432,6 +1507,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]} {i[1]}，修为{number_to(i[2])}\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message == "灵石排行榜":
@@ -1443,6 +1520,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]}，灵石{number_to(i[1])}枚\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message == "战力排行榜":
@@ -1454,6 +1533,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]}，战力{number_to(i[1])}\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message in ["宗门排行榜", "宗门建设度排行榜"]:
@@ -1465,6 +1546,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[1]}，建设度{number_to(i[2])}\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
     elif message == "轮回排行榜":
@@ -1476,6 +1559,8 @@ async def rank_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
             msg += f"第{num}位：{i[0]}，轮回{number_to(i[1])}次\n"
             if num == 50:
                 break
+        from ...skins.effects import apply_rank_skin_text
+        msg = apply_rank_skin_text(msg)
         await handle_send(bot, event, msg)
         await rank.finish()
 
@@ -1793,10 +1878,10 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
         await handle_send(bot, event, msg)
         await steal_stone.finish()
 
-    if coststone_num > int(user_info['stone']):
+    if coststone_num > as_int_like(user_info['stone']):
         await handle_send(bot, event, "道友的偷窃准备(灵石)不足，请打工之后再切格瓦拉！")
         await steal_stone.finish()
-    steal_user_stone = min(max(0, int(steal_user['stone'])), 1000000)
+    steal_user_stone = min(max(0, as_int_like(steal_user['stone'])), 1000000)
     if steal_user_stone <= 0:
         await handle_send(bot, event, "对方已经没有灵石可偷了！")
         await steal_stone.finish()
@@ -1826,7 +1911,7 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
         stamina_cost=10,
     )
     if settlement.status == "schema_missing":
-        msg = "偷窃服务尚未就绪，请检查启动迁移。"
+        msg = "偷窃功能暂不可用，请联系管理员处理。"
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     elif settlement.status == "stone_insufficient":
@@ -1836,7 +1921,7 @@ async def steal_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Comma
     elif settlement.status == "user_missing":
         msg = "对方未踏入修仙界，不要对杂修出手！"
     elif not settlement.succeeded:
-        msg = result_failure("偷窃", settlement, subjects={user_id: "偷窃方", steal_qq: "被偷方"})
+        msg = result_failure("偷窃", settlement, subjects={user_id: "你", steal_qq: "对方"})
     else:
         msg, victim_msg = _stone_theft_messages(
             settlement, user_info['user_name'], steal_user['user_name']
@@ -1937,7 +2022,7 @@ async def rob_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Command
         stamina_cost=15,
     )
     if settlement.status == "schema_missing":
-        msg = "抢劫服务尚未就绪，请检查启动迁移。"
+        msg = "抢劫功能暂不可用，请联系管理员处理。"
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     elif settlement.status == "robber_injured":
@@ -1947,7 +2032,7 @@ async def rob_stone_(bot: Bot, event: GroupMessageEvent, args: Message = Command
     elif settlement.status == "user_missing":
         msg = "对方未踏入修仙界，不可抢劫！"
     elif not settlement.succeeded:
-        msg = result_failure("抢劫", settlement, subjects={user_id: "发起方", give_qq: "目标方"})
+        msg = result_failure("抢劫", settlement, subjects={user_id: "你", give_qq: "对方"})
     else:
         await send_msg_handler(bot, event, '决斗场', bot.self_id, settlement.battle_messages)
         msg, victim_msg = _stone_robbery_messages(settlement, user_mes['user_name'])

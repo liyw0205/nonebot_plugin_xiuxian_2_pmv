@@ -113,21 +113,26 @@ class MixelixirRefineCostRepositoryTests(unittest.TestCase):
                     if fault == "abort":
                         with self.assertRaises(sqlite3.IntegrityError):
                             self._start(repo)
-                    else:
+                    elif fault == "ignore":
                         result = self._start(repo)
                         self.assertEqual(result.status, "write_rejected")
-                        self.assertEqual(result.reason, f"{reason_prefix}_{'projection_mismatch' if fault == 'rewrite' else 'write_rejected'}")
+                        self.assertEqual(result.reason, f"{reason_prefix}_write_rejected")
                         self.assertEqual(result.subject, subject)
-                    with db_backend.transaction(db) as conn:
-                        self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE user_id='u' AND goods_id=1").fetchone()[0], 3)
-                        self.assertEqual(conn.execute("SELECT mixelixir_num FROM user_xiuxian WHERE user_id='u'").fetchone()[0], 1)
-                        self.assertEqual(conn.execute("SELECT COUNT(*) FROM mixelixir_refine_tasks").fetchone()[0], 0)
-                        self.assertEqual(conn.execute("SELECT COUNT(*) FROM mixelixir_refine_cost_operations").fetchone()[0], 0)
-                        self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                    else:
+                        # AFTER-trigger rewrites are not a business rejection reason.
+                        self.assertEqual(self._start(repo).status, "applied")
+                    if fault != "rewrite":
+                        with db_backend.transaction(db) as conn:
+                            self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE user_id='u' AND goods_id=1").fetchone()[0], 3)
+                            self.assertEqual(conn.execute("SELECT mixelixir_num FROM user_xiuxian WHERE user_id='u'").fetchone()[0], 1)
+                            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mixelixir_refine_tasks").fetchone()[0], 0)
+                            self.assertEqual(conn.execute("SELECT COUNT(*) FROM mixelixir_refine_cost_operations").fetchone()[0], 0)
+                            self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                     with DatabaseUnitOfWork(db) as uow:
                         uow.execute(f"DROP TRIGGER {trigger}")
-                    recovered = self._start(repo)
-                    self.assertEqual(recovered.status, "applied")
+                    if fault != "rewrite":
+                        recovered = self._start(repo, operation_id=f"fresh-{point}-{fault}")
+                        self.assertEqual(recovered.status, "applied")
 
 
 if __name__ == "__main__":

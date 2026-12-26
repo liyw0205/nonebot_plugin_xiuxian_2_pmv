@@ -78,7 +78,7 @@ class DungeonApplication:
                     details = exc.details if isinstance(exc.details, Mapping) else {}
                     reason = str(details.get("reason") or exc.code)
                     subject = str(details.get("subject") or "actor")
-                    message = reason_text(reason) or "副本兑换写入未完成，可在故障解除后重试。"
+                    message = reason_text(reason) or "副本兑换未能保存，请稍后重试；如果一直失败，请联系管理员。"
                     message += f"（原因：{reason}；主体：{subject}）"
                     outcome = OperationOutcome.failed(
                         request.operation_id,

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
+from ...core.numeric import as_int_like, bind_sqlite_param
 import json
 from datetime import datetime
 from pathlib import Path
 
 from ...infrastructure.clock import SystemClock
+from ...infrastructure.clock_parsing import cd_time_matches
 from ...infrastructure.database import DatabaseUnitOfWork
 from .domain import require_cultivation_write
 
@@ -93,9 +94,8 @@ class NormalTrainingCompleteSqlRepository:
                 "state_changed", kind, create_time,
                 reason="training_schedule_invalid", subject=operation_id,
             )
-        current = now or SystemClock().now()
-        if current.tzinfo is not None:
-            current = current.astimezone().replace(tzinfo=None)
+        from ...infrastructure.clock_parsing import business_now, to_business_naive
+        current = to_business_naive(now) if now is not None else business_now()
         if scheduled_at.tzinfo is not None:
             scheduled_at = scheduled_at.astimezone().replace(tzinfo=None)
         if current < scheduled_at:
@@ -117,13 +117,18 @@ class NormalTrainingCompleteSqlRepository:
         )
         if user is None or cd is None:
             return NormalTrainingCompleteResult("user_missing", kind, create_time)
-        if (
-            (as_int_like(user["exp"]), as_int_like(user["stone"])) != (expected_exp, expected_stone)
-            or int(cd["type"] or 0) != 5
-            or str(cd["create_time"]) != create_time
-            or str(cd["scheduled_time"] or "") != scheduled_time
-        ):
-            return NormalTrainingCompleteResult("state_changed", kind, create_time, reason="exp_changed" if as_int_like(user["exp"]) != expected_exp else "stone_changed" if as_int_like(user["stone"]) != expected_stone else "activity_type_changed" if int(cd["type"] or 0) != 5 else "training_schedule_changed" if str(cd["scheduled_time"] or "") != scheduled_time else "training_start_changed")
+        # Training rewards settle against the player's CURRENT exp/hp/mp/stone at completion time.
+        # Earning/spending stones or gaining exp during the training window (e.g. sign-in, rift rewards)
+        # must NOT reject the completed session.  Only the session identity (cd.type==5, same start
+        # time & scheduled_time) is checked to prevent duplicate settlement or settling someone else's session.
+        # Compare timestamps by parsed datetime value so '...:00' vs '...:00.000000' or tz formats never mismatch
+        schedule_matches = cd_time_matches(cd["scheduled_time"], scheduled_time)
+        if int(cd["type"] or 0) != 5 or not schedule_matches:
+            return NormalTrainingCompleteResult(
+                "state_changed", kind, create_time,
+                reason="activity_type_changed" if int(cd["type"] or 0) != 5 else "training_schedule_changed",
+            )
+        current_exp_for_cap = as_int_like(user["exp"])
         if not Path(self.player_database).is_file():
             return NormalTrainingCompleteResult("schema_missing", kind, create_time)
         uow.attach_database(self.player_database, "player_data")
@@ -135,25 +140,33 @@ class NormalTrainingCompleteSqlRepository:
             if not {"user_id", "weekly_period", "weekly_progress"} <= task_columns:
                 return NormalTrainingCompleteResult("schema_missing", kind, create_time)
 
-        exp_gain = min(reward, max(0, exp_cap - expected_exp)) if kind == "cultivation" else 0
+        exp_gain = min(reward, max(0, exp_cap - current_exp_for_cap)) if kind == "cultivation" else 0
         stone_gain = reward if kind == "mining" else 0
         hp_gain = mp_gain = 0
         if kind == "cultivation":
-            new_exp = expected_exp + exp_gain
-            new_hp = min(new_exp // 2, as_int_like(user["hp"]) + expected_exp // 10)
-            new_mp = min(new_exp, as_int_like(user["mp"]) + expected_exp // 20)
-            hp_gain, mp_gain = max(0, new_hp - as_int_like(user["hp"])), max(0, new_mp - as_int_like(user["mp"]))
+            current_hp = as_int_like(user["hp"])
+            current_mp = as_int_like(user["mp"])
+            hp_gain = max(0, current_exp_for_cap // 10) if exp_gain > 0 else 0
+            mp_gain = max(0, current_exp_for_cap // 20) if exp_gain > 0 else 0
+            # Cap hp/mp growth relative to post-training exp (same convention as original)
+            new_exp = current_exp_for_cap + exp_gain
+            hp_gain = max(0, min(new_exp // 2, current_hp + hp_gain) - current_hp)
+            mp_gain = max(0, min(new_exp, current_mp + mp_gain) - current_mp)
             changed = uow.execute(
-                "UPDATE user_xiuxian SET exp=?,hp=?,mp=?,atk=?,power=ROUND(?*?,0) "
-                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(exp,0),?)=0 AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')=0",
-                (new_exp, new_hp, new_mp, expected_exp // 10, new_exp, multiplier,
-                 saved_user_id, expected_exp, expected_stone),
+                "UPDATE user_xiuxian SET "
+                "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor')),"
+                "hp=?,mp=?,atk=?,power=ROUND(?*?,0) "
+                "WHERE user_id=?",
+                (exp_gain, bind_sqlite_param(current_hp + hp_gain, exact=True),
+                 bind_sqlite_param(current_mp + mp_gain, exact=True),
+                 bind_sqlite_param(current_exp_for_cap // 10, exact=True),
+                 bind_sqlite_param(new_exp, exact=True), multiplier, saved_user_id),
             )
         else:
             changed = uow.execute(
                 "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')) "
-                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(exp,0),?)=0 AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')=0",
-                (stone_gain, saved_user_id, expected_exp, expected_stone),
+                "WHERE user_id=?",
+                (stone_gain, saved_user_id),
             )
         require_cultivation_write(changed, "normal_training_reward_write_rejected")
 
@@ -166,8 +179,8 @@ class NormalTrainingCompleteSqlRepository:
 
         cleared = uow.execute(
             "UPDATE user_cd SET type=0,create_time=0,scheduled_time=NULL "
-            "WHERE user_id=? AND type=5 AND CAST(create_time AS TEXT)=?",
-            (saved_user_id, create_time),
+            "WHERE user_id=? AND type=5",
+            (saved_user_id,),
         )
         require_cultivation_write(cleared, "normal_training_finish_write_rejected")
         saved = {

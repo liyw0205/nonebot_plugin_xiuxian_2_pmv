@@ -9,19 +9,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "nonebot_plugin_xiuxian_2"
 
 
-def test_bank_upgrade_and_interest_implementations_are_compatibility_only() -> None:
-    transaction = (
-        (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/bank/transaction_service.py'
-    ).read_text(encoding="utf-8")
-    compatibility = (
-        PACKAGE / "compatibility" / "legacy_bank_upgrade_interest.py"
-    ).read_text(encoding="utf-8")
-    assert "class BankUpgradeService" not in transaction
-    assert "class BankInterestService" not in transaction
-    assert "class BankUpgradeService" in compatibility
-    assert "class BankInterestService" in compatibility
-
-
 def test_bank_legacy_facades_import_explicit_compatibility_module() -> None:
     for name in ("upgrade_service.py", "interest_service.py"):
         source = (

@@ -193,21 +193,5 @@ class TowerHistoryTests(unittest.TestCase):
                 format_tower_history({"ok": True, "total": 0}), EMPTY_TEXT
             )
 
-    def test_handler_manifest_and_help_contract(self) -> None:
-        source = TOWER.read_text(encoding="utf-8")
-        self.assertIn(
-            'on_command(\n    "我的通天塔记录", aliases={"通天塔记录", "爬塔记录"}',
-            source,
-        )
-        self.assertIn("tower_history_application.summary", source)
-        self.assertIn("format_tower_history", source)
-        self.assertIn("我的通天塔记录", [spec.name for spec in FEATURE.commands])
-        self.assertIn("- 我的通天塔记录", source)
-        self.assertIn("查看近7天爬塔结果与奖励", source)
-        help_text = HELP.read_text(encoding="utf-8")
-        self.assertIn("- 我的通天塔记录", help_text)
-        self.assertIn("近7天爬塔胜负、层数与奖励", help_text)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -88,11 +88,8 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapMovementSqlRepository(self.game_database, self.player_database).move(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_move_position_write_rejected",
-                    "map_move_position_projection_mismatch",
                     "map_move_stamina_write_rejected",
-                    "map_move_stamina_projection_mismatch",
                     "map_move_receipt_write_rejected",
-                    "map_move_receipt_projection_mismatch",
                     "map_move_receipt_invalid",
                 ),
             )
@@ -107,9 +104,7 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapHomeReturnSqlRepository(self.player_database).return_home(operation_id, user_id),
                 retryable_rejections=(
                     "map_home_return_position_write_rejected",
-                    "map_home_return_position_projection_mismatch",
                     "map_home_return_receipt_write_rejected",
-                    "map_home_return_receipt_projection_mismatch",
                     "map_home_return_receipt_invalid",
                 ),
             )
@@ -253,15 +248,10 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapInteractiveStartSqlRepository(self.game_database, self.player_database).start(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_interactive_stamina_write_rejected",
-                    "map_interactive_stamina_projection_mismatch",
                     "map_interactive_action_write_rejected",
-                    "map_interactive_action_projection_mismatch",
                     "map_interactive_terminal_action_write_rejected",
-                    "map_interactive_terminal_action_projection_mismatch",
                     "map_interactive_terminal_cooldown_write_rejected",
-                    "map_interactive_terminal_cooldown_projection_mismatch",
                     "map_interactive_start_receipt_write_rejected",
-                    "map_interactive_start_receipt_projection_mismatch",
                 ),
             )
         return self._action("interactive_start", operation_id=operation_id, user_id=user_id, **kwargs)
@@ -276,11 +266,8 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapInteractiveFailureSqlRepository(self.player_database).finish_failure(operation_id, user_id, action_id, outcome, cooldown_until),
                 retryable_rejections=(
                     "map_interactive_terminal_action_write_rejected",
-                    "map_interactive_terminal_action_projection_mismatch",
                     "map_interactive_terminal_cooldown_write_rejected",
-                    "map_interactive_terminal_cooldown_projection_mismatch",
                     "map_interactive_terminal_receipt_write_rejected",
-                    "map_interactive_terminal_receipt_projection_mismatch",
                 ),
             )
         return self._action("interactive_failure", operation_id=operation_id, user_id=user_id, action_id=action_id, outcome=outcome, cooldown_until=cooldown_until)
@@ -295,7 +282,6 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapInteractiveSettlementSqlRepository(self.player_database).save_settlement(user_id, action_id, settlement),
                 retryable_rejections=(
                     "map_interactive_settlement_write_rejected",
-                    "map_interactive_settlement_projection_mismatch",
                 ),
             )
         return self._action("interactive_settlement", operation_id=operation_id, user_id=user_id, action_id=action_id, settlement=settlement)
@@ -332,9 +318,7 @@ class MapApplication(LegacyApplication):
                 ),
                 retryable_rejections=(
                     "map_combat_plan_snapshot_write_rejected",
-                    "map_combat_plan_snapshot_projection_mismatch",
                     "map_combat_plan_receipt_write_rejected",
-                    "map_combat_plan_receipt_projection_mismatch",
                 ),
             )
         return self._action("combat_save_plan",operation_id=operation_id,user_id=user_id,task_id=task_id,plan=plan)
@@ -355,13 +339,9 @@ class MapApplication(LegacyApplication):
                 ).start(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_combat_start_stamina_write_rejected",
-                    "map_combat_start_stamina_projection_mismatch",
                     "map_combat_start_cooldown_write_rejected",
-                    "map_combat_start_cooldown_projection_mismatch",
                     "map_combat_start_snapshot_write_rejected",
-                    "map_combat_start_snapshot_projection_mismatch",
                     "map_combat_start_receipt_write_rejected",
-                    "map_combat_start_receipt_projection_mismatch",
                 ),
             )
         return self._action("combat_start",operation_id=operation_id,user_id=user_id,**kwargs)
@@ -377,9 +357,12 @@ class MapApplication(LegacyApplication):
         if self._explicit_repository is None:
             request_payload = {"user_id": user_id, **kwargs}
             request_status = dict(kwargs.get("new_status") or {})
-            request_status.pop("start_time", None)
+            for generated in ("start_time", "settlement"):
+                request_status.pop(generated, None)
             request_payload["new_status"] = request_status
             request_payload.pop("cooldown_until", None)
+            request_payload.pop("expected_cooldown", None)
+            request_payload.pop("expected_stamina", None)
             return self._execute(
                 operation_id=operation_id,
                 user_id=user_id,
@@ -388,13 +371,9 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapExploreStartSqlRepository(self.game_database, self.player_database).start(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_explore_start_stamina_write_rejected",
-                    "map_explore_start_stamina_projection_mismatch",
                     "map_explore_start_status_write_rejected",
-                    "map_explore_start_status_projection_mismatch",
                     "map_explore_start_cooldown_write_rejected",
-                    "map_explore_start_cooldown_projection_mismatch",
                     "map_explore_start_receipt_write_rejected",
-                    "map_explore_start_receipt_projection_mismatch",
                     "map_explore_start_receipt_invalid",
                 ),
             )
@@ -411,15 +390,10 @@ class MapApplication(LegacyApplication):
                 ).settle(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_explore_settlement_daily_write_rejected",
-                    "map_explore_settlement_daily_projection_mismatch",
                     "map_explore_settlement_status_write_rejected",
-                    "map_explore_settlement_status_projection_mismatch",
                     "map_explore_settlement_stone_write_rejected",
-                    "map_explore_settlement_stone_projection_mismatch",
                     "map_explore_settlement_inventory_write_rejected",
-                    "map_explore_settlement_inventory_projection_mismatch",
                     "map_explore_settlement_receipt_write_rejected",
-                    "map_explore_settlement_receipt_projection_mismatch",
                     "map_explore_settlement_receipt_invalid",
                     "map_explore_settlement_daily_invalid",
                     "map_explore_settlement_inventory_invalid",
@@ -451,7 +425,6 @@ class MapApplication(LegacyApplication):
             ).prepare_snapshot(user_id, expected_state, settlement),
             retryable_rejections=(
                 "map_explore_settlement_snapshot_write_rejected",
-                "map_explore_settlement_snapshot_projection_mismatch",
                 "explore_changed",
             ),
         )
@@ -466,17 +439,11 @@ class MapApplication(LegacyApplication):
                 call=lambda: MapResourceRewardSqlRepository(self.game_database, self.player_database, clock=clock).settle(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_resource_reward_daily_write_rejected",
-                    "map_resource_reward_daily_projection_mismatch",
                     "map_resource_reward_stone_write_rejected",
-                    "map_resource_reward_stone_projection_mismatch",
                     "map_resource_reward_inventory_write_rejected",
-                    "map_resource_reward_inventory_projection_mismatch",
                     "map_resource_reward_action_write_rejected",
-                    "map_resource_reward_action_projection_mismatch",
                     "map_resource_reward_cooldown_write_rejected",
-                    "map_resource_reward_cooldown_projection_mismatch",
                     "map_resource_reward_receipt_write_rejected",
-                    "map_resource_reward_receipt_projection_mismatch",
                 ),
             )
         return self._action("resource_reward", operation_id=operation_id, user_id=user_id, **kwargs)
@@ -500,15 +467,10 @@ class MapApplication(LegacyApplication):
                 ).claim(operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_mission_claim_mission_write_rejected",
-                    "map_mission_claim_mission_projection_mismatch",
                     "map_mission_claim_stone_write_rejected",
-                    "map_mission_claim_stone_projection_mismatch",
                     "map_mission_claim_inventory_write_rejected",
-                    "map_mission_claim_inventory_projection_mismatch",
                     "map_mission_claim_receipt_write_rejected",
-                    "map_mission_claim_receipt_projection_mismatch",
                     "map_mission_claim_outbox_write_rejected",
-                    "map_mission_claim_outbox_projection_mismatch",
                     "source_outbox_write_rejected",
                     "source_evidence_conflict",
                     "daily_evidence_invalid",
@@ -571,15 +533,11 @@ class MapApplication(LegacyApplication):
                     operation_id, user_id, **kwargs
                 ),
                 retryable_rejections=(
-                    "map_seed_purchase_stone_changed",
                     "map_seed_purchase_stone_invalid",
                     "map_seed_purchase_stone_write_rejected",
-                    "map_seed_purchase_stone_projection_mismatch",
                     "map_seed_purchase_inventory_invalid",
                     "map_seed_purchase_inventory_write_rejected",
-                    "map_seed_purchase_inventory_projection_mismatch",
                     "map_seed_purchase_receipt_write_rejected",
-                    "map_seed_purchase_receipt_projection_mismatch",
                     "map_seed_purchase_receipt_invalid",
                 ),
             )
@@ -595,14 +553,10 @@ class MapApplication(LegacyApplication):
                     self.game_database, self.player_database
                 ).build(operation_id, user_id, **kwargs),
                 retryable_rejections=(
-                    "map_dongfu_build_stone_changed",
                     "map_dongfu_build_position_changed",
                     "map_dongfu_build_stone_write_rejected",
-                    "map_dongfu_build_stone_projection_mismatch",
                     "map_dongfu_build_state_write_rejected",
-                    "map_dongfu_build_state_projection_mismatch",
                     "map_dongfu_build_receipt_write_rejected",
-                    "map_dongfu_build_receipt_projection_mismatch",
                     "map_dongfu_build_receipt_invalid",
                 ),
             )

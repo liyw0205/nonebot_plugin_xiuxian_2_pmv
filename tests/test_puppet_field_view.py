@@ -1,7 +1,7 @@
 """灵田读模型与傀儡回执迁移的定向合同。
 
 覆盖：
-- ``puppet.003`` 启动迁移幂等、保留既有回执行；
+- ``puppet.003`` 管理员处理幂等、保留既有回执行；
 - 购买/收取仓储缺表时 ``schema_missing`` 且请求期零 DDL；
 - ``PuppetFieldApplication`` 用真实列集给出成熟状态、最近收取与降级文案；
 - ``format_puppet_field`` 渲染与 ``我的灵田`` handler 源合同。
@@ -332,7 +332,7 @@ class PuppetFieldViewTests(unittest.TestCase):
             player = Path(temp) / "missing-player.db"
             application = PuppetFieldApplication(game, player)
             self.assertFalse(application.snapshot("u1").ok)
-            self.assertIn("玩家数据库缺失", application.snapshot("u1").notice or "")
+            self.assertIn("灵田资料暂不可用", application.snapshot("u1").notice or "")
             self.assertIn(
                 "缺少玩家身份",
                 PuppetFieldApplication(game, player).snapshot("").notice or "",
@@ -351,20 +351,6 @@ class PuppetFieldViewTests(unittest.TestCase):
             self.assertTrue(snapshot.ok)
             self.assertEqual(snapshot.puppet_enabled, 0)
             self.assertIn("傀儡状态：关闭", format_puppet_field(snapshot))
-
-    def test_handler_uses_feature_read_model(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/puppet/presentation/puppet_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def puppet_info_handler")
-        end = source.find("\n\n\n", start)
-        handler = source[start : end if end != -1 else len(source)]
-
-        self.assertIn("field_application.snapshot(", handler)
-        self.assertIn("format_puppet_field(", handler)
-        self.assertNotIn("get_player_info", handler)
-        self.assertNotIn("strptime", handler)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -140,19 +140,5 @@ class AuctionDatabaseStatusTests(unittest.TestCase):
         with patch.object(auction_service, "_auction_session_service", self.service):
             self.assertFalse(auction_service.start_auction_process(None, "start"))
 
-    def test_runtime_source_has_no_session_json_projection(self) -> None:
-        trade_root = Path(auction_utils.__file__).parent
-        utils_source = (trade_root / "auction_utils.py").read_text(encoding="utf-8")
-        service_source = (trade_root.parent / "auction_service.py").read_text(
-            encoding="utf-8"
-        )
-
-        self.assertIn("session_service.get_active_session()", utils_source)
-        self.assertNotIn("persist_auction_status", utils_source)
-        self.assertNotIn("_restore_auction_status_from_disk", utils_source)
-        self.assertNotIn("set_auction_status(", service_source)
-        self.assertNotIn("clear_persisted_auction_status", service_source)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -54,7 +54,7 @@ def test_protection_rejection_reason_survives_command_and_adapters() -> None:
 
     reply = captured.call_args.args[2]
     send_kwargs = captured.call_args.kwargs
-    assert "双修保护操作回执保存失败" in reply
+    assert "双修保护操作记录保存失败" in reply
     assert "操作 relation:cultivation-protection:protection-message:u1" in reply
 
     config = SimpleNamespace(

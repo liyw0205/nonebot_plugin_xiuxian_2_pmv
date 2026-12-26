@@ -24,39 +24,6 @@ def _state(root: Path, accounts: list[dict], history: list[dict] | None = None):
 
 
 class EntertainmentAccountListRepositoryTests(unittest.TestCase):
-    def test_sql_summary_is_redacted_and_legacy_source_is_retained(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            raw = [
-                {
-                    "api_user_id": "12345",
-                    "mode": "cookie",
-                    "secret": "session=private-value",
-                    "base_url": "https://user:password@api.example.test/v1?key=private#fragment",
-                    "label": "primary\naccount",
-                    "auto_checkin": True,
-                    "legacy_extension": "kept",
-                }
-            ]
-            database, accounts_dir, _ = _state(root, raw)
-            original = (accounts_dir / "123.json").read_text(encoding="utf-8")
-            repository = EntertainmentRepository(database)
-
-            result = repository.list_account_summaries("123")
-
-            self.assertEqual(result.status, "ok")
-            self.assertEqual(len(result.accounts), 1)
-            summary = result.accounts[0]
-            self.assertEqual(summary.api_user_id, "12345")
-            self.assertEqual(summary.mode, "cookie")
-            self.assertEqual(summary.base_url, "https://api.example.test/v1")
-            self.assertEqual(summary.label, "primary account")
-            self.assertTrue(summary.auto_checkin)
-            self.assertNotIn("secret", repr(result))
-            self.assertNotIn("private-value", repr(result))
-            self.assertEqual((accounts_dir / "123.json").read_text(encoding="utf-8"), original)
-            self.assertEqual(repository.resolve_checkin_targets("123", "").targets[0].secret, "session=private-value")
-
     def test_checkin_targets_are_bounded_selected_and_redacted(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

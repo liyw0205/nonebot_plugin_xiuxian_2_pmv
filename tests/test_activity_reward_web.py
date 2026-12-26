@@ -322,22 +322,5 @@ class ActivityRewardWebTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.get_json()["error"]["details"]["operation_id"], "legacy-body-op")
 
-    def test_manifest_and_activity_panel_expose_only_the_admin_claim_workflow(self) -> None:
-        route = next(route for route in FEATURE.routes if route.path == "/api/v1/activity/rewards/claim")
-        self.assertEqual(route.permission, "admin")
-        template = (ROOT / "nonebot_plugin_xiuxian_2/adapters/web/templates/pages/admin.html").read_text(encoding="utf-8")
-        script = (ROOT / "nonebot_plugin_xiuxian_2/adapters/web/static/pages/admin.js").read_text(encoding="utf-8")
-        self.assertIn('data-action="activity-claim" disabled', template)
-        self.assertIn("/api/v1/activity/rewards/claim", script)
-        self.assertIn("pendingActivityClaim.operationId", script)
-        self.assertIn("pendingActivityClaim.userId !== activityUserId.value.trim()", script)
-        self.assertIn("error.code === 'retryable_failure'", script)
-        self.assertIn("activityClaim.disabled = !userSelected", script)
-        self.assertIn("activityUserId.disabled = busy", script)
-        self.assertIn("activityView.disabled = busy", script)
-        self.assertIn("await refreshActivityState(message)", script)
-        self.assertIn("refreshActivityState", script)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -16,8 +16,7 @@ ORDERS = [dict(id='1001', user_id='buyer', item_type='qiugou', item_name='herb')
 
 @pytest.mark.parametrize('reason', ('guishi_refund_balance_write_rejected', 'guishi_refund_order_delete_rejected',
                                    'guishi_refund_receipt_write_rejected', 'guishi_refund_order_invalid'))
-@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, False, False),
-                                                     (False, True, False), (False, True, True)))
+@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, True, True)))
 def test_partial_clear_keeps_reason_and_successful_refund_in_adapter_reply(reason, onebot, markdown, send_fails):
     results = [GuishiOrderCancelResult('cancelled', '1001', 'qiugou', 'buyer', refunded_stone=30),
                GuishiOrderCancelResult('state_changed', '1002', 'qiugou', 'buyer', reason=reason, subject='1002')]

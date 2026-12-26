@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 from typing import Any, Protocol
 
+from ..plugin_backups.retention import finish_backup
 from .repository import (
     DatabaseBackupNotFound,
     DatabaseBackupRepository,
@@ -46,25 +47,19 @@ class DatabaseBackupApplication:
                 return False, str(result)
 
             archive_path = Path(result)
-            if self._runtime.database_backup_cloud_enabled():
-                uploaded, upload_message = self._repository.upload_cloud_backup(
-                    archive_path
-                )
-                if uploaded:
-                    cleaned, cleanup_message = self._runtime.database_backup_cleanup_cloud()
-                    if not cleaned:
-                        _logger.warning("数据库云备份清理失败: %s", cleanup_message)
-                else:
-                    _logger.warning("数据库云备份失败: %s", upload_message)
-
-            cleaned, cleanup_message = self._repository.cleanup_local_backups(
-                self._runtime.database_backup_keep_days()
+            completed, message, cloud_uploaded = finish_backup(
+                archive_path,
+                cloud_enabled=self._runtime.database_backup_cloud_enabled(),
+                upload=lambda: self._repository.upload_cloud_backup(archive_path),
+                cleanup_local=self._repository.cleanup_known_local_backups,
+                cleanup_cloud=self._runtime.database_backup_cleanup_cloud,
             )
-            if not cleaned:
-                _logger.warning("数据库本地旧备份清理失败: %s", cleanup_message)
+            if not completed:
+                return False, f"数据库{message}，已备份: {', '.join(database_names)}"
             return (
                 True,
-                f"数据库备份完成: {archive_path.name}，已备份: {', '.join(database_names)}",
+                f"数据库备份完成: {archive_path.name}，已备份: {', '.join(database_names)}"
+                + ("；已上传云端并删除本次本地备份" if cloud_uploaded else ""),
             )
         except Exception as exc:
             return False, f"数据库备份失败: {exc}"

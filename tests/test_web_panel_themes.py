@@ -134,33 +134,3 @@ def test_schema_theme_options_match_all_available_themes():
     assert CONFIG_EDITABLE_FIELDS["web_theme"]["options"] == list(WEB_PANEL_THEMES)
 
 
-def test_panel_styles_are_light_local_and_do_not_override_message_navigation():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/adapters/web"
-    style = (root / "panel_static/style.css").read_text(encoding="utf-8")
-    assert "color-scheme: light" in style
-    assert "ambient-light" not in style
-    assert "linear-gradient" not in style
-    assert ".modal { display: none;" in style
-    base = (root / "panel_templates/base.html").read_text(encoding="utf-8")
-    assert "cdnjs.cloudflare.com" not in base
-    assert "assets/fontawesome/css/all.min.css" in base
-    assert base.index("window.history.pushState({spaPage: true}") < base.index("await executePageScripts(main, absoluteUrl, token)")
-    message = (root / "panel_templates/messages.html").read_text(encoding="utf-8")
-    assert "body.messages-layout nav {" not in message
-    assert "body.messages-layout nav a span {" not in message
-    for name in ("fa-solid-900", "fa-regular-400", "fa-brands-400"):
-        assert (root / f"panel_static/assets/fontawesome/webfonts/{name}.woff2").is_file()
-
-
-def test_section_boundaries_do_not_depend_on_undefined_legacy_colors():
-    root = Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/adapters/web"
-    style = (root / "panel_static/style.css").read_text(encoding="utf-8")
-    assert "--section-border-color: color-mix(in srgb, var(--border-color) 70%, var(--text-secondary))" in style
-    for path in [*root.glob("panel_templates/*.html"), *root.glob("panel_static/**/*.css")]:
-        assert "--glass-border-muted" not in path.read_text(encoding="utf-8"), path.name
-    for name in ("activity", "reward_center"):
-        template = (root / f"panel_templates/{name}.html").read_text(encoding="utf-8")
-        assert "border: 1px solid var(--section-border-color)" in template
-    economy = (root / "panel_templates/economy_logs.html").read_text(encoding="utf-8")
-    assert "--primary-color" not in economy and "--card-bg" not in economy
-    assert "border-color: var(--accent-color)" in economy

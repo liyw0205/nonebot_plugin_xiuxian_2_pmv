@@ -1,13 +1,14 @@
 {% extends "base.html" %}
 {% block title %}定时任务 - 修仙管理面板{% endblock %}
 {% block content %}
+<div class="sched-v2">
 <section class="page-hero scheduler-hero">
     <div>
         <p class="page-kicker">Scheduler</p>
         <h1 class="page-title">定时任务</h1>
-        <p class="page-subtitle">查看、启停、改计划并手动运行后台任务。点选「每小时 / 每天 / 每周」等常用周期即可保存。</p>
+        <p class="page-subtitle">管理后台定时任务的开关与执行周期。点击「修改计划」展开周期设置，点「运行」立即执行一次。</p>
     </div>
-    <div class="hero-actions scheduler-hero-actions">
+    <div class="scheduler-hero-actions">
         <span class="status-pill" id="schedulerStatTotal"><i class="fas fa-clock"></i> —</span>
         <span class="status-pill" id="schedulerStatEnabled"><i class="fas fa-toggle-on"></i> —</span>
         <button type="button" class="btn btn-secondary" id="schedulerRefresh">
@@ -18,12 +19,12 @@
 
 <div id="schedulerToast" class="alert scheduler-toast" hidden></div>
 
-<section class="card scheduler-toolbar-card">
-    <div class="scheduler-toolbar">
-        <div class="form-group scheduler-search-group">
-            <label for="schedulerSearch">筛选</label>
-            <input id="schedulerSearch" type="search" placeholder="任务名 / ID，如 鬼市、备份、宗门">
-        </div>
+<section class="sc-toolbar">
+    <div class="sc-toolbar-inner">
+        <label class="sc-search">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <input id="schedulerSearch" type="search" aria-label="搜索定时任务" placeholder="搜索任务名称或 ID，如 鬼市、备份...">
+        </label>
         <div class="scheduler-filter-chips" role="group" aria-label="状态筛选">
             <button type="button" class="chip is-active" data-filter="all">全部</button>
             <button type="button" class="chip" data-filter="enabled">仅启用</button>
@@ -33,9 +34,64 @@
     </div>
 </section>
 
+<style>
+.sched-v2 { width: 100%; max-width: 100%; }
+.sched-v2 .sched-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.sched-v2 .scheduler-hero-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sched-v2 .sc-toolbar { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px 18px; margin-bottom: 18px; }
+.sched-v2 .sc-toolbar-inner { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: space-between; }
+.sched-v2 .sc-search { flex: 1 1 240px; max-width: 420px; display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: 38px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-primary); }
+.sched-v2 .sc-search i { color: var(--text-secondary); font-size: 13px; }
+.sched-v2 .sc-search input { border: 0 !important; background: transparent !important; padding: 7px 0 !important; min-height: auto !important; }
+.sched-v2 .sc-search input:focus { outline: none !important; }
+.sched-v2 .scheduler-filter-chips .chip { min-height: 34px; padding: 6px 12px; border-radius: 8px; font-size: 12px; }
+.sched-v2 .scheduler-filter-chips .chip.is-active { background: var(--accent-tint); color: var(--accent-color); border-color: color-mix(in srgb, var(--accent-color) 40%, transparent); }
+
+.sched-v2 .scheduler-list { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.sched-v2 .sc-card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; overflow: hidden; transition: border-color .15s ease; }
+.sched-v2 .sc-card:hover { border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color)); }
+.sched-v2 .sc-card.is-disabled { opacity: .78; }
+.sched-v2 .sc-card.is-open { border-color: color-mix(in srgb, var(--accent-color) 45%, var(--border-color)); }
+.sched-v2 .sc-main { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 16px 20px; }
+.sched-v2 .sc-info { min-width: 0; flex: 1; }
+.sched-v2 .sc-title-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.sched-v2 .sc-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.sched-v2 .sc-dot.on { background: var(--success-color); }
+.sched-v2 .sc-dot.off { background: var(--text-secondary); opacity: .5; }
+.sched-v2 .sc-name { margin: 0; font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.sched-v2 .sc-type-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--surface-muted); color: var(--text-secondary); font-weight: 500; }
+.sched-v2 .sc-id { display: inline-block; margin-top: 5px; font-size: 11px; color: var(--text-secondary); }
+.sched-v2 .sc-facts { display: flex; flex-wrap: wrap; gap: 10px 32px; margin-top: 12px; }
+.sched-v2 .sc-fact { display: flex; flex-direction: column; gap: 2px; }
+.sched-v2 .sc-fact-label { font-size: 11px; color: var(--text-secondary); }
+.sched-v2 .sc-fact-value { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+
+.sched-v2 .sc-side { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+.sched-v2 .sc-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sched-v2 .sc-toggle { margin: 0; }
+
+.sched-v2 .sc-editor-panel { border-top: 1px solid var(--border-color); background: var(--surface-muted); padding: 16px 20px; }
+.sched-v2 .schedule-preset-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 10px; }
+.sched-v2 .schedule-preset-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
+.sched-v2 .schedule-preset-chip { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-size: 12px; cursor: pointer; }
+.sched-v2 .schedule-preset-chip.is-active { background: var(--accent-tint); color: var(--accent-color); border-color: var(--accent-color); font-weight: 600; }
+.sched-v2 .schedule-cron-expr-field { display: block; margin-bottom: 8px; }
+.sched-v2 .schedule-field-label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--text-primary); }
+.sched-v2 .cron-expression { width: 100%; max-width: 460px; min-height: 40px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); font-family: monospace; font-size: 14px; }
+.sched-v2 .schedule-hint { font-size: 12px; color: var(--text-secondary); margin: 4px 0 12px; }
+.sched-v2 .sc-editor-footer { display: flex; gap: 8px; flex-wrap: wrap; }
+.sched-v2 .scheduler-empty { grid-column: 1 / -1; }
+
+@media (max-width: 760px) {
+    .sched-v2 .sc-main { flex-direction: column; align-items: stretch; gap: 14px; padding: 15px; }
+    .sched-v2 .sc-side { justify-content: space-between; }
+    .sched-v2 .sc-editor-panel { padding: 14px 15px; }
+}
+</style>
 <section class="scheduler-list" id="schedulerList" aria-live="polite">
     <div class="scheduler-empty">加载中…</div>
 </section>
+</div>
 
 <script>
 (function () {
@@ -76,6 +132,7 @@
 
     let jobsCache = [];
     let statusFilter = 'all';
+    const expandedJobs = new Set();
     let searchText = '';
 
     function text(value) {
@@ -319,7 +376,6 @@
         auto_handle_inactive_sect_owners_job: '处理不活跃宗主',
         reset_data_by_time_job: '早晚数据重置',
         backup_database_files: '数据库备份',
-        newapi_auto_checkin_daily: 'NewAPI 自动签到'
     };
 
     function looksLikeUuid(value) {
@@ -411,51 +467,50 @@
         }
         listEl.innerHTML = jobs.map(function (job) {
             const editable = job.trigger && (job.trigger.type === 'cron' || job.trigger.type === 'interval');
-            const typeLabel = (job.trigger && job.trigger.type) || 'other';
+            const typeMap = { cron: '定时周期', interval: '固定间隔', date: '单次执行' };
+            const typeLabel = typeMap[job.trigger && job.trigger.type] || (job.trigger && job.trigger.type) || '其他';
             const scheduleLabel = naturalSchedule(job);
+            const isOpen = expandedJobs.has(String(job.id));
             return (
-                '<article class="scheduler-card' + (job.enabled ? '' : ' is-disabled') + '" data-job-id="' +
-                escapeHtml(job.id) + '">' +
-                '<header class="scheduler-card-head">' +
-                '<div class="scheduler-card-title">' +
-                '<strong>' + escapeHtml(displayName(job)) + '</strong>' +
-                '<code class="scheduler-job-id" title="任务 ID">' + escapeHtml(job.id) + '</code>' +
+                '<article class="sc-card' + (job.enabled ? '' : ' is-disabled') + (isOpen ? ' is-open' : '') +
+                '" data-job-id="' + escapeHtml(job.id) + '">' +
+                '<div class="sc-main">' +
+                '<div class="sc-info">' +
+                '<div class="sc-title-row">' +
+                '<span class="sc-dot ' + (job.enabled ? 'on' : 'off') + '"></span>' +
+                '<h3 class="sc-name">' + escapeHtml(displayName(job)) + '</h3>' +
+                '<span class="sc-type-badge">' + escapeHtml(typeLabel) + '</span>' +
                 '</div>' +
-                '<div class="scheduler-card-badges">' +
-                '<span class="badge badge-type">' + escapeHtml(typeLabel) + '</span>' +
-                '<span class="badge ' + (job.enabled ? 'badge-on' : 'badge-off') + '">' +
-                (job.enabled ? '启用中' : '已禁用') + '</span>' +
+                '<code class="sc-id">' + escapeHtml(job.id) + '</code>' +
+                '<div class="sc-facts">' +
+                '<div class="sc-fact"><span class="sc-fact-label">执行周期</span><span class="sc-fact-value">' + escapeHtml(scheduleLabel) + '</span></div>' +
+                '<div class="sc-fact"><span class="sc-fact-label">下次执行</span><span class="sc-fact-value">' + escapeHtml(formatNextRun(job.next_run_time)) + '</span></div>' +
                 '</div>' +
-                '</header>' +
-                '<div class="scheduler-card-body">' +
-                '<div class="scheduler-meta-row">' +
-                '<span class="scheduler-meta-label">下次执行</span>' +
-                '<span class="scheduler-meta-value">' + escapeHtml(formatNextRun(job.next_run_time)) + '</span>' +
                 '</div>' +
-                '<div class="scheduler-meta-row">' +
-                '<span class="scheduler-meta-label">当前计划</span>' +
-                '<code class="scheduler-meta-value schedule-summary">' + escapeHtml(scheduleLabel) + '</code>' +
-                '</div>' +
-                (editable
-                    ? ('<div class="schedule-editor" data-trigger="' +
-                        escapeHtml(JSON.stringify(job.trigger || {})) + '">' +
-                        triggerForm(job.trigger || {}) +
-                        '</div>')
-                    : '') +
-                '</div>' +
-                '<footer class="scheduler-card-actions">' +
-                '<label class="cmd-toggle scheduler-enable-toggle" title="启用/禁用">' +
+                '<div class="sc-side">' +
+                '<label class="cmd-toggle sc-toggle" title="' + (job.enabled ? '点击禁用' : '点击启用') + '">' +
                 '<input class="cmd-toggle-input job-enabled" type="checkbox" ' + (job.enabled ? 'checked' : '') + '>' +
                 '<span class="cmd-toggle-track" aria-hidden="true"></span>' +
-                '<span class="cmd-toggle-label">' + (job.enabled ? '启用' : '禁用') + '</span>' +
                 '</label>' +
-                '<div class="scheduler-action-btns">' +
-                '<button type="button" class="btn btn-secondary btn-sm job-run"><i class="fas fa-play"></i> 运行</button>' +
+                '<div class="sc-actions">' +
+                '<button type="button" class="btn btn-secondary btn-sm job-run" title="立即运行一次"><i class="fas fa-play"></i> 运行</button>' +
                 (editable
-                    ? '<button type="button" class="btn btn-primary btn-sm job-save"><i class="fas fa-floppy-disk"></i> 保存计划</button>'
+                    ? '<button type="button" class="btn ' + (isOpen ? 'btn-secondary' : 'btn-primary') + ' btn-sm job-toggle-edit"><i class="fas fa-sliders"></i> ' + (isOpen ? '收起' : '修改计划') + '</button>'
                     : '') +
                 '</div>' +
-                '</footer>' +
+                '</div>' +
+                '</div>' +
+                (editable && isOpen
+                    ? '<div class="sc-editor-panel">' +
+                        '<div class="schedule-editor" data-trigger="' + escapeHtml(JSON.stringify(job.trigger || {})) + '">' +
+                            triggerForm(job.trigger || {}) +
+                            '<div class="sc-editor-footer">' +
+                                '<button type="button" class="btn btn-primary btn-sm job-save"><i class="fas fa-floppy-disk"></i> 保存新计划</button>' +
+                                '<button type="button" class="btn btn-secondary btn-sm job-toggle-edit">取消</button>' +
+                            '</div>' +
+                        '</div>' +
+                      '</div>'
+                    : '') +
                 '</article>'
             );
         }).join('');
@@ -509,7 +564,7 @@
     listEl.addEventListener('change', async function (event) {
         if (!event.target.classList.contains('job-enabled')) return;
         const input = event.target;
-        const card = input.closest('.scheduler-card');
+        const card = input.closest('.sc-card, .scheduler-card');
         if (!card) return;
         const enabled = input.checked;
         const label = card.querySelector('.cmd-toggle-label');
@@ -529,12 +584,20 @@
     });
 
     listEl.addEventListener('click', async function (event) {
-        const card = event.target.closest('.scheduler-card');
+        const card = event.target.closest('.sc-card, .scheduler-card');
         if (!card) return;
         // 预设 chip 已处理
         if (event.target.closest('.schedule-preset-chip')) return;
 
         const jobId = encodeURIComponent(card.dataset.jobId);
+
+        if (event.target.closest('.job-toggle-edit')) {
+            const id = String(card.dataset.jobId);
+            if (expandedJobs.has(id)) expandedJobs.delete(id);
+            else expandedJobs.add(id);
+            render();
+            return;
+        }
 
         if (event.target.closest('.job-run')) {
             const btn = event.target.closest('.job-run');

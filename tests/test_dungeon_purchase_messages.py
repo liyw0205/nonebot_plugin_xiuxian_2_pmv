@@ -65,8 +65,8 @@ def test_dungeon_purchase_failure_reasons_survive_onebot_qq_and_fallback() -> No
 
     cases = (
         ("dungeon_purchase_stone_write_rejected", "扣除灵石未能保存"),
-        ("dungeon_purchase_inventory_write_rejected", "物品入库未能保存"),
-        ("dungeon_purchase_receipt_write_rejected", "回执未能完整保存"),
+        ("dungeon_purchase_inventory_write_rejected", "副本兑换物品未能存入背包"),
+        ("dungeon_purchase_receipt_write_rejected", "记录未能完整保存"),
     )
     for reason, phrase in cases:
         outcome = OperationOutcome.failed(

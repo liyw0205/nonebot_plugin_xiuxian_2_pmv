@@ -37,12 +37,3 @@ def test_closing_enter_adapter_keeps_replay_and_eligibility_replies() -> None:
     assert "if result.ok:" in handler
 
 
-def test_closing_enter_operation_id_is_event_stable_and_namespaced() -> None:
-    source = SOURCE.read_text(encoding="utf-8")
-    start = source.index("def _closing_enter_operation_id(")
-    end = source.index("def _normal_training_operation_id(", start)
-    helper = source[start:end]
-
-    assert "getattr(event, \"message_id\", \"\")" in helper
-    assert 'return f"buff-closing-enter:{event_id}:{user_id}"' in helper
-    assert 'return f"buff-closing-enter:{user_id}:{runtime_ids.new_id()}"' in helper

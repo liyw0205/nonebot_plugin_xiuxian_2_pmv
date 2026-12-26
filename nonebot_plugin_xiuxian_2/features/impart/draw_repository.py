@@ -188,16 +188,14 @@ class ImpartDrawSqlRepository:
                 return ImpartDrawResult("schema_missing")
             if user is None or state is None:
                 return ImpartDrawResult("schema_missing", reason="user_missing" if user is None else "impart_missing")
-            if as_int_like(user["stone"]) != expected_stone:
-                return ImpartDrawResult("state_changed", reason="stone_changed")
             if int(state["wish"]) != expected_wish:
                 return ImpartDrawResult("state_changed", reason="wish_changed")
             if int(state["impart_num"]) != expected_count:
                 return ImpartDrawResult("state_changed", reason="draw_count_changed")
-            if expected_stone < cost:
+            if as_int_like(user["stone"]) < cost:
                 return ImpartDrawResult("stone_missing")
-            if expected_count + pulls > 100:
-                return ImpartDrawResult("limit_exceeded")
+            if expected_count + pulls > 1000:
+                return ImpartDrawResult("limit_exceeded", reason="impart_daily_limit_reached")
 
             existing_card_counts = self._card_counts(uow, "impart_data", user_id)
             new_cards = tuple(
@@ -211,7 +209,7 @@ class ImpartDrawSqlRepository:
                 (cost, user_id, cost),
             )
             if charged.rowcount != 1:
-                return ImpartDrawResult("state_changed", reason="stone_changed")
+                return ImpartDrawResult("stone_missing")
             changed = uow.execute(
                 "UPDATE impart_data.xiuxian_impart SET wish=?,impart_num=impart_num+? "
                 "WHERE rowid=? AND user_id=? AND wish=? AND impart_num=?",
@@ -385,6 +383,7 @@ class ImpartCrystalDrawSqlRepository:
         statistics_user_id: str | None = None,
         statistics: Mapping[str, int] | None = None,
         requested_pulls: int | None = None,
+        count_pulls: int = 0,
     ) -> ImpartCrystalDrawResult:
         operation_id, user_id = str(operation_id).strip(), str(user_id).strip()
         expected_stone, expected_wish, cost, new_wish, exp_minutes = map(
@@ -453,10 +452,10 @@ class ImpartCrystalDrawSqlRepository:
             exp_day = as_int_like(state["exp_day"] or 0) + exp_minutes
             changed = uow.execute(
                 "UPDATE xiuxian_impart SET stone_num=?,stone_num_exact=?,"
-                "stone_num_precision_state='exact',wish=?,exp_day=? WHERE rowid=? AND user_id=? "
+                "stone_num_precision_state='exact',wish=?,exp_day=?,impart_num=COALESCE(impart_num,0)+? WHERE rowid=? AND user_id=? "
                 "AND xiuxian_int_cmp(COALESCE(stone_num_exact,stone_num),?)=0 "
                 "AND stone_num_precision_state='exact' AND wish=?",
-                (stone_num, str(stone_num), new_wish, exp_day,
+                (stone_num, str(stone_num), new_wish, exp_day, int(count_pulls),
                  effective_state_row_id(state), user_id, expected_stone, expected_wish),
             )
             if changed.rowcount != 1:

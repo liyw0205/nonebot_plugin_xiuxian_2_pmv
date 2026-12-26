@@ -54,17 +54,17 @@ class ExactCurrencyNumericTests(unittest.TestCase):
     def test_receipt_precision_refusals_keep_field_and_party_in_reply(self):
         from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import failure_reply
 
-        fields = {"bank_receipt_deposited": "灵庄存取金额回执",
-                  "bank_receipt_interest": "灵庄利息回执",
-                  "bank_receipt_wallet_after": "灵庄钱包余额回执",
-                  "bank_receipt_saved_after": "灵庄存款余额回执",
-                  "admin_receipt_stone": "管理员调账余额回执",
-                  "admin_receipt_delta": "管理员调账金额回执",
-                  "purchase_receipt_cost": "仙肆购买扣费回执",
-                  "training_receipt_points": "历练兑换余额回执"}
+        fields = {"bank_receipt_deposited": "灵庄存取金额记录",
+                  "bank_receipt_interest": "灵庄利息记录",
+                  "bank_receipt_wallet_after": "灵庄钱包余额记录",
+                  "bank_receipt_saved_after": "灵庄存款余额记录",
+                  "admin_receipt_stone": "管理员调账余额记录",
+                  "admin_receipt_delta": "管理员调账金额记录",
+                  "purchase_receipt_cost": "仙肆购买扣费记录",
+                  "training_receipt_points": "历练兑换余额记录"}
         for field, label in fields.items():
             for value, suffix in ((float(2**63), "precision_lost_real"), ("bad", "invalid_numeric_value")):
-                for party, party_label in (("buyer", "购买方"), ("seller", "出售方")):
+                for party, party_label in (("buyer", "买家"), ("seller", "卖家")):
                     with self.subTest(field=field, suffix=suffix, party=party):
                         with self.assertRaises(DomainError) as caught:
                             require_exact_integer(value, field=field, subject=party)
@@ -73,7 +73,7 @@ class ExactCurrencyNumericTests(unittest.TestCase):
                         reply = failure_reply("结算", caught.exception)
                         self.assertIn(label, reply)
                         self.assertIn(party_label, reply)
-                        self.assertNotIn("内部异常", reply)
+                        self.assertNotIn("暂时无法确认操作结果", reply)
 
     def test_money_modules_preserve_error_contract_under_both_namespaces(self):
         code = '''

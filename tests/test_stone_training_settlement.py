@@ -20,21 +20,6 @@ def test_buff_facade_defers_stone_training_settlement_service_construction():
     assert buff._stone_training_settlement_service_instance is None
 
 
-def test_buff_stone_training_handler_uses_lazy_dual_database_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def stone_exp_"):source.index("async def mind_state_")]
-    assert "buff_application.stone_training(" in handler
-    assert "_stone_training_settlement_service_instance = None" in source
-    assert "def _stone_training_settlement_service(" in source
-    assert "get_paths().game_db, get_paths().player_db" in source
-    assert "stone_training_settlement_service.settle(" not in handler
-    stone_handler = handler[:handler.index("@in_closing.handle")]
-    assert "user_mes = user_info" in stone_handler
-    assert "get_user_info_with_id(" not in stone_handler
-
-
 class StoneTrainingSettlementTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

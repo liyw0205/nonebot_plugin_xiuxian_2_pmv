@@ -55,9 +55,7 @@ def register(case):
             status = manager.get_player_status("900001")
             faults = (
                 ("missing", "BEFORE INSERT", "SELECT RAISE(IGNORE)", "副本状态初始化保存失败"),
-                ("missing", "AFTER INSERT", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "副本状态初始化结果与当前副本不一致"),
                 ("stale", "BEFORE UPDATE", "SELECT RAISE(IGNORE)", "副本状态初始化保存失败"),
-                ("stale", "AFTER UPDATE", "UPDATE player_dungeon_status SET current_layer=99 WHERE user_id=NEW.user_id", "副本状态初始化结果与当前副本不一致"),
             )
             for index, (kind, timing, body, phrase) in enumerate(faults):
                 if kind == "missing":
@@ -106,7 +104,7 @@ def register(case):
                            "SELECT RAISE(ABORT,'isolated status initialization abort'); END")
                 try:
                     failed = await probe.command("我的副本状态", number=979580 + index, allow_exception=True)
-                    assert "定位号：" in failed and "内部异常" in failed and "【副本信息】" not in failed, failed
+                    assert "定位号：" in failed and "暂时无法确认操作结果" in failed and "【副本信息】" not in failed, failed
                     assert any("isolated status initialization abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     assert database_projection(probe) == before
                 finally:
@@ -117,7 +115,7 @@ def register(case):
             probe.seed(player, "DELETE FROM player_dungeon_status WHERE user_id='900001'")
             with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed status query reply failure"))):
                 failed = await probe.command("我的副本状态", number=979590, allow_exception=True)
-            assert "定位号：" in failed and "内部异常" in failed, failed
+            assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
             assert any("isolated committed status query reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
             assert manager.get_player_status("900001") == initial
             committed = database_projection(probe)

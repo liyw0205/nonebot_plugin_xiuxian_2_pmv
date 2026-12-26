@@ -129,7 +129,7 @@ def register(case):
         seed(probe, active=True)
         before = state(probe)
         reply = await use(probe, 20014, number=1003020)
-        assert "行动状态与发起时不一致" in reply and state(probe) == before, reply
+        assert ("work_state_changed" in reply or "悬赏状态变了" in reply) and state(probe) == before, reply
 
     @case("work-related-profile-denied", "道具使用", "real profile SELECT denied", "registered player with a token",
           "specific read failure instead of unregistered refusal", group="work-related")

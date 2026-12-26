@@ -20,11 +20,6 @@ from tests.test_db_backend import db_backend
 
 
 class RiftSpeedupSettlementTests(unittest.TestCase):
-    def test_rift_speedup_handler_uses_feature_application(self):
-        source = Path('nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py').read_text(encoding="utf-8")
-        handler = source[source.index("async def _use_rift_speedup"):]
-        self.assertIn("rift_application.speedup(", handler)
-
     def test_handler_keeps_authoritative_rejection_when_payload_has_status(self):
         rift_module = __import__(
             "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",
@@ -36,6 +31,34 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
             status="item_missing",
             ok=False,
             data={"status": "stale-payload-status", "reason": "item_missing"},
+        )
+        send = AsyncMock()
+
+        async def run():
+            with (
+                patch.object(rift_module, "assign_bot", new=AsyncMock(return_value=(bot, None))),
+                patch.object(rift_module, "check_user", return_value=(True, {"user_id": "u"}, "")),
+                patch.object(rift_module, "rift_application", SimpleNamespace(speedup=lambda **_: outcome)),
+                patch.object(rift_module, "handle_send", new=send),
+            ):
+                await rift_module._use_rift_speedup(bot, event, 20012, 50, "50%")
+
+        asyncio.run(run())
+        send.assert_awaited_once()
+        self.assertEqual(send.await_args.args[2], "加速券数量不足，请重新查看背包。")
+
+    def test_handler_keeps_specific_status_when_ledger_outcome_is_generic_rejected(self):
+        rift_module = __import__(
+            "nonebot_plugin_xiuxian_2.features.rift.presentation.rift_commands",
+            fromlist=["_use_rift_speedup"],
+        )
+        bot = SimpleNamespace(self_id="bot")
+        event = SimpleNamespace(message_id="speedup-rejected")
+        outcome = SimpleNamespace(
+            status="rejected",
+            code="item_missing",
+            ok=False,
+            data={"status": "item_missing", "reason": "item_missing"},
         )
         send = AsyncMock()
 
@@ -203,7 +226,7 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
 
         asyncio.run(invoke())
         self.assertEqual(len(replies), 2)
-        self.assertIn("回执保存失败", replies[0][0][2])
+        self.assertIn("记录保存失败", replies[0][0][2])
         self.assertIn("减少50%", replies[1][0][2])
         with db_backend.connection(self.database) as conn:
             self.assertEqual(conn.execute(
@@ -220,7 +243,7 @@ class RiftSpeedupSettlementTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.database = Path(self.temp_dir.name) / "game.db"
         self.rift = {"name": "test", "rank": 2, "time": 60}
-        self.cd = {"type": 3, "create_time": "2026-07-14 10:00:00.000000", "scheduled_time": "60"}
+        self.cd = {"type": 3, "create_time": "9999-01-01 10:00:00.000000", "scheduled_time": "60"}
         with db_backend.transaction(self.database) as conn:
             conn.execute(
                 "CREATE TABLE rift_entries(user_id TEXT PRIMARY KEY,rift_data TEXT,status TEXT,duration INTEGER)"

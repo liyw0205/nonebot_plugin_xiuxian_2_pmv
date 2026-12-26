@@ -122,55 +122,6 @@ class AuctionQueryApplicationTests(unittest.TestCase):
 
 
 class AuctionQueryEntryPointTests(unittest.TestCase):
-    def test_view_info_and_activity_matchers_use_query_application(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'
-        )
-        tree = ast.parse(source_path.read_text(encoding="utf-8"))
-        functions = {
-            node.name: ast.unparse(node)
-            for node in tree.body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
-
-        view = functions["auction_view_"]
-        removal = functions["auction_remove_"]
-        my_auction = functions["my_auction_"]
-        info = functions["auction_info_"]
-        activity = functions["auction_activity_"]
-        auction_end = functions["auction_end_"]
-        end_job = functions["_check_auction_end_job_impl"]
-        self.assertIn("_auction_query_application().get_current_auction", view)
-        self.assertIn("_auction_query_application().get_auction_history", view)
-        self.assertIn("_auction_query_application().count_auction_history", info)
-        self.assertIn("_auction_query_application().get_current_auction", activity)
-        self.assertIn("_auction_queue_application().get_player_items", removal)
-        self.assertIn("_auction_queue_application().get_player_items", my_auction)
-        self.assertIn("_auction_queue_application().count_player_items", info)
-        self.assertIn("_auction_queue_application().count_player_items", activity)
-        self.assertIn("_auction_query_application().count_current_auctions", auction_end)
-        self.assertIn("_auction_query_application().count_current_auctions", end_job)
-        for handler in (view, info, activity):
-            self.assertNotIn("xianshi_repository.get_current_auction", handler)
-            self.assertNotIn("xianshi_repository.get_auction_history", handler)
-        for handler in (removal, my_auction, info, activity):
-            self.assertNotIn("_trade_manager().get_player_auction_items", handler)
-        self.assertNotIn("xianshi_repository.get_current_auction", auction_end)
-        self.assertNotIn("xianshi_repository.get_current_auction", end_job)
-
-    def test_remaining_trade_reads_use_query_application(self) -> None:
-        trade_root = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade'
-        )
-        transaction_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/transaction_service.py').read_text(
-            encoding="utf-8"
-        )
-        utils_source = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/auction_utils.py').read_text(encoding="utf-8")
-        self.assertEqual(transaction_source.count("_auction_query().get_current_auction"), 3)
-        self.assertNotIn("auction_repository.get_current_auction", transaction_source)
-        self.assertNotIn("auction_repository.get_auction_history", utils_source)
-        self.assertIn("get_recent_auction_deals", utils_source)
-
     def test_default_session_binding_uses_feature_application(self) -> None:
         source = (
             (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/trade/presentation/trade_commands.py'

@@ -252,18 +252,3 @@ def test_duplicate_historical_user_rows_create_one_reset_target(tmp_path):
         ).fetchall() == [("u1", "applied")]
 
 
-def test_production_entry_uses_resumable_reset_service():
-    root = Path(__file__).parents[1]
-    source = (
-        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source.split("async def training_reset_", 1)[1].split(
-        "@tower_reset.handle", 1
-    )[0]
-    assert "training_reset_limits(operation_id, operator_id)" in handler
-    assert "await spawn_admin_job(" in handler
-    assert "training_limit.reset_limits(" not in handler
-    limit_source = (
-        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py'
-    ).read_text(encoding="utf-8")
-    assert 'update_all_records("training", "last_time"' not in limit_source

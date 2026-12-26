@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryEquipParameterDispatchTests(unittest.TestCase):
@@ -36,7 +37,7 @@ class AccessoryEquipParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             diagnostics = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + diagnostics)
-            self.assertEqual({"pass": 2}, evidence["summary"], diagnostics)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_qq_delivers_equipment_write_failure_with_subject(self):
         import nonebot

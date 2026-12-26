@@ -15,7 +15,7 @@ from tests.docs_contract import DOCUMENTATION_HEADINGS
 
 GROUPS = (
     (("config_backups", "database_backups", "manual_backups", "plugin_backups"), 30, frozenset()),
-    (("scheduler", "updater", "database_console", "terminal"), 16, frozenset({"runtime_web"})),
+    (("scheduler", "updater", "database_console"), 12, frozenset({"runtime_web"})),
     (("cache_files", "qq_image_upload", "stickers", "messages"), 7, frozenset()),
 )
 

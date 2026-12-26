@@ -233,17 +233,5 @@ class PowerBreakdownTests(unittest.TestCase):
         self.assertEqual(app.breakdown(ME)["dominant"], "突破")
 
     # -------------------------------------------------- 10. 命令与帮助
-    def test_command_help_and_manifest_contract(self) -> None:
-        root = Path(__file__).resolve().parents[1]
-        base = ((Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/base/presentation/base_commands.py').read_text(encoding="utf-8")
-        manifest = (root / "nonebot_plugin_xiuxian_2" / "features" / "base" / "manifest.py").read_text(encoding="utf-8")
-        self.assertIn('on_command("战力拆解"', base)
-        self.assertIn('aliases={"我的战力", "战力明细"}', base)
-        self.assertIn("format_power_breakdown(payload", base)
-        self.assertIn("- 战力拆解", base)
-        self.assertIn("三因子如何合成战力", base)
-        self.assertIn('CommandSpec("战力拆解", aliases=("我的战力", "战力明细")', manifest)
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -74,7 +74,7 @@ def test_statistics_read_failure_message_keeps_plain_markdown_and_fallback_contr
     )
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
     event = SimpleNamespace(message_id=1001, get_user_id=lambda: "u")
-    reply = "修仙数据处理提示：统计数据读取失败，请稍后重试或联系管理员核查数据源。"
+    reply = "修仙数据：统计数据读取失败，请稍后重试或联系管理员核查数据。"
 
     plain = AsyncMock()
     with (

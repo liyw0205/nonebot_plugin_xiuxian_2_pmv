@@ -164,7 +164,7 @@ class InfoImageProjectionReuseTests(unittest.IsolatedAsyncioTestCase):
                     impart_provider=module._profile_impart_data,
                 )
                 renderer = "draw_user_info_img" if custom else "draw_user_info_img_with_default_bg"
-                mocks[renderer].assert_awaited_once_with("u-1", detail)
+                mocks[renderer].assert_awaited_once_with("u-1", detail, label_aliases={}, section_aliases={})
                 mocks["handle_pic_msg_send"].assert_awaited_once_with(
                     "bot", "event", b"custom" if custom else b"default", "称号：Live title")
                 mocks["handle_pic_send"].assert_not_awaited()

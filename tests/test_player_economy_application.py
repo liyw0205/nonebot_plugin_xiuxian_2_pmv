@@ -142,24 +142,3 @@ def test_player_economy_experience_normalization_fails_closed(tmp_path: Path) ->
     assert columns == ["user_id"]
 
 
-def test_reward_and_compatibility_sources_no_longer_write_player_economy_directly() -> None:
-    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2'
-    sources = [
-        ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/package_reward/grants.py').read_text(encoding="utf-8"),
-        ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/compensation/presentation/common.py').read_text(encoding="utf-8"),
-        ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/partner.py').read_text(encoding="utf-8"),
-        ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/riftmake.py').read_text(encoding="utf-8"),
-    ]
-    for source in sources:
-        assert ".update_ls(" not in source
-        assert ".update_exp(" not in source
-        assert ".update_user_sect_contribution(" not in source
-
-
-def test_experience_normalization_command_uses_player_economy_application() -> None:
-    source = (
-        (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("@del_exp_decimal.handle") : source.index("@daily_info.handle")]
-    assert "player_economy_application.normalize_experience(" in handler
-    assert "_sql_message().del_exp_decimal(" not in handler

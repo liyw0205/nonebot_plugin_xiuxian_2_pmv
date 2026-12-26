@@ -739,7 +739,7 @@ def test_manual_bad_domain_receipt_is_not_hidden_by_success_ledger(activity, kin
                     (state,))
     before = manual_snapshot(activity, kind)
     reply = entry("u1", query=manual_query(kind), operation_id="manual")
-    assert not reply[0] and "回执" in reply[1], reply
+    assert not reply[0] and "记录" in reply[1], reply
     assert manual_snapshot(activity, kind) == before
 
 

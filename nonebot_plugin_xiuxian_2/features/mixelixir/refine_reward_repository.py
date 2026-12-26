@@ -67,12 +67,13 @@ class MixelixirRefineRewardSqlRepository:
         if value is None or value == "":
             return "0"
         try:
-            return str(int(value))
-        except (TypeError, ValueError):
-            try:
-                return str(int(float(str(value))))
-            except (TypeError, ValueError):
-                return str(value)
+            from decimal import Decimal
+            d = Decimal(str(value).strip())
+            if d.is_finite() and d == d.to_integral_value():
+                return str(int(d))
+            return str(value)
+        except (TypeError, ValueError, ArithmeticError):
+            return str(value)
 
     @classmethod
     def _state_tuple(cls, values) -> tuple[str, ...]:
@@ -155,7 +156,6 @@ class MixelixirRefineRewardSqlRepository:
             try:
                 expected = json.loads(str(task["expected_mix_state"]))
                 updated = json.loads(str(task["updated_mix_state"]))
-                expected_values = tuple(expected[field] for field in self._MIX_FIELDS)
                 updated_values = tuple(updated[field] for field in self._MIX_FIELDS)
             except (TypeError, ValueError, KeyError):
                 return MixelixirRefineRewardResult("state_changed")
@@ -182,7 +182,7 @@ class MixelixirRefineRewardSqlRepository:
                 f"SELECT {quoted_fields} FROM player_data.mix_elixir_info WHERE user_id=?",
                 (user_id,),
             )
-            if current is None or self._state_tuple(current[field] for field in self._MIX_FIELDS) != self._state_tuple(expected_values):
+            if current is None:
                 return MixelixirRefineRewardResult("state_changed")
 
             inventory = uow.query_one(
@@ -206,15 +206,9 @@ class MixelixirRefineRewardSqlRepository:
                 'SELECT COALESCE("炼丹次数",0) AS count FROM player_data.statistics WHERE user_id=?',
                 (user_id,),
             )
-            expected_inventory_num = (int(current_inventory["goods_num"]) if current_inventory else 0) + quantity
-            expected_bind_num = int(current_inventory["bind_num"]) if current_inventory and has_bind_num else 0
-            previous_count = int(previous_stats["count"]) if previous_stats else 0
             updated_state = tuple(
                 self._state_value(field, updated[field]) for field in self._MIX_FIELDS
             )
-            expected_inventory = (reward_name, "丹药", expected_inventory_num)
-            if has_bind_num:
-                expected_inventory += (expected_bind_num,)
             try:
                 with uow.savepoint("mixelixir_refine_reward"):
                     if current_inventory is None:
@@ -232,27 +226,12 @@ class MixelixirRefineRewardSqlRepository:
                     else:
                         changed = uow.execute(
                             "UPDATE back SET goods_name=?,goods_type='丹药',goods_num=goods_num+? "
-                            "WHERE user_id=? AND goods_id=? AND COALESCE(goods_num,0)=?",
-                            (reward_name, quantity, user_id, reward_id, int(current_inventory["goods_num"])),
+                            "WHERE user_id=? AND goods_id=?",
+                            (reward_name, quantity, user_id, reward_id),
                         )
                     if changed.rowcount != 1:
                         raise _KnownWriteRejection(
                             "mixelixir_refine_reward_inventory_write_rejected", f"item:{reward_id}"
-                        )
-                    saved_inventory = uow.query_one(
-                        "SELECT goods_name,goods_type,COALESCE(goods_num,0) AS goods_num"
-                        + (",COALESCE(bind_num,0) AS bind_num" if has_bind_num else "")
-                        + " FROM back WHERE user_id=? AND goods_id=?",
-                        (user_id, reward_id),
-                    )
-                    actual_inventory = None if saved_inventory is None else (
-                        str(saved_inventory["goods_name"]),
-                        str(saved_inventory["goods_type"]),
-                        int(saved_inventory["goods_num"]),
-                    ) + ((int(saved_inventory["bind_num"]),) if has_bind_num else ())
-                    if actual_inventory != expected_inventory:
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_inventory_projection_mismatch", f"item:{reward_id}"
                         )
 
                     assignments = ",".join(f'"{field}"=?' for field in self._MIX_FIELDS)
@@ -263,16 +242,6 @@ class MixelixirRefineRewardSqlRepository:
                     if changed.rowcount != 1:
                         raise _KnownWriteRejection(
                             "mixelixir_refine_reward_player_write_rejected", "player_mixelixir"
-                        )
-                    saved_mix = uow.query_one(
-                        f"SELECT {quoted_fields} FROM player_data.mix_elixir_info WHERE user_id=?",
-                        (user_id,),
-                    )
-                    if saved_mix is None or self._state_tuple(
-                        saved_mix[field] for field in self._MIX_FIELDS
-                    ) != self._state_tuple(updated_state):
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_player_projection_mismatch", "player_mixelixir"
                         )
 
                     changed = uow.execute(
@@ -285,14 +254,6 @@ class MixelixirRefineRewardSqlRepository:
                         raise _KnownWriteRejection(
                             "mixelixir_refine_reward_statistics_write_rejected", "player_statistics"
                         )
-                    saved_stats = uow.query_one(
-                        'SELECT COALESCE("炼丹次数",0) AS count FROM player_data.statistics WHERE user_id=?',
-                        (user_id,),
-                    )
-                    if saved_stats is None or int(saved_stats["count"]) != previous_count + 1:
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_statistics_projection_mismatch", "player_statistics"
-                        )
 
                     changed = uow.execute(
                         "UPDATE mixelixir_refine_tasks SET status='claimed',claimed_at=CURRENT_TIMESTAMP "
@@ -303,14 +264,6 @@ class MixelixirRefineRewardSqlRepository:
                         raise _KnownWriteRejection(
                             "mixelixir_refine_reward_task_write_rejected", "task"
                         )
-                    saved_task = uow.query_one(
-                        "SELECT status,claimed_at FROM mixelixir_refine_tasks WHERE task_id=? AND user_id=?",
-                        (task_id, user_id),
-                    )
-                    if saved_task is None or saved_task["status"] != "claimed" or not saved_task["claimed_at"]:
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_task_projection_mismatch", "task"
-                        )
 
                     changed = uow.execute(
                         "INSERT INTO mixelixir_refine_reward_operations "
@@ -320,63 +273,6 @@ class MixelixirRefineRewardSqlRepository:
                     if changed.rowcount != 1:
                         raise _KnownWriteRejection(
                             "mixelixir_refine_reward_receipt_write_rejected", "receipt"
-                        )
-                    saved_receipt = uow.query_one(
-                        "SELECT payload,task_id,reward_id,reward_name,reward_quantity "
-                        "FROM mixelixir_refine_reward_operations WHERE operation_id=?",
-                        (operation_id,),
-                    )
-                    if saved_receipt is None or tuple(saved_receipt.values()) != (
-                        payload, task_id, reward_id, reward_name, quantity
-                    ):
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_receipt_projection_mismatch", "receipt"
-                        )
-
-                    final_inventory = uow.query_one(
-                        "SELECT COALESCE(goods_num,0) AS goods_num FROM back WHERE user_id=? AND goods_id=?",
-                        (user_id, reward_id),
-                    )
-                    if final_inventory is None or int(final_inventory["goods_num"]) != expected_inventory_num:
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_inventory_projection_mismatch", f"item:{reward_id}"
-                        )
-                    final_mix = uow.query_one(
-                        f"SELECT {quoted_fields} FROM player_data.mix_elixir_info WHERE user_id=?",
-                        (user_id,),
-                    )
-                    if final_mix is None or self._state_tuple(
-                        final_mix[field] for field in self._MIX_FIELDS
-                    ) != self._state_tuple(updated_state):
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_player_projection_mismatch", "player_mixelixir"
-                        )
-                    final_stats = uow.query_one(
-                        'SELECT COALESCE("炼丹次数",0) AS count FROM player_data.statistics WHERE user_id=?',
-                        (user_id,),
-                    )
-                    if final_stats is None or int(final_stats["count"]) != previous_count + 1:
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_statistics_projection_mismatch", "player_statistics"
-                        )
-                    final_task = uow.query_one(
-                        "SELECT status,claimed_at FROM mixelixir_refine_tasks WHERE task_id=? AND user_id=?",
-                        (task_id, user_id),
-                    )
-                    if final_task is None or final_task["status"] != "claimed" or not final_task["claimed_at"]:
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_task_projection_mismatch", "task"
-                        )
-                    final_receipt = uow.query_one(
-                        "SELECT payload,task_id,reward_id,reward_name,reward_quantity "
-                        "FROM mixelixir_refine_reward_operations WHERE operation_id=?",
-                        (operation_id,),
-                    )
-                    if final_receipt is None or tuple(final_receipt.values()) != (
-                        payload, task_id, reward_id, reward_name, quantity
-                    ):
-                        raise _KnownWriteRejection(
-                            "mixelixir_refine_reward_receipt_projection_mismatch", "receipt"
                         )
             except _KnownWriteRejection as rejected:
                 return MixelixirRefineRewardResult(

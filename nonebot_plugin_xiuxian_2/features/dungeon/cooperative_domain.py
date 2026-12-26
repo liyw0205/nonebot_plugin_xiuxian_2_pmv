@@ -34,8 +34,6 @@ REASONS = {
     "operation_conflict": "这条消息已用于另一项操作，请重新发送。", "request_missing": "缺少消息标识，请重新发送指令。",
     "battle_state_invalid": "本关气血或战果记录异常，闯关暂缓；请联系管理员核对。", "rule_unsupported": "当前无法按这场闯关原有的规则继续，请联系管理员处理。",
     "cooperative_write_rejected": "闯关记录保存失败，本次操作已撤销，请联系管理员。",
-    "cooperative_projection_mismatch": "闯关记录与本次操作不一致，本次操作已撤销，请联系管理员。",
-    "cooperative_receipt_mismatch": "这次操作的记录与结果对不上，本次操作已撤销，请联系管理员核对。",
 }
 
 

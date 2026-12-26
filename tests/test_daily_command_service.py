@@ -77,7 +77,7 @@ def test_side_effecting_request_without_real_message_id_is_rejected_before_appli
 
     assert result.content.reason == "request_missing"
     assert result.content.subject == "operation"
-    assert "本次操作未开始" in result.content.plain
+    assert "本次操作尚未开始" in result.content.plain
     app.claim.assert_not_called()
     app.confirm.assert_not_called()
 

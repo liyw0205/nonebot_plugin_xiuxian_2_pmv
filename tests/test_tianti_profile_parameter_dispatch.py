@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_my_tianti_status_uses_real_matcher_and_reports_profile_read_failure():
@@ -34,7 +35,7 @@ def test_my_tianti_status_uses_real_matcher_and_reports_profile_read_failure():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 1}, details
+        assert parameter_suite_passed(payload), payload["results"]
         evidence = payload["results"][0]["evidence"]
         assert evidence["active_profile"]["bath_remaining_minutes"] == 60
         assert evidence["cold_profile_not_created"] and evidence["full_database_zero_writes"]

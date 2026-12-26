@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 
 import requests
 
+from ..plugin_backups.retention import cleanup_local_backups
 from .schemas import (
     CONFIG_BACKUP_PREFIX,
     CONFIG_BACKUP_SUFFIX,
@@ -151,27 +152,37 @@ class ConfigBackupRepository:
             raise InvalidConfigBackup("无效配置备份文件")
         path.unlink()
 
-    def cleanup_local_backups(self, keep_days: int, now: datetime) -> None:
-        if keep_days <= 0:
-            return
-        self._ensure_directory_parent()
+    def cleanup_local_backups(self, keep_days: int, now: datetime) -> tuple[bool, str]:
+        return self.cleanup_known_local_backups(now)
+
+    def cleanup_known_local_backups(self, now: datetime) -> tuple[bool, str]:
+        return cleanup_local_backups(self._backup_directory.parent, now)
+
+    def create_update_restore_copy(self, path: Path) -> Path:
+        payload = self._read_path(self._local_path(path.name))
+        descriptor, name = tempfile.mkstemp(prefix=".update-restore-", suffix=".json", dir=self._backup_directory)
+        target = Path(name)
         try:
-            entries = os.scandir(self._backup_directory)
-        except FileNotFoundError:
-            return
-        deadline = now.timestamp() - timedelta(days=keep_days).total_seconds()
-        with entries:
-            for entry in entries:
-                if not entry.name.startswith(CONFIG_BACKUP_PREFIX) or not entry.name.lower().endswith(CONFIG_BACKUP_SUFFIX):
-                    continue
-                try:
-                    metadata = entry.stat(follow_symlinks=False)
-                    if stat.S_ISREG(metadata.st_mode) and metadata.st_mtime < deadline:
-                        Path(entry.path).unlink()
-                except OSError:
-                    continue
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            return target
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+
+    def cleanup_update_restore_copy(self, path: Path) -> None:
+        path = Path(path)
+        self._ensure_directory_parent()
+        if path.parent.resolve() != self._backup_directory.resolve() or not re.fullmatch(r"\.update-restore-[A-Za-z0-9_-]+\.json", path.name):
+            raise InvalidConfigBackup("无效升级恢复副本路径")
+        if path.is_symlink():
+            raise InvalidConfigBackup("升级恢复副本不能是符号链接")
+        path.unlink(missing_ok=True)
 
     def upload_cloud_backup(self, filename: object) -> tuple[bool, str]:
+        response = None
         try:
             path = self._local_path(filename)
             payload = self._read_path(path)
@@ -186,7 +197,7 @@ class ConfigBackupRepository:
             remote_url = self._runtime.configuration_backup_webdav_join_url(
                 paths["base_url"], f"{paths['config_rel']}/{path.name}"
             )
-            response = self._put(remote_url, data=payload, auth=paths["auth"], timeout=60)
+            response = self._put(remote_url, data=payload, auth=paths["auth"], timeout=60, allow_redirects=False)
             if int(getattr(response, "status_code", 0)) in {200, 201, 204}:
                 return True, f"配置备份已上传: {path.name}"
             return False, f"上传失败，HTTP {getattr(response, 'status_code', 0)}"
@@ -194,6 +205,10 @@ class ConfigBackupRepository:
             return False, str(exc)
         except Exception as exc:
             return False, f"上传配置备份失败: {exc}"
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
 
     def list_cloud_backups(self) -> tuple[bool, list[dict[str, Any]] | str]:
         response = None

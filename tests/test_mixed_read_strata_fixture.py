@@ -71,7 +71,7 @@ class ReadStrataPlanTests(unittest.TestCase):
         rejected = [row for row in plan if row.get("expected_guard")]
         self.assertEqual(32, len(rejected))
         request = rejected[0]
-        result = {"replies": ["我的修仙信息处理提示：发起方，灵石余额的历史 REAL 记录已无法确定精确整数，未结算；请管理员核查。"]}
+        result = {"replies": ["我的修仙信息：你，灵石余额的历史 REAL 记录已无法确定精确整数，未结算；请管理员核查。"]}
         self.assertEqual({"outcome": "business_rejection", "reason": "stone_precision_lost_real"},
                           fixture.classify_result(request, result))
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text

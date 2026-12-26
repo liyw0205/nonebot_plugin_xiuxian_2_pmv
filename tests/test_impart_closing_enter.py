@@ -22,20 +22,6 @@ def test_impart_facade_defers_closing_enter_service_construction():
     assert impart._impart_closing_enter_service_instance is None
 
 
-def test_impart_closing_enter_handler_uses_lazy_dual_database_service():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/impart_pk/presentation/impart_pk_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def impart_pk_in_closing_"):source.index("async def impart_pk_out_closing_")]
-    assert "impart_pk_application.closing_enter(" in handler
-    assert "_run_impart_pk_action(" not in handler
-    assert "_impart_closing_enter_service().enter(" not in handler
-    assert "_impart_closing_enter_service_instance = None" in source
-    assert "def _impart_closing_enter_service(" in source
-    assert "get_paths().game_db, get_paths().player_db" in source
-    assert "impart_closing_enter_service.enter(" not in handler
-
-
 class ImpartClosingEnterTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

@@ -134,7 +134,7 @@ class SignInApplication:
         effect_args = {
             "user_id": str(payload["user_id"]),
             "operation_id": str(payload["operation_id"]),
-            "stone": int(payload["stone"]),
+            "stone": as_int_like(payload['stone']),
             "replayed": bool(record.get("replayed", True)),
             **kwargs,
         }
@@ -242,7 +242,7 @@ class SignInApplication:
                     if legacy_operation is not None:
                         if legacy_operation.user_id != request.user_id:
                             raise ConflictError(
-                                "历史签到回执与当前角色不一致",
+                                "历史签到记录与当前角色不一致",
                                 reason="operation_conflict",
                                 subject="operation",
                             )
@@ -276,8 +276,8 @@ class SignInApplication:
                                     },
                                 },
                                 message=(
-                                    "历史签到回执缺少可核实的发生时间，"
-                                    "未重放日期相关附加效果。"
+                                    "历史签到记录缺少可核实的时间，"
+                                    "未再次发放日期相关奖励。"
                                 ),
                             )
                         self.ledger.finish(uow, outcome)
@@ -297,7 +297,7 @@ class SignInApplication:
                         outcome = OperationOutcome.rejected(
                             request.operation_id,
                             self.action,
-                            "角色不存在",
+                            "尚未踏入修仙世界，请先发送【我要修仙】注册后再签到。",
                             code="user_missing",
                             before=before,
                             after=before,
@@ -453,7 +453,7 @@ class SignInApplication:
                         return reject("只能补签本月内的日期。", "out_of_month")
                     if not self.repository.makeup_schema_ready(uow):
                         return reject(
-                            "补签需要完成数据库迁移后才能使用。", "schema_missing"
+                            "补签功能暂不可用，请联系管理员处理。", "schema_missing"
                         )
                     if self.repository.daily_signed(
                         uow, request.user_id, target.isoformat()
@@ -473,7 +473,7 @@ class SignInApplication:
                     if not self.repository.record_makeup_daily(
                         uow, request.user_id, target.isoformat(), request.operation_id
                     ):
-                        raise ConflictError("该日期已有签到回执，请刷新后重试", reason="sign_receipt_exists")
+                        raise ConflictError("该日期已有签到记录，请刷新后重试", reason="sign_receipt_exists")
                     if (
                         self.repository.charge_stone(
                             uow, request.user_id, request.cost

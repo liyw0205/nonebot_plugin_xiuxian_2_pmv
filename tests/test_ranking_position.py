@@ -164,7 +164,7 @@ class BossIntegralRankTests(_TempDatabaseTestCase):
         cached = repository.top_integrals_snapshot(2)
         self.assertEqual(first, cached)
         self.assertEqual(1, repository.integral_rank("viewer").rank)
-        self.assertIn("最长缓存 60 分钟", display_snapshot_freshness(cached))
+        self.assertIn("最多延迟 60 分钟", display_snapshot_freshness(cached))
         self.assertIn("个人名次与资格按实时数据计算", display_snapshot_freshness(cached))
 
         process_read_cache.invalidate_snapshot_database(database)

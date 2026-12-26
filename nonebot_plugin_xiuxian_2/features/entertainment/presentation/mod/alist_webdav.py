@@ -283,7 +283,7 @@ __WEBDAV_HELP__ = """WebDAV 帮助
 5. webdav文件 [序号] <路径>
 
 说明
-> # 用于分隔绑定字段。AList 和 OpenList 都支持常用 WebDAV 接口；列表里的目录可点击进入，文件可点击获取链接。文件链接会优先使用站点接口获取下载地址，失败时返回 WebDAV 地址。"""
+> # 用于分隔各项绑定信息。AList 和 OpenList 都支持常用 WebDAV 接口；列表里的目录可点击进入，文件可点击获取链接。文件链接会优先使用站点接口获取下载地址，失败时返回 WebDAV 地址。"""
 
 
 async def _is_webdav_admin(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent) -> bool:
@@ -326,7 +326,7 @@ async def webdav_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             "【WebDAV 绑定】\n"
             "格式：webdav绑定 备注#https://站点/dav#用户名#密码\n"
             "或：webdav绑定 https://站点/dav#用户名#密码\n"
-            "说明：# 用于分隔字段。",
+            "说明：# 用于分隔各项绑定信息。",
             **_DAV_KW,
         )
         await webdav_bind_cmd.finish()

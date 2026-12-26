@@ -61,6 +61,7 @@ def register(case):
           '保留旧格式成功回执和新寄存', '只读重放历史原行，不能通过换参数发另一件，不猜多条旧回执',
           group='market-guishi-take')
     async def history(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         module, clock, application = setup(probe)
         item_id, name = herb(probe)
         other_id = next(int(key) for key in module.items.get_data_by_item_type('药材') if int(key) != item_id)
@@ -75,19 +76,20 @@ def register(case):
             reply = await probe.command('鬼市取物品', f'鬼市取物品 {name}', number=969010)
             assert '成功取出' in reply and state(probe) == before, reply
             reply = await probe.command('鬼市取物品', f'鬼市取物品 {other_name}', number=969010)
-            assert '该操作号已用于不同内容' in reply and state(probe) == before, reply
+            assert reason_text("operation_conflict") in reply and state(probe) == before, reply
             probe.seed(probe.context.paths.game_db,
                        'INSERT INTO guishi_take_item_operations(operation_id,user_id,goods_id,item_name,goods_type,quantity) VALUES(?,?,?,?,?,?)',
                        (f'guishi-item-take:969010:900001:{other_id}', '900001', other_id, other_name, '药材', 2))
             before = state(probe)
             reply = await probe.command('鬼市取物品', f'鬼市取物品 {name}', number=969010)
-            assert '该操作号已用于不同内容' in reply and state(probe) == before, reply
+            assert reason_text("operation_conflict") in reply and state(probe) == before, reply
         probe.evidence.update(legacy_receipt_unchanged=True, payload_conflict=True, ambiguous_history_rejected=True)
 
     @case('guishi-take-cap-invalid-storage', '鬼市取物品', '空参/多参/未知物品/坏暂存/坏库存/上限相邻',
           '真实暂存3件与历史坏条目、库存数量', '已知原因和主体明确，拒绝三库零写，恰好达到上限时全取并绑定',
           group='market-guishi-take')
     async def boundaries(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         module, clock, application = setup(probe)
         item_id, name = herb(probe)
         seed_storage(probe, item_id)
@@ -97,9 +99,9 @@ def register(case):
                                    (f'鬼市取物品 {name} 2', '不存在')):
                 reply = await probe.command('鬼市取物品', text)
                 assert expected in reply and state(probe) == before, reply
-            raw_cases = ((f'{{"{item_id}":3,"12345":"bad"}}', '暂存物品ID:12345', '数量不是有效'),
-                         ('{bad', '本人账户', '记录格式损坏'),
-                         (f'{{"{item_id}":3,"{item_id}":4}}', '本人账户', '重复物品编号'))
+            raw_cases = ((f'{{"{item_id}":3,"12345":"bad"}}', '暂存物品ID:12345', reason_text("guishi_storage_quantity_invalid")),
+                         ('{bad', '本人账户', reason_text("guishi_storage_invalid")),
+                         (f'{{"{item_id}":3,"{item_id}":4}}', '本人账户', reason_text("guishi_storage_duplicate")))
             for raw, subject, expected in raw_cases:
                 probe.seed(probe.context.paths.trade_db, 'UPDATE guishi_info SET items=?', (raw,))
                 before = state(probe)
@@ -127,6 +129,7 @@ def register(case):
           '真实暂存与背包，逐次注入存储故障', '失败完整回滚，具体原因或安全定位，恢复后同消息只发一次',
           group='market-guishi-take')
     async def failures(probe):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         from nonebot_plugin_xiuxian_2.features.trade.application import TradeApplication
         from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
         from tests.command_probe import run_case
@@ -157,7 +160,11 @@ def register(case):
                     probe.calls.append({'command': '鬼市取物品', 'expected_injected_fault': caught, **result})
                 else:
                     reply = await probe.command('鬼市取物品', f'鬼市取物品 {name}', number=969030 + index)
-                    expected = {'storage': '暂存扣除保存失败', 'inventory': '背包写入失败', 'receipt': '取物回执保存失败'}[target]
+                    expected = reason_text({
+                        'storage': 'guishi_take_storage_write_rejected',
+                        'inventory': 'guishi_take_inventory_write_rejected',
+                        'receipt': 'guishi_take_receipt_write_rejected',
+                    }[target])
                     assert expected in reply and '本人账户' in reply and '本次取物已撤销' in reply, reply
                 assert state(probe) == before
                 probe.seed(database, 'DROP TRIGGER reject_take')

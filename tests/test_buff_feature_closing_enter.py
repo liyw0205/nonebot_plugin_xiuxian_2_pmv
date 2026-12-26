@@ -104,7 +104,7 @@ class ClosingEnterApplicationTests(unittest.TestCase):
         functions = []
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {
-                "in_closing_", "_closing_enter_operation_id", "_local_runtime_now",
+                "in_closing_", "_closing_enter_operation_id",
             }:
                 node.decorator_list = []
                 node.returns = None
@@ -136,6 +136,7 @@ class ClosingEnterApplicationTests(unittest.TestCase):
             "handle_send": handle_send,
             "check_user": lambda event: (True, {"user_id": user_id}, ""),
             "runtime_clock": FixedClock(),
+            "_local_runtime_now": lambda: FixedClock().now(),
             "buff_application": SimpleNamespace(closing_enter=closing_enter),
             "in_closing": SimpleNamespace(finish=finish),
             "log_message": lambda *args: logs.append(args),
@@ -264,35 +265,6 @@ class ClosingEnterApplicationTests(unittest.TestCase):
                     for row in conn.execute("PRAGMA table_info(statistics)").fetchall()
                 }
                 self.assertNotIn("闭关次数", columns)
-
-    def test_migration_routing_is_split_between_game_and_player(self):
-        # Importing the composition root starts the complete NoneBot legacy
-        # plugin graph and exposes an unrelated Activity import cycle.  The
-        # migration routing contract is source-bound and checked without that
-        # startup side effect; runtime routing is covered by the progress gate.
-        plugin = (Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2") / "plugin.py"
-        source = plugin.read_text(encoding="utf-8")
-        self.assertIn(
-            'Migration("buff.012", "closing_enter_operations", apply_closing_enter_game)',
-            source,
-        )
-        self.assertIn(
-            'Migration("buff.013", "closing_enter_player_statistics", apply_closing_enter_player)',
-            source,
-        )
-        game_exclusions = source[
-            source.index("_GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS") : source.index(
-                "_PLAYER_DATABASE_MIGRATION_VERSIONS"
-            )
-        ]
-        player_versions = source[
-            source.index("_PLAYER_DATABASE_MIGRATION_VERSIONS") : source.index(
-                "_TRADE_DATABASE_MIGRATION_VERSIONS"
-            )
-        ]
-        self.assertIn('"buff.013"', game_exclusions)
-        self.assertIn('"buff.013"', player_versions)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,6 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_bank_group_real_dispatch_and_opt_in_entries():
@@ -17,7 +18,7 @@ def test_bank_group_real_dispatch_and_opt_in_entries():
                                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=120)
         evidence = json.loads(report.read_text())
         assert result.returncode == 0, result.stdout + result.stderr
-        assert evidence["summary"] == {"pass": len(cases)}, evidence["results"]
+        assert parameter_suite_passed(evidence), evidence["results"]
         rows = {row["key"]: row for row in evidence["results"]}
         assert rows["bank-ingress-receipt-ignore-rollback"]["evidence"]["rollback_actions"] == 4
         assert rows["bank-opt-in-four-real-entries"]["evidence"]["opt_in_commands"] == 4

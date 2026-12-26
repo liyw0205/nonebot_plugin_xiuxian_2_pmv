@@ -200,7 +200,7 @@ def _harvest_snapshot_from_receipt(user_id: str, operation_id: str, receipt: dic
 def _harvest_failure_subjects(exc):
     subject = str(exc.details.get("subject", ""))
     label = {"plant_slots": "灵田状态", "harvest_snapshot": "收获方案",
-             "receipt": "收获回执", "outbox": "收获补偿事件"}.get(subject, "")
+             "receipt": "收获记录", "outbox": "收获统计记录"}.get(subject, "")
     if subject.startswith("item:"):
         item_id = subject.removeprefix("item:")
         definition = items.get_data_by_item_id(item_id) or {}
@@ -213,7 +213,7 @@ def _fertilize_failure_subjects(exc):
     if subject.startswith("plot:"):
         label = subject.removeprefix("plot:") + "号灵田"
     else:
-        label = {"item:21006": "五色灵壤", "receipt": "施肥回执"}.get(subject, "")
+        label = {"item:21006": "五色灵壤", "receipt": "施肥记录"}.get(subject, "")
     return {subject: label}
 
 
@@ -222,7 +222,7 @@ def _accelerate_failure_subjects(exc):
     if subject.startswith("plot:"):
         label = subject.removeprefix("plot:") + "号灵田"
     else:
-        label = {"item:21005": "灵息露", "receipt": "催熟回执"}.get(subject, "")
+        label = {"item:21005": "灵息露", "receipt": "催熟记录"}.get(subject, "")
     return {subject: label}
 
 
@@ -235,13 +235,13 @@ def _plant_failure_subjects(exc):
         config = SEED_CONFIG.get(_to_int(subject.removeprefix("item:")), {})
         label = config.get("name", "种子")
     elif subject == "receipt":
-        label = "种植回执"
+        label = "种植记录"
     return {subject: label}
 
 
 def _patrol_failure_subjects(exc):
     subject = str(exc.details.get("subject", ""))
-    label = {"actor": "玩家体力与灵石", "patrol": "巡山记录", "receipt": "巡山回执"}.get(subject, "")
+    label = {"actor": "玩家体力与灵石", "patrol": "巡山记录", "receipt": "巡山记录"}.get(subject, "")
     if subject.startswith("item:"):
         definition = items.get_data_by_item_id(subject.removeprefix("item:")) or {}
         label = definition.get("name", "巡山材料")
@@ -250,8 +250,8 @@ def _patrol_failure_subjects(exc):
 
 def _visit_failure_subjects(exc):
     subject = str(exc.details.get("subject", ""))
-    label = {"visitor": "来访方", "target": "目标方", "stone_wallet": "灵石钱包",
-             "receipt": "拜访奖励回执"}.get(subject, "")
+    label = {"visitor": "来访者", "target": "对方", "stone_wallet": "灵石",
+             "receipt": "拜访奖励记录"}.get(subject, "")
     return {subject: label}
 
 
@@ -702,9 +702,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @dongfu_plant.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=2, stamina_operation_prefix="dongfu:plant")])
 @guard_command("洞府种植", known_rejections=(
-    "dongfu_plant_inventory_write_rejected", "dongfu_plant_inventory_projection_mismatch",
-    "dongfu_plant_state_write_rejected", "dongfu_plant_state_projection_mismatch",
-    "dongfu_plant_receipt_write_rejected", "dongfu_plant_receipt_projection_mismatch",
+    "dongfu_plant_inventory_write_rejected",
+    "dongfu_plant_state_write_rejected",
+    "dongfu_plant_receipt_write_rejected",
 ), subjects=_plant_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -731,7 +731,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         if len(parts) != 3 or parts[0] != uid or recorded_slot < 1:
             await handle_send(bot, event, result_failure("洞府种植", {
                 "reason": "dongfu_plant_receipt_invalid", "subject": "receipt",
-            }, subjects={"receipt": "种植回执"}))
+            }, subjects={"receipt": "种植记录"}))
             return
         result = dongfu_application.plant(
             operation_id=operation_id, user_id=uid, expected_slots="[]",
@@ -815,11 +815,11 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 @dongfu_harvest.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=2, stamina_operation_prefix="dongfu:harvest")])
 @guard_command("洞府收获", known_rejections=(
-    "harvest_snapshot_write_rejected", "harvest_snapshot_projection_mismatch",
-    "dongfu_harvest_state_write_rejected", "dongfu_harvest_state_projection_mismatch",
-    "dongfu_harvest_inventory_write_rejected", "dongfu_harvest_inventory_projection_mismatch",
-    "dongfu_harvest_receipt_write_rejected", "dongfu_harvest_receipt_projection_mismatch",
-    "dongfu_harvest_outbox_write_rejected", "dongfu_harvest_outbox_projection_mismatch",
+    "harvest_snapshot_write_rejected",
+    "dongfu_harvest_state_write_rejected",
+    "dongfu_harvest_inventory_write_rejected",
+    "dongfu_harvest_receipt_write_rejected",
+    "dongfu_harvest_outbox_write_rejected",
 ), subjects=_harvest_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -838,7 +838,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         if receipt is not None:
             snapshot = _harvest_snapshot_from_receipt(uid, operation_id, receipt)
             if snapshot is None:
-                await handle_send(bot, event, "洞府收获回执数据异常，请联系管理员核查收获记录。")
+                await handle_send(bot, event, "洞府收获记录有误，请联系管理员核查收获记录。")
                 return
             result = dongfu_application.harvest(
                 operation_id=operation_id,
@@ -1043,10 +1043,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @dongfu_patrol.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("洞府巡山", known_rejections=(
-    "dongfu_patrol_player_write_rejected", "dongfu_patrol_player_projection_mismatch",
-    "dongfu_patrol_state_write_rejected", "dongfu_patrol_state_projection_mismatch",
-    "dongfu_patrol_inventory_write_rejected", "dongfu_patrol_inventory_projection_mismatch",
-    "dongfu_patrol_receipt_write_rejected", "dongfu_patrol_receipt_projection_mismatch",
+    "dongfu_patrol_player_write_rejected",
+    "dongfu_patrol_state_write_rejected",
+    "dongfu_patrol_inventory_write_rejected",
+    "dongfu_patrol_receipt_write_rejected",
 ), subjects=_patrol_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1064,7 +1064,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if day is None:
             await handle_send(bot, event, result_failure("洞府巡山", {
                 "reason": "dongfu_patrol_receipt_invalid", "subject": "receipt",
-            }, subjects={"receipt": "巡山回执"}))
+            }, subjects={"receipt": "巡山记录"}))
             return
         result = dongfu_application.patrol(
             operation_id=operation_id, user_id=uid, day=day,
@@ -1151,9 +1151,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @dongfu_fertilize.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=1, stamina_operation_prefix="dongfu:fertilize")])
 @guard_command("洞府施肥", known_rejections=(
-    "dongfu_fertilize_inventory_write_rejected", "dongfu_fertilize_inventory_projection_mismatch",
-    "dongfu_fertilize_state_write_rejected", "dongfu_fertilize_state_projection_mismatch",
-    "dongfu_fertilize_receipt_write_rejected", "dongfu_fertilize_receipt_projection_mismatch",
+    "dongfu_fertilize_inventory_write_rejected",
+    "dongfu_fertilize_state_write_rejected",
+    "dongfu_fertilize_receipt_write_rejected",
 ), subjects=_fertilize_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1229,9 +1229,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 @dongfu_accelerate.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=1, stamina_operation_prefix="dongfu:accelerate")])
 @guard_command("洞府催熟", known_rejections=(
-    "dongfu_accelerate_inventory_write_rejected", "dongfu_accelerate_inventory_projection_mismatch",
-    "dongfu_accelerate_state_write_rejected", "dongfu_accelerate_state_projection_mismatch",
-    "dongfu_accelerate_receipt_write_rejected", "dongfu_accelerate_receipt_projection_mismatch",
+    "dongfu_accelerate_inventory_write_rejected",
+    "dongfu_accelerate_state_write_rejected",
+    "dongfu_accelerate_receipt_write_rejected",
 ), subjects=_accelerate_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1376,7 +1376,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             subjects={
                 "stone_wallet": "灵石钱包",
                 "dongfu_status": "洞府状态",
-                "receipt": "扩建回执",
+                "receipt": "扩建记录",
                 f"item:{DONGFU_ITEM_DEED}": "洞府地契",
             },
         ))
@@ -1387,8 +1387,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 @visit_friend.handle(parameterless=[Cooldown(cd_time=0, stamina_cost=VISIT_STAMINA, stamina_operation_prefix="dongfu:visit")])
 @guard_command("拜访洞府", known_rejections=(
-    "dongfu_visit_stone_write_rejected", "dongfu_visit_stone_projection_mismatch",
-    "dongfu_visit_receipt_write_rejected", "dongfu_visit_receipt_projection_mismatch",
+    "dongfu_visit_stone_write_rejected",
+    "dongfu_visit_receipt_write_rejected",
 ), subjects=_visit_failure_subjects)
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     bot, _ = await assign_bot(bot=bot, event=event)
@@ -1429,7 +1429,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     )
     if not result.succeeded:
         await handle_send(bot, event, result_failure(
-            "拜访洞府", result, subjects={"receipt": "拜访奖励回执"}
+            "拜访洞府", result, subjects={"receipt": "拜访奖励记录"}
         ))
         return
     replay = "（该请求已处理）" if result.status == "duplicate" else ""
@@ -1437,7 +1437,14 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
 
 @dongfu_array.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("洞府阵法升级")
+@guard_command("洞府阵法升级", known_rejections=(
+    "dongfu_array_player_write_rejected",
+    "dongfu_array_inventory_write_rejected",
+    "dongfu_array_state_write_rejected",
+    "dongfu_array_receipt_write_rejected",
+), subjects=lambda exc: {str(exc.details.get("subject", "")): (
+    "玄铁阵石" if str(exc.details.get("subject", "")).startswith("item:") else ""
+)})
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, _ = await assign_bot(bot=bot, event=event)
     ok, user_info, m = check_user(event)
@@ -1528,9 +1535,9 @@ async def _settle_infiltration_plan(bot, event, plan):
             bot,
             event,
             f"❌ **潜入失败**\n---\n你潜入【{plan['target_name']}】洞府时触发阵法警示，被当场逼退！\n"
-            f"对方阵法等级\n> {plan['array_level']}\n损失灵石\n> {number_to(plan['loss_stone'])}\n"
-            f"今日剩余{plan['mode_name']}次数\n> {result.infiltrate_left}\n"
-            f"该洞府今日剩余可被潜入次数\n> {result.intrude_left}{guard_msg}{replay_msg}",
+            f"> 对方阵法等级：{plan['array_level']}\n> 损失灵石：{number_to(plan['loss_stone'])}\n"
+            f"> 今日剩余{plan['mode_name']}次数：{result.infiltrate_left}\n"
+            f"> 该洞府今日剩余可被潜入次数：{result.intrude_left}{guard_msg}{replay_msg}",
         )
         return
 

@@ -116,7 +116,7 @@ class CollectSynthesisTests(unittest.TestCase):
         self.assertIn("command=活动背包&", unquote(render_activity_message(self.application.read_model.activity_center_message("u"))))
         before = self.application.read_model.collect_bag_guidance_text("u")
         self.assertIn("还缺 运x1", before)
-        self.assertIn("活动换字 福 运 collect", before)
+        self.assertIn("换运", before)
         old = self.snapshot(business=True)
         converted = self.run_action()
         self.assertTrue(converted.ok)
@@ -354,7 +354,7 @@ class CollectSynthesisTests(unittest.TestCase):
         self.assertEqual(1, len(plain))
         self.assertEqual([], md)
         self.assertNotIn("mqqapi", plain[0])
-        self.assertEqual(1, plain[0].count("活动换字 福 运 collect"))
+        self.assertEqual(1, plain[0].count("换运"))
         plain, md = _delivery._send_through_entry(_delivery._bot(onebot=False), text, markdown=True)
         self.assertEqual([], plain)
         self.assertEqual(1, len(md))
@@ -367,7 +367,10 @@ class CollectSynthesisTests(unittest.TestCase):
         md, rows = _delivery._send_with_keyboard(_delivery._bot(onebot=False), text)
         self.assertEqual(1, len(md))
         self.assertTrue(rows)
-        self.assertIn("活动换字 福 运 collect", str(rows))
+        # 按钮 label 使用简短词避免省略号，command 仍是完整换字指令
+        labels_and_cmds = [(label, cmd) for row_group in rows for row in row_group for label, cmd in row]
+        self.assertIn(("换运", "活动换字 福 运 collect"), labels_and_cmds)
+        self.assertTrue(all(len(label) <= 4 for label, _ in labels_and_cmds))
         self.assertNotIn("活动换字 福 运 collect", md[0])
 
     def test_real_handler_replay_write_reason_and_normal_finish(self):
@@ -396,8 +399,8 @@ class CollectSynthesisTests(unittest.TestCase):
                 conn.execute("UPDATE activity_collect_inventory SET count=6 WHERE word_char='福'")
                 conn.execute("CREATE TRIGGER reject_receipt BEFORE INSERT ON activity_collect_synthesis_operations BEGIN SELECT RAISE(IGNORE); END")
             asyncio.run(handler("bot", SimpleNamespace(message_id="reject"), args))
-            self.assertIn("回执", send.call_args.args[2])
-            self.assertIn("发起方", send.call_args.args[2])
+            self.assertIn("记录", send.call_args.args[2])
+            self.assertNotIn("发起方", send.call_args.args[2])
             self.assertIn("撤销", send.call_args.args[2])
 
     def test_send_failure_keeps_committed_business_and_reports_context(self):
@@ -412,7 +415,7 @@ class CollectSynthesisTests(unittest.TestCase):
         ):
             asyncio.run(handler("bot", SimpleNamespace(message_id="send", get_user_id=lambda: "u"), SimpleNamespace(extract_plain_text=lambda: "福 运")))
             self.assertEqual({"福": 1, "运": 1}, self.balances())
-            self.assertIn("处理或回复", fallback.call_args.args[2])
+            self.assertIn("暂时无法确认操作结果", fallback.call_args.args[2])
             self.assertNotIn("未扣", fallback.call_args.args[2])
             self.assertIn("活动换字 actor=u", logger.opt.return_value.error.call_args.args[0])
             self.assertIsInstance(logger.opt.call_args.kwargs["exception"], RuntimeError)

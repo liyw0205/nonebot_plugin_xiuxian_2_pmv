@@ -129,6 +129,33 @@ def test_frozen_event_plan_survives_failed_settlement_and_resumes_without_reroll
     }
 
 
+def test_frozen_event_cannot_settle_after_another_event_used_the_hour(tmp_path: Path) -> None:
+    game, player = _databases(tmp_path)
+    repository = TrainingEventSqlRepository(game, player)
+    with patch.object(TrainingEventSqlRepository, "_apply_item", side_effect=RuntimeError("late")):
+        with pytest.raises(RuntimeError, match="late"):
+            repository.run_event("a", "u", lambda: {"status": "ready", **_plan()})
+
+    later = _plan()
+    later["state"]["last_time"] = "2026-10-06 12:30:00"
+    later["state"]["points"] = 20
+    assert repository.run_event("b", "u", lambda: {"status": "ready", **later})["status"] == "applied"
+    with DatabaseUnitOfWork(player) as uow:
+        uow.execute("UPDATE training SET points=15,weekly_purchases=? WHERE user_id='u'", ('{"9":1}',))
+
+    retry = repository.resume_event("a", "u")
+    with sqlite3.connect(player) as connection:
+        assert connection.execute(
+            "SELECT last_time,points,weekly_purchases FROM training WHERE user_id='u'"
+        ).fetchone() == ("2026-10-06 12:30:00", 15, '{"9":1}')
+    with sqlite3.connect(game) as connection:
+        assert connection.execute("SELECT stone FROM user_xiuxian WHERE user_id='u'").fetchone() == (110,)
+        assert connection.execute("SELECT goods_num FROM back WHERE user_id='u' AND goods_id=9").fetchone() == (1,)
+    assert retry["status"] == "state_changed"
+    assert retry["reason"] == "cooldown"
+    assert repository.resume_event("b", "u") == {"status": "duplicate", "message": "已结算事件"}
+
+
 def test_event_context_treats_missing_buff_row_as_zero_without_inserting(tmp_path: Path) -> None:
     game, _ = _databases(tmp_path)
     repository = TrainingEventContextSqlRepository(game)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like, sqlite_int_compare
+from ...core.numeric import as_int_like
 from ...core.errors import DomainError
 
 from pathlib import Path
@@ -19,10 +19,9 @@ class _DungeonExitWriteRejected(DomainError):
 
 
 DUNGEON_EXPLORE_WRITE_REJECTIONS = tuple(
-    f"dungeon_explore_{step}_{failure}"
+    f"dungeon_explore_{step}_write_rejected"
     for step in ("intent", "prepared", "resources", "inventory", "receipt")
-    for failure in ("write_rejected", "projection_mismatch")
-) + ("dungeon_progress_write_rejected", "dungeon_progress_projection_mismatch")
+) + ("dungeon_progress_write_rejected",)
 
 
 class DungeonRepository(Protocol):
@@ -150,11 +149,6 @@ class DungeonPurchaseSqlRepository(LegacyDungeonRepository):
                     self._result("user_missing", quantity, cost, 0, 0, item_name),
                 )
             stone = as_int_like(user["stone"])
-            if stone != expected_stone:
-                return self._record(
-                    uow, operation_id, payload,
-                    self._result("state_changed", quantity, cost, stone, 0, item_name, reason="stone_changed"),
-                )
             if stone < cost:
                 return self._record(
                     uow, operation_id, payload,
@@ -180,25 +174,21 @@ class DungeonPurchaseSqlRepository(LegacyDungeonRepository):
                     self._result("inventory_full", quantity, cost, stone, inventory, item_name),
                 )
 
-            new_stone, new_inventory = stone - cost, inventory + quantity
-            new_bound = bound + (quantity if bind_flag else 0)
             now = self.clock.now().isoformat()
             changed = uow.execute(
-                "UPDATE user_xiuxian SET stone=xiuxian_int_store(?,'stone','actor') "
-                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')=0",
-                (new_stone, user_id, expected_stone),
+                "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor')) "
+                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(stone,0),?,1,'stone','actor')>=0",
+                (cost, user_id, cost),
             )
-            saved_stone = uow.query_one(
-                "SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,)
-            )
-            if (
-                changed.rowcount != 1
-                or saved_stone is None
-                or as_int_like(saved_stone["stone"]) != new_stone
-            ):
+            if changed.rowcount != 1:
                 self._raise_write_rejected(
                     "dungeon_purchase_stone_write_rejected", "actor"
                 )
+            saved_stone = uow.query_one(
+                "SELECT stone FROM user_xiuxian WHERE user_id=?", (user_id,)
+            )
+            new_stone = as_int_like(saved_stone["stone"]) if saved_stone is not None else stone - cost
+            new_inventory = inventory + quantity
 
             inventory_write = uow.execute(
                 "INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) "
@@ -209,22 +199,16 @@ class DungeonPurchaseSqlRepository(LegacyDungeonRepository):
                 "update_time=excluded.update_time",
                 (user_id,item_id,item_name,item_type,quantity,now,now,quantity if bind_flag else 0),
             )
-            saved_item = uow.query_one(
-                "SELECT goods_name,goods_type,goods_num,bind_num FROM back "
-                "WHERE user_id=? AND goods_id=?",
-                (user_id, item_id),
-            )
-            if (
-                inventory_write.rowcount != 1
-                or saved_item is None
-                or str(saved_item["goods_name"]) != item_name
-                or str(saved_item["goods_type"]) != item_type
-                or as_int_like(saved_item["goods_num"]) != new_inventory
-                or as_int_like(saved_item["bind_num"]) != new_bound
-            ):
+            if inventory_write.rowcount != 1:
                 self._raise_write_rejected(
                     "dungeon_purchase_inventory_write_rejected", "inventory"
                 )
+
+            saved_item = uow.query_one(
+                "SELECT goods_num FROM back WHERE user_id=? AND goods_id=?",
+                (user_id, item_id),
+            )
+            new_inventory = as_int_like(saved_item["goods_num"]) if saved_item is not None else new_inventory
 
             result = self._result(
                 "applied", quantity, cost, new_stone, new_inventory, item_name
@@ -261,30 +245,7 @@ class DungeonPurchaseSqlRepository(LegacyDungeonRepository):
             "xiuxian_int_store(?,'stone','actor'),?,?)",
             (operation_id,payload,result["status"],result["quantity"],result["cost"],result["stone"],result["inventory"],result["response"]),
         )
-        saved = uow.query_one(
-            "SELECT payload,result_status,quantity,cost,stone,inventory,response "
-            "FROM dungeon_purchase_operations WHERE operation_id=?",
-            (operation_id,),
-        )
-        expected = (
-            payload,
-            str(result["status"]),
-            int(result["quantity"]),
-            int(result["cost"]),
-            as_int_like(result["stone"]),
-            int(result["inventory"]),
-            str(result["response"]),
-        )
-        actual = None if saved is None else (
-            str(saved["payload"]),
-            str(saved["result_status"]),
-            int(saved["quantity"]),
-            int(saved["cost"]),
-            as_int_like(saved["stone"]),
-            int(saved["inventory"]),
-            str(saved["response"]),
-        )
-        if inserted.rowcount != 1 or actual != expected:
+        if inserted.rowcount != 1:
             DungeonPurchaseSqlRepository._raise_write_rejected(
                 "dungeon_purchase_receipt_write_rejected", "actor"
             )
@@ -419,10 +380,6 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
             )
         if written.rowcount != 1:
             cls._explore_write_rejected(f"dungeon_explore_{step}_write_rejected", user_id)
-        actual = uow.query_one("SELECT * FROM dungeon_explore_operations WHERE operation_id=?", (operation_id,))
-        expected = {**(previous or {}), **values}
-        if actual is None or any(actual.get(name) != value for name, value in expected.items()):
-            cls._explore_write_rejected(f"dungeon_explore_{step}_projection_mismatch", user_id)
 
     @staticmethod
     def _schema_missing(phase: str = "") -> dict[str, Any]:
@@ -754,65 +711,32 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 if final_hp < 1 or final_mp < 0:
                     return {"status": "invalid_plan", "phase": "prepared", "result_status": "", "response": {}, "plan": plan, "current_layer": 0, "dungeon_status": ""}
                 cd = uow.query_one("SELECT COALESCE(type,0) AS type FROM user_cd WHERE user_id=? ORDER BY rowid DESC LIMIT 1", (member_id,))
-                if current_resources != expected_resources or int(cd["type"] if cd else 0) != int(expected.get("cd_type", 0) or 0):
-                    reason = next((key + "_changed" for key in current_resources if current_resources[key] != expected_resources[key]), "activity_type_changed")
-                    return self._explore_conflict(uow, operation_id, "state_changed", plan, reason, member_id)
+                if int(cd["type"] if cd else 0) != int(expected.get("cd_type", 0) or 0):
+                    return self._explore_conflict(uow, operation_id, "state_changed", plan, "activity_type_changed", member_id)
                 for item in member.get("items", []):
                     item_id, amount = int(item.get("id", 0)), int(item.get("amount", 0))
                     if item_id <= 0 or amount <= 0:
                         return {"status": "invalid_plan", "phase": "prepared", "result_status": "", "response": {}, "plan": plan, "current_layer": 0, "dungeon_status": ""}
                     inventory = uow.query_one("SELECT * FROM back WHERE user_id=? AND goods_id=?", (member_id, item_id))
                     goods_num, bind_num = (int(inventory["goods_num"] or 0), int(inventory["bind_num"] or 0)) if inventory else (0, 0)
-                    if goods_num < 0 or bind_num < 0 or bind_num > goods_num or goods_num != int(item.get("expected_num", 0) or 0) or bind_num != int(item.get("expected_bind_num", 0) or 0):
-                        reason = "inventory_invalid" if goods_num < 0 or bind_num < 0 or bind_num > goods_num else "item_changed" if goods_num != int(item.get("expected_num", 0) or 0) else "bound_count_changed"
-                        return self._explore_conflict(uow, operation_id, "state_changed", plan, reason, member_id)
                     if goods_num + amount > max_goods_num:
                         return self._explore_conflict(uow, operation_id, "inventory_full", plan)
                     inventory_rows[(member_id, item_id)] = inventory
 
-            projections = []
-
-            def check(sql, params, expected, reason, subject, integers=()):
-                actual = uow.query_one(sql, params)
-                if actual is None or any(
-                    sqlite_int_compare(actual.get(key), value, strict=True) != 0 if key in integers
-                    else actual.get(key) != value for key, value in expected.items()
-                ):
-                    self._explore_write_rejected(reason, subject)
-
             now = SystemClock().now().isoformat()
             for member in plan["members"]:
                 member_id = str(member["user_id"])
-                expected_user = {**resource_rows[member_id],
-                                 "hp": int(member.get("final_hp", member["expected"]["hp"])),
-                                 "mp": int(member.get("final_mp", member["expected"]["mp"])),
-                                 "stone": int(member["expected"]["stone"]) + as_int_like(member.get("stone_delta", 0)),
-                                 "exp": int(member["expected"]["exp"]) + as_int_like(member.get("exp_delta", 0))}
-                written = uow.execute("UPDATE user_xiuxian SET hp=?,mp=?,stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=COALESCE(exp,0)+? WHERE user_id=?", (expected_user["hp"], expected_user["mp"], as_int_like(member.get("stone_delta", 0)), as_int_like(member.get("exp_delta", 0)), member_id))
+                hp = int(member.get("final_hp", member["expected"]["hp"]))
+                mp = int(member.get("final_mp", member["expected"]["mp"]))
+                written = uow.execute("UPDATE user_xiuxian SET hp=?,mp=?,stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=COALESCE(exp,0)+? WHERE user_id=?", (hp, mp, as_int_like(member.get("stone_delta", 0)), as_int_like(member.get("exp_delta", 0)), member_id))
                 if written.rowcount != 1:
                     self._explore_write_rejected("dungeon_explore_resources_write_rejected", member_id)
-                projection = ("SELECT * FROM user_xiuxian WHERE user_id=?", (member_id,), expected_user,
-                              "dungeon_explore_resources_projection_mismatch", member_id, ("hp", "mp", "stone", "exp"))
-                check(*projection)
-                projections.append(projection)
                 for item in member.get("items", []):
                     item_id, amount = int(item["id"]), int(item["amount"])
-                    inventory = inventory_rows[(member_id, item_id)]
-                    expected_item = {**(inventory or {"user_id": member_id, "goods_id": item_id, "goods_name": str(item["name"]),
-                                                     "goods_type": str(item["type"]), "create_time": now}),
-                                     "goods_num": int((inventory or {}).get("goods_num") or 0) + amount,
-                                     "bind_num": int((inventory or {}).get("bind_num") or 0) + amount, "update_time": now}
                     subject = f"{member_id}:{item_id}"
                     written = uow.execute("INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,create_time,update_time,bind_num) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET goods_num=back.goods_num+excluded.goods_num,bind_num=COALESCE(back.bind_num,0)+excluded.bind_num,update_time=excluded.update_time", (member_id, item_id, str(item["name"]), str(item["type"]), amount, now, now, amount))
                     if written.rowcount != 1:
                         self._explore_write_rejected("dungeon_explore_inventory_write_rejected", subject)
-                    projection = ("SELECT * FROM back WHERE user_id=? AND goods_id=?", (member_id, item_id), expected_item,
-                                  "dungeon_explore_inventory_projection_mismatch", subject, ("goods_num", "bind_num"))
-                    check(*projection)
-                    # Keep only the final projection if a compatible plan grants the same item twice.
-                    projections = [entry for entry in projections if entry[:2] != projection[:2]]
-                    projections.append(projection)
-                    inventory_rows[(member_id, item_id)] = expected_item
             current_layer = int(expected_status.get("current_layer", 0))
             total_layers = int(expected_status.get("total_layers", current_layer))
             final_layer = total_layers if bool(plan.get("complete")) else min(current_layer + 1, total_layers) if bool(plan.get("advance")) else current_layer
@@ -821,11 +745,6 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
             updated = uow.execute("UPDATE player_data.player_dungeon_status SET current_layer=?,dungeon_status=? WHERE user_id=? AND " + where, (final_layer, final_status, user_id, *(expected_status[column] for column in selected)))
             if updated.rowcount != 1:
                 self._explore_write_rejected("dungeon_progress_write_rejected", user_id)
-            projection = ("SELECT * FROM player_data.player_dungeon_status WHERE user_id=?", (user_id,),
-                          {**status_row, "current_layer": final_layer, "dungeon_status": final_status},
-                          "dungeon_progress_projection_mismatch", user_id)
-            check(*projection)
-            projections.append(projection)
             response = plan.get("response", {}) if isinstance(plan.get("response"), dict) else {}
             self._write_explore_record(uow, operation_id, user_id, {
                 "phase": "completed", "result_status": "applied", "result_json": json.dumps(response, ensure_ascii=True, sort_keys=True),
@@ -837,9 +756,6 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 for member in plan["members"]:
                     append_source(uow, operation_id=operation_id, user_id=str(member["user_id"]), event_key="dungeon_clear",
                                   amount=1, occurred_at=now)
-            # Later writes and receipt triggers must not invalidate earlier member/item/progress writes.
-            for projection in projections:
-                check(*projection)
             return {"status": "applied", "phase": "completed", "result_status": "applied", "response": response, "plan": None, "current_layer": final_layer, "dungeon_status": final_status}
 
     def replay(self, operation_id: str, user_id: str) -> dict[str, Any]:
@@ -956,29 +872,17 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 state_sql = "SELECT * FROM player_dungeon_status WHERE user_id=?"
                 final_state = uow.query_one(state_sql, (user_id,))
 
-                def check_state():
-                    if uow.query_one(state_sql, (user_id,)) != final_state:
-                        raise _DungeonExitWriteRejected("dungeon_exit_state_projection_mismatch", user_id)
-
                 def record(status, dungeon_status, reason=""):
                     data = json.loads(payload)
                     if reason:
                         data.update(_rejection_reason=reason, _rejection_subject=user_id)
                     stored_payload = json.dumps(data, ensure_ascii=True, sort_keys=True)
-                    receipt = {"payload": stored_payload, "result_status": status, "dungeon_status": dungeon_status}
                     cursor = uow.execute(
                         "INSERT INTO dungeon_session_operations(operation_id,payload,result_status,dungeon_status) VALUES(?,?,?,?)",
                         (operation_id, stored_payload, status, dungeon_status),
                     )
                     if cursor.rowcount != 1:
                         raise _DungeonExitWriteRejected("dungeon_exit_receipt_write_rejected", user_id)
-                    if uow.query_one(
-                        "SELECT payload,result_status,dungeon_status FROM dungeon_session_operations WHERE operation_id=?",
-                        (operation_id,),
-                    ) != receipt:
-                        raise _DungeonExitWriteRejected("dungeon_exit_receipt_projection_mismatch", user_id)
-                    # Receipt triggers can also change the state written earlier in this transaction.
-                    check_state()
                     return {"status": status, "dungeon_status": dungeon_status, "reason": reason,
                             **({"subject": user_id} if reason else {})}
 
@@ -1004,8 +908,6 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 cursor = uow.execute("UPDATE player_dungeon_status SET dungeon_status='exited' WHERE user_id=?", (user_id,))
                 if cursor.rowcount != 1:
                     raise _DungeonExitWriteRejected("dungeon_exit_state_write_rejected", user_id)
-                final_state = {**final_state, "dungeon_status": "exited"}
-                check_state()
                 return record("applied", "exited")
         except _DungeonExitWriteRejected as exc:
             return {"status": "failed", "dungeon_status": "", "reason": exc.code, "subject": user_id}

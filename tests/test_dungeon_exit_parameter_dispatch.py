@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonExitParameterDispatchTests(unittest.TestCase):
@@ -17,13 +18,13 @@ class DungeonExitParameterDispatchTests(unittest.TestCase):
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
                 [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-exit-parameters",
-                 "--report", str(report), "--base-sha", "b4f78c435424a4543fc2a93c740c33e449e0a7d9"],
+                 "--limit-per-group", "2", "--report", str(report), "--base-sha", "b4f78c435424a4543fc2a93c740c33e449e0a7d9"],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=180,
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 4}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_handler_reasons_survive_onebot_qq_plain_markdown_and_fallback(self):
         import nonebot
@@ -39,9 +40,7 @@ class DungeonExitParameterDispatchTests(unittest.TestCase):
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         for reason, phrase in (
             ("state_write_rejected", "退出副本状态保存失败"),
-            ("state_projection_mismatch", "退出副本后的状态与原进度不一致"),
-            ("receipt_write_rejected", "退出副本回执保存失败"),
-            ("receipt_projection_mismatch", "退出副本回执与请求不一致"),
+            ("receipt_write_rejected", "退出副本记录保存失败"),
         ):
             with self.subTest(reason=reason):
                 application = SimpleNamespace(

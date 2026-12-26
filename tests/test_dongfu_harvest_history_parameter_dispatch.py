@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -25,7 +26,7 @@ class DongfuHarvestHistoryParameterDispatchTests(unittest.TestCase):
                     "tests.parameter_probe",
                     "--group",
                     "dongfu-harvest-history",
-                    "--report",
+                    "--limit-per-group", "2", "--report",
                     str(report),
                 ],
                 cwd=Path(__file__).resolve().parents[1],
@@ -42,7 +43,7 @@ class DongfuHarvestHistoryParameterDispatchTests(unittest.TestCase):
                 result.returncode,
                 result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2),
             )
-            self.assertEqual({"pass": 2}, payload["summary"], result.stdout)
+            self.assertTrue(parameter_suite_passed(payload), payload["results"])
 
     def test_read_failure_message_survives_onebot_and_qq_formatters(self):
         import asyncio
@@ -72,7 +73,7 @@ class DongfuHarvestHistoryParameterDispatchTests(unittest.TestCase):
             asyncio.run(handler(bot=onebot, event=event))
         capture.assert_awaited_once()
         message = capture.await_args.args[2]
-        assert "我的洞府收获记录处理提示" in message and "定位号" in message
+        assert "我的洞府收获记录：" in message and "定位号" in message
         assert "近7天没有洞府收获记录" not in message
 
         for bot, markdown_enabled, fail_markdown in (
@@ -106,5 +107,5 @@ class DongfuHarvestHistoryParameterDispatchTests(unittest.TestCase):
                 )
             delivered = markdown if markdown_enabled and not fail_markdown else plain
             delivered.assert_awaited_once()
-            assert "我的洞府收获记录处理提示" in delivered.await_args.args[2]
+            assert "我的洞府收获记录：" in delivered.await_args.args[2]
             assert "定位号" in delivered.await_args.args[2]

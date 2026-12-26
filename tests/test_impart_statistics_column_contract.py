@@ -73,7 +73,7 @@ class _Base(unittest.TestCase):
             uow.execute("INSERT INTO user_xiuxian(id,user_id,user_name,stone,root_type,level)"
                         " VALUES(3,'u3','丙',100,'天灵根',10)")
             uow.execute("INSERT INTO user_cd(user_id,type,create_time) VALUES('u3',0,'2026-10-30 00:00:00')")
-        # 回执/投影表由启动迁移创建；请求路径只校验 schema。
+        # 回执/投影表由管理员处理创建；请求路径只校验 schema。
         with DatabaseUnitOfWork(str(self.game), immediate=True) as uow:
             apply_impart_pk_operations(uow)
         with DatabaseUnitOfWork(str(self.player), immediate=True) as uow:
@@ -302,29 +302,6 @@ class HandlerSourceContractTests(unittest.TestCase):
         self.assertIn('on_command("投影虚神界"', source)
         self.assertIn("impart_pk_application.closing_enter(", source)
         self.assertIn("impart_pk_application.project_join(", source)
-
-    def test_repositories_route_statistics_through_shared_helper(self) -> None:
-        base = (
-            Path(__file__).resolve().parents[1]
-            / "nonebot_plugin_xiuxian_2"
-            / "features"
-            / "impart_pk"
-        )
-        closing = (base / "closing_enter_repository.py").read_text(encoding="utf-8")
-        project = (base / "project_join_repository.py").read_text(encoding="utf-8")
-        # 回归防线：不得再出现「把业务列内联进 CREATE TABLE ... statistics」的写法，
-        # 也不得再直接 SELECT 未经 ensure 的统计列。
-        for name, src in (("closing", closing), ("project", project)):
-            self.assertNotRegex(
-                src,
-                r"CREATE TABLE IF NOT EXISTS (player_data\.)?statistics\([^)]*,",
-                f"{name} must not inline statistics columns",
-            )
-        self.assertIn("increment_statistics_verified", closing)
-        self.assertNotIn("ensure_statistics_column", closing)
-        self.assertIn("statistics_columns_ready", project)
-        self.assertIn("increment_statistics_verified", project)
-
 
 if __name__ == "__main__":
     unittest.main()

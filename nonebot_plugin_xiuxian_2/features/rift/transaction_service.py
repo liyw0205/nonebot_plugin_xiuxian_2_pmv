@@ -443,10 +443,11 @@ class RiftEntryService:
                         expected_generation_id,
                     ),
                 )
+                from ...infrastructure.clock_parsing import format_cd_time as _fmt_cd
                 cd_updated = conn.execute(
-                    "UPDATE user_cd SET type=3,create_time=CURRENT_TIMESTAMP,"
+                    "UPDATE user_cd SET type=3,create_time=%s,"
                     "scheduled_time=%s WHERE user_id=%s AND COALESCE(type,0)=0",
-                    (duration, user_id),
+                    (_fmt_cd(), duration, user_id),
                 )
                 if cd_updated.rowcount != 1:
                     conn.rollback()
@@ -1289,19 +1290,19 @@ class RiftSettlementService:
                 except (TypeError, ValueError):
                     conn.rollback()
                     return RiftSettlementResult("state_changed")
-                elapsed_row = conn.execute(
-                    "SELECT (julianday('now')-julianday(%s))*1440.0",
-                    (cd[1],),
-                ).fetchone()
+                from ...infrastructure.clock_parsing import business_now, to_business_naive_strict as _to_bj
+                _started_bj = _to_bj(cd[1])
+                elapsed_value = (
+                    max(0, int((business_now() - _started_bj).total_seconds() // 60))
+                    if _started_bj is not None else 0
+                )
                 if (
                     expected_duration <= 0
                     or scheduled_duration != expected_duration
-                    or elapsed_row is None
-                    or elapsed_row[0] is None
                 ):
                     conn.rollback()
                     return RiftSettlementResult("state_changed")
-                if max(0, int(float(elapsed_row[0]))) < expected_duration:
+                if elapsed_value < expected_duration:
                     conn.rollback()
                     return RiftSettlementResult("not_ready")
                 if (

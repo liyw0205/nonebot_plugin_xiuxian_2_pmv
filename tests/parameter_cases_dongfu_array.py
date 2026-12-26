@@ -95,20 +95,12 @@ def register(case):
     faults = (
         ("player-ignore", "game", "BEFORE UPDATE ON user_xiuxian WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_array_player_write_rejected", "stone_wallet"),
-        ("player-rewrite", "game", "AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='900001' BEGIN UPDATE user_xiuxian SET stone=1 WHERE user_id='900001'; END",
-         "dongfu_array_player_projection_mismatch", "stone_wallet"),
         ("inventory-ignore", "game", "BEFORE UPDATE ON back WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_array_inventory_write_rejected", "item:21007"),
-        ("inventory-rewrite", "game", "AFTER UPDATE ON back WHEN NEW.user_id='900001' BEGIN UPDATE back SET goods_num=99 WHERE user_id='900001' AND goods_id=21007; END",
-         "dongfu_array_inventory_projection_mismatch", "item:21007"),
         ("state-ignore", "player", "BEFORE UPDATE ON dongfu_status WHEN NEW.user_id='900001' BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_array_state_write_rejected", "array"),
-        ("state-rewrite", "player", "AFTER UPDATE ON dongfu_status WHEN NEW.user_id='900001' BEGIN UPDATE dongfu_status SET array_level=9 WHERE user_id='900001'; END",
-         "dongfu_array_state_projection_mismatch", "array"),
         ("receipt-ignore", "game", "BEFORE INSERT ON dongfu_array_upgrade_operations BEGIN SELECT RAISE(IGNORE); END",
          "dongfu_array_receipt_write_rejected", "receipt"),
-        ("receipt-rewrite", "game", "AFTER INSERT ON dongfu_array_upgrade_operations BEGIN UPDATE dongfu_array_upgrade_operations SET payload='changed' WHERE operation_id=NEW.operation_id; END",
-         "dongfu_array_receipt_projection_mismatch", "receipt"),
     )
     for index, (label, database, trigger, reason, subject) in enumerate(faults):
         def build(label=label, database=database, trigger=trigger, reason=reason, subject=subject, index=index):
@@ -117,9 +109,9 @@ def register(case):
 
                 module = _seed(probe)
                 subject_label = {
-                    "stone_wallet": "灵石钱包",
+                    "stone_wallet": "灵石",
                     "array": "洞府阵法",
-                    "receipt": "操作回执",
+                    "receipt": "阵法升级记录",
                 }.get(subject, "玄铁阵石")
                 game, player = probe.context.paths.game_db, probe.context.paths.player_db
                 target = game if database == "game" else player
@@ -132,7 +124,7 @@ def register(case):
                     label, reason, subject_label, reply
                 )
                 if subject.startswith("item:"):
-                    assert "21007" in reply, reply
+                    assert "玄铁阵石" in reply, reply
                 assert "洞府布阵成功" not in reply, reply
                 probe.seed(target, "DROP TRIGGER array_fault")
                 success = await _command(probe, number=972100 + index)
@@ -236,7 +228,7 @@ def register(case):
         )
         before = _business(probe)
         reply = await _command(probe, number=972160)
-        assert reason_text("dongfu_array_receipt_invalid") in reply and "操作回执" in reply, reply
+        assert reason_text("dongfu_array_receipt_invalid") in reply and "阵法升级记录" in reply, reply
         assert _business(probe) == before
         _database_projection(probe)
 

@@ -122,7 +122,13 @@ async def _run(source: str) -> dict[str, Any]:
         "resumed_type": resumed_event.__type__,
         "resumed_id": resumed_event.event_id,
         "resumed_input_unchanged": resumed.data == "resume-fixture",
-        "message_matches_fixture": message_event == events["group"],
+        # The runtime patch adds optional author profile fields to the
+        # preloaded adapter. Compare the wire-visible fixture while ignoring
+        # absent optional values on the object created before the patch.
+        "message_matches_fixture": (
+            message_event.model_dump(exclude_none=True)
+            == events["group"].model_dump(exclude_none=True)
+        ),
         "message_input_unchanged": message.data == message_before,
         "invalid_event_error": invalid_event_error,
         "loaded_file": guarded["qq_adapter_file"],

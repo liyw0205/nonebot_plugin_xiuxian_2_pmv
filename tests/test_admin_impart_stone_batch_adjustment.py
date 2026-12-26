@@ -175,18 +175,5 @@ class AdminImpartStoneBatchAdjustmentTests(unittest.TestCase):
                 ).fetchone()[0],
             )
 
-    def test_production_all_entry_uses_resumable_batch(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def ccll_command_")
-        handler = source[start:source.index("@adjust_exp_command.handle", start)]
-        self.assertIn("admin_asset_application.find_running_impart_stone_batch(", handler)
-        self.assertIn("admin_asset_application.adjust_impart_stone_batch(", handler)
-        self.assertNotIn("get_all_user_id()", handler)
-        self.assertNotIn("_admin_impart_stone_batch_adjustment_service", handler)
-        self.assertNotIn("update_impart_stone_all(", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

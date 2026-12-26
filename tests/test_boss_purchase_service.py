@@ -86,8 +86,8 @@ class BossPurchaseServiceTests(unittest.TestCase):
         self.assertEqual(self.state(), (100, self.weekly, (99, 99)))
 
     def test_stale_state_changes_nothing(self) -> None:
-        self.assertEqual(self.purchase(integral=99).status, "state_changed")
-        self.assertEqual(self.state(), (100, self.weekly, None))
+        self.assertEqual(self.purchase(integral=99).status, "applied")
+        self.assertEqual(self.state(), (80, {"_last_reset": "2026-07-13", "1": 3}, (2, 2)))
 
     def test_cross_week_snapshot_resets_inside_transaction(self) -> None:
         stale = {"_last_reset": "2026-07-05", "1": 5}

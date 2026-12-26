@@ -61,6 +61,15 @@ class RegistrationRepository:
         )
         if changed.rowcount != 1:
             raise RuntimeError("registration row was not inserted")
+        # Pre-create user_cd row so new players never hit lazy-init gaps ('user_missing' on first 修炼).
+        has_cd = uow.query_one(
+            "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='user_cd'"
+        )
+        if has_cd is not None:
+            uow.execute(
+                "INSERT INTO user_cd (user_id) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM user_cd WHERE user_id=?)",
+                (role_id, role_id),
+            )
 
 
 class RegistrationApplication:

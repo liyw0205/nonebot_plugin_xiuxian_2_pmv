@@ -80,6 +80,13 @@ def number_to(num):
             else:
                 formatted_num = "{0:.2f}".format(num).rstrip('0').rstrip('.')
 
+    if level >= len(units) - 1 and num >= 10000:
+        # Beyond last Chinese unit (极无量大), output compact scientific notation without unit suffix
+        exp10 = num.adjusted() + (len(units) - 1) * 4
+        mantissa = float(num.scaleb(-num.adjusted()))
+        result = f"{mantissa:.2f}".rstrip('0').rstrip('.') + f"e+{exp10}"
+        return ("-" + result) if is_negative else result
+
     result = f"{formatted_num}{units[level]}"
 
     # 如果是负数，添加负号

@@ -125,10 +125,7 @@ def register(case):
 
     faults = (
         ("inventory-ignore", "game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(IGNORE); END", "inventory_write_rejected", "五色灵壤"),
-        ("inventory-rewrite", "game", "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=99; END", "inventory_projection_mismatch", "五色灵壤"),
         ("state-ignore", "player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(IGNORE); END", "state_write_rejected", "1号灵田"),
-        ("state-rewrite", "player", "AFTER UPDATE ON dongfu_status BEGIN UPDATE dongfu_status SET plant_slots='[]'; END", "state_projection_mismatch", "1号灵田"),
-        ("receipt-rewrite", "game", "AFTER INSERT ON dongfu_fertilize_operations BEGIN UPDATE dongfu_fertilize_operations SET payload='changed'; END", "receipt_projection_mismatch", "施肥回执"),
         ("inventory-abort", "game", "BEFORE UPDATE ON back BEGIN SELECT RAISE(ABORT,'fertilizer refused'); END", "", ""),
         ("state-abort", "player", "BEFORE UPDATE ON dongfu_status BEGIN SELECT RAISE(ABORT,'fertilizer refused'); END", "", ""),
         ("receipt-abort", "game", "BEFORE INSERT ON dongfu_fertilize_operations BEGIN SELECT RAISE(ABORT,'fertilizer refused'); END", "", ""),

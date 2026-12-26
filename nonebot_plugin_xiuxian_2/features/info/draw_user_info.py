@@ -71,14 +71,14 @@ def _copy_template(filename: str, size: tuple[int, int]) -> Image.Image:
     return _template_image(filename, size).copy()
 
 
-async def draw_user_info_img(user_id, DETAIL_MAP):
+async def draw_user_info_img(user_id, DETAIL_MAP, *, label_aliases=None, section_aliases=None):
     img = await _load_random_background()
-    return await _draw_user_info_common(img, user_id, DETAIL_MAP)
+    return await _draw_user_info_common(img, user_id, DETAIL_MAP, label_aliases=label_aliases, section_aliases=section_aliases)
 
 
-async def draw_user_info_img_with_default_bg(user_id, DETAIL_MAP):
+async def draw_user_info_img_with_default_bg(user_id, DETAIL_MAP, *, label_aliases=None, section_aliases=None):
     img = await asyncio.to_thread(_load_default_background)
-    return await _draw_user_info_common(img, user_id, DETAIL_MAP)
+    return await _draw_user_info_common(img, user_id, DETAIL_MAP, label_aliases=label_aliases, section_aliases=section_aliases)
 
 
 async def _load_random_background() -> Image.Image:
@@ -164,12 +164,14 @@ def _cover_resize(img: Image.Image, size: tuple[int, int]) -> Image.Image:
     return img.crop((left, top, left + target_w, top + target_h))
 
 
-async def _draw_user_info_common(img: Image.Image, user_id, DETAIL_MAP):
+async def _draw_user_info_common(img: Image.Image, user_id, DETAIL_MAP, *, label_aliases=None, section_aliases=None):
     avatar = await get_avatar_by_user_id_and_save(user_id)
-    return await asyncio.to_thread(_render_user_info, img, avatar, user_id, DETAIL_MAP)
+    return await asyncio.to_thread(_render_user_info, img, avatar, user_id, DETAIL_MAP, label_aliases, section_aliases)
 
 
-def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP):
+def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP, label_aliases=None, section_aliases=None):
+    _label = (lambda k: label_aliases.get(k, k)) if isinstance(label_aliases, dict) else (lambda k: k)
+    _section = (lambda t: section_aliases.get(t, t)) if isinstance(section_aliases, dict) else (lambda t: t)
     user_status = _copy_template("user_state.png", (450, 450))
     user_avatar = img_author(avatar, user_status)
     img.paste(user_avatar, (100, 100), mask=user_status.split()[-1])
@@ -199,7 +201,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
             "line3.png",
             LINE_RIGHT_SIZE,
             (550, 100 + index * 83),
-            key,
+            _label(key),
             value,
             text_x=70,
             max_width=350,
@@ -225,7 +227,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
     line_step_y = 86
     base_title_y = 605
     base_line_start_y = base_title_y + 89
-    _draw_section_title(img, "【基本信息】", (100, base_title_y))
+    _draw_section_title(img, _section("【基本信息】"), (100, base_title_y))
 
     for index, (key, value) in enumerate(base_items):
         _draw_info_line(
@@ -233,7 +235,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
             "line4.png",
             LINE_MAIN_SIZE,
             (100, base_line_start_y + index * line_step_y),
-            key,
+            _label(key),
             value,
             text_x=100,
             max_width=760,
@@ -246,7 +248,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
     ]
     sect_title_y = base_line_start_y + len(base_items) * line_step_y + 18
     sect_line_start_y = sect_title_y + 89
-    _draw_section_title(img, "【宗门信息】", (100, sect_title_y))
+    _draw_section_title(img, _section("【宗门信息】"), (100, sect_title_y))
 
     for index, (key, value) in enumerate(sect_items):
         _draw_info_line(
@@ -254,7 +256,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
             "line4.png",
             LINE_MAIN_SIZE,
             (100, sect_line_start_y + index * line_step_y),
-            key,
+            _label(key),
             value,
             text_x=100,
             max_width=760,
@@ -268,7 +270,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
     ]
     rank_title_y = sect_line_start_y + len(sect_items) * line_step_y + 18
     rank_line_start_y = rank_title_y + 89
-    _draw_section_title(img, "【排行信息】", (100, rank_title_y))
+    _draw_section_title(img, _section("【排行信息】"), (100, rank_title_y))
 
     for index, (key, value) in enumerate(rank_items):
         _draw_info_line(
@@ -276,7 +278,7 @@ def _render_user_info(img: Image.Image, avatar: Image.Image, user_id, DETAIL_MAP
             "line4.png",
             LINE_MAIN_SIZE,
             (100, rank_line_start_y + index * line_step_y),
-            key,
+            _label(key),
             value,
             text_x=100,
             max_width=760,

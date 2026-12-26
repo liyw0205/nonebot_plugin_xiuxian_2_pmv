@@ -39,6 +39,28 @@ class ImageRenderingIoTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, "buffer")
         image.io_draw_to.assert_awaited_once_with("长文本", "", True)
 
+    def test_prepare_does_not_measure_newlines_or_crash_on_raqm_error(self):
+        renderer = object.__new__(utils.Txt2Img)
+
+        class RaqmFont:
+            def getlength(self, text):
+                if text in {"\n", "\r"}:
+                    raise RuntimeError("raqm_layout() failed.")
+                return 10.0
+
+        renderer.use_font = RaqmFont()
+        renderer.img_width = 200
+        renderer.left_size = 10
+        renderer.right_size = 10
+        renderer.font_size = 20
+        renderer.line_num = 0
+
+        text, line_num = renderer.prepare("@nick\r\n世界Boss:\n测试", True)
+
+        self.assertIn("\n", text)
+        self.assertNotIn("\r", text)
+        self.assertGreaterEqual(line_num, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -43,7 +43,7 @@ async def ruozhiba_qa_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     if not instruction:
         await handle_send(
             bot, event,
-            "获取弱智吧问答失败：接口未返回问题",
+            "获取弱智吧问答失败：未能取得问题内容",
             md_type="娱乐",
             k1="重试", v1="弱智吧问答",
             k2="脑筋急转弯", v2="脑筋急转弯",

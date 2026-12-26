@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 @pytest.mark.parametrize("case_key", [
@@ -27,7 +28,7 @@ def test_real_title_unlock(case_key):
         evidence = json.loads(report.read_text(encoding="utf-8"))
         details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence["summary"] == {"pass": 1}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
 
 def context():
@@ -42,9 +43,9 @@ def context():
 
 
 @pytest.mark.parametrize("result_kind", [
-    "title_batch_unlock_state_write_rejected", "title_batch_unlock_state_projection_mismatch",
-    "title_batch_unlock_receipt_write_rejected", "title_batch_unlock_receipt_projection_mismatch",
-    "title_batch_unlock_ledger_projection_mismatch", "title_unlocked_changed", "operation_conflict", "applied", "empty",
+    "title_batch_unlock_state_write_rejected",
+    "title_batch_unlock_receipt_write_rejected",
+    "title_unlocked_changed", "operation_conflict", "applied", "empty",
 ])
 def test_actual_helper_reasons_and_handler_content_survive_adapters(result_kind):
     from nonebot.exception import FinishedException

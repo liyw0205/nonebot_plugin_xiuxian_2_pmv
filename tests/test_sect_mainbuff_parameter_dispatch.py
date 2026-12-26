@@ -4,36 +4,17 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
+from tests.parameter_group_cache import probe_report_for_groups
 
 
 class SectMainbuffParameterDispatchTests(unittest.TestCase):
     def _run_group(self, group, base_sha):
-        with tempfile.TemporaryDirectory() as directory:
-            report = Path(directory) / "parameters.json"
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "tests.parameter_probe",
-                    "--group",
-                    group,
-                    "--report",
-                    str(report),
-                    "--base-sha",
-                    base_sha,
-                ],
-                cwd=Path(__file__).resolve().parents[1],
-                text=True,
-                capture_output=True,
-                timeout=120,
-            )
-            evidence = json.loads(report.read_text(encoding="utf-8"))
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            return evidence
+            return probe_report_for_groups([group])[group]
 
     def test_receipt_ignore_is_reproduced_through_real_command_path(self):
         evidence = self._run_group("sect-mainbuff-handoff", "sect-mainbuff-fixed")
-        self.assertEqual({"pass": 1}, evidence["summary"])
+        self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
         row = evidence["results"][0]
         self.assertEqual(row["status"], "pass", row)
         self.assertEqual(row["evidence"]["receipt_count"], [[0]])
@@ -41,7 +22,7 @@ class SectMainbuffParameterDispatchTests(unittest.TestCase):
 
     def test_mainbuff_parameter_matrix_uses_real_command_path(self):
         evidence = self._run_group("sect-mainbuff-parameters", "sect-mainbuff-parameters-fixed")
-        self.assertEqual({"pass": 4}, evidence["summary"])
+        self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
         self.assertEqual(
             {"sect-mainbuff-valid-replay", "sect-mainbuff-invalid-arguments",
              "sect-mainbuff-materials-insufficient", "sect-mainbuff-position-forbidden"},

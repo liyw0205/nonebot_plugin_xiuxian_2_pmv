@@ -61,7 +61,6 @@ Docker 安装脚本新建容器默认只发布到宿主 `127.0.0.1`，远程访�
 | 日志 | `/logs` | 运行日志 |
 | 备份 | `/backups` | 本地/云端备份恢复 |
 | 更新 | `/update` | GitHub Release 检查与更新（管理员权限） |
-| 终端 | `/terminal` | 浏览器终端（管理员权限并需二次确认，高风险） |
 
 关闭面板：Linux/Termux 编辑项目根 `runtime.env`，设置 `XIUXIAN_WEB_STATUS=false` 后重启。
 Docker 在 `config/runtime.env` 设置同名变量，但已有容器普通重启不会重新读取该文件，需备份后安排人工维护重建；安装脚本不会自动重建。

@@ -60,7 +60,7 @@ def register(case):
             reply = content(await probe.command("我的成就", "我的成就 初心不改", number=999410, allow_exception=True))
             probe.evidence.update(reply=reply, original_signin=probe.rows(player,
                                   'SELECT "修仙签到" FROM isolated_achievement_statistics WHERE user_id=?', ("900001",)))
-            assert "定位号：" in reply and "内部异常" in reply and "【初心不改】" not in reply, reply
+            assert "定位号：" in reply and "暂时无法确认操作结果" in reply and "【初心不改】" not in reply, reply
             assert any("isolated_missing_statistics_source" in row["exception"] for row in probe.calls[-1]["logs"])
             assert database_projection(probe) == before
         finally:

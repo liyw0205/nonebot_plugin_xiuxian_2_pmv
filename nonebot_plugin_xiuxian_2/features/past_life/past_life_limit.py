@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from ...infrastructure.database.game_storage import PlayerDataManager
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.clock_parsing import business_now, to_business_naive
 from ...infrastructure.clock import SystemClock
 from ...paths import get_paths
 from ...infrastructure.cache.shared_read_cache import process_read_cache, shared_snapshot_key
@@ -259,16 +260,7 @@ class PastLifeLimit:
         return '"' + str(name).replace('"', '""') + '"'
 
     def _parse_run_time(self, value):
-        if not value:
-            return None
-        if isinstance(value, datetime):
-            return value
-        if isinstance(value, str):
-            try:
-                return datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
-            except ValueError:
-                return None
-        return None
+        return to_business_naive(value)
 
     def normalize_endings_log(self, endings_log):
         """按时间从旧到新整理结局记录，只保留最近十世。"""
@@ -290,7 +282,9 @@ class PastLifeLimit:
 
     def _get_refresh_slot_start(self, now=None):
         """前尘刷新段：每日 00:00 与 12:00。"""
-        now = now or self.clock.now()
+        now = to_business_naive(now) if now is not None else business_now(self.clock)
+        if now is None:
+            now = business_now(self.clock)
         refresh_hour = 12 if now.hour >= 12 else 0
         return now.replace(hour=refresh_hour, minute=0, second=0, microsecond=0)
 
@@ -298,7 +292,7 @@ class PastLifeLimit:
         return self._get_refresh_slot_start(now)
 
     def _get_next_refresh_time(self, now=None):
-        now = now or self.clock.now()
+        now = to_business_naive(now) if now is not None else business_now(self.clock)
         return self._get_refresh_slot_start(now) + timedelta(hours=REFRESH_INTERVAL_HOURS)
 
     def get_next_available_time(self, user_id):
@@ -306,7 +300,7 @@ class PastLifeLimit:
         last = self._parse_run_time(state.get("last_run_time"))
         if not last:
             return None
-        now = self.clock.now()
+        now = business_now(self.clock)
         if last < self._get_refresh_slot_start(now):
             return None
         return self._get_next_refresh_time(now)
@@ -324,7 +318,7 @@ class PastLifeLimit:
         next_time = self.get_next_available_time(user_id)
         if not next_time:
             return 0
-        remaining = next_time - self.clock.now()
+        remaining = next_time - business_now(self.clock)
         seconds = int(remaining.total_seconds())
         if seconds <= 0:
             return 0

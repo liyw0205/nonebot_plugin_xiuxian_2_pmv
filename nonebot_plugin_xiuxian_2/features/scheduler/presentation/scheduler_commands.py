@@ -519,6 +519,28 @@ async def reset_data_by_time_job():
 
 
 # =========================
+# 全局皮肤主题到期检测（每日 00:05）
+# =========================
+
+@scheduler.scheduled_job(
+    "cron",
+    hour=0,
+    minute=5,
+    second=0,
+    id="skin_global_theme_daily_check",
+    misfire_grace_time=1800,
+    coalesce=True,
+    max_instances=1
+)
+async def skin_global_theme_daily_check():
+    """每天 00:05 清理已到期的全局玩法主题，恢复默认/玩家个人皮肤。"""
+    from ....features.skins.global_theme import cleanup_expired_overrides
+
+    removed = await asyncio.to_thread(cleanup_expired_overrides)
+    logger.opt(colors=True).info(f"<cyan>[定时任务]</cyan> 全局皮肤主题到期检查完成，清理 {removed} 条")
+
+
+# =========================
 # 每 4 小时数据库备份
 # =========================
 
@@ -542,6 +564,14 @@ async def backup_database_files():
             logger.opt(colors=True).success("<cyan>[定时任务完成]</cyan> <green>数据库备份</green>")
         else:
             raise RuntimeError(str(message or "数据库备份返回失败状态"))
+    except asyncio.CancelledError:
+        # APScheduler cancels the coroutine while reloading or stopping the
+        # process.  The thread-pool backup may already have produced its local
+        # archive, and this is not a backup failure.  Swallow the cancellation
+        # only in this job so shutdown does not emit a misleading JOB_ERROR.
+        logger.opt(colors=True).warning(
+            "<yellow>[定时任务中断]</yellow> <yellow>数据库备份：服务正在重启，未等待本次备份结束。</yellow>"
+        )
     except Exception as e:
         logger.opt(colors=True).error(f"<red>[定时任务失败] 数据库备份: {e}</red>")
         raise

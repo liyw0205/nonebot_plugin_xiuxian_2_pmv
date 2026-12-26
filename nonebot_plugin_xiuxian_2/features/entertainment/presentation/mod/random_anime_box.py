@@ -91,7 +91,7 @@ async def anime_box_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     try:
         data = await _fetch_random_anime()
         if not data:
-            raise ValueError("接口未返回番剧数据")
+            raise ValueError("未能取得番剧信息")
         image_url = _anime_image(data)
         text = _anime_text(data)
         if image_url:

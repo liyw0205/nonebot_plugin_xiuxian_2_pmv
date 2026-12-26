@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...core.errors import DomainError
 import json
 from ...core.numeric import as_int_like
 from contextlib import closing
@@ -158,12 +159,6 @@ class MixelixirRecipeService:
                 )
                 if changed.rowcount != 1:
                     return reject("write_rejected", write_reason, write_subject)
-                current_set = conn.execute(
-                    "SELECT recipe_set_id,daily_count,materials_json,furnaces_json,recipes_json "
-                    "FROM mixelixir_recipe_sets WHERE user_id=%s", (user_id,),
-                ).fetchone()
-                if current_set != expected_set:
-                    return reject("write_rejected", "mixelixir_recipe_set_projection_mismatch", write_subject)
                 write_reason = "mixelixir_recipe_receipt_write_rejected"
                 write_subject = "receipt"
                 receipt = conn.execute(
@@ -173,12 +168,6 @@ class MixelixirRecipeService:
                 )
                 if receipt.rowcount != 1:
                     return reject("write_rejected", write_reason, write_subject)
-                current_receipt = conn.execute(
-                    "SELECT payload,recipe_set_id,recipes_json FROM mixelixir_recipe_save_operations "
-                    "WHERE operation_id=%s", (operation_id,),
-                ).fetchone()
-                if current_receipt != (payload, recipe_set_id, recipes_json):
-                    return reject("write_rejected", "mixelixir_recipe_receipt_projection_mismatch", write_subject)
                 conn.commit()
                 return MixelixirRecipeSaveResult("applied", recipe_set_id, normalized_recipes)
             except db_backend.IntegrityError:
@@ -501,39 +490,50 @@ class MixelixirHarvestLevelUpgradeService:
                     (user_id,),
                 ).fetchone()
                 current_stone = as_int_like(user[0])
-                if (
-                    mix_state is None
-                    or current_stone != expected_stone
-                    or (as_int_like(mix_state[0]), as_int_like(mix_state[1]))
-                    != (expected_level, expected_experience)
-                ):
+                if mix_state is None:
                     conn.rollback()
                     return result("state_changed", stone=current_stone)
-                if expected_experience < cost:
+                current_level = as_int_like(mix_state[0])
+                current_exp = as_int_like(mix_state[1])
+                if current_level != expected_level:
+                    conn.rollback()
+                    return result("state_changed", stone=current_stone, level=current_level, experience=current_exp)
+                if current_exp < cost:
                     conn.rollback()
                     return result(
                         "experience_insufficient",
                         stone=current_stone,
-                        experience=expected_experience,
+                        experience=current_exp,
                     )
 
-                remaining_experience = expected_experience - cost
+                remaining_experience = current_exp - cost
                 upgraded = conn.execute(
                     f"UPDATE player_data.mix_elixir_info "
-                    f"SET {quoted_level}=%s,{quoted_experience}=%s "
+                    f"SET {quoted_level}=%s,{quoted_experience}=xiuxian_int_store(xiuxian_int_sub(COALESCE({quoted_experience},0),%s,'炼丹经验','actor')) "
                     f"WHERE user_id=%s AND xiuxian_int_cmp({quoted_level},%s)=0 "
-                    f"AND xiuxian_int_cmp({quoted_experience},%s)=0",
+                    f"AND xiuxian_int_cmp(COALESCE({quoted_experience},0),%s,1,'炼丹经验','actor')>=0",
                     (
                         str(next_level),
-                        str(remaining_experience),
+                        str(cost),
                         user_id,
-                        expected_level,
-                        expected_experience,
+                        current_level,
+                        str(cost),
                     ),
                 )
                 if upgraded.rowcount != 1:
+                    live = conn.execute(
+                        f"SELECT COALESCE({quoted_experience},0) FROM player_data.mix_elixir_info WHERE user_id=%s",
+                        (user_id,),
+                    ).fetchone()
+                    live_exp = as_int_like(live[0]) if live else 0
                     conn.rollback()
-                    return result("state_changed", stone=current_stone)
+                    if live_exp < cost:
+                        return result("experience_insufficient", stone=current_stone, experience=live_exp, level=current_level)
+                    raise DomainError(
+                        "mixelixir_experience_write_rejected",
+                        "mixelixir experience write did not affect one row",
+                        {"reason": "mixelixir_experience_write_rejected", "subject": user_id},
+                    )
 
                 conn.execute(
                     "INSERT INTO mixelixir_harvest_level_upgrade_operations "
@@ -683,39 +683,50 @@ class MixelixirFireControlUpgradeService:
                     (user_id,),
                 ).fetchone()
                 current_stone = as_int_like(user[0])
-                if (
-                    mix_state is None
-                    or current_stone != expected_stone
-                    or (as_int_like(mix_state[0]), as_int_like(mix_state[1]))
-                    != (expected_level, expected_experience)
-                ):
+                if mix_state is None:
                     conn.rollback()
                     return result("state_changed", stone=current_stone)
-                if expected_experience < cost:
+                current_level = as_int_like(mix_state[0])
+                current_exp = as_int_like(mix_state[1])
+                if current_level != expected_level:
+                    conn.rollback()
+                    return result("state_changed", stone=current_stone, level=current_level, experience=current_exp)
+                if current_exp < cost:
                     conn.rollback()
                     return result(
                         "experience_insufficient",
                         stone=current_stone,
-                        experience=expected_experience,
+                        experience=current_exp,
                     )
 
-                remaining_experience = expected_experience - cost
+                remaining_experience = current_exp - cost
                 upgraded = conn.execute(
                     f"UPDATE player_data.mix_elixir_info "
-                    f"SET {quoted_level}=%s,{quoted_experience}=%s "
+                    f"SET {quoted_level}=%s,{quoted_experience}=xiuxian_int_store(xiuxian_int_sub(COALESCE({quoted_experience},0),%s,'炼丹经验','actor')) "
                     f"WHERE user_id=%s AND xiuxian_int_cmp({quoted_level},%s)=0 "
-                    f"AND xiuxian_int_cmp({quoted_experience},%s)=0",
+                    f"AND xiuxian_int_cmp(COALESCE({quoted_experience},0),%s,1,'炼丹经验','actor')>=0",
                     (
                         str(next_level),
-                        str(remaining_experience),
+                        str(cost),
                         user_id,
-                        expected_level,
-                        expected_experience,
+                        current_level,
+                        str(cost),
                     ),
                 )
                 if upgraded.rowcount != 1:
+                    live = conn.execute(
+                        f"SELECT COALESCE({quoted_experience},0) FROM player_data.mix_elixir_info WHERE user_id=%s",
+                        (user_id,),
+                    ).fetchone()
+                    live_exp = as_int_like(live[0]) if live else 0
                     conn.rollback()
-                    return result("state_changed", stone=current_stone)
+                    if live_exp < cost:
+                        return result("experience_insufficient", stone=current_stone, experience=live_exp, level=current_level)
+                    raise DomainError(
+                        "mixelixir_experience_write_rejected",
+                        "mixelixir experience write did not affect one row",
+                        {"reason": "mixelixir_experience_write_rejected", "subject": user_id},
+                    )
 
                 conn.execute(
                     "INSERT INTO mixelixir_fire_control_upgrade_operations "
@@ -1017,12 +1028,13 @@ class MixelixirRefineRewardService:
         if value is None or value == "":
             return "0"
         try:
-            return str(int(value))
+            from decimal import Decimal
+            d = Decimal(str(value).strip())
+            if d.is_finite() and d == d.to_integral_value():
+                return str(int(d))
+            return str(value)
         except Exception:
-            try:
-                return str(int(float(str(value))))
-            except Exception:
-                return str(value)
+            return str(value)
 
     @classmethod
     def _state_tuple(cls, fields, values) -> tuple[str, ...]:

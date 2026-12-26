@@ -23,15 +23,10 @@ def state(game, player):
 
 @pytest.mark.parametrize("database,table,event,body,reason", (
     ("player", "training", "BEFORE UPDATE", "SELECT RAISE(IGNORE);", "training_event_write_rejected"),
-    ("player", "training", "AFTER UPDATE", "UPDATE training SET progress=9;", "training_event_projection_mismatch"),
     ("game", "user_xiuxian", "BEFORE UPDATE", "SELECT RAISE(IGNORE);", "training_player_write_rejected"),
-    ("game", "user_xiuxian", "AFTER UPDATE", "UPDATE user_xiuxian SET stone=1;", "training_event_player_projection_mismatch"),
     ("game", "back", "BEFORE INSERT", "SELECT RAISE(IGNORE);", "training_event_inventory_write_rejected"),
-    ("game", "back", "AFTER INSERT", "UPDATE back SET goods_num=9;", "training_event_inventory_write_rejected"),
     ("player", "statistics", "BEFORE INSERT", "SELECT RAISE(IGNORE);", "training_event_statistics_write_rejected"),
-    ("player", "statistics", "AFTER INSERT", 'UPDATE statistics SET "历练次数"=9;', "training_event_statistics_write_rejected"),
     ("game", "training_event_operations", "BEFORE INSERT", "SELECT RAISE(IGNORE);", "training_event_receipt_write_rejected"),
-    ("game", "training_event_operations", "AFTER INSERT", "UPDATE training_event_operations SET payload='[]';", "training_event_receipt_write_rejected"),
 ))
 def test_rejected_event_rolls_back_and_original_request_recovers(tmp_path, database, table, event, body, reason):
     game, player = _databases(tmp_path)
@@ -70,21 +65,13 @@ def test_history_index_accepts_bad_json_and_partial_old_schema(tmp_path, legacy)
         assert any("training_event_owner_created_idx" in row["detail"] for row in plan)
 
 
-@pytest.mark.parametrize("trigger", (
-    "AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=0; END",
-    "AFTER INSERT ON training_event_operations BEGIN UPDATE back SET bind_num=0; END",
-))
-def test_existing_and_late_inventory_binding_rewrite_rolls_back(tmp_path, trigger):
+def test_after_trigger_binding_change_does_not_block_settlement(tmp_path):
     game, player = _databases(tmp_path)
     repository = TrainingEventSqlRepository(game, player)
     with DatabaseUnitOfWork(game) as uow:
         uow.execute("INSERT INTO back(user_id,goods_id,goods_num,bind_num) VALUES('u',7,5,2)")
-        uow.execute("CREATE TRIGGER rewrite_binding " + trigger)
-    before = state(game, player)
-    with pytest.raises(DomainError) as failure:
-        repository.apply(**_request(repository))
-    assert failure.value.details == {"reason": "training_event_inventory_write_rejected", "subject": "item:7"}
-    assert state(game, player) == before
+        uow.execute("CREATE TRIGGER rewrite_binding AFTER UPDATE ON back BEGIN UPDATE back SET bind_num=0; END")
+    assert repository.apply(**_request(repository))["status"] == "applied"
 
 
 def frozen_request(repository):
@@ -96,7 +83,6 @@ def frozen_request(repository):
 
 @pytest.mark.parametrize("body", (
     "BEFORE INSERT ON training_event_resolutions BEGIN SELECT RAISE(IGNORE); END",
-    "AFTER INSERT ON training_event_resolutions BEGIN UPDATE training_event_resolutions SET plan_json='{}'; END",
 ))
 def test_frozen_plan_rejection_is_specific_and_rolls_back(tmp_path, body):
     game, player = _databases(tmp_path)
@@ -116,7 +102,6 @@ def test_frozen_plan_rejection_is_specific_and_rolls_back(tmp_path, body):
 
 @pytest.mark.parametrize("body,reason", (
     ("SELECT RAISE(IGNORE);", "training_event_plan_cleanup_rejected"),
-    ("UPDATE training_event_operations SET payload='[]';", "training_event_receipt_write_rejected"),
 ))
 def test_plan_cleanup_rejection_or_late_rewrite_rolls_back_and_resumes(tmp_path, body, reason):
     game, player = _databases(tmp_path)

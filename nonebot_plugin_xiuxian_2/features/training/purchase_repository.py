@@ -322,73 +322,60 @@ class TrainingPurchaseSqlRepository:
                 return self._result("state_changed", quantity, unit_cost, points=expected_points, reason="training_missing")
             current_weekly = _normalize_weekly(training["weekly"], today)
             current_points = require_exact_integer(training["points"], field="training_points", subject=user_id)
-            if current_points != expected_points or current_weekly != weekly:
-                return self._result("state_changed", quantity, unit_cost, points=expected_points,
-                                    reason="training_points_changed" if current_points != expected_points else "weekly_purchase_changed")
-            purchased = int(weekly.get(str(item_id), 0))
+            purchased = int(current_weekly.get(str(item_id), 0))
             if purchased + quantity > weekly_limit:
                 return self._result(
-                    "limit_reached", quantity, unit_cost, points=expected_points, purchased=purchased
+                    "limit_reached", quantity, unit_cost, points=current_points, purchased=purchased
                 )
             cost = quantity * unit_cost
-            if expected_points < cost:
+            if current_points < cost:
                 return self._result(
-                    "points_insufficient", quantity, unit_cost, points=expected_points, purchased=purchased
+                    "points_insufficient", quantity, unit_cost, points=current_points, purchased=purchased
                 )
 
             back_columns = {
                 str(row["name"]) for row in uow.query_all("PRAGMA table_info(back)")
             }
-            inventory_select = "COALESCE(goods_num,0) AS goods_num"
-            if "bind_num" in back_columns:
-                inventory_select += ",COALESCE(bind_num,0) AS bind_num"
             inventory_row = uow.query_one(
-                f"SELECT {inventory_select} FROM back WHERE user_id=? AND goods_id=?",
+                "SELECT COALESCE(goods_num,0) AS goods_num FROM back WHERE user_id=? AND goods_id=?",
                 (user_id, item_id),
             )
             inventory = int(inventory_row["goods_num"]) if inventory_row else 0
-            previous_bind = int(inventory_row["bind_num"]) if inventory_row and "bind_num" in back_columns else 0
             if inventory + quantity > max_goods_num:
                 return self._result(
                     "inventory_full", quantity, unit_cost, points=expected_points,
                     purchased=purchased, inventory=inventory,
                     subject=f"item:{item_id}",
                 )
-            points, purchased, inventory = expected_points - cost, purchased + quantity, inventory + quantity
+            weekly = dict(current_weekly)
+            purchased += quantity
             weekly[str(item_id)] = purchased
             weekly_json = json.dumps(weekly, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            points_after = current_points - cost
+            inventory_after = inventory + quantity
+            # Deduct points atomically with a live balance floor; never compare snapshots.
             changed = uow.execute(
-                "UPDATE player_data.training SET points=?,weekly_purchases=? "
-                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(points,0),?,1)=0",
-                (bind_sqlite_param(points, exact=True), weekly_json, user_id, bind_sqlite_param(expected_points, exact=True)),
+                "UPDATE player_data.training SET "
+                "points=xiuxian_int_store(xiuxian_int_sub(COALESCE(points,0),?,'training_points','actor')),"
+                "weekly_purchases=? "
+                "WHERE user_id=? AND xiuxian_int_cmp(COALESCE(points,0),?,1,'training_points','actor')>=0",
+                (bind_sqlite_param(cost, exact=True), weekly_json, user_id, bind_sqlite_param(cost, exact=True)),
             )
             if changed.rowcount != 1:
+                # Re-read once only to distinguish a real insufficient balance from a trigger RAISE(IGNORE).
+                live = uow.query_one(
+                    "SELECT points FROM player_data.training WHERE user_id=?",
+                    (user_id,),
+                )
+                live_points = require_exact_integer(as_int_like(live["points"]), field="training_points", subject=user_id) if live else 0
+                if live_points < cost:
+                    return self._result(
+                        "points_insufficient", quantity, unit_cost, points=live_points, purchased=purchased
+                    )
                 raise DomainError(
                     "training_purchase_state_write_rejected",
                     "training purchase state write did not affect one row",
                     {"reason": "training_purchase_state_write_rejected", "subject": user_id},
-                )
-            saved = uow.query_one(
-                "SELECT points,weekly_purchases FROM player_data.training WHERE user_id=?",
-                (user_id,),
-            )
-            if saved is None:
-                raise DomainError(
-                    "training_points_projection_mismatch",
-                    "training state disappeared after purchase",
-                    {"reason": "training_points_projection_mismatch", "subject": user_id},
-                )
-            if require_exact_integer(saved["points"], field="training_points", subject=user_id) != points:
-                raise DomainError(
-                    "training_points_projection_mismatch",
-                    "training points did not persist exactly",
-                    {"reason": "training_points_projection_mismatch", "subject": user_id},
-                )
-            if _normalize_weekly(saved["weekly_purchases"], today) != weekly:
-                raise DomainError(
-                    "training_weekly_purchases_projection_mismatch",
-                    "training weekly purchases did not persist exactly",
-                    {"reason": "training_weekly_purchases_projection_mismatch", "subject": user_id},
                 )
 
             timestamp = self.clock.now().isoformat(sep=" ", timespec="seconds")
@@ -438,26 +425,10 @@ class TrainingPurchaseSqlRepository:
                         {"reason": "training_inventory_write_rejected", "subject": user_id},
                     )
 
-            saved_inventory = uow.query_one(
-                f"SELECT {inventory_select} FROM back WHERE user_id=? AND goods_id=?",
-                (user_id, item_id),
-            )
-            expected_bind = previous_bind + quantity if "bind_num" in back_columns and bind_flag else previous_bind
-            if (
-                saved_inventory is None
-                or int(saved_inventory["goods_num"]) != inventory
-                or ("bind_num" in back_columns and int(saved_inventory["bind_num"]) != expected_bind)
-            ):
-                raise DomainError(
-                    "training_inventory_projection_mismatch",
-                    "training inventory did not persist exactly",
-                    {"reason": "training_inventory_projection_mismatch", "subject": user_id},
-                )
-
             receipt = uow.execute(
                 "INSERT INTO training_purchase_operations"
                 "(operation_id,payload,quantity,cost,points,purchased,inventory) VALUES(?,?,?,xiuxian_int_store(?,'stone','actor'),xiuxian_int_store(?,'training_points','actor'),?,?)",
-                (operation_id, payload, quantity, bind_sqlite_param(cost, exact=True), bind_sqlite_param(points, exact=True), purchased, inventory),
+                (operation_id, payload, quantity, bind_sqlite_param(cost, exact=True), bind_sqlite_param(points_after, exact=True), purchased, inventory_after),
             )
             if receipt.rowcount != 1:
                 raise DomainError(
@@ -465,26 +436,7 @@ class TrainingPurchaseSqlRepository:
                     "training purchase receipt insert did not affect one row",
                     {"reason": "training_purchase_receipt_write_rejected", "subject": user_id},
                 )
-            saved_receipt = uow.query_one(
-                "SELECT payload,quantity,cost,points,purchased,inventory "
-                "FROM training_purchase_operations WHERE operation_id=?",
-                (operation_id,),
-            )
-            if (
-                saved_receipt is None
-                or not operation_payload_matches(saved_receipt["payload"], payload)
-                or int(saved_receipt["quantity"]) != quantity
-                or require_exact_integer(saved_receipt["cost"], field="training_receipt_cost", subject=user_id) != cost
-                or require_exact_integer(saved_receipt["points"], field="training_receipt_points", subject=user_id) != points
-                or int(saved_receipt["purchased"]) != purchased
-                or int(saved_receipt["inventory"]) != inventory
-            ):
-                raise DomainError(
-                    "training_purchase_receipt_projection_mismatch",
-                    "training purchase receipt did not persist exactly",
-                    {"reason": "training_purchase_receipt_projection_mismatch", "subject": user_id},
-                )
-            return TrainingPurchaseResult("applied", quantity, cost, points, purchased, inventory)
+            return TrainingPurchaseResult("applied", quantity, cost, points_after, purchased, inventory_after)
 
 
 __all__ = ["TrainingPurchaseResult", "TrainingPurchaseSqlRepository"]

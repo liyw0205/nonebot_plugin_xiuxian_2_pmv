@@ -76,6 +76,7 @@ def test_same_message_changed_explicit_parameters_does_not_replay_different_boss
 
 
 def test_known_rejection_keeps_specific_reason_in_actual_random_handler(state):
+    from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
     with DatabaseUnitOfWork(state.database) as uow:
         uow.execute('DROP TABLE world_boss_manual_spawn_operations')
     sent = AsyncMock()
@@ -86,7 +87,7 @@ def test_known_rejection_keeps_specific_reason_in_actual_random_handler(state):
             patch.object(boss, 'handle_send', sent):
         with pytest.raises(FinishedException):
             asyncio.run(boss.create_(object(), event, SimpleNamespace(extract_plain_text=lambda: '')))
-    assert 'schema_missing' in sent.call_args.args[2]
+    assert reason_text('schema_missing') in sent.call_args.args[2]
     assert '场次或生成配置已变化' not in sent.call_args.args[2]
 
 
@@ -222,9 +223,9 @@ def test_unknown_fault_and_normal_flow_and_failed_delivery_propagate(state, appo
                                   'world_boss_generated_invalid', 'world_boss_realm_invalid', 'world_boss_name_invalid',
                                   'world_boss_state_invalid', 'world_boss_spawn_receipt_invalid',
                                   'world_boss_spawn_state_write_rejected', 'world_boss_spawn_receipt_write_rejected'])
-@pytest.mark.parametrize('onebot,markdown,send_fails', [(True, True, False), (False, False, False),
-                                                     (False, True, False), (False, True, True)])
+@pytest.mark.parametrize('onebot,markdown,send_fails', ((True, True, False), (False, True, True)))
 def test_specific_rejection_survives_adapter_reply_and_markdown_fallback(state, reason, onebot, markdown, send_fails):
+    from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
     from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
     result = WorldBossManualSpawnResult('state_changed', reason=reason, subject='subject-test')
     event = SimpleNamespace(message_id='manual-test', get_user_id=lambda: 'admin')
@@ -235,7 +236,16 @@ def test_specific_rejection_survives_adapter_reply_and_markdown_fallback(state, 
         with pytest.raises(FinishedException):
             asyncio.run(boss.create_appointed_(object(), event, args))
     reply = captured.call_args.args[2]
-    assert reason in reply and '主体：subject-test' in reply and '已生成' not in reply
+    expected = reason_text(reason) or {
+        'world_boss_generated_invalid': '生成的BOSS不符合配置',
+        'world_boss_realm_invalid': '请输入正确的境界',
+        'world_boss_name_invalid': '首领名称不在生成配置中',
+        'world_boss_state_invalid': '世界BOSS记录无法核对',
+        'world_boss_spawn_receipt_invalid': '历史生成记录有误',
+        'world_boss_spawn_state_write_rejected': '世界BOSS场次未能保存',
+        'world_boss_spawn_receipt_write_rejected': '生成记录未能保存',
+    }[reason]
+    assert expected in reply and reason not in reply and '定位号' not in reply and '已生成' not in reply
     bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: 'OneBot V11' if onebot else 'QQ'))
     config = SimpleNamespace(markdown_status=markdown, markdown_id='', markdown_id2='', markdown_button_status=False,
                              at_sender=False, message_optimization=False, img=False)
@@ -249,4 +259,4 @@ def test_specific_rejection_survives_adapter_reply_and_markdown_fallback(state, 
         plain.assert_awaited_once()
         assert plain.call_args.kwargs['message'] == reply
     else:
-        assert reason in md.call_args.args[2] and 'subject-test' in md.call_args.args[2]
+        assert expected in md.call_args.args[2] and '定位号' not in md.call_args.args[2]

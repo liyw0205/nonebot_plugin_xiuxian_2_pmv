@@ -823,291 +823,192 @@
       }
     },
     {
-      "id": "command:entertainment:newapi信息",
-      "kind": "commands",
-      "entry": "entertainment:newapi信息 (aliases: )",
-      "status": "已迁移",
-      "reason": "The information handler resolves credentials from the feature-owned SQLite account repository and returns secret-bearing values only inside a repr-redacted DTO. Remote user-info requests preserve token/cookie inference when mode is absent, use a no-retry client, a 5/15 second timeout, a 512 KiB streaming response cap, at most eight selected accounts, and four concurrent blocking tasks. The compatibility handler formats and sends a UTF-8 byte-bounded reply, including reserved room for its truncation notice. Existing JSON credentials are imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi信息",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi信息",
+      "entry": "newapi信息",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:279 newapi_info_cmd = on_command('newapi信息') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403 newapi_info_ -> run_blocking_io(EntertainmentApplication.resolve_info_targets) -> EntertainmentRepository.resolve_info_targets -> bounded SQLite account query -> NewApiCheckinTarget DTOs",
-        "EntertainmentRepository.resolve_info_targets -> at most 8 selected targets; missing, invalid, corrupt, or over-row database state returns a status without reading or rewriting legacy credential JSON",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403 newapi_info_ -> bounded semaphore(4) -> _fetch_info_for_target -> run_blocking_io(fetch_user_self, timeout=18) -> GET /api/user/self with Authorization or Cookie credentials",
-        "fetch_user_self -> newapi_client._request -> info_http_client(retries=0, timeout=(5,15)) -> streaming JSON response cap 512 KiB -> close response -> bounded result",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403 newapi_info_ -> format_user_info_block -> format_user_info_reply (64 KiB UTF-8 byte bound with truncation notice reserved) -> handle_send -> adapter sender/message-history path"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:42",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:31-35",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:18-27,85-214",
-        "nonebot_plugin_xiuxian_2/features/entertainment/schemas.py:27-50",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_client.py:8-17,45-54,93-191,210-269",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:264-275,402-442",
-        "nonebot_plugin_xiuxian_2/infrastructure/http/proxy.py:155-185",
-        "nonebot_plugin_xiuxian_2/features/entertainment/io_runtime.py:36-73",
-        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-268",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_sender.py:66-85",
-        "tests/test_entertainment_account_list_repository.py:82-111",
-        "tests/test_entertainment_newapi_list_contract.py:61-81",
-        "tests/test_newapi_checkin_client.py:59-94",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:279",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:403"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi信息"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi信息"
       }
     },
     {
-      "id": "command:entertainment:newapi删除",
-      "kind": "commands",
-      "entry": "entertainment:newapi删除 (aliases: newapi解绑)",
-      "status": "已迁移",
-      "reason": "Account deletion now mutates feature-owned SQLite rows through EntertainmentApplication and EntertainmentRepository. The account mutation and operation-ledger receipt commit in the same immediate transaction; a prior started operation with unknown outcome is explicitly rejected rather than blindly replayed. Legacy JSON credentials are imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi删除",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi删除",
+      "entry": "newapi删除",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:280 newapi_del_cmd = on_command('newapi删除') aliases=newapi解绑 -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:446 newapi_del_ -> parse requested account indices -> run_blocking_io(newapi_store.delete_accounts, deterministic message operation_id)",
-        "newapi_store.delete_accounts -> EntertainmentApplication.delete_accounts -> EntertainmentRepository.delete_accounts",
-        "EntertainmentRepository._write_operation -> one immediate SQLite UoW begins the operation ledger, mutates entertainment_newapi_accounts, and writes the outcome receipt before commit",
-        "EntertainmentRepository.delete_accounts -> remove all rows or reindex surviving rows in entertainment_newapi_accounts; no runtime JSON read/write",
-        "a legacy started operation whose outcome cannot be confirmed is recorded as rejected and returned without blindly replaying a delete; callers must check account state",
-        "successful outcome -> newapi_del_ handle_send -> adapter sender/message-history path; legacy JSON remains retained migration source data"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:104-129",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:445-468",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:110-130",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:301-430",
-        "nonebot_plugin_xiuxian_2/infrastructure/database/ledger.py:106-143",
-        "tests/test_entertainment_delete_repository.py:1-106",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:280",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:446"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi删除"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi删除"
       }
     },
     {
-      "id": "command:entertainment:newapi帮助",
-      "kind": "commands",
-      "entry": "entertainment:newapi帮助 (aliases: newapi)",
-      "status": "允许保留的兼容路径",
-      "reason": "The default handler sends only the built-in help text and does not read NewAPI account/history state or call the remote API. Startup import creates the module's empty data directories and initializes path-only store objects; the shared cooldown reads runtime config and uses transient rate-limit state, while delivery may write generic message history. Keep this user-facing adapter through the compatibility period; P7 independently governs release-based removal.",
+      "id": "legacy-command-not-registered:entertainment:newapi帮助",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi帮助",
+      "entry": "newapi帮助",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:275 newapi_help_cmd = on_command('newapi帮助') aliases=NewAPI帮助,newapi -> compatibility matcher",
-        "xiuxian_entertainment package import -> newapi_commands imports newapi_store -> ensure newapi_bindings and newapi_checkin_history directories; construct EntertainmentApplication/Repository without opening the database or account files",
-        "newapi_help_cmd parameterless Cooldown -> JsonConfig reads config.json (creates defaults only if missing) through its single class-level mtime cache -> limit_all_run updates process-local user counters, reset by the one-minute scheduler; per-command cooldown entries expire after 2 seconds",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:309 newapi_help_ -> sends static __NEWAPI_HELP__ text through handle_send -> delivery_service.reply -> adapter sender -> shared operational message-history writer when enabled; no newapi_store/newapi_client call and no NewAPI business-state read/write or HTTP request"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:42",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:21-32",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:21-28",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:9-11",
-        "nonebot_plugin_xiuxian_2/features/_migrated_application.py:46-50",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:10-14",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/cooldown.py:38-48,216-264,293-324,399-418",
-        "nonebot_plugin_xiuxian_2/infrastructure/config/main.py:360-363,422-448",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py:1295-1395,1397-1423",
-        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-263",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_records.py:399-432",
-        "nonebot_plugin_xiuxian_2/infrastructure/database/message_archive.py:161-168,781-808",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:239-266",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:275",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:309"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi帮助"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi帮助"
       }
     },
     {
-      "id": "command:entertainment:newapi查看",
-      "kind": "commands",
-      "entry": "entertainment:newapi查看 (aliases: newapi列表, newapi绑定列表)",
-      "status": "已迁移",
-      "reason": "The default listing read now goes through EntertainmentApplication.list_account_summaries -> EntertainmentRepository and returns a bounded, secret-free summary DTO from feature-owned SQLite state. Existing account JSON is imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi查看",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi查看",
+      "entry": "newapi查看",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:277 newapi_list_cmd = on_command('newapi查看') aliases=newapi列表,newapi绑定列表 -> compatibility matcher",
-        "xiuxian_entertainment package import -> newapi_commands imports newapi_store -> constructs EntertainmentApplication/Repository without opening the database or account files",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:346 newapi_list_ -> run_blocking_io(_format_list_message) -> newapi_store.list_account_summaries -> EntertainmentApplication.list_account_summaries -> EntertainmentRepository.list_account_summaries",
-        "repository queries entertainment_newapi_accounts with a 48-row cap; no runtime credential JSON read/write",
-        "repository projects only api_user_id/mode/base_url/label/auto_checkin into NewApiAccountSummary; secret/token/cookie values never leave the repository, URL userinfo/query/fragment are omitted, and display fields are bounded",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:346 newapi_list_ -> handle_send -> delivery_service.reply -> adapter sender -> shared operational message-history writer when enabled; rendered list is capped at 64 KiB and this path makes no business-state mutation or NewAPI HTTP request",
-        "parameterless Cooldown -> shared JsonConfig/config cache and process-local rate counters; this generic command middleware is recorded separately in backlog where its user-cardinality limit is absent"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py:42",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:21-32,68-86",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:9-22",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:9-105",
-        "nonebot_plugin_xiuxian_2/features/entertainment/schemas.py:17-31",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/cooldown.py:38-48,216-264,293-324,399-418",
-        "nonebot_plugin_xiuxian_2/infrastructure/config/main.py:360-363,422-448",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_helpers.py:1295-1395,1397-1423",
-        "nonebot_plugin_xiuxian_2/infrastructure/messaging/delivery.py:226-263",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/message_records.py:399-432",
-        "nonebot_plugin_xiuxian_2/infrastructure/database/message_archive.py:161-168,781-808",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:150-180",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:277",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:346"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi查看"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi查看"
       }
     },
     {
-      "id": "command:entertainment:newapi签到",
-      "kind": "commands",
-      "entry": "entertainment:newapi签到 (aliases: )",
-      "status": "已迁移",
-      "reason": "Manual check-in now resolves credential targets through EntertainmentApplication -> EntertainmentRepository with a 1 MiB file cap, 48-row cap, bounded credential fields, and a selector/range cap; missing, invalid, or oversized files are not created, backed up, or rewritten. The POST response is streamed with a 1 MiB cap, aggregate reply is capped at 64 KiB, and the three-row JSON history is updated through a bounded 64 KiB atomic writer. Persistent credentials/history remain compatibility data, not disposable cache.",
+      "id": "legacy-command-not-registered:entertainment:newapi签到",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi签到",
+      "entry": "newapi签到",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:278 newapi_checkin_cmd = on_command('newapi签到') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353 newapi_checkin_ -> run_blocking_io(newapi_store.resolve_checkin_targets) -> EntertainmentApplication.resolve_checkin_targets -> EntertainmentRepository.resolve_checkin_targets -> bounded SQLite account selection; account index, selector length, range span, credential fields, and account count are capped",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353 newapi_checkin_ -> run_blocking_io(_run_manual_checkin_for_target) -> NewAPI POST /api/user/checkin through shared http_client.request(stream=True); decoded response bytes are capped at 1 MiB and the response is closed",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:194 _run_checkin_for_target -> newapi_store.append_checkin_history -> EntertainmentApplication.append_checkin_history -> EntertainmentRepository.append_checkin_history -> replace the user's three bounded SQL history rows",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353 newapi_checkin_ formats at most 64 KiB of aggregate results and sends through handle_send; scheduled auto-check-in remains on its separate frozen path"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:190-243,352-400",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:100-103",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:23-42",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:90-225",
-        "nonebot_plugin_xiuxian_2/features/entertainment/schemas.py:35-55",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_client.py:92-164,179-186",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:278",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:353"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi签到"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi签到"
       }
     },
     {
-      "id": "command:entertainment:newapi签到历史",
-      "kind": "commands",
-      "entry": "entertainment:newapi签到历史 (aliases: newapi签到记录)",
-      "status": "已迁移",
-      "reason": "The history command reads the three-row, bounded NewAPI history owned by entertainment_newapi_checkin_history through EntertainmentApplication and EntertainmentRepository. History URL display data is sanitized and the reply is byte bounded; legacy JSON history is imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi签到历史",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi签到历史",
+      "entry": "newapi签到历史",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:281 newapi_history_cmd = on_command('newapi签到历史') aliases=newapi签到记录 -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:494 newapi_history_ -> run_blocking_io(_format_checkin_history) -> newapi_store.load_checkin_history -> EntertainmentApplication.list_checkin_history -> EntertainmentRepository.list_checkin_history -> bounded SQL history query -> handle_send"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:471-497",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:101-103",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:138-160",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:487-510",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:281",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:494"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi签到历史"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi签到历史"
       }
     },
     {
-      "id": "command:entertainment:newapi绑定",
-      "kind": "commands",
-      "entry": "entertainment:newapi绑定 (aliases: )",
-      "status": "已迁移",
-      "reason": "Account binding validates bounded credentials and inserts them into entertainment_newapi_accounts through EntertainmentApplication and EntertainmentRepository. The SQL account mutation and operation-ledger receipt commit atomically; no runtime JSON account write remains. Existing JSON accounts are imported once by legacy.entertainment.003 and retained as source data.",
+      "id": "legacy-command-not-registered:entertainment:newapi绑定",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi绑定",
+      "entry": "newapi绑定",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:276 newapi_bind_cmd = on_command('newapi绑定') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:315 newapi_bind_ -> run_blocking_io(newapi_store.append_account, message operation_id) -> EntertainmentApplication.bind_newapi_account -> EntertainmentRepository.bind_account -> validate fields and cap at 48 -> insert entertainment_newapi_accounts and operation-ledger receipt in one immediate transaction -> handle_send"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:315-342",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:49-78",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:101-109",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:297-355",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:276",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:315"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi绑定"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi绑定"
       }
     },
     {
-      "id": "command:entertainment:newapi自动签到",
-      "kind": "commands",
-      "entry": "entertainment:newapi自动签到 (aliases: )",
-      "status": "已迁移",
-      "reason": "The command toggles auto_checkin in the feature-owned SQL account repository with an operation-ledger receipt in the same transaction. The daily scheduler consumes bounded SQL pages of account snapshots and writes results to the same SQL history owner; check-in POST requests use the no-retry client and remain outside the event loop.",
+      "id": "legacy-command-not-registered:entertainment:newapi自动签到",
+      "kind": "legacy-command-exclusion",
+      "feature": "entertainment",
+      "name": "newapi自动签到",
+      "entry": "newapi自动签到",
+      "status": "不可达",
+      "reason": "NewAPI 指令系列已按需求下架移除，生产默认入口 entertainment_commands 不再导入 newapi_commands，玩家侧无此命令入口。",
       "call_graph": [
-        "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
-        "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
-        "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:282 newapi_auto_cmd = on_command('newapi自动签到') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:501 newapi_auto_ -> run_blocking_io(newapi_store.toggle_auto_checkin, message operation_id) -> EntertainmentApplication.toggle_auto_checkin -> EntertainmentRepository.toggle_auto_checkin -> update account and operation ledger in one immediate transaction -> handle_send",
-        "newapi_scheduler.newapi_auto_checkin_daily -> run_scheduled_auto_checkins -> bounded pages from newapi_store.list_auto_checkin_bindings -> EntertainmentApplication.list_auto_checkin_targets -> EntertainmentRepository.list_auto_checkin_targets -> _run_checkin_for_target -> SQL check-in history"
+        "features/entertainment/presentation/entertainment_commands.py does not import presentation/mod/newapi_commands; no legacy on_command('newapi...') registered in default startup closure"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
-        "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:225-258,500-512",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_store.py:131-151",
-        "nonebot_plugin_xiuxian_2/features/entertainment/application.py:97-142",
-        "nonebot_plugin_xiuxian_2/features/entertainment/repository.py:243-291,431-510",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_scheduler.py:7-28",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:282",
-        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/mod/newapi_commands.py:501"
+        "nonebot_plugin_xiuxian_2/features/entertainment/presentation/entertainment_commands.py",
+        "tests/test_phase2_legacy_path_gate.py"
       ],
-      "source_declaration_found": true,
+      "legacy_command_exclusion": {
+        "feature": "entertainment",
+        "name": "newapi自动签到"
+      },
       "source": {
         "feature": "entertainment",
         "name": "newapi自动签到"
@@ -1728,15 +1629,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:81 impart_info = on_command('传承信息') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:685 impart_info_ -> ImpartApplication.state -> ImpartRepository.state -> read-only impart projection"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:98 impart_info = on_command('传承信息') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:697 impart_info_ -> ImpartApplication.state -> ImpartRepository.state -> read-only impart projection"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:81",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:685"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:98",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:697"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1754,15 +1655,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:89 impart_disassemble = on_command('传承分解') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:807 impart_disassemble_ -> ImpartApplication.disassemble -> ImpartCardDisassembleSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:106 impart_disassemble = on_command('传承分解') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:820 impart_disassemble_ -> ImpartApplication.disassemble -> ImpartCardDisassembleSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:89",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:807"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:106",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:820"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1813,15 +1714,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:91 impart_img = on_command('传承卡图') aliases=传承卡片 -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:729 impart_img_ -> ImpartApplication.card_definitions -> static card catalog"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:108 impart_img = on_command('传承卡图') aliases=传承卡片 -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:741 impart_img_ -> ImpartApplication.card_definitions -> static card catalog"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:91",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:729"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:108",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:741"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1839,15 +1740,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:88 impart_compose = on_command('传承合成') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:761 impart_compose_ -> ImpartApplication.compose -> ImpartCardComposeSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:105 impart_compose = on_command('传承合成') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:774 impart_compose_ -> ImpartApplication.compose -> ImpartCardComposeSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:88",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:761"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:105",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:774"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1865,15 +1766,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:86 impart_help = on_command('传承帮助') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:152 impart_help_ -> static local help text -> send_help_message compatibility adapter"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:103 impart_help = on_command('传承帮助') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:167 impart_help_ -> static local help text -> send_help_message compatibility adapter"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:86",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:152"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:103",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:167"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1891,15 +1792,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:77 impart_draw2 = on_command('传承抽卡') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:325 impart_draw2_ -> ImpartApplication.draw -> ImpartDrawSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:94 impart_draw2 = on_command('传承抽卡') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:438 impart_draw2_ -> ImpartApplication.draw -> ImpartDrawSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:77",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:325"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:94",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:438"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1917,15 +1818,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:76 impart_draw = on_command('传承祈愿') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:172 impart_draw_ -> ImpartApplication.crystal_draw -> ImpartCrystalDrawSqlRepository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:93 impart_draw = on_command('传承祈愿') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:207 impart_draw_ -> ImpartApplication.crystal_draw -> ImpartCrystalDrawSqlRepository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:76",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:172"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:93",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:207"
       ],
       "source_declaration_found": true,
       "source": {
@@ -1943,15 +1844,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:78 impart_back = on_command('传承背包') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:595 impart_back_ -> ImpartApplication.cards -> ImpartRepository.cards -> read-only card inventory"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:95 impart_back = on_command('传承背包') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:590 impart_back_ -> ImpartApplication.cards -> ImpartRepository.cards -> read-only card inventory"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:78",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:595"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:95",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:590"
       ],
       "source_declaration_found": true,
       "source": {
@@ -2831,15 +2732,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:90 re_impart_load = on_command('加载传承数据') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:660 re_impart_load_ -> ImpartApplication.refresh -> impart bonus repository"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:107 re_impart_load = on_command('加载传承数据') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:668 re_impart_load_ -> ImpartApplication.refresh -> impart bonus repository"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:90",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:660"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:107",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:668"
       ],
       "source_declaration_found": true,
       "source": {
@@ -8494,15 +8395,15 @@
         "initialized NoneBot -> _load_feature_plugins_if_initialized -> load_all_plugins imports the feature presentation entrypoint",
         "feature on_command registration -> adapters/nonebot/matchers.py:on_command -> _nb_on_command -> _register_route",
         "XiuxianOnCompatProvider selects the indexed command matcher -> NoneBot dispatches its handle() handler",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:87 impart_pk_help = on_command('虚神界帮助') -> compatibility matcher",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:162 impart_pk_help_ -> static local help text -> send_help_message compatibility adapter"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:104 impart_pk_help = on_command('虚神界帮助') -> compatibility matcher",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:177 impart_pk_help_ -> static local help text -> send_help_message compatibility adapter"
       ],
       "evidence": [
         "nonebot_plugin_xiuxian_2/__init__.py:89-121",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:819-849",
         "nonebot_plugin_xiuxian_2/adapters/nonebot/matchers.py:486-537,749-773",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:87",
-        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:162"
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:104",
+        "nonebot_plugin_xiuxian_2/features/impart/presentation/impart_commands.py:177"
       ],
       "source_declaration_found": true,
       "source": {
@@ -11062,35 +10963,6 @@
       }
     },
     {
-      "id": "job:newapi_auto_checkin_daily",
-      "kind": "legacy_jobs",
-      "entry": "job:newapi_auto_checkin_daily",
-      "status": "允许保留的兼容路径",
-      "reason": "The composition root explicitly keeps legacy APScheduler decorators for the compatibility release. Retain until the independent P7 release gate permits removal; this allowance does not assert that job internals are feature-owned.",
-      "unknown_edge": null,
-      "call_graph": [
-        "production NoneBot startup -> plugin.install_driver_hooks -> ensure_jobs -> legacy scheduler manifest JobSpec registration with handler=legacy_job_handler(job.id)",
-        "admin POST /api/v1/scheduler/newapi_auto_checkin_daily/run -> scheduler blueprint run_job -> JobExecutor.run_sync -> JobExecutor.run -> registered legacy_job_handler(newapi_auto_checkin_daily)",
-        "legacy_job_handler(newapi_auto_checkin_daily) -> _TARGETS/_ALIASES or xiuxian_scheduler fallback -> importlib.import_module -> target(*args, **kwargs)",
-        "separate automatic path when this job has a legacy scheduled_job declaration: plugin startup imports its declaring module -> DeferredScheduler captures the original decorated function -> ensure_jobs.activate_scheduler_bridge -> APScheduler.add_job(original function); this path does not call legacy_job_handler"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/__init__.py:89-121",
-        "nonebot_plugin_xiuxian_2/plugin.py:1211-1244",
-        "nonebot_plugin_xiuxian_2/compatibility/legacy_manifest.py:18-68",
-        "nonebot_plugin_xiuxian_2/adapters/web/app.py:466-473",
-        "nonebot_plugin_xiuxian_2/adapters/web/blueprints/scheduler.py:16-32",
-        "nonebot_plugin_xiuxian_2/infrastructure/scheduler/runner.py:22-94",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-18",
-        "nonebot_plugin_xiuxian_2/compatibility/legacy_jobs.py:42-75",
-        "nonebot_plugin_xiuxian_2/compatibility/scheduler.py:48-91,122-128"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "job_id": "newapi_auto_checkin_daily"
-      }
-    },
-    {
       "id": "job:recover_user_stamina",
       "kind": "legacy_jobs",
       "entry": "job:recover_user_stamina",
@@ -12033,8 +11905,8 @@
         "nonebot_plugin_xiuxian_2/adapters/web/messages.py:641 api_messages_bots -> get_bots -> adapter nickname/avatar projection -> legacy JSON envelope"
       ],
       "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:641",
-        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:641-672"
+        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:710",
+        "nonebot_plugin_xiuxian_2/adapters/web/messages.py:709"
       ],
       "source_declaration_found": true,
       "source": {
@@ -14630,154 +14502,6 @@
       }
     },
     {
-      "id": "route:GET:/terminal:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal",
-      "kind": "legacy_routes",
-      "entry": "GET /terminal -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal",
-      "status": "已迁移",
-      "reason": "The authenticated terminal page remains a thin Flask adapter: authorization is checked by the shared Web gate and the feature-owned terminal UI is rendered without creating a PTY until output/write is requested.",
-      "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:206 terminal -> terminal_authorization_is_valid -> TerminalApplication process-local terminal UI -> render_template(terminal.html)"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-17",
-        "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
-        "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
-        "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:206",
-        "nonebot_plugin_xiuxian_2/features/terminal/application.py",
-        "tests/test_terminal_application.py",
-        "tests/test_web_auth.py"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal",
-        "methods": [
-          "GET"
-        ],
-        "path": "/terminal"
-      }
-    },
-    {
-      "id": "route:GET,POST:/terminal/confirm:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_confirm",
-      "kind": "legacy_routes",
-      "entry": "GET,POST /terminal/confirm -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_confirm",
-      "status": "已迁移",
-      "reason": "The confirmation adapter renders the page on GET and delegates password validation plus five-minute session authorization to TerminalApplication on POST; missing configuration fails closed with 503 and bad credentials return 401.",
-      "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:188 terminal_confirm -> TerminalApplication.password_configured/authorize -> terminal_authorized_until -> legacy redirect/template response"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-17",
-        "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
-        "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
-        "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:188",
-        "nonebot_plugin_xiuxian_2/features/terminal/application.py",
-        "tests/test_terminal_application.py",
-        "tests/test_web_auth.py"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_confirm",
-        "methods": [
-          "GET",
-          "POST"
-        ],
-        "path": "/terminal/confirm"
-      }
-    },
-    {
-      "id": "route:GET:/terminal/output:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_output",
-      "kind": "legacy_routes",
-      "entry": "GET /terminal/output -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_output",
-      "status": "已迁移",
-      "reason": "The output adapter delegates PTY session creation, non-blocking reads, child-death detection, reaping and descriptor cleanup to TerminalApplication while preserving the text stream response.",
-      "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:215 terminal_output -> TerminalApplication.output -> SubprocessPtyRunner/TerminalSession -> text stream"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-17",
-        "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
-        "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
-        "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:215",
-        "nonebot_plugin_xiuxian_2/features/terminal/application.py",
-        "tests/test_terminal_application.py"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_output",
-        "methods": [
-          "GET"
-        ],
-        "path": "/terminal/output"
-      }
-    },
-    {
-      "id": "route:GET:/terminal/pwd:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_pwd",
-      "kind": "legacy_routes",
-      "entry": "GET /terminal/pwd -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_pwd",
-      "status": "已迁移",
-      "reason": "The working-directory adapter delegates process-local session lookup and /proc cwd resolution to TerminalApplication, returning the historical JSON shape and a safe fallback when no live session exists.",
-      "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:246 terminal_pwd -> TerminalApplication.cwd -> process-local /proc/{pid}/cwd -> legacy JSON response"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-17",
-        "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
-        "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
-        "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:246",
-        "nonebot_plugin_xiuxian_2/features/terminal/application.py",
-        "tests/test_terminal_application.py"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_pwd",
-        "methods": [
-          "GET"
-        ],
-        "path": "/terminal/pwd"
-      }
-    },
-    {
-      "id": "route:POST:/terminal/write:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_write",
-      "kind": "legacy_routes",
-      "entry": "POST /terminal/write -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py:terminal_write",
-      "status": "已迁移",
-      "reason": "The write adapter validates text input and delegates PTY writes, lifecycle cleanup and terminal errors to TerminalApplication while preserving the legacy success/error JSON envelope.",
-      "call_graph": [
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:229 terminal_write -> TerminalApplication.write -> TerminalSession PTY fd -> legacy JSON response"
-      ],
-      "evidence": [
-        "nonebot_plugin_xiuxian_2/adapters/web/server.py:27-38,48-66,88-92",
-        "nonebot_plugin_xiuxian_2/adapters/web/web_runtime.py:9-17",
-        "nonebot_plugin_xiuxian_2/bootstrap/legacy.py:48-56",
-        "nonebot_plugin_xiuxian_2/plugin.py:1239-1240",
-        "scripts/export_refactor_inventory.py:41-70",
-        "nonebot_plugin_xiuxian_2/adapters/web/system.py:229",
-        "nonebot_plugin_xiuxian_2/features/terminal/application.py",
-        "tests/test_terminal_application.py"
-      ],
-      "source_declaration_found": true,
-      "source": {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_write",
-        "methods": [
-          "POST"
-        ],
-        "path": "/terminal/write"
-      }
-    },
-    {
       "id": "route:GET:/update:nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:update",
       "kind": "legacy_routes",
       "entry": "GET /update -> nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py:update",
@@ -14891,63 +14615,6 @@
         "feature": "admin",
         "name": "md模板",
         "permission": "superuser"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi信息",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi解绑"
-        ],
-        "feature": "entertainment",
-        "name": "newapi删除",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi"
-        ],
-        "feature": "entertainment",
-        "name": "newapi帮助",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi列表",
-          "newapi绑定列表"
-        ],
-        "feature": "entertainment",
-        "name": "newapi查看",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi签到",
-        "permission": "user"
-      },
-      {
-        "aliases": [
-          "newapi签到记录"
-        ],
-        "feature": "entertainment",
-        "name": "newapi签到历史",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi绑定",
-        "permission": "user"
-      },
-      {
-        "aliases": [],
-        "feature": "entertainment",
-        "name": "newapi自动签到",
-        "permission": "user"
       },
       {
         "aliases": [],
@@ -15069,6 +14736,12 @@
         "permission": "user"
       },
       {
+        "aliases": [],
+        "feature": "daily",
+        "name": "今日修行",
+        "permission": "user"
+      },
+      {
         "aliases": [
           "每日番剧",
           "番剧日历"
@@ -15099,6 +14772,38 @@
         ],
         "feature": "daily_fortune",
         "name": "今日运势",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "关注仙肆物品"
+        ],
+        "feature": "trade",
+        "name": "仙肆关注",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "仙肆价格"
+        ],
+        "feature": "trade",
+        "name": "仙肆行情",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "协作试炼"
+        ],
+        "feature": "dungeon",
+        "name": "仙途共闯",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "协作试炼帮助"
+        ],
+        "feature": "dungeon",
+        "name": "仙途共闯帮助",
         "permission": "user"
       },
       {
@@ -15207,6 +14912,12 @@
         "permission": "user"
       },
       {
+        "aliases": [],
+        "feature": "skins",
+        "name": "使用皮肤",
+        "permission": "user"
+      },
+      {
         "aliases": [
           "开启礼包"
         ],
@@ -15220,6 +14931,12 @@
         ],
         "feature": "accessory_package",
         "name": "使用饰品礼包",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "skins",
+        "name": "使用默认皮肤",
         "permission": "user"
       },
       {
@@ -15245,17 +14962,76 @@
         "permission": "user"
       },
       {
-        "aliases": [],
-        "feature": "admin",
-        "name": "修仙适配",
-        "permission": "superuser"
+        "aliases": [
+          "签到补签",
+          "补签"
+        ],
+        "feature": "sign_in",
+        "name": "修仙补签",
+        "permission": "user"
       },
       {
         "aliases": [
+          "修行",
           "突破"
         ],
         "feature": "base",
         "name": "修炼",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "我的周报",
+          "本周修行"
+        ],
+        "feature": "base",
+        "name": "修行周报",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "daily",
+        "name": "修行帮助",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "修仙目标",
+          "成长目标",
+          "新手引导"
+        ],
+        "feature": "growth",
+        "name": "修行目标",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "growth",
+        "name": "修行目标帮助",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "base",
+        "name": "修行记录帮助",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "daily",
+        "name": "修行追回",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "daily",
+        "name": "修行领取",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "daily",
+        "name": "修行领取记录",
         "permission": "user"
       },
       {
@@ -15292,6 +15068,12 @@
         "aliases": [],
         "feature": "admin",
         "name": "全量申请",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "activity",
+        "name": "共建领奖",
         "permission": "user"
       },
       {
@@ -15398,8 +15180,36 @@
       },
       {
         "aliases": [],
+        "feature": "map",
+        "name": "前往",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "今日副本"
+        ],
+        "feature": "dungeon",
+        "name": "副本信息",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "dungeon",
         "name": "副本兑换",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "dungeon",
+        "name": "副本商店",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "副本指令"
+        ],
+        "feature": "dungeon",
+        "name": "副本帮助",
         "permission": "user"
       },
       {
@@ -15534,6 +15344,12 @@
       },
       {
         "aliases": [],
+        "feature": "daily",
+        "name": "取消修行追回",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "admin",
         "name": "取消广播",
         "permission": "superuser"
@@ -15583,12 +15399,6 @@
         "permission": "user"
       },
       {
-        "aliases": [],
-        "feature": "dufang",
-        "name": "同步鉴石",
-        "permission": "superuser"
-      },
-      {
         "aliases": [
           "禁用修仙功能"
         ],
@@ -15631,6 +15441,12 @@
         "permission": "user"
       },
       {
+        "aliases": [],
+        "feature": "map",
+        "name": "回府",
+        "permission": "user"
+      },
+      {
         "aliases": [
           "取回记忆"
         ],
@@ -15650,12 +15466,21 @@
         "permission": "user"
       },
       {
-        "aliases": [
-          "回家",
-          "探索"
-        ],
+        "aliases": [],
         "feature": "map",
         "name": "地图",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "地图委托",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "地图帮助",
         "permission": "user"
       },
       {
@@ -15670,6 +15495,12 @@
         "permission": "user"
       },
       {
+        "aliases": [],
+        "feature": "map",
+        "name": "委托完成",
+        "permission": "user"
+      },
+      {
         "aliases": [
           "娱乐功能",
           "娱乐菜单"
@@ -15681,7 +15512,6 @@
       {
         "aliases": [
           "study",
-          "修行",
           "用功",
           "练功"
         ],
@@ -15781,8 +15611,32 @@
       },
       {
         "aliases": [],
+        "feature": "void_realm",
+        "name": "幻境PVP",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "illusion",
         "name": "幻境寻心",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "void_realm",
+        "name": "幻境帮助",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "void_realm",
+        "name": "幻境战绩",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "void_realm",
+        "name": "幻境榜",
         "permission": "user"
       },
       {
@@ -15793,6 +15647,12 @@
         "feature": "admin",
         "name": "广播帮助",
         "permission": "superuser"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "建设洞府",
+        "permission": "user"
       },
       {
         "aliases": [],
@@ -15847,6 +15707,14 @@
         "aliases": [],
         "feature": "entertainment",
         "name": "开始扫雷",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "节点探索"
+        ],
+        "feature": "map",
+        "name": "开始探索",
         "permission": "user"
       },
       {
@@ -15912,6 +15780,12 @@
       },
       {
         "aliases": [],
+        "feature": "map",
+        "name": "我的位置",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "tianti",
         "name": "我的体窍",
         "permission": "user"
@@ -15938,6 +15812,49 @@
       },
       {
         "aliases": [
+          "副本状态",
+          "我的副本信息"
+        ],
+        "feature": "dungeon",
+        "name": "我的副本状态",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "副本探索记录",
+          "副本记录"
+        ],
+        "feature": "dungeon",
+        "name": "我的副本记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "历练记录"
+        ],
+        "feature": "training",
+        "name": "我的历练记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "宗门任务记录"
+        ],
+        "feature": "sect",
+        "name": "我的宗门任务记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "宗门贡献流水",
+          "贡献流水"
+        ],
+        "feature": "sect",
+        "name": "我的宗门贡献流水",
+        "permission": "user"
+      },
+      {
+        "aliases": [
           "成就列表",
           "查看成就"
         ],
@@ -15953,10 +15870,45 @@
       },
       {
         "aliases": [
+          "洞府收获记录",
+          "灵田收获记录"
+        ],
+        "feature": "dongfu",
+        "name": "我的洞府收获记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "灵石收支",
+          "灵石流水"
+        ],
+        "feature": "base",
+        "name": "我的灵石流水",
+        "permission": "user"
+      },
+      {
+        "aliases": [
           "炼体状态"
         ],
         "feature": "tianti",
         "name": "我的炼体",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "炼体记录"
+        ],
+        "feature": "tianti",
+        "name": "我的炼体记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "物品流水",
+          "道具流水"
+        ],
+        "feature": "back",
+        "name": "我的物品流水",
         "permission": "user"
       },
       {
@@ -15969,9 +15921,80 @@
         "permission": "user"
       },
       {
+        "aliases": [
+          "突破统计",
+          "突破记录"
+        ],
+        "feature": "base",
+        "name": "我的突破统计",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "竞技场战绩",
+          "竞技场记录"
+        ],
+        "feature": "arena",
+        "name": "我的竞技场战绩",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "签到统计",
+          "签到记录"
+        ],
+        "feature": "sign_in",
+        "name": "我的签到统计",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "药浴记录"
+        ],
+        "feature": "tianti",
+        "name": "我的药浴记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "我的资产",
+          "资产总览"
+        ],
+        "feature": "base",
+        "name": "我的资产总览",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "灵石赠送流水",
+          "赠送流水"
+        ],
+        "feature": "stone_gift",
+        "name": "我的赠送流水",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "爬塔记录",
+          "通天塔记录"
+        ],
+        "feature": "tower",
+        "name": "我的通天塔记录",
+        "permission": "user"
+      },
+      {
         "aliases": [],
         "feature": "compensation",
         "name": "我的邀请",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "我的战力",
+          "战力明细"
+        ],
+        "feature": "base",
+        "name": "战力拆解",
         "permission": "user"
       },
       {
@@ -16038,8 +16061,20 @@
       },
       {
         "aliases": [],
+        "feature": "map",
+        "name": "挖矿",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "dungeon",
         "name": "探索副本",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "探索结算",
         "permission": "user"
       },
       {
@@ -16048,6 +16083,12 @@
         ],
         "feature": "impart_pk",
         "name": "探索虚神界",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "接取委托",
         "permission": "user"
       },
       {
@@ -16072,6 +16113,12 @@
         ],
         "feature": "entertainment",
         "name": "摸鱼日报",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "收杆",
         "permission": "user"
       },
       {
@@ -16181,6 +16228,15 @@
         "feature": "admin",
         "name": "查看广播",
         "permission": "superuser"
+      },
+      {
+        "aliases": [
+          "我的队伍",
+          "队伍信息"
+        ],
+        "feature": "dungeon",
+        "name": "查看队伍",
+        "permission": "user"
       },
       {
         "aliases": [],
@@ -16316,6 +16372,14 @@
       },
       {
         "aliases": [
+          "活动大厅"
+        ],
+        "feature": "activity",
+        "name": "活动中心",
+        "permission": "user"
+      },
+      {
+        "aliases": [
           "活动日常",
           "活动目标"
         ],
@@ -16337,6 +16401,12 @@
         ],
         "feature": "activity",
         "name": "活动兑换",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "activity",
+        "name": "活动共建",
         "permission": "user"
       },
       {
@@ -16380,7 +16450,29 @@
       {
         "aliases": [],
         "feature": "activity",
+        "name": "活动抽奖",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "集字换字"
+        ],
+        "feature": "activity",
+        "name": "活动换字",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "activity",
         "name": "活动排行",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "领取排行奖励"
+        ],
+        "feature": "activity",
+        "name": "活动排行领取",
         "permission": "user"
       },
       {
@@ -16437,6 +16529,20 @@
         ],
         "feature": "activity",
         "name": "活动购买",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "activity",
+        "name": "活动阶段",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "领取阶段奖励"
+        ],
+        "feature": "activity",
+        "name": "活动阶段领取",
         "permission": "user"
       },
       {
@@ -16567,8 +16673,7 @@
           "网易点歌",
           "荔枝点歌",
           "蜻蜓点歌",
-          "酷我点歌",
-          "酷狗点歌"
+          "酷我点歌"
         ],
         "feature": "entertainment",
         "name": "点歌",
@@ -16759,8 +16864,38 @@
       },
       {
         "aliases": [],
+        "feature": "skins",
+        "name": "皮肤兑换",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "skins",
+        "name": "皮肤列表",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "skins",
+        "name": "皮肤帮助",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "skins",
+        "name": "皮肤背包",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "pet",
         "name": "砸蛋",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "daily",
+        "name": "确认修行追回",
         "permission": "user"
       },
       {
@@ -16800,6 +16935,12 @@
         "feature": "admin",
         "name": "私聊广播",
         "permission": "superuser"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "种子商店",
+        "permission": "user"
       },
       {
         "aliases": [],
@@ -16914,6 +17055,15 @@
         "permission": "user"
       },
       {
+        "aliases": [
+          "我的背包容量",
+          "背包空间"
+        ],
+        "feature": "back",
+        "name": "背包容量",
+        "permission": "user"
+      },
+      {
         "aliases": [],
         "feature": "entertainment",
         "name": "脑筋急转弯",
@@ -16939,6 +17089,15 @@
       },
       {
         "aliases": [
+          "试炼挑战",
+          "险地挑战"
+        ],
+        "feature": "map",
+        "name": "节点战斗",
+        "permission": "user"
+      },
+      {
+        "aliases": [
           "战斗结算"
         ],
         "feature": "combat_settlement",
@@ -16949,6 +17108,12 @@
         "aliases": [],
         "feature": "entertainment",
         "name": "落子",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "落镐",
         "permission": "user"
       },
       {
@@ -16997,6 +17162,12 @@
         "aliases": [],
         "feature": "impart_pk",
         "name": "虚神界闭关",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "void_realm",
+        "name": "虚空幻境",
         "permission": "user"
       },
       {
@@ -17077,6 +17248,18 @@
         "permission": "user"
       },
       {
+        "aliases": [],
+        "feature": "map",
+        "name": "论道切磋",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "论道查看",
+        "permission": "user"
+      },
+      {
         "aliases": [
           "thx",
           "多谢",
@@ -17095,6 +17278,36 @@
         "feature": "puppet",
         "name": "购买灵田傀儡",
         "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "购买种子",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "base",
+        "name": "赛季历史",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "base",
+        "name": "赛季奖励",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "base",
+        "name": "赛季记录",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "skins",
+        "name": "赠送皮肤",
+        "permission": "superuser"
       },
       {
         "aliases": [],
@@ -17152,6 +17365,14 @@
         "aliases": [],
         "feature": "entertainment",
         "name": "退出五子棋",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "退出协作"
+        ],
+        "feature": "dungeon",
+        "name": "退出共闯",
         "permission": "user"
       },
       {
@@ -17222,6 +17443,18 @@
         "feature": "compensation",
         "name": "邀请管理",
         "permission": "superuser"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "采收",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "采集",
+        "permission": "user"
       },
       {
         "aliases": [],
@@ -17308,6 +17541,12 @@
         "permission": "user"
       },
       {
+        "aliases": [],
+        "feature": "map",
+        "name": "钓鱼",
+        "permission": "user"
+      },
+      {
         "aliases": [
           "流媒体解析",
           "视频解析",
@@ -17316,6 +17555,21 @@
         ],
         "feature": "entertainment",
         "name": "链接解析",
+        "permission": "user"
+      },
+      {
+        "aliases": [
+          "组队帮助",
+          "组队指令"
+        ],
+        "feature": "dungeon",
+        "name": "队伍帮助",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "map",
+        "name": "附近道友",
         "permission": "user"
       },
       {
@@ -17399,6 +17653,12 @@
       },
       {
         "aliases": [],
+        "feature": "growth",
+        "name": "领取成长奖励",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
         "feature": "compensation",
         "name": "领取礼包",
         "permission": "user"
@@ -17407,6 +17667,12 @@
         "aliases": [],
         "feature": "compensation",
         "name": "领取补偿",
+        "permission": "user"
+      },
+      {
+        "aliases": [],
+        "feature": "base",
+        "name": "领取赛季奖励",
         "permission": "user"
       },
       {
@@ -17447,12 +17713,12 @@
       "demon_invasion_schedule",
       "dungeon_team_invite_expiry",
       "generate_all_bosses",
-      "newapi_auto_checkin_daily",
       "recover_user_stamina",
       "reset_data_by_time_job",
       "reset_message_rate_limits",
       "scheduled_rift_generation_job",
       "sect_materials_grant",
+      "skin_global_theme_daily_check",
       "spirit_vein_schedule",
       "weekly_reduce_arena_rank",
       "weekly_reduce_impart_lv",
@@ -17460,7 +17726,7 @@
     ],
     "legacy_routes": [
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "home",
         "methods": [
           "GET"
@@ -17468,7 +17734,7 @@
         "path": "/"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "activity_management",
         "methods": [
           "GET"
@@ -17476,7 +17742,7 @@
         "path": "/activity"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "api_activity_config",
         "methods": [
           "GET",
@@ -17485,7 +17751,7 @@
         "path": "/api/activity/config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "api_activity_data",
         "methods": [
           "GET"
@@ -17493,7 +17759,7 @@
         "path": "/api/activity/data"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "api_activity_data_adjust",
         "methods": [
           "POST"
@@ -17501,7 +17767,7 @@
         "path": "/api/activity/data/adjust"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "api_activity_data_reset",
         "methods": [
           "POST"
@@ -17509,7 +17775,7 @@
         "path": "/api/activity/data/reset"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "api_activity_gameplay_template",
         "methods": [
           "GET"
@@ -17517,7 +17783,15 @@
         "path": "/api/activity/gameplay-template/<template_key>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/activity.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
+        "function": "api_activity_holiday_preview",
+        "methods": [
+          "POST"
+        ],
+        "path": "/api/activity/holiday/preview"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/activity.py",
         "function": "api_activity_template",
         "methods": [
           "GET"
@@ -17525,7 +17799,7 @@
         "path": "/api/activity/template/<template_key>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py",
         "function": "api_command_registry_bulk_toggle",
         "methods": [
           "POST"
@@ -17533,7 +17807,7 @@
         "path": "/api/command_registry/bulk_toggle"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py",
         "function": "api_command_registry_toggle",
         "methods": [
           "POST"
@@ -17541,7 +17815,7 @@
         "path": "/api/command_registry/toggle"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
         "function": "qq_bind_poll",
         "methods": [
           "POST"
@@ -17549,7 +17823,7 @@
         "path": "/api/config/qq-bind/poll"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
         "function": "qq_bind_qr",
         "methods": [
           "GET"
@@ -17557,7 +17831,7 @@
         "path": "/api/config/qq-bind/qr/<task_id>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
         "function": "qq_bind_restart",
         "methods": [
           "POST"
@@ -17565,7 +17839,7 @@
         "path": "/api/config/qq-bind/restart"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
         "function": "qq_bind_restart_capability",
         "methods": [
           "GET"
@@ -17573,7 +17847,7 @@
         "path": "/api/config/qq-bind/restart-capability"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/qq_bind_routes.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/qq_bind_routes.py",
         "function": "qq_bind_start",
         "methods": [
           "POST"
@@ -17581,7 +17855,7 @@
         "path": "/api/config/qq-bind/start"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "api_dashboard_summary",
         "methods": [
           "GET"
@@ -17589,7 +17863,7 @@
         "path": "/api/dashboard/summary"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
         "function": "api_logs_files",
         "methods": [
           "GET"
@@ -17597,7 +17871,7 @@
         "path": "/api/logs/files"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
         "function": "api_logs_read",
         "methods": [
           "GET"
@@ -17605,7 +17879,7 @@
         "path": "/api/logs/read"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
         "function": "api_logs_tail",
         "methods": [
           "GET"
@@ -17613,7 +17887,7 @@
         "path": "/api/logs/tail"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
         "function": "api_logs_user_messages",
         "methods": [
           "GET"
@@ -17621,7 +17895,7 @@
         "path": "/api/logs/user_messages"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
         "function": "api_logs_users",
         "methods": [
           "GET"
@@ -17629,7 +17903,7 @@
         "path": "/api/logs/users"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_bots",
         "methods": [
           "GET"
@@ -17637,7 +17911,7 @@
         "path": "/api/messages/bots"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_broadcast",
         "methods": [
           "POST"
@@ -17645,7 +17919,7 @@
         "path": "/api/messages/broadcast"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_broadcast_status",
         "methods": [
           "GET"
@@ -17653,7 +17927,7 @@
         "path": "/api/messages/broadcast/status"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_config",
         "methods": [
           "GET"
@@ -17661,7 +17935,7 @@
         "path": "/api/messages/config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_config_save",
         "methods": [
           "POST"
@@ -17669,7 +17943,7 @@
         "path": "/api/messages/config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_dates",
         "methods": [
           "GET"
@@ -17677,7 +17951,7 @@
         "path": "/api/messages/dates"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_group_remark",
         "methods": [
           "POST"
@@ -17685,7 +17959,7 @@
         "path": "/api/messages/group_remark"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_list",
         "methods": [
           "GET"
@@ -17693,7 +17967,7 @@
         "path": "/api/messages/list"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_list_before",
         "methods": [
           "GET"
@@ -17701,7 +17975,7 @@
         "path": "/api/messages/list_before"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_list_since",
         "methods": [
           "GET"
@@ -17709,7 +17983,7 @@
         "path": "/api/messages/list_since"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_markdown_preview",
         "methods": [
           "POST"
@@ -17717,7 +17991,7 @@
         "path": "/api/messages/markdown_preview"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_media_proxy",
         "methods": [
           "GET"
@@ -17725,7 +17999,7 @@
         "path": "/api/messages/media_proxy"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_revoke",
         "methods": [
           "POST"
@@ -17733,7 +18007,7 @@
         "path": "/api/messages/revoke"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_send",
         "methods": [
           "POST"
@@ -17741,7 +18015,7 @@
         "path": "/api/messages/send"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_session_pin",
         "methods": [
           "POST"
@@ -17749,7 +18023,7 @@
         "path": "/api/messages/session_pin"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_sessions",
         "methods": [
           "GET"
@@ -17757,7 +18031,7 @@
         "path": "/api/messages/sessions"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "api_messages_sessions_since",
         "methods": [
           "GET"
@@ -17765,7 +18039,7 @@
         "path": "/api/messages/sessions_since"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
         "function": "api_messages_stickers",
         "methods": [
           "GET"
@@ -17773,7 +18047,7 @@
         "path": "/api/messages/stickers"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
         "function": "api_messages_stickers_file",
         "methods": [
           "GET"
@@ -17781,7 +18055,7 @@
         "path": "/api/messages/stickers/file/<pack_id>/<path:filename>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
         "function": "api_messages_stickers_install",
         "methods": [
           "POST"
@@ -17789,7 +18063,7 @@
         "path": "/api/messages/stickers/install"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/stickers.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/stickers.py",
         "function": "api_messages_stickers_install_status",
         "methods": [
           "GET"
@@ -17797,7 +18071,7 @@
         "path": "/api/messages/stickers/install/<job_id>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
         "function": "api_reward_records",
         "methods": [
           "GET"
@@ -17805,7 +18079,7 @@
         "path": "/api/reward-center/records"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
         "function": "api_save_reward_record",
         "methods": [
           "POST"
@@ -17813,7 +18087,7 @@
         "path": "/api/reward-center/records"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
         "function": "api_delete_reward_record",
         "methods": [
           "DELETE"
@@ -17821,7 +18095,7 @@
         "path": "/api/reward-center/records/<kind>/<record_id>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
         "function": "api_clear_reward_records",
         "methods": [
           "POST"
@@ -17829,7 +18103,15 @@
         "path": "/api/reward-center/records/<kind>/clear"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
+        "function": "api_reward_items",
+        "methods": [
+          "GET"
+        ],
+        "path": "/api/rewards/items"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
         "function": "api_scheduler_jobs",
         "methods": [
           "GET"
@@ -17837,7 +18119,7 @@
         "path": "/api/scheduler/jobs"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
         "function": "api_scheduler_job_enabled",
         "methods": [
           "POST"
@@ -17845,7 +18127,7 @@
         "path": "/api/scheduler/jobs/<job_id>/enabled"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
         "function": "api_scheduler_job_run",
         "methods": [
           "POST"
@@ -17853,7 +18135,7 @@
         "path": "/api/scheduler/jobs/<job_id>/run"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
         "function": "api_scheduler_job_schedule",
         "methods": [
           "POST"
@@ -17861,7 +18143,7 @@
         "path": "/api/scheduler/jobs/<job_id>/schedule"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
         "function": "api_scheduler_run",
         "methods": [
           "GET"
@@ -17869,7 +18151,7 @@
         "path": "/api/scheduler/runs/<run_id>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "backup_config",
         "methods": [
           "POST"
@@ -17877,7 +18159,7 @@
         "path": "/backup_config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "backups",
         "methods": [
           "GET"
@@ -17885,7 +18167,7 @@
         "path": "/backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "batch_delete_backups",
         "methods": [
           "POST"
@@ -17893,7 +18175,7 @@
         "path": "/batch_delete_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "batch_delete_cloud_backups",
         "methods": [
           "POST"
@@ -17901,7 +18183,7 @@
         "path": "/batch_delete_cloud_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "batch_delete_cloud_db_backups",
         "methods": [
           "POST"
@@ -17909,7 +18191,7 @@
         "path": "/batch_delete_cloud_db_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "batch_delete_db_backups",
         "methods": [
           "POST"
@@ -17917,7 +18199,7 @@
         "path": "/batch_delete_db_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
         "function": "batch_edit",
         "methods": [
           "POST"
@@ -17925,7 +18207,7 @@
         "path": "/batch_edit/<table_name>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "batch_sync_cloud_backups",
         "methods": [
           "POST"
@@ -17933,7 +18215,7 @@
         "path": "/batch_sync_cloud_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "batch_sync_cloud_db_backups",
         "methods": [
           "POST"
@@ -17941,7 +18223,7 @@
         "path": "/batch_sync_cloud_db_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "check_update",
         "methods": [
           "GET"
@@ -17949,7 +18231,7 @@
         "path": "/check_update"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "cloud_backup_config",
         "methods": [
           "POST"
@@ -17957,7 +18239,7 @@
         "path": "/cloud_backup_config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "cloud_restore_backup",
         "methods": [
           "POST"
@@ -17965,7 +18247,7 @@
         "path": "/cloud_restore_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "cloud_restore_config_backup",
         "methods": [
           "POST"
@@ -17973,7 +18255,7 @@
         "path": "/cloud_restore_config_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "cloud_restore_db_backup",
         "methods": [
           "POST"
@@ -17981,7 +18263,7 @@
         "path": "/cloud_restore_db_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/command_registry_web.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/command_registry_web.py",
         "function": "command_registry",
         "methods": [
           "GET"
@@ -17989,7 +18271,7 @@
         "path": "/command_registry"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/commands.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/commands.py",
         "function": "commands",
         "methods": [
           "GET"
@@ -17997,7 +18279,7 @@
         "path": "/commands"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/config.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/config.py",
         "function": "config_management",
         "methods": [
           "GET"
@@ -18005,7 +18287,16 @@
         "path": "/config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/api.py",
+        "function": "daily_fortune",
+        "methods": [
+          "GET",
+          "POST"
+        ],
+        "path": "/daily-fortune"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
         "function": "database",
         "methods": [
           "GET"
@@ -18013,7 +18304,7 @@
         "path": "/database"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "delete_backup",
         "methods": [
           "POST"
@@ -18021,7 +18312,7 @@
         "path": "/delete_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "delete_config_backup",
         "methods": [
           "POST"
@@ -18029,7 +18320,7 @@
         "path": "/delete_config_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "download_file",
         "methods": [
           "GET"
@@ -18037,7 +18328,7 @@
         "path": "/download/<path:filepath>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "download_backup",
         "methods": [
           "GET"
@@ -18045,7 +18336,7 @@
         "path": "/download_backup/<filename>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/economy_logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/economy_logs.py",
         "function": "economy_logs",
         "methods": [
           "GET"
@@ -18053,7 +18344,7 @@
         "path": "/economy_logs"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/economy_logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/economy_logs.py",
         "function": "economy_logs_export",
         "methods": [
           "GET"
@@ -18061,7 +18352,7 @@
         "path": "/economy_logs/export"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/commands.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/commands.py",
         "function": "execute_command",
         "methods": [
           "POST"
@@ -18069,7 +18360,7 @@
         "path": "/execute_command"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "export_config",
         "methods": [
           "POST"
@@ -18077,7 +18368,7 @@
         "path": "/export_config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "favicon",
         "methods": [
           "GET"
@@ -18085,7 +18376,7 @@
         "path": "/favicon.ico"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "get_backups",
         "methods": [
           "GET"
@@ -18093,7 +18384,7 @@
         "path": "/get_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "get_cloud_backups",
         "methods": [
           "GET"
@@ -18101,7 +18392,7 @@
         "path": "/get_cloud_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "get_cloud_config_backups",
         "methods": [
           "GET"
@@ -18109,7 +18400,7 @@
         "path": "/get_cloud_config_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "get_cloud_db_backups",
         "methods": [
           "GET"
@@ -18117,7 +18408,7 @@
         "path": "/get_cloud_db_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "get_config_backups",
         "methods": [
           "GET"
@@ -18125,7 +18416,7 @@
         "path": "/get_config_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "get_db_backups",
         "methods": [
           "GET"
@@ -18133,7 +18424,7 @@
         "path": "/get_db_backups"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "get_process_info",
         "methods": [
           "GET"
@@ -18141,7 +18432,7 @@
         "path": "/get_process_info"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "get_releases",
         "methods": [
           "GET"
@@ -18149,7 +18440,7 @@
         "path": "/get_releases"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "get_stats",
         "methods": [
           "GET"
@@ -18157,7 +18448,7 @@
         "path": "/get_stats"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "get_system_info_extended",
         "methods": [
           "GET"
@@ -18165,7 +18456,7 @@
         "path": "/get_system_info_extended"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "import_config",
         "methods": [
           "POST"
@@ -18173,7 +18464,7 @@
         "path": "/import_config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "login",
         "methods": [
           "GET",
@@ -18182,7 +18473,7 @@
         "path": "/login"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "logout",
         "methods": [
           "GET"
@@ -18190,7 +18481,7 @@
         "path": "/logout"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/logs.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/logs.py",
         "function": "logs",
         "methods": [
           "GET"
@@ -18198,7 +18489,7 @@
         "path": "/logs"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "manual_backup",
         "methods": [
           "POST"
@@ -18206,7 +18497,7 @@
         "path": "/manual_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "manual_db_backup",
         "methods": [
           "POST"
@@ -18214,7 +18505,7 @@
         "path": "/manual_db_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/messages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/messages.py",
         "function": "messages_page",
         "methods": [
           "GET"
@@ -18222,7 +18513,7 @@
         "path": "/messages"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "perform_update",
         "methods": [
           "POST"
@@ -18230,7 +18521,7 @@
         "path": "/perform_update"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "restore_backup",
         "methods": [
           "POST"
@@ -18238,7 +18529,7 @@
         "path": "/restore_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "restore_config_backup",
         "methods": [
           "POST"
@@ -18246,7 +18537,7 @@
         "path": "/restore_config_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "restore_db_backup",
         "methods": [
           "POST"
@@ -18254,7 +18545,7 @@
         "path": "/restore_db_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/reward_center.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/reward_center.py",
         "function": "reward_center",
         "methods": [
           "GET"
@@ -18262,7 +18553,7 @@
         "path": "/reward-center"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "robots_txt",
         "methods": [
           "GET"
@@ -18270,7 +18561,7 @@
         "path": "/robots.txt"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/config.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/config.py",
         "function": "save_config",
         "methods": [
           "POST"
@@ -18278,7 +18569,7 @@
         "path": "/save_config"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/scheduler.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/scheduler.py",
         "function": "scheduler_management",
         "methods": [
           "GET"
@@ -18286,7 +18577,7 @@
         "path": "/scheduler"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "search_users",
         "methods": [
           "GET"
@@ -18294,7 +18585,39 @@
         "path": "/search_users"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+        "function": "skin_theme_page",
+        "methods": [
+          "GET"
+        ],
+        "path": "/skin_theme"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+        "function": "skin_theme_apply",
+        "methods": [
+          "POST"
+        ],
+        "path": "/skin_theme/apply"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+        "function": "skin_theme_clear",
+        "methods": [
+          "POST"
+        ],
+        "path": "/skin_theme/clear"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/skin_theme_web.py",
+        "function": "skin_theme_set_slot",
+        "methods": [
+          "POST"
+        ],
+        "path": "/skin_theme/set_slot"
+      },
+      {
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "sync_cloud_backup",
         "methods": [
           "POST"
@@ -18302,7 +18625,7 @@
         "path": "/sync_cloud_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "sync_cloud_config_backup",
         "methods": [
           "POST"
@@ -18310,7 +18633,7 @@
         "path": "/sync_cloud_config_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/backups.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/backups.py",
         "function": "sync_cloud_db_backup",
         "methods": [
           "POST"
@@ -18318,7 +18641,7 @@
         "path": "/sync_cloud_db_backup"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
         "function": "table_view",
         "methods": [
           "GET"
@@ -18326,7 +18649,7 @@
         "path": "/table/<table_name>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/database.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/database.py",
         "function": "row_edit",
         "methods": [
           "GET",
@@ -18335,48 +18658,7 @@
         "path": "/table/<table_name>/<row_id>"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal",
-        "methods": [
-          "GET"
-        ],
-        "path": "/terminal"
-      },
-      {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_confirm",
-        "methods": [
-          "GET",
-          "POST"
-        ],
-        "path": "/terminal/confirm"
-      },
-      {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_output",
-        "methods": [
-          "GET"
-        ],
-        "path": "/terminal/output"
-      },
-      {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_pwd",
-        "methods": [
-          "GET"
-        ],
-        "path": "/terminal/pwd"
-      },
-      {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
-        "function": "terminal_write",
-        "methods": [
-          "POST"
-        ],
-        "path": "/terminal/write"
-      },
-      {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/pages.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/pages.py",
         "function": "update",
         "methods": [
           "GET"
@@ -18384,7 +18666,7 @@
         "path": "/update"
       },
       {
-        "file": "nonebot_plugin_xiuxian_2/xiuxian/xiuxian_web/system.py",
+        "file": "nonebot_plugin_xiuxian_2/adapters/web/system.py",
         "function": "upload_api_image",
         "methods": [
           "POST"

@@ -278,7 +278,7 @@ class BlackhouseReadOwnerTests(unittest.TestCase):
                         with self.assertRaises(DomainError) as caught:
                             getattr(reader, query_method)(
                                 "SELECT 1 AS value UNION ALL "
-                                "SELECT xiuxian_int_sub(?,1,'stone','actor')",
+                                "SELECT xiuxian_int_sub(1,?,'stone','actor')",
                                 (float(2 ** 63),),
                             )
                     self.assertEqual("stone_precision_lost_real", caught.exception.details["reason"])

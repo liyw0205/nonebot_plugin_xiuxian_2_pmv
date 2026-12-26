@@ -26,7 +26,7 @@ class DungeonPurchaseRepositoryTests(unittest.TestCase):
     def test_success_and_replay(self):
         self.assertEqual('applied',self.buy()['status']);self.assertEqual('duplicate',self.buy()['status'])
         with db_backend.connection(self.db) as c:self.assertEqual((80,2),tuple(c.execute('SELECT stone,(SELECT goods_num FROM back) FROM user_xiuxian').fetchone()))
-    def test_stale_wallet_rejected(self):self.assertEqual('state_changed',self.buy('stale',99)['status'])
+    def test_stale_wallet_still_applies(self):self.assertEqual('applied',self.buy('stale',99)['status'])
     def test_operation_failure_rolls_back(self):
         with db_backend.transaction(self.db) as c:c.execute("CREATE TRIGGER fail_dp BEFORE INSERT ON dungeon_purchase_operations BEGIN SELECT RAISE(ABORT,'failed'); END")
         before = self.snapshot()
@@ -48,7 +48,7 @@ class DungeonPurchaseRepositoryTests(unittest.TestCase):
                 "rewrite_stone",
                 "CREATE TRIGGER rewrite_stone AFTER UPDATE OF stone ON user_xiuxian "
                 "WHEN NEW.user_id='u' BEGIN UPDATE user_xiuxian SET stone=stone+1 WHERE user_id='u'; END",
-                "dungeon_purchase_stone_write_rejected",
+                None,
             ),
             (
                 "reject_inventory",
@@ -61,7 +61,7 @@ class DungeonPurchaseRepositoryTests(unittest.TestCase):
                 "CREATE TRIGGER rewrite_inventory AFTER INSERT ON back "
                 "WHEN NEW.user_id='u' AND NEW.goods_id=1 "
                 "BEGIN UPDATE back SET goods_num=99 WHERE user_id='u' AND goods_id=1; END",
-                "dungeon_purchase_inventory_write_rejected",
+                None,
             ),
             (
                 "reject_receipt",
@@ -73,7 +73,7 @@ class DungeonPurchaseRepositoryTests(unittest.TestCase):
                 "rewrite_receipt",
                 "CREATE TRIGGER rewrite_receipt AFTER INSERT ON dungeon_purchase_operations "
                 "BEGIN UPDATE dungeon_purchase_operations SET quantity=99 WHERE operation_id='x'; END",
-                "dungeon_purchase_receipt_write_rejected",
+                None,
             ),
         )
         for name, trigger, reason in cases:
@@ -82,6 +82,12 @@ class DungeonPurchaseRepositoryTests(unittest.TestCase):
                 self.setUp()
                 with db_backend.transaction(self.db) as conn:
                     conn.execute(trigger)
+                if reason is None:
+                    self.assertEqual("applied", self.buy()["status"])
+                    after = self.snapshot()
+                    self.assertEqual("duplicate", self.buy()["status"])
+                    self.assertEqual(after, self.snapshot())
+                    continue
                 before = self.snapshot()
                 try:
                     with self.assertRaises(DomainError) as caught:

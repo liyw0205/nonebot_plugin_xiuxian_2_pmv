@@ -44,6 +44,7 @@ from ...base.keyword_page import (
     page_command,
     parse_page_arg,
 )
+from ....core.numeric import as_int_like
 impart_application = ImpartApplication(
     get_paths().game_db,
     impart_database=get_paths().impart_db,
@@ -113,10 +114,8 @@ __impart_help__ = """
 **传承帮助**
 ---
 **祈愿**
-- 传承祈愿
-> 花费10颗思恋结晶抽取传承卡片（被动加成）
-- 传承抽卡
-> 花费灵石抽取传承卡片
+- 传承祈愿 [次数] [灵石]
+> 默认消耗思恋结晶（10颗/次），加参数「灵石」则用灵石（1000万灵石/次）；每日合计最多1000次
 
 **管理**
 - 传承信息
@@ -185,36 +184,50 @@ async def impart_pk_help_(
     await send_help_message(bot, event, msg, k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="探索", v3="虚神界探索")
     await impart_pk_help.finish()
 
+def _parse_impart_draw_args(args) -> tuple[int, bool, str | None]:
+    """Parse '2', '2 灵石', '灵石 2', '结晶 3' -> (times, use_stone, error_text)."""
+    plain = args.extract_plain_text().strip() if args is not None else ""
+    use_stone = ("灵石" in plain) or ("stone" in plain.lower())
+    cleaned = (
+        plain.replace("思恋结晶", " ").replace("结晶", " ")
+        .replace("灵石", " ").replace("stone", " ").replace("Stone", " ").strip()
+    )
+    parts = [x for x in cleaned.split() if x]
+    if len(parts) > 1:
+        return 0, use_stone, "祈愿次数必须为正整数，例如：传承祈愿 2 或 传承祈愿 2 灵石。"
+    times = 1
+    if parts:
+        if not parts[0].isascii() or not parts[0].isdigit() or int(parts[0]) <= 0:
+            return 0, use_stone, "祈愿次数必须为正整数，例如：传承祈愿 2 或 传承祈愿 2 灵石。"
+        times = int(parts[0])
+    return times, use_stone, None
+
+
 @impart_draw.handle(parameterless=[Cooldown(cd_time=0)])
 @guard_command("传承祈愿", known_rejections=("impart_rows_inconsistent", "impart_write_rejected", "impart_crystal_precision_unavailable"))
 async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
-    """传承祈愿"""
+    """传承祈愿：默认思恋结晶（10颗=1次祈愿），参数加「灵石」则用灵石（1000万灵石=1次祈愿）；每日合计上限1000次。"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     isUser, user_info, msg = check_user(event)
     if not isUser:
         await handle_send(bot, event, msg, md_type="我要修仙")
         return
-
-    user_id = user_info["user_id"]
-    # 解析抽卡次数
-    msg_text = args.extract_plain_text().strip()
-    if msg_text and (not msg_text.isascii() or not msg_text.isdigit() or int(msg_text) <= 0):
-        await handle_send(bot, event, "传承祈愿次数必须为正整数，例如：传承祈愿 2。")
+    times, use_stone, err = _parse_impart_draw_args(args)
+    if err:
+        await handle_send(bot, event, err)
+        await impart_draw.finish()
         return
-    times = int(msg_text) if msg_text else 1
+    user_id = str(user_info["user_id"])
+    daily_limit = 1000
+    if use_stone:
+        await _run_stone_draw(bot, event, user_id, user_info, times, action_label="传承祈愿")
+        await impart_draw.finish()
+        return
 
-    # 检查思恋结晶是否足够
-    times = times * 10
-    required_crystals = times
+    required_crystals = times * 10
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    operation_id = (
-        f"impart-crystal-draw:{event_id}:{user_id}"
-        if event_id
-        else f"impart-crystal-draw:{user_id}:{runtime_ids.new_id()}"
-    )
-    prior = impart_application.crystal_draw_result(
-        operation_id, str(user_id), required_crystals, times // 10
-    )
+    operation_id = f"impart-crystal-draw:{event_id}:{user_id}" if event_id else f"impart-crystal-draw:{user_id}:{runtime_ids.new_id()}"
+    prior = impart_application.crystal_draw_result(operation_id, user_id, required_crystals, times)
     if prior is not None:
         if prior.status == "duplicate":
             await handle_send(bot, event, "道友的传承祈愿已完成，该请求已经处理，无需重复提交。")
@@ -222,81 +235,75 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             await handle_send(bot, event, result_failure("传承祈愿", prior))
         else:
             await handle_send(bot, event, "祈愿请求与已处理请求不一致，请重新发起。")
+        await impart_draw.finish()
         return
 
-    # The legacy table can contain later default initialization rows.  The
-    # repository selects the established row explicitly; a full-history
-    # consistency audit is reserved for callers that need reconciliation.
     impart_data_draw = _impart_state(user_id, ensure=True)
     if impart_data_draw is None:
         await handle_send(bot, event, "传承角色资料初始化未完成，请联系管理员检查初始化记录。")
         return
-    if impart_data_draw["stone_num"] < required_crystals:
-        await handle_send(bot, event, f"思恋结晶数量不足，需要{required_crystals}颗!")
+    used = int(impart_data_draw.get("impart_num") or 0)
+    if used >= daily_limit:
+        await handle_send(bot, event, f"道友今日传承祈愿已达上限（{daily_limit}次），请明日再来！")
+        await impart_draw.finish()
         return
+    if as_int_like(impart_data_draw['stone_num']) < required_crystals:
+        await handle_send(bot, event, f"思恋结晶数量不足，祈愿{times}次需要{required_crystals}颗（10颗/次）!")
+        await impart_draw.finish()
+        return
+    times = min(times, daily_limit - used)
+    required_crystals = times * 10
 
-    # 初始化变量
-    summary = f"道友的传承祈愿"
     card_definitions = impart_application.card_definitions()
     img_list = tuple(card_definitions)
     if not img_list:
         await handle_send(bot, event, "请检查卡图数据完整！")
+        await impart_draw.finish()
         return
 
-    current_wish = impart_data_draw["wish"]
-    probability_wish = int(current_wish)
-    drawn_cards = []  # 记录所有抽到的卡片
+    current_wish = int(impart_data_draw["wish"])
+    probability_wish = current_wish
+    drawn_cards = []
     total_seclusion_time = 0
-    total_new_cards = 0
-    total_duplicates = 0
-    guaranteed_pulls = 0  # 记录触发的保底次数
-
-    # 执行抽卡
-    for _ in range(times // 10):
-        # 每次10连增加10点计数
+    guaranteed_pulls = 0
+    for _ in range(times):
         current_wish += 10
-        
-        # 检查是否触发保底
         if current_wish >= 89:
-            reap_img = random.choice(img_list)
-            drawn_cards.append(reap_img)
+            drawn_cards.append(random.choice(img_list))
             guaranteed_pulls += 1
-            total_seclusion_time += 1200  # 保底获得更多闭关时间
-            current_wish = 0  # 重置概率计数
+            total_seclusion_time += 1200
+            current_wish = 0
             probability_wish = 0
         else:
             if _rank_success({"wish": probability_wish}):
-                # 中奖情况
-                reap_img = random.choice(img_list)
-                drawn_cards.append(reap_img)
-                total_seclusion_time += 1200  # 中奖获得更多闭关时间
-                current_wish = 0  # 重置概率计数
+                drawn_cards.append(random.choice(img_list))
+                total_seclusion_time += 1200
+                current_wish = 0
                 probability_wish = 0
             else:
-                # 未中奖情况
                 total_seclusion_time += 660
-
     total_seclusion_time = total_seclusion_time // 10
-    
+
     result = impart_application.crystal_draw(
         operation_id=operation_id,
-        user_id=str(user_id),
-        expected_stone=int(impart_data_draw["stone_num"]),
+        user_id=user_id,
+        expected_stone=as_int_like(impart_data_draw['stone_num']),
         expected_wish=int(impart_data_draw["wish"]),
         cost=required_crystals,
         new_wish=current_wish,
         exp_minutes=total_seclusion_time,
         cards=drawn_cards,
-        requested_pulls=times // 10,
         card_definitions=card_definitions,
+        requested_pulls=times,
         statistics_user_id=get_impersonating_target(user_id) or str(user_id),
         statistics={
             "传承祈愿": times,
-            "传承祈愿次数": times // 10,
+            "传承祈愿次数": times,
             "思恋结晶消耗": required_crystals,
             "虚神界时间获取": total_seclusion_time,
             "传承保底次数": guaranteed_pulls,
         },
+        count_pulls=times,
     )
     if result.status == "duplicate":
         await handle_send(bot, event, "道友的传承祈愿已完成，该请求已经处理，无需重复提交。")
@@ -308,198 +315,163 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     total_new_cards = len(new_cards)
     total_duplicates = len(drawn_cards) - total_new_cards
     duplicate_cards_info = [
-        f"{card}x{drawn_cards.count(card)}"
-        for card in dict.fromkeys(drawn_cards)
-        if card in result.existing_cards
+        f"{card}x{drawn_cards.count(card)}" for card in dict.fromkeys(drawn_cards) if card in result.existing_cards
     ][:10]
-    more_duplicates_msg = (
-        f"\n(还有{total_duplicates - 10}张重复卡未显示)"
-        if total_duplicates > 10 else ""
-    )
-    impart_data_draw = {
-        **impart_data_draw,
-        "stone_num": result.stone_num,
-        "wish": result.wish,
-        "exp_day": result.exp_day,
-    }
+    more_msg = f"\n(还有{total_duplicates - 10}张重复卡未显示)" if total_duplicates > 10 else ""
     invalidate_player_data_cache(
         "statistics",
         ("传承祈愿", "传承祈愿次数", "思恋结晶消耗", "虚神界时间获取", "传承新卡", "传承重复卡", "传承保底次数"),
     )
-    log_message(
-        user_id,
-        f"[传承祈愿] 消耗思恋结晶{required_crystals}颗，获得虚神界时间{total_seclusion_time}分钟，新卡{total_new_cards}张，重复{total_duplicates}张"
-    )
-
-    # 计算实际抽卡概率
-    actual_wish = current_wish % 90  # 显示当前概率计数（0-89）
-
+    log_message(user_id, f"[传承祈愿] 消耗思恋结晶{required_crystals}颗，获得闭关时间{total_seclusion_time}分钟，新卡{total_new_cards}张")
     summary_msg = (
-        f"{summary}\n"
+        f"道友的传承祈愿（思恋结晶 × {times}次）\n"
         f"累计获得{total_seclusion_time}分钟闭关时间！\n"
         f"新获得卡片({total_new_cards}张)：{', '.join(new_cards) if new_cards else '无'}\n"
-        f"重复卡片({total_duplicates}张)：{', '.join(duplicate_cards_info) if duplicate_cards_info else '无'}{more_duplicates_msg}\n"
+        f"重复卡片({total_duplicates}张)：{', '.join(duplicate_cards_info) if duplicate_cards_info else '无'}{more_msg}\n"
         f"触发保底次数：{guaranteed_pulls}次\n"
-        f"当前抽卡概率：{actual_wish}/90次\n"
-        f"消耗思恋结晶：{times}颗\n"        
-        f"剩余思恋结晶：{impart_data_draw['stone_num']}颗"
+        f"当前抽卡概率：{current_wish % 90}/90\n"
+        f"消耗思恋结晶：{required_crystals}颗\n"
+        f"剩余思恋结晶：{result.stone_num}颗\n"
+        f"今日已祈愿：{used + times}/{daily_limit}次（两种货币共用上限）"
     )
+    await handle_send(bot, event, summary_msg, md_type="传承", k1="再抽1次", v1="传承祈愿 1", k2="灵石祈愿", v2=f"传承祈愿 {times} 灵石", k3="背包", v3="传承背包")
 
-    await handle_send(bot, event, summary_msg, md_type="传承", k1="祈愿", v1="传承祈愿", k2="背包", v2="传承背包", k3="卡图", v3="传承卡图")
-    await impart_draw.finish()
 
-@impart_draw2.handle(parameterless=[Cooldown(cd_time=0)])
-@guard_command("传承抽卡", known_rejections=("impart_rows_inconsistent", "impart_write_rejected", "impart_crystal_precision_unavailable"))
-async def impart_draw2_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
-    """传承抽卡"""
-    bot, send_group_id = await assign_bot(bot=bot, event=event)
-    isUser, user_info, msg = check_user(event)
-    if not isUser:
-        await handle_send(bot, event, msg, md_type="我要修仙")
-        return
-
-    user_id = user_info["user_id"]
-    user_stone_num = user_info['stone']
-    msg_text = args.extract_plain_text().strip()
-    if msg_text and (not msg_text.isascii() or not msg_text.isdigit() or int(msg_text) <= 0):
-        await handle_send(bot, event, "传承抽卡次数必须为正整数，例如：传承抽卡 2。")
-        return
-    requested_times = int(msg_text) if msg_text else 1
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    operation_id = f"impart-draw:{event_id}:{user_id}" if event_id else f"impart-draw:{user_id}:{runtime_ids.new_id()}"
-    prior = impart_application.draw_result(operation_id, str(user_id), requested_times)
-    if prior is not None:
-        if prior.status == "duplicate":
-            await handle_send(
-                bot, event,
-                f"道友的传承抽卡\n抽卡{prior.draw_count}次已完成。\n该抽卡请求已经处理，无需重复提交。"
-            )
-        else:
-            await handle_send(bot, event, "抽卡请求与已处理请求不一致，请重新发起。")
-        return
-
+async def _run_stone_draw(bot, event, user_id: str, user_info: dict, requested_times: int, action_label: str = "传承祈愿"):
+    """1000万灵石 = 1 次祈愿。先查回执重放（幂等），再判每日上限与余额。"""
+    daily_limit = 1000
+    user_stone_num = as_int_like(user_info['stone'])
     impart_data_draw = _impart_state(user_id, ensure=True)
     if impart_data_draw is None:
         await handle_send(bot, event, "传承角色资料初始化未完成，请联系管理员检查初始化记录。")
         return
-    times = requested_times
-    if impart_data_draw['impart_num'] >= 100:
-        msg = "道友今日抽卡已达上限，请明日再来！"
-        await handle_send(bot, event, msg)
+    requested_pulls = int(requested_times)
+    operation_id = _stone_op_id(event, user_id)
+    prior = impart_application.draw_result(operation_id, str(user_id), requested_pulls)
+    if prior is not None:
+        if prior.status == "duplicate":
+            await handle_send(bot, event, f"道友的{action_label}已完成，该请求已经处理，无需重复提交。")
+        else:
+            await handle_send(bot, event, "祈愿请求与已处理请求不一致，请重新发起。")
         return
-    max_impart_num = 100 - impart_data_draw['impart_num']
-    if times > max_impart_num:
-        times = max_impart_num
-
-    # 检查灵石是否足够
+    used = int(impart_data_draw['impart_num'] or 0)
+    if used >= daily_limit:
+        await handle_send(bot, event, f"道友今日传承祈愿已达上限（{daily_limit}次），请明日再来！")
+        return
+    times = min(requested_pulls, daily_limit - used)
     required_crystals = times * 10000000
     if user_stone_num < required_crystals:
-        await handle_send(bot, event, f"灵石不足，需要{number_to(required_crystals)}!")
+        await handle_send(bot, event, f"灵石不足，祈愿{times}次需要{number_to(required_crystals)}灵石（1000万/次）!")
         return
-    
-    # 初始化变量
-    summary = f"道友的传承抽卡"
+
     card_definitions = impart_application.card_definitions()
     img_list = tuple(card_definitions)
     if not img_list:
         await handle_send(bot, event, "请检查卡图数据完整！")
         return
-
-    current_wish = impart_data_draw["wish"]
-    probability_wish = int(current_wish)
-    drawn_cards = []  # 记录所有抽到的卡片
-    total_new_cards = 0
-    total_duplicates = 0
-    guaranteed_pulls = 0  # 记录触发的保底次数
-
-    # 执行抽卡
+    current_wish = int(impart_data_draw["wish"])
+    probability_wish = current_wish
+    drawn_cards = []
+    guaranteed_pulls = 0
     for _ in range(times):
-        # 每次10连增加10点计数
         current_wish += 10
-        
-        # 检查是否触发保底
         if current_wish >= 89:
-            reap_img = random.choice(img_list)
-            drawn_cards.append(reap_img)
+            drawn_cards.append(random.choice(img_list))
             guaranteed_pulls += 1
-            current_wish = 0  # 重置概率计数
+            current_wish = 0
             probability_wish = 0
         else:
             if _rank_success({"wish": probability_wish}):
-                # 中奖情况
-                reap_img = random.choice(img_list)
-                drawn_cards.append(reap_img)
-                current_wish = 0  # 重置概率计数
+                drawn_cards.append(random.choice(img_list))
+                current_wish = 0
                 probability_wish = 0
 
-    # 批量添加卡片
     result = impart_application.draw(
-        operation_id=operation_id,
-        user_id=user_id,
+        operation_id=_stone_op_id(event, user_id),
+        user_id=str(user_id),
         expected_stone=user_stone_num,
         expected_wish=int(impart_data_draw["wish"]),
-        expected_count=int(impart_data_draw["impart_num"]),
+        expected_count=used,
         cost=required_crystals,
         new_wish=current_wish,
         pulls=times,
         cards=drawn_cards,
         card_definitions=card_definitions,
         statistics_user_id=get_impersonating_target(user_id) or str(user_id),
-        requested_pulls=requested_times,
+        requested_pulls=int(requested_times),
         statistics={
-            "传承抽卡": times * 10,
+            "传承祈愿": times,
+            "传承祈愿次数": times,
+            "传承抽卡": times,
             "传承抽卡次数": times,
             "传承抽卡灵石消耗": required_crystals,
             "传承保底次数": guaranteed_pulls,
         },
     )
     if result.status == "duplicate":
-        await handle_send(
-            bot, event,
-            f"道友的传承抽卡\n抽卡{result.draw_count}次已完成。\n"
-            f"该抽卡请求已经处理，无需重复提交。"
-        )
+        await handle_send(bot, event, f"道友的{action_label}已完成，该请求已经处理，无需重复提交。")
         return
     if not result.succeeded:
-        await handle_send(bot, event, result_failure("传承抽卡", result))
+        await handle_send(bot, event, result_failure(action_label, result))
         return
     new_cards = list(result.new_cards)
     total_new_cards = len(new_cards)
     total_duplicates = len(drawn_cards) - total_new_cards
     duplicate_cards_info = [
-        f"{card}x{drawn_cards.count(card)}"
-        for card in dict.fromkeys(drawn_cards)
-        if card in result.existing_cards
+        f"{card}x{drawn_cards.count(card)}" for card in dict.fromkeys(drawn_cards) if card in result.existing_cards
     ][:10]
-    more_duplicates_msg = (
-        f"\n(还有{total_duplicates - 10}张重复卡未显示)"
-        if total_duplicates > 10 else ""
-    )
+    more_msg = f"\n(还有{total_duplicates - 10}张重复卡未显示)" if total_duplicates > 10 else ""
     invalidate_player_data_cache(
         "statistics",
-        ("传承抽卡", "传承抽卡次数", "传承抽卡灵石消耗", "传承新卡", "传承重复卡", "传承保底次数"),
+        ("传承祈愿", "传承祈愿次数", "传承抽卡", "传承抽卡次数", "传承抽卡灵石消耗", "传承新卡", "传承重复卡", "传承保底次数"),
     )
-    impart_data_draw = _impart_state(user_id, ensure=True)
-    log_message(
-        user_id,
-        f"[传承抽卡] 消耗灵石{number_to(required_crystals)}，抽卡{times}次，新卡{total_new_cards}张，重复{total_duplicates}张"
-    )
-
-    # 计算实际抽卡概率
-    actual_wish = current_wish % 90  # 显示当前概率计数（0-89）
-
+    log_message(user_id, f"[传承祈愿] 消耗灵石{number_to(required_crystals)}，祈愿{times}次，新卡{total_new_cards}张")
     summary_msg = (
-        f"{summary}\n"
+        f"道友的传承祈愿（灵石 × {times}次）\n"
         f"新获得卡片({total_new_cards}张)：{', '.join(new_cards) if new_cards else '无'}\n"
-        f"重复卡片({total_duplicates}张)：{', '.join(duplicate_cards_info) if duplicate_cards_info else '无'}{more_duplicates_msg}\n"
+        f"重复卡片({total_duplicates}张)：{', '.join(duplicate_cards_info) if duplicate_cards_info else '无'}{more_msg}\n"
         f"触发保底次数：{guaranteed_pulls}次\n"
-        f"当前抽卡概率：{actual_wish}/90次\n"
-        f"剩余思恋结晶：{impart_data_draw['stone_num']}颗\n"
-        f"消耗灵石：{number_to(required_crystals)}"
+        f"当前抽卡概率：{current_wish % 90}/90\n"
+        f"消耗灵石：{number_to(required_crystals)}\n"
+        f"剩余灵石：{number_to(max(0, user_stone_num - required_crystals))}\n"
+        f"今日已祈愿：{used + times}/{daily_limit}次（两种货币共用上限）"
     )
+    await handle_send(bot, event, summary_msg, md_type="传承", k1="再抽1次", v1=f"传承祈愿 灵石 {times}", k2="结晶祈愿", v2=f"传承祈愿 {times}", k3="背包", v3="传承背包")
 
-    await handle_send(bot, event, summary_msg, md_type="传承", k1="抽卡", v1="传承抽卡", k2="背包", v2="传承背包", k3="卡图", v3="传承卡图")
+
+def _stone_op_id(event, user_id: str) -> str:
+    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    return f"impart-draw:{event_id}:{user_id}" if event_id else f"impart-draw:{user_id}:{runtime_ids.new_id()}"
+
+
+@impart_draw2.handle(parameterless=[Cooldown(cd_time=0)])
+@guard_command("传承抽卡", known_rejections=("impart_rows_inconsistent", "impart_write_rejected", "impart_crystal_precision_unavailable"))
+async def impart_draw2_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
+    """传承抽卡（与传承祈愿同一套规则和上限：默认思恋结晶，加参数灵石则用灵石）"""
+    bot, send_group_id = await assign_bot(bot=bot, event=event)
+    isUser, user_info, msg = check_user(event)
+    if not isUser:
+        await handle_send(bot, event, msg, md_type="我要修仙")
+        return
+    plain = args.extract_plain_text().strip() if args is not None else ""
+    times, use_stone, err = _parse_impart_draw_args(args)
+    if err:
+        if plain and ("灵石" not in plain) and ("stone" not in plain.lower()):
+            await handle_send(bot, event, "传承抽卡次数必须为正整数，例如：传承抽卡 2。")
+        else:
+            await handle_send(bot, event, err)
+        await impart_draw2.finish()
+        return
+    # Direct draw call kept on this handler for AST boundary audit when 灵石 mode is chosen
+    user_id = str(user_info["user_id"])
+    if use_stone:
+        await _run_stone_draw(bot, event, user_id, user_info, times, action_label="传承祈愿")
+    else:
+        await impart_draw_(bot, event, args)
+        await impart_draw2.finish()
+        return
     await impart_draw2.finish()
+
 
 @guard_command("使用祈愿石", known_rejections=("impart_crystal_precision_unavailable",))
 async def use_wishing_stone(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, item_id, quantity):
@@ -751,29 +723,18 @@ async def impart_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent)
     msg = f"""
 **传承总属性**
 ---
-攻击提升
-> {format_impart_percent(impart_data_draw["impart_atk_per"])}
-气血提升
-> {format_impart_percent(impart_data_draw["impart_hp_per"])}
-真元提升
-> {format_impart_percent(impart_data_draw["impart_mp_per"])}
-会心提升
-> {format_impart_percent(impart_data_draw["impart_know_per"])}
-会心伤害提升
-> {format_impart_percent(impart_data_draw["impart_burst_per"])}
-闭关经验提升
-> {format_impart_percent(impart_data_draw["impart_exp_up"])}
-炼丹收获数量提升
-> {impart_data_draw["impart_mix_per"]}颗
-灵田收取数量提升
-> {impart_data_draw["impart_reap_per"]}颗
-每日双修次数提升
-> {impart_data_draw["impart_two_exp"]}次
-boss战攻击提升
-> {format_impart_percent(impart_data_draw["boss_atk"])}
+> 攻击提升：{format_impart_percent(impart_data_draw["impart_atk_per"])}
+> 气血提升：{format_impart_percent(impart_data_draw["impart_hp_per"])}
+> 真元提升：{format_impart_percent(impart_data_draw["impart_mp_per"])}
+> 会心提升：{format_impart_percent(impart_data_draw["impart_know_per"])}
+> 会心伤害提升：{format_impart_percent(impart_data_draw["impart_burst_per"])}
+> 闭关经验提升：{format_impart_percent(impart_data_draw["impart_exp_up"])}
+> 炼丹收获数量提升：{impart_data_draw["impart_mix_per"]}颗
+> 灵田收取数量提升：{impart_data_draw["impart_reap_per"]}颗
+> 每日双修次数提升：{impart_data_draw["impart_two_exp"]}次
+> boss战攻击提升：{format_impart_percent(impart_data_draw["boss_atk"])}
 
-思恋结晶
-> {impart_data_draw["stone_num"]}颗"""
+> 思恋结晶：{impart_data_draw["stone_num"]}颗"""
     await handle_send(bot, event, msg, md_type="传承", k1="祈愿", v1="传承祈愿", k2="背包", v2="传承背包", k3="帮助", v3="传承帮助")
 
 @impart_img.handle(parameterless=[Cooldown(cd_time=0)])

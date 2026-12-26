@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 @pytest.mark.parametrize("case_key", ["achievement-real-signin-progress", "achievement-source-read-recovery",
@@ -26,7 +27,7 @@ def test_real_achievement(case_key):
         evidence = json.loads(report.read_text(encoding="utf-8"))
         details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence["summary"] == {"pass": 1}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
 
 @pytest.mark.parametrize("state", ["progress", "empty-filter", "new-unlock", "source-failure"])
@@ -67,7 +68,7 @@ def test_actual_achievement_handler_and_helper_survive_adapter_routes(state):
     sent.assert_awaited_once()
     reply, options = sent.await_args.args[2], sent.await_args.kwargs
     if state == "source-failure":
-        assert "内部异常" in reply and "定位号：" in reply
+        assert "暂时无法确认操作结果" in reply and "定位号：" in reply
         assert "【我的成就】" not in reply and "修仙签到：0 / 10" not in reply
         assert options == {}
     else:

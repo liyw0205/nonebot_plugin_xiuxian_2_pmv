@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class AccessoryPresetParameterDispatchTests(unittest.TestCase):
@@ -37,14 +38,12 @@ class AccessoryPresetParameterDispatchTests(unittest.TestCase):
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 2}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_failure_reason_and_preset_subject_survive_onebot_qq_and_fallback(self):
         for reason, phrase in (
             ("accessory_preset_state_write_rejected", "预设状态保存失败"),
-            ("accessory_preset_state_projection_mismatch", "预设状态与保存请求不一致"),
-            ("accessory_preset_receipt_write_rejected", "预设操作回执保存失败"),
-            ("accessory_preset_receipt_projection_mismatch", "预设操作回执内容不一致"),
+            ("accessory_preset_receipt_write_rejected", "预设操作记录保存失败"),
         ):
             with self.subTest(reason=reason):
                 self.assert_failure_delivery(reason, phrase)

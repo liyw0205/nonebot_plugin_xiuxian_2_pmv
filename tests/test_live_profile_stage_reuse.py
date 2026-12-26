@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock
 
+from nonebot_plugin_xiuxian_2.core.numeric import as_int_like
 from nonebot_plugin_xiuxian_2.features.buff.normal_training_planner import plan_normal_training
 from nonebot_plugin_xiuxian_2.features.base.direct_breakthrough_inputs import check_direct_breakthrough_preconditions
 
@@ -80,6 +81,7 @@ class LiveProfileStageReuseTests(unittest.IsolatedAsyncioTestCase):
 
     def _environment(self, *matchers):
         namespace = {
+            "as_int_like": as_int_like,
             "assign_bot": AsyncMock(return_value=(self.bot, None)),
             "check_user": Mock(side_effect=lambda _: (True, self._profile("u"), "")),
             "_sql_message": lambda: self.manager,

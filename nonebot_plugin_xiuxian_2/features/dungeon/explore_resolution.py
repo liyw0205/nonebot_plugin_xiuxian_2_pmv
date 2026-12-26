@@ -4,6 +4,7 @@ import copy
 import random
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Protocol
+from ...core.numeric import as_int_like
 
 
 DUNGEON_EXPLORE_RNG_VERSION = "dungeon-explore-rng-v1"
@@ -62,8 +63,8 @@ def base_member_plan(member: Mapping[str, Any], cd_type: int) -> dict[str, Any]:
         "expected": {
             "hp": hp,
             "mp": mp,
-            "stone": int(member["stone"]),
-            "exp": int(member["exp"]),
+            "stone": as_int_like(member['stone']),
+            "exp": as_int_like(member['exp']),
             "cd_type": int(cd_type),
         },
         "final_hp": hp,
@@ -87,8 +88,8 @@ def _frozen_member_info(member_plan: Mapping[str, Any]) -> dict[str, Any]:
             "level": level,
             "hp": int(expected["hp"]),
             "mp": int(expected["mp"]),
-            "stone": int(expected["stone"]),
-            "exp": int(expected["exp"]),
+            "stone": as_int_like(expected['stone']),
+            "exp": as_int_like(expected['exp']),
         }
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise InvalidDungeonExploreIntent("frozen member resources are invalid") from exc
@@ -175,7 +176,7 @@ class DungeonExplorePlanApplication:
             raise InvalidDungeonExploreIntent("frozen exploration input is invalid") from exc
 
         leader = members[0]
-        leader_level, leader_exp = str(leader["level"]), int(leader["exp"])
+        leader_level, leader_exp = str(leader["level"]), as_int_like(leader['exp'])
         encounter_rng = dungeon_explore_rng(intent, "encounter")
         battle_rng = dungeon_explore_rng(intent, "battle")
         reward_rng = dungeon_explore_rng(intent, "reward")
@@ -231,7 +232,7 @@ class DungeonExplorePlanApplication:
                 damage = float(event.get("damage", 0.1))
                 for member in members:
                     member_id = member["user_id"]
-                    cost_hp = int((int(member["exp"]) / 2) * damage)
+                    cost_hp = int((as_int_like(member['exp']) / 2) * damage)
                     member_plan_by_id[member_id]["final_hp"] = max(1, int(member["hp"]) - cost_hp)
                     parts.append(f"{member['user_name']}气血减少：{self.format_number(cost_hp)}")
                 summary = "，".join(parts)

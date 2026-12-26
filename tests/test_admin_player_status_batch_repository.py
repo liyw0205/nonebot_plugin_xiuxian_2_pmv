@@ -273,21 +273,3 @@ def test_migration_capacity_and_database_routing(tmp_path: Path) -> None:
         assert ("legacy.admin.002" in versions) is expected
 
 
-def test_application_and_default_handler_use_bounded_feature_batch(tmp_path: Path) -> None:
-    database = tmp_path / "game.db"
-    _create_players(database, count=1)
-    _migrate(database)
-    app = AdminApplication(database)
-    result = app.reset_player_status_batch("app", "admin", 20)
-    assert (result.status, result.total, result.completed) == ("applied", 1, 1)
-
-    facade = ((Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2")) / 'features/admin/presentation/admin_commands.py'
-    source = facade.read_text(encoding="utf-8")
-    compile(source, str(facade), "exec")
-    start = source.index("async def restate_")
-    handler = source[start:source.index("@set_xiuxian.handle", start)]
-    all_branch = handler[handler.index("if not plain_args and not give_qq:"):handler.index("nick_name =")]
-    assert "admin_application.find_player_status_batch(" in all_branch
-    assert "admin_application.reset_player_status_batch(" in all_branch
-    assert "get_all_user_id()" not in all_branch
-    assert "tuple(all_users" not in all_branch

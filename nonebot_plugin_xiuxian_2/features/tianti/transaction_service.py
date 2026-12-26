@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from threading import RLock
 from datetime import datetime
+from ...infrastructure.clock_parsing import business_now
 from ...infrastructure.config.main import XiuConfig
 from ..world_events.presentation.world_events_commands import get_spirit_vein_tianti_multiplier
 from .tianti_data import get_next_tianti_level_name, get_tianti_level_data
@@ -109,6 +110,7 @@ def calc_tianti_gain_rate(data: dict, now_t: datetime | None = None, sect_fairyl
     )
 
 def settle_tianti_gain(data: dict, now_t: datetime, sect_fairyland_level: int = 0):
+    now_t = business_now(now_t)
     last_t = parse_tianti_time(data.get("last_settle_time"))
     window = decide_tianti_settlement_window(last_settlement=last_t, now=now_t)
     if window.status == "init":
@@ -817,6 +819,7 @@ class MedicineBathService:
             "duration_minutes": duration_minutes,
             "sect_fairyland_level": int(sect_fairyland_level),
         }
+        now_t = business_now(now_t)
         now_text = now_t.strftime("%Y-%m-%d %H:%M:%S")
         request_json = json.dumps(request, ensure_ascii=False, sort_keys=True)
         fields = tuple(self._manager._default().keys())

@@ -10,6 +10,7 @@ from ....adapters.nonebot.command_guard import guard_command, result_failure, re
 from ...base.economy_application import PlayerEconomyApplication
 from ...player_state.application import PlayerStateApplication
 from ...mixelixir.harvest_rules import field_status_text
+from ...skins.effects import apply_skin_text
 from ..pvp_battle import calculate_battle
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
@@ -176,9 +177,13 @@ def _closing_settlement_operation_id(event, user_id):
     return f"buff-closing-settle:{user_id}:{runtime_ids.new_id()}"
 
 
+from ....infrastructure.clock_parsing import format_cd_time
+from ....core.numeric import as_int_like
+
+
 def _local_runtime_now():
-    current = runtime_clock.now()
-    return current.astimezone().replace(tzinfo=None) if current.tzinfo is not None else current
+    from ....infrastructure.clock_parsing import business_now
+    return business_now(runtime_clock)
 
 
 def _closing_reward_inputs(user_id, user_mes, user_cd_message):
@@ -188,6 +193,7 @@ def _closing_reward_inputs(user_id, user_mes, user_cd_message):
         get_spirit_vein_exp_multiplier,
     )
     from ....infrastructure.clock_parsing import (
+        format_cd_time,
         elapsed_minutes_from_cd_time,
         normalize_cd_time_token,
     )
@@ -260,7 +266,7 @@ BLESSEDSPOTCOST = 3500000 # 洞天福地购买消耗
 buffinfo = on_command("我的功法", priority=25, block=True)
 out_closing = on_command("出关", aliases={"灵石出关"}, priority=5, block=True)
 in_closing = on_command("闭关", priority=5, block=True)
-up_exp = on_command("修炼", priority=5, block=True)
+up_exp = on_command("修炼", aliases={"修行"}, priority=5, block=True)
 reset_exp = on_command("重置修炼状态", priority=5, block=True)
 stone_exp = on_command("灵石修炼", aliases={"灵石修仙"}, priority=5, block=True)
 mind_state = on_command("我的状态", priority=7, block=True)
@@ -435,7 +441,7 @@ async def ling_tian_up_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
         msg = f"道友的灵田已全部开垦完毕，无法继续开垦了！"
     else:
         cost = LINGTIANCONFIG[str(now_num)]['level_up_cost']
-        if int(user_info['stone']) < cost:
+        if as_int_like(user_info['stone']) < cost:
             msg = f"本次开垦需要灵石：{cost}，道友的灵石不足！"
         else:
             outcome = buff_application.upgrade_field(
@@ -448,7 +454,7 @@ async def ling_tian_up_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             result = SimpleNamespace(**dict(outcome.data or {})); result.succeeded = outcome.ok
 
             if outcome.code == "schema_missing":
-                msg = "洞天福地数据尚未就绪，请检查启动迁移。"
+                msg = "洞天福地功能暂不可用，请联系管理员处理。"
             elif result.succeeded:
                 msg = f"道友成功消耗灵石：{result.stone_cost}，灵田数量+1,目前数量:{result.current_level}"
             else:
@@ -489,7 +495,7 @@ async def blessed_spot_rename_(bot: Bot, event: GroupMessageEvent | PrivateMessa
         result = SimpleNamespace(**dict(outcome.data or {})); result.status = (outcome.data or {}).get("status", outcome.code or outcome.status); result.succeeded = outcome.ok
 
         if outcome.code == "schema_missing":
-            msg = "洞天福地数据尚未就绪，请检查启动迁移。"
+            msg = "洞天福地功能暂不可用，请联系管理员处理。"
         elif result.status == "duplicate":
             msg = f"道友的洞天福地成功改名为：{result.name}\n该改名请求已经处理，无需重复提交。"
         elif result.succeeded:
@@ -557,7 +563,7 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
         await handle_send(bot, event, msg, md_type="buff", k1="切磋", v1="切磋", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
         await qc.finish()
 
-    if int(base1['hp']) <= int(base1['exp']) / 10:
+    if int(base1['hp']) <= as_int_like(base1['exp']) / 10:
         time = leave_harm_time(user_id)
         msg = f"重伤未愈，动弹不得！距离脱离危险还需要{time}分钟！"
         msg += f"请道友进行闭关，或者使用药品恢复气血，不要干等，没有自动回血！！！"
@@ -592,7 +598,7 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     else:
-        msg = result_failure("切磋", settlement, subjects={str(base1["user_id"]):"发起方", str(base2["user_id"]):"应战方"})
+        msg = result_failure("切磋", settlement, subjects={str(base1["user_id"]):"你", str(base2["user_id"]):"对方"})
     await handle_send(bot, event, msg, md_type="buff", k1="切磋", v1="切磋", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
     await qc.finish()
 
@@ -702,7 +708,7 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if plan.kind == "mining":
             start_result = buff_application.training_start(
                 operation_id=operation_id, user_id=str(user_id), kind="mining",
-                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=plan.reward,
+                expected_exp=use_exp, expected_stone=as_int_like(user_mes['stone']), reward=plan.reward,
                 exp_cap=plan.exp_cap, power_multiplier=plan.power_multiplier,
             )
             if not start_result.ok:
@@ -726,13 +732,14 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         else:
             start_result = buff_application.training_start(
                 operation_id=operation_id, user_id=str(user_id), kind="cultivation",
-                expected_exp=use_exp, expected_stone=int(user_mes['stone']), reward=plan.reward,
+                expected_exp=use_exp, expected_stone=as_int_like(user_mes['stone']), reward=plan.reward,
                 exp_cap=plan.exp_cap, power_multiplier=plan.power_multiplier,
             )
             if not start_result.ok:
                 await handle_send(bot, event, result_failure("修炼", start_result))
                 await up_exp.finish()
             msg = f"【{user_info['user_name']}开始修炼】\n盘膝而坐，五心朝天，闭目凝神，渐入空明之境...\n周身灵气如涓涓细流汇聚，在经脉中缓缓流转\n丹田内真元涌动，与天地灵气相互呼应\n渐入佳境，物我两忘，进入深度修炼状态\n预计修炼时间：60秒"
+            msg = apply_skin_text(user_id, "修炼", msg)
         await handle_send(bot, event, msg)
         await asyncio.sleep(60)
         iso = runtime_clock.now().isocalendar()
@@ -747,14 +754,20 @@ async def up_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         exp_gain = int(result_data.get("exp_gain", 0))
         hp_gain = int(result_data.get("hp_gain", 0))
         mp_gain = int(result_data.get("mp_gain", 0))
-        recovery_msg = ""
+        recovery_parts = []
         if hp_gain:
-            recovery_msg += f",回复气血：{number_to(hp_gain)}"
+            recovery_parts.append(f"气血+{number_to(hp_gain)}")
         if mp_gain:
-            recovery_msg += f",回复真元：{number_to(mp_gain)}"
+            recovery_parts.append(f"真元+{number_to(mp_gain)}")
         capped = exp_gain >= plan.exp_cap - int(use_exp)
-        prefix = "修炼结束，本次修炼到达上限，共增加修为：" if capped else "修炼结束，增加修为："
-        msg = f"{prefix}{number_to(exp_gain)}{recovery_msg}{plan.spirit_vein_message}"
+        prefix = "修炼结束（修为已达本境上限）" if capped else "修炼结束"
+        lines = [prefix, f"本次增加修为：{number_to(exp_gain)}"]
+        if recovery_parts:
+            lines.append("状态恢复：" + "、".join(recovery_parts))
+        if plan.spirit_vein_message:
+            lines.append(plan.spirit_vein_message.strip())
+        msg = "\n".join(lines)
+        msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[修炼] 修炼60秒，获得修为{number_to(exp_gain)}")
         await handle_send(bot, event, msg, button_id=XiuConfig().button_id, md_type="buff", k1="修炼", v1="修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
         await up_exp.finish()
@@ -804,7 +817,7 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
     result.status = (outcome.data or {}).get("status", outcome.code or outcome.status)
     result.succeeded = outcome.ok
     if result.succeeded and (result.status == "duplicate" or outcome.replayed):
-        msg = f"修炼结束，共增加修为：{result.exp_gain},消耗灵石：{result.stone_cost}\n该修炼请求已经处理，无需重复提交。"
+        msg = f"修炼结束\n增加修为：{number_to(result.exp_gain)}\n消耗灵石：{number_to(result.stone_cost)}\n该修炼请求已经处理，无需重复提交。"
     elif result.status == "stone_insufficient":
         msg = "你的灵石还不够呢，快去赚点灵石吧！"
     elif result.status == "exp_capped":
@@ -813,9 +826,12 @@ async def stone_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         msg = result_failure("灵石修炼", result)
     else:
         capped = result.exp_gain >= user_get_exp_max
-        prefix = "修炼结束，本次修炼到达上限" if capped else "修炼结束"
-        msg = f"{prefix}，共增加修为：{result.exp_gain},消耗灵石：{result.stone_cost}"
+        prefix = "修炼结束（修为已达本境上限）" if capped else "修炼结束"
+        msg = f"{prefix}\n增加修为：{number_to(result.exp_gain)}\n消耗灵石：{number_to(result.stone_cost)}"
+        msg = apply_skin_text(user_id, "修炼", msg)
         log_message(user_id, f"[灵石修炼] 消耗灵石{number_to(result.stone_cost)}，获得修为{number_to(result.exp_gain)}")
+    if result.status == "exp_capped":
+        msg = apply_skin_text(user_id, "修炼", msg)
     await handle_send(bot, event, msg, md_type="buff", k1="灵石修炼", v1="灵石修炼", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
     await stone_exp.finish()
 
@@ -872,7 +888,7 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     try:
         previous = buff_application.closing_replay(closing_operation_id)
     except Exception as exc:
-        await handle_send(bot, event, report_exception("查询出关回执", exc))
+        await handle_send(bot, event, report_exception("查询出关结果", exc))
         await out_closing.finish()
     if previous is not None:
         if previous.ok:
@@ -884,7 +900,7 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
             if previous.message:
                 replay_message += f"\n{previous.message}"
         else:
-            replay_message = result_failure("出关回执", previous)
+            replay_message = result_failure("出关结果", previous)
         await handle_send(
             bot,
             event,
@@ -930,22 +946,25 @@ async def out_closing_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await handle_send(bot, event, result_failure("出关结算", result))
         await out_closing.finish()
 
-    hp_msg = (
-        ",气血已回满！"
-        if reward.new_hp >= int(reward.new_exp / 2)
-        else f",回复气血：{number_to(reward.hp_gain)}"
-    )
-    mp_msg = (
-        ",真元已回满！"
-        if reward.new_mp >= reward.new_exp
-        else f",回复真元：{number_to(reward.mp_gain)}"
-    )
+    recovery_parts = []
+    if reward.new_hp >= int(reward.new_exp / 2):
+        recovery_parts.append("气血已回满")
+    elif reward.hp_gain:
+        recovery_parts.append(f"气血+{number_to(reward.hp_gain)}")
+    if reward.new_mp >= reward.new_exp:
+        recovery_parts.append("真元已回满")
+    elif reward.mp_gain:
+        recovery_parts.append(f"真元+{number_to(reward.mp_gain)}")
     efficiency = f"{int(reward.efficiency * 100)}%"
-    if reward.reached_limit:
-        msg = f"闭关结束，本次闭关到达上限，共增加修为：{number_to(reward.exp_gain)}{hp_msg}{mp_msg}{reward.spirit_vein_message}"
-    else:
-        cost_msg = f"，消耗灵石{reward.stone_cost}枚" if reward.stone_cost else ""
-        msg = f"闭关结束，共闭关{reward.exp_time}分钟，本次闭关增加修为：{number_to(reward.exp_gain)}(修炼效率：{efficiency}){cost_msg}{hp_msg}{mp_msg}{reward.spirit_vein_message}"
+    title = "闭关结束（已达本境修为上限）" if reward.reached_limit else f"闭关结束（共闭关{reward.exp_time}分钟）"
+    lines = [title, f"本次增加修为：{number_to(reward.exp_gain)}（修炼效率：{efficiency}）"]
+    if reward.stone_cost:
+        lines.append(f"消耗灵石：{number_to(reward.stone_cost)}")
+    if recovery_parts:
+        lines.append("状态恢复：" + "、".join(recovery_parts))
+    if reward.spirit_vein_message:
+        lines.append(reward.spirit_vein_message.strip())
+    msg = "\n".join(lines)
     if result.message:
         msg += f"\n{result.message}"
     await handle_send(bot, event, msg, md_type="buff", k1="闭关", v1="闭关", k2="存档", v2="我的修仙信息", k3="修为", v3="我的修为")
@@ -1102,48 +1121,29 @@ async def mind_state_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     msg = f"""
 **我的状态**
 ---
-道号
-> {player_data['道号']}
-气血
-> {number_to(player_data['气血'])}/{number_to(max_hp)} ({((player_data['气血'] / max_hp) * 100):.2f}%)
-真元
-> {number_to(player_data['真元'])}/{number_to(max_mp)} ({((player_data['真元'] / max_mp) * 100):.2f}%)
-攻击
-> {number_to(user_attack)}
+> 道号：{player_data['道号']}
+> 气血：{number_to(player_data['气血'])}/{number_to(max_hp)} ({((player_data['气血'] / max_hp) * 100):.2f}%)
+> 真元：{number_to(player_data['真元'])}/{number_to(max_mp)} ({((player_data['真元'] / max_mp) * 100):.2f}%)
+> 攻击：{number_to(user_attack)}
 
-突破状态
-> {exp_meg}
-突破概率
-> {jsondata.level_rate_data()[user_info['level']] + leveluprate + main_buff_number}%
+> 突破状态：{exp_meg}
+> 突破概率：{jsondata.level_rate_data()[user_info['level']] + leveluprate + main_buff_number}%
 
-攻击修炼
-> {user_info['atkpractice']}级（+{user_info['atkpractice'] * 4}%）
-元血修炼
-> {user_info['hppractice']}级（+{user_info['hppractice'] * 5}%）
-灵海修炼
-> {user_info['mppractice']}级（+{user_info['mppractice'] * 5}%）
+> 攻击修炼：{user_info['atkpractice']}级（+{user_info['atkpractice'] * 4}%）
+> 元血修炼：{user_info['hppractice']}级（+{user_info['hppractice'] * 5}%）
+> 灵海修炼：{user_info['mppractice']}级（+{user_info['mppractice'] * 5}%）
 
-修炼效率
-> {int(((level_rate * realm_rate) * (1 + main_buff_rate_buff) * (1 + user_blessed_spot_data)) * 100)}%
-会心率
-> {total_crit_rate:.2f}%
-会心伤害
-> {crit_damage:.2f}%
-减伤率
-> {user_js:.2f}%
-抗暴率
-> {crit_resist:.2f}%
-减会伤
-> {crit_damage_reduction:.2f}%
-护甲穿透
-> {armor_penetration:.2f}%
-速度
-> {panel_speed}
-boss增伤
-> {boss_damage_bonus:.2f}%
+> 修炼效率：{int(((level_rate * realm_rate) * (1 + main_buff_rate_buff) * (1 + user_blessed_spot_data)) * 100)}%
+> 会心率：{total_crit_rate:.2f}%
+> 会心伤害：{crit_damage:.2f}%
+> 减伤率：{user_js:.2f}%
+> 抗暴率：{crit_resist:.2f}%
+> 减会伤：{crit_damage_reduction:.2f}%
+> 护甲穿透：{armor_penetration:.2f}%
+> 速度：{panel_speed}
+> boss增伤：{boss_damage_bonus:.2f}%
 
-双修保护
-> {current_status_display}
+> 双修保护：{current_status_display}
 """.strip()
 
     update_last_check_info_time(user_id)
@@ -1221,18 +1221,12 @@ async def my_exp_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         msg = (
             f"**我的修为**\n"
             f"---\n"
-            f"境界\n"
-            f"> {level_name}\n"
-            f"修为\n"
-            f"> {number_to(user_exp)}（上限{number_to(cap_exp)}）\n"
-            f"状态\n"
-            f"> {exp_meg}\n"
-            f"概率\n"
-            f"> 下一次突破成功概率为{next_rate}%\n"
-            f"效率\n"
-            f"> {int(exp_efficiency * 100)}%\n"
-            f"每分钟修为\n"
-            f"> {number_to(exp_per_min)}"
+            f"> 境界：{level_name}\n"
+            f"> 修为：{number_to(user_exp)}（上限{number_to(cap_exp)}）\n"
+            f"> 状态：{exp_meg}\n"
+            f"> 概率：下一次突破成功概率为{next_rate}%\n"
+            f"> 效率：{int(exp_efficiency * 100)}%\n"
+            f"> 每分钟修为：{number_to(exp_per_min)}"
         )
     except (DomainError, MatcherException, ProcessException):
         raise
@@ -1325,7 +1319,7 @@ async def del_exp_decimal_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     exp = user_info['exp']
     result = player_economy_application.normalize_experience(user_id, exp)
     if result.status == "schema_missing":
-        msg = "修为数据尚未就绪，请检查数据库。"
+        msg = "整理修为功能暂不可用，请联系管理员处理。"
     elif result.status == "user_missing":
         msg = "未找到用户数据，请重新查询后操作。"
     elif result.status == "state_changed":
@@ -1474,12 +1468,10 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         if user_in_rift:
             # 检查是否可结算
             rift_info = read_rift_data(user_id)
-            from ....infrastructure.clock_parsing import elapsed_minutes_from_cd_time
+            from ...rift.presentation.rift_commands import _rift_elapsed_minutes
 
             # create_time 可能无微秒（%H:%M:%S），不能写死 .%f
-            exp_time = elapsed_minutes_from_cd_time(
-                user_cd_data.get("create_time"), now=_local_runtime_now(), on_error=0,
-            )
+            exp_time = _rift_elapsed_minutes(user_cd_data.get("create_time"), now=runtime_clock.now())
             time2 = int(rift_info.get("time") or 0)
             
             if exp_time >= time2:
@@ -1539,34 +1531,24 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     msg = f"""
 **日常中心**
 ---
-修仙签到
-> {sign_msg}
-灵田状态
-> {lingtian_msg}
-秘境状态
-> {rift_status}
-宗门任务
-> {sect_task_msg}
-宗门丹药
-> {sect_elixir_msg}
-悬赏令
-> {work_msg}
-讨伐次数
-> {battle_msg}
-双修次数
-> {two_exp_msg}
-虚神界对决
-> {pk_msg}
-虚神界探索
-> {impart_msg}
-历练状态
-> {training_msg}
-幻境寻心
-> {illusion_msg}
-副本状态
-> {dungeon_msg}
+> 修仙签到：{sign_msg}
+> 灵田状态：{lingtian_msg}
+> 秘境状态：{rift_status}
+> 宗门任务：{sect_task_msg}
+> 宗门丹药：{sect_elixir_msg}
+> 悬赏令：{work_msg}
+> 讨伐次数：{battle_msg}
+> 双修次数：{two_exp_msg}
+> 虚神界对决：{pk_msg}
+> 虚神界探索：{impart_msg}
+> 历练状态：{training_msg}
+> 幻境寻心：{illusion_msg}
+> 副本状态：{dungeon_msg}
 """
-    from ...info.status_card import daily_action_buttons, is_can_do_line, nav_kwargs
+    from ...info.status_card import daily_action_buttons, is_can_do_line
+    from ...skins.effects import apply_skin_text, send_skinned_text
+    from ...skins.global_theme import global_skin_for_slot
+    msg = apply_skin_text(user_id, "日常", msg)
 
     flags = {
         "sign": is_can_do_line(sign_msg),
@@ -1579,5 +1561,12 @@ async def daily_info_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         "dual": is_can_do_line(two_exp_msg),
     }
     btns = daily_action_buttons(flags)
-    await handle_send(bot, event, msg, **nav_kwargs(md_type="修仙", buttons=btns))
+    from ...skins.effects import equipped_skin_effect
+    has_daily_skin = equipped_skin_effect(user_id, "日常") is not None or global_skin_for_slot("日常") is not None
+    if has_daily_skin:
+        # Send via native Markdown so themed title, icons and poem are never swallowed by md_type template
+        await send_skinned_text(bot, event, msg, buttons=btns)
+    else:
+        from ...info.status_card import nav_kwargs
+        await handle_send(bot, event, msg, **nav_kwargs(md_type="修仙", buttons=btns))
     await daily_info.finish()

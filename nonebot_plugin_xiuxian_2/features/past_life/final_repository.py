@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.clock_parsing import business_now
 from .schema import (
     ECONOMY_LOG_COLUMNS,
     FINAL_OPERATIONS_COLUMNS,
@@ -49,7 +50,7 @@ class PastLifeFinalSettlementSqlRepository:
             result[field] = raw
         return result
     def settle(self,operation_id,user_id,expected_state,final_state,ending_name,score,exp_reward,stone_reward,achievement_points,item_reward=None,completed_at=None,choice_response=None):
-        operation_id,user_id=str(operation_id).strip(),str(user_id).strip(); score,exp_reward,stone_reward,achievement_points=map(int,(score,exp_reward,stone_reward,achievement_points)); completed_at=str(completed_at or datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+        operation_id,user_id=str(operation_id).strip(),str(user_id).strip(); score,exp_reward,stone_reward,achievement_points=map(int,(score,exp_reward,stone_reward,achievement_points)); completed_at=str(completed_at or business_now().strftime('%Y-%m-%d %H:%M:%S'))
         if not operation_id or min(score,exp_reward,stone_reward,achievement_points)<0: raise ValueError('invalid past life final settlement')
         item=None if not item_reward else {'id':int(item_reward['id']),'name':str(item_reward['name']),'type':str(item_reward['type']),'num':max(0,int(item_reward.get('num',1)))}
         payload=self._canon({'user_id':user_id,'expected':expected_state,'ending':str(ending_name),'score':score,'exp':exp_reward,'stone':stone_reward,'points':achievement_points,'item':item,'completed_at':completed_at,'choice_response':choice_response})

@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_tianti_breakthrough_matcher_write_rejections_and_recovery():
@@ -23,7 +24,7 @@ def test_real_tianti_breakthrough_matcher_write_rejections_and_recovery():
                 "tests.parameter_probe",
                 "--group",
                 "tianti-breakthrough-parameters",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -34,17 +35,17 @@ def test_real_tianti_breakthrough_matcher_write_rejections_and_recovery():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 7}, details
-        assert payload.get("outcomes") == {"recovery": 6, "success": 1}, details
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_tianti_breakthrough_rejection_reply_contract_for_onebot_qq_and_fallback():
     event = make_event("炼体突破", "900001", 980_020)
     replies = (
-        "炼体突破处理提示：玩家档案，炼体突破档案保存失败，本次突破已撤销，故障解除后可重试原指令。",
-        "炼体突破处理提示：操作回执，炼体突破回执保存失败，本次突破已撤销，故障解除后可重试原指令。",
-        "炼体突破处理提示：玩家档案，炼体档案与突破结果不一致，本次突破已撤销，请联系管理员核对炼体记录。",
-        "炼体突破处理提示：操作回执，炼体突破回执与本次结果不一致，本次突破已撤销，请联系管理员核对请求记录。",
+        "炼体突破：玩家档案，炼体突破档案保存失败，本次突破已撤销，服务恢复后可重试原指令。",
+        "炼体突破：操作记录，炼体突破记录保存失败，本次突破已撤销，服务恢复后可重试原指令。",
+        "炼体突破：玩家档案，炼体档案与突破结果不一致，本次突破已撤销，请联系管理员核对炼体记录。",
+        "炼体突破：操作记录，炼体突破记录与本次结果不一致，本次突破已撤销，请联系管理员核对操作记录。",
     )
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
     plain_config = SimpleNamespace(

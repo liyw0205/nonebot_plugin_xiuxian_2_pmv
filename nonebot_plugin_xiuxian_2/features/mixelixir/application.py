@@ -58,7 +58,7 @@ class MixelixirApplication:
                     outcome = OperationOutcome.failed(
                         operation_id,
                         action,
-                        reason_text(reason) or "炼丹写入失败，本次操作已回滚。",
+                        reason_text(reason) or "炼丹未能完成，本次操作已撤销，请稍后重试。",
                         code=reason,
                         data=data,
                         audit_category="mixelixir",

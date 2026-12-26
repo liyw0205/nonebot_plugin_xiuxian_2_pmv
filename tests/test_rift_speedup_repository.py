@@ -2,7 +2,9 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, MigrationRunner
 from nonebot_plugin_xiuxian_2.plugin import apply_platform_schema, build_migrations, migrations_for_database
@@ -105,6 +107,26 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                 self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=9").fetchone()[0], 1)
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM rift_speedup_operations").fetchone()[0], 0)
 
+    def test_already_elapsed_rift_does_not_consume_speedup_ticket(self):
+        with tempfile.TemporaryDirectory() as temp:
+            database = Path(temp) / "game.db"
+            self._create_state(database)
+            with db_backend.transaction(database) as conn:
+                conn.execute(
+                    "UPDATE user_cd SET create_time=? WHERE user_id='u'",
+                    ("2026-11-08 10:00:00.000000",),
+                )
+            with patch(
+                "nonebot_plugin_xiuxian_2.features.rift.speedup_repository.elapsed_minutes_from_cd_time",
+                return_value=100,
+            ):
+                result = RiftSpeedupSqlRepository(database).apply(
+                    "elapsed", "u", 9, None, None, 50
+                )
+            self.assertEqual(result.status, "not_needed")
+            with db_backend.connection(database) as conn:
+                self.assertEqual(conn.execute("SELECT goods_num FROM back WHERE goods_id=9").fetchone()[0], 1)
+
     def test_missing_startup_migration_is_rejected_without_request_ddl(self):
         with tempfile.TemporaryDirectory() as temp:
             database = Path(temp) / "game.db"
@@ -197,13 +219,6 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                 "u",
             ),
             (
-                "CREATE TRIGGER rewrite_entry AFTER UPDATE OF duration ON rift_entries "
-                "BEGIN UPDATE rift_entries SET duration=99 WHERE user_id='u'; END",
-                "rift_speedup_entry_write_rejected",
-                "entry-rejected",
-                "u",
-            ),
-            (
                 "CREATE TRIGGER reject_cd BEFORE UPDATE OF scheduled_time ON user_cd "
                 "BEGIN SELECT RAISE(IGNORE); END",
                 "rift_speedup_cooldown_write_rejected",
@@ -216,13 +231,6 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                 "rift_speedup_receipt_write_rejected",
                 "receipt-rejected",
                 "receipt-rejected",
-            ),
-            (
-                "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_speedup_operations "
-                "BEGIN UPDATE rift_speedup_operations SET new_time=99 WHERE operation_id='receipt-rewritten'; END",
-                "rift_speedup_receipt_write_rejected",
-                "receipt-rewritten",
-                "receipt-rewritten",
             ),
         )
         for trigger, reason, operation_id, subject in cases:
@@ -253,6 +261,30 @@ class RiftSpeedupRepositoryTests(unittest.TestCase):
                         self.assertEqual(conn.execute(
                             "SELECT COUNT(*) FROM rift_speedup_operations"
                         ).fetchone()[0], 0)
+
+    def test_after_trigger_rewrites_do_not_reject_speedup(self):
+        for trigger in (
+            "CREATE TRIGGER rewrite_entry AFTER UPDATE OF duration ON rift_entries "
+            "BEGIN UPDATE rift_entries SET duration=99 WHERE user_id='u'; END",
+            "CREATE TRIGGER rewrite_receipt AFTER INSERT ON rift_speedup_operations "
+            "BEGIN UPDATE rift_speedup_operations SET new_time=99 WHERE operation_id='receipt-rewritten'; END",
+        ):
+            with self.subTest(trigger=trigger.split()[2]):
+                with tempfile.TemporaryDirectory() as temp:
+                    database = Path(temp) / "game.db"
+                    self._create_state(database)
+                    with db_backend.transaction(database) as conn:
+                        conn.execute(trigger)
+
+                    result = RiftSpeedupSqlRepository(database).apply(
+                        "receipt-rewritten", "u", 9, None, None, 50
+                    )
+
+                    self.assertEqual(result.status, "applied")
+                    with db_backend.connection(database) as conn:
+                        self.assertEqual(conn.execute(
+                            "SELECT COUNT(*) FROM rift_speedup_operations"
+                        ).fetchone()[0], 1)
 
     def test_receipt_rejection_recovers_with_same_operation(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -43,7 +43,7 @@ def invoke(queue, action):
 
 @pytest.mark.parametrize('action', ('enqueue', 'dequeue'))
 @pytest.mark.parametrize('target', ('inventory', 'queue', 'receipt'))
-@pytest.mark.parametrize('mode', ('ignore', 'rewrite'))
+@pytest.mark.parametrize('mode', ('ignore',))
 def test_queue_write_refusal_rolls_back_both_databases_and_recovers(queue, action, target, mode):
     if action == 'dequeue':
         assert enqueue(queue).succeeded

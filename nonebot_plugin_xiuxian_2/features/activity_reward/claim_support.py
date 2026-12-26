@@ -25,7 +25,7 @@ def require_claim_write(cursor: Any, subject: str) -> None:
 
 
 def claim_write_failed(subject: str) -> None:
-    raise DomainError("activity_reward_write_rejected", "活动奖励写入未通过校验，请稍后查询原请求。", {"subject": subject})
+    raise DomainError("activity_reward_write_rejected", "活动奖励未能保存，请稍后查看本次领取结果。", {"subject": subject})
 
 
 def receipt_json(result: Any) -> str:
@@ -65,7 +65,7 @@ def receipt_values(row: Mapping[str, Any], width: int, *, replay: bool = False) 
         return ("duplicate" if replay and status == "applied" else status,
                 tuple(tuple(item) for item in rewards), reason, subject, message)
     except (ValueError, KeyError, TypeError, DomainError) as exc:
-        raise DomainError("activity_reward_receipt_unreadable", "活动奖励回执无法核对，请查询原请求。", {"subject": "receipt"}) from exc
+        raise DomainError("activity_reward_receipt_unreadable", "活动奖励记录无法核对，请查看本次领取结果。", {"subject": "receipt"}) from exc
 
 
 def decode_claim_request(row: Mapping[str, Any], kind: str, normalize: Any) -> dict[str, Any]:
@@ -149,7 +149,7 @@ def boss_receipt_values(row: Mapping[str, Any], kind: str, *, replay: bool = Fal
             raise ValueError("unsupported boss kind")
         return ("duplicate" if replay and status == "applied" else status), data
     except (ValueError, KeyError, TypeError) as exc:
-        raise DomainError("activity_reward_receipt_unreadable", "活动奖励回执无法核对，请查询原请求。",
+        raise DomainError("activity_reward_receipt_unreadable", "活动奖励记录无法核对，请查看本次领取结果。",
                           {"subject": "receipt"}) from exc
 
 
@@ -166,9 +166,9 @@ def write_boss_receipt(uow: Any, kind: str, operation_id: str, previous: str,
     saved = uow.query_one(f"SELECT status,result_status,result_json FROM {table} WHERE operation_id=?", (operation_id,))
     if changed.rowcount != 1:
         if saved is None:
-            raise DomainError("activity_reward_operation_missing", "原活动领奖操作不存在，无法保存回执。", {"subject": "operation"})
+            raise DomainError("activity_reward_operation_missing", "找不到原来的活动领奖记录，无法保存本次结果。", {"subject": "operation"})
         if saved["status"] != previous:
-            raise DomainError("activity_reward_operation_state_conflict", "原活动领奖操作已不在预期阶段，无法保存本次回执。",
+            raise DomainError("activity_reward_operation_state_conflict", "原活动领奖记录状态已变化，无法保存本次结果。",
                               {"subject": "operation", "status": saved["status"]})
         claim_write_failed("operation")
     if saved is None or (saved["status"], saved["result_status"], saved["result_json"]) != (state, status, payload):
@@ -208,7 +208,7 @@ def verify_claim_ledger(uow: Any, kind: str, operation_id: str, record: Any) -> 
     }
     row = uow.query_one(f"SELECT status,result_status,result_json FROM {tables[kind]} WHERE operation_id=?", (operation_id,))
     if row is None or row["status"] not in {"granted", "applied", "rejected"}:
-        raise DomainError("activity_reward_receipt_unreadable", "活动操作回执与领域结算阶段不一致，请查询原请求。",
+        raise DomainError("activity_reward_receipt_unreadable", "活动领取记录与结算结果不一致，请查看本次领取结果。",
                           {"subject": "receipt"})
     if kind in {"task", "pass"}:
         receipt_values(row, 2 if kind == "task" else 3)
@@ -234,7 +234,7 @@ def reject_started_claim(application: Any, kind: str, operation_id: str, user_id
         identity = {"user_id": user_id, "activity_key": request["activity_key"]}
         previous = application.ledger.begin(uow, operation_id, application.action, identity)
         if previous is not None and previous.outcome() is not None:
-            raise DomainError("activity_reward_receipt_unreadable", "领域领奖阶段与操作回执不一致。", {"subject": "operation"})
+            raise DomainError("activity_reward_receipt_unreadable", "领奖结果与领取记录不一致。", {"subject": "operation"})
         reason = error.details.get("reason", error.code)
         subject = error.details.get("subject", kind)
         if kind in {"task", "pass"}:

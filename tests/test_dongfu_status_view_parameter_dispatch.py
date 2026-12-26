@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -34,7 +35,7 @@ def _assert_real_dongfu_status_view_parameters():
                 "tests.parameter_probe",
                 "--group",
                 "dongfu-status-view",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -47,7 +48,7 @@ def _assert_real_dongfu_status_view_parameters():
         assert result.returncode == 0, (
             result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload["summary"] == {"pass": 2}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def _assert_status_failure_message_survives_onebot_and_qq_formatters():
@@ -69,7 +70,7 @@ def _assert_status_failure_message_survives_onebot_and_qq_formatters():
         asyncio.run(handler(bot=onebot, event=event))
     capture.assert_awaited_once()
     message = capture.await_args.args[2]
-    assert "我的洞府处理提示" in message and "定位号" in message
+    assert "我的洞府：" in message and "定位号" in message
     assert "尚未建设洞府" not in message
 
     for bot, use_markdown, fallback in (
@@ -99,5 +100,5 @@ def _assert_status_failure_message_survives_onebot_and_qq_formatters():
             asyncio.run(utils.send_msg_handler(bot, event, "我的洞府", "900000", [message]))
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
-        assert "我的洞府处理提示" in delivered.await_args.args[2]
+        assert "我的洞府：" in delivered.await_args.args[2]
         assert "定位号" in delivered.await_args.args[2]

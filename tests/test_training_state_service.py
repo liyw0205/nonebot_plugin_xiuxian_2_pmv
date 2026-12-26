@@ -206,20 +206,6 @@ def test_operation_failure_rolls_back_week_switch(tmp_path):
     assert len(_operation_rows(database)) == 1
 
 
-def test_production_facade_has_no_per_field_write_bypass():
-    root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training'
-    facade = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py').read_text(encoding="utf-8")
-    repository = (Path(__file__).parents[1] / "nonebot_plugin_xiuxian_2/features/training/state_repository.py").read_text(encoding="utf-8")
-
-    assert "TrainingStateApplication" in facade
-    assert "TrainingStateService" not in facade
-    assert "update_or_write_data" not in facade
-    assert "save_user_training_info" not in facade
-    assert "update_weekly_purchase" not in facade
-    assert "DatabaseUnitOfWork" in repository
-    assert "training_state_operations" in repository
-
-
 def test_training_limit_uses_feature_state_application_without_legacy_manager():
     root = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training'
     source = ((Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/training/training_limit.py').read_text(encoding="utf-8")

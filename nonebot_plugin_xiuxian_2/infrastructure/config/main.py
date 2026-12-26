@@ -118,7 +118,7 @@ class XiuConfig:
         self.web_allowed_hosts = []
         # Host 白名单，留空不限制；示例 ["127.0.0.1", "example.com"]
         self.cloud_backup_enabled = False
-        # 是否开启云备份（True 才会上传）
+        # 三类备份统一：开启则上传成功后删除本次本地并清理10天前云端；关闭则清理7天前本地
         self.webdav_url = ""
         # 例如: http://127.0.0.1:5244/dav
         self.webdav_user = ""
@@ -127,10 +127,10 @@ class XiuConfig:
         # WebDAV根下的目标目录
         self.webdav_backup_folder = "backups"
         # 在 target_subdir 下再套一层子目录
-        self.webdav_delete_days = 0
-        # 删除云端多少天前备份；0或空表示不删
-        self.local_backup_keep_days = 10
-        # 本地 backups 下库/插件/配置自动清理天数；0 表示不自动删
+        self.webdav_delete_days = 10
+        # 兼容旧配置字段；统一策略固定10天，旧值不再覆盖
+        self.local_backup_keep_days = 7
+        # 兼容旧配置字段；统一策略固定7天，旧值不再覆盖
 
         self.custom_proxy_enabled = False
         self.custom_proxy = ""

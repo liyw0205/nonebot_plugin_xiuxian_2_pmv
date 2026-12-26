@@ -59,6 +59,9 @@ from .features.beg.application import BegApplication
 from .features.title.manifest import FEATURE as TITLE_FEATURE
 from .features.title.migrations import apply_title, apply_title_schema
 from .features.title.application import TitleApplication
+from .features.skins.manifest import FEATURE as SKINS_FEATURE
+from .features.skins.migrations import apply_skins, apply_skins_operation_result, apply_skins_global_overrides
+from .features.skins.application import SkinApplication
 from .features.sign_in.manifest import FEATURE as SIGN_IN_FEATURE
 from .features.sign_in.migrations import apply_lottery, apply_lottery_audit, apply_sign_in, apply_sign_in_daily, apply_sign_in_makeup_source, apply_sign_in_query_indexes, apply_sign_in_statistics, apply_sign_in_tasks
 from .features.tasks.application import TaskClaimApplication
@@ -180,6 +183,7 @@ from .infrastructure.database.message_store import (
     apply_message_store_schema,
     apply_qq_reply_indexes,
     apply_message_log_indexes,
+    apply_message_quote_columns,
     apply_season_rank_schema,
     apply_season_rank_exact_indexes,
 )
@@ -351,7 +355,6 @@ from .features.stickers.manifest import FEATURE as STICKERS_FEATURE
 from .features.scheduler.manifest import FEATURE as SCHEDULER_FEATURE
 from .features.updater.manifest import FEATURE as UPDATER_FEATURE
 from .features.database_console.manifest import FEATURE as DATABASE_CONSOLE_FEATURE
-from .features.terminal.manifest import FEATURE as TERMINAL_FEATURE
 from .features.plugin_config.manifest import FEATURE as PLUGIN_CONFIG_FEATURE
 from .features.qq_bind.manifest import FEATURE as QQ_BIND_FEATURE
 from .features.group_lifecycle.manifest import FEATURE as GROUP_LIFECYCLE_FEATURE
@@ -608,6 +611,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("message.001", "message_store_schema", apply_message_store_schema),
         Migration("message.002", "qq_reply_candidate_indexes", apply_qq_reply_indexes),
         Migration("message.003", "message_log_user_indexes", apply_message_log_indexes),
+        Migration("message.004", "message_quote_columns", apply_message_quote_columns),
         Migration("mixelixir.001", "mixelixir_feature_migrations", apply_mixelixir),
         Migration("mixelixir.002", "mixelixir_refine_claim", apply_mixelixir_refine_claim),
         Migration("mixelixir.003", "mixelixir_refine_claim_player", apply_mixelixir_refine_claim_player),
@@ -675,6 +679,9 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sign_in.004", "sign_in_daily_receipts", apply_sign_in_daily),
         Migration("sign_in.005", "sign_in_daily_makeup_source", apply_sign_in_makeup_source),
         Migration("sign_in.006", "sign_in_query_indexes", apply_sign_in_query_indexes),
+        Migration("skins.001", "skin_inventory_and_equipment", apply_skins),
+        Migration("skins.002", "skin_operation_result_receipts", apply_skins_operation_result),
+        Migration("skins.003", "skin_global_theme_overrides", apply_skins_global_overrides),
         Migration("stone_gift.001", "stone_gift_operations", apply_stone_gift),
         Migration("stone_gift.002", "stone_gift_limits", apply_stone_gift_limits),
         Migration("stone_gift.003", "stone_gift_history_indexes", apply_stone_gift_history_indexes),
@@ -698,6 +705,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("tianti_training.010", "tianti_game_history_indexes", apply_tianti_game_history_indexes),
         Migration("title.001", "title_feature_migrations", apply_title),
         Migration("title.002", "title_schema", apply_title_schema),
+
         Migration("tower.001", "tower_feature_migrations", apply_tower),
         Migration("tower.002", "tower_purchase_operations", apply_tower_purchase),
         Migration("tower.003", "tower_settlement_operations", apply_tower_settlement),
@@ -766,6 +774,9 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "tower.004",
         "tower.005",
         "title.002",
+        "skins.001",
+        "skins.002",
+        "skins.003",
         "combat_settlement.003",
         "combat_settlement.004",
         "dungeon.003",
@@ -786,6 +797,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "message.001",
         "message.002",
         "message.003",
+        "message.004",
         "tianti_settlement.002",
         "tianti_training.003",
         "tianti_training.004",
@@ -887,6 +899,9 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "pet.005",
         "title.001",
         "title.002",
+        "skins.001",
+        "skins.002",
+        "skins.003",
         "combat_settlement.003",
         "combat_settlement.004",
         "dungeon.003",
@@ -950,7 +965,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
 )
 _TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "trade.018", "auction.004"})
 _IMPART_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "impart.007", "impart.009", "impart.011", "impart.012", "impart.013", "impart_pk.004"})
-_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "platform.002", "message.001", "message.002", "message.003"})
+_MESSAGE_DATABASE_MIGRATION_VERSIONS = frozenset({"platform.001", "platform.002", "message.001", "message.002", "message.003", "message.004"})
 
 
 def migrations_for_database(
@@ -1061,6 +1076,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(SECT_FAIRYLAND_FEATURE)
     if SIGN_IN_FEATURE.key not in disabled:
         registry.register(SIGN_IN_FEATURE)
+    if SKINS_FEATURE.key not in disabled:
+        registry.register(SKINS_FEATURE)
     if STONE_GIFT_FEATURE.key not in disabled:
         registry.register(STONE_GIFT_FEATURE)
     if TIANTI_SETTLEMENT_FEATURE.key not in disabled:
@@ -1088,7 +1105,6 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
     registry.register(SCHEDULER_FEATURE)
     registry.register(UPDATER_FEATURE)
     registry.register(DATABASE_CONSOLE_FEATURE)
-    registry.register(TERMINAL_FEATURE)
     registry.register(PLUGIN_CONFIG_FEATURE)
     registry.register(QQ_BIND_FEATURE)
     registry.register(GROUP_LIFECYCLE_FEATURE)
@@ -1121,6 +1137,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         disabled.add(BEG_FEATURE.key)
     if context.settings is not None and not context.settings.get("title_enabled", True):
         disabled.add(TITLE_FEATURE.key)
+    if context.settings is not None and not context.settings.get("skins_enabled", True):
+        disabled.add(SKINS_FEATURE.key)
     if context.settings is not None and not context.settings.get("sign_in_enabled", True):
         disabled.add(SIGN_IN_FEATURE.key)
     if context.settings is not None and not context.settings.get("stone_gift_enabled", True):
@@ -1387,6 +1405,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             "interactive": InteractiveApplication(str(context.database.path("game_db"))),
             "beg": BegApplication(str(context.database.path("game_db"))),
             "title": TitleApplication(str(context.database.path("player_db"))),
+            "skins": SkinApplication(str(context.database.path("player_db"))),
             "sign_in": SignInApplication(
                 str(context.database.path("game_db")),
                 random_source=context.random,
@@ -1576,10 +1595,23 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
                 from .features.bank.account_info_application import BankAccountInfoApplication
 
                 context.services["bank_first_use_info"] = BankAccountInfoApplication(str(context.database.path("game_db")))
+        game_db = str(context.database.path("game_db"))
+        player_db = str(context.database.path("player_db"))
+        impart_db = str(context.database.path("impart_db"))
         for feature_key, application_type in LEGACY_MIGRATED_APPLICATIONS.items():
-            if feature_key == "training":
+            if feature_key in {"training", "dongfu"}:
+                # Both have explicit wiring outside the legacy loop.
                 continue
-            context.services[feature_key] = application_type(str(context.database.path("game_db")))
+            if feature_key in {"dufang", "past_life"}:
+                context.services[feature_key] = application_type(game_db, player_database=player_db)
+            elif feature_key in {"impart", "impart_pk"}:
+                context.services[feature_key] = application_type(
+                    game_db, impart_database=impart_db, player_database=player_db
+                )
+            elif feature_key == "lunhui":
+                context.services[feature_key] = application_type(game_db, player_db, impart_db)
+            else:
+                context.services[feature_key] = application_type(game_db)
         context.services["training"] = TrainingApplication(
             str(context.database.path("game_db")),
             str(context.database.path("player_db")),
@@ -1603,8 +1635,8 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         context.services["growth"] = GrowthGuideApplication(context.database.path("player_db"), context.database.path("game_db"),
             clock=context.clock, enabled=lambda: GROWTH_FEATURE.key not in disabled and
             (context.settings is None or context.settings.get("growth_guide_enabled", True) is True),
-            step_reward=lambda: context.settings.get("growth_step_stone", 5000) if context.settings else 5000,
-            graduation_reward=lambda: context.settings.get("growth_graduation_stone", 10000) if context.settings else 10000)
+            step_reward=lambda: context.settings.get("growth_step_stone", 5000000) if context.settings else 5000000,
+            graduation_reward=lambda: context.settings.get("growth_graduation_stone", 10000000) if context.settings else 10000000)
         configure_growth_application(context.services["growth"])
         context.services["sign_in"].growth_projector = context.services["growth"].dispatch
         context.services["buff"].growth_projector = context.services["growth"].dispatch
@@ -1652,6 +1684,7 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             from .adapters.nonebot.player_checks import configure_player_stamina_application
             from .features.combat_settlement.engine import configure_player_state_application
             from .features.buff.presentation.buff_commands import configure_buff_application
+            from .features.skins.presentation.skins_commands import configure_skin_application, configure_skin_game_database
             from .features.map.presentation.map_commands import configure_map_application
             from .features.work.presentation.work_commands import configure_work_settlement_application
             from .features.sect.presentation.sect_commands import configure_sect_task_effects
@@ -1680,6 +1713,10 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             configure_player_state_application(context.services["player_state"])
             configure_boss_player_state_application(context.services["player_state"])
             configure_buff_application(context.services["buff"])
+            configure_skin_application(context.services["skins"])
+            configure_skin_game_database(context.database.path("game_db"))
+            from .features.skins.global_theme import configure_global_theme_database
+            configure_global_theme_database(str(context.database.path("player_db")))
             configure_map_application(context.services["map"])
             configure_work_settlement_application(work_settlement_application)
             configure_sect_task_effects(context.services["sect"])
@@ -1921,6 +1958,8 @@ def manifest_json() -> dict[str, Any]:
 async def startup(context: RuntimeContext | None = None):
     context = context or build_runtime_context()
     disabled = set()
+    if context.settings is not None and not context.settings.get("skins_enabled", True):
+        disabled.add(SKINS_FEATURE.key)
     if context.settings is not None and not context.settings.get("daily_fortune_enabled", True):
         disabled.add(DAILY_FORTUNE_FEATURE.key)
     if context.settings is not None and not context.settings.get("illusion_enabled", True):

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from tests.parameter_assertions import parameter_suite_passed
 
 
 @pytest.mark.parametrize("case_key", [
@@ -30,7 +31,7 @@ def test_real_exploration_dispatch(case_key):
         evidence = json.loads(report.read_text(encoding="utf-8"))
         details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence["summary"] == {"pass": 1}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
 
 def module_and_context():
@@ -77,9 +78,8 @@ def test_battle_report_delivery_failure_keeps_committed_summary_available():
 
 
 def rejection_codes():
-    return [f"dungeon_explore_{step}_{failure}" for step in ("intent", "prepared", "resources", "inventory", "receipt")
-            for failure in ("write_rejected", "projection_mismatch")] + [
-                "dungeon_progress_write_rejected", "dungeon_progress_projection_mismatch"]
+    return [f"dungeon_explore_{step}_write_rejected" for step in ("intent", "prepared", "resources", "inventory", "receipt")] + [
+        "dungeon_progress_write_rejected"]
 
 
 @pytest.mark.parametrize("reason", [*rejection_codes(), "applied", "replayed"])

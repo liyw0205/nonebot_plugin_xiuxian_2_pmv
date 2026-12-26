@@ -85,6 +85,7 @@ from ..relation_utils import (
     whole_count_limit,
 )
 from .two_exp_cd import two_exp_cd
+from ....core.numeric import as_int_like
 
 partner_invite_cache = {}
 runtime_ids = UUIDGenerator()
@@ -1377,7 +1378,7 @@ async def agree_bind_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     inviter_id = str(invite_data['inviter'])
     inviter_info = get_user_profile(inviter_id)
     if inviter_info is None:
-        await handle_send(bot, event, "同意道侣：发起人的角色资料不存在，请确认对方已创建角色。")
+        await handle_send(bot, event, "同意道侣：对方的角色资料不存在，请确认对方已创建角色。")
         await agree_bind.finish()
     bind_time = runtime_clock.now().strftime('%Y-%m-%d %H:%M:%S')
     invitee_partner = load_partner(user_id).get("partner_id")
@@ -1483,16 +1484,12 @@ async def my_partner_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     affection_level = get_affection_level(affection)
     msg = f"""**我的道侣**
 ---
-道侣
-> {partner_info['user_name']}
-境界
-> {partner_info['level']}
-修为
-> {number_to(partner_info['exp'])}
+> 道侣：{partner_info['user_name']}
+> 境界：{partner_info['level']}
+> 修为：{number_to(partner_info['exp'])}
 
 **结契信息**
-- 绑定时间
-> {bind_time}
+> - 绑定时间：{bind_time}
 - 相伴天数
 > {bound_days}天
 - 亲密度
@@ -1968,7 +1965,7 @@ def _mentor_application_result_message(result, requested_mentor_id):
         )
     mentor_info = get_user_profile(requested_mentor_id)
     mentor_name = mentor_info["user_name"] if mentor_info else str(requested_mentor_id)
-    return result_failure(f"向{mentor_name}拜师", result, messages={"protected": "对方已开启拜师保护。", "already_pending": "已有待处理的拜师申请，请先查看申请。", "duplicate": "该拜师申请已有回执，但申请详情缺失，请联系管理员核对申请记录。", "invite_conflict": "该事件已用于其他拜师申请，请发送一条新命令。"})
+    return result_failure(f"向{mentor_name}拜师", result, messages={"protected": "对方已开启拜师保护。", "already_pending": "已有待处理的拜师申请，请先查看申请。", "duplicate": "已找到该拜师申请的处理记录，但申请详情缺失，请联系管理员核对申请记录。", "invite_conflict": "这条消息已用于其他拜师申请，请发送一条新命令。"})
 
 
 @apply_mentor.handle(parameterless=[Cooldown(cd_time=0)])
@@ -2337,24 +2334,16 @@ async def my_mentor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, c
 
     msg = f"""**我的师徒**
 ---
-师父
-> {mentor_line}
+> 师父：{mentor_line}
 
-徒弟（{len(apprentice_lines)}/{MENTOR_MAX_APPRENTICES}）
-> {apprentice_msg}
+> 徒弟（{len(apprentice_lines)}/{MENTOR_MAX_APPRENTICES}）：{apprentice_msg}
 
-拜师保护
-> {mentor_protect_status}
-待处理拜师申请
-> {pending_count}条
-今日剩余传功次数
-> {remain}/{mentor_transmission_limit}
-累计收徒 / 培养出师
-> {safe_int(stats_data.get("收徒次数"))} / {safe_int(stats_data.get("培养出师徒弟"))}
-累计传功 / 接受传功
-> {safe_int(stats_data.get("师徒传功次数"))} / {safe_int(stats_data.get("接受传功次数"))}
-冷却状态
-> {cd_msg}"""
+> 拜师保护：{mentor_protect_status}
+> 待处理拜师申请：{pending_count}条
+> 今日剩余传功次数：{remain}/{mentor_transmission_limit}
+> 累计收徒 / 培养出师：{safe_int(stats_data.get("收徒次数"))} / {safe_int(stats_data.get("培养出师徒弟"))}
+> 累计传功 / 接受传功：{safe_int(stats_data.get("师徒传功次数"))} / {safe_int(stats_data.get("接受传功次数"))}
+> 冷却状态：{cd_msg}"""
 
     await handle_send(bot, event, msg, md_type="buff", k1="拜师", v1="拜师", k2="传功", v2="师徒传功", k3="记录", v3="师徒记录", k4="保护", v4="拜师保护 状态")
     await my_mentor.finish()
@@ -2468,7 +2457,7 @@ async def unbind_mentor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             apprentice_desc=f"被师父{mentor_name}逐出师门",
         )
         if settlement.status == "schema_missing":
-            await handle_send(bot, event, "师徒清算数据尚未就绪，请检查启动迁移。", **buttons)
+            await handle_send(bot, event, "解除师徒功能暂不可用，请联系管理员处理。", **buttons)
             await unbind_mentor.finish()
         if settlement.status == "ledger_unavailable":
             await handle_send(
@@ -2565,7 +2554,7 @@ async def unbind_mentor_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         apprentice_desc=f"离开师父{mentor_name}门下",
     )
     if settlement.status == "schema_missing":
-        await handle_send(bot, event, "师徒清算数据尚未就绪，请检查启动迁移。", **buttons)
+        await handle_send(bot, event, "解除师徒功能暂不可用，请联系管理员处理。", **buttons)
         await unbind_mentor.finish()
     if settlement.status == "ledger_unavailable":
         await handle_send(
@@ -2787,8 +2776,8 @@ def trigger_partner_exp_share(user_id, new_level):
         partner_info = _sql_message().get_user_info_with_id(partner_id)
         if not user_info or not partner_info or not awaitable_check_partner_pair(user_id, partner_id):
             return ""
-        self_exp = int(user_info['exp'])
-        partner_exp = int(partner_info['exp'])
+        self_exp = as_int_like(user_info['exp'])
+        partner_exp = as_int_like(partner_info['exp'])
         partner_name = partner_info['user_name']
     
         # 计算可赠送的修为量：突破者 gap 的 1%（L3 锚），上限仍为道侣当前修为 10%

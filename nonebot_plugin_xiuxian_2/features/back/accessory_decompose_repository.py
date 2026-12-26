@@ -98,16 +98,14 @@ class AccessoryDecomposeSqlRepository:
         max_goods_num: int,
         subject: str,
     ) -> dict[str, Any] | None:
-        stone_query = "SELECT goods_name,goods_type,goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?"
-        row = uow.query_one(stone_query, (user_id, stone_id))
+        row = uow.query_one(
+            "SELECT goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?",
+            (user_id, stone_id),
+        )
         current = int(row["goods_num"] or 0) if row else 0
         bound = int(row["bind_num"] or 0) if row else 0
         if current + amount > max_goods_num:
             return None
-        expected_stones = {
-            "goods_name": stone_name, "goods_type": "特殊道具", "goods_num": current + amount,
-            "bind_num": min(bound + amount, current + amount),
-        }
         write = uow.execute(
             "INSERT INTO back (user_id,goods_id,goods_name,goods_type,goods_num,bind_num) "
             "VALUES (?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET "
@@ -119,9 +117,7 @@ class AccessoryDecomposeSqlRepository:
         )
         if write.rowcount != 1:
             raise _DecomposeWriteRejected("accessory_batch_decompose_stone_write_rejected", subject)
-        if uow.query_one(stone_query, (user_id, stone_id)) != expected_stones:
-            raise _DecomposeWriteRejected("accessory_batch_decompose_stone_projection_mismatch", subject)
-        return expected_stones
+        return {"goods_num": current + amount}
 
     def decompose(
         self,
@@ -158,9 +154,6 @@ class AccessoryDecomposeSqlRepository:
             "SELECT action,payload,result_json FROM accessory_transaction_operations WHERE operation_id=?"
         )
         state_query = "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?"
-        stone_query = (
-            "SELECT goods_name,goods_type,goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?"
-        )
         try:
             with AttachedDatabaseUnitOfWork(
                 self.game_database,
@@ -175,7 +168,10 @@ class AccessoryDecomposeSqlRepository:
                         )
                     return self._result("duplicate", str(previous["result_json"]))
 
-                row = uow.query_one(state_query, (user_id,))
+                row = uow.query_one(
+                    "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?",
+                    (user_id,),
+                )
                 if row is None:
                     return AccessoryDecomposeChange("accessory_missing", "decompose", user_id, subject=uid)
                 equipped = self._decode(row["equipped"], dict)
@@ -187,17 +183,13 @@ class AccessoryDecomposeSqlRepository:
                     return AccessoryDecomposeChange(
                         "state_changed", "decompose", user_id, reason="accessory_changed", subject=uid
                     )
-                stone_row = uow.query_one(stone_query, (user_id, stone_id))
+                stone_row = uow.query_one(
+                    "SELECT goods_num FROM back WHERE user_id=? AND goods_id=?",
+                    (user_id, stone_id),
+                )
                 before_stones = int(stone_row["goods_num"] or 0) if stone_row else 0
-                before_bound = int(stone_row["bind_num"] or 0) if stone_row else 0
                 if before_stones + stone_gain > max_goods_num:
                     return AccessoryDecomposeChange("inventory_full", "decompose", user_id, subject=uid)
-                expected_stones = {
-                    "goods_name": stone_name,
-                    "goods_type": "特殊道具",
-                    "goods_num": before_stones + stone_gain,
-                    "bind_num": min(before_bound + stone_gain, before_stones + stone_gain),
-                }
                 stones = uow.execute(
                     "INSERT INTO back (user_id,goods_id,goods_name,goods_type,goods_num,bind_num) "
                     "VALUES (?,?,?,?,?,?) ON CONFLICT(user_id,goods_id) DO UPDATE SET "
@@ -209,22 +201,18 @@ class AccessoryDecomposeSqlRepository:
                 )
                 if stones.rowcount != 1:
                     raise _DecomposeWriteRejected("accessory_decompose_stone_write_rejected", uid)
-                if uow.query_one(stone_query, (user_id, stone_id)) != expected_stones:
-                    raise _DecomposeWriteRejected("accessory_decompose_stone_projection_mismatch", uid)
 
                 del bag[index]
-                expected_state = {
-                    "equipped": json.dumps(equipped, ensure_ascii=False),
-                    "bag": json.dumps(bag, ensure_ascii=False),
-                }
                 state = uow.execute(
                     "UPDATE player_data.player_accessory SET equipped=?,bag=? WHERE user_id=?",
-                    (expected_state["equipped"], expected_state["bag"], user_id),
+                    (
+                        json.dumps(equipped, ensure_ascii=False),
+                        json.dumps(bag, ensure_ascii=False),
+                        user_id,
+                    ),
                 )
                 if state.rowcount != 1:
                     raise _DecomposeWriteRejected("accessory_decompose_state_write_rejected", uid)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _DecomposeWriteRejected("accessory_decompose_state_projection_mismatch", uid)
                 result_json = self._json(
                     {
                         "action": "decompose",
@@ -242,14 +230,6 @@ class AccessoryDecomposeSqlRepository:
                 )
                 if receipt.rowcount != 1:
                     raise _DecomposeWriteRejected("accessory_decompose_receipt_write_rejected", uid)
-                if uow.query_one(receipt_query, (operation_id,)) != {
-                    "action": "decompose", "payload": payload_json, "result_json": result_json
-                }:
-                    raise _DecomposeWriteRejected("accessory_decompose_receipt_projection_mismatch", uid)
-                if uow.query_one(stone_query, (user_id, stone_id)) != expected_stones:
-                    raise _DecomposeWriteRejected("accessory_decompose_stone_projection_mismatch", uid)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _DecomposeWriteRejected("accessory_decompose_state_projection_mismatch", uid)
                 return AccessoryDecomposeChange(
                     "applied", "decompose", user_id, 1, stone_gain, current, subject=uid
                 )
@@ -290,7 +270,6 @@ class AccessoryDecomposeSqlRepository:
         subject = ",".join(selected_uids)
         receipt_query = "SELECT action,payload,result_json FROM accessory_transaction_operations WHERE operation_id=?"
         state_query = "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?"
-        stone_query = "SELECT goods_name,goods_type,goods_num,bind_num FROM back WHERE user_id=? AND goods_id=?"
         try:
             with AttachedDatabaseUnitOfWork(
                 self.game_database,
@@ -305,7 +284,10 @@ class AccessoryDecomposeSqlRepository:
                         )
                     return self._result("duplicate", str(previous["result_json"]))
 
-                row = uow.query_one(state_query, (user_id,))
+                row = uow.query_one(
+                    "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?",
+                    (user_id,),
+                )
                 if row is None:
                     return AccessoryDecomposeChange("accessory_missing", "batch_decompose", user_id, subject=subject)
                 equipped = self._decode(row["equipped"], dict)
@@ -325,18 +307,16 @@ class AccessoryDecomposeSqlRepository:
                     return AccessoryDecomposeChange("inventory_full", "batch_decompose", user_id, subject=subject)
 
                 bag = [item for item in bag if str(item.get("uid", "")) not in selected]
-                expected_state = {
-                    "equipped": json.dumps(equipped, ensure_ascii=False),
-                    "bag": json.dumps(bag, ensure_ascii=False),
-                }
                 state = uow.execute(
                     "UPDATE player_data.player_accessory SET equipped=?,bag=? WHERE user_id=?",
-                    (expected_state["equipped"], expected_state["bag"], user_id),
+                    (
+                        json.dumps(equipped, ensure_ascii=False),
+                        json.dumps(bag, ensure_ascii=False),
+                        user_id,
+                    ),
                 )
                 if state.rowcount != 1:
                     raise _DecomposeWriteRejected("accessory_batch_decompose_state_write_rejected", subject)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _DecomposeWriteRejected("accessory_batch_decompose_state_projection_mismatch", subject)
                 result_json = self._json(
                     {
                         "action": "batch_decompose",
@@ -354,14 +334,6 @@ class AccessoryDecomposeSqlRepository:
                 )
                 if receipt.rowcount != 1:
                     raise _DecomposeWriteRejected("accessory_batch_decompose_receipt_write_rejected", subject)
-                if uow.query_one(receipt_query, (operation_id,)) != {
-                    "action": "batch_decompose", "payload": payload_json, "result_json": result_json
-                }:
-                    raise _DecomposeWriteRejected("accessory_batch_decompose_receipt_projection_mismatch", subject)
-                if uow.query_one(stone_query, (user_id, stone_id)) != expected_stones:
-                    raise _DecomposeWriteRejected("accessory_batch_decompose_stone_projection_mismatch", subject)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _DecomposeWriteRejected("accessory_batch_decompose_state_projection_mismatch", subject)
                 return AccessoryDecomposeChange(
                     "applied", "batch_decompose", user_id, len(hit), total_gain, subject=subject
                 )

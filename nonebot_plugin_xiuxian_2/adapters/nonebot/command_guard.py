@@ -38,10 +38,10 @@ from ...core.errors import ConflictError, DomainError, OperationConflictError, V
 from ...core.player_reasons import reason_text
 from ...infrastructure.database import is_database_busy
 
-GENERIC_FAILURE_TEXT = "处理或回复时发生内部异常，请查询结果并联系管理员核对。"
-BUSY_FAILURE_TEXT = "数据库繁忙，请稍后查询结果再操作。"
-CONFLICT_FAILURE_TEXT = "请求发生冲突，请查询当前操作结果。"
-VALIDATION_FAILURE_TEXT = "命令参数未通过校验，请检查命令格式。"
+GENERIC_FAILURE_TEXT = "暂时无法确认操作结果，请先查看当前状态，必要时联系管理员。"
+BUSY_FAILURE_TEXT = "系统正在忙，请稍后查看操作结果再试。"
+CONFLICT_FAILURE_TEXT = "操作状态已变化，请先查看当前结果后再试。"
+VALIDATION_FAILURE_TEXT = "指令格式有误，请检查后再试。"
 
 
 def _looks_busy(exc: BaseException) -> bool:
@@ -73,7 +73,7 @@ def failure_text(exc: BaseException) -> str:
         known = reason_text(exc.details.get("reason", "")) or reason_text(exc.code)
         if known:
             label = _subject_label(exc.details.get("subject", ""))
-            return (label + "，" if label else "") + known
+            return (label + "：" if label else "") + known
     if isinstance(exc, ConflictError):
         return CONFLICT_FAILURE_TEXT
     if isinstance(exc, ValidationError):
@@ -90,7 +90,46 @@ def failure_reply(action: str, exc: BaseException, *, reference: str | None = No
 
     text = failure_text(exc)
     suffix = f"（定位号：{reference or uuid4().hex[:12]}）" if text == GENERIC_FAILURE_TEXT else ""
-    return f"{action}处理提示：{text}{suffix}"
+    return f"{action}：{text}{suffix}"
+
+
+# Player-friendly fallback phrases by gameplay name when a rejection carries only a generic
+# state status (never exposing internal status codes or "定位号" for ordinary game states).
+_ACTION_BUSY_HINTS = (
+    (("修炼", "闭关", "炼体"), "你当前正在修炼或闭关，请先结束当前修炼状态后再试。"),
+    (("秘境", "探索", "遗迹"), "你当前正在秘境中探索，先结束探索或稍后再试吧。"),
+    (("悬赏",), "你当前有进行中的悬赏差事，请先处理当前悬赏。"),
+    (("炼丹", "炼器", "炼药"), "丹炉还在运转中，先完成这次炼丹再来吧。"),
+    (("渡劫", "突破"), "当前状态不适合冲击境界，请先调整自身状态。"),
+    (("购买", "兑换", "商店", "商城"), "货架或价格刚刚变动了一下，请重新打开看看再购买。"),
+    (("背包", "使用", "装备", "饰品"), "背包里的物品刚刚有了变动，重新打开背包确认一下再操作吧。"),
+    (("宗门",), "宗门信息刚刚有了更新，发送【我的宗门】查看最新状态后再试。"),
+    (("副本",), "副本状态刚刚有更新，重新进入副本查看一下进度吧。"),
+)
+
+
+def _generic_state_hint(action: str, status: str, code: str) -> str:
+    key = str(status or code or "").strip()
+    action_s = str(action or "")
+    if key in {"cooldown", "cooldown_changed"}:
+        return "指令还在冷却中，稍等片刻再来吧。"
+    if key in {"unavailable", "schema_missing", "feature_disabled"}:
+        return "功能刚刚在维护或还没准备好，稍后再试一次吧。"
+    if key in {"busy", "already_running", "activity_type_changed"}:
+        for keys, hint in _ACTION_BUSY_HINTS:
+            if any(k in action_s for k in keys):
+                return hint
+        return "手头的事情还没办完，先结束当前活动再来吧。"
+    if key in {"not_active", "not_started", "inactive"}:
+        return "当前还没有进行中的相关活动，先发起活动再来操作吧。"
+    if key in {"not_ready", "not_due", "training_not_due"}:
+        return "还没到时候呢，再耐心等一会儿吧。"
+    if key in {"level_changed", "exp_changed", "stone_changed", "state_changed"}:
+        for keys, hint in _ACTION_BUSY_HINTS:
+            if key == "state_changed" and any(k in action_s for k in keys) and any(w in action_s for w in ("修炼", "闭关", "秘境", "探索")):
+                return hint
+        return "数据刚刚有了新变化，请重新查看一下最新状态后再试。"
+    return ""
 
 
 def result_failure(action: str, result, *, messages: dict[str, str] | None = None, subjects: dict[str, str] | None = None) -> str:
@@ -106,46 +145,53 @@ def result_failure(action: str, result, *, messages: dict[str, str] | None = Non
         code = getattr(result, "reason", "") or status
         subject = getattr(result, "subject", "")
     text = (messages or {}).get(code) or reason_text(code)
+    if not text:
+        text = _generic_state_hint(action, status, code)
     if text:
-        label = {str(key): value for key, value in (subjects or {}).items()}.get(str(subject), "")
-        if not label:
-            label = _subject_label(subject)
-        if str(subject).startswith("plot:") and str(subject)[5:].isdigit():
-            label = str(subject)[5:] + "号灵田"
-        return f"{action}：{label + '，' if label else ''}{text}"
+        label = _subject_label(subject, subjects)
+        return f"{action}：{label + '：' if label else ''}{text}"
     return report_exception(action, RuntimeError(f"unmapped result status={status!r} reason={code!r}"))
 
 
-def _subject_label(subject) -> str:
+def _subject_label(subject, subjects: dict[str, str] | None = None) -> str:
     subject = str(subject)
+    supplied = {str(key): value for key, value in (subjects or {}).items()}.get(subject, "")
+    if supplied:
+        # Preserve caller-provided roles and resource names, not raw player IDs.
+        supplied = {"发起方": "你", "目标方": "对方", "应战方": "对手",
+                    "发起方战绩": "你的战绩", "偷窃方": "你", "被偷方": "对方",
+                    "本次体力回执": "体力消耗记录"}.get(supplied, supplied)
+        return supplied.replace("永久回执", "记录").replace("回执", "记录")
+    if subject.startswith("plot:") and subject[5:].isdigit():
+        return subject[5:] + "号灵田"
     if subject.startswith("item:"):
-        return f"背包物品（ID {subject[5:]}）"
+        return "背包物品"
     return {
-        "visitor": "来访方",
-        "target": "目标方",
-        "source": "材料",
+        "visitor": "来访者",
+        "target": "对方",
+        "source": "所需材料",
         "destination": "目标",
-        "sender": "赠送方",
-        "recipient": "接收方",
-        "buyer": "购买方",
-        "seller": "出售方",
-        "actor": "发起方",
-        "challenger": "挑战者",
+        "sender": "赠送者",
+        "recipient": "接收者",
+        "buyer": "买家",
+        "seller": "卖家",
+        "actor": "",
+        "challenger": "你",
         "opponent": "对手",
         "sect": "宗门",
         "mentor": "师父",
         "apprentice": "徒弟",
-        "receipt": "操作回执",
-        "domain_outbox": "奖励统计回执",
-        "plan": "潜入结算计划",
+        "receipt": "",
+        "domain_outbox": "",
+        "plan": "",
         "array": "洞府阵法",
-        "map_mission": "地图委托记录",
+        "map_mission": "地图委托",
         "player_profile": "玩家档案",
-        "stone_wallet": "灵石钱包",
-        "player_impart": "玩家传承属性",
+        "stone_wallet": "灵石",
+        "player_impart": "传承属性",
         "player_natal_treasure": "本命法宝",
         "player_mixelixir": "玩家炼丹记录",
-        "player_statistics": "玩家统计记录",
+        "player_statistics": "统计数据",
     }.get(subject, "")
 
 

@@ -61,7 +61,7 @@ def reply(request, *, step=0):
             f"第{index}位 | {row['name']} | {fixture.sect._number(row['value'])}"
             for index, row in enumerate(expected["top"], 1)] + [
             f"你的名次：第{expected['rank']}名 / 共{expected['total']}人（世界积分 {fixture.sect._number(value)}点）",
-            "公共榜单快照截至 2026-11-28 00:00:00 UTC（最长缓存 60 分钟）；个人名次与资格按实时数据计算。"])
+            "公共榜单更新于 2026-11-28 00:00:00 UTC（最多延迟 60 分钟）；个人名次与资格按实时数据计算。"])
     expected = request["expected_public"]
     periods = expected["periods"]
     return "\n".join(["【赛季榜】", f"本期榜单：{periods['monthly']}月榜", f"周榜：{periods['weekly']}",

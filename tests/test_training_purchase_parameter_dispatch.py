@@ -12,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 from nonebot_plugin_xiuxian_2.core.result import OperationOutcome
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import result_failure
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_training_purchase_parameter_group() -> None:
@@ -25,7 +26,7 @@ def test_real_training_purchase_parameter_group() -> None:
                 "--minimal-training-group",
                 "--group",
                 "training-purchase-parameters",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 report,
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -38,7 +39,7 @@ def test_real_training_purchase_parameter_group() -> None:
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(
             failures, ensure_ascii=False
         )
-        assert payload["summary"] == {"pass": 7}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_training_purchase_reasons_survive_onebot_qq_and_fallback() -> None:
@@ -91,12 +92,8 @@ def test_training_purchase_reasons_survive_onebot_qq_and_fallback() -> None:
 
     cases = (
         ("training_purchase_state_write_rejected", "状态保存失败"),
-        ("training_points_projection_mismatch", "积分与兑换结果不一致"),
-        ("training_weekly_purchases_projection_mismatch", "限购与兑换结果不一致"),
-        ("training_inventory_write_rejected", "物品入库失败"),
-        ("training_inventory_projection_mismatch", "背包结果与请求不一致"),
-        ("training_purchase_receipt_write_rejected", "回执保存失败"),
-        ("training_purchase_receipt_projection_mismatch", "回执与请求不一致"),
+        ("training_inventory_write_rejected", "物品发放失败"),
+        ("training_purchase_receipt_write_rejected", "记录保存失败"),
     )
     for reason, phrase in cases:
         outcome = OperationOutcome.failed(

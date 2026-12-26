@@ -76,7 +76,7 @@ def register(case):
                     reply = await probe.command(command, spelling, number=1001000 + index * 10 + offset,
                                                 event_type="private" if offset % 2 else "group")
                     assert "可领取" in reply and "进行中" not in reply and "定位号" not in reply, reply
-                    assert ("七日勤修" in reply) == (command != "每日任务"), reply
+                    assert ("七日勤修" in reply) == (command not in ("每日任务", "我的任务")), reply
                     assert ("今日问道" in reply) == (command != "周常任务"), reply
                 assert snapshot(probe) == before
                 probe.evidence["read_only"] = True

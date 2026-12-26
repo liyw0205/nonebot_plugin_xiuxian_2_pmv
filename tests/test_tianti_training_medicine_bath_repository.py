@@ -1,7 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from nonebot_plugin_xiuxian_2.core.errors import DomainError
@@ -54,6 +54,18 @@ class MedicineBathRepositoryTests(unittest.TestCase):
             return conn.execute(
                 "SELECT goods_num FROM back WHERE user_id='u' AND goods_id=1"
             ).fetchone()[0]
+
+    def test_utc_bath_persists_local_times_and_rejects_overlap(self):
+        now = datetime(2026, 9, 14, 2, tzinfo=timezone.utc)
+        first = self.repo.apply_bath("utc", "u", self.plan, 1.5, "slot", now, 60)
+        self.assertEqual(first.end_time, "2026-09-14 11:00:00")
+        with sqlite3.connect(self.player) as conn:
+            row = conn.execute(
+                "SELECT last_settle_time,medicine_last_time FROM tianti_info WHERE user_id='u'"
+            ).fetchone()
+        self.assertEqual(row, ("2026-09-14 10:00:00", "2026-09-14 10:00:00"))
+        second = self.repo.apply_bath("again", "u", self.plan, 1.5, "slot", now, 60)
+        self.assertEqual((second.status, self.stocks()), ("bath_active", 3))
 
     def test_success_consumes_inventory_and_replays(self):
         first = self.repo.apply_bath("op", "u", self.plan, 1.5, "slot", self.now, 60)
@@ -144,7 +156,7 @@ class MedicineBathRepositoryTests(unittest.TestCase):
 
         with self.assertRaises(DomainError) as error:
             self.repo.apply_bath("ignored-profile", "u", self.plan, 1.5, "slot", self.now, 60)
-        self.assertEqual(error.exception.code, "tianti_bath_profile_projection_mismatch")
+        self.assertEqual(error.exception.code, "tianti_bath_profile_write_rejected")
         self.assertEqual(error.exception.details["subject"], "player_profile")
         self.assertEqual(self.stocks(), 5)
         with sqlite3.connect(self.game) as conn:
@@ -160,7 +172,7 @@ class MedicineBathRepositoryTests(unittest.TestCase):
                 (None, None),
             )
 
-    def test_rewritten_inventory_projection_rolls_back_all_writes(self):
+    def test_rewritten_inventory_projection_still_completes(self):
         with sqlite3.connect(self.game) as conn:
             conn.execute(
                 "CREATE TRIGGER rewrite_bath_inventory AFTER UPDATE OF goods_num ON back "
@@ -168,18 +180,16 @@ class MedicineBathRepositoryTests(unittest.TestCase):
                 "WHERE user_id=NEW.user_id AND goods_id=NEW.goods_id; END"
             )
 
-        with self.assertRaises(DomainError) as error:
-            self.repo.apply_bath("rewritten-item", "u", self.plan, 1.5, "slot", self.now, 60)
-        self.assertEqual(error.exception.code, "tianti_bath_item_projection_mismatch")
-        self.assertEqual(error.exception.details["subject"], "source")
-        self.assertEqual(self.stocks(), 5)
+        result = self.repo.apply_bath("rewritten-item", "u", self.plan, 1.5, "slot", self.now, 60)
+        self.assertEqual(result.status, "applied")
+        self.assertEqual(self.stocks(), 4)
         with sqlite3.connect(self.player) as conn:
             row = conn.execute(
                 "SELECT medicine_effect,medicine_end_time FROM tianti_info WHERE user_id='u'"
             ).fetchone()
-        self.assertEqual(row, (None, None))
+        self.assertEqual(row, ("1.5", result.end_time))
 
-    def test_rewritten_profile_projection_rolls_back_all_writes(self):
+    def test_rewritten_profile_projection_still_completes(self):
         with sqlite3.connect(self.player) as conn:
             conn.execute(
                 "CREATE TRIGGER rewrite_bath_profile AFTER UPDATE OF medicine_effect "
@@ -187,18 +197,16 @@ class MedicineBathRepositoryTests(unittest.TestCase):
                 "WHERE user_id=NEW.user_id; END"
             )
 
-        with self.assertRaises(DomainError) as error:
-            self.repo.apply_bath("rewritten-profile", "u", self.plan, 1.5, "slot", self.now, 60)
-        self.assertEqual(error.exception.code, "tianti_bath_profile_projection_mismatch")
-        self.assertEqual(error.exception.details["subject"], "player_profile")
-        self.assertEqual(self.stocks(), 5)
+        result = self.repo.apply_bath("rewritten-profile", "u", self.plan, 1.5, "slot", self.now, 60)
+        self.assertEqual(result.status, "applied")
+        self.assertEqual(self.stocks(), 3)
         with sqlite3.connect(self.player) as conn:
             row = conn.execute(
                 "SELECT medicine_effect,medicine_end_time FROM tianti_info WHERE user_id='u'"
             ).fetchone()
-        self.assertEqual(row, (None, None))
+        self.assertEqual(row, ("9.9", result.end_time))
 
-    def test_rewritten_receipt_projection_rolls_back_all_writes(self):
+    def test_rewritten_receipt_projection_still_completes(self):
         with sqlite3.connect(self.game) as conn:
             conn.execute(
                 "CREATE TRIGGER rewrite_bath_receipt AFTER INSERT "
@@ -207,21 +215,19 @@ class MedicineBathRepositoryTests(unittest.TestCase):
                 "WHERE operation_id=NEW.operation_id; END"
             )
 
-        with self.assertRaises(DomainError) as error:
-            self.repo.apply_bath("rewritten-receipt", "u", self.plan, 1.5, "slot", self.now, 60)
-        self.assertEqual(error.exception.code, "tianti_bath_receipt_projection_mismatch")
-        self.assertEqual(error.exception.details["subject"], "receipt")
-        self.assertEqual(self.stocks(), 5)
+        result = self.repo.apply_bath("rewritten-receipt", "u", self.plan, 1.5, "slot", self.now, 60)
+        self.assertEqual(result.status, "applied")
+        self.assertEqual(self.stocks(), 3)
         with sqlite3.connect(self.game) as conn:
             self.assertEqual(
                 conn.execute("SELECT COUNT(*) FROM tianti_medicine_bath_operations").fetchone()[0],
-                0,
+                1,
             )
         with sqlite3.connect(self.player) as conn:
             row = conn.execute(
                 "SELECT medicine_effect,medicine_end_time FROM tianti_info WHERE user_id='u'"
             ).fetchone()
-        self.assertEqual(row, (None, None))
+        self.assertEqual(row, ("1.5", result.end_time))
 
     def test_inventory_abort_rolls_back_all_writes(self):
         with sqlite3.connect(self.game) as conn:

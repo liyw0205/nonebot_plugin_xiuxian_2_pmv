@@ -48,9 +48,12 @@ class FakeUpdateProvider:
         self.calls.append(("database_backup",))
         return self.backup_results["database"]
 
-    def backup_all_configs(self):
+    def backup_all_configs_for_update(self):
         self.calls.append(("config_backup",))
         return self.backup_results["config"]
+
+    def cleanup_update_config_backup(self, path):
+        self.calls.append(("cleanup_config", path))
 
     def download_release(self, tag: str, *, target_asset):
         self.calls.append(("download", tag, target_asset))
@@ -154,6 +157,7 @@ class UpdateApplicationTests(unittest.TestCase):
                 "download",
                 "extract",
                 "restore_config",
+                "cleanup_config",
                 "cleanup",
             ],
         )
@@ -164,11 +168,12 @@ class UpdateApplicationTests(unittest.TestCase):
         )
         self.assertEqual(self.provider.calls[-1], ("cleanup", self.provider.archive))
 
-    def test_restore_failure_warns_but_keeps_update_success(self) -> None:
+    def test_restore_failure_reports_update_partial_failure(self) -> None:
         self.provider.restore_result = (False, "config write failed")
         with self.assertLogs("nonebot_plugin_xiuxian_2.features.updater.application", level="WARNING"):
             result = self.application.perform_update_with_backup("v2.0.0")
-        self.assertEqual(result, (True, "更新成功"))
+        self.assertFalse(result[0])
+        self.assertIn("配置恢复部分失败", result[1])
         self.assertEqual(self.provider.calls[-1], ("cleanup", self.provider.archive))
 
     def test_extract_failure_still_cleans_archive(self) -> None:

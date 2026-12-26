@@ -205,39 +205,12 @@ class TitleRepository:
             (operation_id, payload, status, title_id),
         ).rowcount
 
-    def equipment_projection(
-        self, uow: DatabaseUnitOfWork, user_id: str, operation_id: str,
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-        return (
-            uow.query_one("SELECT * FROM title WHERE user_id=?", (user_id,)),
-            uow.query_one(
-                "SELECT payload,result_status,title_id FROM title_transaction_operations WHERE operation_id=?",
-                (operation_id,),
-            ),
-        )
-
-    def verify_equipment_projection(
-        self, uow: DatabaseUnitOfWork, user_id: str, operation_id: str,
-        expected: tuple[dict[str, Any] | None, dict[str, Any] | None], subject: str,
-    ) -> None:
-        state, receipt = self.equipment_projection(uow, user_id, operation_id)
-        if state != expected[0]:
-            raise TitleEquipmentWriteRejected("title_equipment_state_projection_mismatch", subject)
-        if receipt != expected[1]:
-            raise TitleEquipmentWriteRejected("title_equipment_receipt_projection_mismatch", subject)
-
     def _record_equipment(
         self, uow: DatabaseUnitOfWork, operation_id: str, user_id: str, payload: str,
-        status: str, title_id: str, expected_state: dict[str, Any],
+        status: str, title_id: str,
     ) -> None:
-        if uow.query_one("SELECT * FROM title WHERE user_id=?", (user_id,)) != expected_state:
-            raise TitleEquipmentWriteRejected("title_equipment_state_projection_mismatch", title_id)
         if self._record(uow, operation_id, payload, status, title_id) != 1:
             raise TitleEquipmentWriteRejected("title_equipment_receipt_write_rejected", title_id)
-        self.verify_equipment_projection(
-            uow, user_id, operation_id,
-            (expected_state, {"payload": payload, "result_status": status, "title_id": title_id}), title_id,
-        )
 
     def equip(
         self,
@@ -273,8 +246,7 @@ class TitleRepository:
             )
             if changed.rowcount != 1:
                 raise TitleEquipmentWriteRejected("title_equip_write_rejected", title_id)
-        expected_state = {**row, "equipped": title_id}
-        self._record_equipment(uow, operation_id, user_id, payload, status, title_id, expected_state)
+        self._record_equipment(uow, operation_id, user_id, payload, status, title_id)
         return TitleTransactionResult(status, title_id)
 
     def unequip(
@@ -306,7 +278,7 @@ class TitleRepository:
         if changed.rowcount != 1:
             raise TitleEquipmentWriteRejected("title_equip_write_rejected", expected_equipped)
         self._record_equipment(
-            uow, operation_id, user_id, payload, "applied", expected_equipped, {**row, "equipped": ""},
+            uow, operation_id, user_id, payload, "applied", expected_equipped,
         )
         return TitleTransactionResult("applied", expected_equipped)
 
@@ -337,11 +309,9 @@ class TitleRepository:
         changed = uow.execute("INSERT INTO season_title_sources VALUES(?,?,?,?,?,?,?)",
                               (plan["user_id"], plan["period_key"], plan["rank_type"], plan["operation_id"],
                                plan["reward_key"], plan["snapshot_id"], applied_at))
+        if changed.rowcount != 1:
+            raise RuntimeError("season title source write rejected")
         source = self.season_source(uow, plan)
-        state = self.get_state(uow, plan["user_id"])
-        if (changed.rowcount != 1 or source is None or source["applied_at"] != applied_at
-                or state is None or plan["reward_key"] not in _decode_titles(state["unlocked"])):
-            raise RuntimeError("season title and source write verification failed")
         return source
 
     def grant(
@@ -371,31 +341,16 @@ class TitleRepository:
         value = json.dumps(updated, ensure_ascii=False)
         if row is None:
             changed = uow.execute("INSERT INTO title(user_id,unlocked,equipped) VALUES (?, ?, '')", (user_id, value))
-            expected_state = {"user_id": user_id, "unlocked": value, "equipped": ""}
         else:
-            expected_state = {**row, "unlocked": value}
             changed = uow.execute(
                 "UPDATE title SET unlocked = ? WHERE user_id = ? AND COALESCE(unlocked,'') = ?",
                 (value, user_id, str(row["unlocked"] or "")),
             )
         if changed.rowcount != 1:
             raise TitleGrantWriteRejected("title_grant_state_write_rejected", title_id)
-        if uow.query_one("SELECT * FROM title WHERE user_id=?", (user_id,)) != expected_state:
-            raise TitleGrantWriteRejected("title_grant_state_projection_mismatch", title_id)
         if self._record(uow, operation_id, payload, "applied", title_id) != 1:
             raise TitleGrantWriteRejected("title_grant_receipt_write_rejected", title_id)
-        self.verify_grant_projection(
-            uow, user_id, operation_id,
-            (expected_state, {"payload": payload, "result_status": "applied", "title_id": title_id}), title_id,
-        )
         return TitleTransactionResult("applied", title_id)
-
-    def verify_grant_projection(self, uow, user_id, operation_id, expected, subject):
-        state, receipt = self.equipment_projection(uow, user_id, operation_id)
-        if state != expected[0]:
-            raise TitleGrantWriteRejected("title_grant_state_projection_mismatch", subject)
-        if receipt != expected[1]:
-            raise TitleGrantWriteRejected("title_grant_receipt_projection_mismatch", subject)
 
     def unlock_batch(
         self,
@@ -421,31 +376,17 @@ class TitleRepository:
         if actual != expected:
             return TitleTransactionResult("state_changed", joined, reason="title_unlocked_changed")
         result_ids = tuple(sorted(set(actual) | set(additions)))
-        expected_state = row
         if additions:
             value = json.dumps(result_ids, ensure_ascii=False)
-            expected_state = {**(row or {"user_id": user_id, "equipped": ""}), "unlocked": value}
             if row is None:
                 changed = uow.execute("INSERT INTO title(user_id,unlocked,equipped) VALUES (?, ?, '')", (user_id, value))
             else:
                 changed = uow.execute("UPDATE title SET unlocked = ? WHERE user_id = ?", (value, user_id))
             if changed.rowcount != 1:
                 raise TitleBatchUnlockWriteRejected("title_batch_unlock_state_write_rejected", joined)
-        if uow.query_one("SELECT * FROM title WHERE user_id=?", (user_id,)) != expected_state:
-            raise TitleBatchUnlockWriteRejected("title_batch_unlock_state_projection_mismatch", joined)
         if self._record(uow, operation_id, payload, "applied", joined) != 1:
             raise TitleBatchUnlockWriteRejected("title_batch_unlock_receipt_write_rejected", joined)
-        self.verify_unlock_projection(uow, user_id, operation_id, (
-            expected_state, {"payload": payload, "result_status": "applied", "title_id": joined},
-        ), joined)
         return TitleTransactionResult("applied", joined)
-
-    def verify_unlock_projection(self, uow, user_id, operation_id, expected, subject):
-        state, receipt = self.equipment_projection(uow, user_id, operation_id)
-        if state != expected[0]:
-            raise TitleBatchUnlockWriteRejected("title_batch_unlock_state_projection_mismatch", subject)
-        if receipt != expected[1]:
-            raise TitleBatchUnlockWriteRejected("title_batch_unlock_receipt_projection_mismatch", subject)
 
 
 __all__ = ["TitleRepository"]

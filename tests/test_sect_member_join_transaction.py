@@ -94,18 +94,5 @@ class SectMemberJoinServiceTests(unittest.TestCase):
 
         self.assertIsNone(self.row("SELECT sect_id FROM user_xiuxian WHERE user_id='new'")[0])
 
-    def test_production_entry_uses_service_without_split_write(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def join_sect_")
-        end = source.index("@my_sect.handle", start)
-        handler = source[start:end]
-        self.assertIn("sect_application.join(", handler)
-        self.assertNotIn("sect_member_join_service.join(", handler)
-        self.assertNotIn("sql_message.update_usr_sect(", handler)
-        self.assertNotIn("can_join_sect(", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

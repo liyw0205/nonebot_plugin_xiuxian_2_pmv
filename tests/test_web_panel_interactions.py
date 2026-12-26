@@ -219,7 +219,6 @@ def test_dashboard_sections_use_independent_expiry_and_fresh_reads(panel_ledger_
     ("config.html", "/config", {"config_by_category": {}, "web_themes": {"jade": "青玉"}, "web_theme": "jade"}),
     ("backups.html", "/backups", {}),
     ("update.html", "/update", {}),
-    ("terminal.html", "/terminal", {"admin_id": "test-admin"}),
     ("messages.html", "/messages", {}),
     ("command_registry.html", "/command_registry", {
         "stats": {"total": 1, "disabled": 0, "categories": 1},
@@ -337,7 +336,7 @@ vm.runInContext(`const readCache=new Map(), pageCache=new Map(); let cacheGenera
 
 
 def test_page_libraries_are_local_and_keep_their_licenses():
-    for template in ("messages.html", "logs.html", "terminal.html"):
+    for template in ("messages.html", "logs.html"):
         html = (ROOT / "panel_templates" / template).read_text(encoding="utf-8")
         assert "cdn.jsdelivr.net" not in html
     vendor = ROOT / "panel_static/assets/vendor"
@@ -391,8 +390,8 @@ def test_shared_feedback_and_selected_states_keep_their_accessibility_contract()
     assert ".mode-toggle-card[aria-pressed='true']:hover" in css
     assert ".composer-actions .btn { flex: 0 0 auto; white-space: nowrap;" in css
     database = (ROOT / "panel_templates/database.html").read_text(encoding="utf-8")
-    assert '<details class="database-entry"' in database
-    assert 'class="database-entry-title"' in database
+    assert 'class="db-nav-item' in database and '<details class="database-entry"' not in database
+    assert 'class="db-nav-label"' in database
     assert '<section class="stats-grid">' not in database
 
 
@@ -470,6 +469,32 @@ const replacement=group('outer', [new Element('monitor'), new Element('service',
 context.enhanceTabs(replacement);
 assert.equal(replacement.dataset.activePanel, 'service');
 """, source)
+
+
+def test_message_avatar_retries_once_then_keeps_the_mention_target():
+    source = (ROOT / "panel_templates/messages.html").read_text(encoding="utf-8")
+    functions = re.findall(
+        r"function (?:escapeHtml|getInitial|isHttpUrl|renderAvatarImage|renderAvatar|onMessageAvatarError)\(.*?\n\}",
+        source, re.S,
+    )
+    run_node(r"""
+const assert = require('node:assert/strict');
+const context = {};
+require('node:vm').runInNewContext(JSON.parse(require('node:fs').readFileSync(0, 'utf8')), context);
+const row = {user_id:'member', username:'alice', avatar:'https://example.invalid/a?v=1&size=2',
+             avatar_fallback:'https://q.qlogo.cn/qqapp/app/member/0'};
+const html = context.renderAvatar(row);
+assert.ok(html.includes('src="https://example.invalid/a?v=1&amp;size=2"'));
+assert.ok(html.includes('data-fallback="' + row.avatar_fallback + '"'));
+const box = {dataset:{name:row.username, userId:row.user_id}};
+const img = {matches:()=>true, src:row.avatar, dataset:{fallback:row.avatar_fallback}, parentElement:box};
+context.onMessageAvatarError({target:img});
+assert.equal(img.src, row.avatar_fallback);
+assert.equal(img.dataset.fallback, undefined);
+context.onMessageAvatarError({target:img});
+assert.equal(box.textContent, 'A');
+assert.equal(box.dataset.userId, row.user_id);
+""", "\n".join(functions))
 
 
 def test_continuous_message_scroll_does_not_starve_history_loading():

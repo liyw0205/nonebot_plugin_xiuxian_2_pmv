@@ -7,7 +7,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import unquote
 
 import tests  # Establish isolated paths before importing plugin modules.
 import pytest
@@ -16,20 +17,22 @@ from nonebot.exception import FinishedException, PausedException, StopPropagatio
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot.command_guard import guard_command
 from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link, strip_md_command_links
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError
 from nonebot_plugin_xiuxian_2.features.beg.application import BegApplication
 from nonebot_plugin_xiuxian_2.features.beg.command_application import BegCommandApplication
 from nonebot_plugin_xiuxian_2.features.beg.command_replies import render_beg_reply
 from nonebot_plugin_xiuxian_2.features.beg.command_repository import BegCommandRepository
 from nonebot_plugin_xiuxian_2.features.beg.repository import BegRepository
+from nonebot_plugin_xiuxian_2.infrastructure.config.item_catalog import Items
+from nonebot_plugin_xiuxian_2.infrastructure.messaging.delivery import MessageDeliveryService
 from tests import test_beg_application as beg_fixtures
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 
 
 FACADE = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/beg/presentation/beg_commands.py'
 CREATED = datetime(2026, 9, 12, 8, 30)
-REPLAY = "\u5df2\u7ecf\u5904\u7406"
-CONFLICT = "\u51b2\u7a81"
+REPLAY = "\u4e0d\u4f1a\u91cd\u590d\u9886\u53d6"
 DAILY_SUCCESS = "\u4f60\u83b7\u5f97\u4e86"
 GIFT_SUCCESS = "\u9886\u53d6\u6210\u529f"
 LEVELS = ("\u7ec3\u6c14\u5883\u521d\u671f", "\u7ec3\u6c14\u5883\u4e2d\u671f", "\u7b51\u57fa\u5883\u521d\u671f")
@@ -115,6 +118,9 @@ def _handler(context):
         "Bot": Bot, "GroupMessageEvent": GroupMessageEvent, "PrivateMessageEvent": PrivateMessageEvent,
         "assign_bot": assign_bot, "check_user": Mock(return_value=(True, {"user_id": "u"}, "")),
         "handle_send": send, "send_help_message": send_help,
+        "Items": Mock(return_value=SimpleNamespace(get_data_by_item_name=Mock(return_value=(None, None)))),
+        "get_chat_scene": Mock(return_value="group"),
+        "build_md_command_link": build_md_command_link, "strip_md_command_links": strip_md_command_links,
         "beg_command_application": context.application, "render_beg_reply": render_beg_reply,
         "runtime_ids": ids, "ConflictError": ConflictError, "logger": Mock(),
         "guard_command": guard_command,
@@ -129,7 +135,8 @@ def _handler(context):
                                  if isinstance(decorator, ast.Call)
                                  and isinstance(decorator.func, ast.Name)
                                  and decorator.func.id == "guard_command"]
-    exec(compile(ast.Module(body=handlers, type_ignores=[]), str(FACADE), "exec",
+    helpers = [node for node in tree.body if isinstance(node, ast.FunctionDef)]
+    exec(compile(ast.Module(body=helpers + handlers, type_ignores=[]), str(FACADE), "exec",
                  flags=__future__.annotations.compiler_flag), namespace)
 
     def run(action, *, event_id="event", fallback_id=""):
@@ -145,6 +152,124 @@ def _handler(context):
         return (messages or help_messages)[0][0]
 
     return SimpleNamespace(run=run, namespace=namespace, messages=messages, help_messages=help_messages, ids=ids)
+
+
+def test_novice_gift_links_only_the_seven_catalog_names_and_preserves_navigation(tmp_path):
+    context = _context(tmp_path)
+    context.gift_provider.return_value = Items().get_data_by_item_id("18052")
+    handler = _handler(context)
+    handler.namespace["Items"] = Items
+    message = unquote(handler.run("novice_claim"))
+    options = handler.messages[0][1]
+    assert options.get("native_markdown") is True and not options.get("md_type")
+    plain = options["fallback_msg"]
+    assert plain.startswith("新手礼包\n----------\n领取成功\n获得灵石 10000000 枚\n")
+    assert "mqqapi://" not in plain
+    for name in ("渡厄丹", "阴磷甲", "辟邪惊雷尺", "五毒摄魂阵", "真长生诀", "长生诀", "易名符"):
+        amount = 20 if name == "渡厄丹" else 1
+        assert f"获得 [{name}](mqqapi://aio/inlinecmd?command=查看效果 {name}&enter=false&reply=false) x{amount}" in message.splitlines()
+        assert f"获得 {name} x{amount}" in plain.splitlines()
+    assert message.count("查看效果 ") == 7
+    for label, command in (("签到", "修仙签到"), ("日常", "日常"), ("悬赏", "悬赏令查看"), ("帮助", "修仙帮助")):
+        assert message.count(f"[{label}](mqqapi://aio/inlinecmd?command={command}&") == 1
+
+
+def test_novice_mixed_rewards_only_link_identifiable_ordinary_items(tmp_path):
+    context = _context(tmp_path)
+    handler = _handler(context)
+    handler.namespace["get_chat_scene"].return_value = "private"
+    catalog = {}
+    gift = {"name_1": "灵石", "amount_1": 500}
+    for index, (name, kind, item_type) in enumerate((
+        ("玉佩", "饰品", "饰品"), ("手镯", "装备", "饰品"), ("戒指", "饰品", "法器"),
+        ("未知物品", "药材", "药材"), ("无", "药材", "药材"), ("123", "药材", "药材"),
+        ("修为", "药材", "药材"), ("活动积分", "药材", "药材"), ("旧名", "药材", "药材"),
+        ("占位", "不明", "药材"), ("未分类", "药材", "不明"), ("错行\n名", "药材", "药材"),
+        ("[旧丹](mqqapi://aio/inlinecmd?command=bad)", "丹药", "丹药"),
+        ("mqqapi://broken", "丹药", "丹药"), ("查找失败", "药材", "药材"),
+        ("[旧记录", "丹药", "丹药"), ("灵草&水/火", "药材", "药材"),
+    ), 2):
+        gift.update({f"name_{index}": name, f"type_{index}": kind, f"buff_{index}": index})
+        catalog[name] = (999 if name == "旧名" else index, {"name": name, "item_type": item_type})
+
+    def lookup(name):
+        if name == "查找失败":
+            raise RuntimeError("catalog unavailable")
+        return catalog.get(name, (None, None))
+
+    context.gift_provider.return_value = gift
+    handler.namespace["Items"].return_value.get_data_by_item_name.side_effect = lookup
+    message = handler.run("novice_claim")
+    assert GIFT_SUCCESS in message
+    assert message.count("mqqapi://") == 5  # 一个物品，四个导航
+    assert "[灵草&水/火](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E7%9C%8B%E6%95%88%E6%9E%9C%20%E7%81%B5%E8%8D%89%26%E6%B0%B4%2F%E7%81%AB&" in message
+    plain = handler.messages[0][1]["fallback_msg"]
+    assert "mqqapi://" not in plain and "获得 灵草&水/火 x1" in plain
+    assert "获得 灵草&水/火 x1" in strip_md_command_links(message).splitlines()
+    for name in ("玉佩", "手镯", "戒指", "旧名", "旧丹", "查找失败", "未分类", "活动积分"):
+        assert f"获得 {name} x1" in message and f"获得 {name} x1" in plain
+
+
+@pytest.mark.parametrize("mode", ["disabled", "onebot", "channel_group", "channel_private", "send_error", "unsupported", "keyboard"])
+def test_novice_delivery_keeps_item_in_body_and_urls_out_of_plain_text(tmp_path, monkeypatch, mode):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as delivery
+
+    handler = _handler(_context(tmp_path))
+    scene = mode if mode.startswith("channel_") else "group"
+    handler.namespace["get_chat_scene"].return_value = scene
+    handler.namespace["Items"].return_value.get_data_by_item_name.side_effect = lambda name: (
+        (101, {"name": "Sword", "item_type": "法器"}) if name == "Sword" else (None, None)
+    )
+    message = handler.run("novice_claim")
+    options = handler.messages[0][1]
+    if mode.startswith("channel_"):
+        assert options["md_type"] == "修仙" and "mqqapi://" not in message
+
+    config = SimpleNamespace(markdown_status=mode != "disabled", markdown_button_status=True,
+                             markdown_id2="", at_sender=False, img=False, message_optimization=True)
+    transport = Mock()
+    transport.supports.return_value = mode != "unsupported"
+    transport.prepare_markdown.side_effect = lambda body, rows: (body, rows)
+    transport.build_markdown_keyboard.return_value = "keyboard-payload"
+    service = MessageDeliveryService(transport=transport)
+    service.reply = AsyncMock(side_effect=[RuntimeError("send failed"), None] if mode == "send_error" else None)
+    monkeypatch.setattr(delivery, "delivery_service", service)
+    monkeypatch.setattr(delivery, "XiuConfig", lambda: config)
+    monkeypatch.setattr(delivery, "get_chat_scene", lambda event: scene)
+    monkeypatch.setattr(delivery, "get_real_id_async", AsyncMock(return_value="u"))
+    bot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11" if mode == "onebot" else "QQ"))
+    asyncio.run(delivery.handle_send(bot, SimpleNamespace(get_user_id=lambda: "u"), message, **options))
+    sent = service.reply.await_args.args[2]
+    if mode == "keyboard":
+        assert sent == "keyboard-payload"
+        _, body, rows = transport.build_markdown_keyboard.call_args.args
+        assert "获得 [Sword](mqqapi://" in body and body.count("mqqapi://") == 1
+        assert [label for row in rows for label, _ in row] == ["签到", "日常", "悬赏", "帮助"]
+    else:
+        assert "mqqapi://" not in sent and "获得 Sword x1" in sent and "获得 Manual x2" in sent
+        assert "获得灵石 500 枚" in sent
+        assert service.reply.await_count == (2 if mode == "send_error" else 1)
+
+
+@pytest.mark.parametrize("full", [False, True])
+def test_novice_replay_and_rejections_never_rebuild_item_links(tmp_path, full):
+    context = _context(tmp_path)
+    handler = _handler(context)
+    if full:
+        context.config.max_goods_num = 1
+    first = handler.run("novice_claim")
+    before = _state(context)
+    handler.namespace["Items"].reset_mock()
+    repeated = handler.run("novice_claim")
+    assert _state(context) == before
+    if full:
+        assert repeated == first == "背包空间不足，无法领取新手礼包。"
+    else:
+        assert GIFT_SUCCESS in first
+        assert "已发放\n获得灵石 500 枚" in repeated and REPLAY in repeated and "Sword" not in repeated
+        assert handler.run("novice_claim", event_id="new") == "您已经领取过新手礼包了！"
+    handler.namespace["Items"].assert_not_called()
+    assert "mqqapi://" not in repeated
 
 
 @pytest.mark.parametrize("action", ["help", *ACTIONS])
@@ -203,7 +328,8 @@ def test_receipt_identity_conflict_is_not_reported_as_success(tmp_path, action, 
     )
     assert result["status"] == "operation_conflict"
     message = render_beg_reply(result)
-    assert CONFLICT in message and DAILY_SUCCESS not in message and GIFT_SUCCESS not in message
+    assert message == render_beg_reply({"action": action, "status": "operation_conflict"})
+    assert DAILY_SUCCESS not in message and GIFT_SUCCESS not in message
     for reader in readers:
         reader.assert_not_called()
     assert _state(context) == before
@@ -245,7 +371,10 @@ def test_legacy_receipts_are_replayed_or_rejected_without_profile_or_writer(tmp_
         assert REPLAY in message
     else:
         assert DAILY_SUCCESS not in message and GIFT_SUCCESS not in message
-        assert CONFLICT in message or "\u56de\u6267\u5f02\u5e38" in message
+        assert message in {
+            render_beg_reply({"action": action, "status": status})
+            for status in ("operation_conflict", "receipt_invalid")
+        }
     for reader in readers:
         reader.assert_not_called()
     assert _assets(context) == before

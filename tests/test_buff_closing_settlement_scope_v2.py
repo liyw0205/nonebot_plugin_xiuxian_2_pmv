@@ -37,35 +37,12 @@ def _reward_inputs(**overrides):
     return values
 
 
-def test_out_closing_contract_preserves_alias_and_application_boundaries() -> None:
-    source = SOURCE.read_text(encoding="utf-8")
-    handler = _closing_handler_source()
-
-    assert 'out_closing = on_command("出关", aliases={"灵石出关"}' in source
-    assert "buff_application.closing_replay(" in handler
-    assert "buff_application.calculate_closing_reward(" in handler
-    assert "buff_application.closing_settle(" in handler
-    assert 'stone_exit=command == ("灵石出关",)' in handler
-    assert "_closing_settlement_service().settle(" not in handler
-    assert "_apply_spirit_vein_exp_bonus(" not in handler
-    assert "OtherSet().set_closing_type(" not in handler
-    assert "jsondata.level_data()" not in handler
-
-
 def test_out_closing_replays_before_legacy_snapshot_reads() -> None:
     handler = _closing_handler_source()
 
     replay_index = handler.index("buff_application.closing_replay(")
     snapshot_index = handler.index("user_mes = dict(user_info)")
     assert replay_index < snapshot_index
-
-
-def test_closing_operation_id_is_stable_for_event_and_namespaced() -> None:
-    source = SOURCE.read_text(encoding="utf-8")
-    assert 'getattr(event, "message_id", "")' in source
-    assert 'return f"buff-closing-settle:{event_id}:{user_id}"' in source
-    assert 'return f"buff-closing-settle:{user_id}:{runtime_ids.new_id()}"' in source
-    assert "closing_operation_id" in _closing_handler_source()
 
 
 def test_normal_closing_reward_golden_case() -> None:

@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
+from nonebot_plugin_xiuxian_2.infrastructure.clock_parsing import to_business_naive
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork
 from nonebot_plugin_xiuxian_2.features.buff.migrations import apply_normal_training_game
 from nonebot_plugin_xiuxian_2.features.buff.training_start_repository import NormalTrainingStartSqlRepository
@@ -26,6 +27,6 @@ class NormalTrainingStartRepositoryTests(unittest.TestCase):
             duplicate = repo.start("t1", "u", "cultivation", 10, 20, 5, 100, 1.2, now=now)
             self.assertEqual((first.status, duplicate.status), ("started", "duplicate"))
             self.assertEqual(
-                now.astimezone().replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S.%f"),
+                to_business_naive(now).strftime("%Y-%m-%d %H:%M:%S.%f"),
                 first.create_time,
             )

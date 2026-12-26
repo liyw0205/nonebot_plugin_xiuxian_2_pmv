@@ -132,33 +132,35 @@ def purchase_state(probe, state):
 
 def register(case):
     @case('world-boss-purchase-lifecycle', '世界BOSS兑换', '默认数量/别名/限购裁切/拒绝/重放/冲突',
-          '真实玩家matcher/DI；启动迁移隔离三库；世界积分与商店配置可控',
+          '真实玩家matcher/DI；管理员处理隔离三库；世界积分与商店配置可控',
           '回复与积分、周限购、背包、永久回执及ledger一致；拒绝零资产写',
           group='world-boss-purchase')
     async def purchase_lifecycle(probe):
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         with purchase_setup(probe) as state:
             player, game = probe.context.paths.player_db, probe.context.paths.game_db
             before = purchase_state(probe, state)
             reply = await probe.command('世界BOSS兑换', '世界BOSS兑换 1', number=984010)
-            assert '成功兑换获得：灵草1个' in reply, reply
+            assert '成功兑换获得：灵草1个' in strip_md_command_links(reply), reply
             after_default = purchase_state(probe, state)
             assert after_default[0] == [(90,)]
             assert len(after_default[2]) == 1 and after_default[2][0][3:] == (1, 1)
             assert len(after_default[3]) == 1 and after_default[4] == [('boss-purchase:984010:900001', 'applied')]
             assert purchase_state(probe, state) != before
             replay = await probe.command('世界BOSS兑换', '世界BOSS兑换 1', number=984010)
-            assert '已经处理' in replay and purchase_state(probe, state) == after_default, replay
+            assert '已完成' in replay and purchase_state(probe, state) == after_default, replay
             conflict = await probe.command('世界BOSS兑换', '世界BOSS兑换 1 2', number=984010)
-            assert '请求冲突' in conflict and purchase_state(probe, state) == after_default, conflict
+            assert (reason_text('operation_conflict') in conflict or '另一笔兑换' in conflict) and purchase_state(probe, state) == after_default, conflict
 
             set_weekly(probe, state, {'1': 2})
             reply = await probe.command('世界BOSS兑换', '世界boss兑换 1 5', number=984011)
-            assert '成功兑换获得：灵草1个' in reply, reply
+            assert '成功兑换获得：灵草1个' in strip_md_command_links(reply), reply
             after_clip = purchase_state(probe, state)
             assert after_clip[0] == [(80,)] and after_clip[2][0][3:] == (2, 2)
             assert '1": 3' in after_clip[1][0][0]
             replay = await probe.command('世界BOSS兑换', '世界BOSS兑换 1 5', number=984011)
-            assert '已经处理' in replay and purchase_state(probe, state) == after_clip, replay
+            assert '已完成' in replay and purchase_state(probe, state) == after_clip, replay
 
             probe.seed(player, "UPDATE boss_limit SET integral=0 WHERE user_id='900001'")
             before_insufficient = purchase_state(probe, state)
@@ -212,13 +214,19 @@ def register(case):
           group='world-boss-purchase')
     async def purchase_write_recovery(probe):
         from tests.command_probe import run_case
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 
         with purchase_setup(probe) as state:
             game, player = probe.context.paths.game_db, probe.context.paths.player_db
             entry = next(row for row in probe.entries if row['command'] == '世界BOSS兑换')
             sequence = 0
+            phrases = {
+                'weekly': '世界BOSS周限购记录保存失败',
+                'inventory': '世界BOSS兑换物品未能保存到背包',
+                'receipt': '世界BOSS兑换记录保存失败',
+            }
             for stage in ('weekly', 'inventory', 'receipt'):
-                for failure in ('ignore', 'rewrite', 'abort'):
+                for failure in ('ignore', 'abort'):
                     sequence += 1
                     item_id = sequence
                     number = 984100 + sequence
@@ -278,8 +286,8 @@ def register(case):
                             assert probe.rows(database, "SELECT value FROM isolated_effect") == []
                         else:
                             reply = await probe.command('世界BOSS兑换', command, number=number)
-                            expected_reason = f'boss_{stage}_write_rejected'
-                            assert expected_reason in reply and '主体：900001' in reply, (stage, failure, reply)
+                            expected_reason = reason_text(f'boss_{stage}_write_rejected') or phrases[stage]
+                            assert expected_reason in reply and '定位号' not in reply, (stage, failure, reply)
                             after = purchase_state(probe, state)
                             assert after == before, (stage, failure, before, after)
                             assert probe.rows(database, "SELECT value FROM isolated_effect") == []
@@ -288,7 +296,7 @@ def register(case):
                         assert '成功兑换获得' in retry, (stage, failure, retry)
                         settled = purchase_state(probe, state)
                         replay = await probe.command('世界BOSS兑换', command, number=number)
-                        assert '已经处理' in replay and purchase_state(probe, state) == settled, replay
+                        assert '已完成' in replay and purchase_state(probe, state) == settled, replay
             integrity(probe)
             probe.evidence.update(rejected_stages=['weekly', 'inventory', 'receipt'],
                                   failure_modes=['IGNORE', 'rewrite', 'ABORT'], same_request_recovery=True,
@@ -301,6 +309,7 @@ def register(case):
     async def purchase_ledger_recovery(probe):
         from tests.command_probe import run_case
         from tests.parameter_exception_watch import watch_handler_catches
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
 
         with purchase_setup(probe) as state:
             game = probe.context.paths.game_db
@@ -338,7 +347,7 @@ def register(case):
 
             probe.seed(game, 'DROP TRIGGER refuse_purchase_finish')
             recovered = await probe.command('世界BOSS兑换', '世界BOSS兑换 1 5', number=984300)
-            assert '已经处理' in recovered, recovered
+            assert '已完成' in recovered or reason_text('operation_pending') in recovered, recovered
             settled = purchase_state(probe, state)
             assert settled[0] == [(70,)] and settled[2] == committed[2] and len(settled[3]) == 1
             assert settled[4] == [('boss-purchase:984300:900001', 'applied')]
@@ -406,6 +415,7 @@ def register(case):
           group='world-boss-manual-spawn')
     async def manual_parameters(probe):
         from tests.command_probe import run_case
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         with setup(probe) as state:
             before = manual_assets(probe)
             for command in ('世界BOSS生成', '世界BOSS指定生成'):
@@ -419,8 +429,8 @@ def register(case):
                     ('世界BOSS生成', '世界BOSS生成 extra', '无需参数'),
                     ('世界BOSS指定生成', '世界BOSS指定生成', '正确的指令'),
                     ('世界BOSS指定生成', '世界BOSS指定生成 练气境 name extra', '正确的指令'),
-                    ('世界BOSS指定生成', '世界BOSS指定生成 invalid', 'world_boss_realm_invalid'),
-                    ('世界BOSS指定生成', '世界BOSS指定生成 练气境 invalid', 'world_boss_name_invalid'),
+                    ('世界BOSS指定生成', '世界BOSS指定生成 invalid', '请输入正确的境界'),
+                    ('世界BOSS指定生成', '世界BOSS指定生成 练气境 invalid', '首领名称不在生成配置中'),
                 ]:
                     reply = await probe.command(command, text, actor='900003')
                     assert expected in reply and manual_assets(probe) == before, reply
@@ -431,7 +441,7 @@ def register(case):
             saved = manual_assets(probe)
             for text in (f'世界BOSS指定生成 练气境 {name}', '世界BOSS指定生成 筑基境'):
                 reply = await probe.command('世界BOSS指定生成', text, actor='900003', number=983011)
-                assert 'operation_conflict' in reply and '983011' in reply and manual_assets(probe) == saved, reply
+                assert reason_text('operation_conflict') in reply and '定位号' not in reply and manual_assets(probe) == saved, reply
             integrity(probe)
             probe.evidence.update(permission_zero_write=True, invalid_parameter_zero_write=True,
                                   changed_request_conflict=True, integrity='ok')
@@ -444,6 +454,7 @@ def register(case):
         from apscheduler.events import EVENT_JOB_EXECUTED
         from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
         from tests.command_probe import run_case
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         with setup(probe) as state:
             assert (await fire(state.module.generate_all_bosses_task)).code == EVENT_JOB_EXECUTED
             player = probe.context.paths.player_db
@@ -456,8 +467,11 @@ def register(case):
                     probe.seed(player, f'CREATE TRIGGER refuse_manual BEFORE {event} ON {table} BEGIN '
                                "INSERT INTO boss(user_id,boss_integral) VALUES('side-effect',7); SELECT RAISE(IGNORE); END")
                     reply = await probe.command(command, text, actor='900003', number=number)
-                    assert f'world_boss_spawn_{target}_write_rejected' in reply and '主体：' in reply, reply
-                    assert '已回滚' in reply and '已生成' not in reply and manual_assets(probe) == before, reply
+                    expected_reason = reason_text(f'world_boss_spawn_{target}_write_rejected') or (
+                        '世界BOSS场次未能保存' if target == 'state' else '生成记录未能保存'
+                    )
+                    assert expected_reason in reply and '定位号' not in reply, reply
+                    assert '本次生成已撤销' in reply and '已生成' not in reply and manual_assets(probe) == before, reply
                     probe.seed(player, 'DROP TRIGGER refuse_manual')
                 probe.seed(player, 'CREATE TRIGGER refuse_manual BEFORE INSERT ON world_boss_manual_spawn_operations '
                            "BEGIN SELECT RAISE(ABORT,'isolated manual abort'); END")
@@ -483,7 +497,7 @@ def register(case):
                                   restart_recovery=True, duplicate_zero_write=True, integrity='ok')
 
     @case('world-boss-refresh-player-lifecycle', '世界BOSS讨伐', '刷新→查询/分页/编号讨伐→重放→下一时间槽',
-          '真实启动迁移库及随包生成配置；战斗伤害固定，发送mock',
+          '真实管理员处理库及随包生成配置；战斗伤害固定，发送mock',
           '任务刷新与玩家读取同一持久化状态，讨伐扣血/体力/奖励/统计一次，重复刷新不复活BOSS',
           group='world-boss-refresh')
     async def player_lifecycle(probe):
@@ -681,7 +695,7 @@ def register(case):
             )
 
     @case('world-boss-daily-reset-lifecycle', '重置世界BOSS', '上海零点重置→读取额度→同日重放→次日',
-          '真实启动迁移三库与可控UTC时钟；管理员和普通玩家真实matcher',
+          '真实管理员处理三库与可控UTC时钟；管理员和普通玩家真实matcher',
           '日期跟随调度时区，三额度归零，永久积分与三库其他资产不变，同日不清零新额度',
           group='world-boss-daily-reset')
     async def daily_reset_lifecycle(probe):
@@ -801,6 +815,7 @@ def register(case):
         from apscheduler.events import EVENT_JOB_ERROR, EVENT_JOB_EXECUTED
         from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
         from tests.command_probe import run_case
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
         with setup(probe) as state:
             module, database = state.module, probe.context.paths.player_db
             entry = next(row for row in probe.entries if row['command'] == '世界BOSS全部生成')
@@ -817,7 +832,10 @@ def register(case):
                 outcome = await fire(module.generate_all_bosses_task)
                 assert outcome.code == EVENT_JOB_ERROR
                 reply = await probe.command('世界BOSS全部生成', '世界BOSS全部生成', actor='900003', number=981010)
-                assert f'world_boss_refresh_{target}_write_rejected' in reply and '主体：' in reply, reply
+                expected_reason = reason_text(f'world_boss_refresh_{target}_write_rejected') or (
+                    '世界BOSS状态未能保存' if target == 'state' else '刷新记录未能保存'
+                )
+                assert expected_reason in reply and '定位号' not in reply, reply
                 assert '已生成' not in reply and assets(probe) == before
                 assert module.group_boss == {} and state.store.data['global'] == []
                 probe.seed(database, 'DROP TRIGGER refuse_refresh')

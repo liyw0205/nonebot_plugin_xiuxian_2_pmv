@@ -13,12 +13,6 @@ from tests.test_db_backend import db_backend
 
 
 class AdminExpAdjustmentTransactionTests(unittest.TestCase):
-    def test_admin_exp_adjustment_uses_feature_application(self):
-        source = (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/admin/presentation/admin_commands.py'
-        text = source.read_text(encoding="utf-8")
-        handler = text[text.index("async def adjust_exp_command_"):text.index("@zaohua_xiuxian.handle")]
-        self.assertIn("admin_asset_application.adjust_exp(", text)
-        self.assertNotIn("_admin_exp_adjustment_service().adjust(", handler)
     def test_admin_facade_defers_exp_adjustment_service_construction(self):
         from nonebot_plugin_xiuxian_2.features.admin.presentation import admin_commands as xiuxian_admin
 

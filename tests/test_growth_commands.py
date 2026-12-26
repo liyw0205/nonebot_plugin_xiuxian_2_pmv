@@ -198,7 +198,7 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
              patch.object(events, "put_bot", []), patch.object(events, "_check_command_ingress_rate_limit", AsyncMock()):
             initial = counts(growth)
             await dispatch("新手引导")
-            assert "开启" in delivered.call_args.kwargs["fallback_msg"] and counts(growth) == initial
+            assert "当前目标" in delivered.call_args.kwargs["fallback_msg"] and balance(growth) == 10  # auto-opens profile, no reward given
             before = checked.call_count
             await dispatch("领取成长奖励 不存在")
             assert "目标名称" in delivered.call_args.args[2] and checked.call_count == before
@@ -210,18 +210,18 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
             assert "可领取" in delivered.call_args.args[2] and "command=" in delivered.call_args.args[2]
             assert delivered.call_args.kwargs["native_markdown"] is True
             await dispatch("领取成长奖励 初次签到", 100)
-            assert "5000" in delivered.call_args.args[2] and balance(growth) == 5010
+            assert "5000000" in delivered.call_args.args[2] and balance(growth) == 5000010
             row = growth.app.repository.claims("u")[0]
             original_message_id = "100" if transport == "onebot" else f"{transport}-100"
             assert row["operation_id"] == f"growth:{bot.adapter.get_name()}:{bot.self_id}:u:{original_message_id}"
             await dispatch("领取成长奖励 初次签到", 100)
-            assert balance(growth) == 5010
+            assert balance(growth) == 5000010
             await dispatch("领取成长奖励 初次签到", 101)
-            assert "不会再次发奖" in delivered.call_args.args[2] and balance(growth) == 5010
+            assert "不会再次发奖" in delivered.call_args.args[2] and balance(growth) == 5000010
             await dispatch("修行目标 记录")
             assert "初次签到" in delivered.call_args.args[2]
             await dispatch("修行目标帮助")
-            assert "修行目标 基础" in delivered.call_args.kwargs["fallback_msg"]
+            assert "修行目标" in delivered.call_args.kwargs["fallback_msg"]
             for source, amount, closing, title in (("cultivation_minute", 30, False, "静心修行"),
                                                    ("out_closing_minute", 0, True, "初次出关"),
                                                    ("work_complete", 1, False, "悬赏历练")):
@@ -234,7 +234,7 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
                 assert growth.app.dispatch(publish(growth, source, source).event_id)
             await dispatch("修行目标")
             assert "还可选择2项" in delivered.call_args.kwargs["fallback_msg"]
-            assert not any(command.startswith("领取成长奖励") for _, command in delivered.call_args.kwargs["keyboard_rows"][0])
+            assert all(command == "修行目标" or command == "修行目标 记录" for _, command in delivered.call_args.kwargs["keyboard_rows"][0])
             for title in ("讨伐妖兽", "山河委托"):
                 await dispatch(f"修行目标 {title}")
                 assert "可领取" in delivered.call_args.kwargs["fallback_msg"]
@@ -245,9 +245,9 @@ def test_real_matchers_parameters_financial_replay_and_disable(growth, growth_co
             await dispatch("修行目标")
             assert "当前目标：结业" in delivered.call_args.kwargs["fallback_msg"]
             await dispatch("领取成长奖励 结业")
-            assert "10000" in delivered.call_args.kwargs["fallback_msg"] and balance(growth) == 40010
+            assert "10000000" in delivered.call_args.kwargs["fallback_msg"] and balance(growth) == 40000010
             await dispatch("领取成长奖励 结业")
-            assert balance(growth) == 40010
+            assert balance(growth) == 40000010
             await dispatch("修行目标")
             assert "已结业" in delivered.call_args.kwargs["fallback_msg"]
             assert len(growth.app.repository.claims("u")) == 7

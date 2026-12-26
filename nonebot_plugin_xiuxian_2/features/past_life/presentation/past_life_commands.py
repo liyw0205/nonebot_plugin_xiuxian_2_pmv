@@ -346,7 +346,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
             return
         if not result.succeeded:
             message = (
-                "前尘数据尚未就绪，请检查启动迁移。"
+                "前尘功能暂不可用，请联系管理员处理。"
                 if result.status == "schema_missing"
                 else "已有不同模式的全服前尘重置任务正在执行，本次未创建新任务。"
             )
@@ -412,9 +412,9 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     result = _LegacyResult(result_data)
     if not result.succeeded:
         message = (
-            "前尘数据尚未就绪，请检查启动迁移。"
+            "前尘功能暂不可用，请联系管理员处理。"
             if result.status == "schema_missing"
-            else "前尘重置 operation 冲突，本次未修改状态。"
+            else "前尘重置请求冲突，本次未修改状态。"
         )
         await handle_send(bot, event, message)
         return

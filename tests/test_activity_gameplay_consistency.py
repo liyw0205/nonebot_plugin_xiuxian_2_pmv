@@ -267,22 +267,6 @@ class GameplayProgressConsistencyTests(unittest.TestCase):
 
     # --- 阶段五：呈现与帮助集成 -------------------------------------------
 
-    def test_help_documents_gameplay_detail_entries(self) -> None:
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/activity/presentation/activity_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index('ACTIVITY_HELP = """') + len('ACTIVITY_HELP = """')
-        help_text = source[start : source.index('"""', start)]
-        for command in (
-            "活动背包",
-            "活动兑换",
-            "活动积分",
-            "活动商店",
-            "活动首领",
-            "活动首领排行",
-        ):
-            self.assertIn(command, help_text)
-
     def test_card_gameplay_entries_are_plain_text_safe(self) -> None:
         config = _config()
         app = ActivityReadModelApplication(

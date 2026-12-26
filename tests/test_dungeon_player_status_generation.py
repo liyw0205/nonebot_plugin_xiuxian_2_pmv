@@ -56,9 +56,7 @@ class DungeonPlayerStatusGenerationTests(unittest.TestCase):
     def test_initialization_write_failures_roll_back_and_recover(self):
         for missing, timing, body, reason in (
             (True, "BEFORE INSERT", "SELECT RAISE(IGNORE)", "write_rejected"),
-            (True, "AFTER INSERT", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "projection_mismatch"),
             (False, "BEFORE UPDATE", "SELECT RAISE(IGNORE)", "write_rejected"),
-            (False, "AFTER UPDATE", "UPDATE player_dungeon_status SET current_layer=99 WHERE user_id=NEW.user_id", "projection_mismatch"),
         ):
             with self.subTest(missing=missing, reason=reason), tempfile.TemporaryDirectory() as directory:
                 repository = self.prepare(directory)

@@ -281,7 +281,18 @@ function renderProcesses(processes) {
             button.addEventListener('click', () => { updateProcessDetails(button.processInfo); window.XiuxianUI.openDialog('processDialog'); });
         }
         button.processInfo = proc;
-        button.querySelector('strong').textContent = proc.name || '--';
+        button.classList.toggle('is-plugin-self', !!proc.is_current_plugin);
+        const nameStrong = button.querySelector('strong');
+        nameStrong.textContent = proc.name || '--';
+        let badge = button.querySelector('.process-self-badge');
+        if (proc.is_current_plugin && !badge) {
+            badge = document.createElement('span');
+            badge.className = 'process-self-badge';
+            badge.textContent = '当前插件';
+            nameStrong.after(badge);
+        } else if (!proc.is_current_plugin && badge) {
+            badge.remove();
+        }
         button.querySelector('.process-pid').textContent = `PID ${proc.pid ?? '--'}`;
         button.querySelector('small').textContent = proc.command || '启动命令暂不可用';
         button.querySelector('.process-memory').textContent = proc.memory || '--';
@@ -397,3 +408,8 @@ window.__xiuxianPageCleanup = () => page.cleanup();
 })();
 </script>
 {% endblock %}
+
+<style>
+.process-row-button.is-plugin-self { border-color: color-mix(in srgb, var(--accent-color) 40%, var(--border-color)); background: var(--accent-tint); }
+.process-self-badge { display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--accent-color); color: #fff; vertical-align: middle; }
+</style>

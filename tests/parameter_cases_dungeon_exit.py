@@ -39,10 +39,7 @@ def register(case):
         player = probe.context.paths.player_db
         faults = (
             ("BEFORE UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "SELECT RAISE(IGNORE)", "state_write_rejected", "退出副本状态保存失败"),
-            ("AFTER UPDATE ON player_dungeon_status", "NEW.user_id='900001'", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch", "退出副本后的状态与原进度不一致"),
-            ("BEFORE INSERT ON dungeon_session_operations", "1", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "退出副本回执保存失败"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE dungeon_session_operations SET payload='{}' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch", "退出副本回执与请求不一致"),
-            ("AFTER INSERT ON dungeon_session_operations", "1", "UPDATE player_dungeon_status SET current_layer=4 WHERE user_id='900001'", "state_projection_mismatch", "退出副本后的状态与原进度不一致"),
+            ("BEFORE INSERT ON dungeon_session_operations", "1", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "退出副本记录保存失败"),
         )
         with live_manager() as (module, manager):
             for index, (timing, condition, body, reason, phrase) in enumerate(faults):
@@ -169,7 +166,7 @@ def register(case):
                            "SELECT RAISE(ABORT,'isolated dungeon departure abort'); END")
                 try:
                     failed = await probe.command("退出副本", number=number, allow_exception=True)
-                    assert "定位号：" in failed and "内部异常" in failed and "已退出当前副本" not in failed, failed
+                    assert "定位号：" in failed and "暂时无法确认操作结果" in failed and "已退出当前副本" not in failed, failed
                     assert any("isolated dungeon departure abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     assert database_projection(probe) == before
                 finally:
@@ -179,7 +176,7 @@ def register(case):
             exploring(probe, manager)
             with patch.object(module, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed dungeon departure reply failure"))):
                 failed = await probe.command("退出副本", number=979290, allow_exception=True)
-            assert "定位号：" in failed and "内部异常" in failed, failed
+            assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
             assert any("isolated committed dungeon departure reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
             assert probe.rows(player, "SELECT dungeon_status,current_layer FROM player_dungeon_status WHERE user_id='900001'") == [("exited", 2)]
             assert module.dungeon_application.session_operation(operation_id="dungeon-exit:979290:900001", user_id="900001", action="exit")["status"] == "duplicate"

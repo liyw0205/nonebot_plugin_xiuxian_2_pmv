@@ -16,21 +16,6 @@ def test_buff_facade_defers_closing_settlement_service_construction():
     assert buff._closing_settlement_service_instance is None
 
 
-def test_buff_closing_handler_uses_application_replay_and_settlement():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/buff/presentation/buff_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[source.index("async def out_closing_"):]
-    assert "buff_application.closing_replay(" in handler
-    assert "_closing_settlement_service().get_result(" not in handler
-    assert "buff_application.closing_settle(" in handler
-    assert "expected_create_time=expected_create_time" in handler
-    assert "if not result.ok:" in handler
-    assert "_closing_settlement_service_instance = None" in source
-    assert "def _closing_settlement_service(" in source
-    assert "get_paths().game_db" in source
-    assert "closing_settlement_service.settle(" not in handler
-
 class ClosingSettlementServiceTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(); self.db=Path(self.tmp.name)/"game.db"

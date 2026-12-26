@@ -187,7 +187,7 @@ async def natal_awaken_handler(bot: Bot, event: GroupMessageEvent | PrivateMessa
         if awakened_status not in {"awakened", "applied"}:
             failure_reasons = {
                 "treasure_missing": "法宝数据结构尚未准备完成",
-                "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+                "schema_missing": "本命法宝数据暂不可用，请稍后重试",
                 "already_awakened": "本命法宝已经觉醒",
             }
             reason = result_failure("觉醒", {**awakened_data, "status":awakened_status}, messages=failure_reasons)
@@ -279,7 +279,7 @@ async def natal_reawaken_handler(bot: Bot, event: GroupMessageEvent | PrivateMes
             "treasure_missing": "尚未觉醒本命法宝或法宝数据不完整",
             "item_insufficient": "神秘经书数量不足",
             "inventory_full": "神秘经书已达到背包上限",
-            "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+            "schema_missing": "本命法宝数据暂不可用，请稍后重试",
         }
         reason = result_failure("重塑", reawakened, messages=failure_reasons)
         await handle_send(
@@ -419,7 +419,7 @@ async def natal_upgrade_handler(bot: Bot, event: GroupMessageEvent | PrivateMess
                           md_type="法宝", k1="养成", v1="养成本命法宝", k2="法宝", v2="我的本命法宝", k3="灵石", v3="灵石")
         return
     if training.status == "duplicate":
-        final_msg = f"**本命法宝养成**\n---\n消耗灵石\n> {number_to(training.stone_cost)}\n法宝经验\n> +{training.exp_added}（当前 {training.exp}/{training.max_exp}）\n该养成请求已经处理，无需重复提交。"
+        final_msg = f"**本命法宝养成**\n---\n> 消耗灵石：{number_to(training.stone_cost)}\n> 法宝经验：+{training.exp_added}（当前 {training.exp}/{training.max_exp}）\n该养成请求已经处理，无需重复提交。"
         await handle_send(bot, event, final_msg,
                           md_type="法宝", k1="法宝", v1="我的本命法宝", k2="铭刻", v2="铭刻道纹", k3="升阶", v3="本命法宝升阶")
         return
@@ -431,7 +431,7 @@ async def natal_upgrade_handler(bot: Bot, event: GroupMessageEvent | PrivateMess
         upgrade_msg = f"本命法宝等级提升至 {training.level}！"
     else:
         upgrade_msg = f"法宝经验 +{training.exp_added}，当前经验 {training.exp}/{training.max_exp}。"
-    final_msg = f"**本命法宝养成**\n---\n消耗灵石\n> {number_to(training.stone_cost)}\n{upgrade_msg}"
+    final_msg = f"**本命法宝养成**\n---\n> 消耗灵石：{number_to(training.stone_cost)}\n{upgrade_msg}"
     await handle_send(bot, event, final_msg,
                       md_type="法宝", k1="法宝", v1="我的本命法宝", k2="铭刻", v2="铭刻道纹", k3="升阶", v3="本命法宝升阶")
 
@@ -578,7 +578,7 @@ async def natal_engrave_handler(bot: Bot, event: GroupMessageEvent | PrivateMess
             "slots_full": "效果槽位已满",
             "effect_exhausted": "没有可供铭刻的新道纹",
             "item_insufficient": "神秘经书数量不足",
-            "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+            "schema_missing": "本命法宝数据暂不可用，请稍后重试",
         }
         reason = result_failure("铭刻", engraving, messages=failure_reasons)
         await handle_send(bot, event, reason,
@@ -656,7 +656,7 @@ async def natal_forget_handler(bot: Bot, event: GroupMessageEvent | PrivateMessa
             "last_effect": "本命法宝至少需要保留一个道纹",
             "item_insufficient": "神秘经书数量不足",
             "inventory_full": "神秘经书已达到背包上限",
-            "schema_missing": "本命法宝数据尚未就绪，请稍后重试",
+            "schema_missing": "本命法宝数据暂不可用，请稍后重试",
         }
         reason = result_failure("遗忘", forgotten, messages=failure_reasons)
         await handle_send(bot, event, reason,

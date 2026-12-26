@@ -102,7 +102,8 @@ class BossApplicationTests(unittest.TestCase):
             self.assertEqual(rejected.status, "state_changed")
             self.assertEqual(rejected.reason, "boss_battle_inventory_write_rejected")
             self.assertEqual(rejected.subject, "u")
-            self.assertIn("掉落物未完整入库", result_failure("世界BOSS讨伐", rejected))
+            from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+            self.assertIn(reason_text("boss_battle_inventory_write_rejected"), result_failure("世界BOSS讨伐", rejected))
 
             applied = app.settle(**request)
             self.assertTrue(applied.ok)

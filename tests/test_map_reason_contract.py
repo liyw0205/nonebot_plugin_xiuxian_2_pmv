@@ -23,6 +23,8 @@ class MapReasonContractTests(unittest.TestCase):
         self.assertNotIn("节点资源状态已更新", message)
 
     def test_operation_conflict_and_reward_rejections_are_player_safe(self):
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+
         conflict = result_failure(
             "资源结算",
             MapInteractiveActionResult(
@@ -41,7 +43,7 @@ class MapReasonContractTests(unittest.TestCase):
                 "not_completed", 0, (), reason="not_completed", subject="actor"
             ),
         )
-        self.assertIn("操作号已用于不同内容", conflict)
+        self.assertIn(reason_text("operation_conflict"), conflict)
         self.assertIn("背包容量不足", full)
         self.assertIn("尚未完成", incomplete)
         for message in (conflict, full, incomplete):
@@ -50,10 +52,9 @@ class MapReasonContractTests(unittest.TestCase):
 
     def test_interactive_write_rejections_keep_specific_recovery_reasons(self):
         cases = (
-            ("map_interactive_start_receipt_write_rejected", "资源行动回执未能保存", "故障解除后可重试原指令"),
-            ("map_interactive_terminal_cooldown_projection_mismatch", "资源行动冷却与请求不一致", "联系管理员"),
-            ("map_interactive_settlement_write_rejected", "奖励快照未能保存", "行动仍保留"),
-            ("map_resource_reward_receipt_projection_mismatch", "奖励回执与本次请求不一致", "本次奖励已撤销"),
+            ("map_interactive_start_receipt_write_rejected", "资源行动记录未能保存", "服务恢复后可重试原指令"),
+            ("map_interactive_settlement_write_rejected", "资源行动奖励记录未能保存", "行动仍保留"),
+            ("map_resource_reward_receipt_write_rejected", "资源行动奖励记录未能保存", "本次奖励已撤销"),
         )
         for reason, specific, recovery in cases:
             with self.subTest(reason=reason):

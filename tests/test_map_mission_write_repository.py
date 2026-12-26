@@ -27,8 +27,8 @@ class MapMissionWriteRepositoryTests(unittest.TestCase):
             self.assertEqual(repository.save("u", state), state)
             self.assertEqual(repository.save("u", {**state, "claimed": 1})["claimed"], 1)
 
-    def test_legacy_schema_without_columns_is_rejected(self):
-        """`map.018` owns `claimed`/`settlement`; the request path must not add them."""
+    def test_legacy_schema_without_columns_writes_present_columns(self):
+        """Non-core `claimed`/`settlement` omission does not reject the write or trigger DDL."""
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "player.db"
             with db_backend.transaction(database) as conn:
@@ -40,10 +40,12 @@ class MapMissionWriteRepositoryTests(unittest.TestCase):
                 "u",
                 {"date": "2026-09-22", "mission_type": "combat", "target": 2, "claimed": 0, "settlement": ""},
             )
-            self.assertEqual(result["status"], "schema_missing")
+            self.assertNotEqual(result.get("status"), "schema_missing")
             with db_backend.connection(database) as conn:
                 columns = conn.column_names("map_mission")
-                self.assertEqual(int(conn.execute("SELECT COUNT(*) FROM map_mission").fetchone()[0]), 0)
+                self.assertEqual(int(conn.execute("SELECT COUNT(*) FROM map_mission").fetchone()[0]), 1)
+                row = conn.execute("SELECT mission_type,target FROM map_mission").fetchone()
+                self.assertEqual(tuple(row), ("combat", 2))
             self.assertNotIn("claimed", columns)
             self.assertNotIn("settlement", columns)
 

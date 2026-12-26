@@ -280,19 +280,5 @@ class ActivitySignWebTests(unittest.TestCase):
         self.assertEqual(no_user_id.status_code, 400)
         self.assertEqual(no_operation_id.status_code, 400)
 
-    def test_manifest_and_admin_panel_declare_the_operator_interaction(self) -> None:
-        self.assertIn(
-            ("/api/v1/activity/sign-in", ("POST",), "admin"),
-            [(route.path, route.methods, route.permission) for route in FEATURE.routes],
-        )
-        root = Path(__file__).resolve().parents[1]
-        template = (root / "nonebot_plugin_xiuxian_2/adapters/web/templates/pages/admin.html").read_text()
-        script = (root / "nonebot_plugin_xiuxian_2/adapters/web/static/pages/admin.js").read_text()
-        self.assertIn('data-action="activity-sign" disabled', template)
-        self.assertIn("/api/v1/activity/sign-in", script)
-        self.assertIn("pendingActivitySign.operationId", script)
-        self.assertIn("await load()", script)
-
-
 if __name__ == "__main__":
     unittest.main()

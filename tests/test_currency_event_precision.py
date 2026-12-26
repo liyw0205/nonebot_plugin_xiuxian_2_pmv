@@ -65,11 +65,32 @@ def test_same_request_concurrent_reward_is_once_and_different_requests_accumulat
     assert balance(event_database) == (value + 2, value + 2)
 
 
-@pytest.mark.parametrize('bad,reason', [(float(2**63), 'activity_points_precision_lost_real'),
-                                       ('broken', 'activity_points_invalid_numeric_value')])
-def test_bad_balance_or_daily_log_refuses_with_zero_writes(event_database, bad, reason):
+def test_bad_balance_text_aborts_with_zero_writes(event_database):
+    bad = 'broken'
     with DatabaseUnitOfWork(event_database) as uow:
         uow.execute("INSERT INTO activity_point_balance(activity_key,user_id,points,total_points) VALUES('money-event','u',?,?)", (bad, 0))
+    before = snapshot(event_database)
+    with pytest.raises(sqlite3.OperationalError):
+        event()
+    assert snapshot(event_database) == before
+
+
+def test_legacy_real_balance_is_normalized_and_event_completes(event_database):
+    with DatabaseUnitOfWork(event_database) as uow:
+        uow.execute("INSERT INTO activity_point_balance(activity_key,user_id,points,total_points) VALUES('money-event','u',?,?)", (float(2**63), 0))
+    assert event()
+    assert balance(event_database) == (2**63 + 1, 1)
+
+
+@pytest.mark.parametrize('bad,reason', [(float(2**63), 'activity_points_precision_lost_real'),
+                                       ('broken', 'activity_points_invalid_numeric_value')])
+def test_bad_daily_log_refuses_with_zero_writes(event_database, monkeypatch, bad, reason):
+    monkeypatch.setattr(service, 'get_gameplay_activities', lambda _config: [{
+        'key': 'money-event', 'name': 'test', 'type': 'event_points',
+        'event_rules': [{'event': 'work', 'points': 1, 'daily_limit': 100}],
+    }])
+    with DatabaseUnitOfWork(event_database) as uow:
+        uow.execute("INSERT INTO activity_point_event_log(activity_key,user_id,event_key,points,record_date,create_time) VALUES('money-event','u','work',?,'2026-11-12','2026-11-12T10:00:00+08:00')", (bad,))
     before = snapshot(event_database)
     with pytest.raises(DomainError) as caught:
         event()

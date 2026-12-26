@@ -54,27 +54,7 @@ class StartupOwnershipTests(unittest.TestCase):
             with DatabaseUnitOfWork(str(database), read_only=True) as uow:
                 self.assertEqual((columns(uow), indexes(uow)), before)
 
-    def test_canonical_shape_covers_every_column_the_ledger_writes(self) -> None:
-        """`log_economy_change` 的 INSERT 列必须全部由启动迁移提供。"""
-        source = SOURCE.read_text(encoding="utf-8")
-        insert_start = source.index("INSERT INTO economy_log")
-        insert_block = source[insert_start : source.index("VALUES", insert_start)]
-        for column in ECONOMY_LOG_COLUMNS - {"id", "created_at"}:
-            self.assertIn(column, insert_block, f"{column} must stay part of the write path")
-
-
 class RequestPathTests(unittest.TestCase):
-    def test_write_path_never_issues_ddl_when_schema_is_ready(self) -> None:
-        """就绪后写账本不应再执行 CREATE/ALTER（源码合同）。"""
-        source = SOURCE.read_text(encoding="utf-8")
-        start = source.index("def ensure_economy_log_table")
-        end = source.index("def log_economy_change")
-        helper = source[start:end]
-        ready_branch = helper[: helper.index("for statement in ECONOMY_LOG_DDL")]
-        self.assertNotIn("ALTER TABLE", ready_branch)
-        self.assertIn("ECONOMY_LOG_COLUMNS.issubset(columns)", ready_branch)
-        self.assertIn("ECONOMY_LOG_INDEXES).issubset(indexes)", ready_branch)
-
     def test_ready_schema_is_detected_without_writes(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             database = Path(temp) / "game.db"

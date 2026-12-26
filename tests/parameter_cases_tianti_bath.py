@@ -247,7 +247,7 @@ def register(case):
                 "WHERE operation_id=? AND action='tianti.bath'",
                 (operation_id,),
             )
-            assert "药浴操作回执保存失败" in failed and "本次药浴已撤销" in failed, failed
+            assert "药浴操作记录保存失败" in failed and "本次药浴已撤销" in failed, failed
             assert "开启成功" not in failed, failed
             assert after_failure == before, (before, after_failure)
             assert ledger and ledger[0][0] == "failed", ledger

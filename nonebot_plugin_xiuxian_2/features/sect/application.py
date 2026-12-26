@@ -471,16 +471,7 @@ class SectApplication:
                 if status in {"applied", "joined", "learned", "duplicate", success_status}:
                     outcome = OperationOutcome.applied(operation_id, action, data=data, audit_category="sect")
                 elif action in {"sect.join", "sect.donate", "sect.rename", "sect.purchase", "sect.claim_elixir", "sect.learn_main", "sect.learn_secondary", "sect.position_change", "sect.kick", "sect.leave"} and str(data.get("reason", "")).endswith("_write_rejected"):
-                    message = ("宗门捐献写入未完成，请稍后重试。" if action == "sect.donate"
-                               else "宗门改名写入未完成，请稍后重试。" if action == "sect.rename"
-                               else "加入宗门写入未完成，请稍后重试。" if action == "sect.join"
-                               else "宗门兑换写入未完成，请稍后重试。" if action == "sect.purchase"
-                               else "宗门丹药领取写入失败。" if action == "sect.claim_elixir"
-                               else "宗门功法学习写入未完成，请稍后重试。" if action == "sect.learn_main"
-                               else "宗门神通学习写入未完成，请稍后重试。" if action == "sect.learn_secondary"
-                               else "宗门职位变更写入未完成，请稍后重试。" if action == "sect.position_change"
-                               else "宗门踢出成员写入未完成，请稍后重试。" if action == "sect.kick"
-                               else "退出宗门写入未完成，请稍后重试。")
+                    message = (reason_text(str(data["reason"])) or "宗门操作未能保存，请稍后重试。")
                     outcome = OperationOutcome.failed(operation_id, action, message,
                                                        code=data["reason"], data=data, audit_category="sect")
                 else:
@@ -507,7 +498,7 @@ class SectApplication:
                 return OperationOutcome.rejected(
                     operation_id,
                     action,
-                    "该操作号已用于不同内容的请求，请发送一条新命令。",
+                    "这条指令已用于另一项内容，请重新发送指令。",
                     code="operation_conflict",
                     data={"status": "operation_conflict", "reason": "operation_conflict", "subject": "actor"},
                     audit_category="sect",
@@ -637,7 +628,7 @@ class SectApplication:
                 return OperationOutcome.failed(
                     operation_id,
                     action,
-                    f"宗门周常奖励写入未完成（{reason}；对象：{subject}），请稍后重试。",
+                    reason_text(reason) or "宗门周常奖励未能保存，请稍后重试；如果一直失败，请联系管理员。",
                     code=reason,
                     data=data,
                     audit_category="sect",

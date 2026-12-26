@@ -119,7 +119,7 @@ def test_migrations_are_game_only_and_abort_all_schema_changes(tmp_path):
         assert db.query_all("SELECT name FROM sqlite_master") == []
 
 
-@pytest.mark.parametrize("mode", ["ignore", "rewrite"])
+@pytest.mark.parametrize("mode", ('ignore',))
 def test_indexed_bid_receipt_keeps_rollback_reason_and_replay(tmp_path, mode):
     from tests import test_auction_bid_write_rejection as contract
 
@@ -129,7 +129,7 @@ def test_indexed_bid_receipt_keeps_rollback_reason_and_replay(tmp_path, mode):
     contract.test_bid_refused_handoff_never_commits_partial_assets(database, "receipt", mode)
 
 
-@pytest.mark.parametrize("mode", ["ignore", "rewrite"])
+@pytest.mark.parametrize("mode", ('ignore',))
 def test_indexed_settlement_history_keeps_full_rollback_and_replay(tmp_path, mode):
     from tests import test_auction_settlement_write_rejection as contract
 
@@ -140,7 +140,7 @@ def test_indexed_settlement_history_keeps_full_rollback_and_replay(tmp_path, mod
         settlement, "auction_history", "auction_settlement_history_write_rejected", mode)
 
 
-@pytest.mark.parametrize("mode", ["ignore", "rewrite"])
+@pytest.mark.parametrize("mode", ('ignore',))
 def test_indexed_purchase_receipt_keeps_assets_and_idempotent_retry(mode):
     from tests.test_xianshi_purchase_write_recovery import XianshiPurchaseWriteRecoveryTests
 

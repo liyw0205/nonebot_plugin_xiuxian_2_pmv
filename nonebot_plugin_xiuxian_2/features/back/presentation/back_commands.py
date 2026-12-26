@@ -2459,16 +2459,16 @@ async def check_user_back_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         messages = {
             "operation_conflict": "本次背包检测与已记录任务参数冲突",
             "task_missing": "背包检测任务不存在，请重新执行指令",
-            "target_snapshot_rejected": "背包检测名单写入被拒绝",
+            "target_snapshot_rejected": "背包检测名单未能保存",
             "target_snapshot_incomplete": "背包检测的冻结名单不完整",
-            "task_write_rejected": "背包检测任务进度写入被拒绝",
-            "equipment_write_rejected": "背包装备修复写入被拒绝",
-            "inventory_write_rejected": "背包物品修复写入被拒绝",
+            "task_write_rejected": "背包检测任务进度未能保存",
+            "equipment_write_rejected": "背包装备修复未能保存",
+            "inventory_write_rejected": "背包物品修复未能保存",
         }
         await handle_send(
             bot,
             event,
-            f"{messages.get(result.status, '背包检测任务执行失败')}（原因：{result.status}，主体：{result.subject or result.operation_id}）",
+            messages.get(result.status, "背包检测任务暂未完成，请稍后重试；如果一直失败，请联系管理员。"),
         )
         await check_user_back.finish()
 

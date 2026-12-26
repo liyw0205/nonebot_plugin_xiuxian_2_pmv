@@ -82,9 +82,3 @@ def test_pet_skill_replace_migration_is_player_db_only() -> None:
     assert "pet.003" not in routed["trade_db"]
 
 
-def test_pet_replace_handler_uses_feature_application() -> None:
-    source = Path('nonebot_plugin_xiuxian_2/features/pet/presentation/pet_commands.py').read_text(encoding="utf-8")
-    start = source.index("@pet_replace_skill.handle")
-    handler = source[start : source.index("@pet_keep_skill.handle", start)]
-    assert "pet_application.skill_replace(" in handler
-    assert "_pet_skill_replace_service().replace(" not in handler

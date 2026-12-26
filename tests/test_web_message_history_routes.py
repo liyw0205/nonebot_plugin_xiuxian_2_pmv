@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import json
 import unittest
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import tests  # Keep web-module imports on the isolated test data directory.
@@ -82,7 +87,7 @@ class MessageHistoryRouteTests(unittest.TestCase):
         self.factory_patch = patch.object(
             message_routes, "_message_history_repository", return_value=self.repository
         )
-        self.factory_patch.start()
+        self.factory = self.factory_patch.start()
         self.addCleanup(self.factory_patch.stop)
 
     def _login(self) -> None:
@@ -201,6 +206,49 @@ class MessageHistoryRouteTests(unittest.TestCase):
             message_routes._prepare_session_rows,
         )
         legacy_connection.assert_not_called()
+
+    def test_group_author_avatar_survives_archive_but_is_not_the_group_avatar(self) -> None:
+        from nonebot.adapters.qq.event import GroupAtMessageCreateEvent
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.message_records import record_recv_message
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.transport.early_inject import force_author_profile_fields
+        from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, backend, message_archive
+        from nonebot_plugin_xiuxian_2.infrastructure.database.message_store import (
+            apply_message_quote_columns, apply_message_store_schema,
+        )
+
+        self.assertTrue(force_author_profile_fields())
+        fixture = Path(__file__).parent / "fixtures" / "qq_adapter_contract_events.json"
+        payload = json.loads(fixture.read_text(encoding="utf-8"))["group"]
+        bot = SimpleNamespace(self_id="app", adapter=SimpleNamespace(get_name=lambda: "QQ"))
+        official = "https://q.qlogo.cn/official-avatar?size=100&v=1"
+        fallback = "https://q.qlogo.cn/qqapp/app/member-1/0"
+        with patch.object(message_archive, "_enqueue_message_db_job") as queue:
+            record_recv_message(bot, GroupAtMessageCreateEvent.model_validate(payload))
+            payload["id"] = "new-message"
+            payload["author"]["avatar"] = official
+            record_recv_message(bot, GroupAtMessageCreateEvent.model_validate(payload))
+
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        database = Path(directory.name) / "message.db"
+        with DatabaseUnitOfWork(database) as uow:
+            apply_message_store_schema(uow)
+            apply_message_quote_columns(uow)
+        with closing(backend.connect(database)) as conn:
+            with conn.cursor() as cursor:
+                for job in queue.call_args_list:
+                    message_archive._execute_message_db_job(cursor, *job.args)
+            conn.commit()
+
+        self._login()
+        self.factory.return_value = message_routes.MessageHistoryRepository(database)
+        with patch.object(core, "ADMIN_IDS", {"admin-1"}):
+            rows = self.client.get("/api/messages/list?scene=group").get_json()["rows"]
+            sessions = self.client.get("/api/messages/sessions?scene=group").get_json()["rows"]
+        self.assertEqual([row["avatar"] for row in rows], [official, fallback])
+        self.assertEqual(sessions[0]["avatar"], "")
+        self.assertEqual(rows[0]["avatar_fallback"], fallback)
+        self.assertNotIn("avatar_fallback", rows[1])
 
     def test_sessions_since_route_clamps_after_id_and_passes_presenter(self) -> None:
         self._login()

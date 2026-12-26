@@ -18,8 +18,8 @@ def test_accessory_wash_failure_reasons_keep_uid_across_onebot_qq_and_fallback()
     bot_names = ("OneBot V11", "QQ")
     failures = (
         ("accessory_wash_stone_write_rejected", "洗练石扣除未能保存"),
-        ("accessory_wash_state_projection_mismatch", "饰品洗练状态与请求不一致"),
-        ("accessory_wash_receipt_write_rejected", "饰品洗练操作回执保存失败"),
+        ("accessory_wash_state_write_rejected", "饰品洗练状态保存失败"),
+        ("accessory_wash_receipt_write_rejected", "饰品洗练操作记录保存失败"),
     )
 
     for reason, phrase in failures:

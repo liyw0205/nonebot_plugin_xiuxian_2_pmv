@@ -40,13 +40,8 @@ class DungeonTeamTransferWriteTests(unittest.TestCase):
     def test_each_transfer_write_failure_rolls_back_with_reason_and_recovers(self):
         faults = (
             ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "state_write_rejected"),
-            ("AFTER UPDATE ON teams", "1", "UPDATE teams SET leader='changed' WHERE user_id=NEW.user_id", "state_projection_mismatch"),
             ("BEFORE UPDATE ON dungeon_team_members", "1", "SELECT RAISE(IGNORE)", "members_write_rejected"),
-            ("AFTER UPDATE ON dungeon_team_members", "1", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "members_projection_mismatch"),
             ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='transfer'", "SELECT RAISE(IGNORE)", "receipt_write_rejected"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE dungeon_team_operations SET action='create' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE dungeon_team_members SET version=99 WHERE team_id='team'", "members_projection_mismatch"),
-            ("AFTER INSERT ON dungeon_team_operations", "NEW.action='transfer'", "UPDATE teams SET members='[]' WHERE user_id='team'", "state_projection_mismatch"),
         )
         for index, (timing, condition, body, reason) in enumerate(faults):
             with self.subTest(reason=reason, body=body), tempfile.TemporaryDirectory() as directory:

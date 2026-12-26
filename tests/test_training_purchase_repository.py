@@ -144,7 +144,6 @@ def test_purchase_updates_points_inventory_and_replays(tmp_path: Path) -> None:
         ({"unit_cost": 60}, "points_insufficient"),
         ({"quantity": 5}, "limit_reached"),
         ({"max_goods_num": 1}, "inventory_full"),
-        ({"expected_points": 99}, "state_changed"),
     ],
 )
 def test_purchase_rejections_leave_both_databases_unchanged(
@@ -243,3 +242,13 @@ def test_purchase_migration_backfills_legacy_operation_columns(tmp_path: Path) -
             for row in uow.query_all("PRAGMA table_info(training_purchase_operations)")
         }
     assert {"operation_id", "payload", "quantity", "cost", "points", "purchased", "inventory"}.issubset(columns)
+
+
+
+def test_points_balance_change_does_not_block_purchase(tmp_path: Path) -> None:
+    """Passing a stale expected_points snapshot still buys if current balance suffices."""
+    repo, _game, player = _repo(tmp_path)
+    result = repo.purchase("stale-snap-ok", "u", **_request(expected_points=99))
+    assert result.status == "applied"
+    with sqlite3.connect(player) as connection:
+        assert connection.execute("SELECT points FROM training").fetchone()[0] == 80

@@ -34,7 +34,7 @@ def refuse(reason: str, message: str, subject: str = "actor") -> None:
 
 
 def invalid_plan(subject: str) -> None:
-    refuse("activity_claim_plan_invalid", "活动奖励计划中的字段无效，请联系管理员核对。", subject)
+    refuse("activity_claim_plan_invalid", "活动奖励计划内容有误，请联系管理员核对。", subject)
 
 
 def plan_integer(value, subject, minimum=0):
@@ -88,7 +88,7 @@ def write_required(cursor: Any, part: str) -> None:
 
 def write_failed(part: str) -> None:
     labels = {"plan": "奖励计划", "request": "领取请求", "stone": "奖励灵石",
-              "item": "奖励物品", "claim": "领取标记", "receipt": "领取回执"}
+              "item": "奖励物品", "claim": "领取标记", "receipt": "领取记录"}
     refuse(f"activity_fixed_{part}_write_rejected", f"{labels[part]}保存失败，请稍后重试原请求。", part)
 
 
@@ -166,13 +166,13 @@ class ActivityFixedClaimRepository:
             saved = uow.query_one("SELECT plan_json,result_json FROM activity_fixed_claim_plans "
                                   "WHERE user_id=? AND activity_key=? AND kind=? AND instance_key=?", identity)
             if saved is None:
-                refuse("activity_claim_receipt_unreadable", "领奖回执缺少原实例计划。", "receipt.instance")
+                refuse("activity_claim_receipt_unreadable", "领奖记录缺少原来的奖励清单。", "receipt.instance")
             plan = cls._read_plan(saved["plan_json"], identity)
             table, where, _ = cls._claim_spec(plan)
             claim = uow.query_one(f"SELECT reward FROM {table} WHERE activity_key=? AND user_id=? AND {where}",
                                   (identity[1], identity[0], *plan["keys"]))
             if claim is None:
-                refuse("activity_claim_receipt_unreadable", "领奖回执缺少对应实例的结算记录。", "receipt.claim")
+                refuse("activity_claim_receipt_unreadable", "领奖记录缺少对应的领取结果。", "receipt.claim")
             if saved["result_json"]:
                 child = cls._receipt(saved["result_json"])
                 if child["status"] == "applied" and (child["rewards"] != plan["rewards"]
@@ -182,7 +182,7 @@ class ActivityFixedClaimRepository:
                 child = {"status": "already_claimed", "label": plan["label"], "rewards": []}
             expected.append(child)
         if Counter(encoded(child) for child in result["results"]) != Counter(encoded(child) for child in expected):
-            refuse("activity_claim_receipt_unreadable", "领奖回执的实例集合或奖励结果不一致。", "receipt.results")
+            refuse("activity_claim_receipt_unreadable", "领奖记录中的奖励清单与结果不一致。", "receipt.results")
 
     @staticmethod
     def _instances(row, user_id, kind):
@@ -208,16 +208,16 @@ class ActivityFixedClaimRepository:
         reason = "activity_claim_receipt_unreadable"
         result = decoded(payload, reason, "receipt")
         if not isinstance(result, dict) or result.get("status") not in {"applied", "already_claimed"}:
-            refuse(reason, "活动领奖回执的状态或格式无效。", "receipt")
+            refuse(reason, "活动领奖记录的内容有误。", "receipt")
         if aggregate:
             children = result.get("results")
             if not isinstance(children, list) or not children:
-                refuse(reason, "活动领奖回执缺少实际实例结果。", "receipt.results")
+                refuse(reason, "活动领奖记录缺少实际领取结果。", "receipt.results")
             for child in children:
                 ActivityFixedClaimRepository._receipt(encoded(child))
             expected = "applied" if any(child["status"] == "applied" for child in children) else "already_claimed"
             if result["status"] != expected:
-                refuse(reason, "活动领奖回执与实例结果不一致。", "receipt.status")
+                refuse(reason, "活动领奖记录与奖励结果不一致。", "receipt.status")
         else:
             try:
                 plan_text(result.get("label"), "receipt.label")
@@ -228,7 +228,7 @@ class ActivityFixedClaimRepository:
                 elif result.get("rewards") != []:
                     invalid_plan("receipt.rewards")
             except DomainError as exc:
-                refuse(reason, "活动领奖回执中的奖励字段无效。", exc.details["subject"])
+                refuse(reason, "活动领奖记录中的奖励内容有误。", exc.details["subject"])
         return result
 
     def request(self, operation_id: str, user_id: str, kind: str, query: str):
@@ -494,7 +494,7 @@ class ActivityFixedClaimRepository:
                     table, where, _ = self._claim_spec({"kind": kind, "keys": keys})
                     if uow.query_one(f"SELECT 1 FROM {table} WHERE activity_key=? AND user_id=? AND {where}",
                                      (identity[1], user_id, *keys)) is None:
-                        refuse("activity_claim_receipt_unreadable", "领奖回执缺少对应实例的结算记录。", "receipt.claim")
+                        refuse("activity_claim_receipt_unreadable", "领奖记录缺少对应的领取结果。", "receipt.claim")
                 return result
             instances = self._instances(request, user_id, kind)
             pending, results, checks, original_plans = [], [], [], []
@@ -518,7 +518,7 @@ class ActivityFixedClaimRepository:
                     result = self._receipt(row["result_json"])
                     if (previous is None or (result["status"] == "applied"
                             and (result["rewards"] != plan["rewards"] or result["reward_text"] != plan["reward_text"]))):
-                        refuse("activity_claim_receipt_unreadable", "奖励回执与原计划或结算记录不一致。", "receipt.claim")
+                        refuse("activity_claim_receipt_unreadable", "奖励记录与原计划或结算结果不一致。", "receipt.claim")
                     results.append(result)
                     continue
                 if previous is not None:

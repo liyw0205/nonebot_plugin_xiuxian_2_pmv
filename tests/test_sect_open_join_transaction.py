@@ -82,18 +82,5 @@ class SectOpenJoinServiceTests(unittest.TestCase):
 
         self.assertEqual(self.value("SELECT join_open FROM sects WHERE sect_id=1"), 0)
 
-    def test_production_entry_uses_service_without_direct_update(self) -> None:
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_commands.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("async def sect_open_join_")
-        end = source.index("@sect_close_mountain.handle", start)
-        handler = source[start:end]
-        self.assertIn("sect_application.open_join(", handler)
-        self.assertNotIn("_sect_open_join_service_instance", source)
-        self.assertNotIn("def _sect_open_join_service(", source)
-        self.assertNotIn("sql_message.update_sect_join_status(", handler)
-
-
 if __name__ == "__main__":
     unittest.main()

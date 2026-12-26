@@ -15,6 +15,7 @@ import pytest
 
 import tests  # Establish isolated data paths before plugin imports.
 
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link, strip_md_command_links
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError
 from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
 from nonebot_plugin_xiuxian_2.features.boss.purchase_command_application import BossPurchaseCommandApplication
@@ -33,8 +34,8 @@ ITEM_ID = 1
 ITEM_NAME = "灵草"
 ITEM_TYPE = "药材"
 SUCCESS = "成功兑换获得"
-REPLAY = "已经处理"
-CONFLICT = "冲突"
+REPLAY = "已完成"
+CONFLICT = "另一笔兑换"
 
 
 def _query(database, sql, parameters=()):
@@ -167,7 +168,9 @@ def test_real_handler_clips_first_quantity_and_replays_original_request_before_l
     context = _context(tmp_path, weekly=8)
     handler = _handler(context)
     message = handler.run("1 5")
-    assert SUCCESS in message and "灵草2个" in message
+    link = build_md_command_link("灵草", "查看效果 灵草")
+    assert message == f"道友成功兑换获得：{link}2个"
+    assert strip_md_command_links(message) == "道友成功兑换获得：灵草2个"
     assert _query(context.player, "SELECT integral FROM boss_limit") == [(80,)]
     assert _query(context.player, "SELECT weekly_purchases FROM boss") == [
         (json.dumps({"_last_reset": TODAY.isoformat(), "1": 10}),)
@@ -180,8 +183,13 @@ def test_real_handler_clips_first_quantity_and_replays_original_request_before_l
     context.integral.get_integral.side_effect = AssertionError("replay integral")
     context.writer.purchase = Mock(side_effect=AssertionError("replay writer"))
     replay = handler.run("1 5")
-    assert REPLAY in replay and "灵草2个" in replay
+    assert REPLAY in replay and f"{link}2个" in replay
     assert _state(context) == before
+
+
+def test_unknown_purchase_reward_stays_plain():
+    result = dict(status="duplicate", item_id=1, item_name="未知物品", quantity=2)
+    assert render_boss_purchase_reply(result).startswith("道友成功兑换获得：未知物品2个")
 
 
 @pytest.mark.parametrize("raw", ["", "1 0", "1 -1", "0 1", "1.5", "1 2 3", "9" * 100])
@@ -260,7 +268,7 @@ def test_legacy_receipt_missing_status_is_invalid(tmp_path):
             ("boss-purchase:event:u", payload, 0, 0, 100, 0, 0),
         )
     message = _handler(context).run("1 1")
-    assert "成功兑换" not in message and "回执异常" in message
+    assert "成功兑换" not in message and "记录有误" in message
 
 
 @pytest.mark.parametrize("reader_name", ["receipt", "profile"])
@@ -311,7 +319,7 @@ def test_known_integral_write_rejection_releases_started_request_for_same_messag
         uow.execute("DROP TRIGGER refuse_boss_integral")
     retry_reply = handler.run("1 1")
     result = {
-        "reason_reached_player": "积分扣除保存失败" in first_reply,
+        "reason_reached_player": "积分扣除结果保存失败" in first_reply,
         "assets_rolled_back": after_rejection[:3] == before[:3],
         "trigger_rolled_back": effect_after_rejection == [],
         "known_failure_not_left_started": ledger_after_rejection != [("started",)],
@@ -348,14 +356,14 @@ def test_ignored_purchase_write_is_rejected_rolled_back_and_retryable(tmp_path, 
             "CREATE TRIGGER refuse_purchase BEFORE INSERT ON back "
             "BEGIN INSERT INTO isolated_effect VALUES('inventory side effect'); SELECT RAISE(IGNORE); END"
         )
-        expected = "背包保存失败"
+        expected = "兑换物品未能保存到背包"
     else:
         database = context.game
         trigger = (
             "CREATE TRIGGER refuse_purchase BEFORE INSERT ON boss_purchase_operations "
             "BEGIN INSERT INTO isolated_effect VALUES('receipt side effect'); SELECT RAISE(IGNORE); END"
         )
-        expected = "兑换回执保存失败"
+        expected = "兑换记录保存失败"
 
     with DatabaseUnitOfWork(database) as uow:
         uow.execute(trigger)
@@ -399,7 +407,7 @@ def test_ignored_operation_ledger_finish_never_reports_success_or_strands_retry(
     with DatabaseUnitOfWork(context.game) as uow:
         uow.execute("DROP TRIGGER refuse_purchase_finish")
     retry = handler.run("1 1")
-    assert "已经处理" in retry and "兑换请求正在处理中" not in retry
+    assert "已完成" in retry and "兑换请求正在处理中" not in retry
     assert _query(context.player, "SELECT integral FROM boss_limit") == [(90,)]
     assert _query(context.game, "SELECT COUNT(*) FROM boss_purchase_operations") == [(1,)]
     assert _query(context.game, "SELECT status FROM operation_ledger") == [("applied",)]
@@ -440,7 +448,7 @@ def test_purchase_reply_is_preserved_by_onebot_qq_markdown_and_fallback(
                 "BEGIN SELECT RAISE(IGNORE); END"
             )
         reply = _handler(context).run("1 1")
-        assert "boss_weekly_write_rejected" in reply and "主体：u" in reply
+        assert "世界BOSS周限购记录保存失败" in reply and "主体：" not in reply
     else:
         with DatabaseUnitOfWork(context.game) as uow:
             uow.execute(

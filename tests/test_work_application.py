@@ -246,7 +246,7 @@ class WorkClaimApplicationTests(unittest.TestCase):
             rejected = app.settle(**kwargs)
             self.assertEqual((rejected.status, rejected.code), ("failed", "work_settlement_receipt_write_rejected"))
             self.assertEqual(rejected.data["subject"], "op-retry")
-            self.assertIn("悬赏结算回执保存失败", rejected.message)
+            self.assertIn("悬赏结算记录保存失败", rejected.message)
             repository.status = "applied"
             applied = app.settle(**kwargs)
             self.assertTrue(applied.ok)

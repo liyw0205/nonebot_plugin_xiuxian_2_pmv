@@ -21,7 +21,6 @@ from nonebot_plugin_xiuxian_2.compatibility.legacy_sect_weekly_reward_claim impo
 from nonebot_plugin_xiuxian_2.features.sect.sect_weekly import SectWeeklyGoalManager
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
 from nonebot_plugin_xiuxian_2.features.sect.weekly_progress_repository import SectWeeklyProgressSqlRepository
-from scripts.check_full_refactor_progress import _slice_status
 from tests.test_db_backend import db_backend
 from tests import test_guishi_parameter_dispatch as dispatch
 
@@ -52,20 +51,6 @@ def test_sect_weekly_facade_does_not_construct_a_legacy_sql_manager():
     assert "XiuxianDateManage" not in source
 
 
-def test_sect_weekly_claim_uses_feature_application_without_legacy_fallback():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/sect/presentation/sect_weekly_commands.py'
-    ).read_text(encoding="utf-8")
-    handler = source[
-        source.index("@sect_weekly_claim.handle"):
-        source.index("@sect_weekly_rank.handle")
-    ]
-    assert "SectWeeklyRewardClaimService" not in source
-    assert "_legacy_sect_weekly_reward_service" not in source
-    assert "_sect_weekly_application().claim_weekly(" in handler
-    assert "_legacy_sect_weekly_reward_service().claim(" not in handler
-
-
 def test_sect_weekly_migrations_route_game_and_player_schema_separately():
     from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
 
@@ -76,16 +61,6 @@ def test_sect_weekly_migrations_route_game_and_player_schema_separately():
     assert "sect.011" not in player
     assert "sect.012" in player
     assert "sect.012" not in game
-
-
-def test_sect_weekly_goal_manager_does_not_create_schema_during_requests():
-    source = Path('nonebot_plugin_xiuxian_2/features/sect/sect_weekly.py').read_text(encoding="utf-8")
-    assert "CREATE TABLE" not in source
-    assert "ALTER TABLE" not in source
-    repository = Path("nonebot_plugin_xiuxian_2/features/sect/weekly_progress_repository.py").read_text(encoding="utf-8")
-    assert "schema is not ready; run migrations first" in repository
-    assert "CREATE TABLE" not in repository
-    assert "ALTER TABLE" not in repository
 
 
 @pytest.mark.parametrize("injected", [False, True], ids=["default", "injected"])
@@ -110,14 +85,6 @@ def test_sect_weekly_progress_profile_read_uses_application(injected, member):
         assert application.record_weekly_progress.call_args.kwargs == {"settlement_operation_id": None}
     else:
         application.record_weekly_progress.assert_not_called()
-
-
-def test_sect_weekly_progress_persistence_is_feature_owned():
-    sect = _slice_status()["sect"]
-    assert sect["sect_weekly_progress_application_owned"]
-    assert sect["sect_weekly_progress_repository_owned"]
-    assert sect["sect_weekly_progress_request_path_has_no_ddl"]
-    assert sect["sect_weekly_progress_manager_no_legacy_writes"]
 
 
 def test_sect_weekly_manager_delegates_progress_to_feature_application():

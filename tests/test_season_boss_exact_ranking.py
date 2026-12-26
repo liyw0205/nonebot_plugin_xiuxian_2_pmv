@@ -320,7 +320,7 @@ def test_boss_purchase_indexes_follow_attached_transaction_rollback_retry_and_re
     current = repository.integral_rank("u")
     assert (current.rank, current.value) == (2, 90)
     committed = _state(context)
-    assert "已经处理" in handler.run("1 1")
+    assert "已完成" in handler.run("1 1")
     assert _state(context) == committed
     assert repository.integral_rank("u") == current
 

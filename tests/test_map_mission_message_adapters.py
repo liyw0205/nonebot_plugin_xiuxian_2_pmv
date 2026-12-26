@@ -61,4 +61,4 @@ def test_map_mission_rejection_survives_onebot_and_qq_message_modes():
         delivered.assert_awaited_once()
         text = str(delivered.await_args.args[2])
         assert reason_text(reason) in text, text
-        assert "操作回执" in text and "本次奖励已撤销" in text, text
+        assert "地图委托永久记录" in text and "本次奖励已撤销" in text, text

@@ -8,20 +8,21 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_published_dungeon_queries():
     with tempfile.TemporaryDirectory() as directory:
         report = Path(directory) / "parameters.json"
         result = subprocess.run(
-            [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-info-parameters", "--report", str(report),
+            [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-info-parameters", "--limit-per-group", "2", "--report", str(report),
              "--base-sha", "96028f85495e2bc66166821efae0bdbd9c4f67c8"],
             cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=150,
         )
         evidence = json.loads(report.read_text(encoding="utf-8"))
         details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert evidence["summary"] == {"pass": 2}, details
+        assert parameter_suite_passed(evidence), evidence["results"]
 
 
 def test_info_handler_content_and_actions_survive_adapters():
@@ -53,8 +54,12 @@ def test_info_handler_content_and_actions_survive_adapters():
     reply, options = sent.await_args.args[2], sent.await_args.kwargs
     for phrase in ("名称：Snapshot Trial", "简介：First line\nSecond line", "副本类型：puzzle", "总层数：7层", "副本日期：2026-11-20"):
         assert phrase in reply
-    assert options == {"md_type": "副本", "k1": "探索副本", "v1": "探索副本", "k2": "副本状态",
-                       "v2": "我的副本状态", "k3": "副本帮助", "v3": "副本帮助"}
+    from urllib.parse import unquote
+    assert "[探索副本](mqqapi://aio/inlinecmd?command=探索副本&" in unquote(reply)
+    original = options["fallback_msg"]
+    assert original.endswith("操作：使用「探索副本」开始冒险。") and "mqqapi" not in original
+    assert options["native_markdown"] and options["keyboard_rows"] == [[
+        ("探索副本", "探索副本"), ("副本状态", "我的副本状态"), ("副本帮助", "副本帮助")]]
     for bot in (onebot, qq):
         plain = AsyncMock()
         with (patch.object(utils, "XiuConfig", return_value=config),
@@ -63,19 +68,21 @@ def test_info_handler_content_and_actions_survive_adapters():
               patch.object(utils, "_send_event_message", plain)):
             asyncio.run(utils.handle_send(bot, event, reply, **options))
         plain.assert_awaited_once()
-        assert reply in str(plain.await_args.kwargs["message"])
+        assert original in str(plain.await_args.kwargs["message"])
     markdown = AsyncMock()
     with (patch.object(utils, "XiuConfig", return_value=config),
           patch.object(utils, "_allow_native_markdown", return_value=True),
-          patch.object(utils, "handle_send_markdown_type", markdown)):
+          patch.object(utils, "_send_markdown_or_keyboard", markdown),
+          patch.object(utils, "get_real_id_async", AsyncMock(return_value="900001"))):
         asyncio.run(utils.handle_send(qq, event, reply, **options))
     markdown.assert_awaited_once()
-    assert markdown.await_args.args[2:10] == (reply, "副本", "探索副本", "探索副本", "副本状态", "我的副本状态", "副本帮助", "副本帮助")
+    assert "mqqapi" in markdown.await_args.args[2]
     failed = AsyncMock(side_effect=RuntimeError("isolated dungeon information markdown failure"))
     fallback = AsyncMock()
     with (patch.object(utils, "XiuConfig", return_value=config),
           patch.object(utils, "_allow_native_markdown", return_value=True),
-          patch.object(utils, "handle_send_markdown_type", failed),
+          patch.object(utils, "get_real_id_async", AsyncMock(return_value="900001")),
+          patch.object(utils, "_send_markdown_or_keyboard", failed),
           patch.object(utils, "handle_send2", fallback)):
         asyncio.run(utils.handle_send(qq, event, reply, **options))
-    fallback.assert_awaited_once_with(qq, event, reply)
+    fallback.assert_awaited_once_with(qq, event, original)

@@ -191,7 +191,7 @@ def test_storage_errors_produce_explicit_failure_without_success(application, mo
     method = "list_blackhoused_users" if name == "view_blackhouse_" else "blackhouse_snapshot"
     monkeypatch.setattr(application, method, Mock(side_effect=error))
     message = _handler(application, name)("free")
-    assert "未就绪" in message if str(error) == "schema_missing" else "异常" in message
+    assert "暂不可用" in message if str(error) == "schema_missing" else "异常" in message
     for success in ("已被关入", "已从小黑屋释放", "当前未被封禁", "空空如也"):
         assert success not in message
 
@@ -206,12 +206,12 @@ def test_admin_and_unrouted_candidates_skip_lookup_and_remain_available(applicat
     lookup.assert_not_called()
 
 
-def test_storage_failure_blocks_only_routed_nonadmin_matchers(tmp_path):
+def test_storage_failure_does_not_false_ban_routed_matchers(tmp_path):
+    # Storage lookup failures fail open (not blackhoused) so normal players are
+    # never punished as blackhoused because of a missing/unreadable database.
     database = tmp_path / "missing.db"
     route, candidates = _route(AdminApplication(database))
-    assert route(list(candidates), SimpleNamespace(get_user_id=lambda: "free")) == [
-        candidates[0], candidates[2]
-    ]
+    assert route(list(candidates), SimpleNamespace(get_user_id=lambda: "free")) == list(candidates)
     assert not database.exists()
 
 

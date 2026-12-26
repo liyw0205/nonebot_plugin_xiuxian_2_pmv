@@ -38,7 +38,7 @@ async def kfc_copywriting_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessa
     if not text:
         await handle_send(
             bot, event,
-            f"获取肯德基文案失败：接口未返回文案",
+            f"获取肯德基文案失败：未能取得文案",
             md_type="娱乐",
             k1="重试", v1="肯德基文案",
             k2="搞笑段子", v2="搞笑段子",

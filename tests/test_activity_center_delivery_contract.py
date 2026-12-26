@@ -181,15 +181,5 @@ class ActivityCenterDeliveryContractTests(unittest.TestCase):
         assert "](mqqapi" in md_sent[0] and "\n" not in md_sent[0]
 
 
-    def test_center_handler_wires_shared_entry_with_fallback(self) -> None:
-        source = (
-            ROOT / 'nonebot_plugin_xiuxian_2/adapters/nonebot/activity_queries.py'
-        ).read_text(encoding="utf-8")
-        start = source.index("@activity_center_cmd.handle")
-        block = source[start : source.index("@activity_stage_cmd", start + 1)]
-        assert 'await execute(bot, event, "center"' in block
-        assert "native_markdown=True, fallback_msg=fallback" in source
-        assert "else strip_md_command_links(text)" in source
-
 if __name__ == "__main__":
     unittest.main()

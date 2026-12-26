@@ -104,17 +104,6 @@ def test_rift_boss_compatibility_adapter_persists_through_economy_application():
     asyncio.run(run())
 
 
-def test_rift_entry_handlers_use_feature_application():
-    source = Path(
-        'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
-    ).read_text(encoding="utf-8")
-    start = source.index("async def _(bot: Bot", source.index("@explore_rift.handle"))
-    end = source.index("async def use_rift_explore", start)
-    handler = source[start:end]
-    assert "rift_application.enter(" in handler
-    assert "_rift_entry_service().enter(" not in handler
-
-
 def test_rift_settlement_reads_cooldown_through_feature_projection():
     source = Path(
         'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
@@ -312,6 +301,19 @@ class RiftEntryServiceTests(unittest.TestCase):
                 "2026-07-14T16:19:47Z",
                 now=now,
             ),
+        )
+
+    def test_runtime_elapsed_treats_beijing_naive_create_time_as_business_time(self):
+        # entry_repository 用 format_cd_time() 写北京时间 naive；now 是 UTC aware。
+        # 2026-12-25 08:00 UTC == 北京时间 16:00。
+        now = datetime(2026, 12, 25, 8, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual(
+            10,
+            rift_module._rift_elapsed_minutes("2026-12-25 16:00:00.000000", now=now),
+        )
+        self.assertEqual(
+            90,
+            rift_module._rift_elapsed_minutes("2026-12-25 14:40:00.000000", now=now),
         )
 
     def test_runtime_event_roll_is_operation_deterministic(self):
@@ -623,30 +625,6 @@ class RiftEntryServiceTests(unittest.TestCase):
                     ).fetchall()
                 ],
             )
-
-    def test_production_entry_has_no_precommit_json_or_list_write(self):
-        source = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/rift/presentation/rift_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source[
-            source.index("@explore_rift.handle") : source.index(
-                "def _rift_progress_snapshot"
-            )
-        ]
-        self.assertIn("rift_application.enter(", handler)
-        self.assertNotIn("_rift_entry_service().enter(", handler)
-        self.assertNotIn("_rift_entry_service_instance", source)
-        self.assertNotIn("def _rift_entry_service(", source)
-        self.assertIn("rift_application.generate(", source)
-        self.assertIn("rift_application.bootstrap_world(", source)
-        self.assertIn("expected_generation_id=", handler)
-        self.assertIn("expected_revision=", handler)
-        self.assertIn("stamina_cost=stamina_cost", handler)
-        self.assertIn("_sync_entry_projection(user_id, entry)", handler)
-        self.assertNotIn("Cooldown(stamina_cost=6)", handler)
-        self.assertNotIn("l_user_id.append", handler)
-        self.assertNotIn("old_rift_info.save_rift", handler)
-
 
 if __name__ == "__main__":
     unittest.main()

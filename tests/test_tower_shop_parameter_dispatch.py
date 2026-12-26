@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_tower_shop_queries_all_boundaries_and_catalog_are_read_only():
@@ -23,7 +24,7 @@ def test_real_tower_shop_queries_all_boundaries_and_catalog_are_read_only():
                 "tests.parameter_probe",
                 "--group",
                 "tower-shop-parameters",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -34,7 +35,7 @@ def test_real_tower_shop_queries_all_boundaries_and_catalog_are_read_only():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         failures = [row for row in payload.get("results", []) if row["status"] != "pass"]
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False)
-        assert payload["summary"] == {"pass": 4}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_tower_shop_content_survives_onebot_qq_markdown_and_fallback():

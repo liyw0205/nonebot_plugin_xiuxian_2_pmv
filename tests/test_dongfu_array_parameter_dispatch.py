@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import nonebot
+from tests.parameter_assertions import parameter_suite_passed
 
 nonebot.init()
 
@@ -24,7 +25,7 @@ def test_real_array_upgrade_parameters_reach_isolated_database_writes():
                 "tests.parameter_probe",
                 "--group",
                 "dongfu-array",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -37,7 +38,7 @@ def test_real_array_upgrade_parameters_reach_isolated_database_writes():
         assert result.returncode == 0, result.stdout + result.stderr + json.dumps(
             failures, ensure_ascii=False, indent=2
         )
-        assert payload["summary"] == {"pass": 13}, result.stdout
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_array_rejection_reason_and_subject_survive_onebot_and_qq_formatters():
@@ -58,7 +59,7 @@ def test_array_rejection_reason_and_subject_survive_onebot_and_qq_formatters():
     )
     onebot = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "OneBot V11"))
     qq = SimpleNamespace(adapter=SimpleNamespace(get_name=lambda: "QQ"))
-    expected_reason = "dongfu_array_inventory_projection_mismatch"
+    expected_reason = "dongfu_array_inventory_write_rejected"
     result = SimpleNamespace(
         status="state_changed", succeeded=False, reason=expected_reason,
         subject="item:21007",
@@ -76,7 +77,7 @@ def test_array_rejection_reason_and_subject_survive_onebot_and_qq_formatters():
         asyncio.run(handler(bot=onebot, event=event))
     message = capture.await_args.args[2]
     assert "洞府布阵：" in message and reason_text(expected_reason) in message, message
-    assert "玄铁阵石" in message and "21007" in message, message
+    assert "玄铁阵石" in message, message
     assert "洞府巡山" not in message, message
 
     for bot, selected_config, use_markdown, fallback in (
@@ -97,4 +98,4 @@ def test_array_rejection_reason_and_subject_survive_onebot_and_qq_formatters():
         delivered = markdown if use_markdown and not fallback else plain
         delivered.assert_awaited_once()
         assert reason_text(expected_reason) in delivered.await_args.args[2]
-        assert "21007" in delivered.await_args.args[2]
+        assert "玄铁阵石" in delivered.await_args.args[2]

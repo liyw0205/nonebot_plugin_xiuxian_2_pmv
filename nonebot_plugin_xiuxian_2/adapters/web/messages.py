@@ -1,4 +1,6 @@
 import base64
+import time
+from pathlib import Path
 from urllib.parse import quote
 
 from .core import (
@@ -29,6 +31,7 @@ from .core import (
     request,
     run_async,
     save_uploaded_media,
+    send_file,
     session,
     url_for,
 )
@@ -66,6 +69,25 @@ def _message_reply_repository() -> MessageReplyRepository:
     return MessageReplyRepository(get_paths().message_db, now=runtime_clock.now)
 
 
+def _save_persistent_web_media(media_input, media_type: str) -> str:
+    """Persist an uploaded Web media file into data/cache/message_media by SHA-256 for permanent chat history display."""
+    import hashlib
+    src = Path(str(media_input))
+    if not src.is_file():
+        return ""
+    digest = hashlib.sha256(src.read_bytes()).hexdigest()[:20]
+    suffix = src.suffix.lower() if src.suffix else ""
+    if not suffix and isinstance(media_type, str):
+        suffix = {"image": ".jpg", "audio": ".mp3", "video": ".mp4"}.get(media_type, ".bin")
+    target_dir = Path(str(get_paths().cache)) / "message_media"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / f"{digest}{suffix}"
+    if not dest.exists():
+        import shutil
+        shutil.copy2(src, dest)
+    return f"/api/messages/uploaded_media/{dest.name}"
+
+
 def _message_send_application() -> WebMessageSendApplication:
     return WebMessageSendApplication(
         bot_resolver=get_bot_by_adapter,
@@ -75,6 +97,7 @@ def _message_send_application() -> WebMessageSendApplication:
         reply_repository_factory=lambda: _message_reply_repository(),
         sticker_application=sticker_application,
         upload_saver=save_uploaded_media,
+        persistent_media_saver=_save_persistent_web_media,
         transport=delivery_service,
         message_id_extractor=extract_result_message_id,
         web_send_recorder=record_web_send_message,
@@ -91,6 +114,52 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
     rows = fill_message_display_profiles(rows)
 
     mention_ids = set()
+
+    # Enrich send rows quoting a player message: match by reference_id to the recv row's own msg_idx.
+    for r in rows:
+        raw_for_ref = str(r.get("content") or "")
+        m_ref = re.search(r"<reference:([^>]+)>", raw_for_ref)
+        r["has_reference_token"] = bool(m_ref)
+        if m_ref and not r.get("reference_id"):
+            r["reference_id"] = m_ref.group(1)
+    ref_lookup_ids = {
+        str(r.get("reference_id") or "") for r in rows
+        if r.get("reference_id") and not r.get("quote_content")
+    }
+    owns_quote_conn = False
+    if ref_lookup_ids and conn is None:
+        try:
+            conn = get_message_db_connection()
+            owns_quote_conn = True
+        except Exception:
+            conn = None
+    if ref_lookup_ids and conn is not None:
+        try:
+            placeholders = ",".join("?" for _ in ref_lookup_ids)
+            cur = conn.cursor()
+            cur.execute(
+                f"SELECT reference_id, username, content FROM messages "
+                f"WHERE direction='recv' AND reference_id IN ({placeholders}) ORDER BY id DESC",
+                tuple(ref_lookup_ids),
+            )
+            ref_quotes = {}
+            for qr in cur.fetchall():
+                ref_id = str(qr["reference_id"] or "")
+                if ref_id and ref_id not in ref_quotes:
+                    ref_quotes[ref_id] = (str(qr["content"] or "")[:500], str(qr["username"] or ""))
+            for r in rows:
+                if not r.get("quote_content") and not r.get("quote_user"):
+                    hit = ref_quotes.get(str(r.get("reference_id") or ""))
+                    if hit:
+                        r["quote_content"], r["quote_user"] = hit
+        except Exception:
+            pass
+        finally:
+            if owns_quote_conn:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
 
     for r in rows:
         raw_content = r.get("content") or ""
@@ -706,6 +775,23 @@ def _download_media_bytes(url: str):
     )
 
 
+
+@app.route('/api/messages/uploaded_media/<filename>')
+def api_messages_uploaded_media(filename):
+    if 'admin_id' not in session:
+        abort(403)
+    import re as _re
+    if not _re.fullmatch(r"[0-9a-f]{20}\.[A-Za-z0-9]{1,10}", str(filename or "")):
+        abort(400)
+    base_dir = (Path(str(get_paths().cache)) / "message_media").resolve()
+    target = (base_dir / filename).resolve()
+    if base_dir not in target.parents or not target.is_file():
+        abort(404)
+    resp = send_file(str(target))
+    resp.headers['Cache-Control'] = 'private, max-age=86400'
+    return resp
+
+
 @app.route('/api/messages/media_proxy')
 def api_messages_media_proxy():
     if 'admin_id' not in session:
@@ -942,6 +1028,14 @@ def cleanup_message_segment_repr(text: str) -> str:
 
 def normalize_message_display_content(text: str) -> str:
     raw = str(text or "")
+    # Strip internal reference tokens that were persisted as text (e.g. <reference:REFIDX_...>说话)
+    raw = re.sub(r"<reference:[^>]+>", "", raw)
+    # Convert legacy <local_attachment[file_audio]> placeholders into readable labels
+    _kind_labels = {"file_image": "图片", "file_audio": "语音", "file_video": "视频", "file_file": "文件"}
+    def _local_att_sub(m):
+        kind = m.group(1)
+        return f"[{ _kind_labels.get(kind, '附件') }]"
+    raw = re.sub(r"<local_attachment\[([a-z_]+)\]>", _local_att_sub, raw)
     had_segment_repr = bool(re.search(r"\b(?:Text|Attachment)\(", raw))
 
     display = normalize_text_segment_repr(raw)
@@ -1045,7 +1139,7 @@ def replace_mention_tokens_for_preview(
 
 def attachment_tokens_to_preview(text: str) -> str:
     return re.sub(
-        r"<attachment\[([^\]]+)\]:https?://[^>]+>",
+        r"<attachment\[([^\]]+)\]:(?:https?://|/api/)[^>]+>",
         lambda m: f"[{get_attachment_label(m.group(1))}]",
         str(text or ""),
     )
@@ -1118,11 +1212,25 @@ def get_configured_qq_appid() -> str:
     return ""
 
 
+_QQ_APPID_CACHE = {"value": "", "ts": 0.0}
+
+
+def get_cached_configured_qq_appid() -> str:
+    now_ts = time.time()
+    if _QQ_APPID_CACHE["value"] and now_ts - _QQ_APPID_CACHE["ts"] < 300:
+        return _QQ_APPID_CACHE["value"]
+    val = get_configured_qq_appid()
+    if val:
+        _QQ_APPID_CACHE["value"] = val
+        _QQ_APPID_CACHE["ts"] = now_ts
+    return val
+
+
 def get_qq_appid(row: dict, bot=None) -> str:
     for value in (
         row.get("bot_id"),
         get_bot_id(bot) if bot is not None else "",
-        get_configured_qq_appid(),
+        get_cached_configured_qq_appid(),
     ):
         value = str(value or "").strip()
         if value:
@@ -1233,12 +1341,13 @@ def fill_message_display_profiles(rows: list[dict]) -> list[dict]:
             r["nickname"] = display_name
             r["avatar"] = build_bot_avatar_url(adapter, bot_id, bot) or str(r.get("avatar") or "")
         else:
-            r["avatar"] = build_user_avatar_url(
-                adapter,
-                bot_id,
-                str(r.get("user_id") or ""),
-                str(r.get("avatar") or ""),
-            )
+            user_id = str(r.get("user_id") or "")
+            existing = str(r.get("avatar") or "").strip()
+            r["avatar"] = build_user_avatar_url(adapter, bot_id, user_id, existing)
+            if r.get("scene") == "group" and is_qq_adapter_name(adapter) and is_http_url(existing):
+                fallback = build_user_avatar_url(adapter, bot_id, user_id)
+                if fallback and fallback != existing:
+                    r["avatar_fallback"] = fallback
 
     return rows
 
@@ -1252,6 +1361,9 @@ def fill_session_display_profiles(
     human_names = human_names or {}
     for r in rows:
         scene = str(r.get("scene") or "")
+        if scene in ("group", "channel_group"):
+            # The latest message carries its author's avatar, not a group icon.
+            r["avatar"] = ""
         if scene not in ("private", "channel_private"):
             continue
 

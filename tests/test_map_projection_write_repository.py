@@ -51,8 +51,8 @@ class MapProjectionWriteRepositoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.repository.set_cooldown("u", "not_a_cooldown", "value")
 
-    def test_legacy_daily_schema_without_columns_is_rejected(self):
-        """`map.018` owns the columns; the request path must not add them."""
+    def test_legacy_daily_schema_without_columns_writes_present_columns(self):
+        """Non-core column omission does not reject the write or trigger request-path DDL."""
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "legacy-player.db"
             with db_backend.transaction(database) as conn:
@@ -65,9 +65,11 @@ class MapProjectionWriteRepositoryTests(unittest.TestCase):
                 "u",
                 {"date": "2026-09-22", "gather_count": 1, "combat_count": 2, "explore_count": 3, "resource_total_count": 6},
             )
-            self.assertEqual(result["status"], "schema_missing")
+            self.assertNotEqual(result.get("status"), "schema_missing")
             with db_backend.connection(database) as conn:
                 columns = conn.column_names("map_daily_limit")
+                row = conn.execute("SELECT date,gather_count FROM map_daily_limit").fetchone()
+                self.assertEqual(tuple(row), ("2026-09-22", 1))
             self.assertNotIn("combat_count", columns)
             self.assertNotIn("explore_count", columns)
 

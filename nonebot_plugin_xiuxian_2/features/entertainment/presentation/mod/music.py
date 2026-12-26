@@ -1,8 +1,10 @@
 from ..command import *
 from .....compatibility.framework import Command
 from ...music_sources import MusicSourceError
+from ...music_application import music_selection_command, parse_music_selection
 from .music_utils import (
     build_song_list_page_text,
+    build_music_selection_scope,
     send_song_rich,
     get_platform_display_name,
 )
@@ -55,11 +57,13 @@ async def music_help_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         "**基础用法**\n"
         "- `点歌 歌名`\n"
         "- `选歌 序号`\n"
+        "- `选歌 用户ID:序号`（选择同一会话内该用户的列表）\n"
         "- `点歌下一页` / `点歌上一页` / `点歌翻页 第3页`\n\n"
         "**平台点歌**\n"
         "- `网易点歌 晴天`\n"
         "- `QQ点歌 夜曲`\n\n"
         "> 搜索到多首歌时，先返回列表，再用 `选歌 1` 播放。\n"
+        "> 本人也可用 `选歌1`；同群其他用户可点击蓝色歌曲条目选歌，列表超时后需重新搜索。\n"
         "> QQ音乐和网易云音乐会自动尝试备用接口；付费或版权受限歌曲可能无法播放。"
     )
     await send_help_message(
@@ -144,14 +148,15 @@ async def music_search_cmd_(
         await music_search_cmd.finish()
 
     user_id = str(event.get_user_id())
+    scope = await _music_selection_scope(bot, event, music_search_cmd)
     page_size = int(cfg["page_size"])
-    entertainment_application.music.save_selection(user_id, songs, platform)
+    entertainment_application.music.save_selection(user_id, songs, platform, scope=scope)
 
     text_msg, _ = build_song_list_page_text(
-        platform_name, songs, page=1, page_size=page_size, markdown=True
+        platform_name, songs, page=1, page_size=page_size, markdown=True, owner_id=user_id
     )
     fallback_msg, _ = build_song_list_page_text(
-        platform_name, songs, page=1, page_size=page_size, markdown=False
+        platform_name, songs, page=1, page_size=page_size, markdown=False, owner_id=user_id
     )
 
     await handle_send(
@@ -160,7 +165,7 @@ async def music_search_cmd_(
         native_markdown=True,
         fallback_msg=fallback_msg,
         keyboard_rows=[
-            [("选歌1", "选歌 1"), ("下一页", "点歌下一页"), ("点歌帮助", "点歌帮助")]
+            [("选歌1", music_selection_command(user_id, 1)), ("下一页", "点歌下一页"), ("点歌帮助", "点歌帮助")]
         ],
     )
     await music_search_cmd.finish()
@@ -172,7 +177,8 @@ async def music_page_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
 
     raw_msg = str(event.get_message()).strip()
     user_id = str(event.get_user_id())
-    session_data = entertainment_application.music.get_selection(user_id)
+    scope = await _music_selection_scope(bot, event, music_page_cmd)
+    session_data = entertainment_application.music.get_selection(user_id, scope=scope)
 
     if not session_data:
         await handle_send(
@@ -202,16 +208,16 @@ async def music_page_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
             page = int(m.group(1))
 
     page = max(1, min(page, total_pages))
-    session_data = entertainment_application.music.set_selection_page(user_id, page)
+    session_data = entertainment_application.music.set_selection_page(user_id, page, scope=scope)
     if session_data is None:
         await music_page_cmd.finish()
 
     platform_name = get_platform_display_name(platform)
     text_msg, _ = build_song_list_page_text(
-        platform_name, songs, page, page_size, markdown=True
+        platform_name, songs, page, page_size, markdown=True, owner_id=user_id
     )
     fallback_msg, _ = build_song_list_page_text(
-        platform_name, songs, page, page_size, markdown=False
+        platform_name, songs, page, page_size, markdown=False, owner_id=user_id
     )
 
     await handle_send(
@@ -227,15 +233,18 @@ async def music_page_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
 
 
 @music_select_cmd.handle(parameterless=[Cooldown(cd_time=2)])
-async def music_select_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    raw_msg = str(event.get_message()).strip()
-    parts = raw_msg.split(maxsplit=1)
+async def music_select_cmd_(
+    bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
+    args: Message = CommandArg(),
+):
+    # CommandArg handles command prefixes, aliases, mentions and compact 选歌1.
+    argument = args.extract_plain_text()
 
-    if len(parts) < 2 or not parts[1].strip():
+    if not argument.strip():
         await handle_send(
             bot, event,
             "【选歌】\n"
-            "用法：选歌 序号\n"
+            "用法：选歌 序号 或 选歌 用户ID:序号\n"
             "例如：选歌 1",
             md_type="娱乐",
             k1="示例", v1=quote("选歌 1", safe=""),
@@ -245,24 +254,13 @@ async def music_select_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         await music_select_cmd.finish()
 
     user_id = str(event.get_user_id())
-    session_data = entertainment_application.music.get_selection(user_id)
-    if not session_data:
-        await handle_send(
-            bot, event,
-            "当前没有待选择的歌曲列表或已超时，请重新点歌。",
-            md_type="娱乐",
-            k1="重新点歌", v1=quote("点歌 稻香", safe=""),
-            k2="网易点歌", v2=quote("网易点歌 晴天", safe=""),
-            k3="帮助", v3=quote("点歌帮助", safe="")
-        )
-        await music_select_cmd.finish()
-
-    arg = parts[1].strip()
-    if not arg.isdigit():
+    try:
+        owner_id, index = parse_music_selection(argument, user_id)
+    except ValueError:
         await handle_send(
             bot, event,
             "【选歌】\n"
-            "格式错误，请发送：选歌 序号\n"
+            "格式错误，请发送：选歌 序号 或 选歌 用户ID:序号\n"
             "例如：选歌 1",
             md_type="娱乐",
             k1="示例", v1=quote("选歌 1", safe=""),
@@ -271,21 +269,36 @@ async def music_select_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         )
         await music_select_cmd.finish()
 
-    index = int(arg)
+    scope = await _music_selection_scope(bot, event, music_select_cmd)
+    session_data = entertainment_application.music.get_selection(owner_id, scope=scope)
+    if not session_data:
+        await handle_send(
+            bot, event,
+            "当前会话没有待选择的歌曲列表或已超时，请重新点歌。",
+            md_type="娱乐",
+            k1="重新点歌", v1=quote("点歌 稻香", safe=""),
+            k2="网易点歌", v2=quote("网易点歌 晴天", safe=""),
+            k3="帮助", v3=quote("点歌帮助", safe="")
+        )
+        await music_select_cmd.finish()
+
     songs = session_data["songs"]
     if index < 1 or index > len(songs):
         await handle_send(
             bot, event,
             f"序号超出范围，请输入 1~{len(songs)}",
             md_type="娱乐",
-            k1="选歌1", v1=quote("选歌 1", safe=""),
-            k2="选歌2", v2=quote("选歌 2", safe=""),
+            k1="选歌1", v1=quote(music_selection_command(owner_id, 1), safe=""),
+            k2="选歌2", v2=quote(music_selection_command(owner_id, min(2, len(songs))), safe=""),
             k3="点歌帮助", v3=quote("点歌帮助", safe="")
         )
         await music_select_cmd.finish()
 
-    selected_song = entertainment_application.music.select_song(user_id, index)
+    selected_song = entertainment_application.music.select_song(
+        user_id, index, scope=scope, owner_id=owner_id,
+    )
     if selected_song is None:
+        await handle_send(bot, event, "当前会话的歌曲列表已超时，请重新点歌。", md_type="娱乐")
         await music_select_cmd.finish()
 
     ok, tip = await _resolve_and_send(bot, event, selected_song)
@@ -300,6 +313,14 @@ async def music_select_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         )
 
     await music_select_cmd.finish()
+
+
+async def _music_selection_scope(bot, event, matcher):
+    try:
+        return build_music_selection_scope(bot, event)
+    except ValueError:
+        await handle_send(bot, event, "无法识别当前点歌会话，请在群聊或私聊中重新点歌。", md_type="娱乐")
+        await matcher.finish()
 
 
 async def _resolve_and_send(bot, event, song):

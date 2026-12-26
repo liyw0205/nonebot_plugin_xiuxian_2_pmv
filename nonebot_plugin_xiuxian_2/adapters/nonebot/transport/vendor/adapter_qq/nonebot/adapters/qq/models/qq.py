@@ -12,6 +12,7 @@ class FriendAuthor(BaseModel):
     union_openid: str | None = None
     username: str | None = None
     avatar: str | None = None
+    member_nickname: str | None = None
 
 
 class GroupMemberAuthor(BaseModel):
@@ -22,6 +23,7 @@ class GroupMemberAuthor(BaseModel):
     union_openid: str | None = None
     username: str | None = None
     avatar: str | None = None
+    member_nickname: str | None = None
 
 
 class GroupMentionUser(BaseModel):

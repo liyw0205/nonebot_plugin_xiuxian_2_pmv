@@ -45,7 +45,7 @@ async def execute(bot, event, *, image=False):
     if isinstance(reply.content, TextReply):
         logger.warning("User info rejected: reason=%s subject=%s", reply.content.reason, reply.content.subject)
         action = "我的修仙信息图片版" if image else "我的修仙信息"
-        await handle_send(bot, event, f"{action}处理提示：{reply.content.plain}")
+        await handle_send(bot, event, f"{action}：{reply.content.plain}")
         return
     value = reply.content
     from ...features.info.presentation import user_info as legacy
@@ -85,11 +85,14 @@ def _effect_link(value, command="查看效果 {name}"):
     return _md_cmd_link(value, command.format(name=name)) if name else value
 
 
-def _build_native_md_info(details):
-    lines = [f"道号: {_md_cmd_link(details.get('道号', '无名氏'), '修仙改名')}"]
+def _build_native_md_info(details, skin_effect=None):
+    from ...features.skins.effects import skin_label_aliases_with_icons
+    label_aliases = skin_label_aliases_with_icons(skin_effect)
+    lbl = lambda key: label_aliases.get(key, key)
+    lines = [f"{lbl('道号')}: {_md_cmd_link(details.get('道号', '无名氏'), '修仙改名')}"]
     title = details.get("称号", "无")
     if title and title != "无":
-        lines.append(f"称号: {title}")
+        lines.append(f"{lbl('称号')}: {title}")
     fields = (
         ("境界", "无", None), ("修为", "0", "我的修为"), ("灵石", "0", None),
         ("战力", "0", None), ("灵根", "无", None), ("突破状态", "无", "突破"),
@@ -103,7 +106,10 @@ def _build_native_md_info(details):
     )
     for label, default, command in fields:
         value = details.get(label, default)
-        lines.append(f"{label}: {_effect_link(value, command) if command else value}")
+        display_label = lbl(label)
+        lines.append(f"{display_label}: {_effect_link(value, command) if command else value}")
+    if skin_effect and skin_effect.get("poem"):
+        lines.append(str(skin_effect["poem"]))
     lines.extend(("", "---", " | ".join(_md_cmd_link(label, command) for label, command in (
         ("图片版", "我的修仙信息图片版"), ("我的修为", "我的修为"), ("我的状态", "我的状态"),
     ))))
@@ -112,6 +118,11 @@ def _build_native_md_info(details):
 
 async def _send_user_info_text(bot, event, value):
     from ...features.info.presentation import user_info as legacy
+    from ...features.skins.effects import equipped_skin_effect, apply_skin_effect
+
+    skin_effect = equipped_skin_effect(value.user_id, "存档")
+    text = apply_skin_effect(skin_effect, value.text) if skin_effect else value.text
+    value = replace(value, text=text)
 
     config = legacy.XiuConfig()
     title = legacy.get_title_by_id(value.title_id) if value.title_id else None
@@ -125,7 +136,7 @@ async def _send_user_info_text(bot, event, value):
             logger.warning("存档称号图文发送失败，降级普通文本", exc_info=True)
     if config.markdown_status and not config.markdown_id and not config.markdown_id2 and not is_channel_event(event):
         try:
-            await handle_send(bot, event, _build_native_md_info(value.details), native_markdown=True,
+            await handle_send(bot, event, _build_native_md_info(value.details, skin_effect=skin_effect), native_markdown=True,
                               fallback_msg=value.text, at_msg=False)
             return
         except (MatcherException, ProcessException):
@@ -138,15 +149,39 @@ async def _send_user_info_text(bot, event, value):
 
 async def _send_user_info_image(bot, event, user_id, detail_map):
     from ...features.info.presentation import user_info as legacy
+    from ...features.skins.effects import equipped_skin_effect
 
     title = detail_map.get("称号", "")
     if title == "无":
         title = ""
+    skin_effect = equipped_skin_effect(user_id, "存档")
+    label_aliases = {}
+    section_aliases = {}
+    if skin_effect:
+        from ...features.skins.effects import skin_label_aliases_with_icons
+        label_aliases = skin_label_aliases_with_icons(skin_effect, for_image=True)
+        # Theme section headings (keep readable semantics with theme name)
+        theme_tag = skin_effect.get("title_label") or ""
+        if theme_tag:
+            section_aliases["【基本信息】"] = f"【{theme_tag}】"
+        else:
+            section_aliases["【基本信息】"] = "【仙缘档案】"
+
     renderer = legacy.draw_user_info_img if legacy.XiuConfig().xiuxian_info_img else legacy.draw_user_info_img_with_default_bg
-    image = await renderer(user_id, detail_map)
+    try:
+        image = await renderer(user_id, detail_map, label_aliases=label_aliases, section_aliases=section_aliases)
+    except TypeError:
+        # Compatible with custom/monkeypatched renderers that don't accept aliases
+        image = await renderer(user_id, detail_map)
+    caption_parts = []
     if title:
+        caption_parts.append(f"称号：{title}")
+    if skin_effect and skin_effect.get("poem"):
+        caption_parts.append(str(skin_effect["poem"]))
+    caption = "\n".join(caption_parts)
+    if caption:
         try:
-            await handle_pic_msg_send(bot, event, image, f"称号：{title}")
+            await handle_pic_msg_send(bot, event, image, caption)
             return
         except (MatcherException, ProcessException):
             raise

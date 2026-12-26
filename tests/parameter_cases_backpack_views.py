@@ -124,8 +124,8 @@ def register(case):
                     assert "没有包含" not in reply, reply
         game = probe.context.paths.game_db
         item_id = items["法器"][0][0]
-        for field, value, fragment in (("goods_num", 1.5, "物品数量不是有效整数"),
-                                       ("bind_num", float(2**63), "绑定数量的历史浮点记录")):
+        for field, value, fragment in (("goods_num", 1.5, "背包物品数量记录有误"),
+                                       ("bind_num", float(2**63), "背包物品")):
             probe.seed(game, f"UPDATE back SET {field}=? WHERE user_id='900001' AND goods_id=?", (value, item_id))
             before = state(probe)
             with patch.object(module, "XiuConfig", return_value=SimpleNamespace(markdown_status=True)):

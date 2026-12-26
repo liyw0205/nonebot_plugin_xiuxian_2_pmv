@@ -82,7 +82,7 @@ class ArenaOpponentRepository:
         for target in targets[:3]:
             target_id = str(target["user_id"])
             if target_id and target_id not in seen:
-                normalized.append({"user_id": target_id, "score": int(target["score"])})
+                normalized.append({"user_id": target_id, "score": as_int_like(target['score'])})
                 seen.add(target_id)
         with self._lock:
             now = self.clock.now().timestamp()

@@ -143,7 +143,7 @@ def toggle_auto_checkin(
         message = result.message or {
             "empty": "尚未绑定账号",
             "missing": "尚未绑定账号",
-            "invalid": "绑定数据格式或字段无效，未修改原文件。",
+            "invalid": "绑定信息格式或内容有误，未修改原文件。",
             "unavailable": "暂时无法读取绑定数据，未修改原文件。",
         }.get(result.status, "操作失败")
         return False, message

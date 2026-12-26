@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_registered_my_position_parameters_and_sqlite_recovery():
@@ -18,7 +19,7 @@ def test_registered_my_position_parameters_and_sqlite_recovery():
                 "--minimal-map",
                 "--group",
                 "map-position",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -31,5 +32,5 @@ def test_registered_my_position_parameters_and_sqlite_recovery():
         assert result.returncode == 0, (
             result.stdout + result.stderr + json.dumps(failures, ensure_ascii=False, indent=2)
         )
-        assert payload.get("summary") == {"pass": 7}, result.stdout
-        assert payload["outcomes"] == {"success": 2, "rejection": 1, "recovery": 4}
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]

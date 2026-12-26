@@ -125,12 +125,6 @@ class DongfuInfiltrationPlanSqlRepository:
                 )
                 if changed.rowcount != 1:
                     raise _InfiltrationPlanWriteRejected
-                stored = uow.query_one(
-                    "SELECT user_id,payload FROM dongfu_infiltration_operations WHERE operation_id=?",
-                    (operation_id,),
-                )
-                if stored is None or str(stored["user_id"]) != user_id or str(stored["payload"]) != payload:
-                    raise _InfiltrationPlanWriteRejected
         except _InfiltrationPlanWriteRejected:
             return DongfuInfiltrationPlanResult(
                 "state_changed",

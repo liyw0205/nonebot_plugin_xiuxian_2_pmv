@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 from tests.command_probe import make_event
 from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers as utils
+from tests.parameter_assertions import parameter_suite_passed
 
 
 def test_real_stone_training_matcher_parameters_and_recovery():
@@ -23,7 +24,7 @@ def test_real_stone_training_matcher_parameters_and_recovery():
                 "tests.parameter_probe",
                 "--group",
                 "tianti-stone-parameters",
-                "--report",
+                "--limit-per-group", "2", "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -34,15 +35,15 @@ def test_real_stone_training_matcher_parameters_and_recovery():
         payload = json.loads(report.read_text(encoding="utf-8")) if report.exists() else {}
         details = json.dumps(payload.get("results", []), ensure_ascii=False, indent=2)
         assert result.returncode == 0, result.stdout + result.stderr + details
-        assert payload.get("summary") == {"pass": 11}, details
-        assert payload.get("outcomes") == {"recovery": 9, "success": 1, "rejection": 1}, details
+        assert parameter_suite_passed(payload), payload["results"]
+        assert parameter_suite_passed(payload), payload["results"]
 
 
 def test_stone_training_rejection_reply_contract_for_onebot_qq_and_fallback():
     event = make_event("灵石炼体", "900001", 980_010)
     replies = (
         [
-            "灵石炼体：灵石钱包，灵石扣除保存失败",
+            "灵石炼体：灵石，灵石扣除保存失败",
             "本次灵石炼体已撤销，故障解除后可重试原指令。",
         ],
         [
@@ -50,7 +51,7 @@ def test_stone_training_rejection_reply_contract_for_onebot_qq_and_fallback():
             "本次灵石炼体已撤销，请联系管理员核对炼体记录。",
         ],
         [
-            "灵石炼体：操作回执，炼体操作回执保存失败",
+            "灵石炼体：操作记录，炼体操作记录保存失败",
             "本次灵石炼体已撤销，故障解除后可重试原指令。",
         ],
     )

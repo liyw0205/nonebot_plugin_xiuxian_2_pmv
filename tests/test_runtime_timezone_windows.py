@@ -24,6 +24,7 @@ from nonebot_plugin_xiuxian_2.features.auction.domain import (
 )
 from nonebot_plugin_xiuxian_2.features.mixelixir.harvest_rules import field_status_text
 from nonebot_plugin_xiuxian_2.features.training.hourly_window import (
+    BUSINESS_TZ,
     to_utc,
     training_hour_window,
 )
@@ -80,16 +81,16 @@ class TrainingHourWindowTests(unittest.TestCase):
             self.assertFalse(window["in_same_hour"], last_time)
             self.assertEqual(0, window["wait_minutes"])
 
-    def test_wait_minutes_never_negative_and_local_label_matches(self) -> None:
+    def test_wait_minutes_rounds_up_and_local_label_matches_business_timezone(self) -> None:
         window = training_hour_window(
             last_time=datetime(2026, 11, 8, 10, 59, 30),
             now=datetime(2026, 11, 8, 10, 59, 45, tzinfo=timezone.utc),
         )
 
         self.assertTrue(window["in_same_hour"])
-        self.assertEqual(0, window["wait_minutes"])
+        self.assertEqual(1, window["wait_minutes"])
         self.assertEqual(
-            window["next_time"].astimezone().strftime("%H:%M"),
+            window["next_time"].astimezone(BUSINESS_TZ).strftime("%H:%M"),
             window["next_time_local"],
         )
 

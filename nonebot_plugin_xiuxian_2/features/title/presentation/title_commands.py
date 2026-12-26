@@ -119,12 +119,13 @@ def _unlock_titles_from_event(event, user_id: str):
     return unlockable, [*expected, *title_ids], snapshot
 
 
-_UNLOCK_REJECTIONS = tuple(f"title_batch_unlock_{step}_{failure}" for step in ("state", "receipt")
-                           for failure in ("write_rejected", "projection_mismatch")) + (
-    "title_batch_unlock_ledger_projection_mismatch", "title_unlocked_changed", "operation_conflict",
+_UNLOCK_REJECTIONS = (
+    "title_batch_unlock_state_write_rejected", "title_batch_unlock_receipt_write_rejected",
+    "title_unlocked_changed", "operation_conflict",
 )
-_GRANT_REJECTIONS = tuple(f"title_grant_{step}_{failure}" for step in ("state", "receipt", "ledger")
-                          for failure in ("write_rejected", "projection_mismatch"))
+_GRANT_REJECTIONS = (
+    "title_grant_state_write_rejected", "title_grant_receipt_write_rejected",
+)
 
 
 def _unlock_failure_subjects(exc):

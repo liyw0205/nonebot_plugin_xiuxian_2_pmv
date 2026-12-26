@@ -32,7 +32,7 @@ async def steam_plus_one_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessag
         await steam_plus_one_cmd.finish()
 
     code = result.get("code")
-    msg = result.get("msg", "接口异常")
+    msg = result.get("msg", "暂时无法取得游戏信息")
     time_text = result.get("time", "")
     count = result.get("count", 0)
     data = _safe_list_data(result)
@@ -51,7 +51,7 @@ async def steam_plus_one_cmd_(bot: Bot, event: GroupMessageEvent | PrivateMessag
     if not data:
         await handle_send(
             bot, event,
-            "获取Steam喜加一失败：接口未返回游戏数据",
+            "获取Steam喜加一失败：未能取得游戏信息",
             md_type="娱乐",
             k1="重试", v1="Steam喜加一",
             k2="每日Bing图", v2="每日Bing图",

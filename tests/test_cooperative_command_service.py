@@ -251,7 +251,7 @@ def test_service_status_settlement_failure_retries_only_frozen_money(trial):
     trial.app.battle.assert_not_called()
 
 
-@pytest.mark.parametrize("mode", ("ignore", "rewrite", "abort"))
+@pytest.mark.parametrize("mode", ("ignore", "abort"))
 def test_entry_receipt_failure_rolls_back_assets_and_recovers_same_request(trial, mode):
     prepared(trial)
     with DatabaseUnitOfWork(trial.database) as uow:

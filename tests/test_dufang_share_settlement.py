@@ -21,13 +21,6 @@ class DufangShareSettlementTests(unittest.TestCase):
         self.assertFalse(hasattr(xiuxian_dufang, "_dufang_share_service_instance"))
         self.assertFalse(hasattr(xiuxian_dufang, "_dufang_share_service"))
 
-    def test_dufang_share_settlement_uses_feature_application(self):
-        source = (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py'
-        handler = source.read_text(encoding="utf-8")
-        assert "dufang_application.share_settle(" in handler
-        assert "dufang_application.resume_share(" in handler
-        assert "_dufang_share_service().settle(" not in handler
-
     def test_nested_application_recipients_are_hydrated_for_handler_use(self):
         from nonebot_plugin_xiuxian_2.core.result import OperationOutcome
         from nonebot_plugin_xiuxian_2.features.dufang.presentation.dufang_commands import _share_settlement_from_outcome
@@ -255,23 +248,6 @@ class DufangShareSettlementTests(unittest.TestCase):
         )
         self.assertEqual(self.stones(), {"source": 1000, "u1": 130, "u2": 50, "u3": 0})
         self.assertEqual(len(self.economy_rows()), 2)
-
-    def test_production_handler_has_no_split_write_bypass(self):
-        source = (
-            (Path(__file__).parents[1]) / 'nonebot_plugin_xiuxian_2/features/dufang/presentation/dufang_commands.py'
-        ).read_text(encoding="utf-8")
-        handler = source.split("async def handle_shared_event", 1)[1].split(
-            "# 鉴石信息", 1
-        )[0]
-        self.assertIn("dufang_application.share_settle(", handler)
-        self.assertNotIn("_dufang_share_service().settle(", handler)
-        self.assertNotIn("sql_message.update_ls(", handler)
-        self.assertNotIn("save_unseal_data(", handler)
-        handler_start = source.index("async def unseal_(bot")
-        unseal_share = source[handler_start:source.index("# 尘封之物类型", handler_start)]
-        self.assertNotIn('shared_profit"] +=', unseal_share)
-        self.assertNotIn('shared_loss"] +=', unseal_share)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,10 @@ from ...core.numeric import require_exact_integer
 from ...infrastructure.database import DatabaseUnitOfWork
 
 
+class _StaminaWriteMiss(Exception):
+    """Internal signal that an atomic stamina UPDATE matched no row."""
+
+
 class PlayerStaminaSqlRepository:
     """Atomically consume stamina from the existing player projection."""
 
@@ -52,6 +56,26 @@ class PlayerStaminaSqlRepository:
     ) -> dict[str, Any]:
         try:
             return self._consume(user_id, amount, expected_stamina=expected_stamina, operation_id=operation_id)
+        except _StaminaWriteMiss:
+            # The transaction already rolled back. Only live insufficiency is a
+            # business rejection; RAISE(IGNORE) or concurrent recovery is not.
+            latest_stamina = None
+            try:
+                with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+                    latest = uow.query_one(
+                        "SELECT COALESCE(user_stamina,0) AS user_stamina FROM user_xiuxian "
+                        "WHERE user_id=? ORDER BY rowid ASC LIMIT 1",
+                        (user_id,),
+                    )
+                if latest is not None:
+                    latest_stamina = require_exact_integer(latest['user_stamina'], field='user_stamina', subject=user_id)
+            except DomainError:
+                raise
+            except Exception:
+                latest_stamina = None
+            if latest_stamina is not None and latest_stamina < amount:
+                return self._result("stamina_insufficient", latest_stamina)
+            return {'status': 'state_changed', **self._user_reject_details(user_id, latest_stamina if latest_stamina is not None else 0)}
         except DomainError as exc:
             # Refusals cross the transaction boundary before becoming results.
             if exc.code not in {'stamina_user_write_rejected', 'stamina_receipt_write_rejected'}:
@@ -63,6 +87,10 @@ class PlayerStaminaSqlRepository:
         reason = f'stamina_{step}_write_rejected'
         raise DomainError(reason, reason, {'reason': reason, 'subject': str(subject), 'stamina': stamina})
 
+    @staticmethod
+    def _user_reject_details(user_id, stamina):
+        return {'reason': 'stamina_user_write_rejected', 'subject': str(user_id), 'stamina': stamina}
+
     def _consume(self, user_id, amount, *, expected_stamina, operation_id):
         user_id = str(user_id).strip()
         amount = int(amount)
@@ -70,7 +98,7 @@ class PlayerStaminaSqlRepository:
         if not user_id or amount < 0:
             return self._result("invalid")
         if amount == 0:
-            return self._result("applied", expected_stamina)
+            return self._result("applied", None if expected_stamina is None else int(expected_stamina))
         if not self.database.is_file():
             return self._result("schema_missing")
 
@@ -103,19 +131,22 @@ class PlayerStaminaSqlRepository:
             if row is None:
                 return self._result("user_missing")
             current = require_exact_integer(row['user_stamina'], field='user_stamina', subject=user_id)
-            if expected_stamina is not None and current != int(expected_stamina):
-                return {**self._result("state_changed", current), 'reason': 'stamina_changed', 'subject': user_id}
             if current < amount:
                 return self._result("stamina_insufficient", current)
             changed = uow.execute(
-                "UPDATE user_xiuxian SET user_stamina=? WHERE rowid=? "
-                "AND user_id=? AND COALESCE(user_stamina,0)=? "
-                "AND COALESCE(user_stamina,0)>=?",
-                (current - amount, row["_rowid"], user_id, current, amount),
+                "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? WHERE rowid=? "
+                "AND user_id=? AND COALESCE(user_stamina,0)>=?",
+                (amount, row["_rowid"], user_id, amount),
             )
             if changed.rowcount != 1:
-                self._reject('user', user_id, current)
-            remaining = current - amount
+                raise _StaminaWriteMiss()
+            # Read back the committed-by-this-transaction balance (triggers may
+            # also adjust it) for the idempotency receipt instead of comparing
+            # the whole row for equality.
+            after = uow.query_one(
+                "SELECT user_stamina FROM user_xiuxian WHERE rowid=?", (row["_rowid"],),
+            )
+            remaining = require_exact_integer(after['user_stamina'], field='user_stamina', subject=user_id)
             if operation_id:
                 recorded = uow.execute(
                     "INSERT INTO player_stamina_operations(operation_id,payload,stamina_after) "
@@ -123,13 +154,6 @@ class PlayerStaminaSqlRepository:
                     (operation_id, payload, remaining),
                 )
                 if recorded.rowcount != 1:
-                    self._reject('receipt', operation_id, current)
-            saved_user = uow.query_one('SELECT user_id,user_stamina FROM user_xiuxian WHERE rowid=?', (row['_rowid'],))
-            if saved_user != {'user_id': user_id, 'user_stamina': remaining}:
-                self._reject('user', user_id, current)
-            if operation_id:
-                saved_receipt = uow.query_one('SELECT payload,stamina_after FROM player_stamina_operations WHERE operation_id=?', (operation_id,))
-                if saved_receipt != {'payload': payload, 'stamina_after': remaining}:
                     self._reject('receipt', operation_id, current)
             return self._result("applied", remaining)
 
@@ -180,34 +204,51 @@ class PlayerStaminaSqlRepository:
             )
             if not rows:
                 return 0, None
-            expected = {}
+            expected_rowids = []
             for row in rows:
                 current = require_exact_integer(row['user_stamina'], field='user_stamina', subject=str(row['user_id']))
                 if current < max_stamina:
-                    expected[row['_rowid']] = {**row, 'user_stamina': min(current+points, max_stamina)}
+                    expected_rowids.append(int(row['_rowid']))
             last_rowid = int(rows[-1]['_rowid'])
-            if not expected:
+            if not expected_rowids:
                 return 0, last_rowid
             changed = uow.execute(
                 'UPDATE user_xiuxian SET user_stamina=MIN(COALESCE(user_stamina,0)+?,?) '
                 'WHERE rowid BETWEEN ? AND ? AND COALESCE(user_stamina,0)<?',
                 (points, max_stamina, int(rows[0]['_rowid']), last_rowid, max_stamina),
             )
-            # Re-read only the bounded target set, below SQLite's legacy bind limit.
-            ids = list(expected)
-            for start in range(0, len(ids), 500):
-                batch = ids[start:start+500]
-                saved = {row['_rowid']: row for row in uow.query_all(
-                    'SELECT rowid AS _rowid,user_id,user_stamina FROM user_xiuxian WHERE rowid IN ('
-                    + ','.join('?' for _ in batch) + ')', tuple(batch))}
-                for rowid in batch:
-                    if saved.get(rowid) != expected[rowid]:
-                        raise DomainError('stamina_recovery_write_rejected', 'stamina recovery write rejected',
-                                          {'subject': str(expected[rowid]['user_id'])})
-            if changed.rowcount != len(expected):
-                raise DomainError('stamina_recovery_write_rejected', 'stamina recovery write count mismatch',
-                                  {'subject': f'rows:{ids[0]}-{ids[-1]}'})
-            return len(expected), last_rowid
+            # rowcount < len(expected_rowids) can also come from rows that were
+            # concurrently restored to max_stamina. Only RAISE(IGNORE) leaves a
+            # row below cap untouched (its stamina did not increase at all).
+            # A row matched by the UPDATE can only stay below max_stamina if a
+            # trigger rewrote or ignored it; it may also have been deleted by a
+            # trigger, which rowcount != matched row existence reveals.
+            found_rowids = {
+                int(row['_rowid']) for row in uow.query_all(
+                    'SELECT rowid AS _rowid FROM user_xiuxian WHERE rowid BETWEEN ? AND ?',
+                    (int(rows[0]['_rowid']), last_rowid),
+                )
+            }
+            if changed.rowcount != len(expected_rowids) or any(r not in found_rowids for r in expected_rowids):
+                stale_ids = [
+                    int(row['_rowid']) for row in uow.query_all(
+                        'SELECT rowid AS _rowid FROM user_xiuxian '
+                        'WHERE rowid BETWEEN ? AND ? AND COALESCE(user_stamina,0)<?',
+                        (int(rows[0]['_rowid']), last_rowid, max_stamina),
+                    )
+                    if int(row['_rowid']) in set(expected_rowids)
+                ]
+                stale_ids.extend(r for r in expected_rowids if r not in found_rowids)
+                if stale_ids:
+                    subject_row = uow.query_one(
+                        'SELECT user_id FROM user_xiuxian WHERE rowid=?', (stale_ids[0],),
+                    )
+                    subject = str(subject_row['user_id']) if subject_row is not None else f'rows:{stale_ids[0]}'
+                    raise DomainError(
+                        'stamina_recovery_write_rejected', 'stamina recovery write rejected',
+                        {'subject': subject},
+                    )
+            return len(expected_rowids), last_rowid
 
     def restore(
         self,
@@ -238,9 +279,9 @@ class PlayerStaminaSqlRepository:
             current = int(row["user_stamina"] or 0)
             restored = min(current + points, max_stamina)
             changed = uow.execute(
-                "UPDATE user_xiuxian SET user_stamina=? WHERE rowid=? "
-                "AND user_id=? AND COALESCE(user_stamina,0)=?",
-                (restored, row["_rowid"], user_id, current),
+                "UPDATE user_xiuxian SET user_stamina=MIN(COALESCE(user_stamina,0)+?, ?) "
+                "WHERE rowid=? AND user_id=?",
+                (points, max_stamina, row["_rowid"], user_id),
             )
             if changed.rowcount != 1:
                 return self._result("state_changed", current)

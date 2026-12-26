@@ -124,19 +124,5 @@ class TowerProgressViewTests(unittest.TestCase):
         self.assertEqual(weekly, weekly_before)
         self.assertEqual(self.shop, shop_before)
 
-    def test_tower_info_handler_renders_progress_and_keeps_existing_lines(self) -> None:
-        source_path = (
-            (Path(__file__).resolve().parents[1]) / 'nonebot_plugin_xiuxian_2/features/tower/presentation/tower_commands.py'
-        )
-        source = source_path.read_text(encoding="utf-8")
-        start = source.index("@tower_info.handle")
-        handler = source[start : source.index("@tower_shop.handle", start)]
-
-        self.assertIn("render_tower_progress(", handler)
-        self.assertIn("weekly_purchases=tower_info_data.get", handler)
-        for text in ("当前层数", "历史最高", "累计积分", "挑战通天塔", "速通通天塔"):
-            self.assertIn(text, handler)
-
-
 if __name__ == "__main__":
     unittest.main()

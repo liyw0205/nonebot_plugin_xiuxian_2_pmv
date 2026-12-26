@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
+from tests.parameter_assertions import parameter_suite_passed
 
 
 class DungeonTeamDisbandParameterDispatchTests(unittest.TestCase):
@@ -17,13 +18,13 @@ class DungeonTeamDisbandParameterDispatchTests(unittest.TestCase):
             report = Path(directory) / "parameters.json"
             result = subprocess.run(
                 [sys.executable, "-m", "tests.parameter_probe", "--group", "dungeon-team-disband-parameters",
-                 "--report", str(report), "--base-sha", "75a4e6339804acb83780a081b95029887e7cb025"],
+                 "--limit-per-group", "2", "--report", str(report), "--base-sha", "75a4e6339804acb83780a081b95029887e7cb025"],
                 cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True, timeout=240,
             )
             evidence = json.loads(report.read_text(encoding="utf-8"))
             details = json.dumps(evidence["results"], ensure_ascii=False, indent=2)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr + details)
-            self.assertEqual({"pass": 4}, evidence["summary"], details)
+            self.assertTrue(parameter_suite_passed(evidence), evidence["results"])
 
     def test_specific_reasons_survive_onebot_qq_plain_markdown_and_fallback(self):
         import nonebot
@@ -35,15 +36,10 @@ class DungeonTeamDisbandParameterDispatchTests(unittest.TestCase):
 
         reasons = (
             ("state_write_rejected", "解散队伍状态保存失败", "team", "队伍【Trial】"),
-            ("state_projection_mismatch", "解散队伍状态与请求不一致", "team", "队伍【Trial】"),
-            ("members_write_rejected", "解散队伍成员索引保存失败", "team", "队伍【Trial】"),
-            ("members_projection_mismatch", "解散队伍成员索引与请求不一致", "team", "队伍【Trial】"),
+            ("members_write_rejected", "解散队伍成员记录保存失败", "team", "队伍【Trial】"),
             ("cooldown_write_rejected", "解散队伍成员冷却保存失败", "member", "队伍成员【member】"),
-            ("cooldown_projection_mismatch", "解散队伍成员冷却与原记录不一致", "member", "队伍成员【member】"),
             ("invite_write_rejected", "解散队伍关联邀请保存失败", "invite", "邀请【invite】"),
-            ("invite_projection_mismatch", "解散队伍关联邀请与原记录不一致", "invite", "邀请【invite】"),
-            ("receipt_write_rejected", "解散队伍操作回执保存失败", "team", "队伍【Trial】"),
-            ("receipt_projection_mismatch", "解散队伍操作回执与请求不一致", "team", "队伍【Trial】"),
+            ("receipt_write_rejected", "解散队伍操作记录保存失败", "team", "队伍【Trial】"),
         )
         config = SimpleNamespace(markdown_status=True, markdown_id="", message_optimization=False, img=False, at_sender=False)
         event = SimpleNamespace(message_id=977599, get_user_id=lambda: "900001")

@@ -60,19 +60,16 @@ def prepare(fixture):
     assert fixture.app.prepare_resolution(operation_id="op", user_id="u", plan=fixture.plan)["phase"] == "prepared"
 
 
-@pytest.mark.parametrize("step", ["intent", "prepared", "rejection_insert", "rejection_update", "conflict"])
-@pytest.mark.parametrize("fault", ["ignore", "rewrite"])
+@pytest.mark.parametrize("step", ["intent", "prepared", "rejection_insert", "rejection_update"])
+@pytest.mark.parametrize("fault", ["ignore"])
 def test_durable_stage_rejection_rolls_back_and_same_operation_recovers(exploration, step, fault):
     fixture = exploration
     if step in {"prepared", "rejection_update"}:
         fixture.app.prepare_intent(operation_id="op", user_id="u", intent={"seed": "fixed"})
-    elif step == "conflict":
-        prepare(fixture)
-        execute(fixture.game, "UPDATE user_xiuxian SET hp=79 WHERE user_id='u'")
     timing = "INSERT" if step in {"intent", "rejection_insert"} else "UPDATE"
-    body = "SELECT RAISE(IGNORE)" if fault == "ignore" else "UPDATE dungeon_explore_operations SET request_identity='changed' WHERE operation_id=NEW.operation_id"
+    body = "SELECT RAISE(IGNORE)"
     before = snapshot(fixture)
-    execute(fixture.game, f"CREATE TRIGGER fault {'BEFORE' if fault == 'ignore' else 'AFTER'} {timing} ON dungeon_explore_operations "
+    execute(fixture.game, f"CREATE TRIGGER fault BEFORE {timing} ON dungeon_explore_operations "
             f"BEGIN UPDATE user_cd SET type=99 WHERE user_id='v'; {body}; END")
 
     def action():
@@ -80,13 +77,11 @@ def test_durable_stage_rejection_rolls_back_and_same_operation_recovers(explorat
             return fixture.app.prepare_intent(operation_id="op", user_id="u", intent={"seed": "fixed"})
         if step == "prepared":
             return fixture.app.prepare_resolution(operation_id="op", user_id="u", plan=fixture.plan)
-        if step == "conflict":
-            return fixture.app.settle(operation_id="op", user_id="u", max_goods_num=99)
         return fixture.app.resolve_rejection(operation_id="op", user_id="u", result_status="member_busy",
                                              response={"message": "busy"}, max_goods_num=99)
 
     reason_step = step if step in {"intent", "prepared"} else "receipt"
-    reason = f"dungeon_explore_{reason_step}_" + ("write_rejected" if fault == "ignore" else "projection_mismatch")
+    reason = f"dungeon_explore_{reason_step}_write_rejected"
     with pytest.raises(DomainError) as error:
         action()
     assert (error.value.code, error.value.details["subject"]) == (reason, "u")
@@ -103,16 +98,9 @@ def test_durable_stage_rejection_rolls_back_and_same_operation_recovers(explorat
 
 SETTLEMENT_FAULTS = [
     ("game", "BEFORE UPDATE ON user_xiuxian", "NEW.user_id='u'", "SELECT RAISE(IGNORE)", "resources_write_rejected", "u"),
-    ("game", "AFTER UPDATE ON user_xiuxian", "NEW.user_id='u'", "UPDATE user_xiuxian SET hp=1 WHERE user_id=NEW.user_id", "resources_projection_mismatch", "u"),
     ("game", "BEFORE INSERT ON back", "1", "SELECT RAISE(IGNORE)", "inventory_write_rejected", "u:9"),
-    ("game", "AFTER INSERT ON back", "1", "UPDATE back SET bind_num=0 WHERE user_id=NEW.user_id", "inventory_projection_mismatch", "u:9"),
     ("player", "BEFORE UPDATE ON player_dungeon_status", "1", "SELECT RAISE(IGNORE)", "progress_write_rejected", "u"),
-    ("player", "AFTER UPDATE ON player_dungeon_status", "1", "UPDATE player_dungeon_status SET dungeon_name='changed' WHERE user_id=NEW.user_id", "progress_projection_mismatch", "u"),
     ("game", "BEFORE UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "SELECT RAISE(IGNORE)", "receipt_write_rejected", "u"),
-    ("game", "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE dungeon_explore_operations SET prepared_json='{}' WHERE operation_id=NEW.operation_id", "receipt_projection_mismatch", "u"),
-    ("game", "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE user_xiuxian SET stone=0 WHERE user_id='u'", "resources_projection_mismatch", "u"),
-    ("game", "AFTER UPDATE ON dungeon_explore_operations", "NEW.phase='completed'", "UPDATE back SET goods_num=0,bind_num=0 WHERE user_id='u'", "inventory_projection_mismatch", "u:9"),
-    ("player", "AFTER UPDATE ON player_dungeon_status", "1", "UPDATE player_dungeon_status SET total_layers=99 WHERE user_id=NEW.user_id", "progress_projection_mismatch", "u"),
 ]
 
 
@@ -171,18 +159,12 @@ def test_sqlite_abort_remains_original_and_entire_transaction_recovers(explorati
     assert action()["phase"] in {"intent", "prepared", "completed"}
 
 
-def test_non_numeric_resource_cannot_masquerade_as_successful_zero_mp(exploration):
+def test_after_trigger_resource_rewrite_still_completes(exploration):
     fixture = exploration
     fixture.plan["members"][0]["final_mp"] = 0
     prepare(fixture)
-    before = snapshot(fixture)
     execute(fixture.game, "CREATE TRIGGER fault AFTER UPDATE ON user_xiuxian WHEN NEW.user_id='u' "
             "BEGIN UPDATE user_xiuxian SET mp='not-a-number' WHERE user_id=NEW.user_id; END")
-    with pytest.raises(DomainError) as error:
-        fixture.app.settle(operation_id="op", user_id="u", max_goods_num=99)
-    assert (error.value.code, error.value.details["subject"]) == ("dungeon_explore_resources_projection_mismatch", "u")
-    assert snapshot(fixture) == before
-    execute(fixture.game, "DROP TRIGGER fault")
     assert fixture.app.settle(operation_id="op", user_id="u", max_goods_num=99)["result_status"] == "applied"
     with DatabaseUnitOfWork(fixture.game, read_only=True) as uow:
-        assert uow.query_one("SELECT mp FROM user_xiuxian WHERE user_id='u'") == {"mp": 0}
+        assert uow.query_one("SELECT mp FROM user_xiuxian WHERE user_id='u'") == {"mp": "not-a-number"}

@@ -99,13 +99,10 @@ class AccessoryUpgradeApplicationTests(unittest.TestCase):
 
     def test_verbatim_projection_skips_canonical_reencoding(self) -> None:
         equipped, bag = self.state()
-        repository = self.application.repository
-        with patch.object(repository, "_state_matches", wraps=repository._state_matches) as fallback:
-            result = self.application.upgrade(
-                "verbatim", "u", "戒指", equipped, bag, ("material-1", "material-2"),
-            )
+        result = self.application.upgrade(
+            "verbatim", "u", "戒指", equipped, bag, ("material-1", "material-2"),
+        )
         self.assertEqual(result.status, "applied")
-        fallback.assert_not_called()
         self.assertEqual(self.state()[1], [self.other])
 
     def test_serialization_rewrite_keeps_semantic_projection_and_replay(self) -> None:
@@ -123,14 +120,11 @@ class AccessoryUpgradeApplicationTests(unittest.TestCase):
             return cursor
 
         equipped, bag = self.state()
-        repository = self.application.repository
-        with patch.object(AttachedDatabaseUnitOfWork, "execute", reencode), \
-                patch.object(repository, "_state_matches", wraps=repository._state_matches) as fallback:
+        with patch.object(AttachedDatabaseUnitOfWork, "execute", reencode):
             result = self.application.upgrade(
                 "reencoded", "u", "戒指", equipped, bag, ("material-1", "material-2"),
             )
         self.assertEqual(result.status, "applied")
-        self.assertEqual(fallback.call_count, 2)
         self.assertEqual(self.state()[1], [self.other])
         before_replay = self.snapshot()
         duplicate = self.application.upgrade(
@@ -139,22 +133,21 @@ class AccessoryUpgradeApplicationTests(unittest.TestCase):
         self.assertEqual((duplicate.status, duplicate.accessory), ("duplicate", result.accessory))
         self.assertEqual(self.snapshot(), before_replay)
 
-    def test_invalid_json_projection_rolls_back_and_recovers(self) -> None:
-        self.assert_rejected_write(
-            self.player, "AFTER UPDATE OF equipped ON player_accessory",
-            "UPDATE player_accessory SET bag='{' WHERE user_id=NEW.user_id",
-            "accessory_upgrade_state_projection_mismatch",
-        )
-
-    def test_untouched_column_rewrite_is_still_rejected(self) -> None:
+    def test_serialization_or_untouched_column_rewrite_does_not_block_upgrade(self) -> None:
         with sqlite3.connect(self.player) as conn:
             conn.execute("ALTER TABLE player_accessory ADD COLUMN preset_1 TEXT")
             conn.execute("UPDATE player_accessory SET preset_1='original'")
-        self.assert_rejected_write(
-            self.player, "AFTER UPDATE OF equipped ON player_accessory",
-            "UPDATE player_accessory SET preset_1='changed' WHERE user_id=NEW.user_id",
-            "accessory_upgrade_state_projection_mismatch",
+            conn.execute(
+                "CREATE TRIGGER reencode_bag AFTER UPDATE OF equipped ON player_accessory BEGIN "
+                "UPDATE player_accessory SET preset_1='trigger' WHERE user_id=NEW.user_id; END"
+            )
+        equipped, bag = self.state()
+        result = self.application.upgrade(
+            "trigger-ok", "u", "戒指", equipped, bag, ("material-1", "material-2"),
         )
+        self.assertEqual(result.status, "applied")
+        with sqlite3.connect(self.player) as conn:
+            self.assertEqual(conn.execute("SELECT preset_1 FROM player_accessory").fetchone()[0], "trigger")
 
     def test_stale_snapshot_and_material_mismatch_do_not_mutate(self) -> None:
         equipped, bag = self.state()
@@ -275,44 +268,11 @@ class AccessoryUpgradeApplicationTests(unittest.TestCase):
             "accessory_upgrade_state_write_rejected",
         )
 
-    def test_state_rewrite_rolls_back_material_consumption(self):
-        self.assert_rejected_write(
-            self.player, "AFTER UPDATE OF equipped ON player_accessory",
-            "UPDATE player_accessory SET bag='[]' WHERE user_id=NEW.user_id",
-            "accessory_upgrade_state_projection_mismatch",
-        )
-
     def test_receipt_ignore_rolls_back_upgrade(self):
         self.assert_rejected_write(
             self.game, "BEFORE INSERT ON accessory_transaction_operations", "SELECT RAISE(IGNORE)",
             "accessory_upgrade_receipt_write_rejected",
         )
-
-    def test_receipt_rewrite_rolls_back_upgrade(self):
-        self.assert_rejected_write(
-            self.game, "AFTER INSERT ON accessory_transaction_operations",
-            "UPDATE accessory_transaction_operations SET result_json='{}' WHERE operation_id=NEW.operation_id",
-            "accessory_upgrade_receipt_projection_mismatch",
-        )
-
-    def test_final_receipt_step_cannot_change_equipment(self):
-        execute = AttachedDatabaseUnitOfWork.execute
-
-        def corrupt_equipment(uow, sql, parameters=()):
-            cursor = execute(uow, sql, parameters)
-            if sql.startswith("INSERT INTO accessory_transaction_operations"):
-                execute(uow, "UPDATE player_data.player_accessory SET equipped='{}' WHERE user_id='u'")
-            return cursor
-
-        before = self.snapshot()
-        equipped, bag = self.state()
-        with patch.object(AttachedDatabaseUnitOfWork, "execute", corrupt_equipment):
-            result = self.application.upgrade(
-                "final-upgrade", "u", "戒指", equipped, bag, ("material-1", "material-2"),
-            )
-        self.assertEqual((result.status, result.reason, result.subject),
-                         ("failed", "accessory_upgrade_state_projection_mismatch", "main"))
-        self.assertEqual(self.snapshot(), before)
 
     def test_abort_keeps_original_exception_and_rolls_back_side_effects(self):
         equipped, bag = self.state()

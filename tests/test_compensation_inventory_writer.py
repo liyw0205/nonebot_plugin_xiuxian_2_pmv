@@ -5,6 +5,7 @@ import nonebot
 
 nonebot.init()
 
+from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link, strip_md_command_links
 from nonebot_plugin_xiuxian_2.features.compensation.presentation import common
 
 
@@ -37,7 +38,12 @@ def test_compensation_rewards_use_inventory_application_and_actual_quantity():
     ), patch.object(common, "_sql_message") as legacy:
         messages = common.send_reward_to_user("u", rewards)
 
-    assert messages == ["获得灵石 10 枚", "获得 太玄经 x2"]
+    link = build_md_command_link("太玄经", "查看效果 太玄经")
+    assert messages == ["获得灵石 10 枚", f"获得 {link} x2"]
+    assert strip_md_command_links(messages[1]) == "获得 太玄经 x2"
+    assert common.format_reward_delivery(rewards + [dict(rewards[1], name="未知物品")]) == [
+        "获得灵石 10 枚", f"获得 {link} x5", "获得 未知物品 x5",
+    ]
     assert inventory.calls == [
         (
             ("u", 101, "太玄经", "技能", 5),

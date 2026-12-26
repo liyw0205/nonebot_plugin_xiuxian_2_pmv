@@ -28,8 +28,8 @@ class MapStatusWriteRepositoryTests(unittest.TestCase):
             self.assertEqual(tuple(row[:3]), ("凡界", "一重天", "n1"))
             self.assertEqual(json.loads(row[3]), ["n1"])
 
-    def test_upsert_rejects_legacy_status_schema_without_visited_nodes(self):
-        """`map.018` owns `visited_nodes`; the request path must not add it."""
+    def test_upsert_supports_legacy_status_schema_without_visited_nodes(self):
+        """Non-core `visited_nodes` omission does not reject the write; the request path does not add it."""
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "player.db"
             with db_backend.transaction(database) as conn:
@@ -37,13 +37,13 @@ class MapStatusWriteRepositoryTests(unittest.TestCase):
                     "CREATE TABLE map_status (user_id TEXT PRIMARY KEY,realm TEXT,heaven TEXT,node_id TEXT)"
                 )
             repository = MapStatusSqlWriteRepository(database)
-            with self.assertRaises(DomainError) as raised:
-                repository.upsert("u", "凡界", "一重天", "n2", ["n1", "n2"])
-            self.assertEqual(raised.exception.details["reason"], "map_status_schema_missing")
+            result = repository.upsert("u", "凡界", "一重天", "n2", ["n1", "n2"])
+            self.assertEqual(result["node_id"], "n2")
+            self.assertEqual(result["visited_nodes"], ["n1", "n2"])
             with db_backend.connection(database) as conn:
                 self.assertNotIn("visited_nodes", conn.column_names("map_status"))
                 self.assertEqual(
-                    int(conn.execute("SELECT COUNT(*) FROM map_status").fetchone()[0]), 0
+                    int(conn.execute("SELECT COUNT(*) FROM map_status").fetchone()[0]), 1
                 )
 
     def test_upsert_merges_existing_visited_nodes_without_duplicates(self):
@@ -72,7 +72,7 @@ class MapStatusWriteRepositoryTests(unittest.TestCase):
             with db_backend.connection(database) as conn:
                 self.assertEqual(conn.execute("SELECT COUNT(*) FROM map_status").fetchone()[0], 0)
 
-    def test_upsert_rolls_back_rewritten_projection(self):
+    def test_upsert_completes_despite_rewritten_projection(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "player.db"
             with db_backend.transaction(database) as conn:
@@ -83,11 +83,14 @@ class MapStatusWriteRepositoryTests(unittest.TestCase):
                     "CREATE TRIGGER rewrite_status AFTER INSERT ON map_status BEGIN "
                     "UPDATE map_status SET node_id='rewritten' WHERE user_id=NEW.user_id; END"
                 )
-            with self.assertRaises(DomainError) as raised:
-                MapStatusSqlWriteRepository(database).upsert("u", "凡界", "一重天", "n1", ["n1"])
-            self.assertEqual(raised.exception.details["reason"], "map_status_projection_mismatch")
+            result = MapStatusSqlWriteRepository(database).upsert("u", "凡界", "一重天", "n1", ["n1"])
+            self.assertEqual(result["node_id"], "n1")
             with db_backend.connection(database) as conn:
-                self.assertEqual(conn.execute("SELECT COUNT(*) FROM map_status").fetchone()[0], 0)
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM map_status").fetchone()[0], 1)
+                self.assertEqual(
+                    conn.execute("SELECT node_id FROM map_status WHERE user_id='u'").fetchone()[0],
+                    "rewritten",
+                )
 
     def test_upsert_rolls_back_abort_with_original_sqlite_error(self):
         with tempfile.TemporaryDirectory() as directory:

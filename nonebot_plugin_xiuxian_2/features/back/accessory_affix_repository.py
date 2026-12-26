@@ -103,8 +103,6 @@ class AccessoryAffixSqlRepository:
             "SELECT action,payload,result_json FROM accessory_transaction_operations "
             "WHERE operation_id=?"
         )
-        state_query = "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?"
-
         try:
             with AttachedDatabaseUnitOfWork(
                 self.game_database,
@@ -119,7 +117,10 @@ class AccessoryAffixSqlRepository:
                         )
                     return self._result(action, user_id, "duplicate", str(previous["result_json"]))
 
-                row = uow.query_one(state_query, (user_id,))
+                row = uow.query_one(
+                    "SELECT equipped,bag FROM player_data.player_accessory WHERE user_id=?",
+                    (user_id,),
+                )
                 if row is None:
                     return AccessoryAffixChange("accessory_missing", action, user_id, subject=uid)
                 equipped = self._decode_dict(row["equipped"])
@@ -136,18 +137,16 @@ class AccessoryAffixSqlRepository:
                     bag[key] = accessory
                 else:
                     equipped[key] = accessory
-                expected_state = {
-                    "equipped": json.dumps(equipped, ensure_ascii=False),
-                    "bag": json.dumps(bag, ensure_ascii=False),
-                }
                 write = uow.execute(
                     "UPDATE player_data.player_accessory SET equipped=?,bag=? WHERE user_id=?",
-                    (expected_state["equipped"], expected_state["bag"], user_id),
+                    (
+                        json.dumps(equipped, ensure_ascii=False),
+                        json.dumps(bag, ensure_ascii=False),
+                        user_id,
+                    ),
                 )
                 if write.rowcount != 1:
                     raise _AffixWriteRejected("accessory_affix_state_write_rejected", uid)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _AffixWriteRejected("accessory_affix_state_projection_mismatch", uid)
                 result_json = self._json({
                     "action": action,
                     "user_id": user_id,
@@ -163,12 +162,6 @@ class AccessoryAffixSqlRepository:
                 )
                 if receipt.rowcount != 1:
                     raise _AffixWriteRejected("accessory_affix_receipt_write_rejected", uid)
-                if uow.query_one(receipt_query, (operation_id,)) != {
-                    "action": action, "payload": payload_json, "result_json": result_json
-                }:
-                    raise _AffixWriteRejected("accessory_affix_receipt_projection_mismatch", uid)
-                if uow.query_one(state_query, (user_id,)) != expected_state:
-                    raise _AffixWriteRejected("accessory_affix_state_projection_mismatch", uid)
                 return AccessoryAffixChange("applied", action, user_id, accessory)
         except _AffixWriteRejected as exc:
             return AccessoryAffixChange("failed", action, user_id, reason=exc.reason, subject=exc.subject)

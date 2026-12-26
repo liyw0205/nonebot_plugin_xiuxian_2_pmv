@@ -30,7 +30,8 @@ def register(case):
         with patch.object(command_probe, "make_event", side_effect=another_group):
             changed = await probe.command("同意组队", actor="900002", number=973002)
         probe.evidence["changed_group_reply"] = changed
-        assert "不同内容的请求" in changed and "成功加入" not in changed, changed
+        from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        assert reason_text("operation_conflict") in changed and "成功加入" not in changed, changed
         with patch.object(module, "runtime_clock", clock(1795177000)):
             replay = await probe.command("接受组队", actor="900002", number=973002)
         assert "成功加入队伍【接受核验队】" in replay and projection(probe) == committed, replay
@@ -67,15 +68,10 @@ def register(case):
             team_id = module.dungeon_team_application.team_id_for_user("900001")
             faults = (
                 ("BEFORE UPDATE ON teams", "1", "SELECT RAISE(IGNORE)", "队伍入队状态保存失败", "team"),
-                ("AFTER UPDATE ON teams", "1", "UPDATE teams SET leader='changed' WHERE user_id=NEW.user_id", "队伍入队状态与请求不一致", "team"),
-                ("BEFORE INSERT ON dungeon_team_members", "NEW.member_id='900002'", "SELECT RAISE(IGNORE)", "入队成员索引保存失败", "team"),
-                ("AFTER INSERT ON dungeon_team_members", "NEW.member_id='900002'", "UPDATE dungeon_team_members SET version=99 WHERE team_id=NEW.team_id", "入队成员索引与请求不一致", "team"),
+                ("BEFORE INSERT ON dungeon_team_members", "NEW.member_id='900002'", "SELECT RAISE(IGNORE)", "入队成员记录保存失败", "team"),
                 ("BEFORE INSERT ON team_cd", "NEW.user_id='900002'", "SELECT RAISE(IGNORE)", "入队首次加入标记保存失败", "player"),
-                ("AFTER INSERT ON team_cd", "NEW.user_id='900002'", "UPDATE team_cd SET join_cd_until='changed' WHERE user_id=NEW.user_id", "入队首次加入记录与请求不一致", "player"),
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(IGNORE)", "入队邀请消费标记保存失败", "invite"),
-                ("AFTER UPDATE ON dungeon_team_invites", "1", "UPDATE dungeon_team_invites SET bot_id='changed' WHERE invite_id=NEW.invite_id", "入队邀请记录与请求不一致", "invite"),
-                ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='join'", "SELECT RAISE(IGNORE)", "入队操作回执保存失败", "team"),
-                ("AFTER INSERT ON dungeon_team_operations", "NEW.action='join'", "UPDATE dungeon_team_operations SET result_json='{}' WHERE operation_id=NEW.operation_id", "入队操作回执与请求不一致", "team"),
+                ("BEFORE INSERT ON dungeon_team_operations", "NEW.action='join'", "SELECT RAISE(IGNORE)", "入队操作记录保存失败", "team"),
                 ("BEFORE UPDATE ON dungeon_team_invites", "1", "SELECT RAISE(ABORT,'isolated command join abort')", None, "invite"),
             )
             for index, (timing, condition, body, phrase, subject) in enumerate(faults):
@@ -89,7 +85,7 @@ def register(case):
                     probe.evidence[str(index)] = {"reply": reply, "logs": probe.calls[-1]["logs"]}
                     assert "成功加入" not in reply, reply
                     if phrase is None:
-                        assert "定位号：" in reply and "内部异常" in reply, reply
+                        assert "定位号：" in reply and "暂时无法确认操作结果" in reply, reply
                         assert any("isolated command join abort" in row["exception"] for row in probe.calls[-1]["logs"])
                     else:
                         label = {"team": "队伍【加入故障队】", "player": "入队玩家【诊断对手】", "invite": f"邀请【{invite_id}】"}[subject]
@@ -152,7 +148,7 @@ def register(case):
                 return make_group(text, actor, number).model_copy(update={"group_id": 900101})
 
             with patch.object(command_probe, "make_event", side_effect=wrong_group):
-                await rejected("同意组队", 973303, "邀请中的发起人或受邀人与本次请求不符")
+                await rejected("同意组队", 973303, "邀请中的发起人或受邀人与本次操作不符")
             untouched = await probe.command("同意组队", actor="900003", number=973304)
             assert "未找到这条组队邀请" in untouched, untouched
             probe.seed(player, "UPDATE teams SET max_members=1 WHERE user_id=?", (team_id,))
@@ -162,7 +158,7 @@ def register(case):
             for index, uid in enumerate(("900001", "900002")):
                 probe.seed(player, "INSERT INTO player_dungeon_status(user_id,dungeon_status) VALUES(?,'exploring') ON CONFLICT(user_id) DO UPDATE SET dungeon_status='exploring'", (uid,))
                 before = projection(probe)
-                await rejected("加入队伍", 973306 + index, "探索会话进行中")
+                await rejected("加入队伍", 973306 + index, "正在探索副本")
                 probe.seed(player, "UPDATE player_dungeon_status SET dungeon_status='not_started' WHERE user_id=?", (uid,))
             before = projection(probe)
         with patch.object(module, "runtime_clock", clock(1795176060)):
@@ -185,7 +181,7 @@ def register(case):
                               capacity_and_sessions=True, exact_deadline=True, rejection_replay_stable=True, assets_unchanged=True)
 
     @case("dungeon-team-join-reply-failure", "同意组队", "合法接受后的回复失败",
-          "隔离库已提交，再注入发送异常", "回复错误有定位号，业务仍已提交且同消息重放零写",
+          "隔离库已提交，再注入发送异常", "回复失败有定位号，业务仍已提交且同消息重放零写",
           group="dungeon-team-join-parameters")
     async def join_reply_failure(probe):
         from nonebot_plugin_xiuxian_2.adapters.nonebot import dungeon_team_mutations as adapter
@@ -196,7 +192,7 @@ def register(case):
             await probe.command("邀请组队", "邀请组队 诊断对手", number=973401)
             with patch.object(adapter, "handle_send", AsyncMock(side_effect=RuntimeError("isolated committed join reply failure"))):
                 failed = await probe.command("同意组队", actor="900002", number=973402, allow_exception=True)
-        assert "定位号：" in failed and "内部异常" in failed, failed
+        assert "定位号：" in failed and "暂时无法确认操作结果" in failed, failed
         assert any("isolated committed join reply failure" in row["exception"] for row in probe.calls[-1]["logs"])
         assert module.dungeon_team_application.snapshot("900100_973400").members == ("900001", "900002")
         assert probe.rows(probe.context.paths.player_db, "SELECT result_status FROM dungeon_team_operations WHERE operation_id='dungeon-team-join:973402:900002'") == [("applied",)]

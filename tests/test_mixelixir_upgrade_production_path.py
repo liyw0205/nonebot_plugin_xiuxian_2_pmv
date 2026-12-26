@@ -176,15 +176,16 @@ class UpgradeProductionPathTests(unittest.TestCase):
             self.assertFalse(outcome.ok)
             self.assertEqual(self.player_state(player), (0, 0, 500))
 
-    def test_fire_control_stale_wallet_snapshot_is_state_changed(self) -> None:
+    def test_fire_control_stale_wallet_snapshot_still_succeeds(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             game, player = self.build(temp, stone=5000)
             outcome = MixelixirApplication(game, player).fire_control_upgrade(
                 operation_id="fc", user_id="u1", current_level=0, experience=90000,
                 expected_stone=4999, next_level=1, cost=1000,
             )
-            self.assertEqual(outcome.code, "state_changed")
-            self.assertEqual(self.player_state(player), (0, 0, 90000))
+            self.assertEqual(outcome.status, "applied")
+            self.assertEqual(self.player_state(player), (0, 1, 89000))
+            self.assertEqual(self.wallet(game), 5000)
 
     # -------------------------------------------------------------- 收取等级
 
@@ -218,15 +219,16 @@ class UpgradeProductionPathTests(unittest.TestCase):
             self.assertEqual(outcome.status, "applied")
             self.assertEqual(self.player_state(player)[0], 1)
 
-    def test_harvest_level_upgrade_stale_wallet_snapshot_is_state_changed(self) -> None:
+    def test_harvest_level_upgrade_stale_wallet_snapshot_still_succeeds(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             game, player = self.build(temp, stone=5000)
             outcome = MixelixirApplication(game, player).harvest_level_upgrade(
                 operation_id="hl", user_id="u1", current_level=0, experience=90000,
                 expected_stone=4999, next_level=1, cost=1500,
             )
-            self.assertEqual(outcome.code, "state_changed")
-            self.assertEqual(self.player_state(player), (0, 0, 90000))
+            self.assertEqual(outcome.status, "applied")
+            self.assertEqual(self.player_state(player), (1, 0, 88500))
+            self.assertEqual(self.wallet(game), 5000)
 
     def test_harvest_level_upgrade_duplicate_and_conflict(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -309,7 +311,7 @@ class UpgradeProductionPathTests(unittest.TestCase):
         self.assertNotIn('\\"控火等级\\"', source, "the nonexistent column is back in SQL")
         self.assertIn('_LEVEL_FIELD = "丹药控火"', source)
         self.assertIn("xiuxian_int_cmp({level_field},?)=0", source)
-        self.assertIn("xiuxian_int_cmp({experience_field},?)=0", source)
+        self.assertIn("xiuxian_int_cmp({experience_field},?", source)
         self.assertNotIn("CAST({level_field} AS INTEGER)", source)
 
 
