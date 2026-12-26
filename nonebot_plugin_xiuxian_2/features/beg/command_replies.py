@@ -1,11 +1,26 @@
 from __future__ import annotations
 
+import re
+from typing import Any, Callable, Mapping
+
 from ...core.player_reasons import reason_text
 
-from typing import Any, Mapping
+
+def _plain_reward_name(value: Any) -> str:
+    # 历史展示字段可能已含链接；不要把协议串交给模板或纯文本通道。
+    name = " ".join(value.splitlines()).strip() if isinstance(value, str) else ""
+    link = re.fullmatch(r"\[([^\]]+)\]\([^)]+\)", name)
+    if link:
+        name = link[1].strip()
+    if not name or "mqqapi://" in name.lower():
+        return "未知物品"
+    # 残缺的左括号会让降级器跨行匹配到下一件物品的链接。
+    return name.replace("[", "【").replace("]", "】")
 
 
-def render_beg_reply(result: Mapping[str, Any]) -> str:
+def render_beg_reply(
+    result: Mapping[str, Any], *, reward_name: Callable[[Mapping[str, Any]], str] | None = None,
+) -> str:
     action = str(result.get("action", ""))
     status = str(result.get("status", "failed"))
     if action == "help" and status in {"ok", "help"}:
@@ -50,8 +65,14 @@ def render_beg_reply(result: Mapping[str, Any]) -> str:
         message = f"你获得了 {result['stone_reward']} 枚灵石。"
     elif action == "novice_claim":
         lines = ["**新手礼包**", "---", "已发放" if replayed else "领取成功", f"获得灵石 {result['stone']} 枚"]
-        for reward in result.get("rewards", ()):
-            lines.append(f"获得 {reward['name']} x{reward['amount']}")
+        for reward in result.get("rewards") or ():
+            if not isinstance(reward, Mapping):
+                continue
+            name = _plain_reward_name(reward.get("name"))
+            if reward_name and not replayed and name == reward.get("name"):
+                name = reward_name(reward)
+            amount = str(reward.get("amount", ""))
+            lines.append(f"获得 {name} x{amount if amount.isdecimal() else '?'}")
         message = "\n".join(lines)
     else:
         return "机缘领取未完成，请稍后重试。"
