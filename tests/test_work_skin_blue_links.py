@@ -60,6 +60,28 @@ def test_work_list_has_blue_task_name_and_skin_labels(work_env):
     assert "mqqapi://" not in sent["kwargs"]["fallback_msg"]
 
 
+def test_available_offer_links_task_and_known_reward_without_fallback_urls(work_env, monkeypatch):
+    _, captured, ev = work_env
+    monkeypatch.setattr(wc.items, "get_data_by_item_id", lambda item_id: {
+        "name": "灵草&水/火", "level": "一品", "type": "药材",
+    } if item_id == 9 else None)
+    work = {
+        "refresh_time": "2026-12-26 15:00:00",
+        "tasks": {"除妖卫道": {"time": 20, "item_id": 9, "rate": 85, "award": 10000}},
+        "task_order": ["除妖卫道"],
+    }
+    msg = asyncio.run(wc.get_work_status_message(
+        "u1", work, status_result=(3, work), user_info={"work_num": 2},
+    ))
+    asyncio.run(wc.send_work_message(None, ev, msg))
+    sent = captured[0]
+    assert "[除妖卫道](mqqapi://aio/inlinecmd?command=%E6%82%AC%E8%B5%8F%E4%BB%A4%E6%8E%A5%E5%8F%96%201&" in sent["msg"]
+    assert "一品:[灵草&水/火](mqqapi://aio/inlinecmd?command=%E6%9F%A5%E7%9C%8B%E6%95%88%E6%9E%9C%20%E7%81%B5%E8%8D%89%26%E6%B0%B4%2F%E7%81%AB&" in sent["msg"]
+    assert "请输入【悬赏令接取+编号】领公文" in sent["kwargs"]["fallback_msg"]
+    assert "一品:灵草&水/火" in sent["kwargs"]["fallback_msg"]
+    assert "mqqapi://" not in sent["kwargs"]["fallback_msg"]
+
+
 def test_completed_work_links_to_settlement_after_skin(work_env):
     _, captured, ev = work_env
     work = {"scheduled_time": "除妖卫道"}
