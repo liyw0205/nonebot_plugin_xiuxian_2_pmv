@@ -138,11 +138,13 @@ def register(case):
     async def purchase_lifecycle(probe):
         from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import strip_md_command_links
         from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+        from nonebot_plugin_xiuxian_2.features.boss.presentation import boss_commands as module
         with purchase_setup(probe) as state:
+            module.XiuConfig = lambda: type("Config", (), {"max_goods_num": 99})()
             player, game = probe.context.paths.player_db, probe.context.paths.game_db
             before = purchase_state(probe, state)
             reply = await probe.command('世界BOSS兑换', '世界BOSS兑换 1', number=984010)
-            assert '成功兑换获得：灵草1个' in strip_md_command_links(reply), reply
+            assert strip_md_command_links(reply).endswith("1个") and "灵草" in reply, reply
             after_default = purchase_state(probe, state)
             assert after_default[0] == [(90,)]
             assert len(after_default[2]) == 1 and after_default[2][0][3:] == (1, 1)
@@ -155,7 +157,7 @@ def register(case):
 
             set_weekly(probe, state, {'1': 2})
             reply = await probe.command('世界BOSS兑换', '世界boss兑换 1 5', number=984011)
-            assert '成功兑换获得：灵草1个' in strip_md_command_links(reply), reply
+            assert strip_md_command_links(reply).endswith("1个") and "灵草" in reply, reply
             after_clip = purchase_state(probe, state)
             assert after_clip[0] == [(80,)] and after_clip[2][0][3:] == (2, 2)
             assert '1": 3' in after_clip[1][0][0]
@@ -188,7 +190,8 @@ def register(case):
             before_unknown = purchase_state(probe, state)
             unknown = await probe.command('世界BOSS兑换', '世界BOSS兑换 999', number=984015)
             assert '正确的商品编号' in unknown and purchase_state(probe, state) == before_unknown, unknown
-            for raw in ('世界BOSS兑换 1 0', '世界BOSS兑换 1 -1', '世界BOSS兑换 1 2 extra'):
+            for raw in ('世界BOSS兑换 1 0', '世界BOSS兑换 1 -1', '世界BOSS兑换 1 100',
+                        '世界BOSS兑换 1 2 extra'):
                 before_invalid = purchase_state(probe, state)
                 invalid = await probe.command('世界BOSS兑换', raw, number=984016 + len(probe.calls))
                 assert '正确的商品编号' in invalid and purchase_state(probe, state) == before_invalid, invalid

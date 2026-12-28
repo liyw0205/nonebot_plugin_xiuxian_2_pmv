@@ -30,6 +30,7 @@ from ....compatibility.framework import CommandArg
 from ....infrastructure.config.game_catalog import jsondata
 from datetime import datetime, timedelta
 from ....infrastructure.config.main import XiuConfig, convert_rank, JsonConfig, added_ranks
+from ....core.quantity import parse_quantity
 from ....infrastructure.observability.economy_log import safe_log_economy_change
 from ...economy_ledger.contribution_flow import (
     ContributionFlowApplication,
@@ -144,10 +145,7 @@ def _parse_practice_count(raw: str, maximum: int) -> int | None:
     value = str(raw or "").strip()
     if not value:
         return 1
-    if not value.isdecimal():
-        return None
-    count = int(value)
-    return count if 0 < count <= maximum else None
+    return parse_quantity(value, maximum)
 
 
 def _spirit_vein_tianti_multiplier() -> float:
@@ -3769,14 +3767,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     user_id = user_info["user_id"]
     msg = args.extract_plain_text().strip()
     shop_parts = msg.split()
-    if len(shop_parts) not in {1, 2} or not all(part.isdecimal() for part in shop_parts):
+    if len(shop_parts) not in {1, 2} or not shop_parts[0].isdecimal():
         msg = "请输入正确的商品编号！"
         await handle_send(bot, event, msg, md_type="宗门", k1="兑换", v1="宗门兑换", k2="宗门", v2="我的宗门", k3="商店", v3="宗门商店")
         await sect_buy.finish()
     shop_id = shop_parts[0]
-    quantity = int(shop_parts[1]) if len(shop_parts) == 2 else 1
-    if quantity <= 0:
-        msg = "兑换数量必须是正整数！"
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(shop_parts[1], maximum) if len(shop_parts) == 2 else 1
+    if quantity is None:
+        msg = f"兑换数量必须是正整数，每次最多兑换{maximum}件！"
         await handle_send(bot, event, msg, md_type="宗门", k1="兑换", v1="宗门兑换", k2="宗门", v2="我的宗门", k3="商店", v3="宗门商店")
         await sect_buy.finish()
 
@@ -3812,7 +3811,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         unit_cost=item_data["cost"],
         weekly_limit=item_data["weekly_limit"],
         legacy_purchased=already_purchased,
-        max_goods_num=XiuConfig().max_goods_num,
+        max_goods_num=maximum,
     )
     purchase_data = purchase_outcome.data or {}
     result = type("SectPurchaseView", (), purchase_data)()

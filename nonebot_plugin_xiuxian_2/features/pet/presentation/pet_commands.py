@@ -10,6 +10,7 @@ from ....adapters.nonebot.matchers import on_command
 from ....infrastructure.messaging.delivery import delivery_service
 from ...base.keyword_page import next_page_command, page_command
 from ....infrastructure.config.main import XiuConfig
+from ....core.quantity import parse_quantity
 from ....infrastructure.config.item_catalog import Items
 from ....adapters.nonebot.cooldown import Cooldown
 from ..storage import (
@@ -161,20 +162,12 @@ def _parse_feed_args(text: str):
     if not text:
         return "", 0
 
-    parts = text.split()
-    count = 1
-
-    if len(parts) >= 2 and parts[-1].isdigit():
-        count = int(parts[-1])
-        item_name = "".join(parts[:-1]).strip()
-    else:
-        match = re.match(r"^(.+?)(?:[xX*×])?(\d+)$", text)
-        if match:
-            item_name = match.group(1).strip()
-            count = int(match.group(2))
-        else:
-            item_name = text.strip()
-
+    # 兼容“恒心草 2”“恒心草x2”和“恒心草2”，不要把负号吞进物品名。
+    match = re.fullmatch(r"(.+?)(?:\s*[xX*×]\s*|\s+)?([+-]?\d+)", text)
+    if not match:
+        return text, 1
+    item_name = "".join(match.group(1).split())
+    count = parse_quantity(match.group(2), XiuConfig().max_goods_num)
     return item_name, count
 
 
@@ -1549,8 +1542,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     if not item_name:
         await handle_send(bot, event, "用法：宠物喂食 材料名 [数量]\n例如：宠物喂食 恒心草 10")
         return
-    if count <= 0:
-        await handle_send(bot, event, "宠物喂食数量必须大于0！")
+    if count is None:
+        await handle_send(bot, event, f"宠物喂食数量必须为1至{XiuConfig().max_goods_num}的整数！")
         return
 
     item_id, item_info = _resolve_item_name(item_name)

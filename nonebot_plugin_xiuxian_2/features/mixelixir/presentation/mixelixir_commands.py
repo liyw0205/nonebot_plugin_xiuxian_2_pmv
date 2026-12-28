@@ -31,6 +31,7 @@ from ..mixelixirutil import get_mix_elixir_msg, tiaohe, check_mix, make_dict, ge
 from .. import harvest_rules
 from ..harvest_view import MixelixirHarvestFieldApplication
 from ....infrastructure.config.main import convert_rank, XiuConfig, added_ranks
+from ....core.quantity import parse_quantity
 from datetime import datetime
 from ..mix_elixir_config import MIXELIXIRCONFIG
 from ....paths import get_paths
@@ -595,13 +596,14 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
         await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="药材", v2="药材背包", k3="帮助", v3="炼丹帮助")
         await mix_make.finish()
     else:
-        zhuyao_name = matched.groups()[0]
-        zhuyao_num = int(matched.groups()[1])  # 数量一定会有
-        yaoyin_name = matched.groups()[2]
-        yaoyin_num = int(matched.groups()[3])
-        fuyao_name = matched.groups()[4]
-        fuyao_num = int(matched.groups()[5])
-        ldl_name = matched.groups()[6]
+        zhuyao_name, main_raw, yaoyin_name, guide_raw, fuyao_name, side_raw, ldl_name = matched.groups()
+        maximum = XiuConfig().max_goods_num
+        zhuyao_num = parse_quantity(main_raw, maximum)
+        yaoyin_num = parse_quantity(guide_raw, maximum)
+        fuyao_num = parse_quantity(side_raw, maximum)
+        if None in (zhuyao_num, yaoyin_num, fuyao_num):
+            await handle_send(bot, event, f"主药、药引、辅药的数量必须分别为1至{maximum}的整数。", md_type="炼丹")
+            return
         recipe_key = (
             f"主药{zhuyao_name}{zhuyao_num}"
             f"药引{yaoyin_name}{yaoyin_num}"

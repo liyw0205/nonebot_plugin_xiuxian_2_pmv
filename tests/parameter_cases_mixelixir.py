@@ -226,11 +226,12 @@ def register(case):
             probe.rows(game, "SELECT mixelixir_num FROM user_xiuxian WHERE user_id='900001'"),
             before_mix,
         )
-        text = await probe.command(
-            "配方",
-            "配方 主药恒心草0药引恒心草1辅药恒心草3丹炉寒铁铸心炉",
-            number=919004,
-        )
+        for index, (main, guide, side) in enumerate((("0", "1", "3"), ("3", "999999", "3"), ("3", "1", "9" * 5000))):
+            text = await probe.command(
+                "配方", f"配方 主药恒心草{main}药引恒心草{guide}辅药恒心草{side}丹炉寒铁铸心炉",
+                number=919004 + index,
+            )
+            assert "主药、药引、辅药" in text and "数量必须" in text, text
         after = (
             probe.rows(game, "SELECT goods_id,goods_num FROM back WHERE user_id='900001' ORDER BY goods_id"),
             probe.rows(game, "SELECT mixelixir_num FROM user_xiuxian WHERE user_id='900001'"),
@@ -240,7 +241,6 @@ def register(case):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='mix_elixir_info'",
             ) else [],
         )
-        assert "主药" in text and "数量是否足够" in text, text
         assert after == before, (before, after)
         assert probe.rows(game, "SELECT COUNT(*) FROM mixelixir_refine_tasks")[0][0] == 0
         probe.evidence.update(reply=text, unchanged=True)

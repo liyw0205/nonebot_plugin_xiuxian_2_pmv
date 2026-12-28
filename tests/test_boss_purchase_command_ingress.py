@@ -17,6 +17,7 @@ import tests  # Establish isolated data paths before plugin imports.
 
 from nonebot_plugin_xiuxian_2.adapters.nonebot.markdown import build_md_command_link, strip_md_command_links
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError
+from nonebot_plugin_xiuxian_2.core.quantity import parse_quantity
 from nonebot_plugin_xiuxian_2.features.boss.application import BossApplication
 from nonebot_plugin_xiuxian_2.features.boss.purchase_command_application import BossPurchaseCommandApplication
 from nonebot_plugin_xiuxian_2.features.boss.purchase_command_replies import render_boss_purchase_reply
@@ -131,6 +132,8 @@ def _handler(context):
         raise _Finished
 
     namespace = {
+        "XiuConfig": lambda: SimpleNamespace(max_goods_num=99),
+        "parse_quantity": parse_quantity,
         "assign_bot": assign_bot,
         "check_user": Mock(return_value=(True, {"user_id": "u"}, "")),
         "handle_send": send,
@@ -192,7 +195,7 @@ def test_unknown_purchase_reward_stays_plain():
     assert render_boss_purchase_reply(result).startswith("道友成功兑换获得：未知物品2个")
 
 
-@pytest.mark.parametrize("raw", ["", "1 0", "1 -1", "0 1", "1.5", "1 2 3", "9" * 100])
+@pytest.mark.parametrize("raw", ["", "1 0", "1 -1", "1 100", "1 999999", "0 1", "1.5", "1 2 3", "9" * 100])
 def test_invalid_command_arguments_do_not_read_or_write(tmp_path, raw):
     context = _context(tmp_path)
     handler = _handler(context)

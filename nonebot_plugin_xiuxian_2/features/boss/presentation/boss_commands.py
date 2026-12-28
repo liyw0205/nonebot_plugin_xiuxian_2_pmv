@@ -43,6 +43,7 @@ from ...combat_settlement.engine import Boss_fight
 from ....infrastructure.config.item_catalog import Items
 _items_instance = None
 from ....core.number_format import number_to
+from ....core.quantity import parse_quantity
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
 from ....infrastructure.messaging.text_image import get_msg_pic
@@ -1633,9 +1634,10 @@ async def boss_integral_use_(bot: Bot, event: GroupMessageEvent | PrivateMessage
         await boss_integral_use.finish()
         return
     item_id = int(match.group(1))
-    quantity = int(match.group(2) or "1")
-    if item_id <= 0 or quantity <= 0:
-        await handle_send(bot, event, "请输入正确的商品编号和数量！", md_type="世界BOSS", k1="兑换", v1="世界BOSS兑换", k2="商店", v2="世界BOSS商店", k3="信息", v3="世界BOSS信息")
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(match.group(2) or "1", maximum)
+    if item_id <= 0 or quantity is None:
+        await handle_send(bot, event, f"请输入正确的商品编号和数量！每次可兑换1至{maximum}件。", md_type="世界BOSS", k1="兑换", v1="世界BOSS兑换", k2="商店", v2="世界BOSS商店", k3="信息", v3="世界BOSS信息")
         await boss_integral_use.finish()
         return
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()

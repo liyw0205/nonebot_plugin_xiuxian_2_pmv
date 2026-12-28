@@ -23,6 +23,7 @@ from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig, base_rank
+from ....core.quantity import parse_quantity
 from ..schemas import (
     MapCombatLifecycleResult,
     MapDongfuBuildResult,
@@ -1548,13 +1549,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         return
 
     seed_name = parts[0]
-    try:
-        num = int(parts[1])
-    except ValueError:
-        await handle_send(bot, event, "数量必须是整数。")
-        return
-    if num <= 0:
-        await handle_send(bot, event, "数量需大于0。")
+    maximum = XiuConfig().max_goods_num
+    num = parse_quantity(parts[1], maximum)
+    if num is None:
+        await handle_send(bot, event, f"数量必须是整数，数量需大于0且不超过{maximum}。")
         return
 
     map_data = _load_map_data()
@@ -1582,7 +1580,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     outcome = map_application.purchase_seed(
         operation_id=operation_id, user_id=uid, item_id=seed_id,
         item_name=seed["name"], quantity=num, unit_cost=seed["price"],
-        expected_stone=int(user_info.get("stone", 0)), max_goods_num=XiuConfig().max_goods_num,
+        expected_stone=int(user_info.get("stone", 0)), max_goods_num=maximum,
         clock=runtime_clock,
     )
     data = result_data(outcome.data)

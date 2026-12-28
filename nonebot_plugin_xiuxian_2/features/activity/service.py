@@ -8,6 +8,7 @@ from loguru import logger
 
 from ...core.errors import DomainError, OperationConflictError
 from ...core.numeric import require_exact_integer
+from ...core.quantity import parse_quantity
 from ...infrastructure.database import request_hash
 from ...paths import get_paths
 from ...infrastructure.ids import UUIDGenerator
@@ -1266,12 +1267,9 @@ def _parse_shop_query(query: str) -> tuple[str, int]:
     if not text:
         return "", 1
     parts = text.split()
-    if len(parts) >= 2:
-        try:
-            quantity = int(parts[-1])
-        except ValueError:
-            return text, 1
-        return " ".join(parts[:-1]).strip(), quantity
+    if len(parts) >= 2 and parts[-1].lstrip("+-").isdecimal():
+        quantity = parse_quantity(parts[-1], XiuConfig().max_goods_num)
+        return " ".join(parts[:-1]).strip(), quantity or 0
     return text, 1
 
 
@@ -1323,8 +1321,9 @@ def claim_point_shop_item(
                 return _redemption_rejection(replay.status, "兑换请求冲突，请重新发送", detailed_result)
             return True, replay.response
     target, quantity = _parse_shop_query(query)
-    if quantity <= 0:
-        return _redemption_rejection("invalid_amount", "活动购买数量必须为正整数", detailed_result)
+    maximum = XiuConfig().max_goods_num
+    if not 1 <= quantity <= maximum:
+        return _redemption_rejection("invalid_amount", f"活动购买数量必须为正整数，每次最多{maximum}份", detailed_result)
     if not target:
         return _redemption_rejection("query_required", "请发送：活动购买 灵石补给", detailed_result)
 

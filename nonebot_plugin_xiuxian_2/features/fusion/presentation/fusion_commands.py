@@ -4,6 +4,7 @@ from ....compatibility.framework import CommandArg
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.command_guard import guard_command, result_failure
 from ....infrastructure.config.main import XiuConfig
+from ....core.quantity import parse_quantity
 from ....infrastructure.database.game_storage import XiuxianDateManage
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -93,7 +94,7 @@ async def fusion_item_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
     args_str = args.extract_plain_text().strip()
     item_name, quantity = parse_fusion_args(args_str)
     if quantity is None:
-        await handle_send(bot, event, "合成数量必须是正整数！", md_type="合成")
+        await handle_send(bot, event, f"合成数量必须是正整数，每次最多{XiuConfig().max_goods_num}次！", md_type="合成")
         await fusion_item.finish()
     
     equipment_id, equipment = _items().get_data_by_item_name(item_name)
@@ -136,7 +137,7 @@ async def force_fusion_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     args_str = args.extract_plain_text().strip()
     item_name, quantity = parse_fusion_args(args_str)
     if quantity is None:
-        await handle_send(bot, event, "合成数量必须是正整数！", md_type="合成")
+        await handle_send(bot, event, f"合成数量必须是正整数，每次最多{XiuConfig().max_goods_num}次！", md_type="合成")
         await force_fusion.finish()
     
     equipment_id, equipment = _items().get_data_by_item_name(item_name)
@@ -154,11 +155,10 @@ async def force_fusion_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
 def parse_fusion_args(args_str):
     parts = str(args_str).rsplit(maxsplit=1)
     if len(parts) == 2:
-        try:
-            quantity = int(parts[1])
-        except ValueError:
-            return str(args_str).strip(), 1
-        return parts[0].strip(), quantity if quantity > 0 else None
+        # 数字尾缀是数量，不因位数过长而误当成物品名。
+        raw = parts[1]
+        if raw.lstrip("+-")[:1].isdigit():
+            return parts[0].strip(), parse_quantity(raw, XiuConfig().max_goods_num)
     return str(args_str).strip(), 1
 
 
@@ -171,8 +171,9 @@ async def general_fusion(user_id, equipment_id, equipment, operation_id, quantit
     :return: (成功与否, 消息)
     """
     quantity = int(quantity)
-    if quantity <= 0:
-        return False, "合成数量必须是正整数！"
+    maximum = XiuConfig().max_goods_num
+    if not 1 <= quantity <= maximum:
+        return False, f"合成数量必须是正整数，每次最多{maximum}次！"
     # 先回放：成功后 limit/库存变化会挡住同事件幂等。
     if quantity == 1:
         prior = fusion_application.apply_result(operation_id)

@@ -17,6 +17,7 @@ import pytest
 
 from nonebot_plugin_xiuxian_2.core.errors import ConflictError, DomainError
 from nonebot_plugin_xiuxian_2.core.player_reasons import reason_text
+from nonebot_plugin_xiuxian_2.core.quantity import parse_quantity
 from nonebot_plugin_xiuxian_2.features.arena.application import ArenaApplication
 from nonebot_plugin_xiuxian_2.features.arena.migrations import (
     apply_arena_purchase,
@@ -134,6 +135,7 @@ def _handlers(context):
         "ArenaPurchaseResult", "ArenaChallengeSettlementResult",
     })
     namespace = _load(FACADE, {
+        "parse_quantity": parse_quantity,
         **result_types, "re": re, "ConflictError": ConflictError, "DomainError": DomainError, "logger": Mock(),
         "CommandArg": lambda: None, "assign_bot": assign_bot, "handle_send": send,
         "send_msg_handler": send_battle, "arena_application": context.application,
@@ -273,8 +275,8 @@ def test_purchase_reused_event_with_changed_original_quantity_or_item_is_conflic
     assert _query(context.game, "SELECT COUNT(*) FROM arena_purchase_operations") == [(1,)]
 
 
-@pytest.mark.parametrize("raw", ["1 0", "1 -1", "1 " + "9" * 5000, "9" * 5000 + " 1", "1 2 extra"],
-                         ids=["zero", "negative", "long-quantity", "long-id", "extra-argument"])
+@pytest.mark.parametrize("raw", ["1 0", "1 -1", "1 100", "1 " + "9" * 5000, "9" * 5000 + " 1", "1 2 extra"],
+                         ids=["zero", "negative", "over-limit", "long-quantity", "long-id", "extra-argument"])
 def test_purchase_invalid_quantity_or_overlong_input_never_reaches_receipt_or_writer(tmp_path, raw):
     context = _context(tmp_path)
     handlers = _handlers(context)

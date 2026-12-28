@@ -111,6 +111,10 @@ def register(case):
                 (1, "炼体药浴 虚构药材x1", "不存在或不是药材"),
                 (2, f"炼体药浴 {herb}x0", "用法"),
                 (3, f"炼体药浴 {other_herb}x1", "当前时段无效，未消耗"),
+                (30, f"炼体药浴 {herb}x1 {herb}x0", "数量"),
+                (31, f"炼体药浴 {herb} -2", "数量"),
+                (32, f"炼体药浴 {herb}x999999", "数量"),
+                (33, f"炼体药浴 {herb} " + "9" * 5000, "数量"),
             ):
                 probe.clear_cooldowns()
                 reply = await probe.command("炼体药浴", text, number=979_801 + offset)

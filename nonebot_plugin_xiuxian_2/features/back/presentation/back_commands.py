@@ -45,6 +45,7 @@ from ...buff.presentation.buff_commands import use_two_exp_token
 from ...arena.presentation.arena_commands import use_arena_challenge_ticket
 
 from ....infrastructure.config.main import XiuConfig, convert_rank, added_ranks
+from ....core.quantity import parse_quantity
 from ..application import BackApplication
 from ...economy_ledger.item_flow import ItemFlowApplication, format_item_flow
 from ..capacity_view import (
@@ -668,6 +669,11 @@ async def goods_re_root_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     if len(args) > 2:
         await handle_send(bot, event, "格式：炼金 物品名 [数量]，请勿添加多余参数。")
         return
+    maximum = XiuConfig().max_goods_num
+    num = parse_quantity(args[1], maximum) if len(args) == 2 else 1
+    if num is None:
+        await handle_send(bot, event, f"炼金数量必须为正整数，每次最多{maximum}件！", md_type="背包")
+        return
         
     # 判断输入是ID还是名称
     item_name = args[0]
@@ -687,19 +693,6 @@ async def goods_re_root_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
         msg = "此类物品不支持炼金！"
         await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
         await goods_re_root.finish()
-
-    num = 1
-    try:
-        if len(args) > 1:
-            input_num = int(args[1])
-            if input_num <= 0:
-                msg = "炼金数量必须大于0！"
-                await handle_send(bot, event, msg, md_type="背包", k1="炼金", v1="炼金", k2="灵石", v2="灵石", k3="背包", v3="我的背包")
-                await goods_re_root.finish()
-            num = input_num
-    except ValueError:
-        await handle_send(bot, event, "炼金数量必须为正整数！")
-        return
 
     price = get_recover(goods_id, num)
     if price <= 0: # 某些物品炼金价格可能为0或负数

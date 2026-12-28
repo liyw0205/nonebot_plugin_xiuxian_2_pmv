@@ -12,6 +12,8 @@ from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....core.number_format import number_to
+from ....core.quantity import parse_quantity
+from ....infrastructure.config.main import XiuConfig
 from ....adapters.nonebot.message_helpers import send_help_message
 from ...sect.member_queries import get_user_sect_fairyland_level as _get_user_sect_fairyland_level
 
@@ -172,23 +174,25 @@ def _medicine_bath_slot(hour: int):
 
 def _parse_medicine_bath_items(text: str):
     tokens = [token for token in re.split(r"[\s,，、;；]+", text.strip()) if token]
+    maximum = XiuConfig().max_goods_num
     result = []
     idx = 0
     while idx < len(tokens):
         token = tokens[idx]
         amount = 1
-        match = re.match(r"^(.+?)[xX*×](\d+)$", token)
+        match = re.fullmatch(r"(.+?)[xX*×](.*)", token)
         if match:
             herb_name = match.group(1).strip()
-            amount = int(match.group(2))
+            amount = parse_quantity(match.group(2), maximum)
         else:
             herb_name = token.strip()
-            if idx + 1 < len(tokens) and tokens[idx + 1].isdigit():
-                amount = int(tokens[idx + 1])
+            if idx + 1 < len(tokens) and tokens[idx + 1].lstrip("+-").isdigit():
+                amount = parse_quantity(tokens[idx + 1], maximum)
                 idx += 1
 
-        if herb_name and amount > 0:
-            result.append((herb_name, amount))
+        if amount is None:
+            return []  # 任一项无效时，不执行剩余材料的扣减。
+        result.append((herb_name, amount))
         idx += 1
     return result
 
@@ -469,7 +473,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
 
     requested_items = _parse_medicine_bath_items(raw_text)
     if not requested_items:
-        await handle_send(bot, event, "用法：炼体药浴 恒心草x20 天青花x20")
+        await handle_send(bot, event, f"每项数量必须为1至{XiuConfig().max_goods_num}的整数。用法：炼体药浴 恒心草x20 天青花x20")
         return
 
     invalid_items = []

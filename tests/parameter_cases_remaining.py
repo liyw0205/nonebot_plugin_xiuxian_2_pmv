@@ -1771,6 +1771,9 @@ def register(case):
         text = await probe.command("副本兑换", "副本兑换 999999 1")
         assert before == balances(probe) and stock == backpack(probe), text
         assert any(token in text for token in ("不存在", "商品", "无效", "兑换")), text
+        for raw in ("-1", "0", "999999", "9" * 5000, "1 extra"):
+            text = await probe.command("副本兑换", f"副本兑换 1999 {raw}")
+            assert "数量" in text and before == balances(probe) and stock == backpack(probe), text
         probe.evidence.update(invalid_item_id=999999, assets_unchanged=True)
 
     @case(

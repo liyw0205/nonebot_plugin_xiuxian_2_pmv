@@ -73,13 +73,15 @@ def register(case):
             assert after == balances(probe) and saved == probe.rows(probe.context.paths.game_db, "SELECT points FROM activity_point_balance WHERE activity_key=? AND user_id='900001'", (activity["key"],))
             probe.evidence.update(activity_key=activity["key"], item_key=item["item_key"], cost=item["cost"] * 2, reward=reward * 2, replay_unchanged=True)
 
-    for label, suffix in (("zero", "0"), ("negative", "-2"), ("bad", "abc"), ("extra", "1 extra"), ("huge", "9" * 350)):
+    for label, suffix in (("zero", "0"), ("negative", "-2"), ("bad", "abc"), ("extra", "1 extra"), ("huge", "9" * 5000), ("over-limit", "999999")):
         def build(suffix):
             async def run(probe):
                 with active_config() as (cfg, service):
                     activity, item = points(probe, cfg)
                     before, stock = balances(probe), backpack(probe)
                     text = await probe.command("活动购买", f"活动购买 {item['name']} {suffix}")
+                    if suffix.lstrip("-").isdecimal():
+                        assert "数量" in text and ("允许范围" in text or "最多" in text), text
                     assert before == balances(probe) and stock == backpack(probe), text
                     assert probe.rows(probe.context.paths.game_db, "SELECT points FROM activity_point_balance WHERE activity_key=?", (activity["key"],)) == [(10000,)]
                     probe.evidence.update(points_unchanged=True, assets_unchanged=True)

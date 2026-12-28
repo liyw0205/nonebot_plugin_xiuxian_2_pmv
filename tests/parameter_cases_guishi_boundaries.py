@@ -138,7 +138,7 @@ def register(case):
         probe.evidence.update(rollback_cases=4, recovered_once=4, integrity="ok", precise_subject=True)
 
     for kind, command in (("qiugou", "鬼市求购"), ("baitan", "鬼市摆摊")):
-        @case(f"guishi-{kind}-price-quantity-limit", command, "最低价格/默认数量/零负与超量截断/10单上限",
+        @case(f"guishi-{kind}-price-quantity-limit", command, "最低价格/默认数量/零负与超量拒绝/10单上限",
               "真实存款与足额库存，无对手单", "原有经济规则保持，拒绝零写，重放不重复资产统计",
               group="market-guishi-boundaries")
         async def orders(probe, kind=kind, command=command):
@@ -154,8 +154,11 @@ def register(case):
                                          (f"{price} nope", "有效的价格"), (f"{price} 1 extra", "指令格式")):
                     reply = await probe.command(command, f"{command} {name} {suffix}")
                     assert expected in reply and before == transfer_state(probe), reply
+                for raw in ("0", "-3", "11", "999999"):
+                    reply = await probe.command(command, f"{command} {name} {price} {raw}")
+                    assert "1至10" in reply and before == transfer_state(probe), reply
                 quantities = []
-                for index, (raw, quantity) in enumerate((("", 1), ("0", 1), ("-3", 1), ("11", 10), ("10", 10))):
+                for index, (raw, quantity) in enumerate((("", 1), ("1", 1), ("3", 3), ("10", 10), ("9", 9))):
                     reply = await probe.command(command, f"{command} {name} {price} {raw}", number=968050 + index)
                     assert f"数量：{quantity}" in reply and "成功" in reply, reply
                     quantities.append(quantity)
@@ -167,7 +170,7 @@ def register(case):
                 before = transfer_state(probe)
                 reply = await probe.command(command, f"{command} {name} {price} 1", number=968070)
                 assert "已达上限(10)" in reply and before == transfer_state(probe), reply
-                reply = await probe.command(command, f"{command} {name} {price} 11", number=968053)
+                reply = await probe.command(command, f"{command} {name} {price} 10", number=968053)
                 assert "数量：10" in reply and before == transfer_state(probe), reply
                 total = sum(quantities)
                 if kind == "qiugou":
@@ -181,5 +184,5 @@ def register(case):
                 else:
                     assert probe.managers[0].goods_num("900001", item_id) == 100 - total
                     assert statistics(probe, "鬼市摆摊次数", "鬼市摆摊数量") == [(10, total)]
-            probe.evidence.update(default_quantity=1, clamped_quantities=quantities, max_orders=10,
+            probe.evidence.update(default_quantity=1, accepted_quantities=quantities, max_orders=10,
                                   minimum_price=price, rejection_and_replay_zero_write=True)

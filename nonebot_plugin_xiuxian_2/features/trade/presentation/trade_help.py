@@ -5,7 +5,8 @@ from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
 from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import send_help_message
-from .trade_commands import auction_config
+from .. import auction_config
+from .trade_quantity import AUTO_LIST_MAX_QUANTITY, GUISHI_MAX_QUANTITY, MAX_QUANTITY
 
 
 trade_help = on_command("交易帮助", aliases={"仙肆帮助", "鬼市帮助", "拍卖帮助"}, priority=8, block=True)
@@ -21,25 +22,27 @@ async def trade_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     message_keywords = re.findall(rank_msg, message)
 
     help_sections = {
-        "仙肆": """
+        "仙肆": f"""
 **仙肆帮助（全服交易）**
 
 **查看与购买**
 - 仙肆查看 类型 [关键词] [页码]：查看全服仙肆，可按物品名筛选（类型：技能、装备、丹药、药材）
-- 仙肆购买 编号 [数量]：购买物品
-- 仙肆快速购买 物品：自动匹配最低价，可快速购买 5 种物品
+- 仙肆购买 编号 [数量]：购买物品，单次最多 {MAX_QUANTITY} 件
+- 仙肆快速购买 物品名1,物品名2 [数量1,数量2]：按低价优先购买，最多 5 项，合计最多 {MAX_QUANTITY} 件，省略数量默认 1 件
 
 **上架与管理**
-- 仙肆上架 物品 金额 [数量]：上架物品（最低 60 万灵石，手续费 10% 至 30%）
+- 仙肆上架 物品 金额 [数量]：最多 {MAX_QUANTITY} 件（最低 60 万灵石，手续费 10% 至 30%）
 - 仙肆快速上架 物品 [金额]：快速上架 10 个物品（或全部），自动匹配最低价
-- 仙肆自动上架 类型 品阶 [数量]：批量上架，例如：仙肆自动上架 装备 通天
-- 仙肆下架 物品名 [数量]：下架自己的物品（默认 1 个；同名多档按单价从低到高）
+- 仙肆自动上架 类型 品阶 [数量]：每种最多 {AUTO_LIST_MAX_QUANTITY} 件，例如：仙肆自动上架 装备 通天
+- 仙肆下架 物品名 [数量]：下架自己的物品（默认 1 个，最多 {MAX_QUANTITY} 件；同名多档按单价从低到高）
 - 我的仙肆 [页码|关键词]：查看自己上架的物品（可按物品名筛选）；我的仙肆 记录：查看最近成交与收支汇总
 - 仙肆行情 物品名：查看该物品近 7 天成交（笔数/件数/最低/最高/加权均价）与当前在售
 - 仙肆关注 [物品名|取消 物品名]：关注某件物品（最多 10 个）；不带参数查看关注列表与行情
 """.strip(),
-        "鬼市": """
+        "鬼市": f"""
 **鬼市帮助**
+
+求购和摆摊每单 1 至 {GUISHI_MAX_QUANTITY} 件，省略数量默认 1 件。
 
 - 鬼市存灵石 数量：存入灵石到鬼市账户
 - 鬼市取灵石 数量：取出灵石（收取动态暂存费）
