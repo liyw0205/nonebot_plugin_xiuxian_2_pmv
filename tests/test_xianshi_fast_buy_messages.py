@@ -52,6 +52,7 @@ def test_fast_buy_does_not_repeat_insufficient_funds(count, successes, offers):
     assert "410万" in reply and purchase.call_count == successes + 1
     if successes:
         assert "离火梧桐芝×58" in reply and "总计花费：2.38亿灵石" in reply
+        assert reply.split("购买失败：\n")[1].splitlines() == ["离火梧桐芝×941：仙肆购买：灵石不足！需要 410万 灵石"]
 
 
 @pytest.mark.parametrize("text", ["离火梧桐芝 999999", "甲,甲 500,500", "甲,乙 999", "甲 0", "甲 -1",
@@ -82,3 +83,38 @@ def test_fast_buy_gives_one_failure_per_name_and_skips_used_listings():
     reply, _, purchase = run_buy("甲,甲,甲,乙,乙", [listing(0, "甲")], ["purchased"])
     assert purchase.call_count == 1 and "甲×1" in reply
     assert reply.split("购买失败：\n")[1].splitlines() == ["甲×2：库存不足", "乙×2：库存不足"]
+
+
+def test_fast_buy_five_names_never_lists_individual_failed_offers():
+    names = "甲乙丙丁戊"
+    items = [listing(i, names[i % 5]) for i in range(100)]
+    reply, _, purchase = run_buy(",".join(names), items, ["stone_insufficient"] * 100)
+    assert purchase.call_count == 5
+    assert len(reply.splitlines()) == 6
+    assert all(f"{name}×1：" in reply for name in names)
+
+
+@pytest.mark.parametrize("raw,expected", [("", -1), ("-1", -1), ("999", 999), ("-2", None), ("0", None), ("1000", None)])
+def test_system_listing_preserves_high_price_and_only_explicit_unlimited_sentinel(raw, expected):
+    price = 10**25 + 1
+    args = SimpleNamespace(extract_plain_text=lambda: f"灵草 {price} {raw}")
+    event = SimpleNamespace(message_id="listing", get_user_id=lambda: "admin")
+    bot = SimpleNamespace(self_id="bot")
+    with (
+        patch.object(trade, "assign_bot", AsyncMock(return_value=(bot, None))),
+        patch.object(trade, "SUPERUSER", AsyncMock(return_value=True)),
+        patch.object(trade.items, "get_data_by_item_name", return_value=(1, {"type": "药材"})),
+        patch.object(trade, "get_trade_forbid_reason", return_value=""),
+        patch.object(trade.trade_application, "xianshi_list_system_item", return_value=SimpleNamespace(succeeded=True)) as write,
+        patch.object(trade, "handle_send", AsyncMock()) as send,
+        pytest.raises(FinishedException),
+    ):
+        asyncio.run(trade.xian_shop_added_by_admin_(bot, event, args))
+    send.assert_awaited_once()
+    if expected is None:
+        write.assert_not_called()
+        assert "数量" in send.call_args.args[2]
+    else:
+        assert write.call_args.kwargs["quantity"] == expected
+        assert write.call_args.kwargs["price"] == price
+        assert "成功上架" in send.call_args.args[2]
