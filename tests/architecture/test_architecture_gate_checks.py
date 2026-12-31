@@ -167,6 +167,9 @@ class ImportCycleAndGameStorageFreezeTests(unittest.TestCase):
     def test_game_storage_has_no_top_level_feature_or_compat_imports(self) -> None:
         self.assertEqual(gates.check_game_storage_no_top_level_features(), [])
 
+    def test_feature_compatibility_imports_are_frozen(self) -> None:
+        self.assertEqual(gates.check_feature_compat_imports_frozen(), [])
+
     def test_detects_mutual_top_level_cycle(self) -> None:
         with tempfile.TemporaryDirectory(prefix="arch-cycle-") as directory:
             pkg = Path(directory) / "nonebot_plugin_xiuxian_2"

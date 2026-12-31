@@ -1,0 +1,586 @@
+{
+  "_legacy_feature.py": [
+    "commands"
+  ],
+  "_service_port.py": [
+    "commands"
+  ],
+  "activity/manifest.py": [
+    "command_inventory"
+  ],
+  "activity/repository.py": [
+    "legacy_activity_claim_steps"
+  ],
+  "activity/service.py": [
+    "legacy_activity_claim_steps"
+  ],
+  "activity_reward/application.py": [
+    "legacy_activity_claim_steps"
+  ],
+  "admin/manifest.py": [
+    "command_inventory"
+  ],
+  "admin/presentation/admin_commands.py": [
+    "framework"
+  ],
+  "admin/presentation/command_controls.py": [
+    "framework"
+  ],
+  "admin/presentation/empty_fallback.py": [
+    "framework"
+  ],
+  "admin/presentation/event_debug.py": [
+    "framework"
+  ],
+  "admin/presentation/group_welcome.py": [
+    "framework"
+  ],
+  "arena/presentation/arena_commands.py": [
+    "framework",
+    "legacy_arena_transactions"
+  ],
+  "arena/repository.py": [
+    "legacy_arena_transactions"
+  ],
+  "arena/transaction_service.py": [
+    "legacy_arena_transactions"
+  ],
+  "back/accessory_package_service.py": [
+    "commands"
+  ],
+  "back/breakthrough_rate_item_service.py": [
+    "legacy_back_breakthrough_rate_item"
+  ],
+  "back/cultivation_item_service.py": [
+    "legacy_back_cultivation_item"
+  ],
+  "back/equipment_service.py": [
+    "legacy_back_equipment"
+  ],
+  "back/package_reward_service.py": [
+    "commands",
+    "legacy_back_package_reward"
+  ],
+  "back/permanent_atk_item_service.py": [
+    "legacy_back_permanent_atk_item"
+  ],
+  "back/presentation/accessory.py": [
+    "framework",
+    "legacy_back_accessory_transaction"
+  ],
+  "back/presentation/back_commands.py": [
+    "framework",
+    "legacy_back_alchemy",
+    "legacy_back_cultivation_item",
+    "legacy_back_equipment",
+    "legacy_back_lottery_talisman",
+    "legacy_back_pet_egg",
+    "legacy_back_repair",
+    "legacy_back_skill_learning",
+    "legacy_back_stone_reward",
+    "legacy_back_three_cultivation_pill",
+    "legacy_back_unbind"
+  ],
+  "back/presentation/back_util.py": [
+    "framework",
+    "legacy_back_blessed_flag_replace",
+    "legacy_back_breakthrough_rate_item",
+    "legacy_back_cultivation_item",
+    "legacy_back_permanent_atk_item",
+    "legacy_back_recovery_item"
+  ],
+  "back/recovery_item_service.py": [
+    "legacy_back_recovery_item"
+  ],
+  "back/repository.py": [
+    "legacy_back_accessory_package",
+    "legacy_back_accessory_transaction",
+    "legacy_back_alchemy",
+    "legacy_back_blessed_flag_replace",
+    "legacy_back_breakthrough_rate_item",
+    "legacy_back_cultivation_item",
+    "legacy_back_equipment",
+    "legacy_back_package_reward",
+    "legacy_back_permanent_atk_item",
+    "legacy_back_pet_egg",
+    "legacy_back_recovery_item",
+    "legacy_back_repair",
+    "legacy_back_skill_learning",
+    "legacy_back_unbind"
+  ],
+  "back/skill_learning_service.py": [
+    "legacy_back_skill_learning"
+  ],
+  "back/transaction_service.py": [
+    "legacy_back_accessory_package",
+    "legacy_back_accessory_transaction",
+    "legacy_back_alchemy",
+    "legacy_back_blessed_flag_replace",
+    "legacy_back_breakthrough_rate_item",
+    "legacy_back_cultivation_item",
+    "legacy_back_equipment",
+    "legacy_back_lottery_talisman",
+    "legacy_back_package_reward",
+    "legacy_back_permanent_atk_item",
+    "legacy_back_pet_egg",
+    "legacy_back_recovery_item",
+    "legacy_back_repair",
+    "legacy_back_skill_learning",
+    "legacy_back_stone_reward",
+    "legacy_back_three_cultivation_pill",
+    "legacy_back_unbind"
+  ],
+  "back/unbind_item_service.py": [
+    "legacy_back_unbind"
+  ],
+  "bank/interest_service.py": [
+    "legacy_bank_upgrade_interest"
+  ],
+  "bank/presentation/bank_commands.py": [
+    "legacy_bank_account_storage"
+  ],
+  "bank/transaction_service.py": [
+    "legacy_bank_upgrade_interest"
+  ],
+  "bank/upgrade_service.py": [
+    "legacy_bank_upgrade_interest"
+  ],
+  "base/breakthrough_service.py": [
+    "legacy_base_breakthrough"
+  ],
+  "base/destiny_tribulation_service.py": [
+    "legacy_base_destiny_tribulation"
+  ],
+  "base/heart_devil_tribulation_service.py": [
+    "legacy_base_heart_devil_tribulation"
+  ],
+  "base/ordinary_tribulation_service.py": [
+    "legacy_base_ordinary_tribulation"
+  ],
+  "base/pill_fusion_service.py": [
+    "legacy_base_pill_fusion"
+  ],
+  "base/presentation/base_commands.py": [
+    "framework",
+    "stone_gift"
+  ],
+  "base/presentation/breakthrough_tribulation.py": [
+    "base_breakthrough_effects",
+    "framework",
+    "legacy_base_breakthrough",
+    "legacy_base_destiny_tribulation",
+    "legacy_base_heart_devil_tribulation",
+    "legacy_base_ordinary_tribulation",
+    "legacy_base_pill_fusion",
+    "legacy_base_tribulation_state_migration"
+  ],
+  "base/presentation/xiangyuan.py": [
+    "framework"
+  ],
+  "base/repository.py": [
+    "legacy_base_breakthrough",
+    "legacy_base_destiny_tribulation",
+    "legacy_base_ordinary_tribulation",
+    "legacy_base_player_rename",
+    "legacy_base_stone_contest",
+    "legacy_base_stone_robbery",
+    "legacy_sign_in"
+  ],
+  "base/sign_service.py": [
+    "sign_in"
+  ],
+  "base/stone_contest_service.py": [
+    "legacy_base_stone_contest"
+  ],
+  "base/stone_robbery_service.py": [
+    "legacy_base_stone_robbery"
+  ],
+  "base/transaction_service.py": [
+    "legacy_base_breakthrough",
+    "legacy_base_destiny_tribulation",
+    "legacy_base_heart_devil_tribulation",
+    "legacy_base_lottery",
+    "legacy_base_ordinary_tribulation",
+    "legacy_base_pill_fusion",
+    "legacy_base_player_rename",
+    "legacy_base_stone_contest",
+    "legacy_base_stone_robbery",
+    "legacy_base_tribulation_state_migration",
+    "legacy_base_xiangyuan",
+    "sign_in",
+    "stone_gift"
+  ],
+  "base/tribulation_state_migration_service.py": [
+    "legacy_base_tribulation_state_migration"
+  ],
+  "beg/manifest.py": [
+    "command_inventory"
+  ],
+  "beg/presentation/beg_commands.py": [
+    "framework"
+  ],
+  "boss/presentation/boss_commands.py": [
+    "boss",
+    "framework"
+  ],
+  "buff/presentation/buff_commands.py": [
+    "framework"
+  ],
+  "buff/presentation/partner.py": [
+    "framework"
+  ],
+  "combat_settlement/repository.py": [
+    "legacy_map_transactions"
+  ],
+  "compensation/manifest.py": [
+    "command_inventory"
+  ],
+  "compensation/presentation/common.py": [
+    "framework"
+  ],
+  "compensation/presentation/compensation.py": [
+    "framework"
+  ],
+  "compensation/presentation/gift_package.py": [
+    "framework"
+  ],
+  "compensation/presentation/invitation.py": [
+    "framework"
+  ],
+  "compensation/presentation/redeem_code.py": [
+    "framework"
+  ],
+  "dongfu/manifest.py": [
+    "command_inventory"
+  ],
+  "dongfu/presentation/dongfu_commands.py": [
+    "framework"
+  ],
+  "dongfu/transaction_service.py": [
+    "legacy_dongfu_transactions"
+  ],
+  "dufang/manifest.py": [
+    "command_inventory"
+  ],
+  "dufang/presentation/dufang_commands.py": [
+    "framework"
+  ],
+  "dungeon/presentation/dungeon_commands.py": [
+    "framework"
+  ],
+  "dungeon/presentation/dungeon_manager.py": [
+    "framework"
+  ],
+  "dungeon/presentation/team_manager.py": [
+    "framework",
+    "legacy_dungeon_team_invite_mapping"
+  ],
+  "dungeon/repository.py": [
+    "legacy_dungeon_explore",
+    "legacy_dungeon_purchase",
+    "legacy_dungeon_session"
+  ],
+  "dungeon/transaction_service.py": [
+    "legacy_dungeon_explore",
+    "legacy_dungeon_purchase",
+    "legacy_dungeon_reset",
+    "legacy_dungeon_reward",
+    "legacy_dungeon_session",
+    "legacy_dungeon_team_transactions"
+  ],
+  "entertainment/manifest.py": [
+    "command_inventory"
+  ],
+  "entertainment/presentation/command.py": [
+    "framework"
+  ],
+  "entertainment/presentation/entertainment_commands.py": [
+    "framework"
+  ],
+  "entertainment/presentation/media_parser/card.py": [
+    "framework"
+  ],
+  "entertainment/presentation/media_parser/install_core.py": [
+    "framework"
+  ],
+  "entertainment/presentation/media_parser/native.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/alist_webdav.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/anime_reaction.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/answer_book.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/bangumi_calendar.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/cat_picture.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/gomoku.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/guess_number.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/guess_number_puzzle.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/half_ten.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/minesweeper.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/music.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/music_utils.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/newapi_scheduler.py": [
+    "framework"
+  ],
+  "entertainment/presentation/mod/pokemon_box.py": [
+    "framework"
+  ],
+  "fusion/manifest.py": [
+    "command_inventory"
+  ],
+  "fusion/presentation/fusion_commands.py": [
+    "framework"
+  ],
+  "illusion/manifest.py": [
+    "command_inventory"
+  ],
+  "illusion/presentation/illusion_commands.py": [
+    "framework"
+  ],
+  "impart/manifest.py": [
+    "command_inventory"
+  ],
+  "impart/presentation/impart_commands.py": [
+    "framework"
+  ],
+  "impart_pk/manifest.py": [
+    "command_inventory"
+  ],
+  "impart_pk/presentation/impart_pk_commands.py": [
+    "framework"
+  ],
+  "info/attribute_application.py": [
+    "legacy_player_attributes"
+  ],
+  "info/manifest.py": [
+    "command_inventory"
+  ],
+  "info/presentation/user_info.py": [
+    "framework"
+  ],
+  "interactive/manifest.py": [
+    "command_inventory"
+  ],
+  "lunhui/manifest.py": [
+    "command_inventory"
+  ],
+  "lunhui/presentation/lunhui_commands.py": [
+    "framework"
+  ],
+  "map/combat_lifecycle_service.py": [
+    "legacy_map_transactions"
+  ],
+  "map/home_return_service.py": [
+    "legacy_map_transactions"
+  ],
+  "map/interactive_action_service.py": [
+    "legacy_map_transactions"
+  ],
+  "map/manifest.py": [
+    "command_inventory"
+  ],
+  "map/presentation/map_commands.py": [
+    "framework",
+    "legacy_map_battle"
+  ],
+  "map/repository.py": [
+    "legacy_map_transactions"
+  ],
+  "map/resource_reward_service.py": [
+    "legacy_map_transactions"
+  ],
+  "map/transaction_service.py": [
+    "legacy_map_transactions"
+  ],
+  "mixelixir/presentation/mixelixir_commands.py": [
+    "framework"
+  ],
+  "natal_treasure/presentation/natal_treasure_commands.py": [
+    "framework"
+  ],
+  "past_life/manifest.py": [
+    "command_inventory"
+  ],
+  "past_life/presentation/past_life_commands.py": [
+    "framework"
+  ],
+  "pet/presentation/pet_commands.py": [
+    "framework"
+  ],
+  "pet/repository.py": [
+    "legacy_pet_transactions"
+  ],
+  "pet/transaction_service.py": [
+    "legacy_pet_transactions"
+  ],
+  "puppet/presentation/puppet_commands.py": [
+    "framework"
+  ],
+  "rift/presentation/rift_commands.py": [
+    "framework"
+  ],
+  "scheduler/presentation/scheduler_commands.py": [
+    "framework"
+  ],
+  "sect/donation_projection.py": [
+    "game_event_effects"
+  ],
+  "sect/fairyland_claim_service.py": [
+    "legacy_sect_fairyland_claim"
+  ],
+  "sect/membership_service.py": [
+    "legacy_sect_membership"
+  ],
+  "sect/presentation/sect_commands.py": [
+    "framework"
+  ],
+  "sect/presentation/sect_weekly_commands.py": [
+    "framework"
+  ],
+  "sect/repository.py": [
+    "legacy_sect_elixir_claim",
+    "legacy_sect_main_buff_learn",
+    "legacy_sect_member_join",
+    "legacy_sect_secondary_buff_learn",
+    "legacy_sect_shop_purchase"
+  ],
+  "sect/transaction_service.py": [
+    "legacy_sect_close_mountain",
+    "legacy_sect_daily_maintenance",
+    "legacy_sect_disband",
+    "legacy_sect_elixir_claim",
+    "legacy_sect_fairyland_claim",
+    "legacy_sect_join_state",
+    "legacy_sect_main_buff_learn",
+    "legacy_sect_member_join",
+    "legacy_sect_membership",
+    "legacy_sect_owner_inherit",
+    "legacy_sect_secondary_buff_learn",
+    "legacy_sect_shop_purchase",
+    "legacy_sect_weekly_reward_claim"
+  ],
+  "sect_fairyland/repository.py": [
+    "legacy_sect_fairyland_claim"
+  ],
+  "simulator/manifest.py": [
+    "command_inventory"
+  ],
+  "skins/manifest.py": [
+    "command_inventory"
+  ],
+  "skins/presentation/skins_commands.py": [
+    "framework"
+  ],
+  "status/manifest.py": [
+    "command_inventory"
+  ],
+  "status/presentation/status_commands.py": [
+    "framework"
+  ],
+  "tasks/manifest.py": [
+    "command_inventory"
+  ],
+  "tasks/presentation/tasks_commands.py": [
+    "framework"
+  ],
+  "tasks/transaction_service.py": [
+    "legacy_task_transactions"
+  ],
+  "tianti/manifest.py": [
+    "command_inventory"
+  ],
+  "tianti/presentation/tianti_commands.py": [
+    "framework"
+  ],
+  "title/manifest.py": [
+    "command_inventory"
+  ],
+  "title/presentation/title_commands.py": [
+    "framework"
+  ],
+  "tower/presentation/tower_commands.py": [
+    "framework"
+  ],
+  "trade/auction_queue_service.py": [
+    "legacy_trade_auction_queue"
+  ],
+  "trade/auction_session_service.py": [
+    "legacy_trade_auction_sessions"
+  ],
+  "trade/guishi_stone_service.py": [
+    "legacy_guishi_stone"
+  ],
+  "trade/presentation/trade_commands.py": [
+    "auction_bid_effects",
+    "auction_settlement_effects",
+    "framework",
+    "legacy_xianshi_schema"
+  ],
+  "trade/presentation/transaction_service.py": [
+    "framework",
+    "legacy_trade_auction_queue",
+    "legacy_trade_auction_sessions"
+  ],
+  "trade/repository.py": [
+    "legacy_trade_auction_sessions"
+  ],
+  "training/manifest.py": [
+    "command_inventory"
+  ],
+  "training/presentation/training_commands.py": [
+    "framework"
+  ],
+  "work/presentation/work_commands.py": [
+    "framework",
+    "legacy_work_offer_json"
+  ],
+  "work/repository.py": [
+    "legacy_work_refresh"
+  ],
+  "work/transaction_service.py": [
+    "legacy_work_abort_cleanup",
+    "legacy_work_daily_refresh_reset",
+    "legacy_work_item_use",
+    "legacy_work_refresh",
+    "legacy_work_settlement"
+  ],
+  "world_events/demon_claim_service.py": [
+    "legacy_demon_claim"
+  ],
+  "world_events/presentation/world_events_commands.py": [
+    "framework"
+  ],
+  "world_events/repository.py": [
+    "legacy_demon_claim"
+  ],
+  "world_events/transaction_service.py": [
+    "legacy_demon_attack_settlement",
+    "legacy_demon_claim",
+    "legacy_demon_event_lifecycle",
+    "legacy_demon_wave_refresh",
+    "legacy_spirit_vein_lifecycle"
+  ]
+}

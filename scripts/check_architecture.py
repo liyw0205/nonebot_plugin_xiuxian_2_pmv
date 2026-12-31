@@ -315,6 +315,56 @@ def check_game_storage_no_top_level_features() -> list[str]:
     return errors
 
 
+def _collect_feature_compat_edges(path: Path) -> set[str]:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except SyntaxError:
+        return set()
+    # Compute package path relative to nonebot_plugin_xiuxian_2 root
+    rel_pkg = path.relative_to(PACKAGE)
+    pkg_parts = list(rel_pkg.parts[:-1])
+    mods: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = list(pkg_parts)
+                for _ in range(node.level - 1):
+                    if parts:
+                        parts.pop()
+                full = ".".join([*parts, *([node.module] if node.module else [])])
+            else:
+                full = node.module or ""
+            if full == "compatibility":
+                for alias in node.names:
+                    mods.add(alias.name)
+            elif full.startswith("compatibility."):
+                mods.add(full[len("compatibility."):])
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "compatibility" or alias.name.startswith("compatibility."):
+                    mods.add(alias.name.split(".", 1)[1] if "." in alias.name else "*")
+    return mods
+
+
+def check_feature_compat_imports_frozen() -> list[str]:
+    """Freeze existing features -> compatibility imports; new edges must not be added."""
+    baseline_path = ROOT / "tests" / "fixtures" / "feature_compat_import_baseline.json"
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    baseline_sets = {k: set(v) for k, v in baseline.items()}
+    errors: list[str] = []
+    for path in sorted((PACKAGE / "features").rglob("*.py")):
+        rel = path.relative_to(PACKAGE / "features").as_posix()
+        current = _collect_feature_compat_edges(path)
+        allowed = baseline_sets.get(rel, set())
+        extra = sorted(current - allowed)
+        if extra:
+            errors.append(
+                f"features/{rel} adds new compatibility imports: {extra} "
+                "(boundary is frozen; depend on core/infrastructure or migrate compat code first)"
+            )
+    return errors
+
+
 def check_no_flask_or_nonebot_import_in_core() -> list[str]:
     return check_core_imports()
 
@@ -1211,6 +1261,7 @@ def main() -> int:
             "core_imports": check_core_imports(),
             "no_top_level_import_cycles": check_no_top_level_import_cycles(),
             "game_storage_no_top_level_features": check_game_storage_no_top_level_features(),
+            "feature_compat_imports_frozen": check_feature_compat_imports_frozen(),
             "source_hygiene": check_no_bare_except_or_absolute_package_imports(),
             "exp_integer_store_sql": check_exp_integer_store_sql(),
             "centralized_data_paths": check_data_dir_paths_are_centralized(),

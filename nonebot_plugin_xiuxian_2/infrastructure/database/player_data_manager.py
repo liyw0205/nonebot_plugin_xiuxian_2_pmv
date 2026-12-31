@@ -197,7 +197,7 @@ class PlayerDataManager:
             self._commit_write()
             self._ensured_fields.add(cache_key)
 
-    def update_or_write_data(self, user_id, table_name, field, value, data_type='TEXT'):
+    def update_or_write_data(self, user_id, table_name, field, value, data_type='TEXT', *, expected_value=None):
         dt = str(data_type).upper().strip() if data_type is not None else "TEXT"
         alias = {
             "INT": "INTEGER",
@@ -230,15 +230,30 @@ class PlayerDataManager:
             cursor = self._get_cursor()
             table_sql = self._quote_ident(table_name)
             field_sql = self._quote_ident(field)
-            cursor.execute(
-                f"UPDATE {table_sql} SET {field_sql}=%s WHERE user_id=%s",
-                (value, str(user_id))
-            )
-            if cursor.rowcount == 0:
-                cursor.execute(
-                    f"INSERT INTO {table_sql} (user_id, {field_sql}) VALUES (%s, %s)",
-                    (str(user_id), value)
+            if expected_value is not None:
+                # Cross-process compare-and-swap for JSON/scalar fields. Expected value
+                # is encoded with the exact same rules as the incoming value above.
+                expected_raw = (
+                    json.dumps(expected_value, ensure_ascii=False)
+                    if isinstance(expected_value, (dict, list))
+                    else str(expected_value)
                 )
+                cursor.execute(
+                    f"UPDATE {table_sql} SET {field_sql}=%s WHERE user_id=%s AND {field_sql}=%s",
+                    (value, str(user_id), expected_raw),
+                )
+                if cursor.rowcount == 0:
+                    raise DocumentWriteRejected(table_name, str(user_id))
+            else:
+                cursor.execute(
+                    f"UPDATE {table_sql} SET {field_sql}=%s WHERE user_id=%s",
+                    (value, str(user_id))
+                )
+                if cursor.rowcount == 0:
+                    cursor.execute(
+                        f"INSERT INTO {table_sql} (user_id, {field_sql}) VALUES (%s, %s)",
+                        (str(user_id), value)
+                    )
             self._commit_write()
             self._invalidate_field_list_cache(table_name, field)
 
@@ -742,6 +757,8 @@ class PlayerDataManager:
                     cursor.execute(f"UPDATE {table_sql} SET {set_sql} WHERE user_id=%s", vals)
 
             self._commit_write()
+        for f in fields:
+            self._invalidate_field_list_cache(table_name, f)
 
     def patch_doc(self, user_id, table_name, fields, mutator, default_factory=None):
         """
@@ -769,6 +786,8 @@ class PlayerDataManager:
                     }
                 changed = mutator(doc)
                 if changed is not None and not changed:
+                    for f in fields:
+                        self._invalidate_field_list_cache(table_name, f)
                     return doc
 
                 values = tuple(_encode_doc_field(doc.get(field)) for field in fields)
@@ -787,8 +806,10 @@ class PlayerDataManager:
                     )
                 else:
                     return doc
-                if write.rowcount != 1:
-                    raise DocumentWriteRejected(table_name, user_id)
+                    if write.rowcount != 1:
+                        raise DocumentWriteRejected(table_name, user_id)
+                for f in fields:
+                    self._invalidate_field_list_cache(table_name, f)
                 return doc
 
     def close(self):
