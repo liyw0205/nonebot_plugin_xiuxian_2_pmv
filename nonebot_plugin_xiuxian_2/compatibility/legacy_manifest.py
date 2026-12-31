@@ -17,6 +17,7 @@ _JOB_IDS = (
     "auto_handle_inactive_sect_owners_job",
     "backup_database_files",
     "cleanup_media_parser_cache_job",
+    "cleanup_operation_audit_job",
     "check_auction_end",
     "clear_expired_baitan_orders",
     "daily_dungeon_reset",

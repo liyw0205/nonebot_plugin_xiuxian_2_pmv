@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date as _date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -12,6 +12,40 @@ from .schemas import LOG_SCENES
 MessagePresenter = Callable[[list[dict[str, Any]], sqlite3.Connection], list[dict[str, Any]]]
 SessionPresenter = Callable[[list[dict[str, Any]], sqlite3.Connection], list[dict[str, Any]]]
 _VALID_SCENES = LOG_SCENES
+
+
+def _date_range_bounds(value: str) -> tuple[str, str] | None:
+    """Return [YYYY-MM-DD 00:00:00, next-day 00:00:00) for a valid YYYY-MM-DD date.
+
+    Range predicates on ``created_at`` (TEXT ``YYYY-MM-DD HH:MM:SS`` or ISO ``T``)
+    can use composite (scene, adapter, group_id/user_id, created_at, id) indexes
+    instead of wrapping every row in substr(CAST(created_at AS TEXT), 1, 10).
+    """
+    text = str(value or "").strip()
+    try:
+        day = _date.fromisoformat(text)
+    except ValueError:
+        return None
+    if len(text) != 10:
+        return None
+    # Bare YYYY-MM-DD prefixes match '2026-10-08' + ('', ' ', 'T', ...) exactly like
+    # substr(created_at, 1, 10) = '2026-10-08', without scanning non-matching dates.
+    start = day.isoformat()
+    end = (day + timedelta(days=1)).isoformat()
+    return start, end
+
+
+def _append_date_filter(where: list[str], params: list[Any], date_value: str) -> None:
+    bounds = _date_range_bounds(date_value)
+    if bounds is None:
+        if date_value:
+            # Preserve the legacy exact-date-match semantics for malformed input
+            # (which never matches a well-formed timestamp prefix anyway).
+            where.append("0 = 1")
+        return
+    start, end = bounds
+    where.append("created_at >= ? AND created_at < ?")
+    params.extend([start, end])
 
 
 class MessageHistoryRepository:
@@ -82,8 +116,7 @@ class MessageHistoryRepository:
             where.append("created_at <= ?")
             params.append(end.replace("T", " "))
         if date:
-            where.append("substr(CAST(created_at AS TEXT), 1, 10) = ?")
-            params.append(date)
+            _append_date_filter(where, params, date)
 
         where_sql = " WHERE " + " AND ".join(where) if where else ""
         with self._uow() as uow:
@@ -304,8 +337,7 @@ class MessageHistoryRepository:
             where.append("adapter = ?")
             params.append(adapter)
         if date:
-            where.append("substr(CAST(created_at AS TEXT), 1, 10) = ?")
-            params.append(date)
+            _append_date_filter(where, params, date)
         where.append("group_id = ?" if scene in ("group", "channel_group") else "user_id = ?")
         params.append(target_id)
 
@@ -358,8 +390,7 @@ class MessageHistoryRepository:
             where.append("adapter = ?")
             params.append(adapter)
         if date:
-            where.append("substr(CAST(created_at AS TEXT), 1, 10) = ?")
-            params.append(date)
+            _append_date_filter(where, params, date)
         if keyword:
             where.append(
                 "(content LIKE ? OR username LIKE ? OR nickname LIKE ? "

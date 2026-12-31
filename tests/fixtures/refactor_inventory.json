@@ -3911,6 +3911,12 @@
     },
     {
       "feature": "legacy_scheduler",
+      "id": "cleanup_operation_audit_job",
+      "owner": "compatibility",
+      "schedule": "legacy"
+    },
+    {
+      "feature": "legacy_scheduler",
       "id": "clear_expired_baitan_orders",
       "owner": "compatibility",
       "schedule": "legacy"
@@ -4207,6 +4213,7 @@
     "backup_database_files",
     "check_auction_end",
     "cleanup_media_parser_cache_job",
+    "cleanup_operation_audit_job",
     "clear_expired_baitan_orders",
     "daily_add_impart_lv",
     "daily_clean_expired_items",

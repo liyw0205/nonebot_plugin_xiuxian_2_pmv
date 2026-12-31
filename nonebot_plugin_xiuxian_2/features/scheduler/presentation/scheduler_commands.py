@@ -354,6 +354,36 @@ async def cleanup_media_parser_cache_job():
     await _run_job("清理媒体解析缓存", entertainment_application.media_parser.cleanup_cache)
 
 
+def _prune_operation_audit_batch():
+    from ....infrastructure.database.audit_retention import prune_operation_audit
+    from ....paths import get_paths
+
+    paths = get_paths()
+    summary: dict[str, int] = {}
+    for name in ("game_db", "player_db", "trade_db", "impart_db"):
+        target = getattr(paths, name, None)
+        if target:
+            result = prune_operation_audit(target)
+            summary[name] = result["deleted"]
+    return sum(summary.values())
+
+
+@scheduler.scheduled_job(
+    "cron",
+    hour=3,
+    minute=35,
+    second=0,
+    id="cleanup_operation_audit_job",
+    misfire_grace_time=1800,
+    coalesce=True,
+    max_instances=1,
+)
+async def cleanup_operation_audit_job():
+    """低峰分批清理过期的 operation_audit 审计行（保留 operation_ledger 幂等回执）。"""
+    removed = await _run_job("清理历史操作审计", _prune_operation_audit_batch)
+    logger.opt(colors=True).info(f"<cyan>[定时任务]</cyan> 历史操作审计清理完成，本次删除 {removed} 行")
+
+
 # =========================
 # 每周任务：拆开并延后，避免 0:01 拥堵
 # =========================
