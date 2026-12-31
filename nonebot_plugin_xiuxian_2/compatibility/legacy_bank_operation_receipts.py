@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-import sqlite3
 from contextlib import closing
 from pathlib import Path
 from typing import Any
+
+from ..infrastructure.database import backend as db_backend
 
 
 class LegacyBankOperationReceiptRepository:
@@ -16,9 +17,8 @@ class LegacyBankOperationReceiptRepository:
         operation_id = str(operation_id).strip()
         if not operation_id or not self.database.is_file():
             return None
-        uri = f"{self.database.resolve().as_uri()}?mode=ro"
-        with closing(sqlite3.connect(uri, uri=True)) as connection:
-            connection.row_factory = sqlite3.Row
+        with closing(db_backend.open_sqlite(self.database, read_only=True)) as connection:
+            connection.row_factory = db_backend.Row
             exists = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
             ).fetchone()

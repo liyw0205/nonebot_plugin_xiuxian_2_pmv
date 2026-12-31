@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import sqlite3
 from pathlib import Path
 from typing import Any, Mapping
 
-from ...core.numeric import adapt_sqlite_params, register_numeric_functions
+from ...core.numeric import adapt_sqlite_params
+from . import backend as db_backend
 
 
 class ReadOnlyQuery:
@@ -19,11 +19,9 @@ class ReadOnlyQuery:
     def __init__(self, database: str | Path) -> None:
         self.database = Path(database)
 
-    def _connect(self) -> sqlite3.Connection:
-        uri = f"file:{self.database.resolve()}?mode=ro"
-        connection = sqlite3.connect(uri, uri=True)
-        register_numeric_functions(connection)
-        connection.row_factory = sqlite3.Row
+    def _connect(self):
+        connection = db_backend.open_sqlite(self.database, read_only=True)
+        connection.row_factory = db_backend.Row
         return connection
 
     @staticmethod

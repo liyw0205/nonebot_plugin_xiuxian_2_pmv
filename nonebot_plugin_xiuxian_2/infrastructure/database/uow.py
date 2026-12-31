@@ -358,6 +358,7 @@ class DatabaseUnitOfWork:
             self.connection.execute(f"PRAGMA busy_timeout={max(int(self.timeout * 1000), 0)}")
             if not self.read_only:
                 self._ensure_wal()
+                self.connection.execute("PRAGMA synchronous=NORMAL")
             self.connection.execute(f"PRAGMA foreign_keys={'ON' if self.foreign_keys else 'OFF'}")
             if self.query_only:
                 self.connection.execute("PRAGMA query_only=ON")

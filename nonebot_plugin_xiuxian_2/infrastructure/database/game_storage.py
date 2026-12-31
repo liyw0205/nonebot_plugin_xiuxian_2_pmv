@@ -2040,7 +2040,7 @@ class XiuxianDateManage:
     def del_exp_decimal(self, user_id, exp):
         """去浮点"""
         with self._conn_lock:
-            sql = "UPDATE user_xiuxian SET exp=%s WHERE user_id=%s"
+            sql = "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor') WHERE user_id=%s"
             cur = self.conn.cursor()
             cur.execute(sql, (int(exp), user_id))
             self._commit_write()
@@ -3458,52 +3458,72 @@ class TradeDataManager:
             row = cur.fetchone()
             return int(row[0]) if row else 0
 
-    def get_stored_items(self, user_id):
+    def _stored_items_state(self, user_id):
+        """Read raw and parsed stored-item JSON for conditional updates."""
         with self._conn_lock:
             cur = self.conn.cursor()
             cur.execute("SELECT items FROM guishi_info WHERE user_id = %s", (str(user_id),))
             row = cur.fetchone()
             if not row:
-                return {}
-            raw = row[0] if row[0] else "{}"
+                return False, None, {}
+            raw = row[0]
             try:
-                obj = json.loads(raw)
-                return obj if isinstance(obj, dict) else {}
+                obj = json.loads(raw) if raw else {}
+                return True, raw, obj if isinstance(obj, dict) else {}
             except Exception:
-                return {}
+                return True, raw, {}
+
+    def get_stored_items(self, user_id):
+        return self._stored_items_state(user_id)[2]
 
     def add_stored_item(self, user_id, item_id, quantity=1):
         with self._business_lock, self._conn_lock:
             user_id = str(user_id)
             item_id = str(item_id)
             quantity = int(quantity)
-
-            current = self.get_stored_items(user_id)
-            current[item_id] = int(current.get(item_id, 0)) + quantity
-            payload = json.dumps(current, ensure_ascii=False)
-
-            cur = self.conn.cursor()
-            cur.execute("SELECT 1 FROM guishi_info WHERE user_id = %s", (user_id,))
-            if cur.fetchone():
-                cur.execute("UPDATE guishi_info SET items=%s WHERE user_id=%s", (payload, user_id))
-            else:
-                cur.execute(
-                    "INSERT INTO guishi_info (user_id, stored_stone, items) VALUES (%s, 0, %s)",
-                    (user_id, payload)
-                )
-            self._commit_write()
+            for _ in range(32):
+                exists, raw, current = self._stored_items_state(user_id)
+                current = dict(current)
+                current[item_id] = int(current.get(item_id, 0)) + quantity
+                payload = json.dumps(current, ensure_ascii=False)
+                cur = self.conn.cursor()
+                if not exists:
+                    cur.execute(
+                        "INSERT OR IGNORE INTO guishi_info (user_id, stored_stone, items) VALUES (%s, 0, %s)",
+                        (user_id, payload),
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE guishi_info SET items=%s WHERE user_id=%s AND items IS %s",
+                        (payload, user_id, raw),
+                    )
+                if cur.rowcount == 1:
+                    self._commit_write()
+                    return
+                self.conn.rollback()
+            raise RuntimeError("stored items update conflicted repeatedly")
 
     def remove_stored_item(self, user_id, item_id):
         with self._business_lock, self._conn_lock:
             user_id = str(user_id)
             item_id = str(item_id)
-
-            cur_items = self.get_stored_items(user_id)
-            if item_id in cur_items:
+            for _ in range(32):
+                exists, raw, cur_items = self._stored_items_state(user_id)
+                if not exists or item_id not in cur_items:
+                    return
+                cur_items = dict(cur_items)
                 del cur_items[item_id]
                 payload = json.dumps(cur_items, ensure_ascii=False)
-                self.conn.execute("UPDATE guishi_info SET items=%s WHERE user_id=%s", (payload, user_id))
-                self._commit_write()
+                cur = self.conn.cursor()
+                cur.execute(
+                    "UPDATE guishi_info SET items=%s WHERE user_id=%s AND items IS %s",
+                    (payload, user_id, raw),
+                )
+                if cur.rowcount == 1:
+                    self._commit_write()
+                    return
+                self.conn.rollback()
+            raise RuntimeError("stored items removal conflicted repeatedly")
 
     def update_stored_stone(self, user_id, amount, operation):
         """
@@ -3703,44 +3723,63 @@ class TradeDataManager:
                 return d
 
     def update_auction_bid(self, auction_id, new_current_price, new_bids, new_bid_times, new_last_bid_time):
-        with self._conn_lock:
-            sql = """
-                UPDATE auction_current
-                SET current_price=%s, bids=%s, bid_times=%s, last_bid_time=%s
-                WHERE id=%s
-            """
-            self.conn.execute(
-                sql,
-                (
-                    int(new_current_price),
-                    json.dumps(new_bids or {}, ensure_ascii=False),
-                    json.dumps(new_bid_times or {}, ensure_ascii=False),
-                    float(new_last_bid_time) if new_last_bid_time is not None else None,
-                    str(auction_id)
+        with self._business_lock, self._conn_lock:
+            cur = self.conn.cursor()
+            for _ in range(32):
+                cur.execute(
+                    "SELECT current_price,bids,bid_times FROM auction_current WHERE id=%s",
+                    (str(auction_id),),
                 )
-            )
-            self._commit_write()
+                row = cur.fetchone()
+                if row is None:
+                    return False
+                cur.execute(
+                    """
+                    UPDATE auction_current
+                    SET current_price=%s, bids=%s, bid_times=%s, last_bid_time=%s
+                    WHERE id=%s AND current_price=%s AND bids IS %s AND bid_times IS %s
+                    """,
+                    (
+                        int(new_current_price),
+                        json.dumps(new_bids or {}, ensure_ascii=False),
+                        json.dumps(new_bid_times or {}, ensure_ascii=False),
+                        float(new_last_bid_time) if new_last_bid_time is not None else None,
+                        str(auction_id),
+                        row[0],
+                        row[1],
+                        row[2],
+                    ),
+                )
+                if cur.rowcount == 1:
+                    self._commit_write()
+                    return True
+                self.conn.rollback()
+            return False
 
-    def try_update_auction_bid(self, auction_id, old_current_price, new_current_price, new_bids, new_bid_times, new_last_bid_time):
-        """仅当当前价格未变化时更新竞拍记录。"""
+    def try_update_auction_bid(self, auction_id, old_current_price, new_current_price, new_bids, new_bid_times, new_last_bid_time, *, old_bids=None, old_bid_times=None):
+        """仅当当前价格与 JSON 快照未变化时更新竞拍记录。"""
         with self._business_lock, self._conn_lock:
             sql = """
                 UPDATE auction_current
                 SET current_price=%s, bids=%s, bid_times=%s, last_bid_time=%s
                 WHERE id=%s AND current_price=%s
             """
+            params = [
+                int(new_current_price),
+                json.dumps(new_bids or {}, ensure_ascii=False),
+                json.dumps(new_bid_times or {}, ensure_ascii=False),
+                float(new_last_bid_time) if new_last_bid_time is not None else None,
+                str(auction_id),
+                int(old_current_price),
+            ]
+            if old_bids is not None:
+                sql += " AND bids IS %s"
+                params.append(json.dumps(old_bids or {}, ensure_ascii=False))
+            if old_bid_times is not None:
+                sql += " AND bid_times IS %s"
+                params.append(json.dumps(old_bid_times or {}, ensure_ascii=False))
             cur = self.conn.cursor()
-            cur.execute(
-                sql,
-                (
-                    int(new_current_price),
-                    json.dumps(new_bids or {}, ensure_ascii=False),
-                    json.dumps(new_bid_times or {}, ensure_ascii=False),
-                    float(new_last_bid_time) if new_last_bid_time is not None else None,
-                    str(auction_id),
-                    int(old_current_price),
-                ),
-            )
+            cur.execute(sql, tuple(params))
             success = cur.rowcount > 0
             self._commit_write()
             return success

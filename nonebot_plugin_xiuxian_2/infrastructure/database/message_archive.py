@@ -76,7 +76,7 @@ def _migration_file_lock(target: Path):
 
 
 def _sqlite_integrity_check(path: Path) -> None:
-    connection = sqlite3.connect(path)
+    connection = db_backend.open_sqlite(path, read_only=True)
     try:
         result = connection.execute("PRAGMA integrity_check").fetchone()
     finally:
@@ -118,8 +118,8 @@ def migrate_legacy_message_db(
         )
         installed = False
         try:
-            source = sqlite3.connect(legacy)
-            destination = sqlite3.connect(temporary)
+            source = db_backend.open_sqlite(legacy, read_only=True)
+            destination = db_backend.open_sqlite(temporary)
             try:
                 source.backup(destination)
                 destination.commit()

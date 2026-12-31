@@ -10,7 +10,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, Mapping
 
-from ...core.numeric import register_numeric_functions
+from . import backend as db_backend
 from ..clock import SystemClock
 from .catalog import DatabaseCatalog
 from .backup_capacity import BackupCapacityError, preflight_capacity
@@ -42,10 +42,7 @@ class BackupService:
             )
         connection: sqlite3.Connection | None = None
         try:
-            connection = sqlite3.connect(
-                f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0
-            )
-            register_numeric_functions(connection)
+            connection = db_backend.open_sqlite(path, read_only=True, timeout=2.0)
             page_count = int(connection.execute("PRAGMA page_count").fetchone()[0])
             page_size = int(connection.execute("PRAGMA page_size").fetchone()[0])
             return page_count * page_size
@@ -92,12 +89,10 @@ class BackupService:
                     continue
                 destination_file = directory / source.name
                 temporary = destination_file.with_suffix(destination_file.suffix + ".tmp")
-                source_connection = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
+                source_connection = db_backend.open_sqlite(source, read_only=True, timeout=2.0)
                 try:
-                    register_numeric_functions(source_connection)
-                    target_connection = sqlite3.connect(temporary)
+                    target_connection = db_backend.open_sqlite(temporary, timeout=2.0)
                     try:
-                        register_numeric_functions(target_connection)
                         source_connection.backup(target_connection)
                     finally:
                         target_connection.close()
@@ -113,12 +108,10 @@ class BackupService:
                 destination_file = directory / source.name
                 temporary = destination_file.with_suffix(destination_file.suffix + ".tmp")
                 if key == "legacy_activity":
-                    source_connection = sqlite3.connect(f"{source.resolve().as_uri()}?mode=ro", uri=True)
+                    source_connection = db_backend.open_sqlite(source, read_only=True, timeout=2.0)
                     try:
-                        register_numeric_functions(source_connection)
-                        target_connection = sqlite3.connect(temporary)
+                        target_connection = db_backend.open_sqlite(temporary, timeout=2.0)
                         try:
-                            register_numeric_functions(target_connection)
                             source_connection.backup(target_connection)
                         finally:
                             target_connection.close()

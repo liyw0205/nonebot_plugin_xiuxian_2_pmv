@@ -211,7 +211,7 @@ class BreakthroughService:
 
                 if final_level != expected_level:
                     conn.execute(
-                        "UPDATE user_xiuxian SET level=%s, exp=%s, "
+                        "UPDATE user_xiuxian SET level=%s, exp=xiuxian_int_store(%s,'exp','actor'), "
                         "power=ROUND(%s*%s*%s, 0), level_up_cd=%s, "
                         "level_up_rate=0, hp=%s/2, mp=%s, atk=%s/10 "
                         "WHERE user_id=%s",
@@ -223,7 +223,7 @@ class BreakthroughService:
                     )
                 else:
                     conn.execute(
-                        "UPDATE user_xiuxian SET exp=%s, level_up_rate=%s, "
+                        "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor'), level_up_rate=%s, "
                         "level_up_cd=%s WHERE user_id=%s",
                         (final_exp, final_rate, occurred_at, user_id),
                     )
@@ -354,7 +354,7 @@ class BreakthroughService:
 
                 if final_level != expected_level:
                     conn.execute(
-                        "UPDATE user_xiuxian SET level=%s, exp=%s, "
+                        "UPDATE user_xiuxian SET level=%s, exp=xiuxian_int_store(%s,'exp','actor'), "
                         "power=ROUND(%s*%s*%s, 0), level_up_cd=%s, "
                         "level_up_rate=0, hp=%s/2, mp=%s, atk=%s/10 "
                         "WHERE user_id=%s",
@@ -373,7 +373,7 @@ class BreakthroughService:
                     )
                 else:
                     conn.execute(
-                        "UPDATE user_xiuxian SET exp=%s, hp=%s, mp=%s, "
+                        "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor'), hp=%s, mp=%s, "
                         "level_up_rate=%s, level_up_cd=%s WHERE user_id=%s",
                         (
                             final_exp,
@@ -619,13 +619,15 @@ class BreakthroughService:
 
                 if outcome == "failure":
                     conn.execute(
-                        "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL), level_up_rate=%s, level_up_cd=%s "
+                        "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'), "
+                        "level_up_rate=%s, level_up_cd=%s "
                         "WHERE user_id=%s",
                         (exp_gain, int(new_rate), occurred_at, user_id),
                     )
                 elif outcome == "success":
                     conn.execute(
-                        "UPDATE user_xiuxian SET level=%s, exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL), "
+                        "UPDATE user_xiuxian SET level=%s, "
+                        "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'), "
                         "power=ROUND((exp+%s)*%s*%s, 0), level_up_cd=%s, "
                         "level_up_rate=0, hp=(exp+%s)/2, mp=exp+%s, atk=(exp+%s)/10 "
                         "WHERE user_id=%s",
@@ -754,7 +756,8 @@ class BreakthroughService:
                     # REAL floor-sub: high-realm overflow TEXT/REAL exp.
                     conn.execute(
                         "UPDATE user_xiuxian SET "
-                        "exp=MAX(CAST(COALESCE(exp,0) AS REAL)-CAST(%s AS REAL), 0), "
+                        "exp=xiuxian_int_nonneg("
+                        "xiuxian_int_sub(COALESCE(exp,0),%s,'exp','actor')), "
                         "hp=%s, mp=%s, level_up_rate=%s, level_up_cd=%s WHERE user_id=%s",
                         (
                             int(exp_loss),

@@ -312,12 +312,12 @@ class EconomyRepository:
             cur = conn.cursor()
             if subtract:
                 cur.execute(
-                    "UPDATE user_xiuxian SET exp=MAX(CAST(COALESCE(exp,0) AS REAL)-CAST(%s AS REAL), 0) WHERE user_id=%s",
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_nonneg(xiuxian_int_sub(COALESCE(exp,0),%s,'exp','actor')) WHERE user_id=%s",
                     (amount, user_id),
                 )
             else:
                 cur.execute(
-                    "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL) WHERE user_id=%s",
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor') WHERE user_id=%s",
                     (amount, user_id),
                 )
             conn.commit()

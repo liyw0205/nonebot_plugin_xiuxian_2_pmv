@@ -1,9 +1,9 @@
 """Connection boundary for importing historical SQLite pet snapshots."""
 
-import sqlite3
+from . import backend as db_backend
 
 
 def open_pet_import_connection(path):
-    connection = sqlite3.connect(path)
-    connection.row_factory = sqlite3.Row
+    connection = db_backend.open_sqlite(path)
+    connection.row_factory = db_backend.Row
     return connection

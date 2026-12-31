@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import time
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -379,30 +380,81 @@ class SQLiteConnection:
         return self._pk_cache[table_key]
 
 
-def connect(database: str | Path, *args, **kwargs) -> SQLiteConnection:
+def _ensure_journal_mode(connection, journal_mode: str, timeout: float) -> None:
+    """Convert journal mode once, retrying busy locks within the timeout budget."""
+    target = str(journal_mode).lower()
+    deadline = time.monotonic() + max(timeout, 0.0)
+    while True:
+        row = connection.execute("PRAGMA journal_mode").fetchone()
+        if row is not None and str(row[0]).lower() == target:
+            return
+        try:
+            connection.execute(f"PRAGMA journal_mode={journal_mode}")
+            return
+        except sqlite3.OperationalError as exc:
+            busy = (getattr(exc, "sqlite_errorcode", 0) & 0xFF) in {
+                sqlite3.SQLITE_BUSY,
+                sqlite3.SQLITE_LOCKED,
+            }
+            if not busy or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+
+def _open_sqlite(database: str | Path, *, read_only: bool = False, require_exists: bool = False,
+                 timeout: float = 30.0, journal_mode: str | None = "WAL",
+                 synchronous: str | None = "NORMAL", **kwargs):
     _ensure_backend_initialized()
     db_path = Path(database)
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    raw = sqlite3.connect(db_path, *args, **kwargs)
-    numeric_functions = register_numeric_functions(raw)
-    raw.execute("PRAGMA journal_mode=WAL")
-    raw.execute("PRAGMA busy_timeout=30000")
-    raw.execute("PRAGMA synchronous=NORMAL")
-    raw.create_function("LEAST", -1, _least)
-    raw.create_function("GREATEST", -1, _greatest)
+    kwargs = dict(kwargs)
+    kwargs.pop("uri", None)
+    if read_only:
+        target = f"{db_path.resolve().as_uri()}?mode=ro"
+        raw = sqlite3.connect(target, timeout=timeout, uri=True, **kwargs)
+    elif require_exists:
+        target = f"{db_path.resolve().as_uri()}?mode=rw"
+        raw = sqlite3.connect(target, timeout=timeout, uri=True, **kwargs)
+    else:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        raw = sqlite3.connect(db_path, timeout=timeout, **kwargs)
+    try:
+        numeric_functions = register_numeric_functions(raw)
+        raw.execute(f"PRAGMA busy_timeout={max(int(timeout * 1000), 0)}")
+        if not read_only and journal_mode:
+            _ensure_journal_mode(raw, journal_mode, timeout)
+        if not read_only and synchronous:
+            raw.execute(f"PRAGMA synchronous={synchronous}")
+        raw.create_function("LEAST", -1, _least)
+        raw.create_function("GREATEST", -1, _greatest)
+    except Exception:
+        raw.close()
+        raise
+    return raw, db_path, numeric_functions
+
+
+def open_sqlite(database: str | Path, *, read_only: bool = False, require_exists: bool = False,
+                timeout: float = 30.0, journal_mode: str | None = "WAL",
+                synchronous: str | None = "NORMAL", **kwargs) -> sqlite3.Connection:
+    """Unified SQLite opener: numeric UDFs, busy_timeout and WAL/synchronous policy."""
+    return _open_sqlite(
+        database,
+        read_only=read_only,
+        require_exists=require_exists,
+        timeout=timeout,
+        journal_mode=journal_mode,
+        synchronous=synchronous,
+        **kwargs,
+    )[0]
+
+
+def connect(database: str | Path, *args, **kwargs) -> SQLiteConnection:
+    raw, db_path, numeric_functions = _open_sqlite(database, *args, **kwargs)
     return SQLiteConnection(raw, db_path, numeric_functions)
 
 
 def connect_readonly(database: str | Path, *args, **kwargs) -> SQLiteConnection:
-    _ensure_backend_initialized()
-    db_path = Path(database)
-    uri = f"{db_path.resolve().as_uri()}?mode=ro"
-    kwargs.pop("uri", None)
-    raw = sqlite3.connect(uri, *args, uri=True, **kwargs)
-    numeric_functions = register_numeric_functions(raw)
-    raw.execute("PRAGMA busy_timeout=30000")
-    raw.create_function("LEAST", -1, _least)
-    raw.create_function("GREATEST", -1, _greatest)
+    kwargs["read_only"] = True
+    raw, db_path, numeric_functions = _open_sqlite(database, *args, **kwargs)
     return SQLiteConnection(raw, db_path, numeric_functions)
 
 

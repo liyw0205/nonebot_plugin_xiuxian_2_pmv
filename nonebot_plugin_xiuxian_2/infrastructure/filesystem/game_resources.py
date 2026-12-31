@@ -1014,8 +1014,7 @@ class UpdateManager:
 
     @staticmethod
     def _open_backup_sqlite(db_path: Path, *, read_only=False):
-        target = f"{db_path.resolve().as_uri()}?mode=ro" if read_only else db_path
-        conn = sqlite3.connect(target, uri=read_only, timeout=30)
+        conn = db_backend.open_sqlite(db_path, read_only=read_only)
         try:
             register_numeric_functions(conn)
             return conn

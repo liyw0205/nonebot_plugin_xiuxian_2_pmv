@@ -25,7 +25,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from ...core.numeric import register_numeric_functions
+from . import backend as db_backend
 
 # A rebuild needs roughly the database size again as temporary space; keep a
 # safety factor so a nearly-full volume is never the place we discover that.
@@ -34,9 +34,7 @@ MIN_HEADROOM_BYTES = 256 * 1024 * 1024
 
 
 def _ro(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=2.0)
-    conn.execute("PRAGMA busy_timeout=2000")
-    return conn
+    return db_backend.open_sqlite(path, read_only=True)
 
 
 def database_space(path: str | Path) -> dict[str, Any]:
@@ -138,11 +136,9 @@ def reclaim_space(
     try:
         # VACUUM cannot run inside a transaction: use autocommit and a dedicated
         # connection so no other code's unit of work is involved.
-        conn = sqlite3.connect(str(Path(path)), timeout=30, isolation_level=None)
+        conn = db_backend.open_sqlite(Path(path), isolation_level=None)
         try:
             # VACUUM rebuilds expression indexes over the numeric UDFs.
-            register_numeric_functions(conn)
-            conn.execute("PRAGMA busy_timeout=30000")
             conn.execute("VACUUM")
         finally:
             conn.close()
