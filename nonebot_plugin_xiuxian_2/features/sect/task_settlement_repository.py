@@ -186,6 +186,10 @@ class SectTaskSettlementSqlRepository:
                              'exp': self._number(user['exp'] or 0, 'exp', user_id)+exp_reward,
                              'sect_task': self._number(user['sect_task'] or 0, 'sect_task', user_id)+1,
                              'sect_contribution': self._number(user['sect_contribution'] or 0, 'sect_contribution', user_id)+sect_reward}
+            # Historical fractional exp (e.g. 2000.25) keeps exact Decimal/float arithmetic;
+            # integral exp always uses xiuxian_int_store so >2^53 never rounds via REAL.
+            exp_is_fractional = isinstance(user_expected['exp'], float) and not float(user_expected['exp']).is_integer()
+            exp_assignment = 'exp=?' if exp_is_fractional else "exp=xiuxian_int_store(?,'exp','actor')"
             sect_expected = {field: self._number(sect[field] or 0, field, sect_id)+delta for field, delta in
                              (('sect_used_stone', sect_reward), ('sect_scale', sect_reward), ('sect_materials', materials_reward))}
             now = self.clock.now()
@@ -206,7 +210,7 @@ class SectTaskSettlementSqlRepository:
             now = now.astimezone(self.task_timezone) if now.tzinfo is not None else now
             now = now.replace(tzinfo=None).strftime("%Y-%m-%d %H:%M:%S")
             user_update = uow.execute(
-                f"UPDATE user_xiuxian SET {column}=?,exp=?,sect_task=?,sect_contribution=? "
+                f"UPDATE user_xiuxian SET {column}=?,{exp_assignment},sect_task=?,sect_contribution=? "
                 f"WHERE user_id=? AND sect_id=? AND xiuxian_int_cmp({column},?)>=0",
                 (*[bind_sqlite_param(v, exact=True) for v in user_expected.values()], user_id, sect_id, cost),
             )

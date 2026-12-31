@@ -31,6 +31,6 @@ class ImpartExploreSqlRepository:
             if int(daily['impart_num'] or 0)!=expected_impart_num: return ImpartExploreResult('state_changed', reason='explore_count_changed')
             if expected_exp_day<time_cost: return ImpartExploreResult('time_insufficient')
             new_exp_day,new_num=expected_exp_day-time_cost,expected_impart_num-1
-            if uow.execute('UPDATE impart_data.xiuxian_impart SET exp_day=?,impart_lv=? WHERE rowid=? AND user_id=?',(new_exp_day,new_impart_lv,impart['state_row_id'],user_id)).rowcount != 1: return ImpartExploreResult('state_changed', reason='impart_time_changed')
+            if uow.execute("UPDATE impart_data.xiuxian_impart SET exp_day=xiuxian_int_store(?,'exp_day','actor'),impart_lv=? WHERE rowid=? AND user_id=?", (new_exp_day,new_impart_lv,impart['state_row_id'],user_id)).rowcount != 1: return ImpartExploreResult('state_changed', reason='impart_time_changed')
             uow.execute('UPDATE player_data.impart_pk_daily SET impart_num=? WHERE user_id=?',(new_num,user_id))
             saved=[new_exp_day,new_impart_lv,new_num]; uow.execute('INSERT INTO impart_explore_operations(operation_id,payload,result_json) VALUES(?,?,?)',(operation_id,payload,json.dumps(saved,separators=(',',':')))); return ImpartExploreResult('applied',*saved)

@@ -163,7 +163,7 @@ class ClosingSettlementSqlRepository:
                 return ClosingSettlementResult("stone_insufficient")
 
             changed = uow.execute(
-                "UPDATE user_xiuxian SET exp=COALESCE(exp,0)+?,stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor')),"
+                "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor'),stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),?,'stone','actor')),"
                 "hp=?,mp=?,atk=?,power=? WHERE rowid=(SELECT rowid FROM user_xiuxian "
                 "WHERE user_id=? ORDER BY rowid LIMIT 1) AND xiuxian_int_cmp(stone,?,1,'stone','actor')>=0",
                 (values[0], values[1], values[2], values[3], values[4], values[5], user_id, values[1]),

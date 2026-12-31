@@ -121,7 +121,7 @@ class AdminLevelChangeService:
                     return AdminLevelChangeResult("state_changed")
 
                 changed = conn.execute(
-                    "UPDATE user_xiuxian SET level=%s,exp=%s,hp=%s/2,mp=%s,atk=%s/10,"
+                    "UPDATE user_xiuxian SET level=%s,exp=xiuxian_int_store(%s,'exp','actor'),hp=%s/2,mp=%s,atk=%s/10,"
                     "power=ROUND(%s*%s*%s,0) WHERE user_id=%s AND level=%s AND xiuxian_int_cmp(COALESCE(exp,0),%s)=0 "
                     "AND xiuxian_int_cmp(COALESCE(hp,0),%s)=0 AND xiuxian_int_cmp(COALESCE(mp,0),%s)=0 AND xiuxian_int_cmp(COALESCE(atk,0),%s)=0 "
                     "AND xiuxian_int_cmp(COALESCE(power,0),%s)=0 AND COALESCE(root_type,'')=%s "
@@ -385,7 +385,7 @@ class AdminExpAdjustmentService:
                 final_exp = max(0, expected_exp + requested_delta)
                 applied_delta = final_exp - expected_exp
                 changed = conn.execute(
-                    "UPDATE user_xiuxian SET exp=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(exp,0),%s)=0",
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor') WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(exp,0),%s)=0",
                     (final_exp, user_id, expected_exp),
                 )
                 if changed.rowcount != 1:

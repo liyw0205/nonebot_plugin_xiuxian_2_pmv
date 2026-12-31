@@ -61,6 +61,90 @@ def check_data_dir_paths_are_centralized() -> list[str]:
     return errors
 
 
+_USER_XIUXIAN_UPDATE_RE = re.compile(
+    r'\bUPDATE\s+(?:[A-Za-z_][\w]*\.)?"?user_xiuxian"?\b', re.IGNORECASE
+)
+_SQL_SET_CLAUSE_RE = re.compile(r"\bSET\b(.*?)(?:\bWHERE\b|$)", re.IGNORECASE | re.DOTALL)
+_EXP_ASSIGN_RE = re.compile(r'(?:^|,)\s*"?exp"?\s*=\s*', re.IGNORECASE)
+
+
+def _sql_string_literals(tree: ast.AST) -> Iterator[str]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+        elif isinstance(node, ast.JoinedStr):
+            parts = []
+            for value in node.values:
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    parts.append(value.value)
+                else:
+                    parts.append(",{}")
+            yield "".join(parts)
+
+
+def _sql_split_assignments(set_body: str) -> list[tuple[str, str]]:
+    """Split SET a=expr,b=expr on top-level commas (ignoring commas inside parens)."""
+    items: list[str] = []
+    depth = 0
+    quote = ""
+    start = 0
+    for index, ch in enumerate(set_body):
+        if quote:
+            if ch == quote:
+                quote = ""
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            items.append(set_body[start:index])
+            start = index + 1
+    items.append(set_body[start:])
+    assignments: list[tuple[str, str]] = []
+    for item in items:
+        match = re.match(r'^\s*"?([A-Za-z_][\w]*)"?\s*=\s*(.*)$', item, re.DOTALL)
+        if match:
+            assignments.append((match.group(1).lower(), match.group(2).strip()))
+    return assignments
+
+
+def check_exp_integer_store_sql() -> list[str]:
+    """user_xiuxian.exp writes must use xiuxian_int_store/add/sub (no REAL / bare arithmetic)."""
+    errors: list[str] = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        if "vendor" in path.parts:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "user_xiuxian" not in source:
+            continue
+        tree = ast.parse(source, filename=str(path))
+        for literal in _sql_string_literals(tree):
+            for statement in re.split(r";", literal):
+                if not _USER_XIUXIAN_UPDATE_RE.search(statement):
+                    continue
+                set_match = _SQL_SET_CLAUSE_RE.search(statement)
+                if not set_match:
+                    continue
+                for column, expr in _sql_split_assignments(set_match.group(1)):
+                    if column != "exp":
+                        continue
+                    compact = re.sub(r"\s+", "", expr)
+                    allowed = (
+                        compact.startswith(("xiuxian_int_store(", "xiuxian_int_nonneg(", "xiuxian_int_add(", "xiuxian_int_sub("))
+                        or compact in {"0", "100", "exp", "old.exp", "excluded.exp"}
+                        or "excluded.exp" == compact.lower()
+                        or re.fullmatch(r"\{[A-Za-z_][\w]*\}=\?", compact) is not None
+                    )
+                    if not allowed:
+                        errors.append(
+                            f"{path.relative_to(ROOT)} writes user_xiuxian.exp without xiuxian_int_*: {expr[:80]}"
+                        )
+    return errors
+
+
 def check_core_imports() -> list[str]:
     errors: list[str] = []
     for path in (PACKAGE / "core").rglob("*.py"):
@@ -965,6 +1049,7 @@ def main() -> int:
         checks = {
             "core_imports": check_core_imports(),
             "source_hygiene": check_no_bare_except_or_absolute_package_imports(),
+            "exp_integer_store_sql": check_exp_integer_store_sql(),
             "centralized_data_paths": check_data_dir_paths_are_centralized(),
             "framework_import_boundaries": check_framework_import_boundaries(),
             "feature_connections": check_feature_connections(),

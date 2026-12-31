@@ -206,13 +206,13 @@ class SectWeeklyRewardSqlRepository:
     @classmethod
     def _user_assets_match(cls, uow, user_id: str, expected) -> bool:
         row = uow.query_one(
-            "SELECT stone,CAST(COALESCE(exp,0) AS REAL) AS exp,sect_contribution "
+            "SELECT stone,COALESCE(exp,0) AS exp,sect_contribution "
             "FROM user_xiuxian WHERE user_id=?",
             (user_id,),
         )
         return row is not None and (
             cls._same_integer(row["stone"], expected[0], "stone", user_id)
-            and float(row["exp"]) == expected[1]
+            and cls._same_integer(row["exp"], expected[1], "exp", user_id)
             and cls._same_integer(row["sect_contribution"], expected[2], "sect_contribution", user_id)
         )
 
@@ -366,7 +366,7 @@ class SectWeeklyRewardSqlRepository:
                 return SectWeeklyRewardClaimResult("duplicate", tuple(tuple(row) for row in result))
 
             user = uow.query_one(
-                "SELECT sect_id,stone,CAST(COALESCE(exp,0) AS REAL) AS exp,sect_contribution "
+                "SELECT sect_id,stone,COALESCE(exp,0) AS exp,sect_contribution "
                 "FROM user_xiuxian WHERE user_id=?",
                 (user_id,),
             )
@@ -412,7 +412,7 @@ class SectWeeklyRewardSqlRepository:
             }
             user_expected = (
                 self._integer(user["stone"], "stone", user_id) + totals["stone"],
-                float(user["exp"]) + float(totals["exp"]),
+                self._integer(user["exp"], "exp", user_id) + totals["exp"],
                 self._integer(user["sect_contribution"], "sect_contribution", user_id)
                 + totals["sect_contribution"],
             )
@@ -431,7 +431,7 @@ class SectWeeklyRewardSqlRepository:
             ) + totals["boss_integral"]
             changed = uow.execute(
                 "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),"
-                "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL),"
+                "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor'),"
                 "sect_contribution=xiuxian_int_store(xiuxian_int_add(COALESCE(sect_contribution,0),?,'sect_contribution','actor')) WHERE user_id=?",
                 (
                     bind_sqlite_param(totals["stone"], exact=True),

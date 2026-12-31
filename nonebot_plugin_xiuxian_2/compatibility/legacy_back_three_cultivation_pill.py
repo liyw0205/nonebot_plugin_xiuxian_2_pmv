@@ -149,7 +149,7 @@ class ThreeCultivationPillService:
                     (*params, user_id, item_id, quantity),
                 )
                 updated = conn.execute(
-                    "UPDATE user_xiuxian SET exp=%s, hp=%s, mp=%s, "
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor'), hp=%s, mp=%s, "
                     "power=ROUND(%s*%s, 0) WHERE user_id=%s",
                     (
                         final_exp,

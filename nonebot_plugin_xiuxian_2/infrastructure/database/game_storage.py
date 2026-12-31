@@ -4162,7 +4162,7 @@ class XIUXIAN_IMPART_BUFF:
         """add impart_exp_up"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET impart_exp_up=impart_exp_up+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET impart_exp_up=xiuxian_int_add(COALESCE(impart_exp_up,0),%s,'impart_exp_up','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4180,7 +4180,7 @@ class XIUXIAN_IMPART_BUFF:
         """add boss_atk"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET boss_atk=boss_atk+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET boss_atk=xiuxian_int_add(COALESCE(boss_atk,0),%s,'boss_atk','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4198,7 +4198,7 @@ class XIUXIAN_IMPART_BUFF:
         """add impart_know_per"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET impart_know_per=impart_know_per+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET impart_know_per=xiuxian_int_add(COALESCE(impart_know_per,0),%s,'impart_know_per','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4216,7 +4216,7 @@ class XIUXIAN_IMPART_BUFF:
         """add impart_burst_per"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET impart_burst_per=impart_burst_per+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET impart_burst_per=xiuxian_int_add(COALESCE(impart_burst_per,0),%s,'impart_burst_per','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4234,7 +4234,7 @@ class XIUXIAN_IMPART_BUFF:
         """add impart_mix_per"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET impart_mix_per=impart_mix_per+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET impart_mix_per=xiuxian_int_add(COALESCE(impart_mix_per,0),%s,'impart_mix_per','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4270,7 +4270,7 @@ class XIUXIAN_IMPART_BUFF:
         """更新抽卡次数"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET impart_num=impart_num+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET impart_num=xiuxian_int_add(COALESCE(impart_num,0),%s,'impart_num','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4279,7 +4279,7 @@ class XIUXIAN_IMPART_BUFF:
         """add impart_two_exp"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET impart_two_exp=impart_two_exp+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET impart_two_exp=xiuxian_int_add(COALESCE(impart_two_exp,0),%s,'impart_two_exp','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4297,7 +4297,7 @@ class XIUXIAN_IMPART_BUFF:
         """增加祈愿值/次数"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = f"UPDATE xiuxian_impart SET wish=wish+%s WHERE user_id=%s"
+            sql = f"UPDATE xiuxian_impart SET wish=xiuxian_int_add(COALESCE(wish,0),%s,'wish','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4445,7 +4445,7 @@ class XIUXIAN_IMPART_BUFF:
         """add impart_exp_day"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = "UPDATE xiuxian_impart SET exp_day=exp_day+%s WHERE user_id=%s"
+            sql = "UPDATE xiuxian_impart SET exp_day=xiuxian_int_add(COALESCE(exp_day,0),%s,'exp_day','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True
@@ -4454,7 +4454,7 @@ class XIUXIAN_IMPART_BUFF:
         """use impart_exp_day"""
         with self._conn_lock:
             cur = self.conn.cursor()
-            sql = "UPDATE xiuxian_impart SET exp_day=exp_day-%s WHERE user_id=%s"
+            sql = "UPDATE xiuxian_impart SET exp_day=xiuxian_int_sub(COALESCE(exp_day,0),%s,'exp_day','actor') WHERE user_id=%s"
             cur.execute(sql, (impart_num, user_id))
             self._commit_write()
             return True

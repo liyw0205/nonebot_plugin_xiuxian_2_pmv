@@ -128,7 +128,7 @@ class ThreeCultivationPillSqlRepository:
                 (*params, user_id, item_id, quantity - 1),
             )
             updated = uow.execute(
-                "UPDATE user_xiuxian SET exp=?,hp=?,mp=?,power=ROUND(?*?,0) WHERE user_id=?",
+                "UPDATE user_xiuxian SET exp=xiuxian_int_store(?,'exp','actor'),hp=?,mp=?,power=ROUND(?*?,0) WHERE user_id=?",
                 (final_exp, hp_after, mp_after, final_exp, power_multiplier, user_id),
             )
             if consumed.rowcount != 1 or updated.rowcount != 1:

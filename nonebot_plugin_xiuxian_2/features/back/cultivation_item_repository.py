@@ -91,7 +91,7 @@ class CultivationItemSqlRepository:
             )
             updated = uow.execute(
                 "UPDATE user_xiuxian SET "
-                "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL), "
+                "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor'), "
                 "hp=CAST(COALESCE(hp,0) AS REAL)+CAST(? AS REAL), "
                 "mp=CAST(COALESCE(mp,0) AS REAL)+CAST(? AS REAL), "
                 "atk=CAST(COALESCE(atk,0) AS REAL)+CAST(? AS REAL), "

@@ -110,7 +110,7 @@ class PetTravelClaimService:
                 ).rowcount != 1:
                     conn.rollback()
                     return result("state_changed")
-                conn.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL) WHERE user_id=%s", (stone, exp, user_id))
+                conn.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor') WHERE user_id=%s", (stone, exp, user_id))
                 now = datetime.now()
                 for item_id, name, item_type, amount in rewards:
                     conn.execute(

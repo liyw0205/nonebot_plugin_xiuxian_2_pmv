@@ -493,7 +493,7 @@ class ImpartClosingSettlementService:
 
                 changed = conn.execute(
                     "UPDATE user_xiuxian SET "
-                    "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),"
+                    "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),"
                     "hp=%s,mp=%s,atk=%s,power=%s "
                     "WHERE user_id=%s",
                     (exp_gain, hp, mp, atk, power, user_id),
@@ -511,7 +511,7 @@ class ImpartClosingSettlementService:
                         (user_id, expected_create_time),
                     )
                 blessed = conn.execute(
-                    "UPDATE impart_data.xiuxian_impart SET exp_day=exp_day-%s "
+                    "UPDATE impart_data.xiuxian_impart SET exp_day=xiuxian_int_sub(COALESCE(exp_day,0),%s,'exp_day','actor') "
                     "WHERE user_id=%s AND xiuxian_int_cmp(exp_day,%s)=0 AND xiuxian_int_cmp(exp_day,%s)>=0",
                     (blessing_cost, user_id, expected_exp_day, blessing_cost),
                 )
@@ -651,9 +651,9 @@ class ImpartTrainingSettlementService:
                 new_count = expected_daily["exp_count"] + 1
                 new_load = min(100, expected_daily["exp_load"] + exp_load_gain)
                 new_gain = expected_daily["exp_gain"] + exp_gain
-                conn.execute("UPDATE impart_data.xiuxian_impart SET exp_day=%s WHERE user_id=%s", (new_exp_day, user_id))
+                conn.execute("UPDATE impart_data.xiuxian_impart SET exp_day=xiuxian_int_store(%s,'exp_day','actor') WHERE user_id=%s", (new_exp_day, user_id))
                 changed = conn.execute(
-                    "UPDATE user_xiuxian SET exp=%s,power=%s WHERE user_id=%s AND xiuxian_int_cmp(exp,%s)=0",
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor'),power=%s WHERE user_id=%s AND xiuxian_int_cmp(exp,%s)=0",
                     (new_exp, power, user_id, expected_exp),
                 )
                 if changed.rowcount != 1:
@@ -768,7 +768,7 @@ class ImpartExploreSettlementService:
                 new_exp_day = expected_exp_day - time_cost
                 new_impart_num = expected_impart_num - 1
                 conn.execute(
-                    "UPDATE impart_data.xiuxian_impart SET exp_day=%s,impart_lv=%s WHERE user_id=%s",
+                    "UPDATE impart_data.xiuxian_impart SET exp_day=xiuxian_int_store(%s,'exp_day','actor'),impart_lv=%s WHERE user_id=%s",
                     (new_exp_day, new_impart_lv, user_id),
                 )
                 conn.execute(

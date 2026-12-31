@@ -218,7 +218,7 @@ class SectWeeklyRewardClaimService:
                     for key in ("stone", "exp", "sect_contribution", "sect_scale", "sect_materials", "boss_integral")
                 }
                 conn.execute(
-                    "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')),exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),"
+                    "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')),exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),"
                     "sect_contribution=xiuxian_int_store(xiuxian_int_add(COALESCE(sect_contribution,0),%s,'sect_contribution','actor')) WHERE user_id=%s",
                     (totals["stone"], totals["exp"], totals["sect_contribution"], user_id),
                 )
