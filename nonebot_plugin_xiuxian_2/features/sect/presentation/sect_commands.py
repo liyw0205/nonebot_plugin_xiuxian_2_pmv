@@ -3250,7 +3250,7 @@ async def join_sect_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
     elif result.status == "sect_missing":
         msg = f"未找到名为【{sect_input}】的宗门，请检查输入是否正确！"
     else:
-        msg = f"加入失败（{result.status}）。"
+        msg = result_failure("加入宗门", result)
     await handle_send(bot, event, msg, md_type="宗门", k1="宗门", v1="我的宗门", k2="成员", v2="查看宗门成员", k3="帮助", v3="宗门帮助")
     await join_sect.finish()
 
@@ -3437,7 +3437,7 @@ async def sect_close_join_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
     elif result.status == "not_owner":
         msg = "只有宗主可以关闭宗门加入！"
     else:
-        msg = f"关闭加入失败（{result.status}）。"
+        msg = result_failure("关闭宗门加入", result)
     
     await handle_send(bot, event, msg)
     await sect_close_join.finish()
@@ -3479,7 +3479,7 @@ async def sect_open_join_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
     elif result.status == "not_owner":
         msg = "只有宗主可以开放宗门加入！"
     else:
-        msg = f"开放加入失败（{result.status}）。"
+        msg = result_failure("开放宗门加入", result)
     
     await handle_send(bot, event, msg)
     await sect_open_join.finish()

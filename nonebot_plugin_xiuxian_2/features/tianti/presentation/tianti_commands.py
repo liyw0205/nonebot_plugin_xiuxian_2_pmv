@@ -415,13 +415,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         await handle_send(bot, event, "已达当前炼体境界上限，无法继续灵石炼体。")
         return
     if status == "stone_insufficient":
-        await handle_send(bot, event, "灵石余额不足，本次未扣费。")
+        from ....core.player_reasons import reason_text
+        await handle_send(bot, event, reason_text("stone_insufficient"))
         return
     if status == "stone_changed":
         await handle_send(bot, event, "灵石余额已变化，本次未扣费，请重新查看后再炼体。")
         return
     if status == "user_missing":
-        await handle_send(bot, event, "未找到修仙数据，本次未扣费。")
+        from ....core.player_reasons import reason_text
+        await handle_send(bot, event, reason_text("user_missing"))
         return
     if not outcome.ok:
         raise RuntimeError(f"unexpected tianti stone training status: {status}")

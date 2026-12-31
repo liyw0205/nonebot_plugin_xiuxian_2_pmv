@@ -27,6 +27,7 @@ from ....compatibility.framework import SUPERUSER
 from ....compatibility.framework import MatcherException, ProcessException
 from ....compatibility.framework import logger
 from ....adapters.nonebot.command_guard import result_failure, report_exception, guard_command
+from ....core.player_reasons import reason_text
 from ....bootstrap.legacy import register_legacy_startup
 from ....compatibility.framework import CommandArg
 from ....compatibility.framework import require, get_bot
@@ -706,7 +707,7 @@ async def ccll_command_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
             if result.status == "in_progress":
                 return "已有全服思恋结晶调整批次正在执行，请等待完成。"
             if not result.succeeded:
-                return f"全服思恋结晶调整未完成：{result.status}"
+                return "全服思恋结晶调整未完成：操作状态已变化或暂不可用，请稍后重试或联系管理员。"
             return (
                 f"全服思恋结晶{action}完成！已处理 "
                 f"{result.completed}/{result.total} 名玩家，"
@@ -1620,7 +1621,7 @@ async def restate_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
             if result.total == 0:
                 return "当前没有可重置的用户"
             if result.status not in {"applied", "duplicate"}:
-                return f"全服重置状态未完成：{result.status}"
+                return result_failure("全服重置状态", result, messages={"state_changed": "状态已变化，请重新查询后重试。"})
             return (
                 f"所有用户信息重置完成！已处理 {result.completed}/{result.total} 名玩家，"
                 f"成功重置 {result.reset_users} 名，跳过 {result.skipped_users} 名"
@@ -1679,7 +1680,7 @@ async def restate_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, arg
         elif result.succeeded:
             msg = f"{give_qq}用户信息重置成功！"
         else:
-            msg = f"重置状态失败：{result.status}"
+            msg = "重置状态失败：操作状态已变化或暂不可用，请稍后重试或联系管理员。"
         await handle_send(bot, event, msg)
         await restate.finish()
     else:
@@ -1858,7 +1859,7 @@ async def training_reset_(bot: Bot, event: GroupMessageEvent | PrivateMessageEve
         if result.status == "operation_conflict":
             return "本次历练重置与已记录事件冲突"
         if not result.succeeded:
-            return f"用户历练状态重置未完成：{result.status}"
+            return "用户历练状态重置未完成：操作状态已变化或暂不可用，请稍后重试或联系管理员。"
         return (
             f"用户历练状态重置完成：已处理 {result.completed}/{result.total} 名玩家，"
             f"重置 {result.changed} 名，跳过 {result.skipped} 名"
@@ -2027,7 +2028,13 @@ async def blackhouse_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
     elif status == "schema_missing":
         msg = "小黑屋功能暂不可用，请联系管理员处理。"
     elif not result.succeeded or status not in {"changed", "unchanged"}:
-        msg = f"小黑屋操作失败：{status}，请重新查询名单后重试。"
+        reason = getattr(result, "reason", "") or status
+        msg = {
+            "operation_conflict": "小黑屋操作与已有记录冲突，请重新发送一条新指令。",
+            "state_changed": "名单状态已变化，请重新查询名单后重试。",
+            "user_missing": "目标玩家角色资料不存在，请先确认对方已注册。",
+            "in_progress": "小黑屋操作正在处理中，请稍后查询结果。",
+        }.get(status, "小黑屋操作未完成，请稍后重试或联系管理员核对。")
     elif status == "unchanged":
         msg = f"{target_name} 已在小黑屋中。"
     else:
@@ -2064,7 +2071,13 @@ async def unblackhouse_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     elif status == "schema_missing":
         msg = "小黑屋功能暂不可用，请联系管理员处理。"
     elif not result.succeeded or status not in {"changed", "unchanged"}:
-        msg = f"小黑屋操作失败：{status}，请重新查询名单后重试。"
+        reason = getattr(result, "reason", "") or status
+        msg = {
+            "operation_conflict": "小黑屋操作与已有记录冲突，请重新发送一条新指令。",
+            "state_changed": "名单状态已变化，请重新查询名单后重试。",
+            "user_missing": "目标玩家角色资料不存在，请先确认对方已注册。",
+            "in_progress": "小黑屋操作正在处理中，请稍后查询结果。",
+        }.get(status, "小黑屋操作未完成，请稍后重试或联系管理员核对。")
     elif status == "unchanged":
         msg = f"{target_name} 当前未被封禁。"
     else:

@@ -905,7 +905,7 @@ REASONS = {
     "bet_subject_mismatch": "下注记录中的角色与本次操作不符，请使用自己的鉴石操作。",
     "bet_resolved": "这笔鉴石下注已结束，请查询该次鉴石结果。",
     "resolution_missing": "这笔鉴石的抽取结果记录缺失，请联系管理员核对，避免重复下注。",
-    "stone_insufficient": "灵石不够啦，快去赚点灵石再来吧！",
+    "stone_insufficient": "灵石不足，先去赚取灵石（如签到、悬赏或出售物品）后再试吧！",
     "title_unlocked_changed": "已解锁称号列表与操作前不一致，请查看我的称号后重新选择。",
     "title_equipped_changed": "佩戴称号与操作前不一致，请查看当前佩戴称号后重新操作。",
     "illusion_period_changed": "幻境题目所属日期与发起时不一致，请查看今日题目后重新作答。",
@@ -972,7 +972,7 @@ REASONS = {
     "mentor_relation_changed": "双方师徒关系不再匹配，请查看我的师门后重新操作。",
     "level_changed": "你的境界刚刚发生了变化，确认当前境界后再试吧。",
     "schema_missing": "所需数据还没准备好，请联系管理员处理。",
-    "user_missing": "未找到本次操作所需的角色资料，请确认角色已创建。",
+    "user_missing": "未找到角色资料，请先发送【我要修仙】踏入修仙界后再操作。",
     "operation_conflict": "这次请求与刚才的一条指令重复了，请重新发一条新指令试试。",
     "operation_pending": "该操作正在处理中，请稍后查询结果。",
     "pet_missing": "所选宠物已不在背包，请查看宠物背包后重新选择。",
@@ -1088,6 +1088,20 @@ REASONS = {
     "not_claimable": "奖励现在还不能领，看看是不是还没达成条件。",
     "claim_all_retryable": "部分奖励刚才没领成功，请再发一次领取指令试试。",
     "retryable_failure": "刚才操作没成功，稍等片刻再试一次吧。",
+    # Supplemental concrete business reasons (D1/D2): state_changed intentionally stays
+    # out of REASONS so _generic_state_hint can keep context-aware hints.
+    "not_unlocked": "全服奖励尚未解锁，等全服进度达成后再来领取吧。",
+    "permission_denied": "你没有权限执行这项操作。",
+    "admin_only": "这项操作仅限管理员使用。",
+    "max_level": "已经达到当前等级上限，无法继续提升啦。",
+    "equipment_missing": "没有找到要穿戴的装备，请打开【我的背包】确认。",
+    "skill_missing": "没有找到该神通或技能，请先查看已掌握技能列表。",
+    "mp_insufficient": "真元不足，等真元恢复后再来吧。",
+    "target_not_found": "没有找到目标玩家，请确认对方已发送【我要修仙】踏入修仙界。",
+    "not_in_sect": "你当前还没有加入宗门，请先查看并加入一个宗门。",
+    "sect_not_found": "未找到该宗门，请检查宗门名称是否正确。",
+    "actor_not_found": "未找到你的角色资料，请先发送【我要修仙】踏入修仙界。",
+    "user_not_found": "未找到目标角色，请确认对方已发送【我要修仙】踏入修仙界。",
 }
 def reason_text(code: str) -> str | None:
     labels = {

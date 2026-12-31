@@ -12,6 +12,7 @@ from .core import (
     session,
     url_for,
 )
+from ...core.player_reasons import reason_text
 from ...features.compensation.presentation.common import (
     DATA_CONFIG,
     clear_records,
@@ -275,7 +276,7 @@ def api_save_reward_record():
             message = (
                 "奖励定义已变化，请刷新后重试"
                 if result.status == "definition_changed"
-                else f"奖励定义保存失败：{result.status}"
+                else f"奖励定义保存失败：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}"
             )
             return api_error(message)
         records = _serialize_records(kind)
@@ -308,7 +309,7 @@ def api_delete_reward_record(kind, record_id):
             message = (
                 "补偿定义已变化，请刷新后重试"
                 if kind == "compensation"
-                else f"{meta['title']}删除失败：{result.status}"
+                else f"{meta['title']}删除失败：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}"
             )
             return api_error(message)
         return api_success(message=f"{meta['title']}已删除", records=_serialize_records(kind))
@@ -336,7 +337,7 @@ def api_clear_reward_records(kind):
             message = (
                 "补偿列表已变化，请刷新后重试"
                 if kind == "compensation"
-                else f"{meta['title']}清空失败：{result.status}"
+                else f"{meta['title']}清空失败：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}"
             )
             return api_error(message)
         return api_success(message=f"{meta['title']}已清空", records=[])

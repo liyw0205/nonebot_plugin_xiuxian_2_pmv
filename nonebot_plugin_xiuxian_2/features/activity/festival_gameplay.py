@@ -132,7 +132,8 @@ class FestivalGameplayRepository:
         if refusal:
             return refusal
         if not uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=? LIMIT 1", (user_id,)):
-            return rejected("user_missing", "请先使用我要修仙创建角色。")
+            from ...core.player_reasons import reason_text
+            return rejected("user_missing", reason_text("user_missing"))
         state = uow.query_one("SELECT total,balance FROM activity_festival_progress WHERE activity_key=? AND user_id=?", (activity["key"], user_id)) or {"total": "0", "balance": "0"}
         total = require_exact_integer(state["total"], field="festival_progress", subject=user_id)
         balance = require_exact_integer(state["balance"], field="festival_tickets", subject=user_id)

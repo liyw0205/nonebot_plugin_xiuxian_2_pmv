@@ -16,6 +16,7 @@ from ..compensation.presentation.common import get_item_list, send_reward_to_use
 from ...infrastructure.config.main import XiuConfig
 from ...infrastructure.database import backend as db_backend
 from ...core.number_format import number_to
+from ...core.player_reasons import reason_text
 from .helpers import as_bool as _as_bool
 from .presentation.activity_config import (
     CONFIG_PATH,
@@ -1396,7 +1397,7 @@ def claim_point_shop_item(
     if result.status == "operation_conflict":
         return _redemption_rejection(result.status, "兑换请求冲突，请重新发送", detailed_result)
     if result.status == "user_missing":
-        return _redemption_rejection(result.status, "角色不存在，请先创建角色", detailed_result)
+        return _redemption_rejection(result.status, reason_text("user_missing"), detailed_result)
     if not result.succeeded:
         raise RuntimeError(f"unexpected shop redemption status: {result.status}")
     return True, getattr(result, "response", "") or response

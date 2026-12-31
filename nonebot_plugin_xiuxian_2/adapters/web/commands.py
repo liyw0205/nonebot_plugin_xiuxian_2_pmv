@@ -20,6 +20,7 @@ from .core import (
     uuid,
 )
 
+from ...core.player_reasons import reason_text
 from ...features.admin_asset.application import AdminAssetApplication
 from .config import get_root_rate
 
@@ -153,7 +154,7 @@ def execute_command():
                 )
             )
             if result.status not in {"applied", "duplicate"}:
-                return _failure(f"全服灵石调整未完成：{result.status}")
+                return _failure(f"全服灵石调整未完成：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}")
             return _success(
                 f"全服{'发放' if amount >= 0 else '扣除'} {abs(amount)} 灵石成功，"
                 f"影响 {result.affected_users} 名用户"
@@ -408,7 +409,7 @@ def execute_command():
                         f"全服扣除【{goods_name}】完成，影响 0 名用户，累计扣除 0 件（仅背包，已装备未扣除）"
                     )
                 if result.status not in {"applied", "duplicate"}:
-                    return _failure(f"全服饰品操作未完成：{result.status}")
+                    return _failure(f"全服饰品操作未完成：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}")
                 if grant:
                     return _success(
                         f"全服发放【{goods_name}】饰品 x{amount}（{quality}阶）成功，影响 {result.affected_users} 名用户"
@@ -446,7 +447,7 @@ def execute_command():
                     f"全服扣除 {goods_name} 完成，影响 0 名用户，累计扣除 0 个"
                 )
             if result.status not in {"applied", "duplicate"}:
-                return _failure(f"全服物品操作未完成：{result.status}")
+                return _failure(f"全服物品操作未完成：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}")
             if grant:
                 return _success(
                     f"全服发放 {goods_name} x{amount} 成功，影响 {result.affected_users} 名用户"
@@ -512,7 +513,7 @@ def execute_command():
                     f"全服{'发放' if amount >= 0 else '扣除'} {abs(amount)} 思恋结晶成功，影响 0 名用户"
                 )
             if result.status not in {"applied", "duplicate"}:
-                return _failure(f"全服传承石调整未完成：{result.status}")
+                return _failure(f"全服传承石调整未完成：{reason_text(result.reason) or reason_text(result.status) or '状态已变化，请刷新后重试。'}")
             return _success(
                 f"全服{'发放' if amount >= 0 else '扣除'} {abs(amount)} 思恋结晶成功，"
                 f"影响 {result.affected_users} 名用户"
