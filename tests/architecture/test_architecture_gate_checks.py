@@ -159,6 +159,24 @@ class ExpIntegerStoreSqlTests(unittest.TestCase):
                 errors = gates.check_exp_integer_store_sql()
         self.assertEqual(len(errors), 3)
 
+
+class ImportCycleAndGameStorageFreezeTests(unittest.TestCase):
+    def test_repository_has_no_top_level_import_cycles(self) -> None:
+        self.assertEqual(gates.check_no_top_level_import_cycles(), [])
+
+    def test_game_storage_has_no_top_level_feature_or_compat_imports(self) -> None:
+        self.assertEqual(gates.check_game_storage_no_top_level_features(), [])
+
+    def test_detects_mutual_top_level_cycle(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-cycle-") as directory:
+            pkg = Path(directory) / "nonebot_plugin_xiuxian_2"
+            (pkg / "features" / "demo").mkdir(parents=True)
+            (pkg / "features" / "demo" / "a.py").write_text("from .b import thing\n", encoding="utf-8")
+            (pkg / "features" / "demo" / "b.py").write_text("from .a import thing\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", pkg):
+                errors = gates.check_no_top_level_import_cycles()
+        self.assertEqual(len(errors), 1)
+
     def test_framework_boundary_rejects_direct_imports_in_presentation(self) -> None:
         with tempfile.TemporaryDirectory(prefix="arch-framework-boundary-") as directory:
             root = Path(directory)

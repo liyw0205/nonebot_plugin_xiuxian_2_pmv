@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Iterator
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,6 +152,166 @@ def check_core_imports() -> list[str]:
         forbidden = {name for name in _imports(path) if name.split(".", 1)[0] in {"nonebot", "flask", "sqlite3", "requests"}}
         if forbidden:
             errors.append(f"{path.relative_to(ROOT)} imports {sorted(forbidden)}")
+    return errors
+
+
+def _module_name_for_path(path: Path, package_root: Path) -> str:
+    rel = path.relative_to(package_root)
+    parts = list(rel.parts[:-1]) if rel.name == "__init__.py" else [*rel.parts[:-1], rel.stem]
+    return ".".join(parts)
+
+
+def _is_code_module(module_name: str, all_modules: set[str]) -> bool:
+    return module_name in all_modules and module_name not in _CURRENT_PACKAGE_INITS
+
+
+_CURRENT_PACKAGE_INITS: set[str] = set()
+
+
+def _top_level_module_edges(path: Path, package_root: Path, all_modules: set[str], package_inits: set[str]) -> set[str]:
+    """Resolve module-level imports (incl. relative) to concrete non-__init__ modules."""
+    own_mod = _module_name_for_path(path, package_root)
+    rel_parent = list(path.relative_to(package_root).parts[:-1])
+    pkg_root_name = package_root.name
+    edges: set[str] = set()
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+    def strip_pkg_root(target: str) -> str:
+        parts = target.split(".")
+        if parts and parts[0] == pkg_root_name:
+            parts = parts[1:]
+        return ".".join(parts)
+
+    def add_candidate(target: str) -> bool:
+        cur = strip_pkg_root(target)
+        while cur:
+            if cur in all_modules and cur not in package_inits and cur != own_mod:
+                edges.add(cur)
+                return True
+            if "." not in cur:
+                return False
+            cur = cur.rsplit(".", 1)[0]
+        return False
+
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = rel_parent[: max(0, len(rel_parent) - (node.level - 1))]
+                base_str = ".".join(base)
+                target = f"{base_str}.{node.module}" if node.module else base_str
+            else:
+                target = node.module or ""
+            if not target:
+                continue
+            matched_submodule = False
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                if add_candidate(f"{target}.{alias.name}"):
+                    matched_submodule = True
+            if not matched_submodule:
+                add_candidate(target)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                add_candidate(alias.name)
+    return edges
+
+
+def check_no_top_level_import_cycles() -> list[str]:
+    """Module-level imports must be acyclic (zero top-level import cycles)."""
+    paths = [
+        p for p in sorted(PACKAGE.rglob("*.py"))
+        if "vendor" not in p.parts and "__pycache__" not in p.parts
+    ]
+    all_modules = {_module_name_for_path(p, PACKAGE) for p in paths}
+    package_inits = {_module_name_for_path(p, PACKAGE) for p in paths if p.name == "__init__.py"}
+    graph = {_module_name_for_path(p, PACKAGE): _top_level_module_edges(p, PACKAGE, all_modules, package_inits) for p in paths}
+
+    index = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    on_stack: set[str] = set()
+    stack: list[str] = []
+    errors: list[str] = []
+
+    def visit(v: str) -> None:
+        nonlocal index
+        indices[v] = lowlink[v] = index
+        index += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in graph.get(v, ()):
+            if w not in indices:
+                visit(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif w in on_stack:
+                lowlink[v] = min(lowlink[v], indices[w])
+        if lowlink[v] == indices[v]:
+            component: list[str] = []
+            while True:
+                w = stack.pop()
+                on_stack.discard(w)
+                component.append(w)
+                if w == v:
+                    break
+            if len(component) > 1 or v in graph.get(v, ()):
+                errors.append("top-level import cycle: " + " <-> ".join(sorted(component)[:6]))
+
+    import sys as _sys
+    limit = _sys.getrecursionlimit()
+    try:
+        _sys.setrecursionlimit(max(limit, 50000))
+        for node in sorted(graph):
+            if node not in indices:
+                visit(node)
+    finally:
+        _sys.setrecursionlimit(limit)
+    return errors
+
+
+_GAME_STORAGE_ALLOWED_FEATURE_IMPORTS = frozenset({
+    ("features.impart.config", "config_impart"),
+    ("features.base.cultivation_rules", "OtherSet"),
+    ("features.base.cultivation_rules", "XiuxianJsonDate"),
+    ("features.back.item_info_messages", "get_armor_info_msg"),
+    ("features.back.item_info_messages", "get_effect_info_msg"),
+    ("features.back.item_info_messages", "get_main_info_msg"),
+    ("features.back.item_info_messages", "get_sec_msg"),
+    ("features.back.item_info_messages", "get_sub_info_msg"),
+    ("features.back.item_info_messages", "get_weapon_info_msg"),
+    ("features.back.item_info_messages", "readf"),
+    ("features.buff.buff_catalog", "BuffJsonDate"),
+    ("features.buff.buff_catalog", "UserBuffDate"),
+})
+
+
+def check_game_storage_no_top_level_features() -> list[str]:
+    """game_storage.py must not add new top-level imports from features/."""
+    path = PACKAGE / "infrastructure" / "database" / "game_storage.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    errors: list[str] = []
+    pkg_root_name = PACKAGE.name
+    rel_parent = list(path.relative_to(PACKAGE).parts[:-1])
+    for node in tree.body:
+        pairs: list[tuple[str, str]] = []
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = rel_parent[: max(0, len(rel_parent) - (node.level - 1))]
+                resolved = ".".join([*base, *(node.module.split(".") if node.module else [])])
+            else:
+                resolved = node.module or ""
+            parts = resolved.split(".")
+            if parts and parts[0] == pkg_root_name:
+                resolved = ".".join(parts[1:])
+            for alias in node.names:
+                pairs.append((resolved, alias.name))
+        for mod, name in pairs:
+            if mod.startswith("features."):
+                if (mod, name) not in _GAME_STORAGE_ALLOWED_FEATURE_IMPORTS:
+                    errors.append(
+                        f"game_storage.py adds non-whitelisted top-level feature import {mod}.{name} "
+                        "(import locally inside functions instead)"
+                    )
     return errors
 
 
@@ -1048,6 +1209,8 @@ def main() -> int:
     with redirect_stdout(sys.stderr):
         checks = {
             "core_imports": check_core_imports(),
+            "no_top_level_import_cycles": check_no_top_level_import_cycles(),
+            "game_storage_no_top_level_features": check_game_storage_no_top_level_features(),
             "source_hygiene": check_no_bare_except_or_absolute_package_imports(),
             "exp_integer_store_sql": check_exp_integer_store_sql(),
             "centralized_data_paths": check_data_dir_paths_are_centralized(),
