@@ -4941,14 +4941,158 @@ function sortSessionsByPinnedThenLatest(rows) {
     });
 }
 
-function renderSessionsFromCache(silent = false) {
-    const list = document.getElementById('sessionList');
-    const newKeys = sessionsCache.map(getSessionRenderKey);
+// Keyed reconciliation：按稳定 key 复用节点、按序移动，只移除消失项与非会话占位节点。
+function reconcileSessionList(container, items, getKey, createItem, updateItem) {
+    const nextKeys = new Set();
+    (items || []).forEach(item => nextKeys.add(getKey(item)));
 
-    if (silent && arraysEqual(lastRenderedSessionKeys, newKeys)) {
-        return;
+    const pool = new Map();
+    Array.from(container.children || []).forEach(child => {
+        const key = child.getAttribute && child.getAttribute('data-session-key');
+        if (!key || !nextKeys.has(key) || pool.has(key)) {
+            container.removeChild(child);
+        } else {
+            pool.set(key, child);
+        }
+    });
+
+    (items || []).forEach((item, idx) => {
+        const key = getKey(item);
+        let el = pool.get(key);
+        if (el) {
+            pool.delete(key);
+        } else {
+            el = createItem(item, idx);
+        }
+        if (el.getAttribute('data-session-key') !== key) {
+            el.setAttribute('data-session-key', key);
+        }
+        updateItem(el, item, idx);
+        const ref = (container.children && container.children[idx]) || null;
+        if (el !== ref) {
+            container.insertBefore(el, ref);
+        }
+    });
+
+    pool.forEach(el => container.removeChild(el));
+}
+
+function createSessionItemElement() {
+    const root = document.createElement('div');
+    root.className = 'session-item';
+    const avatar = document.createElement('div');
+    avatar.className = 'session-avatar';
+    const info = document.createElement('div');
+    info.className = 'session-info';
+    const titleRow = document.createElement('div');
+    titleRow.className = 'session-title-row';
+    const title = document.createElement('div');
+    title.className = 'session-title';
+    const badges = document.createElement('div');
+    badges.className = 'session-badges';
+    const time = document.createElement('div');
+    time.className = 'session-time';
+    const meta = document.createElement('div');
+    meta.className = 'session-meta';
+
+    titleRow.appendChild(title);
+    titleRow.appendChild(badges);
+    titleRow.appendChild(time);
+    info.appendChild(titleRow);
+    info.appendChild(meta);
+    root.appendChild(avatar);
+    root.appendChild(info);
+
+    root.__sessionParts = { avatar, title, badges, time, meta };
+    return root;
+}
+
+function syncSessionBadges(badgesEl, isPinned, isFull) {
+    let pinEl = badgesEl.querySelector('.session-badge-pin');
+    let fullEl = badgesEl.querySelector('.session-badge-full');
+    if (isPinned && !pinEl) {
+        pinEl = document.createElement('span');
+        pinEl.className = 'session-badge-pin';
+        pinEl.setAttribute('title', '已置顶');
+        pinEl.textContent = '置顶';
+        badgesEl.insertBefore(pinEl, fullEl || null);
+    } else if (!isPinned && pinEl) {
+        badgesEl.removeChild(pinEl);
+    }
+    if (isFull && !fullEl) {
+        fullEl = document.createElement('span');
+        fullEl.className = 'session-badge-full';
+        fullEl.setAttribute('title', '全量消息群');
+        fullEl.textContent = '全量';
+        badgesEl.appendChild(fullEl);
+    } else if (!isFull && fullEl) {
+        badgesEl.removeChild(fullEl);
+    }
+}
+
+function updateSessionItemElement(el, s, idx, active) {
+    const parts = el.__sessionParts;
+    if (!parts) return;
+
+    el.setAttribute('data-session-key', getSessionKey(s));
+    el.setAttribute('data-session-idx', String(idx));
+    const onclickAttr = `selectSession(${idx})`;
+    if (el.getAttribute('onclick') !== onclickAttr) {
+        el.setAttribute('onclick', onclickAttr);
+    }
+    const contextmenuAttr = `return onSessionContextMenu(event, ${idx})`;
+    if (el.getAttribute('oncontextmenu') !== contextmenuAttr) {
+        el.setAttribute('oncontextmenu', contextmenuAttr);
+    }
+    el.classList.toggle('active', !!active);
+
+    const title = s.title || s.target_id || '未知会话';
+    if (parts.title.textContent !== title) parts.title.textContent = title;
+    const titleAttr = s.group_remark
+        ? `备注：${s.group_remark}\n原名：${s.raw_title || s.target_id || ''}`
+        : `${s.target_id || title}`;
+    if (parts.title.getAttribute('title') !== titleAttr) {
+        parts.title.setAttribute('title', titleAttr);
     }
 
+    const timeText = shortTime(s.last_time);
+    if (parts.time.textContent !== timeText) parts.time.textContent = timeText;
+
+    const previewText = s.last_preview || s.target_id || '';
+    if (parts.meta.textContent !== previewText) parts.meta.textContent = previewText;
+
+    const isGroup = s.scene === 'group' || s.scene === 'channel_group';
+    syncSessionBadges(parts.badges, !!s.is_pinned, !!(isGroup && s.is_full_message));
+
+    const avatarUrl = isHttpUrl(s.avatar) ? String(s.avatar) : '';
+    const existingImg = parts.avatar.querySelector('img.avatar-img');
+    if (avatarUrl) {
+        if (existingImg) {
+            if (existingImg.getAttribute('src') !== avatarUrl) {
+                existingImg.setAttribute('src', avatarUrl);
+            }
+        } else {
+            const img = document.createElement('img');
+            img.className = 'avatar-img';
+            img.setAttribute('src', avatarUrl);
+            img.setAttribute('alt', '');
+            img.setAttribute('loading', 'lazy');
+            img.setAttribute('draggable', 'false');
+            parts.avatar.textContent = '';
+            parts.avatar.appendChild(img);
+        }
+    } else {
+        const avatarText = s.avatar_text || getInitial(title);
+        if (existingImg || parts.avatar.textContent !== avatarText) {
+            parts.avatar.textContent = avatarText;
+        }
+    }
+}
+
+function renderSessionsFromCache(silent = false, forceFull = false) {
+    const list = document.getElementById('sessionList');
+    if (!list) return;
+    const newKeys = sessionsCache.map(getSessionRenderKey);
     const oldScrollTop = list.scrollTop;
     lastRenderedSessionKeys = newKeys;
 
@@ -4957,46 +5101,25 @@ function renderSessionsFromCache(silent = false) {
         return;
     }
 
-    list.innerHTML = sessionsCache.map((s, idx) => {
-        const active = currentSession &&
-            currentSession.scene === s.scene &&
-            currentSession.target_id === s.target_id &&
-            currentSession.adapter === s.adapter;
+    if (forceFull) {
+        list.innerHTML = '';
+    }
 
-        const title = s.title || s.target_id || '未知会话';
-        const isGroup = s.scene === 'group' || s.scene === 'channel_group';
-        const fullBadge = (isGroup && s.is_full_message)
-            ? `<span class="session-badge-full" title="全量消息群">全量</span>`
-            : '';
-        const pinBadge = s.is_pinned
-            ? `<span class="session-badge-pin" title="已置顶">置顶</span>`
-            : '';
-        const remarkHint = s.group_remark
-            ? ` title="备注：${escapeHtml(s.group_remark)}\n原名：${escapeHtml(s.raw_title || s.target_id || '')}"`
-            : ` title="${escapeHtml(s.target_id || title)}"`;
-        const sessionAvatar = isHttpUrl(s.avatar)
-            ? renderAvatarImage(s.avatar)
-            : escapeHtml(s.avatar_text || getInitial(title));
+    reconcileSessionList(
+        list,
+        sessionsCache,
+        getSessionKey,
+        (s) => createSessionItemElement(),
+        (el, s, idx) => {
+            const active = currentSession &&
+                currentSession.scene === s.scene &&
+                currentSession.target_id === s.target_id &&
+                currentSession.adapter === s.adapter;
+            updateSessionItemElement(el, s, idx, active);
+        }
+    );
 
-        return `
-            <div class="session-item ${active ? 'active' : ''}"
-                 data-session-idx="${idx}"
-                 onclick="selectSession(${idx})"
-                 oncontextmenu="return onSessionContextMenu(event, ${idx})">
-                <div class="session-avatar">${sessionAvatar}</div>
-                <div class="session-info">
-                    <div class="session-title-row">
-                        <div class="session-title"${remarkHint}>${escapeHtml(title)}</div>
-                        <div class="session-badges">${pinBadge}${fullBadge}</div>
-                        <div class="session-time">${escapeHtml(shortTime(s.last_time))}</div>
-                    </div>
-                    <div class="session-meta">${escapeHtml(s.last_preview || s.target_id || '')}</div>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    if (silent) {
+    if (silent && list.scrollTop !== oldScrollTop) {
         list.scrollTop = oldScrollTop;
     }
 }
