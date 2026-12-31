@@ -1311,9 +1311,14 @@ def claim_point_shop_item(
     *,
     settlement_repository=None,
     detailed_result: bool = False,
+    uow=None,
 ) -> tuple[bool, str]:
     uid = str(user_id)
-    if operation_id and settlement_repository is not None:
+    if uow is not None and settlement_repository is not None:
+        # Inside a shared transaction (UOW execution): validate parameters first,
+        # let purchase_in_uow perform replay/identity check atomically in one transaction.
+        pass
+    elif operation_id and settlement_repository is not None:
         lookup = getattr(settlement_repository, "lookup_receipt", None)
         replay = lookup(operation_id, uid) if callable(lookup) else None
         if replay is not None:
@@ -1363,7 +1368,7 @@ def claim_point_shop_item(
     item_name = item.get("name") or item_key
     quantity_text = f"x{quantity}" if quantity > 1 else ""
     response = f"{activity['name']}兑换成功：{item_name}{quantity_text}\n消耗：{total_cost}{point_name}\n奖励：{reward_result}"
-    result = settlement.purchase(
+    purchase_args = (
         operation_id,
         uid,
         activity["key"],
@@ -1374,8 +1379,12 @@ def claim_point_shop_item(
         _as_int(item.get("stock_limit"), 0),
         reward_items,
         XiuConfig().max_goods_num,
-        **({"response": response} if settlement_repository is not None else {}),
     )
+    extra_kwargs = {"response": response} if settlement_repository is not None else {}
+    if uow is not None and hasattr(settlement, "purchase_in_uow"):
+        result = settlement.purchase_in_uow(uow, *purchase_args, **extra_kwargs)
+    else:
+        result = settlement.purchase(*purchase_args, **extra_kwargs)
     if result.status == "points_insufficient":
         return _redemption_rejection(result.status, f"{point_name}不足，还缺 {max(total_cost - result.points, 0)}", detailed_result)
     if result.status == "personal_limit":

@@ -49,6 +49,36 @@ class ActivityRepository(ServicePort):
             payload = {**payload, "detailed_result": True}
         return super().execute(operation_id, user_id, action, payload)
 
+    @staticmethod
+    def supports_uow_action(action: str) -> bool:
+        return action in {"draw_activity_lottery", "claim_community_rewards"}
+
+    def execute_in_uow(self, uow, operation_id, user_id, action, payload):
+        from .festival_gameplay import FestivalGameplayRepository
+
+        try:
+            if action == "claim_point_shop_item":
+                from .service import claim_point_shop_item
+
+                return self._call_detailed(
+                    claim_point_shop_item,
+                    str(payload.get("user_id", "")),
+                    str(payload.get("query", "")),
+                    str(payload.get("operation_id") or operation_id),
+                    settlement_repository=self.point_shop_purchase,
+                    detailed_result=True,
+                    uow=uow,
+                )
+            return FestivalGameplayRepository(self.database).settle_in_uow(
+                uow,
+                operation_id,
+                user_id,
+                "draw" if action == "draw_activity_lottery" else "claim",
+                str(payload.get("query", "")),
+            )
+        except ActivityRedemptionRejected as exc:
+            return {"status": "rejected", **exc.details, "message": exc.message}
+
     def _draw_lottery(self, **kwargs: Any):
         return self._settle_festival("draw", kwargs)
 

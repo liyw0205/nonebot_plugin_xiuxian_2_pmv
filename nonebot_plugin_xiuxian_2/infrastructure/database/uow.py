@@ -526,11 +526,15 @@ class DatabaseUnitOfWork:
         try:
             yield
         except Exception:
-            self.execute(f'ROLLBACK TO SAVEPOINT "{safe_name}"')
-            self.execute(f'RELEASE SAVEPOINT "{safe_name}"')
+            self.rollback_to_savepoint(safe_name)
             raise
         else:
             self.execute(f'RELEASE SAVEPOINT "{safe_name}"')
+
+    def rollback_to_savepoint(self, name: str = "nested") -> None:
+        safe_name = "".join(char if char.isalnum() or char == "_" else "_" for char in name)
+        self.execute(f'ROLLBACK TO SAVEPOINT "{safe_name}"')
+        self.execute(f'RELEASE SAVEPOINT "{safe_name}"')
 
 
 def is_database_busy(exc: BaseException) -> bool:
