@@ -122,9 +122,11 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
         r["has_reference_token"] = bool(m_ref)
         if m_ref and not r.get("reference_id"):
             r["reference_id"] = m_ref.group(1)
+    # recv 行的 reference_id 是“本条可被引用”的官方 token，不代表引用了别人；
+    # 只有面板/主动发送的 send 行才用它反查被引用的玩家消息。
     ref_lookup_ids = {
         str(r.get("reference_id") or "") for r in rows
-        if r.get("reference_id") and not r.get("quote_content")
+        if r.get("direction") == "send" and r.get("reference_id") and not r.get("quote_content")
     }
     owns_quote_conn = False
     if ref_lookup_ids and conn is None:
@@ -148,6 +150,8 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
                 if ref_id and ref_id not in ref_quotes:
                     ref_quotes[ref_id] = (str(qr["content"] or "")[:500], str(qr["username"] or ""))
             for r in rows:
+                if r.get("direction") != "send":
+                    continue
                 if not r.get("quote_content") and not r.get("quote_user"):
                     hit = ref_quotes.get(str(r.get("reference_id") or ""))
                     if hit:

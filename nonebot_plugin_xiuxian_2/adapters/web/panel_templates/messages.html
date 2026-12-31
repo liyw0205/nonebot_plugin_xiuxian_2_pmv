@@ -881,6 +881,7 @@
 
 .qq-chat-title {
     font-weight: 800;
+    font-size: 0.95rem;
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -988,7 +989,7 @@
     display: flex;
     gap: 6px;
     align-items: center;
-    font-size: 0.66rem;
+    font-size: 0.62rem;
     color: var(--text-secondary);
     margin-bottom: 2px;
 }
@@ -1005,8 +1006,8 @@
     position: relative;
     padding: 7px 10px;
     border-radius: 11px;
-    font-size: 0.85rem;
-    line-height: 1.45;
+    font-size: 0.8rem;
+    line-height: 1.4;
     background: var(--bg-primary);
     color: var(--text-primary);
     border: 1px solid var(--border-color);
@@ -1023,12 +1024,12 @@
     border-left: 3px solid var(--accent-color);
     border-radius: 6px;
     background: color-mix(in srgb, var(--accent-color) 8%, var(--surface-muted));
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-secondary);
     max-width: 100%;
 }
-.msg-quote-author { font-weight: 600; color: var(--text-primary); font-size: 11px; }
-.msg-quote-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.msg-quote-author { font-weight: 600; color: var(--text-primary); font-size: 10.5px; }
+.msg-quote-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 10px; }
 .msg-quote-placeholder { font-style: italic; }
 
 .msg-row.recv .msg-bubble {
@@ -1106,7 +1107,7 @@
 }
 
 .msg-md {
-    line-height: 1.45;
+    line-height: 1.4;
 }
 
 .msg-md p {
@@ -1175,7 +1176,7 @@
 
 .msg-extra {
     margin-top: 4px;
-    font-size: 0.62rem;
+    font-size: 0.58rem;
     color: var(--text-secondary);
     opacity: 0.78;
 }
@@ -2132,12 +2133,12 @@
     .msg-bubble {
         padding: 5px 8px;
         border-radius: 9px;
-        font-size: 0.82rem;
-        line-height: 1.38;
+        font-size: 0.78rem;
+        line-height: 1.34;
     }
 
     .msg-md {
-        line-height: 1.38;
+        line-height: 1.34;
     }
 
     .msg-md p {
@@ -2970,13 +2971,13 @@ body.messages-layout[data-theme='dark'] header {
 
     .msg-bubble {
         padding: 5px 8px;
-        font-size: 0.82rem;
-        line-height: 1.38;
+        font-size: 0.78rem;
+        line-height: 1.34;
         border-radius: 7px;
     }
 
     .msg-meta {
-        font-size: 0.6rem;
+        font-size: 0.58rem;
         margin-bottom: 2px;
     }
 
@@ -5543,7 +5544,7 @@ function insertTextAtCursor(input, text) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function addMentionToInput(userId) {
+function addMentionToInput(userId, displayName) {
     userId = String(userId || '').trim();
     if (!userId) return;
 
@@ -5551,11 +5552,13 @@ function addMentionToInput(userId) {
     if (!composerExpanded) expandComposer();
 
     const token = `<@${userId}>`;
+    const label = String(userId === '@all' ? '全体成员' : (displayName || '')).trim()
+        || `${userId.slice(0, 8)}…`;
     setTimeout(() => {
         const input = document.getElementById('messageInput');
         insertTextAtCursor(input, token);
         input?.focus();
-        showMessageToast(`已添加 ${token}`);
+        showMessageToast(`已添加 @${label}`);
     }, 0);
 }
 
@@ -5634,6 +5637,7 @@ function insertMentionFromAvatar(event, el) {
 
     const target = el || avatarPressTarget;
     const userId = target?.dataset?.userId || '';
+    const displayName = target?.dataset?.name || '';
     const now = Date.now();
     cancelAvatarMentionPress();
 
@@ -5643,7 +5647,7 @@ function insertMentionFromAvatar(event, el) {
 
     lastAvatarMentionAt = now;
     lastAvatarMentionUserId = userId;
-    addMentionToInput(userId);
+    addMentionToInput(userId, displayName);
 }
 
 function startMessagePress(event, el) {
