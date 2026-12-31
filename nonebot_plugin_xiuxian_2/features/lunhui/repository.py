@@ -55,8 +55,11 @@ class LunhuiRepository(ServicePort):
         self._ensure_services()
         service = {"reset": self._reset_service, "recall": self._recall_service, "settle": self._settle_service}.get(str(action).casefold())
         if service is not None:
+            # 应用层会把 user_id 注入 request；合并而不是重复传参，且以调用方参数为准。
+            kwargs = dict(payload)
+            kwargs["user_id"] = str(user_id)
             return getattr(service, {"reset": "reset", "recall": "recall", "settle": "settle"}[str(action).casefold()])(
-                operation_id=operation_id, user_id=user_id, **payload
+                operation_id=operation_id, **kwargs
             )
         return super().execute(operation_id, user_id, action, payload)
 
