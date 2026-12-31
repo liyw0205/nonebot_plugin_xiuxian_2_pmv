@@ -15,6 +15,9 @@ def create_blueprint(*, context=None, permission=None) -> Blueprint:
     @blueprint.get("/messages")
     @guard("admin", resolver)
     def messages_page():
+        # Explicitly retained in the refactored Flask app (create_app): this instance
+        # has its own pages/messages.html shell, separate from the legacy core.app
+        # instance that owns adapters/web/messages.py's full /messages page.
         return render_template("pages/messages.html", endpoint="/api/v1/messages")
 
     return blueprint

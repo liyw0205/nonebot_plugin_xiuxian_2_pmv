@@ -66,11 +66,23 @@ def backup_path_under(*parts) -> Path:
     return safe_path_under(get_paths().backups, *parts)
 
 
+def _json_login_required(function):
+    """Return the legacy JSON login error without repeating the session guard."""
+    import functools
+
+    @functools.wraps(function)
+    def wrapped(*args, **kwargs):
+        if 'admin_id' not in session:
+            return jsonify({"success": False, "error": "未登录"})
+        return function(*args, **kwargs)
+
+    return wrapped
+
+
 @app.route('/get_cloud_backups')
+@_json_login_required
 def get_cloud_backups():
     """获取云端备份列表"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     success, result = plugin_backup_cloud_application.list_cloud_backups()
     if success:
         return jsonify({"success": True, "backups": result})
@@ -78,10 +90,9 @@ def get_cloud_backups():
         return jsonify({"success": False, "error": result})
 
 @app.route('/sync_cloud_backup', methods=['POST'])
+@_json_login_required
 def sync_cloud_backup():
     """将云端备份同步到本地，包含覆盖检测"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     data = request.get_json()
     filename = safe_request_filename(data.get('filename'))
@@ -105,10 +116,9 @@ def sync_cloud_backup():
         return jsonify({"success": False, "error": str(result)})
 
 @app.route('/cloud_restore_backup', methods=['POST'])
+@_json_login_required
 def cloud_restore_backup():
     """云端智能恢复：本地有则直接恢复，本地无则下载后恢复"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     data = request.get_json()
     filename = safe_request_filename(data.get('filename'))
@@ -138,10 +148,9 @@ def cloud_restore_backup():
         return jsonify({"success": False, "error": message})
 
 @app.route('/cloud_backup_config', methods=['POST'])
+@_json_login_required
 def cloud_backup_config():
     """本地配置备份 + 上传云端"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
 
     success, result = config_backup_application.backup_cloud_config()
     if not success:
@@ -150,10 +159,9 @@ def cloud_backup_config():
 
 
 @app.route('/get_cloud_config_backups')
+@_json_login_required
 def get_cloud_config_backups():
     """获取云端配置备份列表"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
 
     success, result = config_backup_application.list_cloud_backups()
     if success:
@@ -162,10 +170,9 @@ def get_cloud_config_backups():
 
 
 @app.route('/sync_cloud_config_backup', methods=['POST'])
+@_json_login_required
 def sync_cloud_config_backup():
     """同步云端配置备份到本地（支持覆盖检测）"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
 
     data = request.get_json(silent=True) or {}
     filename = safe_request_filename(data.get('filename'))
@@ -187,10 +194,9 @@ def sync_cloud_config_backup():
 
 
 @app.route('/cloud_restore_config_backup', methods=['POST'])
+@_json_login_required
 def cloud_restore_config_backup():
     """云端配置恢复（返回配置数据给前端，前端点击保存再落地）"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
 
     data = request.get_json(silent=True) or {}
     filename = safe_request_filename(data.get('filename'))
@@ -207,9 +213,8 @@ def cloud_restore_config_backup():
     })
 
 @app.route('/restore_backup', methods=['POST'])
+@_json_login_required
 def restore_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         data = request.get_json()
@@ -236,17 +241,15 @@ def backups():
     return render_template('backups.html')
 
 @app.route('/manual_db_backup', methods=['POST'])
+@_json_login_required
 def manual_db_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     ok, msg = database_backup_application.create_backup()
     return jsonify({"success": ok, "message": msg if ok else "", "error": "" if ok else msg})
 
 
 @app.route('/get_db_backups')
+@_json_login_required
 def get_db_backups():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     try:
         backups = database_backup_application.list_local_backups()
         return jsonify({"success": True, "backups": backups})
@@ -255,9 +258,8 @@ def get_db_backups():
 
 
 @app.route('/restore_db_backup', methods=['POST'])
+@_json_login_required
 def restore_db_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     data = request.get_json() or {}
     backup_filename = safe_request_filename(data.get("backup_filename"))
     selected_dbs = normalize_db_selection(data.get("selected_dbs", []))
@@ -270,9 +272,8 @@ def restore_db_backup():
 
 
 @app.route('/get_cloud_db_backups')
+@_json_login_required
 def get_cloud_db_backups():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     ok, result = database_backup_application.list_cloud_backups()
     if ok:
         return jsonify({"success": True, "backups": result})
@@ -280,9 +281,8 @@ def get_cloud_db_backups():
 
 
 @app.route('/sync_cloud_db_backup', methods=['POST'])
+@_json_login_required
 def sync_cloud_db_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     data = request.get_json() or {}
     filename = safe_request_filename(data.get("filename"))
     overwrite = data.get("overwrite", False)
@@ -298,9 +298,8 @@ def sync_cloud_db_backup():
 
 
 @app.route('/cloud_restore_db_backup', methods=['POST'])
+@_json_login_required
 def cloud_restore_db_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     data = request.get_json() or {}
     filename = safe_request_filename(data.get("filename"))
     selected_dbs = normalize_db_selection(data.get("selected_dbs", []))
@@ -313,10 +312,9 @@ def cloud_restore_db_backup():
     return jsonify({"success": ok, "message": msg if ok else "", "error": "" if ok else msg})
 
 @app.route('/batch_delete_backups', methods=['POST'])
+@_json_login_required
 def batch_delete_backups():
     """批量删除本地插件备份（data/xiuxian/backups/*.zip）"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     try:
         data = request.get_json() or {}
         filenames = data.get('filenames', [])
@@ -336,10 +334,9 @@ def batch_delete_backups():
 
 
 @app.route('/batch_sync_cloud_backups', methods=['POST'])
+@_json_login_required
 def batch_sync_cloud_backups():
     """批量同步云端插件备份到本地"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
 
     try:
         data = request.get_json() or {}
@@ -366,10 +363,9 @@ def batch_sync_cloud_backups():
         return jsonify({"success": False, "error": f"批量同步失败: {str(e)}"})
 
 @app.route('/batch_delete_db_backups', methods=['POST'])
+@_json_login_required
 def batch_delete_db_backups():
     """批量删除本地数据库备份"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     try:
         data = request.get_json() or {}
         filenames = data.get('filenames', [])
@@ -389,10 +385,9 @@ def batch_delete_db_backups():
 
 
 @app.route('/batch_sync_cloud_db_backups', methods=['POST'])
+@_json_login_required
 def batch_sync_cloud_db_backups():
     """批量同步云端数据库备份到本地"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     try:
         data = request.get_json() or {}
         filenames = data.get('filenames', [])
@@ -416,10 +411,9 @@ def batch_sync_cloud_db_backups():
         return jsonify({"success": False, "error": f"批量同步失败: {e}"})
 
 @app.route('/batch_delete_cloud_backups', methods=['POST'])
+@_json_login_required
 def batch_delete_cloud_backups():
     """批量删除云端插件备份"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     try:
         data = request.get_json() or {}
         filenames = data.get('filenames', [])
@@ -441,10 +435,9 @@ def batch_delete_cloud_backups():
 
 
 @app.route('/batch_delete_cloud_db_backups', methods=['POST'])
+@_json_login_required
 def batch_delete_cloud_db_backups():
     """批量删除云端数据库备份"""
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     try:
         data = request.get_json() or {}
         filenames = data.get('filenames', [])
@@ -464,9 +457,8 @@ def batch_delete_cloud_db_backups():
 
 # 配置导入导出路由
 @app.route('/export_config', methods=['POST'])
+@_json_login_required
 def export_config():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         data = request.get_json(silent=True) or {}
@@ -479,9 +471,8 @@ def export_config():
         return jsonify({"success": False, "error": f"导出配置失败: {str(e)}"})
 
 @app.route('/import_config', methods=['POST'])
+@_json_login_required
 def import_config():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         if 'config_file' not in request.files:
@@ -510,9 +501,8 @@ def import_config():
         return jsonify({"success": False, "error": f"导入配置失败: {str(e)}"})
 
 @app.route('/backup_config', methods=['POST'])
+@_json_login_required
 def backup_config():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         data = request.get_json(silent=True) or {}
@@ -530,9 +520,8 @@ def backup_config():
         return jsonify({"success": False, "error": f"备份配置失败: {str(e)}"})
 
 @app.route('/get_config_backups')
+@_json_login_required
 def get_config_backups():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         return jsonify({
@@ -543,9 +532,8 @@ def get_config_backups():
         return jsonify({"success": False, "error": f"获取备份列表失败: {str(e)}"})
 
 @app.route('/restore_config_backup', methods=['POST'])
+@_json_login_required
 def restore_config_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         data = request.get_json()
@@ -569,9 +557,8 @@ def restore_config_backup():
         return jsonify({"success": False, "error": f"恢复配置失败: {str(e)}"})
 
 @app.route('/manual_backup', methods=['POST'])
+@_json_login_required
 def manual_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         result = manual_backup_application.create_backup()
@@ -611,9 +598,8 @@ def download_backup(filename):
     )
 
 @app.route('/delete_backup', methods=['POST'])
+@_json_login_required
 def delete_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         data = request.get_json() or {}
@@ -638,9 +624,8 @@ def delete_backup():
         return jsonify({"success": False, "error": f"删除备份失败: {str(e)}"})
 
 @app.route('/delete_config_backup', methods=['POST'])
+@_json_login_required
 def delete_config_backup():
-    if 'admin_id' not in session:
-        return jsonify({"success": False, "error": "未登录"})
     
     try:
         data = request.get_json()
