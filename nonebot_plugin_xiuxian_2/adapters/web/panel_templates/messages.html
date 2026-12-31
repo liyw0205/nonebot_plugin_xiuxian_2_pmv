@@ -3103,6 +3103,14 @@ var currentSession = null;
 var sessionsCache = [];
 var autoRefresh = true; // 默认开启
 var autoRefreshTimer = null;
+var pollAbortController = null;
+var pollInFlight = false;
+var pollRerunRequested = false;
+var pollDisposed = false;
+var pollIdleRounds = 0;
+var pollFailureCount = 0;
+var POLL_BASE_INTERVAL_MS = 2000;
+var POLL_MAX_BACKOFF_MS = 30000;
 var isLoadingMessages = false;
 var isLoadingHistory = false;
 var sendMode = getStoredValue('webMessageSendMode', 'plain') || 'plain';
@@ -3943,7 +3951,9 @@ function renderMarkdown(text, mentionMap = {}) {
 
         const source = replaceMentionsForMarkdown(text, mentionMap);
         const raw = marked.parse(source, { renderer });
-        const clean = window.DOMPurify ? DOMPurify.sanitize(raw) : raw;
+        const clean = (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function')
+            ? window.DOMPurify.sanitize(raw)
+            : escapeHtml(raw);
 
         return `<div class="msg-md">${clean}</div>`;
     } catch (e) {
@@ -5029,47 +5039,45 @@ async function loadSessions(silent = false) {
     }
 }
 
-async function loadSessionUpdates() {
-    if (pageScope.signal.aborted) return;
+async function loadSessionUpdates(signal) {
+    if (pageScope.signal.aborted || document.hidden) return false;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
     const token = sessionLoadToken;
 
     if (!lastSessionRowId) {
         await loadSessions(true);
-        return;
+        return false;
     }
 
-    try {
-        const qs = new URLSearchParams({
-            scene,
-            after_id: String(lastSessionRowId)
-        });
-        if (adapter) qs.set('adapter', adapter);
+    const qs = new URLSearchParams({
+        scene,
+        after_id: String(lastSessionRowId)
+    });
+    if (adapter) qs.set('adapter', adapter);
 
-        const res = await fetch('/api/messages/sessions_since?' + qs.toString());
-        const data = await res.json();
+    const res = await fetch('/api/messages/sessions_since?' + qs.toString(), signal ? { signal } : {});
+    if (res.ok === false) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
 
-        if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return;
+    if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return false;
 
-        if (!data.success) return;
+    if (!data.success) throw new Error(data.error || '会话增量加载失败');
 
-        const updates = normalizeSessionRows(data.rows || []);
-        updateLastSessionRowId(updates, false, data.last_row_id || lastSessionRowId);
+    const updates = normalizeSessionRows(data.rows || []);
+    updateLastSessionRowId(updates, false, data.last_row_id || lastSessionRowId);
 
-        if (!updates.length) {
-            lastSessionRowId = Math.max(lastSessionRowId, Number(data.last_row_id || 0));
-            return;
-        }
-
-        const byKey = new Map();
-        sessionsCache.forEach(s => byKey.set(getSessionKey(s), s));
-        updates.forEach(s => byKey.set(getSessionKey(s), s));
-        sessionsCache = sortSessionsByPinnedThenLatest(Array.from(byKey.values()));
-        renderSessionsFromCache(true);
-    } catch (e) {
-        console.error('会话增量加载失败', e);
+    if (!updates.length) {
+        lastSessionRowId = Math.max(lastSessionRowId, Number(data.last_row_id || 0));
+        return false;
     }
+
+    const byKey = new Map();
+    sessionsCache.forEach(s => byKey.set(getSessionKey(s), s));
+    updates.forEach(s => byKey.set(getSessionKey(s), s));
+    sessionsCache = sortSessionsByPinnedThenLatest(Array.from(byKey.values()));
+    renderSessionsFromCache(true);
+    return true;
 }
 
 async function selectSession(index) {
@@ -5217,11 +5225,11 @@ function onDateChange() {
     withMessageProgress(() => loadMessages(true, false));
 }
 
-async function loadMessagesSince() {
-    if (!currentSession || isLoadingMessages) return;
+async function loadMessagesSince(signal) {
+    if (!currentSession || isLoadingMessages || document.hidden || pageScope.signal.aborted) return false;
 
     const box = document.getElementById('messageList');
-    if (!box) return;
+    if (!box) return false;
     const wasBottom = shouldStickToBottom(box, 120);
     const context = {
         adapter: currentSession.adapter || '',
@@ -5230,43 +5238,41 @@ async function loadMessagesSince() {
         date: currentDate,
         keyword: document.getElementById('keywordInput')?.value.trim() || ''
     };
-    if (context.keyword) return;
+    if (context.keyword) return false;
 
-    try {
-        const qs = new URLSearchParams({
-            scene: currentSession.scene,
-            target_id: currentSession.target_id,
-            last_row_id: String(currentLastRowId || 0)
-        });
+    const qs = new URLSearchParams({
+        scene: currentSession.scene,
+        target_id: currentSession.target_id,
+        last_row_id: String(currentLastRowId || 0)
+    });
 
-        if (currentSession.adapter) qs.set('adapter', currentSession.adapter);
-        if (currentDate) qs.set('date', currentDate);
+    if (currentSession.adapter) qs.set('adapter', currentSession.adapter);
+    if (currentDate) qs.set('date', currentDate);
 
-        const res = await fetch('/api/messages/list_since?' + qs.toString());
-        const data = await res.json();
+    const res = await fetch('/api/messages/list_since?' + qs.toString(), signal ? { signal } : {});
+    if (res.ok === false) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
 
-        if (!isCurrentMessageContext(context)) {
-            return;
-        }
-
-        if (!data.success || !data.rows || !data.rows.length) return;
-
-        appendMessages(data.rows);
-
-        currentLastRowId = Number(data.last_row_id || currentLastRowId);
-
-        if (wasBottom) {
-            scrollMessagesToBottom();
-            hideUnreadHint();
-            hasUnreadWhileReadingHistory = false;
-        } else {
-            hasUnreadWhileReadingHistory = true;
-            showUnreadHint();
-        }
-
-    } catch (e) {
-        console.error('增量加载失败', e);
+    if (!isCurrentMessageContext(context)) {
+        return false;
     }
+
+    if (!data.success) throw new Error(data.error || '消息增量加载失败');
+    if (!data.rows || !data.rows.length) return false;
+
+    appendMessages(data.rows);
+
+    currentLastRowId = Number(data.last_row_id || currentLastRowId);
+
+    if (wasBottom) {
+        scrollMessagesToBottom();
+        hideUnreadHint();
+        hasUnreadWhileReadingHistory = false;
+    } else {
+        hasUnreadWhileReadingHistory = true;
+        showUnreadHint();
+    }
+    return true;
 }
 
 function appendMessages(rows) {
@@ -6328,9 +6334,24 @@ function renderStickerTabs() {
     tabs.innerHTML = packs.map(p => {
         const active = p.id === stickerActivePackId ? ' active' : '';
         const installed = p.installed ? ' installed' : '';
-        const count = p.count != null ? ` (${p.count})` : '';
-        return `<button type="button" class="sticker-tab${active}${installed}" data-pack-id="${p.id}" onclick="selectStickerPack('${p.id}')">${escapeHtml(p.name || p.id)}${count}</button>`;
+        const count = p.count != null ? ` (${escapeHtml(p.count)})` : '';
+        return `<button type="button" class="sticker-tab${active}${installed}" data-pack-id="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}${count}</button>`;
     }).join('');
+}
+
+function handleStickerTabsClick(event) {
+    const button = event.target?.closest?.('.sticker-tab[data-pack-id]');
+    if (button?.dataset?.packId != null) selectStickerPack(button.dataset.packId);
+}
+
+function handleStickerDetailClick(event) {
+    const button = event.target?.closest?.('button[data-download-pack-id]');
+    if (button?.dataset?.downloadPackId != null) downloadStickerPack(button.dataset.downloadPackId);
+}
+
+function handleStickerGridClick(event) {
+    const button = event.target?.closest?.('.sticker-item[data-sticker-token]');
+    if (button?.dataset?.stickerToken != null) sendSticker(button.dataset.stickerToken);
 }
 
 function renderStickerGrid() {
@@ -6350,7 +6371,7 @@ function renderStickerGrid() {
         detail.innerHTML = `
             <h4>${escapeHtml(pack.name || pack.id)}</h4>
             <p>共 ${Number(pack.remote_count || pack.count || 0)} 个表情，尚未下载到本机。</p>
-            <button type="button" class="btn btn-primary btn-sm" onclick="downloadStickerPack('${pack.id}')">
+            <button type="button" class="btn btn-primary btn-sm" data-download-pack-id="${escapeHtml(pack.id)}">
                 <i class="fas fa-download"></i> 下载表情包
             </button>
         `;
@@ -6362,7 +6383,7 @@ function renderStickerGrid() {
     grid.innerHTML = items.map(item => {
         const token = item.token || `${pack.id}/${item.id}`;
         const url = item.url || '';
-        return `<button type="button" class="sticker-item" title="${escapeHtml(token)}" onclick="sendSticker('${token}')"><img src="${url}" alt="${escapeHtml(token)}" loading="lazy"></button>`;
+        return `<button type="button" class="sticker-item" title="${escapeHtml(token)}" data-sticker-token="${escapeHtml(token)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(token)}" loading="lazy"></button>`;
     }).join('');
 }
 
@@ -6703,22 +6724,112 @@ async function revokeMessage(btn) {
 function ensureAutoRefresh() {
     if (pageScope.signal.aborted) return;
     autoRefresh = true;
+    pollDisposed = false;
     const btn = document.getElementById('autoRefreshBtn');
     btn?.classList.add('auto-refresh-on');
     if (btn) {
         btn.title = '自动刷新中，点击刷新一次';
     }
 
-    if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+    clearAutoRefreshTimer();
+    scheduleNextPoll(getNextPollDelay(pollIdleRounds, pollFailureCount));
+}
 
-    autoRefreshTimer = setInterval(async () => {
-        if (refreshPending || pageScope.signal.aborted) return;
-        refreshPending = true;
-        try {
-            await loadSessionUpdates();
-            if (currentSession && !pageScope.signal.aborted) await loadMessagesSince();
-        } finally { refreshPending = false; }
-    }, 1500);
+function getNextPollDelay(idleRounds, failureCount) {
+    if (failureCount > 0) {
+        // 失败指数退避：3s -> 6s -> 12s -> 24s -> 30s（上限 30s）
+        return Math.min(POLL_MAX_BACKOFF_MS, 3000 * Math.pow(2, failureCount - 1));
+    }
+    // 连续空闲降频：前 3 轮 2s，随后 3s -> 5s -> 10s（上限 10s）
+    if (idleRounds < 3) return POLL_BASE_INTERVAL_MS;
+    if (idleRounds === 3) return 3000;
+    if (idleRounds === 4) return 5000;
+    return 10000;
+}
+
+function clearAutoRefreshTimer() {
+    if (autoRefreshTimer) {
+        clearTimeout(autoRefreshTimer);
+        autoRefreshTimer = null;
+    }
+}
+
+function abortPollRequests() {
+    if (pollAbortController) {
+        pollAbortController.abort();
+        pollAbortController = null;
+    }
+}
+
+function scheduleNextPoll(delay) {
+    clearAutoRefreshTimer();
+    if (pollDisposed || pageScope.signal.aborted || !autoRefresh || document.hidden) return;
+    autoRefreshTimer = setTimeout(() => {
+        autoRefreshTimer = null;
+        return runAutoRefreshTick();
+    }, delay);
+}
+
+async function runAutoRefreshTick() {
+    if (pollDisposed || pageScope.signal.aborted || !autoRefresh || document.hidden) return;
+    if (pollInFlight) {
+        pollRerunRequested = true;
+        return;
+    }
+    pollInFlight = true;
+    refreshPending = true;
+    const controller = new AbortController();
+    pollAbortController = controller;
+    let failed = false;
+    let hasNewData = false;
+    try {
+        const sessionChanged = await loadSessionUpdates(controller.signal);
+        hasNewData = hasNewData || !!sessionChanged;
+        if (!controller.signal.aborted && currentSession && !pageScope.signal.aborted && !document.hidden) {
+            const messageChanged = await loadMessagesSince(controller.signal);
+            hasNewData = hasNewData || !!messageChanged;
+        }
+    } catch (e) {
+        if (e?.name !== 'AbortError' && !controller.signal.aborted) {
+            failed = true;
+            console.error('消息自动刷新失败', e);
+        }
+    } finally {
+        if (pollAbortController === controller) pollAbortController = null;
+        refreshPending = false;
+        pollInFlight = false;
+        const rerunNow = pollRerunRequested && !document.hidden && !controller.signal.aborted;
+        pollRerunRequested = false;
+        if (!pollDisposed && !pageScope.signal.aborted) {
+            if (failed) {
+                pollFailureCount += 1;
+                pollIdleRounds = 0;
+            } else if (!controller.signal.aborted) {
+                pollFailureCount = 0;
+                pollIdleRounds = hasNewData ? 0 : pollIdleRounds + 1;
+            }
+            scheduleNextPoll(rerunNow ? 0 : getNextPollDelay(pollIdleRounds, pollFailureCount));
+        }
+    }
+}
+
+function handleAutoRefreshVisibilityChange() {
+    if (pollDisposed || pageScope.signal.aborted) return;
+    if (document.hidden) {
+        clearAutoRefreshTimer();
+        abortPollRequests();
+        return;
+    }
+    pollIdleRounds = 0;
+    pollFailureCount = 0;
+    clearAutoRefreshTimer();
+    runAutoRefreshTick();
+}
+
+function handleAutoRefreshPageHide() {
+    pollDisposed = true;
+    clearAutoRefreshTimer();
+    abortPollRequests();
 }
 
 function toggleAutoRefresh() {
@@ -6839,10 +6950,9 @@ function cleanupMessagesPage() {
     messagePageInitialized = false;
     clearSessionLongPress();
 
-    if (autoRefreshTimer) {
-        clearInterval(autoRefreshTimer);
-        autoRefreshTimer = null;
-    }
+    pollDisposed = true;
+    clearAutoRefreshTimer();
+    abortPollRequests();
     if (historyScrollTimer) {
         clearTimeout(historyScrollTimer);
         historyScrollTimer = null;
@@ -6951,6 +7061,11 @@ async function initMessagesPage() {
         document.getElementById(records ? 'broadcastStatusBtn' : 'broadcastCreateTab').focus();
     });
     addMessagePageListener(window, 'beforeunload', cleanupMessagesPage);
+    addMessagePageListener(window, 'pagehide', handleAutoRefreshPageHide);
+    addMessagePageListener(document, 'visibilitychange', handleAutoRefreshVisibilityChange);
+    addMessagePageListener(document.getElementById('stickerTabs'), 'click', handleStickerTabsClick);
+    addMessagePageListener(document.getElementById('stickerPackDetail'), 'click', handleStickerDetailClick);
+    addMessagePageListener(document.getElementById('stickerGrid'), 'click', handleStickerGridClick);
 
     await loadBots();
     if (pageScope.signal.aborted) return;

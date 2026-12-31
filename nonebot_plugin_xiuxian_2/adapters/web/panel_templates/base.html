@@ -18,7 +18,8 @@
         (function() {
             const nativeFetch = window.fetch.bind(window);
             window.xiuxianCsrfToken = function() {
-                const meta = document.querySelector('meta[name="xiuxian-csrf-token"]');
+                const meta = document.querySelector('meta[name="xiuxian-csrf-token"]')
+                    || document.querySelector('meta[name="csrf-token"]');
                 return meta ? meta.getAttribute('content') || '' : '';
             };
             window.fetch = function(input, init = {}) {

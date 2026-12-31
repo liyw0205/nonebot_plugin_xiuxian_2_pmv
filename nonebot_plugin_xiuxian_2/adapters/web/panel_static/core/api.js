@@ -1,5 +1,7 @@
 /* Shared JSON client for refactored pages. */
-const csrfToken = () => document.querySelector('meta[name="csrf-token"]')?.content ||
+export const csrfToken = () =>
+  document.querySelector('meta[name="xiuxian-csrf-token"]')?.content ||
+  document.querySelector('meta[name="csrf-token"]')?.content ||
   document.querySelector('[data-csrf-token]')?.dataset.csrfToken || '';
 
 export async function requestJson(url, options = {}) {
@@ -10,7 +12,8 @@ export async function requestJson(url, options = {}) {
   headers.set('Accept', 'application/json');
   if (!headers.has('X-Request-ID')) headers.set('X-Request-ID', crypto.randomUUID());
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase())) {
-    headers.set('X-CSRF-Token', csrfToken());
+    const token = csrfToken();
+    if (token && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', token);
   }
   try {
     const response = await fetch(url, { ...options, headers, signal: controller.signal });
