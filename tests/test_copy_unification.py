@@ -100,3 +100,33 @@ class TestD9NumberFormatting:
         assert "{number_to(sign_result.stone)}块灵石" in _read("features/base/presentation/base_commands.py")
         assert "{number_to(stone)}块灵石" in _read("features/sign_in/application.py")
         assert number_to(123456) != "123456" and "万" in number_to(123456)
+
+
+class TestC8IconSubset:
+    def test_base_template_uses_subset_css_and_all_used_icons_are_covered(self) -> None:
+        import re
+
+        web = ROOT / "adapters/web"
+        base = (web / "panel_templates/base.html").read_text(encoding="utf-8")
+        assert "assets/fontawesome/css/icons.min.css" in base
+        mini = (web / "panel_static/assets/fontawesome/css/icons.min.css").read_text(encoding="utf-8")
+        assert mini_path_size(web) < 30_000  # down from ~102KB
+        missing = []
+        for folder in ("panel_templates", "panel_static"):
+            for path in (web / folder).rglob("*"):
+                if not path.is_file() or path.suffix not in {".html", ".js"}:
+                    continue
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                for name in set(re.findall(r"\bfa-([a-z0-9-]+)\b", text)):
+                    if name in {"spin", "pulse", "fw"}:
+                        continue
+                    if f".fa-{name}:" not in mini:
+                        # only flag names that are real icons in all.min.css
+                        all_css = (web / "panel_static/assets/fontawesome/css/all.min.css").read_text(encoding="utf-8")
+                        if f".fa-{name}:" in all_css:
+                            missing.append((str(path.relative_to(web)), name))
+        assert missing == []
+
+
+def mini_path_size(web: Path) -> int:
+    return (web / "panel_static/assets/fontawesome/css/icons.min.css").stat().st_size
