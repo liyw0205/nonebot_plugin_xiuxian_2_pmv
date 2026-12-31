@@ -67,6 +67,7 @@ from .models import (
     GetThreadReturn,
     GetThreadsListReturn,
     Guild,
+    GroupInfo,
     Media,
     Member,
     MessageActionButton,
@@ -2360,3 +2361,12 @@ class Bot(BaseBot):
         return type_validate_python(
             PostGroupMembersReturn, await self._request(request)
         )
+
+    @API
+    async def get_group_info(self, *, group_openid: str) -> GroupInfo:
+        """获取群基本信息（官方白名单接口，未开通时返回 11253）。"""
+        request = Request(
+            "GET",
+            self.adapter.get_api_base().joinpath("v2", "groups", group_openid, "info"),
+        )
+        return type_validate_python(GroupInfo, await self._request(request))

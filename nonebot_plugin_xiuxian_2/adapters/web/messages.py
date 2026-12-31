@@ -218,7 +218,60 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
     return rows
 
 
+GROUP_PROFILE_TTL_OK_SECONDS = 24 * 3600
+GROUP_PROFILE_TTL_FAIL_SECONDS = 300
+GROUP_PROFILE_REFRESH_LIMIT_PER_REQUEST = 2
+_group_profile_cache: dict[str, tuple[float, str]] = {}
+
+
+def _lookup_group_names(group_openids: list[str]) -> dict[str, str]:
+    """用官方群基本信息接口反查群名（白名单能力）。
+
+    成功缓存 24 小时、失败缓存 5 分钟；单次面板请求最多反查 2 个群，
+    避免阻塞消息轮询。返回 {group_openid: 群名}，仅包含已知名称。
+    """
+    now = time.time()
+    names: dict[str, str] = {}
+    pending: list[str] = []
+    seen: set[str] = set()
+    for gid in group_openids:
+        if gid in seen:
+            continue
+        seen.add(gid)
+        cached = _group_profile_cache.get(gid)
+        if cached is not None and cached[0] > now:
+            if cached[1]:
+                names[gid] = cached[1]
+        else:
+            pending.append(gid)
+    if not pending:
+        return names
+
+    bot = get_bot_by_adapter("QQ")
+    if bot is None or not hasattr(bot, "get_group_info"):
+        return names
+
+    for gid in pending[:GROUP_PROFILE_REFRESH_LIMIT_PER_REQUEST]:
+        name = ""
+        try:
+            info = run_async(bot.get_group_info(group_openid=gid))
+            name = str(getattr(info, "group_name", "") or "").strip()
+        except Exception:
+            name = ""
+        expires_at = time.time() + (GROUP_PROFILE_TTL_OK_SECONDS if name else GROUP_PROFILE_TTL_FAIL_SECONDS)
+        _group_profile_cache[gid] = (expires_at, name)
+        if name:
+            names[gid] = name
+    return names
+
+
 def _prepare_session_rows(rows: list[dict], conn=None) -> list[dict]:
+    group_names = _lookup_group_names([
+        str(r.get("target_id") or "").strip()
+        for r in rows
+        if str(r.get("scene") or "") in ("group", "channel_group")
+        and str(r.get("target_id") or "").strip()
+    ])
     lookup_ids = {
         str(row.get("target_id") or "").strip()
         for row in rows
@@ -277,6 +330,10 @@ def _prepare_session_rows(rows: list[dict], conn=None) -> list[dict]:
             # 显示备注，原始 title 保留
             r["raw_title"] = r.get("title") or target_id
             r["title"] = remark
+        elif is_group_scene and group_names.get(target_id):
+            # 官方群信息接口反查到的群名，优先于加密的 group_openid
+            r["raw_title"] = r.get("title") or target_id
+            r["title"] = group_names[target_id]
         pin_key = f"{scene}:{target_id}"
         r["is_pinned"] = bool(pin_key in pinned_keys)
         r["pin_key"] = pin_key

@@ -197,6 +197,20 @@ class PostGroupMembersReturn(BaseModel):
     next_index: int | None = None
 
 
+class GroupInfo(BaseModel):
+    """GET /v2/groups/{group_openid}/info 响应（白名单接口，字段宽松兼容新增项）。"""
+
+    group_openid: str = ""
+    group_name: str = ""
+    group_finger_memo: str = ""
+    group_class_text: str = ""
+    group_tags: list[str] = []
+    group_member_num: int = 0
+    union_group_openid: str | None = None
+    owner_openid: str = ""
+    owner_union_openid: str | None = None
+
+
 class MessageActionButton(BaseModel):
     template_id: Literal["1", "10"] = "1"  # 待废弃字段！！！
     callback_data: str | None = None
@@ -250,6 +264,7 @@ class MessageStream(BaseModel):
 __all__ = [
     "Attachment",
     "FriendAuthor",
+    "GroupInfo",
     "GroupMember",
     "GroupMemberAuthor",
     "GroupMention",
