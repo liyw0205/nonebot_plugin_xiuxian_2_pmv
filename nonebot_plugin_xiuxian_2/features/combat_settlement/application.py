@@ -12,7 +12,7 @@ from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.database.ledger import request_hash
 from ...infrastructure.observability import trace_context
-from .domain import CombatSettlementRequest
+from .domain import CombatSettlementRequest, plan_rejection, read_combat_plan
 from .repository import CombatSettlementRepository, CombatSettlementSqlRepository, DaoBattleSqlRepository, DaoBattleWriteRejected
 from .schemas import CombatSettlementResult
 
@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 class CombatSettlementApplication:
     action = "combat.settle"
+    recovery_action = "combat.settle.recovery"
     dao_action = "combat.dao_battle"
 
     def __init__(self, game_database: str | Path, player_database: str | Path, *,
@@ -44,6 +45,13 @@ class CombatSettlementApplication:
         max_goods_num: int,
         final_vitals: Mapping[str, Any] | None = None,
     ) -> OperationOutcome[dict[str, Any]]:
+        plan = read_combat_plan(snapshot)
+        reason = plan_rejection(str(user_id), plan, final_vitals)
+        if reason:
+            return OperationOutcome.rejected(
+                operation_id, self.action, reason_text(reason), code=reason,
+                data={"status": "state_changed", "reason": reason, "subject": "actor"},
+            )
         try:
             request = CombatSettlementRequest.build(
                 operation_id=operation_id,
@@ -59,17 +67,34 @@ class CombatSettlementApplication:
         except (TypeError, ValueError) as exc:
             raise ValidationError(str(exc)) from exc
         payload = request.payload()
+        action = self.action
         with trace_context(operation_id=request.operation_id, user_scope=request.user_id):
             reservation = None
             try:
                 with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-                    existing = self.ledger.begin(uow, request.operation_id, self.action, payload)
+                    prior = self.ledger.get(uow, request.operation_id, action)
+                    if prior and prior.request_hash != request_hash(payload):
+                        # v1.3.35 hashed the entire snapshot, but missed the explicit
+                        # vitals. Never accept a different set of frozen vitals.
+                        legacy = {k: v for k, v in payload.items() if k != "final_vitals"}
+                        if prior.request_hash != request_hash(legacy):
+                            raise OperationConflictError(request.operation_id, action)
+                        payload = legacy
+                    if prior and prior.status == "rejected" and plan.get("status") == "planned":
+                        previous = prior.outcome()
+                        if previous and (previous.data or {}).get("reason") in {
+                            "combat_date_changed", "combat_resource_count_changed", "combat_count_changed", "limit_reached",
+                        }:
+                            # Preserve historical rejections and their audit trail. The
+                            # underlying award receipt still uses the original key.
+                            action, payload = self.recovery_action, request.payload()
+                    existing = self.ledger.begin(uow, request.operation_id, action, payload)
                     if existing is not None:
                         previous = existing.outcome()
                         if previous is not None:
                             return previous.replay()
                         raise ConflictError("操作正在处理中")
-                    reservation = self.ledger.get(uow, request.operation_id, self.action)
+                    reservation = self.ledger.get(uow, request.operation_id, action)
                 repository = self.repository or CombatSettlementSqlRepository(self.game_database, self.player_database)
                 repo_args = (
                     request.operation_id,
@@ -102,17 +127,20 @@ class CombatSettlementApplication:
                     "map_combat_settlement_stone_write_rejected",
                     "map_combat_settlement_inventory_write_rejected",
                     "map_combat_settlement_receipt_write_rejected",
+                    "map_combat_settlement_vitals_write_rejected",
                     "hp_changed",
                     "mp_changed",
                 }
-                if data.get("reason") in retryable_reasons or status == "inventory_full":
+                if data.get("reason") in retryable_reasons or status in {"inventory_full", "limit_reached"}:
                     messages = {
                         "inventory_full": "背包物品已达上限，节点战斗结算尚未领取。",
                     }
                     message = reason_text(data.get("reason")) or messages.get(status, "节点战斗未结算。")
+                    if data.get("reason") in {"hp_changed", "mp_changed"}:
+                        message += "已保留当前气血、真元和本局奖励计划。请联系管理员核对，重试不重复扣体力。"
                     outcome = OperationOutcome.rejected(
                         request.operation_id,
-                        self.action,
+                        action,
                         message,
                         code=str(data.get("reason") or status),
                         data=data,
@@ -125,7 +153,7 @@ class CombatSettlementApplication:
                 if status in {"applied", "duplicate"}:
                     outcome = OperationOutcome.applied(
                         request.operation_id,
-                        self.action,
+                        action,
                         data=data,
                         granted={"stone": int(raw_stone or 0), "items": dict(rewards)},
                         audit_category="combat_settlement",
@@ -144,7 +172,7 @@ class CombatSettlementApplication:
                         message = reason_text(data.get("reason")) or messages.get(status, "节点战斗未结算。")
                     outcome = OperationOutcome.rejected(
                         request.operation_id,
-                        self.action,
+                        action,
                         message,
                         code=status,
                         data=data,
@@ -156,7 +184,7 @@ class CombatSettlementApplication:
             except DomainError:
                 raise
             except Exception as exc:
-                self.ledger.record_failure(self.game_database, request.operation_id, self.action, payload, str(exc))
+                self.ledger.record_failure(self.game_database, request.operation_id, action, payload, str(exc))
                 raise
 
     @staticmethod

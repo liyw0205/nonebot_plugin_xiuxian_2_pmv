@@ -101,7 +101,8 @@ async def _invoke(probe, module, command, number, *, actor="900001", fixed=None,
     fixed = fixed or datetime(2026, 11, 22, 21, 0, 0)
     battle = AsyncMock(
         return_value=([{"data": {"content": "隔离战斗结果", "name": "系统", "uin": 900000}}],
-                      victor, {"群友": {"剩余气血": 1}})
+                      victor, {"群友": {"剩余气血": 1}},
+                      [{"actor": {"user_id": actor, "team_id": 0, "hp": 400, "mp": 200}}])
     )
     reward_text = ["灵石x7", *(f"{item['name']}x{item['amount']}" for item in reward_items)]
     probe.clear_cooldowns()
@@ -151,6 +152,12 @@ def _seed_planned(probe, module, number, *, actor="900001", item=None, stone=7,
         "items": [item], "rewards": [f"{item['name']}x{item['amount']}", f"灵石x{stone}"],
         "stone": stone, "title": "战而胜之", "won": True,
     }
+    # 旧计划也必须携带冻结血蓝：按当前存档值补写，结算不再改动气血真元。
+    hp, mp = probe.rows(probe.context.paths.game_db,
+                        "SELECT hp,mp FROM user_xiuxian WHERE user_id=?", (actor,))[0]
+    hp, mp = int(hp or 1000), int(mp or 1000)
+    plan["vitals_required"] = True
+    plan["final_vitals"] = {actor: {"hp": hp, "mp": mp, "expected_hp": hp, "expected_mp": mp}}
     snapshot = json.dumps(plan, ensure_ascii=False, sort_keys=True)
     probe.seed(
         probe.context.paths.player_db,
@@ -652,7 +659,8 @@ def register(case):
             assert final["snapshot"] == [("",)], (label, final)
             assert len(final["start_receipt"]) == len(final["plan_receipt"]) == len(final["settlement_receipt"]) == 1, (label, final)
             assert first_battle.await_count == 1
-            assert retry_battle is not None and retry_battle.await_count == 1
+            # 计算结果已按 map.combat_compute 持久化：计划写失败后的重试复用冻结结果，不再新开战斗。
+            assert retry_battle is not None and retry_battle.await_count == 0
             probe.evidence[label] = {"failure_reply": first_reply, "retry_reply": retry_reply, "final": final}
 
     @case(

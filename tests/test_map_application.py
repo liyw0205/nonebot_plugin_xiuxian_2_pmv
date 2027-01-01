@@ -277,5 +277,20 @@ class MapApplicationTest(unittest.TestCase):
                 )
             )
 
+    def test_return_status_adapts_old_signature_without_retrying_type_error(self):
+        old = MapApplication("game.db", "player.db", combat_runner=CombatRunner())
+        args = dict(user_id="u", enemy={}, bot_id="bot-1", return_status=True)
+        self.assertEqual("群友赢了", asyncio.run(old.combat_battle(**args))[1])
+        calls = []
+
+        async def fail(user_id, enemy, *, bot_id, return_status=False):
+            calls.append(return_status)
+            raise TypeError("battle failed internally")
+
+        app = MapApplication("game.db", "player.db", combat_runner=fail)
+        with self.assertRaisesRegex(TypeError, "battle failed internally"):
+            asyncio.run(app.combat_battle(**args))
+        self.assertEqual([True], calls)
+
 
 if __name__ == "__main__": unittest.main()

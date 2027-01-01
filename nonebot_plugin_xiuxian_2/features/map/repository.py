@@ -1869,6 +1869,13 @@ class MapCombatLifecycleQueryRepository:
         snapshot='' if row is None or row['snapshot'] is None else str(row['snapshot'])
         if not snapshot:return None
         return {'status':'pending','stamina':0,'task':self._parse(snapshot),'snapshot':snapshot}
+    def record_recover(self,operation_id:str,user_id:str,task_json:str)->None:
+        # 记录“这条消息曾续结哪个任务”，同消息重投据此判定已处理，不再新开战斗。
+        operation_id,user_id=str(operation_id).strip(),str(user_id).strip()
+        if not operation_id or not user_id or not str(task_json).strip():raise ValueError('recover note requires operation, user and task snapshot')
+        payload=json.dumps([user_id],ensure_ascii=True,separators=(',',':'))
+        with DatabaseUnitOfWork(self.game_database,immediate=True) as uow:
+            uow.execute("INSERT INTO map_combat_start_operations(operation_id,payload,result_status,stamina,task_json) VALUES(?,?,'recovered',0,?) ON CONFLICT(operation_id) DO NOTHING",(operation_id,payload,str(task_json)))
 
 
 class _MapCombatWriteRejected(Exception):
@@ -1975,6 +1982,28 @@ class MapCombatLifecyclePlanSqlRepository:
     def __init__(self, player_database: str | Path) -> None:
         self.player_database = str(player_database)
 
+    def forfeit_in_uow(self, uow: DatabaseUnitOfWork, user_id: str, snapshot: str, plan: dict[str, Any]):
+        uow.ensure_attached_database(self.player_database, "player_data")
+        if uow.query_one(
+            "SELECT 1 FROM map_combat_settlement_operations WHERE operation_id=?",
+            (f"map-combat-settle:{plan['task_id']}",),
+        ):
+            return {"status": "state_changed", "reason": "already_settled", "subject": "receipt"}
+        current = uow.query_one(
+            "SELECT snapshot FROM player_data.map_combat_settlement WHERE user_id=?", (user_id,),
+        )
+        if not current or current["snapshot"] != snapshot:
+            return {"status": "state_changed", "reason": "combat_snapshot_changed", "subject": "snapshot"}
+        updated = uow.execute(
+            "UPDATE player_data.map_combat_settlement SET snapshot='' WHERE user_id=? AND snapshot=?",
+            (user_id, snapshot),
+        )
+        if updated.rowcount != 1:
+            return {"status": "state_changed", "reason": "map_combat_settlement_snapshot_write_rejected", "subject": "snapshot"}
+        # Keep the abandoned snapshot in the atomic ledger receipt. The original
+        # start and plan receipts remain intact, stamina and cooldown stay spent.
+        return {"status": "applied", "forfeited": snapshot, "user_id": user_id}
+
     def save_plan(self, operation_id: str, user_id: str, task_id: str, plan: dict[str, Any]) -> dict[str, Any]:
         operation_id, user_id, task_id = str(operation_id).strip(), str(user_id).strip(), str(task_id).strip()
         plan = dict(plan)
@@ -1991,7 +2020,8 @@ class MapCombatLifecyclePlanSqlRepository:
                     current_snapshot = "" if current is None or current["snapshot"] is None else str(current["snapshot"])
                     current_task = self._parse(current_snapshot)
                     if str(current_task.get("task_id", "")) != task_id or str(current_task.get("status", "")) != "running":
-                        return {"status": "state_changed", "task": {}, "snapshot": ""}
+                        reason = "combat_snapshot_changed" if current_snapshot else "combat_snapshot_missing"
+                        return {"status": "state_changed", "reason": reason, "subject": "snapshot", "task": {}, "snapshot": ""}
                     _execute_map_combat_write(
                         uow, "UPDATE map_combat_settlement SET snapshot=? WHERE user_id=?", (snapshot, user_id),
                         "map_combat_plan_snapshot", "snapshot",
