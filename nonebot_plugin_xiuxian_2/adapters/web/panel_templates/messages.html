@@ -2278,19 +2278,55 @@
     .msg-bubble img,
     .msg-md img {
         display: block;
-        max-width: min(260px, 100%);
-        max-height: 320px;
+        max-width: min(200px, 100%);
+        max-height: 220px;
         width: auto;
         height: auto;
         object-fit: contain;
         border-radius: 10px;
-        margin-top: 6px;
-        box-shadow: 0 2px 8px var(--shadow-color);
+        margin: 0;
+        box-shadow: none;
     }
-    
+
     .msg-row.send .msg-bubble img,
     .msg-row.send .msg-md img {
         margin-left: auto;
+    }
+
+    .msg-attachment-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .msg-attachment-wrap .msg-image,
+    .msg-attachment-wrap .msg-media {
+        margin: 0;
+        line-height: 0;
+    }
+
+    .msg-attachment-wrap .msg-image > a {
+        display: inline-block;
+        line-height: 0;
+    }
+
+    .msg-bubble.image-only-bubble {
+        padding: 3px;
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    .msg-bubble.image-only-bubble .msg-attachment-wrap {
+        gap: 4px;
+    }
+
+    .msg-bubble.image-only-bubble img {
+        max-width: min(220px, 100%);
+        max-height: 240px;
+        border-radius: 9px;
+        cursor: zoom-in;
     }
 
     .msg-image-fallback {
@@ -2310,8 +2346,12 @@
     @media (max-width: 768px) {
         .msg-bubble img,
         .msg-md img {
-            max-width: min(220px, 100%);
-            max-height: 260px;
+            max-width: min(180px, 100%);
+            max-height: 190px;
+        }
+        .msg-bubble.image-only-bubble img {
+            max-width: min(200px, 100%);
+            max-height: 210px;
         }
     }
 
@@ -4160,7 +4200,9 @@ function renderAttachmentHtml(type, url) {
     if (type === 'image') {
         return `
             <div class="msg-media msg-image">
-                <img src="${safeImageUrl}" alt="${label}" loading="lazy" onerror="this.closest('.msg-image')?.classList.add('load-failed')">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
+                    <img src="${safeImageUrl}" alt="${label}" loading="lazy" onerror="this.closest('.msg-image')?.classList.add('load-failed')">
+                </a>
                 <a class="msg-image-fallback" href="${safeUrl}" target="_blank" rel="noopener noreferrer">打开图片链接</a>
             </div>
         `;
@@ -4241,6 +4283,15 @@ function renderAttachmentHtml(type, url) {
     `;
 }
 
+function appendPlainTextSegment(text, mentionMap = {}) {
+    const trimmed = String(text || '').replace(/\r\n?/g, '\n').trim();
+    if (!trimmed) return '';
+    if (looksLikeMarkdown(trimmed)) {
+        return renderMarkdown(trimmed, mentionMap);
+    }
+    return `<div class="msg-raw">${renderTextWithMentions(trimmed, mentionMap)}</div>`;
+}
+
 function renderPlainWithAttachments(text, mentionMap = {}) {
     text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
 
@@ -4252,34 +4303,12 @@ function renderPlainWithAttachments(text, mentionMap = {}) {
 
     while ((match = re.exec(text)) !== null) {
         const before = text.slice(lastIndex, match.index);
-
-        /**
-         * 附件前的普通文字：
-         * 如果像 Markdown，就按 Markdown 渲染；
-         * 否则安全 escape 后保留换行。
-         */
-        if (before) {
-            if (looksLikeMarkdown(before)) {
-                html += renderMarkdown(before, mentionMap);
-            } else {
-                html += `<div class="msg-raw">${renderTextWithMentions(before, mentionMap)}</div>`;
-            }
-        }
-
+        html += appendPlainTextSegment(before, mentionMap);
         html += renderAttachmentHtml(match[1], match[2]);
-
         lastIndex = re.lastIndex;
     }
 
-    const rest = text.slice(lastIndex);
-    if (rest) {
-        if (looksLikeMarkdown(rest)) {
-            html += renderMarkdown(rest, mentionMap);
-        } else {
-            html += `<div class="msg-raw">${renderTextWithMentions(rest, mentionMap)}</div>`;
-        }
-    }
-
+    html += appendPlainTextSegment(text.slice(lastIndex), mentionMap);
     return `<div class="msg-attachment-wrap">${html}</div>`;
 }
 
@@ -4290,21 +4319,22 @@ function renderPlainWithLocalStickers(text, mentionMap = {}) {
     let match;
     while ((match = re.exec(String(text || ''))) !== null) {
         const before = String(text || '').slice(lastIndex, match.index);
-        if (before) html += `<div class="msg-raw">${renderTextWithMentions(before, mentionMap)}</div>`;
+        html += appendPlainTextSegment(before, mentionMap);
         const packId = encodeURIComponent(match[1]);
         const stem = match[2].toLowerCase().endsWith('.webp') ? match[2] : `${match[2]}.webp`;
         const url = `/api/messages/stickers/file/${packId}/${encodeURIComponent(stem)}`;
-        html += `<div class="msg-media msg-image"><img src="${url}" alt="表情包" loading="lazy"></div>`;
+        html += `<div class="msg-media msg-image"><a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="表情包" loading="lazy"></a></div>`;
         lastIndex = re.lastIndex;
     }
-    const rest = String(text || '').slice(lastIndex);
-    if (rest) html += `<div class="msg-raw">${renderTextWithMentions(rest, mentionMap)}</div>`;
+    html += appendPlainTextSegment(String(text || '').slice(lastIndex), mentionMap);
     return `<div class="msg-attachment-wrap">${html}</div>`;
 }
 
 function renderMessageContent(text, mentionMap = {}) {
     text = String(text || '').replace(/<reference:[^>]+>/g, '').replace(/<local_attachment\[([a-z_]+)\]>/g, (m, k) => '[本地' + ({file_image:'图片',file_audio:'语音',file_video:'视频',file_file:'文件'}[k] || '附件') + ']');
-    text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
+    text = stripQQFaceMarkup(normalizeAttachmentRepr(text));
+    // 官方 Bot 纯图片常以 ![alt](url) 形式下发；先转成附件标签统一走小图紧凑渲染。
+    text = text.replace(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/g, (full, url) => `<attachment[image]:${url}>`);
 
     if (/<sticker\[[a-z0-9][a-z0-9_-]{0,31}\/[A-Za-z0-9._-]+\]>/.test(text)) {
         return renderPlainWithLocalStickers(text, mentionMap);
@@ -4335,6 +4365,16 @@ function renderMessageContent(text, mentionMap = {}) {
      * 普通文本安全显示。
      */
     return `<div class="msg-raw">${renderTextWithMentions(text, mentionMap)}</div>`;
+}
+
+function isImageOnlyMessage(text) {
+    let value = String(text || '').replace(/<reference:[^>]+>/g, '');
+    value = stripQQFaceMarkup(normalizeAttachmentRepr(value));
+    value = value.replace(/!\[[^\]]*\]\((https?:\/\/[^\s)]+|\/api\/[^\s)]+)\)/g, '<attachment[image]:$1>');
+    const imageTokenRe = /<attachment\[image\]:(?:https?:\/\/|\/api\/)[^>]+>/gi;
+    const matches = value.match(imageTokenRe) || [];
+    if (!matches.length) return false;
+    return value.replace(imageTokenRe, '').trim() === '';
 }
 
 function hasRenderableAttachment(text) {
@@ -4392,7 +4432,8 @@ function renderMessageRow(row, idx = 0) {
     const replyCountLimited = !!row.reply_count_limited;
     const createdDate = (row.created_at || '').slice(0, 10);
 
-    const contentHtml = row.content_format === 'markdown' && !hasRenderableAttachment(content)
+    const imageOnly = isImageOnlyMessage(content);
+    const contentHtml = row.content_format === 'markdown' && !hasRenderableAttachment(content) && !/!\[[^\]]*\]\(/.test(String(content || ''))
         ? renderMarkdown(content, mentionMap)
         : renderMessageContent(content, mentionMap);
 
@@ -4443,7 +4484,7 @@ function renderMessageRow(row, idx = 0) {
                     <span>${escapeHtml(shortTime(row.created_at))}</span>
                     <span>${escapeHtml(row.adapter || '')}</span>
                 </div>
-                <div class="msg-bubble">
+                <div class="msg-bubble${imageOnly ? ' image-only-bubble' : ''}">
                     ${quoteHtml}
                     ${contentHtml}
                 </div>
@@ -6358,7 +6399,7 @@ function pushOptimisticBubble(snap, textContent, opts = {}) {
         const labelMap = { image: '图片', audio: '语音', video: '视频', file: '文件' };
         const label = labelMap[opts.mediaType] || '媒体';
         if (opts.mediaType === 'image' && opts.localPreviewUrl) {
-            innerHtml = `<div class="msg-media msg-image"><img src="${escapeHtml(opts.localPreviewUrl)}" alt="图片" style="max-width:260px;border-radius:8px;"></div>`;
+            innerHtml = `<div class="msg-attachment-wrap"><div class="msg-media msg-image"><img src="${escapeHtml(opts.localPreviewUrl)}" alt="图片"></div></div>`;
         } else {
             innerHtml = `<div class="msg-raw">[${label}] ${escapeHtml(opts.fileName || opts.mediaUrl || '')}</div>`;
         }

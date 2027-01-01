@@ -93,6 +93,9 @@ _JOB_TITLES: dict[str, str] = {
     "auto_handle_inactive_sect_owners_job": "处理不活跃宗主",
     "reset_data_by_time_job": "早晚数据重置",
     "backup_database_files": "数据库备份",
+    "dungeon_team_invite_expiry": "清理过期副本组队邀请",
+    "expire_pending_team_invites": "清理过期副本组队邀请",
+    "skin_global_theme_daily_check": "全局皮肤主题每日检查",
 }
 
 

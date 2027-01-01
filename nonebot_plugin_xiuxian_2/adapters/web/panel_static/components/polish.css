@@ -218,12 +218,49 @@ html body.app-shell .terminal-title { color: #9ca3af; }
     row-gap: 6px !important;
     column-gap: 6px !important;
 }
-/* 横向 tab-nav 换行；左侧纵向分类列（command-grid/config-workspace 内的 tab-nav）保持纵向不折行 */
-.tab-nav:not(.command-grid .tab-nav):not(.config-categories) {
+/* 横向 tab-nav 换行；指令中心左侧纵向分类列保持纵向 */
+.tab-nav:not(.command-grid .tab-nav) {
     flex-wrap: wrap;
     overflow-x: visible;
 }
-.command-grid > .tab-nav, .config-categories { flex-wrap: nowrap; }
+.command-grid > .tab-nav { flex-wrap: nowrap; }
+
+/* 页面内分区/分类导航随内容滚动，不吸顶占用阅读空间 */
+html .command-registry-layout .command-category-nav {
+    position: static !important;
+    top: auto !important;
+}
+
+/* 配置管理分类很多：改为内容区上方的横向多行导航，不再挤在左侧窄列或吸顶 */
+html .config-workspace {
+    display: block;
+}
+html .config-workspace .config-categories {
+    position: static !important;
+    top: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    max-height: none !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    gap: 6px !important;
+    margin-bottom: 20px !important;
+    padding-bottom: 12px !important;
+    border-bottom: 1px solid var(--section-border-color) !important;
+}
+html .config-workspace .config-categories .tab-link {
+    flex: 0 1 auto;
+    white-space: normal;
+}
+html .config-workspace > .tab-content {
+    border-left: 0 !important;
+    padding-left: 0 !important;
+}
+html .command-registry-layout .command-category-nav {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+}
 @media (min-width: 901px) {
     html[data-theme='sky'] .app-nav {
         flex-wrap: wrap !important;
