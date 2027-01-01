@@ -57,8 +57,12 @@ class CombatSettlementSqlRepository:
         self.player_database = str(player_database)
         self.clock = clock or SystemClock()
 
-    def settle(self, operation_id: str, user_id: str, expected_daily: dict[str, Any], snapshot: str, daily_limit: int, stone: int, items: tuple[dict[str, Any], ...], max_goods_num: int) -> dict[str, Any]:
+    def settle(self, operation_id: str, user_id: str, expected_daily: dict[str, Any], snapshot: str, daily_limit: int, stone: int, items: tuple[dict[str, Any], ...], max_goods_num: int, *, final_vitals: dict[str, Any] | None = None) -> dict[str, Any]:
         operation_id, user_id, snapshot = str(operation_id).strip(), str(user_id), str(snapshot)
+        vitals = {
+            str(uid): (max(1, int(v["hp"])), max(1, int(v["mp"])), v.get("expected_hp"), v.get("expected_mp"))
+            for uid, v in dict(final_vitals or {}).items()
+        }
         expected = {str(key): str(value) for key, value in dict(expected_daily).items()}
         daily_limit, stone, max_goods_num = int(daily_limit), int(stone), int(max_goods_num)
         rewards = tuple((int(item["id"]), str(item["name"]), str(item["type"]), int(item["amount"])) for item in items if int(item["amount"]) > 0)
@@ -78,8 +82,17 @@ class CombatSettlementSqlRepository:
                 if as_int_like(previous["stone"]) != stone or old_rewards != tuple(sorted((item_id, amount) for item_id, amount in totals_from_rewards(rewards).items())):
                     return {"status": "state_changed", "reason": "map_combat_settlement_receipt_invalid", "subject": "receipt", "stone": 0, "rewards": ()}
                 return {"status": "duplicate", "stone": as_int_like(previous["stone"]), "rewards": old_rewards}
-            if uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=?", (user_id,)) is None:
+            user_row = uow.query_one("SELECT hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,))
+            if user_row is None:
                 return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stone": 0, "rewards": ()}
+            for uid, (_hp, _mp, exp_hp, exp_mp) in vitals.items():
+                target_row = user_row if uid == user_id else uow.query_one("SELECT hp,mp FROM user_xiuxian WHERE user_id=?", (uid,))
+                if target_row is None:
+                    return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stone": 0, "rewards": ()}
+                if exp_hp is not None and int(target_row["hp"]) != int(exp_hp):
+                    return {"status": "state_changed", "reason": "hp_changed", "subject": "actor", "stone": 0, "rewards": ()}
+                if exp_mp is not None and int(target_row["mp"]) != int(exp_mp):
+                    return {"status": "state_changed", "reason": "mp_changed", "subject": "actor", "stone": 0, "rewards": ()}
             daily = uow.query_one("SELECT date,combat_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?", (user_id,))
             stored = uow.query_one("SELECT snapshot FROM player_data.map_combat_settlement WHERE user_id=?", (user_id,))
             if daily is None or (str(daily["date"]), str(daily["combat_count"]), str(daily["resource_total_count"])) != (expected["date"], expected.get("combat_count", "0"), expected.get("resource_total_count", "0")) or stored is None or str(stored["snapshot"] or "") != snapshot:
@@ -127,6 +140,15 @@ class CombatSettlementSqlRepository:
                             (stone, user_id),
                             "map_combat_settlement_stone", "stone",
                         )
+                    for uid, (target_hp, target_mp, exp_hp, exp_mp) in vitals.items():
+                        stmt = "UPDATE user_xiuxian SET hp=?,mp=? WHERE user_id=?"
+                        params: tuple[Any, ...] = (target_hp, target_mp, uid)
+                        if exp_hp is not None and exp_mp is not None:
+                            stmt += " AND hp=? AND mp=?"
+                            params = (target_hp, target_mp, uid, int(exp_hp), int(exp_mp))
+                        changed = uow.execute(stmt, params)
+                        if changed.rowcount != 1:
+                            raise _CombatSettlementWriteRejected("hp_changed" if exp_hp is not None else "map_combat_settlement_vitals_write_rejected", "hp")
                     now = self.clock.now()
                     for item_id, amount in totals.items():
                         name, item_type = metadata[item_id]

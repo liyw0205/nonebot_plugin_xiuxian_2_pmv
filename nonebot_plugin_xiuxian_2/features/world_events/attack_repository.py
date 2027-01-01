@@ -23,8 +23,9 @@ class DemonAttackSettlementRepository(Protocol):
 class DemonAttackSettlementSqlRepository:
     """Owns the player-database transaction for demon attack settlement."""
 
-    def __init__(self, player_database: str | Path) -> None:
+    def __init__(self, player_database: str | Path, *, game_database: str | Path | None = None) -> None:
         self.player_database = str(player_database)
+        self.game_database = str(game_database) if game_database is not None else None
 
     @staticmethod
     def _json(value: Any, default: Any) -> Any:
@@ -136,7 +137,12 @@ class DemonAttackSettlementSqlRepository:
         real_hp_multiplier: float,
         max_damage_ratio: float,
         max_pursuit_ratio: float,
+        final_vitals: Mapping[str, Any] | None = None,
     ) -> DemonAttackSettlementResult:
+        vitals = {
+            str(uid): (max(1, int(v["hp"])), max(1, int(v["mp"])), v.get("expected_hp"), v.get("expected_mp"))
+            for uid, v in dict(final_vitals or {}).items()
+        }
         operation_id = str(operation_id).strip()
         event_key, user_id, realm = str(event_key), str(user_id), str(realm)
         if not operation_id:
@@ -270,6 +276,13 @@ class DemonAttackSettlementSqlRepository:
                 self._increment_stat(uow, user_id, "魔修入侵伤害", real_damage)
             if killed:
                 self._increment_stat(uow, user_id, "魔修入侵击退", 1)
+            if vitals:
+                uow.ensure_attached_database(self.game_database or self.player_database, "game_vitals")
+                for uid, (new_hp, new_mp, exp_hp, exp_mp) in vitals.items():
+                    cur = uow.query_one("SELECT hp,mp FROM game_vitals.user_xiuxian WHERE user_id=?", (uid,))
+                    if cur is None or (exp_hp is not None and int(cur["hp"]) != int(exp_hp)) or (exp_mp is not None and int(cur["mp"]) != int(exp_mp)):
+                        raise ValueError("player vitals changed during demon battle")
+                    uow.execute("UPDATE game_vitals.user_xiuxian SET hp=?,mp=? WHERE user_id=?", (new_hp, new_mp, uid))
             uow.execute(
                 "INSERT INTO demon_attack_settlement_operations "
                 "(operation_id,payload,result_json,created_at) VALUES (?,?,?,CURRENT_TIMESTAMP)",

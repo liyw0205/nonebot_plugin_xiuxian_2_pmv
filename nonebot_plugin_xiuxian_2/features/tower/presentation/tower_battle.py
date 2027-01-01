@@ -333,10 +333,22 @@ class TowerBattle:
             )
             return True, msg
         reward_rng = random.Random(operation_id)
-        
-        # 计算最大挑战层数，限制为100层
-        max_floor = min(start_floor + target_floors - 1, start_floor + 100)
-        
+
+        # 最多连续挑战 100 层（target_floors 已含起点，避免多打第 101 层）
+        target_floors = max(1, min(int(target_floors), 100))
+        end_floor = min(start_floor + target_floors - 1, start_floor + 99)
+
+        from ...combat_settlement.engine import get_players_attributes
+        import copy
+        from ....adapters.nonebot.player_checks import get_user_profile
+        raw_user = get_user_profile(user_id) or user_info
+        expected_player = {key: int(raw_user[key]) for key in ("hp", "mp", "user_stamina")}
+        base_player_data = get_players_attributes(user_id)
+        base_attr = base_player_data["属性"]
+        exp_base = float(base_attr.get("exp", 1)) if float(base_attr.get("exp", 1)) > 0 else 1.0
+        hp_scale = float(base_attr.get("max_hp", 1)) / (exp_base / 2.0)
+        mp_scale = float(base_attr.get("max_mp", 1)) / exp_base
+
         success_floors = []
         failed_floor = None
         reward_msg = ""
@@ -345,11 +357,24 @@ class TowerBattle:
         total_exp = 0
         reward_items = []
         last_result = None  # 存储最后一次战斗结果
+        final_hp, final_mp = int(raw_user["hp"]), int(raw_user["mp"])
 
-        for floor in range(start_floor, max_floor + 1):
+        for floor in range(start_floor, end_floor + 1):
             boss_info = self.generate_tower_boss(floor)
-            result, victor, bossinfo_new = await Boss_fight(user_id, boss_info, bot_id=bot.self_id)
+            floor_player_data = copy.deepcopy(base_player_data)
+            floor_attr = floor_player_data["属性"]
+            floor_attr["current_hp"] = max(1, min(int(floor_attr.get("max_hp", final_hp)), int(final_hp * hp_scale)))
+            floor_attr["current_mp"] = max(1, min(int(floor_attr.get("max_mp", final_mp)), int(final_mp * mp_scale)))
+            result, victor, bossinfo_new, status_list = await Boss_fight(
+                user_id,
+                boss_info,
+                type_in=0,
+                bot_id=bot.self_id,
+                return_status=True,
+                player_data=floor_player_data,
+            )
             last_result = result  # 始终保存最后一次战斗结果
+            final_hp, final_mp = self._player_status(status_list, user_id)
             
             if victor == "群友赢了":
                 success_floors.append(floor)
@@ -405,48 +430,51 @@ class TowerBattle:
                 failed_floor = floor
                 break
         
-        # 如果有成功层数
-        if success_floors:
-            max_success = max(success_floors)
-            # 一次性更新所有数据
+        # 一次性原子结算全部连爬奖励与最终剩余血蓝（体力已由 Cooldown 扣除，此处 stamina_cost=0）
+        max_success = max(success_floors) if success_floors else max(int(start_floor) - 1, 1)
+        won_any = bool(success_floors)
+        if won_any:
             total_score = int(total_score * (1 + sub_buff_integral_buff))
             total_stone = int(total_stone * (1 + sub_buff_stone_buff))
-            settlement_outcome = tower_application.settle(
-                operation_id=operation_id,
-                user_id=user_id,
-                expected_tower=tower_info,
-                floor=max_success,
-                score=total_score,
-                stone=total_stone,
-                exp=total_exp,
-                items=reward_items,
-                max_goods_num=XiuConfig().max_goods_num,
+        settlement_outcome = tower_application.settle(
+            operation_id=operation_id,
+            user_id=user_id,
+            expected_tower=tower_info,
+            floor=max_success,
+            score=total_score if won_any else 0,
+            stone=total_stone if won_any else 0,
+            exp=total_exp if won_any else 0,
+            items=reward_items if won_any else [],
+            max_goods_num=XiuConfig().max_goods_num,
+            expected_player=expected_player,
+            final_hp=final_hp,
+            final_mp=final_mp,
+            stamina_cost=0,
+            challenge_succeeded=won_any,
+        )
+        settlement_data = settlement_outcome.data or {}
+        settlement_status = str(settlement_data.get("status", "failed"))
+        settlement_score = int(settlement_data.get("score", 0) or 0)
+        settlement_stone = int(settlement_data.get("stone", 0) or 0)
+        if settlement_status == "duplicate":
+            msg = (
+                f"连续挑战完成，成功通关第{max_success}层！共获得积分：{settlement_score}点，"
+                f"灵石：{number_to(settlement_stone)}枚\n该挑战请求已经处理，无需重复提交。"
             )
-            settlement_data = settlement_outcome.data or {}
-            settlement_status = str(settlement_data.get("status", "failed"))
-            settlement_score = int(settlement_data.get("score", 0) or 0)
-            settlement_stone = int(settlement_data.get("stone", 0) or 0)
-            if settlement_status == "duplicate":
-                msg = (
-                    f"连续挑战完成，成功通关第{max_success}层！共获得积分：{settlement_score}点，"
-                    f"灵石：{number_to(settlement_stone)}枚\n该挑战请求已经处理，无需重复提交。"
-                )
-                return True, msg
-            if not settlement_outcome.ok:
-                return False, f"通天塔奖励结算失败（{settlement_status}）。"
-            if last_result:
-                await _safe_send_tower_report(bot, event, last_result)
+            return True, msg
+        if not settlement_outcome.ok:
+            return False, f"通天塔奖励结算失败（{settlement_status}）。"
+        if last_result:
+            await _safe_send_tower_report(bot, event, last_result)
+        if won_any:
             update_statistics_value(user_id, "通天塔通关层数", increment=len(success_floors))
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], max_success))
-        elif failed_floor and last_result:
-            # 连爬首层即失败且没有奖励入账时，同样只发战报不改状态
-            await _safe_send_tower_report(bot, event, last_result)
         
         if failed_floor:
             msg = f"连续挑战失败，止步第{failed_floor - 1}层！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
             return False, msg
         else:
-            msg = f"连续挑战完成，成功通关第{max_floor}层！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
+            msg = f"连续挑战完成，成功通关第{end_floor}层！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
             return True, msg
 
     def _select_random_item(self, user_level, rng):

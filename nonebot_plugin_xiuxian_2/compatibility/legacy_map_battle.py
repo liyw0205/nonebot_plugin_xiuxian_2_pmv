@@ -32,11 +32,14 @@ class LegacyMapBattleRunner:
         boss: dict[str, Any],
         *,
         bot_id: Any,
-    ) -> tuple[Any, str, dict[str, Any]]:
+        return_status: bool = False,
+    ) -> tuple[Any, ...]:
         player_data = self.player_data_provider(user_id)
         return await self.battle_engine(
             user_id,
             boss,
+            type_in=0,
+            return_status=return_status,
             bot_id=bot_id,
             player_data=player_data,
             boss_attribute_provider=self.boss_attribute_provider,

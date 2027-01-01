@@ -14,10 +14,25 @@ class CombatSettlementRequest:
     stone: int
     items: tuple[Mapping[str, Any], ...]
     max_goods_num: int
+    final_vitals: Mapping[str, Any] | None = None
 
     @classmethod
     def build(cls, **kwargs: Any) -> "CombatSettlementRequest":
         items = tuple(dict(item) for item in (kwargs.get("items") or ()))
+        raw_vitals = kwargs.get("final_vitals")
+        final_vitals = (
+            {
+                str(uid): {
+                    "hp": max(1, int(v["hp"])),
+                    "mp": max(1, int(v["mp"])),
+                    **({"expected_hp": int(v["expected_hp"])} if v.get("expected_hp") is not None else {}),
+                    **({"expected_mp": int(v["expected_mp"])} if v.get("expected_mp") is not None else {}),
+                }
+                for uid, v in dict(raw_vitals).items()
+            }
+            if raw_vitals is not None
+            else None
+        )
         request = cls(
             operation_id=str(kwargs.get("operation_id", "")).strip(),
             user_id=str(kwargs.get("user_id", "")).strip(),
@@ -27,6 +42,7 @@ class CombatSettlementRequest:
             stone=int(kwargs.get("stone", 0)),
             items=items,
             max_goods_num=int(kwargs.get("max_goods_num", 0)),
+            final_vitals=final_vitals,
         )
         request.validate()
         return request
@@ -54,6 +70,9 @@ class CombatSettlementRequest:
             "items": [dict(item) for item in self.items],
             "max_goods_num": self.max_goods_num,
         }
+        if self.final_vitals is not None:
+            payload["final_vitals"] = dict(self.final_vitals)
+        return payload
 
 
 __all__ = ["CombatSettlementRequest"]
