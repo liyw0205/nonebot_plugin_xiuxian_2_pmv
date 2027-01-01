@@ -3,17 +3,19 @@ from __future__ import annotations
 from ...core.numeric import as_int_like
 from pathlib import Path
 import json
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Callable, Protocol, Sequence
 
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database import DatabaseUnitOfWork
 from ...core.snapshot_reason import first_difference
+from .domain import plan_rejection, read_combat_plan
 
 
 class CombatSettlementRepository(Protocol):
     def settle(self, operation_id: str, user_id: str, expected_daily: dict[str, Any], snapshot: str,
-               daily_limit: int, stone: int, items: tuple[dict[str, Any], ...], max_goods_num: int) -> Any: ...
+               daily_limit: int, stone: int, items: tuple[dict[str, Any], ...], max_goods_num: int,
+               *, final_vitals: dict[str, Any] | None = None) -> Any: ...
 
 
 class DaoBattleRepository(Protocol):
@@ -59,6 +61,10 @@ class CombatSettlementSqlRepository:
 
     def settle(self, operation_id: str, user_id: str, expected_daily: dict[str, Any], snapshot: str, daily_limit: int, stone: int, items: tuple[dict[str, Any], ...], max_goods_num: int, *, final_vitals: dict[str, Any] | None = None) -> dict[str, Any]:
         operation_id, user_id, snapshot = str(operation_id).strip(), str(user_id), str(snapshot)
+        plan = read_combat_plan(snapshot)
+        reason = plan_rejection(user_id, plan, final_vitals)
+        if reason:
+            return {"status": "state_changed", "reason": reason, "subject": "actor"}
         vitals = {
             str(uid): (max(1, int(v["hp"])), max(1, int(v["mp"])), v.get("expected_hp"), v.get("expected_mp"))
             for uid, v in dict(final_vitals or {}).items()
@@ -68,12 +74,23 @@ class CombatSettlementSqlRepository:
         rewards = tuple((int(item["id"]), str(item["name"]), str(item["type"]), int(item["amount"])) for item in items if int(item["amount"]) > 0)
         if not operation_id or not snapshot or min(daily_limit, stone, max_goods_num) < 0 or not expected.get("date"):
             raise ValueError("valid operation, daily state and combat snapshot are required")
-        payload = json.dumps([user_id, expected, snapshot, daily_limit, stone, rewards, max_goods_num], ensure_ascii=True, sort_keys=True)
+        frozen = plan.get("status") == "planned"
+        if frozen and (
+            operation_id != f"map-combat-settle:{plan.get('task_id')}"
+            or not plan.get("task_id") or str(plan.get("stone")) != str(stone)
+            or plan.get("items") != list(items) or not isinstance(plan.get("daily"), dict)
+            or any(str(plan["daily"].get(key, 0)) != expected.get(key, "0")
+                   for key in ("date", "combat_count", "resource_total_count"))
+        ):
+            return {"status": "state_changed", "reason": "combat_snapshot_changed", "subject": "snapshot"}
+        fields = [user_id, expected, snapshot, daily_limit, stone, rewards, max_goods_num]
+        legacy_payload = json.dumps(fields, ensure_ascii=True, sort_keys=True)
+        payload = json.dumps([*fields, final_vitals], ensure_ascii=True, sort_keys=True) if vitals else legacy_payload
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             uow.attach_database(self.player_database, "player_data")
             previous = uow.query_one("SELECT payload,stone,rewards FROM map_combat_settlement_operations WHERE operation_id=?", (operation_id,))
             if previous:
-                if str(previous["payload"]) != payload:
+                if str(previous["payload"]) not in (payload, legacy_payload):
                     return {"status": "state_changed", "reason": "operation_conflict", "subject": "actor", "stone": 0, "rewards": ()}
                 try:
                     old_rewards = tuple(tuple(map(int, value)) for value in json.loads(str(previous["rewards"])))
@@ -82,7 +99,8 @@ class CombatSettlementSqlRepository:
                 if as_int_like(previous["stone"]) != stone or old_rewards != tuple(sorted((item_id, amount) for item_id, amount in totals_from_rewards(rewards).items())):
                     return {"status": "state_changed", "reason": "map_combat_settlement_receipt_invalid", "subject": "receipt", "stone": 0, "rewards": ()}
                 return {"status": "duplicate", "stone": as_int_like(previous["stone"]), "rewards": old_rewards}
-            user_row = uow.query_one("SELECT hp,mp FROM user_xiuxian WHERE user_id=?", (user_id,))
+            columns = "hp,mp" if vitals else "user_id"
+            user_row = uow.query_one(f"SELECT {columns} FROM user_xiuxian WHERE user_id=?", (user_id,))
             if user_row is None:
                 return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stone": 0, "rewards": ()}
             for uid, (_hp, _mp, exp_hp, exp_mp) in vitals.items():
@@ -95,14 +113,23 @@ class CombatSettlementSqlRepository:
                     return {"status": "state_changed", "reason": "mp_changed", "subject": "actor", "stone": 0, "rewards": ()}
             daily = uow.query_one("SELECT date,combat_count,resource_total_count FROM player_data.map_daily_limit WHERE user_id=?", (user_id,))
             stored = uow.query_one("SELECT snapshot FROM player_data.map_combat_settlement WHERE user_id=?", (user_id,))
-            if daily is None or (str(daily["date"]), str(daily["combat_count"]), str(daily["resource_total_count"])) != (expected["date"], expected.get("combat_count", "0"), expected.get("resource_total_count", "0")) or stored is None or str(stored["snapshot"] or "") != snapshot:
-                reason = "combat_daily_missing" if daily is None else ""
-                if not reason:
-                    actual = (str(daily["date"]), str(daily["combat_count"]), str(daily["resource_total_count"]))
-                    wanted = (expected["date"], expected.get("combat_count", "0"), expected.get("resource_total_count", "0"))
-                    reason = first_difference(actual, wanted, ("combat_date_changed", "combat_count_changed", "combat_resource_count_changed")) if actual != wanted else "combat_snapshot_missing" if stored is None else "combat_snapshot_changed"
-                return {"status": "state_changed", "reason": reason, "subject": "actor", "stone": 0, "rewards": ()}
-            if int(daily["combat_count"] or 0) >= daily_limit:
+            if stored is None or str(stored["snapshot"] or "") != snapshot:
+                reason = "combat_snapshot_missing" if stored is None else "combat_snapshot_changed"
+                return {"status": "state_changed", "reason": reason, "subject": "snapshot"}
+            if daily is None:
+                return {"status": "state_changed", "reason": "combat_daily_missing", "subject": "actor"}
+            actual = (str(daily["date"]), str(daily["combat_count"]), str(daily["resource_total_count"]))
+            wanted = (expected["date"], expected.get("combat_count", "0"), expected.get("resource_total_count", "0"))
+            # Start already checked the cap and charged stamina. A frozen reward belongs
+            # to that day, so a rollover must never consume the next day's counters.
+            try:
+                rollover = frozen and date.fromisoformat(actual[0]) > date.fromisoformat(wanted[0])
+            except ValueError:
+                rollover = False
+            if not rollover and actual != wanted and (not frozen or actual[0] != wanted[0]):
+                reason = first_difference(actual, wanted, ("combat_date_changed", "combat_count_changed", "combat_resource_count_changed"))
+                return {"status": "state_changed", "reason": reason, "subject": "actor"}
+            if not rollover and int(daily["combat_count"] or 0) >= daily_limit:
                 return {"status": "limit_reached", "reason": "limit_reached", "subject": "actor", "stone": 0, "rewards": ()}
             totals: dict[int, int] = {}
             metadata: dict[int, tuple[str, str]] = {}
@@ -121,12 +148,13 @@ class CombatSettlementSqlRepository:
             compact = tuple(sorted(totals.items()))
             try:
                 with uow.savepoint("map_combat_settlement"):
-                    _verify_settlement_write(
-                        uow,
-                        "UPDATE player_data.map_daily_limit SET combat_count=COALESCE(combat_count,0)+1,resource_total_count=COALESCE(resource_total_count,0)+1 WHERE user_id=?",
-                        (user_id,),
-                        "map_combat_settlement_daily", "daily_limit",
-                    )
+                    if not rollover:
+                        _verify_settlement_write(
+                            uow,
+                            "UPDATE player_data.map_daily_limit SET combat_count=COALESCE(combat_count,0)+1,resource_total_count=COALESCE(resource_total_count,0)+1 WHERE user_id=?",
+                            (user_id,),
+                            "map_combat_settlement_daily", "daily_limit",
+                        )
                     _verify_settlement_write(
                         uow,
                         "UPDATE player_data.map_combat_settlement SET snapshot=? WHERE user_id=?",
@@ -148,7 +176,7 @@ class CombatSettlementSqlRepository:
                             params = (target_hp, target_mp, uid, int(exp_hp), int(exp_mp))
                         changed = uow.execute(stmt, params)
                         if changed.rowcount != 1:
-                            raise _CombatSettlementWriteRejected("hp_changed" if exp_hp is not None else "map_combat_settlement_vitals_write_rejected", "hp")
+                            raise _CombatSettlementWriteRejected("map_combat_settlement_vitals_write_rejected", "actor")
                     now = self.clock.now()
                     for item_id, amount in totals.items():
                         name, item_type = metadata[item_id]

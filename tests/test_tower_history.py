@@ -164,6 +164,8 @@ class TowerHistoryTests(unittest.TestCase):
             fixture = HistoryFixture(Path(temp))
             fixture.raw("bad1", "not-json", json.dumps({"score": 100}), "2026-01-09 12:00:00")
             fixture.raw("bad2", json.dumps(["u", 4, 10]), "[]", "2026-01-09 12:00:00")
+            fixture.raw('empty', '["u",10,3]', '{}', '2026-01-09 12:00:00')
+            fixture.raw('full', '["u",10,3]', '{"status":"inventory_full","floor":0,"challenge_succeeded":true}', '2026-01-09 12:00:00')
             fixture.raw(
                 "bad3",
                 json.dumps(["u", 0, 10]),

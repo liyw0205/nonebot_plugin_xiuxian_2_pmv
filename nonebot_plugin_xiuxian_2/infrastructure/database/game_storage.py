@@ -4940,6 +4940,13 @@ def get_final_attributes(
         "max_mp": max_mp,
         "current_hp": current_hp,
         "current_mp": current_mp,
+        # 连爬沿用读档时的分步取整，固定炼体加值不能并入倍率。
+        "vitality_factors": (
+            1 + main_hp + impart_hp + hppractice,
+            1 + main_mp + impart_mp + mppractice,
+            1 + float(acc_effect.get("hp_pct", 0)),
+            _tianti_add_hp,
+        ),
         "final_atk": final_atk,
         "base_speed": base_speed,
         "speed_flat": speed_flat,

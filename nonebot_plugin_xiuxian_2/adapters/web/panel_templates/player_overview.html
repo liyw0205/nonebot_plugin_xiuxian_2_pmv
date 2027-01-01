@@ -1,0 +1,546 @@
+{% extends "ops_shell.html" %}
+
+{% block title %}玩家综合查询 - 修仙管理面板{% endblock %}
+
+{% block content %}
+<style>
+#playerOverviewPage { --po-border: var(--section-border-color); min-width: 0; }
+#playerOverviewPage .po-hero { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+#playerOverviewPage .po-hero p { margin-top: 6px; color: var(--text-secondary); font-size: 13px; max-width: 72ch; }
+#playerOverviewPage .po-toolbar { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; margin-bottom: 20px; }
+#playerOverviewPage .po-toolbar label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#playerOverviewPage .po-search-input { flex: 1 1 260px; min-width: 0; max-width: 560px; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius-base); background: var(--bg-secondary); color: var(--text-primary); }
+#playerOverviewPage .po-search-input::placeholder { color: var(--text-secondary); opacity: 1; }
+#playerOverviewPage .po-size-select { width: auto; min-height: 40px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--border-radius-base); background: var(--bg-secondary); color: var(--text-primary); }
+#playerOverviewPage .po-layout { display: grid; grid-template-columns: minmax(280px, 370px) minmax(0, 1fr); gap: 28px; align-items: start; }
+#playerOverviewPage .po-pane { min-width: 0; }
+#playerOverviewPage .po-pane + .po-pane { border-left: 1px solid var(--po-border); padding-left: 28px; }
+#playerOverviewPage .po-pane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+#playerOverviewPage .po-pane-head h2 { font-size: 16px; font-weight: 600; }
+#playerOverviewPage .po-meta { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+#playerOverviewPage .po-state { padding: 24px 0; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }
+#playerOverviewPage .po-state[role='alert'] { color: var(--danger-color); background: #fff1f3; border: 1px solid #f0d3d8; border-radius: 6px; padding: 12px 14px; margin-bottom: 12px; }
+#playerOverviewPage .po-result-list { display: flex; flex-direction: column; border-top: 1px solid var(--border-color); }
+#playerOverviewPage .po-result-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 12px 8px; border: 0; border-bottom: 1px solid var(--border-color); background: transparent; color: var(--text-primary); text-align: left; border-radius: 0; cursor: pointer; }
+#playerOverviewPage .po-result-item:hover { background: var(--surface-muted); }
+#playerOverviewPage .po-result-item.is-active { background: var(--accent-tint); color: var(--accent-color); }
+#playerOverviewPage .po-result-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#playerOverviewPage .po-result-name { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
+#playerOverviewPage .po-result-id { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#playerOverviewPage .po-result-item.is-active .po-result-id { color: var(--accent-color); }
+#playerOverviewPage .po-result-stats { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+#playerOverviewPage .po-pager { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+#playerOverviewPage .po-banner { padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 6px; background: var(--surface-muted); color: var(--text-primary); font-size: 12px; margin-bottom: 18px; line-height: 1.6; overflow-wrap: anywhere; }
+#playerOverviewPage .po-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#playerOverviewPage .po-tag { display: inline-flex; padding: 3px 8px; border-radius: 4px; background: var(--accent-tint); color: var(--accent-color); font-size: 12px; overflow-wrap: anywhere; }
+#playerOverviewPage .po-profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; margin-bottom: 8px; }
+#playerOverviewPage .po-kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border-color); font-size: 13px; min-width: 0; }
+#playerOverviewPage .po-kv > dt { color: var(--text-secondary); flex-shrink: 0; }
+#playerOverviewPage .po-kv > dd { margin: 0; text-align: right; color: var(--text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-width: 0; }
+#playerOverviewPage .po-section { margin-bottom: 26px; }
+#playerOverviewPage .po-section > h3 { font-size: 14px; font-weight: 600; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--po-border); }
+#playerOverviewPage .po-subblock { margin: 10px 0 16px; }
+#playerOverviewPage .po-subblock > h4 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; }
+#playerOverviewPage .po-table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#playerOverviewPage .po-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+#playerOverviewPage .po-table th { background: var(--surface-muted); color: var(--text-secondary); font-weight: 600; text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border-color); white-space: nowrap; }
+#playerOverviewPage .po-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-color); color: var(--text-primary); vertical-align: top; max-width: 280px; overflow-wrap: anywhere; }
+#playerOverviewPage .po-missing { color: var(--text-secondary); font-size: 13px; padding: 8px 0; }
+#playerOverviewPage button:disabled { cursor: not-allowed; }
+@media (max-width: 1080px) {
+    #playerOverviewPage .po-layout { grid-template-columns: 1fr; gap: 28px; }
+    #playerOverviewPage .po-pane + .po-pane { border-left: 0; padding-left: 0; border-top: 1px solid var(--po-border); padding-top: 20px; }
+    #playerOverviewPage .po-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+    #playerOverviewPage .po-profile-grid { grid-template-columns: 1fr; }
+    #playerOverviewPage .po-toolbar .btn { flex: 1 1 auto; }
+    #playerOverviewPage .po-search-input { flex: 1 1 100%; max-width: none; }
+}
+</style>
+
+<div id="playerOverviewPage">
+    <div class="po-hero">
+        <div>
+            <h1 class="page-title">玩家综合查询</h1>
+            <p>按角色 ID 或昵称搜索玩家，查看角色摘要、QQ 绑定（已脱敏）、背包装备、关系、任务与战况。本页面为只读查询。</p>
+        </div>
+        <button type="button" id="poRefreshBtn" class="btn btn-secondary">刷新当前结果</button>
+    </div>
+
+    <form id="poSearchForm" class="po-toolbar" method="get" action="" data-no-progress="true" data-full-reload="true">
+        <label for="poSearchInput">玩家 ID 或昵称</label>
+        <input id="poSearchInput" class="po-search-input" name="query" type="search" maxlength="64" placeholder="输入玩家 ID（精确）或昵称（子串）…" autocomplete="off">
+        <label for="poPageSize">每页条数</label>
+        <select id="poPageSize" class="po-size-select" name="page_size" aria-label="每页显示条数">
+            <option value="20" selected>20 条/页</option>
+            <option value="10">10 条/页</option>
+            <option value="50">50 条/页</option>
+        </select>
+        <button type="submit" class="btn btn-primary">
+            <i class="fas fa-search" aria-hidden="true"></i> 搜索
+        </button>
+    </form>
+
+    <div id="poError" class="po-state" role="alert" hidden></div>
+
+    <div class="po-layout">
+        <section class="po-pane" aria-labelledby="poListTitle">
+            <div class="po-pane-head">
+                <h2 id="poListTitle">搜索结果</h2>
+                <span id="poListMeta" class="po-meta">尚未查询</span>
+            </div>
+            <div id="poListContainer" aria-live="polite">
+                <div class="po-state">输入玩家 ID 或昵称后点击「搜索」，也可以留空直接浏览全部玩家。</div>
+            </div>
+            <div class="po-pager">
+                <button type="button" id="poPrevBtn" class="btn btn-secondary btn-sm" disabled>上一页</button>
+                <span id="poPageInfo" class="po-meta">第 1 页</span>
+                <button type="button" id="poNextBtn" class="btn btn-secondary btn-sm" disabled>下一页</button>
+            </div>
+        </section>
+
+        <section class="po-pane" aria-labelledby="poDetailTitle" aria-live="polite">
+            <div class="po-pane-head">
+                <h2 id="poDetailTitle">玩家详情</h2>
+                <span id="poDetailMeta" class="po-meta">未选择玩家</span>
+            </div>
+            <div id="poDetailContainer">
+                <div class="po-state">点击左侧搜索结果中的任意玩家查看完整档案。</div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+(() => {
+    const root = document.getElementById('playerOverviewPage');
+    if (!root || root.dataset.initialized === '1') return;
+    root.dataset.initialized = '1';
+
+    const scope = window.XiuxianPageScope ? window.XiuxianPageScope() : null;
+    const controller = new AbortController();
+    const signal = scope ? scope.signal : controller.signal;
+    const timers = new Set();
+
+    const els = {
+        form: document.getElementById('poSearchForm'),
+        input: document.getElementById('poSearchInput'),
+        size: document.getElementById('poPageSize'),
+        error: document.getElementById('poError'),
+        refresh: document.getElementById('poRefreshBtn'),
+        list: document.getElementById('poListContainer'),
+        listMeta: document.getElementById('poListMeta'),
+        prev: document.getElementById('poPrevBtn'),
+        next: document.getElementById('poNextBtn'),
+        pageInfo: document.getElementById('poPageInfo'),
+        detail: document.getElementById('poDetailContainer'),
+        detailMeta: document.getElementById('poDetailMeta'),
+        detailTitle: document.getElementById('poDetailTitle'),
+    };
+
+    const state = {
+        query: '',
+        page: 1,
+        pageSize: Number(els.size.value) || 20,
+        total: 0,
+        hasMore: false,
+        selectedId: '',
+        searchSeq: 0,
+        detailSeq: 0,
+        loadingList: false,
+        loadingDetail: false,
+    };
+
+    const SECTION_LABELS = {
+        profile: '角色摘要', character: '角色摘要', summary: '角色摘要',
+        qq: 'QQ 绑定信息', bindings: 'QQ 绑定信息', qq_bindings: 'QQ 绑定信息',
+        qq_binding: 'QQ 绑定信息', binding: 'QQ 绑定信息',
+        avatars: '化身信息', avatar: '化身信息',
+        backpack: '背包资产', bag: '背包资产', inventory: '背包资产',
+        equipment: '装备摘要', equips: '装备摘要',
+        relations: '社交关系', partner: '道侣关系', sect: '宗门信息', mentor: '师徒关系',
+        master: '师徒关系', disciple: '师徒关系',
+        tasks: '任务进度', task: '任务进度',
+        combat: '战况与竞技', battle: '战况', battles: '战况', activity_battles: '活动战斗',
+        receipts: '近期回执与异常', receipt: '近期回执', exceptions: '异常记录',
+        recent_receipts: '近期回执', stats: '统计信息', assets: '资产汇总',
+    };
+
+    function clearNode(node) {
+        while (node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
+
+    function fmt(value) {
+        if (value === null || value === undefined || value === '') return '—';
+        if (typeof value === 'boolean') return value ? '是' : '否';
+        if (typeof value === 'number') return Number.isFinite(value) ? value.toLocaleString('zh-CN') : String(value);
+        if (Array.isArray(value)) {
+            if (!value.length) return '空';
+            if (value.every(v => v === null || typeof v !== 'object')) {
+                const shown = value.slice(0, 12).map(v => fmt(v));
+                return shown.join('、') + (value.length > 12 ? ` 等 ${value.length} 项` : '');
+            }
+            return `${value.length} 项记录`;
+        }
+        if (typeof value === 'object') {
+            try { return JSON.stringify(value); } catch (e) { return String(value); }
+        }
+        return String(value);
+    }
+
+    function labelFor(key) {
+        return SECTION_LABELS[key] || String(key).replace(/_/g, ' ');
+    }
+
+    function showError(message) {
+        if (!message) {
+            els.error.hidden = true;
+            els.error.textContent = '';
+            return;
+        }
+        els.error.textContent = String(message);
+        els.error.hidden = false;
+    }
+
+    function unwrapEnvelope(payload, response) {
+        if (!response.ok) {
+            const msg = payload && payload.error && payload.error.message
+                ? payload.error.message
+                : `请求失败（HTTP ${response.status}）`;
+            throw new Error(msg);
+        }
+        if (payload && payload.ok === false) {
+            throw new Error((payload.error && payload.error.message) || '查询失败');
+        }
+        if (payload && Object.prototype.hasOwnProperty.call(payload, 'data')) {
+            return payload.data;
+        }
+        return payload || {};
+    }
+
+    async function getJson(url) {
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' },
+            credentials: 'same-origin',
+            signal,
+        });
+        let payload = null;
+        try { payload = await response.json(); } catch (e) { payload = null; }
+        return unwrapEnvelope(payload, response);
+    }
+
+    function renderMissingBanner(data) {
+        const missing = data.missing || data.missing_tables || data.missingTables;
+        if (!Array.isArray(missing) || !missing.length) return null;
+        const box = el('div', 'po-banner');
+        box.appendChild(el('div', '', '部分数据源缺失或暂不可用，以下内容仅展示当前可读取的数据（未伪造数值）。'));
+        const tags = el('div', 'po-tags');
+        missing.slice(0, 40).forEach(item => tags.appendChild(el('span', 'po-tag', typeof item === 'object' ? fmt(item) : String(item))));
+        box.appendChild(tags);
+        return box;
+    }
+
+    function isScalar(val) {
+        return val === null || val === undefined || typeof val !== 'object';
+    }
+
+    function renderKvList(pairs, grid) {
+        const list = el('dl');
+        if (grid) list.className = 'po-profile-grid';
+        pairs.forEach(([key, value]) => {
+            const row = el('div', 'po-kv');
+            row.appendChild(el('dt', '', labelFor(key)));
+            row.appendChild(el('dd', '', fmt(value)));
+            list.appendChild(row);
+        });
+        return list;
+    }
+
+    function renderValue(value, depth) {
+        const frag = document.createDocumentFragment();
+        if (value === null || value === undefined || (Array.isArray(value) && !value.length)) {
+            frag.appendChild(el('div', 'po-state', '暂无记录'));
+            return frag;
+        }
+        if (isScalar(value)) {
+            frag.appendChild(el('p', '', fmt(value)));
+            return frag;
+        }
+        if (Array.isArray(value)) {
+            const rows = value.slice(0, 50);
+            const objectRows = rows.filter(r => r && typeof r === 'object' && !Array.isArray(r));
+            if (objectRows.length) {
+                const cols = [];
+                objectRows.forEach(r => Object.keys(r).forEach(k => {
+                    if (!cols.includes(k) && cols.length < 8) cols.push(k);
+                }));
+                const wrap = el('div', 'po-table-wrap');
+                const table = el('table', 'po-table');
+                const thead = document.createElement('thead');
+                const headRow = document.createElement('tr');
+                cols.forEach(c => headRow.appendChild(el('th', '', labelFor(c))));
+                thead.appendChild(headRow);
+                table.appendChild(thead);
+                const tbody = document.createElement('tbody');
+                rows.forEach(r => {
+                    const tr = document.createElement('tr');
+                    cols.forEach(c => {
+                        const cellVal = r && typeof r === 'object' ? r[c] : '';
+                        tr.appendChild(el('td', '', fmt(cellVal)));
+                    });
+                    tbody.appendChild(tr);
+                });
+                table.appendChild(tbody);
+                wrap.appendChild(table);
+                frag.appendChild(wrap);
+            } else {
+                frag.appendChild(el('div', 'po-banner', rows.map(v => fmt(v)).join('、') || '暂无记录'));
+            }
+            if (value.length > rows.length) {
+                frag.appendChild(el('p', 'po-meta', `仅展示前 ${rows.length} 项，共 ${value.length} 项。`));
+            }
+            return frag;
+        }
+
+        // Object with items array: render summary scalars then table of items.
+        if (Array.isArray(value.items)) {
+            const scalars = Object.entries(value).filter(([k, v]) => k !== 'items' && isScalar(v));
+            if (scalars.length) frag.appendChild(renderKvList(scalars, false));
+            const nested = renderValue(value.items, depth + 1);
+            frag.appendChild(nested);
+            Object.entries(value).filter(([k, v]) => k !== 'items' && !isScalar(v) && v && typeof v === 'object').forEach(([k, v]) => {
+                const sub = el('div', 'po-subblock');
+                sub.appendChild(el('h4', '', labelFor(k)));
+                sub.appendChild(renderValue(v, depth + 1));
+                frag.appendChild(sub);
+            });
+            return frag;
+        }
+
+        const scalars = Object.entries(value).filter(([, v]) => isScalar(v));
+        if (scalars.length) frag.appendChild(renderKvList(scalars, false));
+        if (depth < 2) {
+            Object.entries(value).filter(([, v]) => !isScalar(v)).forEach(([k, v]) => {
+                const sub = el('div', 'po-subblock');
+                sub.appendChild(el('h4', '', labelFor(k)));
+                sub.appendChild(renderValue(v, depth + 1));
+                frag.appendChild(sub);
+            });
+        }
+        return frag;
+    }
+
+    function renderDetail(data) {
+        clearNode(els.detail);
+        if (!data || typeof data !== 'object') {
+            els.detail.appendChild(el('div', 'po-state', '未获取到该玩家的详情数据。'));
+            return;
+        }
+        const metaName = data.user_name || (data.profile && data.profile.user_name) || '';
+        els.detailMeta.textContent = `角色 ID：${state.selectedId}`;
+
+        if (data.found === false || data.exists === false) {
+            els.detail.appendChild(el('div', 'po-banner', '未找到该玩家的角色记录，仅展示可关联到的只读信息。'));
+        }
+
+        const banner = renderMissingBanner(data);
+        if (banner) els.detail.appendChild(banner);
+
+        const profile = data.profile || data.character || data.summary;
+        if (profile && typeof profile === 'object' && !Array.isArray(profile)) {
+            const sec = el('section', 'po-section');
+            const head = el('h3', '', metaName ? `角色摘要 · ${metaName}` : '角色摘要');
+            sec.appendChild(head);
+            sec.appendChild(renderValue(profile, 0));
+            els.detail.appendChild(sec);
+        } else {
+            const topScalars = ['user_id', 'user_name', 'level', 'stone', 'hp', 'mp', 'exp', 'power', 'root', 'root_type']
+                .filter(k => Object.prototype.hasOwnProperty.call(data, k) && isScalar(data[k]))
+                .map(k => [k, data[k]]);
+            if (topScalars.length) {
+                const sec = el('section', 'po-section');
+                sec.appendChild(el('h3', '', '角色摘要'));
+                sec.appendChild(renderKvList(topScalars, false));
+                els.detail.appendChild(sec);
+            }
+        }
+
+        const skip = new Set(['profile', 'character', 'summary', 'missing', 'missing_tables', 'missingTables', 'found', 'exists', 'user_id']);
+        Object.entries(data).forEach(([key, value]) => {
+            if (skip.has(key)) return;
+            const sec = el('section', 'po-section');
+            sec.appendChild(el('h3', '', labelFor(key)));
+            sec.appendChild(renderValue(value, 0));
+            els.detail.appendChild(sec);
+        });
+    }
+
+    function renderList(data) {
+        clearNode(els.list);
+        const items = Array.isArray(data && data.items) ? data.items : [];
+        state.total = Number(data && data.total) || 0;
+        state.hasMore = Boolean(data && data.has_more);
+        els.listMeta.textContent = `共 ${state.total} 人 · 本页 ${items.length} 人`;
+        els.pageInfo.textContent = `第 ${state.page} 页`;
+        els.prev.disabled = state.loadingList || state.page <= 1;
+        els.next.disabled = state.loadingList || !state.hasMore;
+
+        if (!items.length) {
+            els.list.appendChild(el('div', 'po-state', state.query ? `没有找到匹配「${state.query}」的玩家。` : '暂无玩家记录。'));
+            return;
+        }
+        const wrapper = el('div', 'po-result-list');
+        items.forEach(item => {
+            const uid = String(item.user_id ?? '');
+            const btn = el('button', 'po-result-item' + (uid === state.selectedId ? ' is-active' : ''));
+            btn.type = 'button';
+            btn.dataset.userId = uid;
+            if (uid === state.selectedId) btn.setAttribute('aria-current', 'true');
+
+            const main = el('span', 'po-result-main');
+            main.appendChild(el('span', 'po-result-name', item.user_name || '未命名玩家'));
+            main.appendChild(el('span', 'po-result-id', `ID ${uid}`));
+
+            const stats = el('span', 'po-result-stats');
+            stats.appendChild(el('span', '', `${item.level || '未知境界'} · 灵石 ${fmt(item.stone)}`));
+            stats.appendChild(el('span', '', `HP ${fmt(item.hp)} / MP ${fmt(item.mp)}`));
+
+            btn.append(main, stats);
+            btn.addEventListener('click', () => loadDetail(uid), { signal });
+            wrapper.appendChild(btn);
+        });
+        els.list.appendChild(wrapper);
+
+        const missBanner = data && (data.missing || data.missing_tables);
+        if (Array.isArray(missBanner) && missBanner.length) {
+            els.list.appendChild(el('div', 'po-banner', `部分数据表缺失：${missBanner.join('、')}`));
+        }
+    }
+
+    function markActiveRow() {
+        els.list.querySelectorAll('.po-result-item').forEach(btn => {
+            const active = btn.dataset.userId === state.selectedId;
+            btn.classList.toggle('is-active', active);
+            if (active) btn.setAttribute('aria-current', 'true');
+            else btn.removeAttribute('aria-current');
+        });
+    }
+
+    async function loadSearch(targetPage) {
+        if (targetPage !== undefined) state.page = targetPage;
+        const seq = ++state.searchSeq;
+        state.loadingList = true;
+        els.prev.disabled = true;
+        els.next.disabled = true;
+        clearNode(els.list);
+        els.list.appendChild(el('div', 'po-state', '正在搜索玩家…'));
+        els.listMeta.textContent = '查询中…';
+
+        try {
+            const params = new URLSearchParams({
+                query: state.query,
+                page: String(state.page),
+                page_size: String(state.pageSize),
+            });
+            const data = await getJson(`/api/v1/admin/players/search?${params.toString()}`);
+            if (seq !== state.searchSeq) return;
+            if (data && data.page) state.page = Number(data.page) || state.page;
+            renderList(data || {});
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== state.searchSeq) return;
+            clearNode(els.list);
+            els.list.appendChild(el('div', 'po-state', '玩家搜索加载失败，可点击下方「重试」。'));
+            const retry = el('button', 'btn btn-secondary btn-sm', '重试');
+            retry.type = 'button';
+            retry.addEventListener('click', () => loadSearch(), { signal });
+            els.list.appendChild(retry);
+            showError(`搜索失败：${err && err.message ? err.message : '网络或服务异常'}`);
+        } finally {
+            if (seq === state.searchSeq) {
+                state.loadingList = false;
+                els.prev.disabled = state.page <= 1;
+                els.next.disabled = !state.hasMore;
+            }
+        }
+    }
+
+    async function loadDetail(userId) {
+        const uid = String(userId || '').trim();
+        if (!uid) return;
+        state.selectedId = uid;
+        markActiveRow();
+        const seq = ++state.detailSeq;
+        state.loadingDetail = true;
+        clearNode(els.detail);
+        els.detail.appendChild(el('div', 'po-state', '正在读取玩家综合详情…'));
+        els.detailMeta.textContent = `正在加载 ${uid}`;
+
+        try {
+            const data = await getJson(`/api/v1/admin/players/${encodeURIComponent(uid)}`);
+            if (seq !== state.detailSeq) return;
+            renderDetail(data);
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            if (seq !== state.detailSeq) return;
+            clearNode(els.detail);
+            els.detail.appendChild(el('div', 'po-state', '详情读取失败。'));
+            const retry = el('button', 'btn btn-secondary btn-sm', '重新加载详情');
+            retry.type = 'button';
+            retry.addEventListener('click', () => loadDetail(uid), { signal });
+            els.detail.appendChild(retry);
+            showError(`详情查询失败：${err && err.message ? err.message : '网络或服务异常'}`);
+        } finally {
+            if (seq === state.detailSeq) state.loadingDetail = false;
+        }
+    }
+
+    els.form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        state.query = els.input.value.trim();
+        state.pageSize = Number(els.size.value) || 20;
+        showError('');
+        loadSearch(1);
+    }, { signal });
+
+    els.size.addEventListener('change', () => {
+        state.pageSize = Number(els.size.value) || 20;
+        loadSearch(1);
+    }, { signal });
+
+    els.prev.addEventListener('click', () => {
+        if (state.page > 1 && !state.loadingList) loadSearch(state.page - 1);
+    }, { signal });
+
+    els.next.addEventListener('click', () => {
+        if (state.hasMore && !state.loadingList) loadSearch(state.page + 1);
+    }, { signal });
+
+    els.refresh.addEventListener('click', () => {
+        showError('');
+        loadSearch(state.page);
+        if (state.selectedId) loadDetail(state.selectedId);
+    }, { signal });
+
+    const cleanup = () => {
+        controller.abort();
+        timers.forEach(id => window.clearTimeout(id));
+        if (scope) scope.cleanup();
+        if (window.__xiuxianPageCleanup === cleanup) window.__xiuxianPageCleanup = null;
+    };
+    window.__xiuxianPageCleanup = cleanup;
+
+    // Initial browse list (empty query returns first page, or graceful empty state).
+    loadSearch(1);
+})();
+</script>
+{% endblock %}

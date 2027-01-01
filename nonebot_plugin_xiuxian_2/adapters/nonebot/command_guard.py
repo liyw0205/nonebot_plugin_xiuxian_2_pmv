@@ -33,10 +33,12 @@ from typing import Any, Awaitable, Callable
 
 from nonebot.exception import MatcherException, ProcessException
 from nonebot.log import logger
+from nonebot.matcher import current_matcher
 
 from ...core.errors import ConflictError, DomainError, OperationConflictError, ValidationError
 from ...core.player_reasons import reason_text
 from ...infrastructure.database import is_database_busy
+from ...infrastructure.messaging.reliability import DeliveryError
 
 GENERIC_FAILURE_TEXT = "暂时无法确认操作结果，请先查看当前状态，必要时联系管理员。"
 BUSY_FAILURE_TEXT = "系统正在忙，请稍后查看操作结果再试。"
@@ -64,6 +66,36 @@ def _looks_busy(exc: BaseException) -> bool:
     )
 
 
+def command_error_category(exc: BaseException) -> str:
+    if isinstance(exc, (MatcherException, ProcessException)):
+        return ""
+    if isinstance(exc, DomainError):
+        if exc.code == "battle_busy":
+            reason = exc.details.get("reason")
+            if reason in ("battle_actor_busy", "battle_queue_full", "battle_wait_timeout", "battle_compute_timeout"):
+                return reason
+            return "busy"
+        return "rejected"
+    if isinstance(exc, DeliveryError):
+        if exc.kind == "rate_limited":
+            return "rate_limited"
+        exc = exc.cause
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, ConnectionError):
+        return "network"
+    if isinstance(exc, sqlite3.Error):
+        return "db_locked" if _looks_busy(exc) else "database"
+    return "exception"
+
+
+def _mark_command_failure(exc: BaseException) -> None:
+    # 已回复的异常不会传给运行后钩子；只传首个分类，投递失败不覆盖原始原因。
+    matcher = current_matcher.get(None)
+    if getattr(matcher, "_xiuxian_command", None) and not getattr(matcher, "_xiuxian_command_error", ""):
+        matcher._xiuxian_command_error = command_error_category(exc)
+
+
 def failure_text(exc: BaseException) -> str:
     """Map an exception to one short, leak-free hint."""
 
@@ -74,6 +106,8 @@ def failure_text(exc: BaseException) -> str:
         if known:
             label = _subject_label(exc.details.get("subject", ""))
             return (label + "：" if label else "") + known
+        if exc.code == "battle_busy":
+            return "战斗系统繁忙，请稍后查看战斗状态再试。"
     if isinstance(exc, ConflictError):
         return CONFLICT_FAILURE_TEXT
     if isinstance(exc, ValidationError):
@@ -198,6 +232,9 @@ def _subject_label(subject, subjects: dict[str, str] | None = None) -> str:
 
 
 def report_exception(action: str, exc: BaseException, *, phase: str = "处理或回复", event=None) -> str:
+    _mark_command_failure(exc)
+    if isinstance(exc, DomainError) and exc.code == "battle_busy":
+        return failure_reply(action, exc)
     if isinstance(exc, DomainError) and exc.code == "currency_precision_unavailable" and reason_text(exc.details.get("reason", "")):
         return failure_reply(action, exc)
     if event is None:
@@ -236,10 +273,13 @@ def guard_command(
             except (MatcherException, ProcessException):
                 raise
             except Exception as exc:  # noqa: BLE001 - answering is the point
+                _mark_command_failure(exc)
                 bot = _argument(args, kwargs, 0, "bot")
                 event = _argument(args, kwargs, 1, "event")
                 known_code = "operation_conflict" if isinstance(exc, OperationConflictError) else getattr(exc, "code", "")
-                if isinstance(exc, DomainError) and (known_code in known_rejections or known_code == "currency_precision_unavailable") and (
+                if isinstance(exc, DomainError) and known_code == "battle_busy":
+                    reply = failure_reply(action, exc)
+                elif isinstance(exc, DomainError) and (known_code in known_rejections or known_code == "currency_precision_unavailable") and (
                     reason_text(exc.details.get("reason", "")) or reason_text(known_code)
                 ):
                     reply = result_failure(action, {

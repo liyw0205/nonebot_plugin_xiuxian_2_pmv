@@ -46,6 +46,37 @@ class PlayerStaminaSqlRepository:
             )
         )
 
+    def _read_receipt(self, uow, operation_id, payload):
+        if not self._operation_schema_ready(uow):
+            return self._result("schema_missing")
+        previous = uow.query_one(
+            "SELECT payload,stamina_after FROM player_stamina_operations WHERE operation_id=?",
+            (operation_id,),
+        )
+        if previous is None:
+            return None
+        if str(previous["payload"]) != payload:
+            return self._result("operation_conflict")
+        try:
+            remaining = require_exact_integer(previous['stamina_after'], field='user_stamina', subject=operation_id)
+            if remaining < 0:
+                raise ValueError('negative stamina receipt')
+        except (DomainError, ValueError) as exc:
+            raise DomainError('stamina_receipt_invalid', 'invalid stamina receipt', {'subject': operation_id}) from exc
+        return self._result("duplicate", remaining)
+
+    def get_receipt(self, user_id: str, amount: int, *, operation_id: str) -> dict[str, Any] | None:
+        """只读查询已扣费操作。后续实际扣费仍须在写事务内复查。"""
+        user_id = str(user_id).strip()
+        amount = int(amount)
+        operation_id = str(operation_id or '').strip()
+        if not user_id or amount <= 0 or not operation_id:
+            return self._result('invalid')
+        if not self.database.is_file():
+            return self._result('schema_missing')
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            return self._read_receipt(uow, operation_id, json.dumps([user_id, amount], separators=(",", ":")))
+
     def consume(
         self,
         user_id: str,
@@ -107,22 +138,9 @@ class PlayerStaminaSqlRepository:
                 return self._result("schema_missing")
             payload = json.dumps([user_id, amount], separators=(",", ":"))
             if operation_id:
-                if not self._operation_schema_ready(uow):
-                    return self._result("schema_missing")
-                previous = uow.query_one(
-                    "SELECT payload,stamina_after FROM player_stamina_operations WHERE operation_id=?",
-                    (operation_id,),
-                )
+                previous = self._read_receipt(uow, operation_id, payload)
                 if previous is not None:
-                    if str(previous["payload"]) != payload:
-                        return self._result("operation_conflict")
-                    try:
-                        remaining = require_exact_integer(previous['stamina_after'], field='user_stamina', subject=operation_id)
-                        if remaining < 0:
-                            raise ValueError('negative stamina receipt')
-                    except (DomainError, ValueError) as exc:
-                        raise DomainError('stamina_receipt_invalid', 'invalid stamina receipt', {'subject': operation_id}) from exc
-                    return self._result("duplicate", remaining)
+                    return previous
             row = uow.query_one(
                 "SELECT rowid AS _rowid,COALESCE(user_stamina,0) AS user_stamina "
                 "FROM user_xiuxian WHERE user_id=? ORDER BY rowid ASC LIMIT 1",

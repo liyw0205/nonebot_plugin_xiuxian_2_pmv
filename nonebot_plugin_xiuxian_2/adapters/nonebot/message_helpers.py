@@ -11,7 +11,10 @@ from datetime import datetime
 from typing import List, Union, Any, TypeVar
 from .event_bridge import Bot, Message, GroupMessageEvent, is_group_event, get_chat_scene, MessageSegment
 from ...infrastructure.messaging.delivery_exports import delivery_service
-from .delivery_errors import is_qq_bot_not_group_member
+from ...infrastructure.messaging.reliability import DeliveryError
+from ...infrastructure.observability import battle_metrics
+from .delivery_errors import is_passive_reply_limit, is_qq_bot_not_group_member
+from ...compatibility.framework import MatcherException, ProcessException
 from PIL import Image
 from ...infrastructure.config.main import XiuConfig
 from .markdown import generate_command, strip_md_command_links, enhance_markdown_display, build_help_native_markdown
@@ -191,7 +194,25 @@ def optimize_md(msg: Union[Message, str, List[Union[Message, str]]]) -> Union[st
     else:
         return _process(msg)
 
-async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=None, button_id=None):
+async def _send_forward(bot, event, messages, is_group):
+    # 合并转发绕过统一投递服务，每个实际分片单独计时。
+    with battle_metrics.measure("send"):
+        try:
+            if is_group:
+                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
+            else:
+                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+        except (MatcherException, ProcessException):
+            raise
+
+
+def _stop_fallback(exc):
+    return isinstance(exc, (MatcherException, ProcessException)) or (
+        isinstance(exc, DeliveryError) and exc.kind == "rate_limited"
+    ) or is_passive_reply_limit(exc)
+
+
+async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=None, button_id=None, max_messages=None):
     """
     统一消息发送处理器
     :param bot: 机器人实例
@@ -201,6 +222,7 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
         - ([forward_nodes],)
     :param title: 标题
     :param page/page_param: 分页参数
+    :param max_messages: 主代理限流；模式 1/2/4 分片循环最多发送前 N 片，None/负数不限制，0 不发分片
     """
     is_group = is_group_event(event)
     scene = get_chat_scene(event)  # group/private/channel_group/channel_private
@@ -231,23 +253,6 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
             groups.append(current)
         return groups
 
-    def merge_args_to_text(_args):
-        """把两种入参统一成纯文本"""
-        if len(_args) == 3:
-            _name, _uin, _msgs = _args
-            return "\n".join(_msgs)
-        elif len(_args) == 1 and isinstance(_args[0], list):
-            merged_contents = [str(m.get("data", {}).get("content", "")) for m in _args[0]]
-            return "\n\n".join(merged_contents)
-        else:
-            raise ValueError("参数数量或类型不匹配")
-
-    # 渠道能力判定：
-    # - 频道(channel_group/channel_private): 仅模板MD
-    # - 普通群/私聊(group/private): 模板MD优先，其次原生MD
-    allow_native_md = scene in ("group", "private")
-    allow_md_template = True  # 频道和频道私信支持模板MD
-
     merge_forward_send = XiuConfig().merge_forward_send
     if _should_reference_reply(bot, event):
         merge_forward_send = 1
@@ -260,49 +265,10 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
 
     # ========== 1) 长文本直发模式 ==========
     if merge_forward_send == 1:
-        msg = merge_args_to_text(args)
-        if not msg or not msg.strip():
-            return
-        text_chunks = _send_msg_handler_node_text_chunks(args, 3500, 25)
-        if len(text_chunks) > 1:
-            await _send_msg_handler_plain_chunks(
-                bot, event, text_chunks, is_group, title, _should_reference_reply(bot, event)
-            )
-            return
-
-        # Markdown 路径
-        if markdown_status:
-            # 先模板MD（频道也可）
-            if allow_md_template and XiuConfig().markdown_id:
-                try:
-                    await handle_send_md(
-                        bot, event, msg,
-                        markdown_id=XiuConfig().markdown_id,
-                        title=title, page=page, page_param=page_param,
-                        shell=True, button_id=button_id
-                    )
-                    return
-                except Exception as e:
-                    logger.warning(f"send_msg_handler: 模板MD发送失败，降级: {e}")
-
-            # 模板不可用时，普通群/私聊才用原生MD
-            if allow_native_md:
-                try:
-                    await handle_send_markdown(
-                        bot, event, msg,
-                        title=title, page=page, page_param=page_param,
-                        shell=True, button_id=button_id
-                    )
-                    return
-                except Exception as e:
-                    logger.warning(f"send_msg_handler: 原生MD发送失败，降级: {e}")
-
-        # 普通文本兜底
-        if XiuConfig().message_optimization:
-            msg = optimize_message(msg, is_group)        
-        if title:
-            msg = title + msg
-        await handle_send2(bot, event, msg)
+        await _send_msg_handler_mode1_fragments(
+            bot, event, args, is_group, title, page, page_param, button_id, max_messages,
+            markdown_status=markdown_status, allow_native_md=scene in ("group", "private"),
+        )
         return
 
     # ========== 2) 合并转发 ==========
@@ -313,18 +279,12 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
                 {"type": "node", "data": {"name": name, "uin": uin, "content": msg}}
                 for msg in msgs
             ]
-            if isinstance(event, GroupMessageEvent):
-                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-            else:
-                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+            await _send_forward(bot, event, messages, isinstance(event, GroupMessageEvent))
             return
 
         elif len(args) == 1 and isinstance(args[0], list):
-            for messages in split_to_groups(args[0]):
-                if isinstance(event, GroupMessageEvent):
-                    await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-                else:
-                    await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+            for messages in _send_msg_handler_limit(split_to_groups(args[0]), max_messages):
+                await _send_forward(bot, event, messages, isinstance(event, GroupMessageEvent))
             return
 
         else:
@@ -352,36 +312,19 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
     # ========== 4) 长文本转单节点合并 ==========
     elif merge_forward_send == 4:
         if len(args) == 3:
-            name, uin, msgs = args
-            merged_content = "\n".join(msgs)
+            name, uin, _ = args
         elif len(args) == 1 and isinstance(args[0], list):
-            if not args[0]:
-                return
-            merged_contents = [msg["data"]["content"] for msg in args[0]]
-            merged_content = "\n\n".join(merged_contents)
-            first_msg = args[0][0] if args[0] else None
-            name = first_msg["data"]["name"] if first_msg else "系统"
-            uin = first_msg["data"]["uin"] if first_msg else int(bot.self_id)
+            first = args[0][0]["data"]
+            name, uin = first["name"], first["uin"]
         else:
             raise ValueError("参数数量或类型不匹配")
 
-        if not str(merged_content).strip():
-            return
-        if XiuConfig().message_optimization:
-            merged_content = optimize_message(merged_content, is_group)
-        if merged_content.startswith('\n'):
-            merged_content = merged_content[1:]
-
-        if not merged_content.strip():
-            return
-        for index, chunk in enumerate(_send_msg_handler_text_chunks(merged_content, 3500)):
+        forward_fragments = _send_msg_handler_node_text_chunks(args, title=title)
+        for index, chunk in enumerate(_send_msg_handler_limit(forward_fragments, max_messages)):
             if index:
                 await asyncio.sleep(0.2)
             messages = [{"type": "node", "data": {"name": name, "uin": uin, "content": chunk}}]
-            if is_group:
-                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-            else:
-                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+            await _send_forward(bot, event, messages, is_group)
         return
 
 def _allow_native_markdown(event) -> bool:
@@ -418,10 +361,12 @@ async def _send_event_message(bot, event, message, **kwargs):
                     **kwargs,
                 )
             except Exception as e:
+                if _stop_fallback(e):
+                    raise
                 if is_qq_bot_not_group_member(e):
-                    logger.warning(f"消息发送跳过：机器人非群成员: {e}")
+                    logger.warning("消息发送跳过：机器人非群成员")
                     return None
-                logger.warning(f"引用回复发送失败，降级普通发送: {e}")
+                logger.warning(f"引用回复发送失败，降级普通发送: {type(e).__name__}")
 
         return await delivery_service.reply(
             bot,
@@ -432,8 +377,10 @@ async def _send_event_message(bot, event, message, **kwargs):
         )
     except Exception as e:
         # 11293：bot 不在群，重试/抛 Matcher ERROR 无意义
+        if _stop_fallback(e):
+            raise
         if is_qq_bot_not_group_member(e):
-            logger.warning(f"消息发送跳过：机器人非群成员: {e}")
+            logger.warning("消息发送跳过：机器人非群成员")
             return None
         raise
 
@@ -603,7 +550,9 @@ async def handle_send(
             return
 
         except Exception as e:
-            logger.warning(f"MD发送失败，降级普通消息: {e}")
+            if _stop_fallback(e):
+                raise
+            logger.warning(f"MD发送失败，降级普通消息: {type(e).__name__}")
             await handle_send2(bot, event, msg)
             return
 
@@ -831,7 +780,9 @@ async def handle_send_md(bot, event, msg: str, markdown_id=None, shell=None, tit
         md_msg = MessageSegment.markdown_template(bot, markdown_id, param, button_id)
         await _send_event_message(bot=bot, event=event, message=md_msg)
     except Exception as e:
-        logger.warning(f"md模板发送失败，降级普通消息: {e}\n\n内容：{param}")
+        if shell or _stop_fallback(e):  # send_msg_handler 统一处理模板、原生 MD 与有界纯文本回退
+            raise
+        logger.warning(f"md模板发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_send_markdown(
@@ -933,9 +884,12 @@ async def handle_send_markdown(
             rows=rows,
             fallback_md_text=fallback_md_text,
             log_prefix="原生md按钮",
+            allow_plain_fallback=not shell,
         )
     except Exception as e:
-        logger.warning(f"原生md发送失败，降级普通消息: {e}")
+        if shell or _stop_fallback(e):
+            raise
+        logger.warning(f"原生md发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_send_native_markdown(
@@ -1006,7 +960,9 @@ async def handle_send_native_markdown(
         )
         return True
     except Exception as e:
-        logger.warning(f"原生 Markdown 发送失败: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.warning(f"原生 Markdown 发送失败: {type(e).__name__}")
         if not allow_plain_fallback:
             raise
         await handle_send2(bot, event, raw_plain)
@@ -1160,7 +1116,9 @@ async def handle_send_md_type(bot, event, msg: str, md_type, k1, v1, k2, v2, k3,
         md_msg = MessageSegment.markdown_template(bot, XiuConfig().markdown_id2, param, button_id)
         await _send_event_message(bot=bot, event=event, message=md_msg)
     except Exception as e:
-        logger.warning(f"md模板(type)发送失败，降级普通消息: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.warning(f"md模板(type)发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_send_markdown_type(bot, event, msg: str, md_type, k1, v1, k2, v2, k3, v3, k4, v4, button_id=None):
@@ -1236,7 +1194,9 @@ async def handle_send_markdown_type(bot, event, msg: str, md_type, k1, v1, k2, v
             log_prefix="原生md(type)按钮",
         )
     except Exception as e:
-        logger.warning(f"原生md(type)发送失败，降级普通消息: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.warning(f"原生md(type)发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_pic_send(bot, event, imgpath: Union[str, Path, BytesIO, Image.Image] = None):
@@ -1248,8 +1208,10 @@ async def handle_pic_send(bot, event, imgpath: Union[str, Path, BytesIO, Image.I
         await _send_event_message(bot=bot, event=event, message=seg)
 
     except Exception as e:
-        logger.error(f"发送图片失败: {e}")
-        await _send_event_message(bot=bot, event=event, message=f"发送图片失败: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.error(f"发送图片失败: {type(e).__name__}")
+        await _send_event_message(bot=bot, event=event, message="发送图片失败，请稍后再试。")
 
 async def handle_pic_msg_send(
     bot,
@@ -1325,8 +1287,10 @@ async def handle_pic_msg_send(
             await _send_event_message(bot=bot, event=event, message=msg)
 
     except Exception as e:
-        logger.error(f"发送图文消息失败: {e}")
-        await _send_event_message(bot=bot, event=event, message=f"发送消息失败: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.error(f"发送图文消息失败: {type(e).__name__}")
+        await _send_event_message(bot=bot, event=event, message="发送消息失败，请稍后再试。")
 
 
 def _send_msg_handler_empty_input(args) -> bool:
@@ -1353,26 +1317,26 @@ def _send_msg_handler_text_chunks(text: str, max_chars: int = 3500) -> list[str]
         if end < total:
             break_at = text.rfind("\n", start + max_chars // 2, end)
             if break_at > start:
-                end = break_at
-        piece = text[start:end].strip()
-        if piece:
+                end = break_at + 1
+        piece = text[start:end]
+        if piece.strip():
             chunks.append(piece)
         start = end
-        while start < total and text[start] in "\r\n ":
-            start += 1
     return chunks
 
 
-def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: int = 25) -> list[str]:
-    """把战报节点按节点条数与字符数双重上限聚合为纯文本分片。"""
+def _send_msg_handler_contents(args):
     if len(args) == 1 and isinstance(args[0], (list, tuple)):
-        items = [str(m.get("data", {}).get("content", "")) for m in args[0]]
-        sep = "\n\n"
-    elif len(args) == 3:
-        items = [str(m) for m in args[2]]
-        sep = "\n"
-    else:
-        return _send_msg_handler_text_chunks("\n\n".join(str(a) for a in args), max_chars)
+        return [str(m.get("data", {}).get("content", "")) for m in args[0]], "\n\n"
+    if len(args) == 3:
+        return [str(m) for m in args[2]], "\n"
+    raise ValueError("参数数量或类型不匹配")
+
+
+def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: int = 25, title=None) -> list[str]:
+    """先降级链接，再将标题并入首个有效节点，按实际字符数和源节点数切分。"""
+    items, sep = _send_msg_handler_contents(args)
+    prefix = _send_msg_handler_plain_text(title)
 
     chunks: list[str] = []
     current: list[str] = []
@@ -1381,15 +1345,18 @@ def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: i
     def flush():
         nonlocal current, current_len
         if current:
-            text = sep.join(current).strip()
-            if text:
-                chunks.append(text)
+            chunks.append(sep.join(current))
         current, current_len = [], 0
 
     for item in items:
-        pieces = _send_msg_handler_text_chunks(item, max_chars)
-        for piece in pieces:
-            if current and (len(current) >= max_nodes or current_len + len(sep) + len(piece) > max_chars):
+        text = _send_msg_handler_plain_text(item)
+        if not text.strip():
+            continue
+        pieces = _send_msg_handler_text_chunks(prefix + text, max_chars)
+        prefix = ""
+        for index, piece in enumerate(pieces):
+            # 同一节点的续片不能再插入节点分隔符，也不能剥去换行和缩进。
+            if current and (index or len(current) >= max_nodes or current_len + len(sep) + len(piece) > max_chars):
                 flush()
             current.append(piece)
             current_len += len(piece) if current_len == 0 else len(sep) + len(piece)
@@ -1397,13 +1364,107 @@ def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: i
     return chunks
 
 
-async def _send_msg_handler_plain_chunks(bot, event, chunks, is_group: bool, title, reference_reply: bool) -> None:
-    """分片发送长文本（用于模式 1），避免 MD 单条超长并保持纯文本可读。"""
-    total = len(chunks)
-    for index, chunk in enumerate(chunks, start=1):
-        if index > 1:
+# 蓝字语法被截断时也可能只剩裸串（"mqqapi://aio/inlinecmd?command=…"），所以裸链接一并清掉
+_BARE_INLINE_CMD_RE = re.compile(r"mqqapi://[^\s)\]]+")
+
+
+def _send_msg_handler_plain_text(text) -> str:
+    """纯文本或转发节点发送前，把 QQ 蓝字语法降级成可读标签（AGENTS.override 红线：不泄漏 mqqapi://）。
+
+    同时覆盖 ``[标签](mqqapi://...)`` 与裸 ``mqqapi://`` 两种写法；降级后只剩空白的内容返回空串，
+    由调用方按「空白不发」丢弃，不会发出空白消息。
+    """
+    content = str(text or "")
+    if "mqqapi://" not in content:
+        return content
+    content = strip_md_command_links(content)
+    content = _BARE_INLINE_CMD_RE.sub("", content)
+    if "mqqapi://" in content:
+        content = content.replace("mqqapi://", "")
+    return content if content.strip() else ""
+
+
+def _send_msg_handler_limit(items, max_messages) -> list:
+    """主代理限流：正整数只发前 N 片，0 一片都不发，None 或负数保持现有全量发送行为。"""
+    chunks = list(items)
+    if max_messages is None or isinstance(max_messages, bool):
+        return chunks
+    try:
+        cap = int(max_messages)
+    except (TypeError, ValueError):
+        return chunks
+    if cap < 0 or len(chunks) <= cap:
+        return chunks
+    logger.warning(f"send_msg_handler: 战报共 {len(chunks)} 片，max_messages={cap}，只发送前 {cap} 片")
+    return chunks[:cap]
+
+
+def _send_msg_handler_is_pagination_menu(page, page_param, button_id) -> bool:
+    """普通分页菜单的页码与按钮靠 MD 模板渲染，不能套用战报分片，否则按钮会被整条丢掉。"""
+    if page is not None:
+        return True
+    if str(page_param or "").strip():
+        return True
+    return _has_button_id(button_id)
+
+
+async def _send_msg_handler_mode1_fragments(
+    bot, event, args, is_group, title, page, page_param, button_id, max_messages,
+    *, markdown_status, allow_native_md,
+) -> None:
+    """短消息优先 MD。长菜单仅末片带按钮，发送失败只回退尚未发出的部分。"""
+    cfg = XiuConfig()
+    is_menu = _send_msg_handler_is_pagination_menu(page, page_param, button_id)
+    optimize = cfg.message_optimization and not _should_reference_reply(bot, event)
+    # 逐片调用 optimize_message 会剥去切点的缩进和空白。这里只补群聊前缀和转换换行。
+    newline = "\r" if optimize and cfg.markdown_status else "\n"
+    prefix = newline if optimize and is_group else ""
+    chunks = _send_msg_handler_node_text_chunks(args, 3500 - len(prefix), title=title)
+    limited = chunks if is_menu else _send_msg_handler_limit(chunks, max_messages)
+    if not limited:
+        return
+
+    async def try_markdown(body, heading, *, template=True, native=True):
+        options = dict(title=heading, page=page, page_param=page_param, shell=True, button_id=button_id)
+        senders = []
+        if template and cfg.markdown_id:
+            senders.append((handle_send_md, {"markdown_id": cfg.markdown_id}))
+        if allow_native_md and native:
+            senders.append((handle_send_markdown, {}))
+        for sender, extra in senders:
+            try:
+                await sender(bot, event, body, **options, **extra)
+                return True
+            except (MatcherException, ProcessException):
+                raise
+            except Exception as exc:
+                if _stop_fallback(exc):
+                    raise
+                logger.warning(f"send_msg_handler: Markdown 发送失败，降级: {type(exc).__name__}")
+        return False
+
+    # 模板分页标题为独立字段。原生 MD 与纯文本需要把标题算进正文长度。
+    send_menu_tail = False
+    template_attempted = False
+    if markdown_status and (is_menu or len(chunks) == 1):
+        items, sep = _send_msg_handler_contents(args)
+        body = sep.join(items)
+        title_len = len(str(title or ""))
+        fits_body = len(items) <= 25 and len(body) <= 3500
+        fits_combined = len(body) + title_len <= 3500
+        if fits_body and (fits_combined or (is_menu and cfg.markdown_id and title_len <= 3500)):
+            if await try_markdown(body, title, native=fits_combined):
+                return
+            # 仅模板能容纳独立标题时，模板失败后仍可在普通群/私聊的末片带上原生按钮。
+            template_attempted = True
+            send_menu_tail = is_menu and not fits_combined and allow_native_md
+        elif is_menu:
+            send_menu_tail = True
+
+    for index, chunk in enumerate(limited):
+        if index:
             await asyncio.sleep(0.2)
-        piece = f"{title}{chunk}" if (title and index == 1) else chunk
-        if XiuConfig().message_optimization and not reference_reply:
-            piece = optimize_message(piece, is_group)
-        await handle_send2(bot, event, piece)
+        if send_menu_tail and index == len(limited) - 1:
+            if await try_markdown(chunk, None, template=not template_attempted):
+                return
+        await handle_send2(bot, event, prefix + chunk.replace("\n", newline))

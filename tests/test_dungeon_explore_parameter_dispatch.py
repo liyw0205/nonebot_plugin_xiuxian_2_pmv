@@ -46,15 +46,23 @@ def module_and_context():
 
 
 @pytest.mark.parametrize("exception_name", ["FinishedException", "StopPropagation"])
-def test_battle_report_preserves_nonebot_flow_control(exception_name):
+@pytest.mark.parametrize("replayed", [False, True])
+def test_battle_report_preserves_nonebot_flow_control(exception_name, replayed):
     from nonebot import exception
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import battle_report_delivery
 
     module, bot, event = module_and_context()
-    application = SimpleNamespace(replay=Mock(return_value={"status": "duplicate", "phase": "completed",
-        "response": {"message": "已保存的战斗结算", "battle_messages": ["已保存的完整战报"]}}))
+    response = {"message": "已保存的战斗结算", "battle_messages": ["已保存的完整战报"]}
+    application = SimpleNamespace(
+        replay=Mock(return_value={"status": "duplicate", "phase": "completed", "response": response}
+                    if replayed else {"status": "prepared", "phase": "prepared"}),
+        settle=Mock(return_value={"status": "applied", "phase": "completed", "response": response}),
+    )
     control = getattr(exception, exception_name)()
     summary = AsyncMock()
     with (patch.object(module, "dungeon_application", application),
+          patch.object(battle_report_delivery, "lookup_report_id", return_value="abc123"),
+          patch.object(battle_report_delivery, "_report_application", None),
           patch.object(module, "assign_bot", AsyncMock(return_value=(bot, "900100"))),
           patch.object(module, "check_user", return_value=(True, {"user_id": "900001"}, "")),
           patch.object(module, "send_msg_handler", AsyncMock(side_effect=control)),
@@ -62,7 +70,12 @@ def test_battle_report_preserves_nonebot_flow_control(exception_name):
         with pytest.raises(type(control)) as caught:
             asyncio.run(module.handle_explore_dungeon(bot, event))
     assert caught.value is control
-    summary.assert_not_awaited()
+    # 结算摘要先于战报发出，官方QQ被动回复额度不会被战报刷屏耗尽；战报遇控制流异常照常透传。
+    summary.assert_awaited_once()
+    if replayed:
+        assert summary.await_args.args[2] == "已保存的战斗结算\n📜 战报编号：abc123（发送「战报 回放 abc123」查看完整战报）"
+    else:
+        assert summary.await_args.args[2] == "已保存的战斗结算"
 
 
 def test_battle_report_delivery_failure_keeps_committed_summary_available():
@@ -71,7 +84,10 @@ def test_battle_report_delivery_failure_keeps_committed_summary_available():
     summary = AsyncMock()
     with (patch.object(module, "send_msg_handler", AsyncMock(side_effect=RuntimeError("isolated battle transport failure"))),
           patch.object(module, "handle_send", summary), patch.object(module.logger, "exception") as logged):
-        asyncio.run(module._send_explore_response(bot, event, response))
+        asyncio.run(module._send_explore_response(
+            bot, event, response, operation_id="dungeon-explore:996999:900001",
+            owner_id="900001", participants=("900001",),
+        ))
     logged.assert_called_once()
     assert summary.await_args.args[2] == response["message"]
     assert response["battle_messages"] == ["已保存的完整战报"]

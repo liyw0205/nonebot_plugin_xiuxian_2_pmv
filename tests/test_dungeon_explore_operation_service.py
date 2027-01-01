@@ -542,7 +542,10 @@ class DungeonExploreOperationServiceTests(unittest.TestCase):
                             dungeon_plugin.handle_explore_dungeon(bot, event)
                         )
 
-                sent_response.assert_awaited_once_with(bot, event, response)
+                sent_response.assert_awaited_once_with(
+                    bot, event, response, operation_id="dungeon-explore:same-event:u",
+                    owner_id="u", participants=("u",), replayed=phase == "completed",
+                )
                 sent_error.assert_not_awaited()
                 if phase == "prepared":
                     application.settle.assert_called_once()

@@ -293,6 +293,10 @@ def test_demon_schedule_drives_isolated_sqlite_state_and_replays(tmp_path) -> No
 )
 def test_scheduler_drives_persistence_attack_and_close_or_reports_start_failure(tmp_path, schema_ready, entry):
     database = tmp_path / "player.db"
+    game = tmp_path / "game.db"
+    with DatabaseUnitOfWork(game, immediate=True) as uow:
+        uow.execute("CREATE TABLE user_xiuxian (user_id TEXT PRIMARY KEY, hp INTEGER, mp INTEGER)")
+        uow.execute("INSERT INTO user_xiuxian VALUES ('u', 100, 80)")
     with DatabaseUnitOfWork(database, immediate=True) as uow:
         apply_world_events_player(uow)
         if schema_ready:
@@ -323,7 +327,7 @@ def test_scheduler_drives_persistence_attack_and_close_or_reports_start_failure(
             "battle_hp": 100, "battle_max_hp": 100, "reward_multiplier": 1.0,
         }
         fight = AsyncMock(return_value=(
-            [], "群友赢了", {}, [{"player": {"team_id": 0, "user_id": "u", "total_dmg": 1}}]
+            [], "群友赢了", {}, [{"player": {"team_id": 0, "user_id": "u", "total_dmg": 1, "hp": 70, "mp": 50}}]
         ))
         sender = AsyncMock()
         bot = SimpleNamespace(self_id="test-bot")
@@ -339,11 +343,13 @@ def test_scheduler_drives_persistence_attack_and_close_or_reports_start_failure(
             world_events, "_now", side_effect=lambda: clock.moment
         ), patch.object(world_events, "_player_data_manager", return_value=SqlStateManager()), patch.object(
             world_events, "demon_event_lifecycle_application", lifecycle
-        ), patch.object(world_events, "demon_attack_application", DemonAttackApplication(database)), patch.object(
+        ), patch.object(world_events, "demon_attack_application", DemonAttackApplication(database, game_database=game)), patch.object(
+            world_events, "get_players_attributes", return_value={"属性": {"current_hp": 100, "current_mp": 80}}
+        ), patch.object(
             world_events, "_create_all_bosses", return_value={"练气境": boss}
         ), patch.object(world_events, "assign_bot", new=AsyncMock(return_value=(bot, None))), patch.object(
-            world_events, "check_user", return_value=(True, {"user_id": "u", "hp": 100,
-                                                           "exp": 100, "level": "练气境"}, "")
+            world_events, "check_user", return_value=(True, {"user_id": "u", "user_name": "道友", "hp": 100, "mp": 80,
+                                                           "exp": 200, "stone": 0, "atk": 20, "level": "练气境"}, "")
         ), patch.object(world_events, "check_user_type", return_value=(True, "")), patch.object(
             world_events, "update_last_check_info_time"
         ), patch.object(world_events, "Boss_fight", fight), patch.object(
@@ -382,6 +388,8 @@ def test_scheduler_drives_persistence_attack_and_close_or_reports_start_failure(
                 reply = sender.call_args.args[2]
                 assert "本次贡献：1万" in reply
                 assert "没有正在进行" not in reply
+                with DatabaseUnitOfWork(game, read_only=True) as uow:
+                    assert uow.query_one("SELECT hp,mp FROM user_xiuxian WHERE user_id='u'") == {"hp": 70, "mp": 50}
                 with DatabaseUnitOfWork(database, read_only=True) as uow:
                     state = read_event_state(uow, world_events.EVENT_KEY)
                     assert state["status"] == "active"

@@ -1,21 +1,18 @@
 import random
-import asyncio
-import time
-from ....infrastructure.database.game_storage import XiuxianDateManage, UserBuffDate
+import copy
+from ....infrastructure.database.game_storage import XiuxianDateManage, UserBuffDate, _int_after_float_math
 from ....infrastructure.config.game_catalog import jsondata
 from ...combat_settlement.engine import Boss_fight
 from ....core.number_format import number_to
-from ....adapters.nonebot.player_checks import check_user
-from ....adapters.nonebot.player_checks import check_user_type
-from ....adapters.nonebot.message_helpers import send_msg_handler
-from loguru import logger
+from ....adapters.nonebot.command_guard import result_failure
+from ....adapters.nonebot.cooldown import ADMIN_IDS
 from ...info.statistics_service import update_statistics_value
 from ....infrastructure.config.main import convert_rank, base_rank
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.database.number_binding import percent_exp_reward
 from ..tower_data import tower_data
 from ..tower_limit import tower_limit
-from ..transaction_service import TowerSettlementResult
+from ..domain import TowerSettlementResult
 from ..application import TowerApplication
 from ..repository import TowerPurchaseSqlRepository
 from ....infrastructure.ids import UUIDGenerator
@@ -47,12 +44,86 @@ def _sql_message():
     return _sql_message_instance
 
 
-def _tower_settlement_result(data):
-    if data is None:
+def normalize_floors(value):
+    try:
+        return max(1, min(int(value), 100))
+    except (TypeError, ValueError, OverflowError):
+        return 10
+
+
+def tower_operation_id(event, user_id, floors=None):
+    event_id = str(getattr(event, 'message_id', '') or '').strip() or str(getattr(event, 'id', '') or '').strip()
+    if not event_id:
+        return ''
+    if floors is None:
+        return f'tower-challenge:{event_id}:{user_id}'
+    return f'tower-continuous:{event_id}:{user_id}:{normalize_floors(floors)}'
+
+
+def _receipt_reply(receipt, continuous):
+    if not receipt.succeeded:
+        return False, result_failure('通天塔结算', receipt, subjects={'actor': '本人', 'receipt': '挑战记录'})
+    completed = receipt.challenge_succeeded and receipt.failed_floor is None
+    if not completed:
+        failed = receipt.failed_floor or receipt.floor
+        text = f'第{failed}层挑战失败！'
+        if receipt.challenge_succeeded:
+            text = f'已通关至第{receipt.floor}层，' + text
+    elif continuous:
+        text = f'连续挑战已结算，成功通关至第{receipt.floor}层！'
+    else:
+        text = f'恭喜道友成功通关通天塔第{receipt.floor}层！'
+    text += f'\n共获得积分：{receipt.score}点，灵石：{number_to(receipt.stone)}枚，修为：{number_to(receipt.exp)}点'
+    if receipt.rewards:
+        text += '\n掉落：' + '、'.join(f'{name}×{amount}' for _, name, _, amount in receipt.rewards)
+    return completed, text + '\n该挑战请求已经处理，无需重复提交。'
+
+
+def replay_tower_challenge(app, operation_id, *, continuous=False):
+    if not operation_id:
         return None
-    if isinstance(data, dict):
-        return TowerSettlementResult(**data)
-    return data
+    data = app.settlement_result(operation_id=operation_id)
+    if data is not None:
+        return _receipt_reply(TowerSettlementResult.parse(data), continuous)
+    return None
+
+
+def _settlement_reply(outcome, *, continuous=False):
+    receipt = TowerSettlementResult.parse(outcome.data)
+    if not outcome.ok or not receipt.succeeded or receipt.status == 'duplicate' or getattr(outcome, 'replayed', False):
+        return _receipt_reply(receipt, continuous)
+    return None
+
+
+def _settled_challenge(won, msg, nodes, *, operation_id, user_id, floor, continuous=False):
+    """只交给指令层本次已结算的战报。连爬按原有规则展示最后一层。"""
+    from ....adapters.nonebot.battle_report_delivery import persist_only
+
+    title = f'通天塔第{floor}层'
+    report_id = persist_only(
+        nodes, operation_id=operation_id, owner_id=str(user_id), gameplay='tower',
+        title=title, outcome_label='胜利' if won else '败北',
+    )
+    if report_id:
+        label = f'末层（第{floor}层）战报' if continuous else '战报'
+        msg += f'\n{label}编号：{report_id}（发送「战报 回放 {report_id}」查看）'
+    return won, msg, nodes
+
+
+def _restore_floor_vitals(player_data, hp, mp):
+    attr = player_data['属性']
+    factors = player_data.get('vitality_factors')
+    if factors:
+        hp_rate, mp_rate, accessory_rate, fixed_hp = factors
+        hp = _int_after_float_math(_int_after_float_math(hp * hp_rate) * accessory_rate) + fixed_hp
+        mp = _int_after_float_math(mp * mp_rate)
+    else:
+        # 旧属性提供方只返回上限与修为。
+        exp = max(float(attr.get('exp', 1)), 1.0)
+        hp = _int_after_float_math(hp * (attr['max_hp'] / (exp / 2)))
+        mp = _int_after_float_math(mp * (attr['max_mp'] / exp))
+    attr['current_hp'] = max(0, min(attr['max_hp'], hp))
+    attr['current_mp'] = max(0, min(attr['max_mp'], mp))
 
 # BOSS配置数据
 TOWER_BOSS_CONFIG = {
@@ -144,36 +215,26 @@ class TowerBattle:
     async def _single_challenge(self, bot, event, user_info, boss_info):
         """单层挑战"""
         user_id = user_info["user_id"]
-        event_id = getattr(event, "message_id", None)
-        operation_id = f"tower-challenge:{event_id}:{user_id}" if event_id else f"tower-challenge:{tower_ids.new_id()}:{user_id}"
+        operation_id = tower_operation_id(event, user_id) or f'tower-challenge:{tower_ids.new_id()}:{user_id}'
         stamina_cost = int(self.config["体力消耗"]["单层爬塔"])
         # 先回放：成功后楼层/体力变化，且不可重开战。
-        prior_data = tower_application.settlement_result(operation_id=operation_id)
-        prior = _tower_settlement_result(prior_data)
-        if prior is not None and prior.succeeded:
-            if prior.challenge_succeeded:
-                msg = (
-                    f"恭喜道友击败{boss_info['name']}，成功通关通天塔第{prior.floor or boss_info['floor']}层！\n"
-                    f"共获得积分：{prior.score}点，灵石：{number_to(prior.stone)}枚\n"
-                    "该挑战请求已经处理，无需重复提交。"
-                )
-                return True, msg
-            msg = (
-                f"道友不敌{boss_info['name']}，止步通天塔第{(prior.floor or boss_info['floor']) - 1}层！\n"
-                "该挑战请求已经处理，无需重复提交。"
-            )
-            return False, msg
+        prior = replay_tower_challenge(tower_application, operation_id)
+        if prior is not None:
+            return *prior, None
         # expected_* 必须用原始 DB 状态，避免 buff 放大后的 real_info 导致 concurrency 误冲突。
         raw_user = _sql_message().get_user_info_with_id(user_id) or user_info
         expected_player = {key: int(raw_user[key]) for key in ("hp", "mp", "user_stamina")}
         if expected_player["user_stamina"] < stamina_cost:
-            return False, "你没有足够的体力，请等待体力恢复后再试！"
+            return False, "你没有足够的体力，请等待体力恢复后再试！", None
         user_buff_data = UserBuffDate(user_info['user_id'])
         sub_buff_data = user_buff_data.get_user_sub_buff_data()
         sub_buff_integral_buff = sub_buff_data.get('integral', 0) if sub_buff_data is not None else 0
         sub_buff_stone_buff = sub_buff_data.get('stone', 0) if sub_buff_data is not None else 0
         tower_info = tower_limit.get_user_tower_info(user_id)
         result, victor, bossinfo_new, status_list = await Boss_fight(user_id, boss_info, type_in=0, bot_id=bot.self_id, return_status=True)
+        prior = replay_tower_challenge(tower_application, operation_id)
+        if prior is not None:
+            return *prior, None
         final_hp, final_mp = self._player_status(status_list, user_id)
         if victor == "群友赢了":
             reward_rng = random.Random(operation_id)
@@ -251,20 +312,9 @@ class TowerBattle:
                 expected_player=expected_player, final_hp=final_hp, final_mp=final_mp,
                 stamina_cost=stamina_cost, challenge_succeeded=True,
             )
-            settlement_data = settlement_outcome.data or {}
-            settlement_status = str(settlement_data.get("status", "failed"))
-            settlement_score = int(settlement_data.get("score", 0) or 0)
-            settlement_stone = int(settlement_data.get("stone", 0) or 0)
-            if settlement_status == "duplicate":
-                msg = (
-                    f"恭喜道友击败{boss_info['name']}，成功通关通天塔第{boss_info['floor']}层！\n"
-                    f"共获得积分：{settlement_score}点，灵石：{number_to(settlement_stone)}枚\n"
-                    "该挑战请求已经处理，无需重复提交。"
-                )
-                return True, msg
-            if not settlement_outcome.ok:
-                return False, f"通天塔奖励结算失败（{settlement_status}）。"
-            await _safe_send_tower_report(bot, event, result)
+            reply = _settlement_reply(settlement_outcome)
+            if reply is not None:
+                return *reply, None
             update_statistics_value(user_id, "通天塔通关层数")
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], boss_info["floor"]))
             
@@ -274,7 +324,7 @@ class TowerBattle:
                 f"{reward_msg}"
             )
             
-            return True, msg
+            return _settled_challenge(True, msg, result, operation_id=operation_id, user_id=user_id, floor=boss_info['floor'])
         else:
             settlement_outcome = tower_application.settle(
                 operation_id=operation_id,
@@ -289,18 +339,11 @@ class TowerBattle:
                 expected_player=expected_player, final_hp=final_hp, final_mp=final_mp,
                 stamina_cost=stamina_cost, challenge_succeeded=False,
             )
-            settlement_data = settlement_outcome.data or {}
-            settlement_status = str(settlement_data.get("status", "failed"))
-            if settlement_status == "duplicate":
-                return False, (
-                    f"道友不敌{boss_info['name']}，止步通天塔第{boss_info['floor'] - 1}层！\n"
-                    "该挑战请求已经处理，无需重复提交。"
-                )
-            if not settlement_outcome.ok:
-                return False, f"通天塔挑战结算失败（{settlement_status}）。"
-            await _safe_send_tower_report(bot, event, result)
-            msg = f"道友不敌{boss_info['name']}，止步通天塔第{boss_info['floor'] - 1}层！"
-            return False, msg
+            reply = _settlement_reply(settlement_outcome)
+            if reply is not None:
+                return *reply, None
+            msg = f"道友不敌{boss_info['name']}，通天塔第{boss_info['floor']}层挑战失败！"
+            return _settled_challenge(False, msg, result, operation_id=operation_id, user_id=user_id, floor=boss_info['floor'])
 
     @staticmethod
     def _player_status(status_list, user_id):
@@ -310,44 +353,38 @@ class TowerBattle:
                     continue
                 hp_divisor = float(attr.get("hp_multiplier", 1)) or 1
                 mp_divisor = float(attr.get("mp_multiplier", 1)) or 1
-                return max(1, int(attr.get("hp", 1) / hp_divisor)), max(1, int(attr.get("mp", 1) / mp_divisor))
+                return max(1, int(attr['hp'] / hp_divisor)), max(1, int(attr['mp'] / mp_divisor))
         raise ValueError("tower battle did not return player status")
     
     async def _continuous_challenge(self, bot, event, user_info, start_floor, target_floors=10):
         """连续挑战指定层数"""
         user_id = user_info["user_id"]
+        target_floors = normalize_floors(target_floors)
+        operation_id = tower_operation_id(event, user_id, target_floors) or f'tower-continuous:{tower_ids.new_id()}:{user_id}:{target_floors}'
+        prior = replay_tower_challenge(tower_application, operation_id, continuous=True)
+        if prior is not None:
+            return *prior, None
+        from ....adapters.nonebot.player_checks import get_user_profile
+        raw_user = get_user_profile(user_id) or user_info
+        expected_player = {key: int(raw_user[key]) for key in ('hp', 'mp', 'user_stamina')}
+        # 保留 Cooldown 原有的真实管理员免体力规则，不按绑定角色判定。
+        sender = str(event.get_user_id()) if hasattr(event, 'get_user_id') else ''
+        stamina_cost = 0 if sender in ADMIN_IDS else int(self.config['体力消耗']['连续爬塔'])
+        if expected_player['user_stamina'] < stamina_cost:
+            return False, '你没有足够的体力，请等待体力恢复后再试！', None
         user_buff_data = UserBuffDate(user_info['user_id'])
         sub_buff_data = user_buff_data.get_user_sub_buff_data()
         sub_buff_integral_buff = sub_buff_data.get('integral', 0) if sub_buff_data is not None else 0
         sub_buff_stone_buff = sub_buff_data.get('stone', 0) if sub_buff_data is not None else 0
         tower_info = tower_limit.get_user_tower_info(user_id)
         initial_max_floor = tower_info["max_floor"]  # 保存初始的最大层数
-        event_id = getattr(event, "message_id", None)
-        operation_id = f"tower-continuous:{event_id}:{user_id}:{target_floors}" if event_id else f"tower-continuous:{tower_ids.new_id()}:{user_id}:{target_floors}"
-        prior_data = tower_application.settlement_result(operation_id=operation_id)
-        prior = _tower_settlement_result(prior_data)
-        if prior is not None and prior.succeeded:
-            msg = (
-                f"连续挑战完成，成功通关第{prior.floor or start_floor}层！共获得积分：{prior.score}点，"
-                f"灵石：{number_to(prior.stone)}枚\n该挑战请求已经处理，无需重复提交。"
-            )
-            return True, msg
         reward_rng = random.Random(operation_id)
 
         # 最多连续挑战 100 层（target_floors 已含起点，避免多打第 101 层）
-        target_floors = max(1, min(int(target_floors), 100))
-        end_floor = min(start_floor + target_floors - 1, start_floor + 99)
+        end_floor = start_floor + target_floors - 1
 
         from ...combat_settlement.engine import get_players_attributes
-        import copy
-        from ....adapters.nonebot.player_checks import get_user_profile
-        raw_user = get_user_profile(user_id) or user_info
-        expected_player = {key: int(raw_user[key]) for key in ("hp", "mp", "user_stamina")}
         base_player_data = get_players_attributes(user_id)
-        base_attr = base_player_data["属性"]
-        exp_base = float(base_attr.get("exp", 1)) if float(base_attr.get("exp", 1)) > 0 else 1.0
-        hp_scale = float(base_attr.get("max_hp", 1)) / (exp_base / 2.0)
-        mp_scale = float(base_attr.get("max_mp", 1)) / exp_base
 
         success_floors = []
         failed_floor = None
@@ -359,12 +396,12 @@ class TowerBattle:
         last_result = None  # 存储最后一次战斗结果
         final_hp, final_mp = int(raw_user["hp"]), int(raw_user["mp"])
 
+        # 每层独立进入共享调度队列。忙碌或取消直接中止，整次挑战仅在循环结束后结算。
         for floor in range(start_floor, end_floor + 1):
             boss_info = self.generate_tower_boss(floor)
             floor_player_data = copy.deepcopy(base_player_data)
-            floor_attr = floor_player_data["属性"]
-            floor_attr["current_hp"] = max(1, min(int(floor_attr.get("max_hp", final_hp)), int(final_hp * hp_scale)))
-            floor_attr["current_mp"] = max(1, min(int(floor_attr.get("max_mp", final_mp)), int(final_mp * mp_scale)))
+            if floor != start_floor:
+                _restore_floor_vitals(floor_player_data, final_hp, final_mp)
             result, victor, bossinfo_new, status_list = await Boss_fight(
                 user_id,
                 boss_info,
@@ -430,8 +467,11 @@ class TowerBattle:
                 failed_floor = floor
                 break
         
-        # 一次性原子结算全部连爬奖励与最终剩余血蓝（体力已由 Cooldown 扣除，此处 stamina_cost=0）
-        max_success = max(success_floors) if success_floors else max(int(start_floor) - 1, 1)
+        # 并发重投可能在本轮战斗期间已经结算，优先采用落库结果。
+        prior = replay_tower_challenge(tower_application, operation_id, continuous=True)
+        if prior is not None:
+            return *prior, None
+        max_success = success_floors[-1] if success_floors else start_floor
         won_any = bool(success_floors)
         if won_any:
             total_score = int(total_score * (1 + sub_buff_integral_buff))
@@ -449,33 +489,26 @@ class TowerBattle:
             expected_player=expected_player,
             final_hp=final_hp,
             final_mp=final_mp,
-            stamina_cost=0,
+            stamina_cost=stamina_cost,
             challenge_succeeded=won_any,
+            failed_floor=failed_floor,
         )
-        settlement_data = settlement_outcome.data or {}
-        settlement_status = str(settlement_data.get("status", "failed"))
-        settlement_score = int(settlement_data.get("score", 0) or 0)
-        settlement_stone = int(settlement_data.get("stone", 0) or 0)
-        if settlement_status == "duplicate":
-            msg = (
-                f"连续挑战完成，成功通关第{max_success}层！共获得积分：{settlement_score}点，"
-                f"灵石：{number_to(settlement_stone)}枚\n该挑战请求已经处理，无需重复提交。"
-            )
-            return True, msg
-        if not settlement_outcome.ok:
-            return False, f"通天塔奖励结算失败（{settlement_status}）。"
-        if last_result:
-            await _safe_send_tower_report(bot, event, last_result)
+        reply = _settlement_reply(settlement_outcome, continuous=True)
+        if reply is not None:
+            return *reply, None
         if won_any:
             update_statistics_value(user_id, "通天塔通关层数", increment=len(success_floors))
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], max_success))
         
         if failed_floor:
-            msg = f"连续挑战失败，止步第{failed_floor - 1}层！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
-            return False, msg
+            progress = f'已通关至第{max_success}层，' if won_any else ''
+            msg = f"{progress}第{failed_floor}层挑战失败！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
         else:
             msg = f"连续挑战完成，成功通关第{end_floor}层！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
-            return True, msg
+        return _settled_challenge(
+            failed_floor is None, msg, last_result, operation_id=operation_id, user_id=user_id,
+            floor=failed_floor or end_floor, continuous=True,
+        )
 
     def _select_random_item(self, user_level, rng):
         """生成本次通天塔奖励物品，不在此处写入背包。"""
@@ -498,13 +531,3 @@ class TowerBattle:
         return {"id": item_id, "name": item_info["name"], "type": item_info["type"], "amount": 1}, f"{item_info['level']}:{item_info['name']}"
 
 tower_battle = TowerBattle()
-
-
-async def _safe_send_tower_report(bot, event, result) -> None:
-    """战报发送失败只记日志，绝不回滚或阻断已完成的结算。"""
-    if not result:
-        return
-    try:
-        await send_msg_handler(bot, event, result)
-    except Exception as exc:
-        logger.warning(f"通天塔战报发送失败（不影响已结算结果）: {exc}")

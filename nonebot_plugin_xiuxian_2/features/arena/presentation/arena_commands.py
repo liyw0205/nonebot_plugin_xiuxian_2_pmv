@@ -13,12 +13,14 @@ from ....adapters.nonebot.player_checks import check_user
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_msg_handler
+from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
 from ...info.statistics_service import update_statistics_value
 from ....core.number_format import number_to
 from ....core.quantity import parse_quantity
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.database.game_storage import XiuxianDateManage, PlayerDataManager
-from ...combat_settlement.engine import BattleSystem, Entity, apply_player_buffs, get_players_attributes
+from ...combat_settlement.engine import BattleSystem, Entity, apply_player_buffs, copy_battle_attributes, get_players_attributes
+from ...combat_settlement.scheduling import run_battle_compute
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig
 from ....paths import get_paths
@@ -116,25 +118,28 @@ ARENA_CHALLENGE_BUY_COST = 2000000
 ARENA_CHALLENGE_STAMINA_COST = 0
 
 
-def _arena_fight(user_id, opponent_id, bot_id, operation_id):
-    import hashlib
-    from ...combat_settlement.engine import _battle_random_source
-    seed_int = int.from_bytes(hashlib.sha256(f"arena:{operation_id}".encode("utf-8")).digest(), "big")
-    rng = random.Random(seed_int)
+async def _arena_fight(user_id, opponent_id, bot_id, operation_id):
+    from ...combat_settlement.engine import scoped_battle_random
     players = []
-    for team_id, current_id in enumerate((user_id, opponent_id)):
-        data = get_players_attributes(current_id)
-        attributes = data["属性"]
-        attributes["natal_data"] = data.get("本命法宝")
-        player = Entity(attributes, team_id=team_id)
-        apply_player_buffs(player, data)
-        players.append(player)
-    token = _battle_random_source.set(rng)
-    try:
-        # BattleSystem requires two teams, not a single flat player list.
-        return BattleSystem([players[0]], [players[1]], bot_id).run_battle()
-    finally:
-        _battle_random_source.reset(token)
+    for current_id in (user_id, opponent_id):
+        players.append(get_players_attributes(current_id))
+
+    def compute():
+        import hashlib
+        seed_int = int.from_bytes(hashlib.sha256(f"arena:{operation_id}".encode("utf-8")).digest(), "big")
+        rng = random.Random(seed_int)
+        with scoped_battle_random(rng):
+            entities = []
+            for team_id, data in enumerate(players):
+                attributes = copy_battle_attributes(data["属性"])
+                attributes["natal_data"] = data.get("本命法宝")
+                player = Entity(attributes, team_id=team_id)
+                apply_player_buffs(player, data)
+                entities.append(player)
+            # BattleSystem requires two teams, not a single flat player list.
+            return BattleSystem([entities[0]], [entities[1]], bot_id).run_battle()
+
+    return await run_battle_compute(compute, actors=(user_id, opponent_id))
 
 
 def _arena_final_vitals(status_list, user_id, fallback):
@@ -299,7 +304,7 @@ async def arena_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     )
     await arena_help.finish()
 
-@arena_challenge.handle(parameterless=[Cooldown(cd_time=30)])
+@arena_challenge.handle(parameterless=[Cooldown(cd_time=30, allow_same_message=True)])
 async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """竞技场挑战，支持挑战最近查看缓存的1/2/3号对手"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -313,7 +318,8 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
             await handle_send(bot, event, msg, md_type="我要修仙")
             return
         user_id = str(user_info["user_id"])
-        event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or arena_ids.new_id())
+        event_id = (str(getattr(event, 'message_id', '') or '').strip()
+                    or str(getattr(event, 'id', '') or '').strip() or arena_ids.new_id())
         operation_id = f"arena-challenge:{event_id}:{user_id}"
         previous = arena_application.settlement_result(operation_id=operation_id, challenger_id=user_id)
         if previous is not None:
@@ -356,10 +362,7 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
                 await handle_send(bot, event, "对手角色数据不可用，请重新查看；本次未结算挑战。")
                 return
             opponent_arena = arena_opponent_application.state(opponent_id)
-            import asyncio as _asyncio
-            battle_messages, winner, status_list = await _asyncio.to_thread(
-                _arena_fight, user_id, opponent_id, bot.self_id, operation_id
-            )
+            battle_messages, winner, status_list = await _arena_fight(user_id, opponent_id, bot.self_id, operation_id)
             final_challenger = _arena_final_vitals(status_list, user_id, challenger_player)
             final_opponent = _arena_final_vitals(status_list, opponent_id, opponent_player)
             outcome = "win" if winner == 0 else "loss" if winner == 1 else "draw"
@@ -406,11 +409,19 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         return
     if use_cached_target:
         clear_arena_opponent_cache(user_id)
-    if battle_messages is not None:
-        await send_msg_handler(bot, event, battle_messages)
     msg = _arena_challenge_result_message(settlement)
-    
+    rid = None
+    if battle_messages is not None:
+        rid = persist_only(
+            battle_messages, operation_id=operation_id, owner_id=str(user_id),
+            gameplay="arena", title="竞技场挑战", outcome_label=msg.split('\n')[0],
+            participants=(str(user_id), str(opponent_id)),
+        )
+        if rid:
+            msg += f"\n📜 战报编号：{rid}（发送「战报 回放 {rid}」查看）"
     await handle_send(bot, event, msg)
+    if battle_messages is not None:
+        await safe_bounded_send(send_msg_handler, bot, event, battle_messages, max_messages=2)
     await arena_challenge.finish()
 
 @arena_view.handle(parameterless=[Cooldown(cd_time=5)])

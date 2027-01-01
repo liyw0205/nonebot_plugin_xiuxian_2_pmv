@@ -3,6 +3,7 @@
 import time
 from collections import deque
 
+from nonebot.exception import MatcherException, ProcessException
 from nonebot.log import logger
 from nonebot.matcher import Matcher
 from nonebot.message import (
@@ -10,6 +11,7 @@ from nonebot.message import (
     event_postprocessor,
     event_preprocessor,
     run_postprocessor,
+    run_preprocessor,
 )
 from .event_bridge import (
     Bot,
@@ -25,6 +27,7 @@ from .broadcast import auto_patch_broadcast_for_event
 from ...bootstrap import runtime as _runtime  # noqa: F401
 from ...infrastructure.runtime_services import settings
 from ...infrastructure.messaging.delivery import delivery_service
+from ...infrastructure.observability import battle_metrics
 from .qq import (
     apply_lifecycle_event,
     arm_interaction_ack,
@@ -657,15 +660,41 @@ async def ack_failed_qq_interaction(bot, event, exception):
         await complete_interaction_ack(bot, event, 0)
 
 
-@run_postprocessor
-async def log_failed_command(event, matcher: Matcher, exception):
-    if exception is None or "nonebot_plugin_xiuxian_2" not in (matcher.module_name or ""):
-        return
-    from .command_guard import report_exception
+@run_preprocessor
+async def start_command_observation(matcher: Matcher):
+    # 前后钩子可能在不同任务运行，共享的是本次 matcher 实例。
     from .matchers import _PRIMARY_COMMAND_NAMES
 
-    action = _PRIMARY_COMMAND_NAMES.get(type(matcher), matcher.module_name)
-    report_exception(action, exception, phase="未捕获异常", event=event)
+    action = _PRIMARY_COMMAND_NAMES.get(type(matcher))
+    if action:
+        matcher._xiuxian_command = (action, time.monotonic())
+
+
+@run_postprocessor
+async def log_failed_command(bot, event, matcher: Matcher, exception):
+    observation = getattr(matcher, "_xiuxian_command", None)
+    if observation is None:
+        return
+    del matcher._xiuxian_command
+    action, started = observation
+    if isinstance(exception, (MatcherException, ProcessException)):
+        exception = None
+    error = getattr(matcher, "_xiuxian_command_error", "")
+    try:
+        if exception is None:
+            return
+        from .command_guard import command_error_category, report_exception
+
+        error = command_error_category(exception)
+        reply = report_exception(action, exception, phase="未捕获异常", event=event)
+        try:
+            await delivery_service.reply(bot, event, reply, include_reference=False)
+        except (MatcherException, ProcessException):
+            raise
+        except Exception:
+            logger.error("[command] 未捕获异常的提示投递失败")
+    finally:
+        battle_metrics.observe("command", time.monotonic() - started, error)
 
 
 @event_postprocessor

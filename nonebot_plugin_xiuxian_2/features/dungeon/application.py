@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -17,7 +19,7 @@ from .explore_resolution import (
     InvalidDungeonExploreIntent,
     explore_response,
 )
-from .repository import DungeonRepository, DungeonSessionSqlRepository
+from .repository import QUEUE_REFUSALS, DungeonRepository, DungeonSessionSqlRepository
 from .reset_repository import DungeonResetSqlRepository
 
 
@@ -128,6 +130,15 @@ class DungeonApplication:
     def replay(self, *, operation_id: str, user_id: str) -> Any:
         return self._repository().replay(operation_id, user_id)
 
+    def retry_pending(self, *, operation_id: str, user_id: str) -> Any:
+        return self._repository().retry_pending(operation_id, user_id)
+
+    def reserve_resolution(self, operation_id: str, user_id: str) -> Any:
+        return self._repository().reserve_resolution(operation_id, user_id)
+
+    def release_resolution(self, operation_id: str, user_id: str, response: dict[str, Any]) -> Any:
+        return self._repository().release_resolution(operation_id, user_id, response)
+
     def prepare(self, *, operation_id: str, user_id: str, plan: Mapping[str, Any]) -> Any:
         if not str(operation_id).strip() or not str(user_id).strip() or not isinstance(plan, Mapping):
             raise ValidationError("operation_id, user_id and plan are required")
@@ -183,28 +194,63 @@ class DungeonExploreExecutionApplication:
         intent: Mapping[str, Any],
         max_goods_num: int,
     ) -> dict[str, Any]:
-        try:
-            plan = await self.planner.build(operation_id, user_id, intent)
-        except InvalidDungeonExploreIntent:
+        reserved = self.storage.reserve_resolution(operation_id, user_id)
+        if reserved.get('phase') == 'prepared':
+            return self.resume_prepared(operation_id=operation_id, user_id=user_id, max_goods_num=max_goods_num)
+        if reserved.get('status') != 'reserved':
+            return reserved
+        intent = reserved['intent']
+
+        def reject(reason: str, message: str, subject: str = 'battle'):
             expected = intent.get("expected_status") if isinstance(intent, Mapping) else {}
             expected = expected if isinstance(expected, Mapping) else {}
-            response = explore_response(
-                "副本操作未结算：冻结的战斗输入已损坏或发生变化，请重新发起。"
-            )
-            response.update(reason="dungeon_explore_invalid_intent", subject=str(user_id))
+            response = explore_response(message)
+            response.update(reason=reason, subject=subject)
             return self.storage.resolve_rejection(
                 operation_id=operation_id,
                 user_id=user_id,
-                result_status="state_changed",
+                result_status=reason if subject == 'battle' else 'state_changed',
                 response=response,
                 max_goods_num=max_goods_num,
                 current_layer=int(expected.get("current_layer", 0) or 0),
                 dungeon_status=str(expected.get("dungeon_status", "")),
             )
 
-        prepared = self.storage.prepare_resolution(
-            operation_id=operation_id, user_id=user_id, plan=plan
-        )
+        def retry(reason: str, message: str):
+            response = explore_response(message + '本次尚未开战，稍后发送「探索副本」继续原计划。')
+            response.update(reason=reason, subject='battle')
+            return self.storage.release_resolution(operation_id, user_id, response)
+
+        try:
+            plan = await self.planner.build(operation_id, user_id, intent)
+            prepared = self.storage.prepare_resolution(
+                operation_id=operation_id, user_id=user_id, plan=plan
+            )
+        except InvalidDungeonExploreIntent:
+            return reject('dungeon_explore_invalid_intent', '副本操作未结算：冻结的战斗输入已损坏或发生变化，请重新发起。', str(user_id))
+        except asyncio.CancelledError as exc:
+            try:
+                if getattr(exc, 'battle_not_submitted', False):
+                    retry('battle_queue_cancelled', '战斗排队已取消。')
+                else:
+                    reject('battle_cancelled', '副本战斗已取消，本次探索已终止，不会重打或发奖。请重新发起探索。')
+            except Exception:
+                logging.getLogger(__name__).exception('副本取消回执保存失败，保留计算占位待核对')
+            raise
+        except DomainError as exc:
+            if exc.code == 'battle_busy' and exc.details.get('subject') == 'battle':
+                reason = exc.details.get('reason')
+                if reason in QUEUE_REFUSALS:
+                    return retry(reason, exc.message)
+                if reason == 'battle_compute_timeout':
+                    return reject(reason, '副本战斗计算超时，本次探索已终止，不会重打或发奖。请重新发起探索。')
+                raise
+            self.storage.release_resolution(operation_id, user_id, {})
+            raise
+        except Exception:
+            # 保留原有计划写入故障的恢复语义，重投只能使用同一份冻结输入。
+            self.storage.release_resolution(operation_id, user_id, {})
+            raise
         if prepared.get("status") in {"operation_conflict", "schema_missing", "unsupported"}:
             return prepared
         if prepared.get("phase") == "completed":

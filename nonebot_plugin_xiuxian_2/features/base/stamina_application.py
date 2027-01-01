@@ -17,6 +17,9 @@ class PlayerStaminaApplication:
     ) -> None:
         self.repository = repository or PlayerStaminaSqlRepository(database)
 
+    def get_receipt(self, user_id: str, amount: int, *, operation_id: str) -> dict[str, Any] | None:
+        return self.repository.get_receipt(user_id, amount, operation_id=operation_id)
+
     def consume(
         self,
         user_id: str,

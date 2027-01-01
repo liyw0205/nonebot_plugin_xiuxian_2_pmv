@@ -8,7 +8,7 @@ from threading import RLock
 from datetime import date, datetime
 from ...infrastructure.database import backend as db_backend
 from ...core.numeric import as_int_like, sqlite_int_compare
-from datetime import datetime
+from .domain import TowerSettlementResult, combined_rewards
 
 TOWER_FIELDS = ("current_floor", "max_floor", "score", "weekly_purchases")
 
@@ -383,21 +383,6 @@ class TowerPurchaseService:
                 if attached:
                     conn.execute("DETACH DATABASE player_data")
 
-@dataclass(frozen=True)
-class TowerSettlementResult:
-    status: str
-    score: int
-    stone: int
-    exp: int
-    floor: int = 0
-    challenge_succeeded: bool = True
-    rewards: tuple = ()
-    stamina_cost: int = 0
-
-    @property
-    def succeeded(self) -> bool:
-        return self.status in {"applied", "duplicate"}
-
 class TowerSettlementService:
     """Commit one tower-floor result and all rewards across both databases."""
 
@@ -425,40 +410,7 @@ class TowerSettlementService:
                 pass
 
     def _result_from_row(self, status: str, payload: str, result_json: str | None) -> TowerSettlementResult:
-        floor = 0
-        stamina_cost = 0
-        try:
-            body = json.loads(payload or "[]")
-            if isinstance(body, list) and len(body) >= 3:
-                floor = int(body[1] or 0)
-                stamina_cost = int(body[2] or 0)
-        except Exception:
-            pass
-        score = stone = exp = 0
-        challenge_succeeded = True
-        rewards: tuple = ()
-        if result_json:
-            try:
-                data = json.loads(result_json)
-                score = int(data.get("score") or 0)
-                stone = int(data.get("stone") or 0)
-                exp = int(data.get("exp") or 0)
-                challenge_succeeded = bool(data.get("challenge_succeeded", True))
-                rewards = tuple(tuple(x) for x in (data.get("rewards") or []))
-                floor = int(data.get("floor") or floor)
-                stamina_cost = int(data.get("stamina_cost") or stamina_cost)
-            except Exception:
-                pass
-        return TowerSettlementResult(
-            status,
-            score,
-            stone,
-            exp,
-            floor=floor,
-            challenge_succeeded=challenge_succeeded,
-            rewards=rewards,
-            stamina_cost=stamina_cost,
-        )
+        return TowerSettlementResult.parse(result_json, payload=payload, replay=status == 'duplicate')
 
     def get_result(self, operation_id: str) -> TowerSettlementResult | None:
         operation_id = str(operation_id).strip()
@@ -491,6 +443,7 @@ class TowerSettlementService:
         final_mp=None,
         stamina_cost=0,
         challenge_succeeded=True,
+        failed_floor=None,
     ) -> TowerSettlementResult:
         operation_id, user_id = str(operation_id).strip(), str(user_id)
         expected = {key: int(dict(expected_tower)[key]) for key in ("current_floor", "max_floor", "score")}
@@ -501,11 +454,7 @@ class TowerSettlementService:
         final_hp = None if final_hp is None else max(1, int(final_hp))
         final_mp = None if final_mp is None else max(1, int(final_mp))
         challenge_succeeded = bool(challenge_succeeded)
-        rewards = tuple(
-            (int(item["id"]), str(item["name"]), str(item["type"]), int(item["amount"]))
-            for item in items
-            if int(item.get("amount", 0)) > 0
-        )
+        rewards = combined_rewards(items)
         if not operation_id or floor <= 0 or min(score, stone, exp, max_goods_num, *expected.values()) < 0:
             raise ValueError("valid operation, tower state and rewards are required")
         payload = self._payload(user_id, floor, stamina_cost)
@@ -517,6 +466,7 @@ class TowerSettlementService:
                 "floor": floor,
                 "stamina_cost": stamina_cost,
                 "challenge_succeeded": challenge_succeeded,
+                "failed_floor": failed_floor,
                 "rewards": [list(r) for r in rewards],
             },
             ensure_ascii=True,
@@ -532,6 +482,7 @@ class TowerSettlementService:
                 exp if ok else 0,
                 floor=floor if ok else 0,
                 challenge_succeeded=challenge_succeeded if ok else True,
+                failed_floor=failed_floor if ok else None,
                 rewards=rewards if ok else (),
                 stamina_cost=stamina_cost if ok else 0,
             )

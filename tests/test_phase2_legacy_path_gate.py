@@ -1093,115 +1093,68 @@ class Phase2LegacyPathGateTests(unittest.TestCase):
         )
         self.assertFalse(any("downstream state effect not closed" in edge for edge in backups["call_graph"]))
 
-    def test_local_plugin_backup_file_routes_have_source_bound_application_edges(self):
+    def _assert_backup_routes(self, expected):
         report = load_phase2_scope_report(include_items=True)
-        expected = {
-            "batch_delete_backups": (
-                "backups.py:316",
-                "backups.py:316 batch_delete_backups -> plugin_backup_file_application.delete_plugin_backups",
-            ),
-            "delete_backup": (
-                "backups.py:614",
-                "backups.py:614 delete_backup -> plugin_backup_file_application.delete_plugin_backup",
-            ),
-            "download_backup": (
-                "backups.py:596",
-                "backups.py:596 download_backup -> plugin_backup_file_application.open_plugin_backup",
-            ),
-        }
-        for function, (source_line, handler_edge) in expected.items():
-            item = next(
-                item for item in report["items"]
-                if item.get("source", {}).get("function") == function
-                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
-            )
-            self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
-            self.assertTrue(any(handler_edge in edge for edge in item["call_graph"]))
-            self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
+        source = "nonebot_plugin_xiuxian_2/adapters/web/backups.py"
+        tree = ast.parse((Path(__file__).resolve().parents[1] / source).read_text(encoding="utf-8"))
+        for function, target in expected.items():
+            with self.subTest(function=function):
+                handlers = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == function]
+                self.assertEqual(len(handlers), 1)
+                handler = handlers[0]
+                route = "/download_backup/<filename>" if function == "download_backup" else f"/{function}"
+                self.assertTrue(any(
+                    isinstance(dec, ast.Call) and ast.unparse(dec.func) == "app.route"
+                    and dec.args and isinstance(dec.args[0], ast.Constant) and dec.args[0].value == route
+                    for dec in handler.decorator_list
+                ))
+                self.assertIn(target, {ast.unparse(call.func) for call in ast.walk(handler) if isinstance(call, ast.Call)})
+                items = [item for item in report["items"] if item.get("source", {}).get("function") == function
+                         and _current_web_source(item["source"]["file"]) == source]
+                self.assertEqual(len(items), 1)
+                item = items[0]
+                self.assertEqual(item["status"], "已迁移")
+                location = f"{source}:{handler.lineno}"
+                self.assertIn(location, item["evidence"])
+                edge_target = target.replace("config_backup_application.", "ConfigBackupApplication.")
+                self.assertTrue(any(edge.startswith(f"{location} {function} ->") and edge_target in edge
+                                    for edge in item["call_graph"]), item["call_graph"])
+                self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
+
+    def test_local_plugin_backup_file_routes_have_source_bound_application_edges(self):
+        self._assert_backup_routes({
+            "batch_delete_backups": "plugin_backup_file_application.delete_plugin_backups",
+            "delete_backup": "plugin_backup_file_application.delete_plugin_backup",
+            "download_backup": "plugin_backup_file_application.open_plugin_backup",
+        })
 
     def test_plugin_backup_restore_routes_have_source_bound_application_edges(self):
-        report = load_phase2_scope_report(include_items=True)
-        expected = {
-            "cloud_restore_backup": (
-                "backups.py:108",
-                "backups.py:108 cloud_restore_backup -> plugin_backup_cloud_application.local_backup_exists",
-            ),
-            "restore_backup": (
-                "backups.py:210",
-                "backups.py:210 restore_backup -> plugin_backup_restore_application.restore_backup",
-            ),
-        }
-        for function, (source_line, edge) in expected.items():
-            item = next(
-                item for item in report["items"]
-                if item.get("source", {}).get("function") == function
-                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
-            )
-            self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
-            self.assertTrue(any(edge in call_edge for call_edge in item["call_graph"]))
-            self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
+        self._assert_backup_routes({
+            "cloud_restore_backup": "plugin_backup_cloud_application.local_backup_exists",
+            "restore_backup": "plugin_backup_restore_application.restore_backup",
+        })
 
     def test_cloud_plugin_backup_routes_have_source_bound_feature_edges(self):
-        report = load_phase2_scope_report(include_items=True)
-        expected = {
-            "get_cloud_backups": (
-                "backups.py:70",
-                "backups.py:70 get_cloud_backups -> plugin_backup_cloud_application.list_cloud_backups",
-            ),
-            "sync_cloud_backup": (
-                "backups.py:81",
-                "backups.py:81 sync_cloud_backup -> plugin_backup_cloud_application.sync_cloud_backup",
-            ),
-            "batch_sync_cloud_backups": (
-                "backups.py:339",
-                "backups.py:339 batch_sync_cloud_backups -> plugin_backup_cloud_application.sync_cloud_backups",
-            ),
-            "batch_delete_cloud_backups": (
-                "backups.py:419",
-                "backups.py:419 batch_delete_cloud_backups -> plugin_backup_cloud_application.delete_cloud_backups",
-            ),
-        }
-        for function, (source_line, handler_edge) in expected.items():
-            item = next(
-                item for item in report["items"]
-                if item.get("source", {}).get("function") == function
-                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
-            )
-            self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
-            self.assertTrue(any(handler_edge in edge for edge in item["call_graph"]))
-            self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
+        self._assert_backup_routes({
+            "get_cloud_backups": "plugin_backup_cloud_application.list_cloud_backups",
+            "sync_cloud_backup": "plugin_backup_cloud_application.sync_cloud_backup",
+            "batch_sync_cloud_backups": "plugin_backup_cloud_application.sync_cloud_backups",
+            "batch_delete_cloud_backups": "plugin_backup_cloud_application.delete_cloud_backups",
+        })
 
     def test_config_backup_routes_have_source_bound_feature_edges(self):
-        report = load_phase2_scope_report(include_items=True)
-        expected = {
-            "cloud_backup_config": ("backups.py:141", "backup_cloud_config"),
-            "get_cloud_config_backups": ("backups.py:153", "list_cloud_backups"),
-            "sync_cloud_config_backup": ("backups.py:165", "sync_cloud_backup"),
-            "cloud_restore_config_backup": ("backups.py:190", "restore_cloud_backup"),
-            "export_config": ("backups.py:467", "export_config"),
-            "import_config": ("backups.py:482", "import_config"),
-            "backup_config": ("backups.py:513", "create_local_backup"),
-            "get_config_backups": ("backups.py:533", "list_local_backups"),
-            "restore_config_backup": ("backups.py:546", "restore_local_backup"),
-            "delete_config_backup": ("backups.py:641", "delete_local_backup"),
-        }
-        for function, (source_line, application_method) in expected.items():
-            item = next(
-                item for item in report["items"]
-                if item.get("source", {}).get("function") == function
-                and _current_web_source(item.get("source", {}).get("file", "")) == 'nonebot_plugin_xiuxian_2/adapters/web/backups.py'
-            )
-            self.assertEqual(item["status"], "已迁移")
-            self.assertIn(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line}", item["evidence"])
-            self.assertTrue(any(
-                edge.startswith(f"nonebot_plugin_xiuxian_2/adapters/web/{source_line} {function} ->")
-                and f"ConfigBackupApplication.{application_method}" in edge
-                for edge in item["call_graph"]
-            ), (function, item["call_graph"]))
-            self.assertFalse(any("downstream state effect not closed" in edge for edge in item["call_graph"]))
+        self._assert_backup_routes({
+            "cloud_backup_config": "config_backup_application.backup_cloud_config",
+            "get_cloud_config_backups": "config_backup_application.list_cloud_backups",
+            "sync_cloud_config_backup": "config_backup_application.sync_cloud_backup",
+            "cloud_restore_config_backup": "config_backup_application.restore_cloud_backup",
+            "export_config": "config_backup_application.export_config",
+            "import_config": "config_backup_application.import_config",
+            "backup_config": "config_backup_application.create_local_backup",
+            "get_config_backups": "config_backup_application.list_local_backups",
+            "restore_config_backup": "config_backup_application.restore_local_backup",
+            "delete_config_backup": "config_backup_application.delete_local_backup",
+        })
 
     def test_backup_feature_has_no_open_routes_and_manual_orchestration_is_source_bound(self):
         report = load_phase2_scope_report(include_items=True)

@@ -126,6 +126,9 @@ def _player_stamina() -> PlayerStaminaApplication:
         _player_stamina_application = PlayerStaminaApplication(get_paths().game_db)
     return _player_stamina_application
 
+def get_player_stamina_receipt(user_id: int | str, amount: int, *, operation_id: str):
+    return _player_stamina().get_receipt(str(user_id), int(amount), operation_id=operation_id)
+
 def consume_player_stamina(
     user_id: int | str,
     amount: int,

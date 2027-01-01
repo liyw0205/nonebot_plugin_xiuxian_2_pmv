@@ -378,6 +378,15 @@
     },
     {
       "aliases": [
+        "怎么提升",
+        "成长建议"
+      ],
+      "feature": "growth_coach",
+      "name": "修仙建议",
+      "permission": "user"
+    },
+    {
+      "aliases": [
         "修仙管理"
       ],
       "feature": "admin",
@@ -983,6 +992,14 @@
     },
     {
       "aliases": [
+        "宗门副本"
+      ],
+      "feature": "sect_expedition",
+      "name": "宗门远征",
+      "permission": "user"
+    },
+    {
+      "aliases": [
         "宝可梦",
         "查宝可梦",
         "精灵图鉴"
@@ -1434,6 +1451,15 @@
       ],
       "feature": "base",
       "name": "战力拆解",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "战斗回放",
+        "最近战报"
+      ],
+      "feature": "battle_report",
+      "name": "战报",
       "permission": "user"
     },
     {
@@ -2018,6 +2044,15 @@
       ],
       "feature": "activity",
       "name": "活动首领领奖",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "BD预设",
+        "搭配预设"
+      ],
+      "feature": "build_preset",
+      "name": "流派预设",
       "permission": "user"
     },
     {
@@ -2634,6 +2669,15 @@
       ],
       "feature": "rift",
       "name": "裂隙",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "属性对比",
+        "真实对比"
+      ],
+      "feature": "equipment_compare",
+      "name": "装备对比",
       "permission": "user"
     },
     {
@@ -3274,6 +3318,10 @@
     "bankinfo",
     "base_feature_migrations",
     "batch_pet_egg_use_operations",
+    "battle_report_nodes",
+    "battle_report_operations",
+    "battle_report_participants",
+    "battle_reports",
     "beg_daily_reward_operations",
     "beg_feature_migrations",
     "blessed_flag_replace_operations",
@@ -3287,6 +3335,8 @@
     "breakthrough_rate_item_operations",
     "buff_feature_migrations",
     "buffinfo",
+    "build_preset_operations",
+    "build_presets",
     "closing_enter_operations",
     "closing_settlement_operations",
     "closing_statistics_events",
@@ -3595,6 +3645,10 @@
     "sect_elixir_claim_operations",
     "sect_elixir_room_maintenance",
     "sect_elixir_room_operations",
+    "sect_expedition_members",
+    "sect_expedition_operations",
+    "sect_expedition_reports",
+    "sect_expeditions",
     "sect_fairyland_claim",
     "sect_fairyland_claim_days",
     "sect_fairyland_claim_operations",
@@ -3761,9 +3815,11 @@
     "back",
     "bank",
     "base",
+    "battle_report",
     "beg",
     "boss",
     "buff",
+    "build_preset",
     "cache_files",
     "combat_settlement",
     "compensation",
@@ -3777,11 +3833,13 @@
     "dungeon",
     "economy_ledger",
     "entertainment",
+    "equipment_compare",
     "fallback",
     "fusion",
     "game_events",
     "group_lifecycle",
     "growth",
+    "growth_coach",
     "illusion",
     "impart",
     "impart_pk",
@@ -3807,6 +3865,7 @@
     "runtime_web",
     "scheduler",
     "sect",
+    "sect_expedition",
     "sect_fairyland",
     "sign_in",
     "simulator",
@@ -5289,6 +5348,46 @@
       "permission": "admin"
     },
     {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/economy-analytics",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/inspection",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/monitor-ops",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/players/<path:user_id>",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/players/search",
+      "permission": "admin"
+    },
+    {
       "feature": "arena",
       "methods": [
         "POST"
@@ -5519,6 +5618,22 @@
       ],
       "path": "/api/v1/base/xiangyuan/group",
       "permission": "user"
+    },
+    {
+      "feature": "battle_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/battle-report/detail",
+      "permission": "admin"
+    },
+    {
+      "feature": "battle_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/battle-report/recent",
+      "permission": "admin"
     },
     {
       "feature": "boss",
@@ -6407,6 +6522,14 @@
       "methods": [
         "GET"
       ],
+      "path": "/pages/economy-analytics",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
       "path": "/pages/economy_logs",
       "permission": "admin"
     },
@@ -6415,7 +6538,23 @@
       "methods": [
         "GET"
       ],
+      "path": "/pages/inspection",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
       "path": "/pages/logs",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/pages/players",
       "permission": "admin"
     },
     {

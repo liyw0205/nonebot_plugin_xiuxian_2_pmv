@@ -112,6 +112,45 @@ class LayoutRateLimitStateTests(unittest.TestCase):
         self.assertLessEqual(len(lay_out.limit_all_data), 64)
         self.assertTrue(all(isinstance(value, int) for value in lay_out.limit_all_data.values()))
 
+    def test_idempotent_commands_only_admit_same_message_during_cooldown(self):
+        callbacks = []
+        loop = SimpleNamespace(time=lambda: 100.0, call_later=lambda delay, cb: callbacks.append(cb))
+        dependency = lay_out.Cooldown(cd_time=1, allow_same_message=True).dependency
+        event = _PrivateEvent("user-a")
+        event.message_id = "  "
+        event.id = "first"
+        bot = SimpleNamespace(self_id="bot-a")
+
+        def invoke():
+            asyncio.run(dependency(bot=bot, matcher=_Matcher(), event=event))
+
+        with (
+            patch.object(lay_out, "PrivateMessageEvent", _PrivateEvent),
+            patch.object(lay_out, "patch_context", side_effect=lambda bot, event: (bot, event)),
+            patch.object(lay_out, "XiuConfig", return_value=SimpleNamespace(at_response=False, admin_debug=False)),
+            patch.object(lay_out, "JsonConfig", return_value=SimpleNamespace(read_data=lambda: {"private": True})),
+            patch.object(lay_out, "limit_all_run", return_value=None),
+            patch.object(lay_out, "get_running_loop", return_value=loop),
+            patch.object(lay_out, "ADMIN_IDS", set()),
+        ):
+            invoke()
+            event.message_id = " first "
+            invoke()
+            bot.self_id = "bot-b"
+            with self.assertRaises(_Finished):
+                invoke()
+            bot.self_id = "bot-a"
+            event.id = ""
+            for event.message_id in ("second", None):
+                with self.assertRaises(_Finished):
+                    invoke()
+            self.assertEqual(len(callbacks), 1)
+            callbacks[0]()
+            invoke()
+            with self.assertRaises(_Finished):
+                invoke()
+            callbacks[1]()
+
     def test_cooldown_budget_releases_only_after_its_timer_completes(self) -> None:
         budget = lay_out._CooldownKeyBudget(max_keys=1)
         callbacks = []

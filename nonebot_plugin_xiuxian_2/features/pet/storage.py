@@ -704,6 +704,13 @@ def _pet_active_switch_context(doc: dict, target_uid: str, *, include_active: bo
     return context
 
 
+def _known_pet_skill(templates, skills, pet_id, skill_id):
+    template = templates.get(str(pet_id))
+    skill_id = str(skill_id or "").strip()
+    skill = skills.get("basic", {}).get(skill_id) or skills.get("exclusive", {}).get(skill_id)
+    return template and skill and skill.get("type") == template.get("type")
+
+
 def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, include_active: bool = False, include_travel: bool = False, include_travel_pet: bool = False):
     user_id, target_uid = str(user_id), str(target_uid)
     _ensure_pet_storage()
@@ -717,12 +724,9 @@ def get_pet_active_switch_context(user_id: str | int, target_uid: str, *, includ
     pet_uids = set()
     for row in rows:
         uid = str(row.get("uid") or "")
-        template = templates.get(str(row.get("pet_id", "")))
-        skill_id = str(row.get("skill_id") or "").strip()
-        skill = skills.get("basic", {}).get(skill_id) or skills.get("exclusive", {}).get(skill_id)
         # Dirty rows can generate UIDs or consume RNG during normalization.
         # Keep the full ordered read for those cases, including unrelated pets.
-        if not uid or not template or not skill or skill.get("type") != template.get("type"):
+        if not uid or not _known_pet_skill(templates, skills, row.get("pet_id"), row.get("skill_id")):
             doc = _normalize_pet_doc(_doc_from_rows(meta, rows), pets_normalized=True)
             return _pet_active_switch_context(doc, target_uid, include_active=include_active, include_travel=include_travel, include_travel_pet=include_travel_pet)
         pet_uids.add(uid)
@@ -1184,7 +1188,37 @@ def migrate_local_sqlite_pet_storage(sqlite_path: str | Path | None = None):
 
 
 def get_active_pet(user_id: str | int):
-    return get_pet_active_switch_context(user_id, "", include_active=True)["active"]
+    user_id = str(user_id)
+    _ensure_pet_storage()
+    meta = _get_pet_meta(user_id)
+    if _legacy_payload_exists(meta):
+        return get_pet_doc(user_id)["active"]
+
+    manager = _player_data_manager()
+    table = manager._quote_ident(PET_ITEM_TABLE)
+    templates, skills = load_pet_pool(), load_pet_skill_pool()
+    with manager._conn_lock:
+        # Check each distinct template/skill pair without fetching bag items.
+        # A dirty inactive pet can consume RNG or allocate a UID, so preserve
+        # the full document's normalization order whenever that is possible.
+        pairs = manager.conn.execute(
+            f"SELECT DISTINCT pet_id, skill_id, "
+            f"(typeof(uid) <> 'text' OR uid='' OR is_active NOT IN (0,1)) "
+            f"FROM {table} WHERE user_id=%s", (user_id,),
+        ).fetchall()
+        if not pairs:
+            return None
+        if any(dirty or not _known_pet_skill(templates, skills, pet_id, skill_id)
+               for pet_id, skill_id, dirty in pairs):
+            return _doc_from_rows(meta, _fetch_pet_rows(user_id))["active"]
+
+        cursor = manager.conn.execute(
+            f"SELECT * FROM {table} WHERE user_id=%s AND (is_active=1 OR uid=%s) "
+            "ORDER BY is_active DESC, created_at ASC, id ASC LIMIT 1",
+            (user_id, _meta_active_uid(meta)),
+        )
+        row = cursor.fetchone()
+        return _row_to_pet(_row_to_dict(cursor, row)) if row else None
 
 
 def has_any_pet(user_id: str | int) -> bool:

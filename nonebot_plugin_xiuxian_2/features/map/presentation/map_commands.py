@@ -7,9 +7,10 @@ import asyncio
 import hashlib
 from datetime import datetime, timedelta
 from ....core.errors import DomainError
+from ....core.result import OperationOutcome
 from ....paths import get_paths
 from ....adapters.nonebot.matchers import on_command
-from ....compatibility.framework import logger
+from ....compatibility.framework import logger, MatcherException, ProcessException
 from ....compatibility.framework import CommandArg
 
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent
@@ -36,13 +37,13 @@ from ..schemas import (
 
 from ...combat_settlement.application import CombatSettlementApplication
 from ...combat_settlement.engine import resolve_final_user_statuses
-from ..application import MapApplication
+from ..application import MapApplication, combat_confirmation
 from ..domain import decide_interactive_action, decide_interactive_reward
 from ..rewards import MapRewardResolver
 from ..static_data import MapStaticDataProvider
 from ....compatibility.legacy_map_battle import build_legacy_map_battle_runner
 from ..._legacy_application import result_data
-from ....adapters.nonebot.command_guard import guard_command, result_failure
+from ....adapters.nonebot.command_guard import guard_command, report_exception, result_failure
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.json_document import JsonDocumentReader
@@ -143,8 +144,12 @@ TRAVEL_NODE_TYPES = {"交通", "渡口", "驿站"}
 SEED_SHOP_TYPES = {"坊市", "城池", "驿站"}
 
 
+def _map_event_id(event) -> str:
+    return str(getattr(event, 'message_id', '') or '').strip() or str(getattr(event, 'id', '') or '').strip()
+
+
 def _map_operation_id(event, action: str, *identifiers) -> str:
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    event_id = _map_event_id(event)
     suffix = ":".join(str(value) for value in identifiers)
     return f"map-{action}:{event_id or runtime_ids.new_id()}:{suffix}"
 
@@ -1991,7 +1996,67 @@ def _build_map_enemy(user_info: dict, node_type: str, node_name: str, *, random_
     }
 
 
-async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
+def _forfeit_hint(uid, snapshot):
+    code = combat_confirmation(uid, snapshot)
+    return f"\n如需退出，发送「节点战斗 放弃 {code}」。放弃后本局奖励作废，已扣体力不退。"
+
+
+def _combat_final_status(battle_out, uid, bot_id):
+    if not isinstance(battle_out, (tuple, list)) or len(battle_out) < 4:
+        return None
+    statuses = battle_out[3]
+    if not isinstance(statuses, (tuple, list)):
+        return None
+    # The shared resolver supplies defaults for absent HP/MP. Map awards require
+    # both actual numbers from this actor, never a boss or another user.
+    actors = [attrs for entry in statuses if isinstance(entry, dict)
+              for attrs in entry.values() if isinstance(attrs, dict) and str(attrs.get("user_id")) == uid]
+    if len(actors) != 1 or not {"hp", "mp"}.issubset(actors[0]):
+        return None
+    try:
+        return resolve_final_user_statuses([{"actor": actors[0]}], bot_id).get(uid)
+    except (TypeError, ValueError, OverflowError, ZeroDivisionError):
+        return None
+
+
+def _same_combat_task(receipt, task):
+    recorded = (receipt.task or {}).get('task_id')
+    return bool(recorded and receipt.status in {'duplicate', 'recovered', 'already_running'}
+                and recorded == (task or {}).get('task_id'))
+
+
+def _combat_report_policy():
+    from ....adapters.nonebot.battle_report_delivery import current_battle_report_application
+
+    reports = current_battle_report_application()
+    if reports is None:
+        return None
+    try:
+        return reports._now(), reports.retention.max_nodes, reports.retention.keep_hours
+    except (MatcherException, ProcessException):
+        raise
+    except Exception:
+        logger.exception('[map] 战报保留设置读取失败，跳过暂存与回放')
+        return None
+
+
+def _take_settled_report(uid, snapshot, *, pending=False):
+    task_id = snapshot.get('task_id')
+    if not task_id:
+        return []
+    try:
+        return map_application.take_combat_report(
+            operation_id=f'map-combat-compute:{task_id}', user_id=uid, task_id=task_id,
+            report_policy=_combat_report_policy(), pending=pending,
+        )
+    except (MatcherException, ProcessException):
+        raise
+    except Exception:
+        logger.exception('[map] 节点战斗暂存战报读取或清理失败')
+        return []
+
+
+async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, argument=""):
     ok, user_info, m = check_user(event)
     if not ok:
         await handle_send(bot, event, m, md_type="我要修仙")
@@ -2005,17 +2070,54 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         await handle_send(bot, event, "节点战斗结算数据异常，请联系管理员处理。")
         return
 
+    operation_id = _map_operation_id(event, "combat-start", uid)
+    if snapshot is not None and _map_event_id(event) and not argument:
+        try:
+            own = _combat_lifecycle_result(map_application.combat_replay(operation_id, uid))
+            recorded = own is not None or map_application.combat_recover_note(operation_id, uid, raw_snapshot)
+            if not isinstance(recorded, bool):
+                raise RuntimeError('map combat recovery registration was not confirmed')
+        except (MatcherException, ProcessException):
+            raise
+        except Exception as exc:
+            await handle_send(bot, event, report_exception('节点战斗续结登记', exc, event=event))
+            return
+        if not recorded:
+            await handle_send(bot, event, result_failure('节点战斗', {
+                'status': 'state_changed', 'reason': 'map_combat_recover_note_write_rejected', 'subject': 'receipt',
+            }, subjects={'receipt': '续结记录'}))
+            return
+        if own is not None and not _same_combat_task(own, snapshot):
+            await handle_send(bot, event, "该节点战斗事件已经处理。如需再战，请重新发送「节点战斗」。")
+            return
+
+    if argument:
+        parts = argument.split()
+        if len(parts) != 2 or parts[0] != "放弃":
+            await handle_send(bot, event, "请发送「节点战斗」继续，或按待结算提示输入本局放弃确认码。")
+            return
+        if not snapshot or not snapshot.get("task_id"):
+            await handle_send(bot, event, "没有可放弃的节点战斗。")
+            return
+        abandoned = map_application.combat_forfeit(
+            operation_id=f"map-combat-forfeit:{snapshot['task_id']}", user_id=uid,
+            snapshot=raw_snapshot, confirmation=parts[1],
+        )
+        if abandoned.ok:
+            _take_settled_report(uid, snapshot)
+            await handle_send(bot, event, "已放弃本局节点战斗，奖励作废，已扣体力不退，当前气血和真元不变。")
+        elif abandoned.code == "operation_conflict":
+            await handle_send(bot, event, abandoned.message)
+        else:
+            await handle_send(bot, event, result_failure("放弃节点战斗", abandoned.data))
+        return
+
     if snapshot is None:
-        operation_id = _map_operation_id(event, "combat-start", uid)
         replayed = _combat_lifecycle_result(map_application.combat_replay(operation_id, uid))
         if replayed is not None:
-            if replayed.status == "duplicate":
+            if replayed.status in {"duplicate", "recovered", "already_running"}:
                 current = _combat_lifecycle_result(map_application.combat_pending(uid))
-                if (
-                    current is None
-                    or current.task is None
-                    or str(current.task.get("task_id")) != operation_id
-                ):
+                if current is None or not _same_combat_task(replayed, current.task):
                     await handle_send(bot, event, "该节点战斗事件已经处理。")
                     return
                 snapshot, raw_snapshot = current.task, current.snapshot
@@ -2031,12 +2133,6 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             elif replayed.status == "stamina_insufficient":
                 await handle_send(bot, event, f"体力不足！当前 {replayed.stamina}")
                 return
-            elif replayed.status == "already_running" and replayed.task:
-                current = _combat_lifecycle_result(map_application.combat_pending(uid))
-                if current is None or current.task is None:
-                    await handle_send(bot, event, "节点战斗未开始：当前没有可继续的战斗任务。")
-                    return
-                snapshot, raw_snapshot = current.task, current.snapshot
             else:
                 await handle_send(bot, event, result_failure("节点战斗", replayed))
                 return
@@ -2104,8 +2200,8 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
                 return
             if started.status == "already_running":
                 current = _combat_lifecycle_result(map_application.combat_pending(uid))
-                if current is None or current.task is None:
-                    await handle_send(bot, event, "节点战斗未开始：当前没有可继续的战斗任务。")
+                if current is None or not _same_combat_task(started, current.task):
+                    await handle_send(bot, event, "该节点战斗事件已经处理。如需再战，请重新发送「节点战斗」。")
                     return
                 snapshot, raw_snapshot = current.task, current.snapshot
             elif not started.succeeded or started.task is None:
@@ -2114,27 +2210,57 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             else:
                 snapshot, raw_snapshot = started.task, started.snapshot
 
+    battle_report_nodes = None
+    plan = None
+    if pending is not None:
+        _take_settled_report(uid, snapshot, pending=True)
     if snapshot.get("status") == "running":
+        compute_id = f"map-combat-compute:{snapshot['task_id']}"
+        reservation = dict(operation_id=compute_id, user_id=uid, snapshot=raw_snapshot)
+        plan = map_application.combat_reserve(**reservation)
+        if isinstance(plan, OperationOutcome):
+            await handle_send(bot, event, plan.message + _forfeit_hint(uid, raw_snapshot))
+            return
+        if plan == {}:
+            await handle_send(bot, event, "本局正在计算或上次计算中断，请稍后发送「节点战斗」重试。若仍未完成，请联系管理员核对。" + _forfeit_hint(uid, raw_snapshot))
+            return
+
+    if snapshot.get("status") == "running" and plan is None:
         ntype = str(snapshot["node_type"])
         conf = COMBAT_CONFIG[ntype]
         from ....adapters.nonebot.player_checks import get_user_profile
         raw_user = get_user_profile(uid) or user_info
         expected_hp, expected_mp = int(raw_user["hp"]), int(raw_user["mp"])
-        battle_out = await map_application.combat_battle(
-            user_id=uid,
-            enemy=snapshot["enemy"],
-            bot_id=bot.self_id,
-            return_status=True,
-        )
-        battle_result, victor, bossinfo_new = battle_out[0], battle_out[1], battle_out[2]
-        status_list = battle_out[3] if len(battle_out) > 3 else None
-        final_vitals = None
-        if status_list:
-            final_status = resolve_final_user_statuses(status_list, bot.self_id).get(str(uid))
-            if final_status is not None:
-                final_vitals = {
-                    str(uid): {"hp": int(final_status["hp"]), "mp": int(final_status["mp"]), "expected_hp": expected_hp, "expected_mp": expected_mp}
-                }
+        try:
+            battle_out = await map_application.combat_battle(
+                user_id=uid,
+                enemy=dict(snapshot["enemy"]),
+                bot_id=bot.self_id,
+                return_status=True,
+            )
+        except DomainError as exc:
+            reason = exc.details.get('reason')
+            if (exc.code != 'battle_busy' or exc.details.get('subject') != 'battle'
+                    or reason not in {'battle_queue_full', 'battle_actor_busy', 'battle_wait_timeout', 'battle_compute_timeout'}):
+                raise
+            message = map_application.combat_interrupted(**reservation, reason=reason, message=exc.message)
+            await handle_send(bot, event, message + _forfeit_hint(uid, raw_snapshot))
+            return
+        except asyncio.CancelledError as exc:
+            try:
+                reason = 'battle_queue_cancelled' if getattr(exc, 'battle_not_submitted', False) else 'battle_cancelled'
+                map_application.combat_interrupted(**reservation, reason=reason)
+            except Exception:
+                logger.exception('[map] 节点战斗取消记录失败，保留计算占位待核对')
+            raise
+        final_status = _combat_final_status(battle_out, uid, bot.self_id)
+        if final_status is None:
+            await handle_send(bot, event, result_failure("节点战斗", {
+                "status": "state_changed", "reason": "combat_status_invalid", "subject": "actor",
+            }) + _forfeit_hint(uid, raw_snapshot))
+            return
+        battle_report_nodes, victor, bossinfo_new = battle_out[:3]
+        final_vitals = {uid: {**final_status, "expected_hp": expected_hp, "expected_mp": expected_mp}}
         rewards, reward_items, stone = [], [], 0
         decay = float(snapshot["decay"])
         title = conf["fail_msg"]
@@ -2169,15 +2295,15 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             "stone": stone,
             "title": title,
             "won": won,
+            "vitals_required": True,
+            "final_vitals": final_vitals,
         })
-        if final_vitals is not None:
-            plan["final_vitals"] = final_vitals
-            battle_report_nodes = battle_result
-        else:
-            try:
-                await send_msg_handler(bot, event, battle_result)
-            except Exception:
-                logger.warning("地图节点战报发送失败（结算前旧路径）")
+        map_application.combat_freeze(
+            operation_id=compute_id, user_id=uid, snapshot=raw_snapshot, plan=plan,
+            report_nodes=battle_report_nodes, report_policy=_combat_report_policy(),
+        )
+
+    if plan is not None:
         plan_outcome = map_application.combat_save_plan(
             operation_id=f"map-combat-plan:{snapshot['task_id']}",
             user_id=uid,
@@ -2219,35 +2345,41 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         max_goods_num=XiuConfig().max_goods_num,
         **settle_kwargs,
     )
-    report_sent_after_settle = False
-    if pending_vitals is not None and outcome.ok and locals().get("battle_report_nodes"):
-        report_sent_after_settle = True
-        try:
-            await send_msg_handler(bot, event, battle_report_nodes)
-        except Exception:
-            logger.warning("地图节点战报发送失败，奖励已结算")
     result = outcome.data or {}
     result_status = str(result.get("status") or outcome.status)
     if result_status == "inventory_full":
-        await handle_send(bot, event, "背包物品已达上限，节点战斗结算尚未领取。")
+        await handle_send(bot, event, "背包物品已达上限，节点战斗结算尚未领取。请腾出空间后发送「节点战斗」，重试不重抽奖励、不重复扣体力。" + _forfeit_hint(uid, raw_snapshot))
         return
-    if result_status in {"limit_reached", "state_changed", "user_missing", "not_ready"} or (
-        not outcome.ok and result.get("reason")
-    ):
+    if not outcome.ok or result_status not in {"applied", "duplicate", "replayed"}:
+        if result.get("reason") in {"hp_changed", "mp_changed", "combat_status_invalid"}:
+            await handle_send(bot, event, outcome.message + _forfeit_hint(uid, raw_snapshot))
+            return
         await handle_send(bot, event, result_failure(
             "节点战斗结算",
             result if result else {"status": result_status, "reason": outcome.code},
             messages={"limit_reached": "今日节点战斗次数已达上限，请明日再来。", "not_ready": "战斗任务尚未到结算阶段，请先完成战斗。"},
             subjects={"daily_limit": "节点战斗次数", "stone": "灵石", "snapshot": "战斗快照",
                       "inventory": "背包物品", "receipt": "战斗结算记录"},
-        ))
+        ) + _forfeit_hint(uid, raw_snapshot))
         return
 
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+
+    frozen_nodes = _take_settled_report(uid, snapshot)
+    nodes = battle_report_nodes or frozen_nodes
+    report_id = persist_only(
+        nodes, operation_id=settlement_operation_id, owner_id=uid, gameplay="map",
+        title=f"节点战斗·{snapshot['node_name']}", outcome_label="胜利" if snapshot['won'] else "败北",
+    )
     decay_tip = f"\n当前收益系数：{int(snapshot['decay'] * 100)}%" if snapshot["decay"] < 1 else ""
     if snapshot["won"]:
-        await handle_send(bot, event, f"⚔️ 你在【{snapshot['node_name']}】{snapshot['title']}！\n战利品：{_merge_reward_text(snapshot['rewards'])}{decay_tip}")
+        msg = f"⚔️ 你在【{snapshot['node_name']}】{snapshot['title']}！\n战利品：{_merge_reward_text(snapshot['rewards'])}{decay_tip}"
     else:
-        await handle_send(bot, event, f"⚔️ {snapshot['title']}\n地点：{snapshot['node_name']}")
+        msg = f"⚔️ {snapshot['title']}\n地点：{snapshot['node_name']}"
+    if report_id:
+        msg += f"\n战报编号：{report_id}（发送「战报 回放 {report_id}」查看）"
+    await handle_send(bot, event, msg)
+    await safe_bounded_send(send_msg_handler, bot, event, nodes, max_messages=2)
 
 
 # =========================================
@@ -2722,9 +2854,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 
 @node_combat_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
-async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
-    bot, _ = await assign_bot(bot=bot, event=event)
-    await _process_node_combat(bot, event)
+async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
+    try:
+        bot, _ = await assign_bot(bot=bot, event=event)
+        await _process_node_combat(bot, event, args.extract_plain_text().strip())
+    except (MatcherException, ProcessException):
+        raise
+    except Exception as exc:
+        await handle_send(bot, event, report_exception('节点战斗', exc, event=event))
+        raise
 
 
 @start_explore_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])

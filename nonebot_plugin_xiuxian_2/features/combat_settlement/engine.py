@@ -1,6 +1,10 @@
-import asyncio
+from .scheduling import run_battle_compute
+from ...infrastructure.observability.battle_metrics import measure
+import copy
+import inspect
 import json
 import random as _random
+from contextlib import contextmanager
 from contextvars import ContextVar
 from loguru import logger
 from ...paths import get_paths
@@ -17,8 +21,6 @@ from ..pet.storage import (
     get_user_pet_for_battle,
 )
 from .fight_effects import (
-    BUFF_DESC_TEMPLATES,
-    DEBUFF_DESC_TEMPLATES,
     PET_ACTIVE_TRIGGER_RULES,
     PET_BUFF_TYPE_MAP,
     PET_CONTROL_TYPE_MAP,
@@ -87,6 +89,27 @@ class _BattleRandomProxy:
 random = _BattleRandomProxy()
 
 
+@contextmanager
+def scoped_battle_random(random_source):
+    """Bind task-local battle RNG for buff rolls and combat, restoring on exit/error."""
+    if random_source is None:
+        yield
+        return
+    token = _battle_random_source.set(random_source)
+    try:
+        yield
+    finally:
+        _battle_random_source.reset(token)
+
+
+def copy_battle_attributes(attributes):
+    """Keep per-fight stat changes, skill additions and cooldowns off the snapshot."""
+    local = dict(attributes)
+    local["start_skills"] = list(attributes.get("start_skills", ()))
+    local["skills"] = [copy.copy(skill) for skill in attributes.get("skills", ())]
+    return local
+
+
 def _items():
     global _items_instance
     if _items_instance is None:
@@ -136,17 +159,19 @@ async def _run_pve_fight(
     player_data_by_id=None, monster_data_by_index=None,
 ):
     user_data = []
+    actor_ids = []
     monster_data = []
     attack_buffs = attack_buffs or {}
 
     for u in user:
         if player_data_by_id is not None:
-            player_data = (player_data_by_id or {}).get(str(u))
+            player_data = player_data_by_id.get(str(u))
             if not isinstance(player_data, dict) or not player_data.get("属性"):
                 raise ValueError("frozen player battle input is missing")
         else:
             player_data = get_players_attributes(u, level_ratios)
-        player_attr = player_data["属性"]
+        player_attr = copy_battle_attributes(player_data["属性"])
+        actor_ids.append(player_attr.get('user_id') or u)
         attack_multiplier = attack_buffs.get(str(u), attack_buffs.get(u, 1))
         if attack_multiplier != 1:
             player_attr["attack"] = int(player_attr["attack"] * attack_multiplier)
@@ -160,7 +185,7 @@ async def _run_pve_fight(
         if monster_data_by_index is not None and (not isinstance(frozen, dict) or not frozen.get("属性")):
             raise ValueError("frozen monster battle input is missing")
         enemy_data = frozen if frozen is not None else get_boss_attributes(m, bot_id)
-        enemy = Entity(enemy_data["属性"], team_id=1, is_boss=True)
+        enemy = Entity(copy_battle_attributes(enemy_data["属性"]), team_id=1, is_boss=True)
         if frozen is not None:
             boss_buffs = frozen["增益"]
         elif random_source is None:
@@ -175,7 +200,9 @@ async def _run_pve_fight(
         monster_data.append(enemy)
 
     battle = BattleSystem(user_data, monster_data, bot_id)
-    play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
+    play_list, winner, status_list = await run_battle_compute(
+        battle.run_battle, actors=actor_ids,
+    )
 
     if type_in == 2:
         update_all_user_status(status_list, bot_id, level_ratios)
@@ -243,36 +270,33 @@ async def Boss_fight(
     boss_data = boss_attribute_provider(boss, bot_id)
     is_scarecrow = is_scarecrow_boss(boss)
 
-    player1_attr = player1_data["属性"]
+    player1_attr = copy_battle_attributes(player1_data["属性"])
     player1_attr["natal_data"] = player1_data.get("本命法宝")
     player1 = Entity(player1_attr, team_id=0)
-    boss1 = Entity(boss_data["属性"], team_id=1, is_boss=True)
+    boss1 = Entity(copy_battle_attributes(boss_data["属性"]), team_id=1, is_boss=True)
 
-    apply_player_buffs(player1, player1_data)
+    with scoped_battle_random(random_source):
+        apply_player_buffs(player1, player1_data)
 
-    if not is_scarecrow:
-        buff_rng = boss_buff_random_source if boss_buff_random_source is not None else random_source
-        if boss_buff_provider is generate_boss_buff and buff_rng is not None:
-            boss_buffs = boss_buff_provider(
-                boss,
-                random_source=buff_rng,
-            )
-        elif boss_buff_provider is generate_boss_buff and boss_buff_random_source is None and random_source is not None:
-            boss_buffs = boss_buff_provider(boss, random_source=random_source)
-        else:
-            boss_buffs = boss_buff_provider(boss)
-        boss1.start_skills.extend(boss_buffs)
-        boss_skill_provider(boss1, [14501, 14502])
+        if not is_scarecrow:
+            buff_rng = boss_buff_random_source if boss_buff_random_source is not None else random_source
+            with scoped_battle_random(buff_rng):
+                if boss_buff_provider is generate_boss_buff:
+                    boss_buffs = boss_buff_provider(boss, random_source=buff_rng)
+                else:
+                    try:
+                        inspect.signature(boss_buff_provider).bind(boss, random_source=buff_rng)
+                    except (TypeError, ValueError):
+                        boss_buffs = boss_buff_provider(boss)
+                    else:
+                        boss_buffs = boss_buff_provider(boss, random_source=buff_rng)
+            boss1.start_skills.extend(boss_buffs)
+            boss_skill_provider(boss1, [14501, 14502])
 
-    battle = BattleSystem([player1], [boss1], bot_id)
-    if random_source is not None:
-        token = _battle_random_source.set(random_source)
-        try:
-            play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
-        finally:
-            _battle_random_source.reset(token)
-    else:
-        play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
+        battle = BattleSystem([player1], [boss1], bot_id)
+        play_list, winner, status_list = await run_battle_compute(
+            battle.run_battle, actors=(player1_attr.get('user_id') or user1,),
+        )
 
     boss_status_updater(boss, status_list)
 
@@ -292,6 +316,7 @@ def get_natal_data_for_battle(user_id):
     return NatalTreasure(user_id).read_battle_data()
 
 
+@measure('read')
 def get_players_attributes(
     user_id,
     level_ratios=None,
@@ -301,6 +326,7 @@ def get_players_attributes(
     attribute_provider=None,
     natal_provider=None,
     buff_info_provider=None,
+    base_provider=None,
 ):
     item_provider_arg = item_provider
     raw_item_provider = item_provider or items.get_data_by_item_id
@@ -308,7 +334,6 @@ def get_players_attributes(
 
     def item_provider(item_id):
         if item_id not in item_memo:
-            import copy
             item_memo[item_id] = copy.deepcopy(raw_item_provider(item_id))
         return item_memo[item_id]
 
@@ -347,6 +372,8 @@ def get_players_attributes(
         )
         if item_provider_arg is None:
             call_kwargs["item_provider"] = item_provider
+        if base_provider is not None:
+            call_kwargs["base_provider"] = base_provider
         final_attr = get_player_attributes(user_id, **call_kwargs)
     else:
         final_attr = attribute_provider(user_id, ratio=ratio, include_current=True)
@@ -401,6 +428,8 @@ def get_players_attributes(
     buffs["本命法宝"] = natal_data
     buffs["宠物"] = pet_provider(user_id)
     buffs["属性"] = attributes
+    if "vitality_factors" in final_attr:
+        buffs["vitality_factors"] = final_attr["vitality_factors"]
     buffs["其他"] = buff_data_info
     attributes["pet"] = buffs["宠物"]
 

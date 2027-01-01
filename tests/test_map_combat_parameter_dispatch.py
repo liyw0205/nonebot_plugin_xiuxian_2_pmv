@@ -25,7 +25,7 @@ def test_registered_map_combat_parameters_and_sqlite_recovery():
                 "--minimal-map",
                 "--group",
                 "map-combat",
-                "--limit-per-group", "2", "--report",
+                "--report",
                 str(report),
             ],
             cwd=Path(__file__).resolve().parents[1],
@@ -40,7 +40,7 @@ def test_registered_map_combat_parameters_and_sqlite_recovery():
             + json.dumps(failures, ensure_ascii=False, indent=2)
         )
         assert parameter_suite_passed(payload), payload["results"]
-        assert parameter_suite_passed(payload), payload["results"]
+        assert len(payload["results"]) >= 6
 
 
 def test_registered_map_dao_battle_parameters_and_sqlite_recovery():

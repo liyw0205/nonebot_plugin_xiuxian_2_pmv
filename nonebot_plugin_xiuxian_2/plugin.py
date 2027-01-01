@@ -144,6 +144,14 @@ from .features.buff.migrations import (
     apply_closing_enter_player,
 )
 from .features.base.manifest import FEATURE as BASE_FEATURE
+from .features.battle_report.manifest import FEATURE as BATTLE_REPORT_FEATURE
+from .features.build_preset.manifest import FEATURE as BUILD_PRESET_FEATURE
+from .features.build_preset.migrations import apply_build_presets as apply_build_presets_001, apply_build_preset_operations as apply_build_presets_002
+from .features.equipment_compare.manifest import FEATURE as EQUIPMENT_COMPARE_FEATURE
+from .features.growth_coach.manifest import FEATURE as GROWTH_COACH_FEATURE
+from .features.sect_expedition.manifest import FEATURE as SECT_EXPEDITION_FEATURE
+from .features.sect_expedition.migrations import apply_sect_expeditions as apply_sect_expeditions_001
+from .features.battle_report.migrations import MIGRATIONS as BATTLE_REPORT_MIGRATIONS
 from .features.base.migrations import (
     apply_base,
     apply_base_direct_breakthrough_operations,
@@ -499,6 +507,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("base.011", "direct_breakthrough_player", apply_base_direct_breakthrough_player),
         Migration("base.012", "player_stamina_operations", apply_base_stamina_operations),
         Migration("base.013", "base_user_schema", apply_base_user_schema),
+        *BATTLE_REPORT_MIGRATIONS,
         Migration("beg.001", "beg_feature_migrations", apply_beg),
         Migration("beg.002", "beg_claimed_flag_index", apply_beg_claimed_flag_index),
         Migration("boss.001", "boss_feature_migrations", apply_boss),
@@ -528,6 +537,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("buff.017", "mentor_dissolution_player_schema", apply_mentor_dissolution_player_schema),
         Migration("buff.018", "partner_affection_order", apply_partner_rank_index),
         Migration("buff.019", "mentor_ledger_pair_indexes", apply_mentor_ledger_pair_indexes),
+        Migration("build_preset.001", "build_presets", apply_build_presets_001),
+        Migration("build_preset.002", "build_preset_operations", apply_build_presets_002),
         Migration("combat_settlement.001", "combat_settlement_feature_migrations", apply_combat_settlement),
         Migration("combat_settlement.002", "map_combat_settlement_operations", apply_combat_settlement_operations),
         Migration("combat_settlement.003", "map_dao_battle_operations", apply_dao_battle_operations),
@@ -676,6 +687,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sect.020", "sect_task_weekly_event_status", apply_sect_task_weekly_event_status),
         Migration("sect.021", "sect_member_index", apply_sect_member_index),
         Migration("sect.022", "sect_task_history_index", apply_sect_task_history_index),
+        Migration("sect_expedition.001", "sect_expedition_tables", apply_sect_expeditions_001),
         Migration("sect_fairyland.001", "sect_fairyland_feature_migrations", apply_sect_fairyland),
         Migration("sect_fairyland.002", "sect_fairyland_claim_player_schema", apply_sect_fairyland_player),
         Migration("sign_in.001", "sign_in_operations", apply_sign_in),
@@ -863,6 +875,9 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "boss.004",
         "boss.006",
         "boss.008",
+        "battle_report.001",
+        "battle_report.002",
+        "battle_report.003",
         "buff.009",
         "buff.011",
         "buff.013",
@@ -966,6 +981,9 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "boss.004",
         "boss.006",
         "boss.008",
+        "battle_report.001",
+        "battle_report.002",
+        "battle_report.003",
     }
 )
 _TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "trade.018", "auction.004"})
@@ -1033,12 +1051,16 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(BANK_FEATURE)
     if BASE_FEATURE.key not in disabled:
         registry.register(BASE_FEATURE)
+    if BATTLE_REPORT_FEATURE.key not in disabled:
+        registry.register(BATTLE_REPORT_FEATURE)
     if BEG_FEATURE.key not in disabled:
         registry.register(BEG_FEATURE)
     if BOSS_FEATURE.key not in disabled:
         registry.register(BOSS_FEATURE)
     if BUFF_FEATURE.key not in disabled:
         registry.register(BUFF_FEATURE)
+    if BUILD_PRESET_FEATURE.key not in disabled:
+        registry.register(BUILD_PRESET_FEATURE)
     if COMBAT_SETTLEMENT_FEATURE.key not in disabled:
         registry.register(COMBAT_SETTLEMENT_FEATURE)
     if DAILY_FEATURE.key not in disabled:
@@ -1054,6 +1076,10 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(GAME_EVENTS_FEATURE)
     if GROWTH_FEATURE.key not in disabled:
         registry.register(GROWTH_FEATURE)
+    if EQUIPMENT_COMPARE_FEATURE.key not in disabled:
+        registry.register(EQUIPMENT_COMPARE_FEATURE)
+    if GROWTH_COACH_FEATURE.key not in disabled:
+        registry.register(GROWTH_COACH_FEATURE)
     if ILLUSION_FEATURE.key not in disabled:
         registry.register(ILLUSION_FEATURE)
     if INTERACTIVE_FEATURE.key not in disabled:
@@ -1077,6 +1103,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(RIFT_FEATURE)
     if SECT_FEATURE.key not in disabled:
         registry.register(SECT_FEATURE)
+    if SECT_EXPEDITION_FEATURE.key not in disabled:
+        registry.register(SECT_EXPEDITION_FEATURE)
     if SECT_FAIRYLAND_FEATURE.key not in disabled:
         registry.register(SECT_FAIRYLAND_FEATURE)
     if SIGN_IN_FEATURE.key not in disabled:
@@ -1256,6 +1284,15 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         phase_state["migrations"] = True
 
     def ensure_repositories() -> None:
+        from .features.combat_settlement.scheduling import configure_battle_scheduler
+
+        scheduler_settings = context.settings or {}
+        configure_battle_scheduler(
+            max_concurrent=scheduler_settings.get('battle_max_concurrent', 2),
+            max_queue=scheduler_settings.get('battle_max_queue', 16),
+            wait_timeout=scheduler_settings.get('battle_wait_timeout', 5.0),
+            compute_timeout=scheduler_settings.get('battle_compute_timeout', 30.0),
+        )
         from .features.daily_fortune.application import DailyFortuneApplication
         from .features.illusion.application import IllusionApplication
         from .features.interactive.application import InteractiveApplication
@@ -1633,6 +1670,33 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             context.services["daily_claim"], context.services["daily_recovery"], context.services["daily_overview"],
             enabled=lambda: context.settings is None or context.settings.get("daily_relief_enabled", True) is True,
         )
+        from .features.battle_report.application import BattleReportApplication
+        from .features.battle_report.schemas import ReportRetention
+
+        def _br_int(name: str, default: int) -> int:
+            try:
+                return int((context.settings or {}).get(name, default))
+            except Exception:
+                return default
+
+        battle_report_enabled = True
+        try:
+            battle_report_enabled = bool((context.settings or {}).get("battle_report_enabled", True))
+        except Exception:
+            battle_report_enabled = True
+        if battle_report_enabled:
+            context.services["battle_report"] = BattleReportApplication(
+                player_db,
+                retention=ReportRetention(
+                    max_reports=_br_int("battle_report_max_reports", 200),
+                    max_reports_per_gameplay=_br_int("battle_report_max_per_gameplay", 50),
+                    keep_hours=_br_int("battle_report_keep_hours", 168),
+                    max_nodes=_br_int("battle_report_max_nodes", 1200),
+                ),
+                clock=context.clock,
+            )
+        from .adapters.nonebot.battle_report_delivery import configure_battle_report_application
+        configure_battle_report_application(context.services.get("battle_report"))
         configure_daily_application(context.services["daily_player"])
         from .features.growth.application import GrowthGuideApplication
         from .features.growth.presentation.binding import configure_growth_application
@@ -2067,6 +2131,10 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
             lifecycle.raise_startup_error()
         holder.update(context=context, lifecycle=lifecycle, readiness=readiness)
         register_migrated_matchers(driver, holder)
+        from .adapters.nonebot.battle_report import register_battle_report_matchers
+        register_battle_report_matchers(driver, holder)
+        from .adapters.nonebot.v140_gameplay import register_v140_matchers
+        register_v140_matchers(driver, holder)
         if "void_realm" in context.services:
             from .adapters.nonebot.void_realm import register_void_realm_matchers
             register_void_realm_matchers(driver, holder)

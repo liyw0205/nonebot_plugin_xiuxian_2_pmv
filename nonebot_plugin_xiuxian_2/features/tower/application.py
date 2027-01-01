@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -11,7 +10,8 @@ from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.observability import trace_context
-from .domain import TowerPurchaseRequest, TowerSettlementRequest
+from ...infrastructure.observability.battle_metrics import measure_settlement
+from .domain import TowerPurchaseRequest, TowerSettlementRequest, TowerSettlementResult
 from .repository import TowerPurchaseSqlRepository, TowerRepository
 
 
@@ -21,6 +21,11 @@ def _data(raw: Any) -> dict[str, Any]:
     if isinstance(raw, Mapping):
         return dict(raw)
     return dict(vars(raw))
+
+
+def _settlement_data(data):
+    result = TowerSettlementResult.parse(data)
+    return {**asdict(result), 'granted': {'score': result.score, 'stone': result.stone, 'exp': result.exp}}
 
 
 class TowerApplication:
@@ -44,7 +49,16 @@ class TowerApplication:
                         if previous is not None:
                             return previous.replay()
                         raise ConflictError("操作正在处理中", reason="operation_pending")
-                data = normalize(_data(call()))
+                    reservation = self.ledger.get(uow, operation_id, action) if action == 'tower.settle' else None
+                try:
+                    raw = call()
+                except DomainError:
+                    if reservation is not None:
+                        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+                            if not uow.query_one('SELECT 1 FROM tower_settlement_operations WHERE operation_id=?', (operation_id,)):
+                                self.ledger.release_unsettled(uow, reservation)
+                    raise
+                data = normalize(_data(raw))
                 status = str(data.get("status", "failed"))
                 if status in {"applied", "duplicate"}:
                     outcome = OperationOutcome.applied(operation_id, action, data=data, granted=data.get("granted", {}), audit_category="tower")
@@ -72,16 +86,17 @@ class TowerApplication:
             messages={"score_insufficient": "积分不足。", "limit_reached": "该物品已达到每周限购。", "inventory_full": "物品数量已达上限。", "state_changed": "通天塔状态已更新，请重新兑换。", "user_missing": "未找到道友数据。"},
         )
 
-    def settle(self, *, operation_id: str, user_id: str, expected_tower: Mapping[str, Any], floor: int, score: int, stone: int, exp: int, items: Any, max_goods_num: int, expected_player: Mapping[str, Any] | None = None, final_hp: int | None = None, final_mp: int | None = None, stamina_cost: int = 0, challenge_succeeded: bool = True) -> OperationOutcome[dict[str, Any]]:
+    @measure_settlement
+    def settle(self, *, operation_id: str, user_id: str, expected_tower: Mapping[str, Any], floor: int, score: int, stone: int, exp: int, items: Any, max_goods_num: int, expected_player: Mapping[str, Any] | None = None, final_hp: int | None = None, final_mp: int | None = None, stamina_cost: int = 0, challenge_succeeded: bool = True, failed_floor: int | None = None) -> OperationOutcome[dict[str, Any]]:
         try:
-            request = TowerSettlementRequest(str(operation_id).strip(), str(user_id).strip(), dict(expected_tower or {}), int(floor), int(score), int(stone), int(exp), tuple(dict(item) for item in (items or ())), int(max_goods_num), dict(expected_player) if expected_player is not None else None, final_hp, final_mp, int(stamina_cost), bool(challenge_succeeded))
+            request = TowerSettlementRequest(str(operation_id).strip(), str(user_id).strip(), dict(expected_tower or {}), int(floor), int(score), int(stone), int(exp), tuple(dict(item) for item in (items or ())), int(max_goods_num), dict(expected_player) if expected_player is not None else None, final_hp, final_mp, int(stamina_cost), bool(challenge_succeeded), failed_floor)
             request.validate()
         except (TypeError, ValueError) as exc:
             raise ValidationError(str(exc)) from exc
         return self._execute(
             operation_id=request.operation_id, user_id=request.user_id, action="tower.settle", payload=request.payload(),
-            call=lambda: self._repository().settle(request.operation_id, request.user_id, request.expected_tower, request.floor, request.score, request.stone, request.exp, request.items, request.max_goods_num, expected_player=request.expected_player, final_hp=request.final_hp, final_mp=request.final_mp, stamina_cost=request.stamina_cost, challenge_succeeded=request.challenge_succeeded),
-            normalize=lambda data: {"reason": data.get("reason", ""), "status": data.get("status", "failed"), "score": int(data.get("score", 0) or 0), "stone": as_int_like(data.get("stone", 0) or 0), "exp": as_int_like(data.get("exp", 0) or 0), "floor": int(data.get("floor", 0) or 0), "challenge_succeeded": bool(data.get("challenge_succeeded", True)), "rewards": data.get("rewards", ()), "stamina_cost": int(data.get("stamina_cost", 0) or 0), "granted": {"score": int(data.get("score", 0) or 0), "stone": as_int_like(data.get("stone", 0) or 0), "exp": as_int_like(data.get("exp", 0) or 0)}},
+            call=lambda: self._repository().settle(request.operation_id, request.user_id, request.expected_tower, request.floor, request.score, request.stone, request.exp, request.items, request.max_goods_num, expected_player=request.expected_player, final_hp=request.final_hp, final_mp=request.final_mp, stamina_cost=request.stamina_cost, challenge_succeeded=request.challenge_succeeded, failed_floor=request.failed_floor),
+            normalize=_settlement_data,
             messages={"stamina_insufficient": "体力不足。", "inventory_full": "通天塔奖励无法放入背包。", "state_changed": "通天塔状态已更新，请重新挑战。", "user_missing": "未找到道友数据。"},
         )
 

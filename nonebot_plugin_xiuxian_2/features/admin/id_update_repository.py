@@ -12,7 +12,9 @@ from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger, Outb
 from ...infrastructure.database.backup_capacity import preflight_capacity
 from ...infrastructure.database.ledger import request_hash
 from .id_mutation_lock import exclusive_id_mutation_lock
-from .id_swap_repository import DATABASE_ORDER, TARGET_COLUMNS, _quote_ident
+from .id_swap_repository import (
+    AdminIdSwapSqlRepository, DATABASE_ORDER, _move_identity_column, _quote_ident, _write_step_receipt,
+)
 
 
 ACTION = "admin.id-update"
@@ -163,18 +165,7 @@ class AdminIdUpdateSqlRepository:
 
     @staticmethod
     def _id_table_targets(uow: DatabaseUnitOfWork, database_key: str) -> Iterator[tuple[str, str]]:
-        tables = uow.query_all(
-            "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND name NOT LIKE 'sqlite_%' ORDER BY name"
-        )
-        for row in tables:
-            table = str(row["name"])
-            columns = {
-                str(column["name"])
-                for column in uow.query_all(f"PRAGMA table_info({_quote_ident(table)})")
-            }
-            for column in sorted(columns.intersection(TARGET_COLUMNS[database_key])):
-                yield table, column
+        yield from AdminIdSwapSqlRepository._id_table_targets(uow, database_key)
 
     def _target_snapshot(
         self, database_key: str, old_id: str, new_id: str
@@ -454,21 +445,11 @@ class AdminIdUpdateSqlRepository:
                 )
                 if target_exists is not None:
                     raise RuntimeError(f"{database_key}.{table}.{column} 新 ID 在计划后被占用")
-                cursor = uow.execute(
-                    f"UPDATE {_quote_ident(table)} SET {_quote_ident(column)}=? "
-                    f"WHERE CAST({_quote_ident(column)} AS TEXT)=?",
-                    (new_id, old_id),
-                )
-                updated_cells += max(0, int(cursor.rowcount))
+                updated_cells += _move_identity_column(uow, database_key, table, column, old_id, new_id)
             violation = uow.query_one("PRAGMA foreign_key_check")
             if violation is not None:
                 raise RuntimeError(f"{database_key} foreign key check failed for {violation['table']}")
-            # The receipt and all column updates commit in this same database transaction.
-            uow.execute(
-                "INSERT INTO admin_id_update_step_receipts "
-                "(operation_id,payload_hash,updated_cells,created_at) VALUES (?,?,?,?)",
-                (operation_id, payload_digest, updated_cells, _now()),
-            )
+            _write_step_receipt(uow, "admin_id_update_step_receipts", operation_id, payload_digest, updated_cells)
             return updated_cells
 
     def _after_database_step(self, database_key: str) -> None:

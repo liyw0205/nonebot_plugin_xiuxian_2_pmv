@@ -429,7 +429,14 @@ def test_real_entry_uses_composite_service_without_segmented_side_paths():
         text = source_file.read()
     handler = text[text.index("async def battle_"):text.index("@boss_info.handle")]
     assert "boss_application.settle_compat(" in handler
-    assert "Boss_fight(\n        user_id,\n        bossinfo,\n        type_in=1," in handler
+    import ast
+    tree = ast.parse(handler)
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+             and isinstance(node.func, ast.Name) and node.func.id == "Boss_fight"]
+    assert calls
+    for call in calls:
+        keywords = {kw.arg: ast.unparse(kw.value) for kw in call.keywords}
+        assert keywords.get("type_in") == "1", keywords
     post_fight = handler[handler.index("result, victor, bossinfo_new, status_list"):]
     assert "boss_reward_service.grant(" not in post_fight
     assert "boss_battle_cost_service.consume(" not in handler

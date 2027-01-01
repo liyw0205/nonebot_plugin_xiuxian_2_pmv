@@ -1,7 +1,49 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from typing import Any, Mapping
+
+
+def read_combat_plan(snapshot: str) -> dict[str, Any]:
+    try:
+        value = json.loads(snapshot)
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def combat_vitals_valid(user_id: str, vitals: Any) -> bool:
+    if not isinstance(vitals, Mapping) or set(vitals) != {user_id}:
+        return False
+    actor = vitals[user_id]
+    if not isinstance(actor, Mapping):
+        return False
+    try:
+        for key in ("hp", "mp", "expected_hp", "expected_mp"):
+            int(actor[key])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
+    return True
+
+
+def plan_rejection(user_id: str, plan: Mapping[str, Any], final_vitals: Any) -> str:
+    # 未结算的 planned 计划缺冻结血蓝时不能静默发奖，转核对与确认放弃。
+    if plan.get("status") == "planned" and not combat_vitals_valid(user_id, plan.get("final_vitals")):
+        return "combat_status_invalid"
+    # Only legacy plans written before mandatory statuses may omit vitals.
+    if final_vitals is None and not plan.get("vitals_required") and "final_vitals" not in plan:
+        return ""
+    if not combat_vitals_valid(user_id, final_vitals):
+        return "combat_status_invalid"
+    if plan.get("status") == "planned" or "final_vitals" in plan:
+        frozen = plan.get("final_vitals")
+        if not combat_vitals_valid(user_id, frozen):
+            return "combat_status_invalid"
+        if any(int(frozen[user_id][key]) != int(final_vitals[user_id][key])
+               for key in ("hp", "mp", "expected_hp", "expected_mp")):
+            return "combat_snapshot_changed"
+    return ""
 
 
 @dataclass(frozen=True)
@@ -61,7 +103,7 @@ class CombatSettlementRequest:
                 raise ValueError("combat reward amount must not be negative")
 
     def payload(self) -> dict[str, Any]:
-        return {
+        payload = {
             "user_id": self.user_id,
             "expected_daily": dict(self.expected_daily),
             "snapshot": self.snapshot,

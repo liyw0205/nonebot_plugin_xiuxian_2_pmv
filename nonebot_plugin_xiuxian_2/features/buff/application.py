@@ -19,6 +19,7 @@ from ...infrastructure.database import (
 )
 from ...infrastructure.database.ledger import request_hash
 from ...infrastructure.database.uow import STONE_TRAINING_WRITE_OWNER
+from ...infrastructure.observability.battle_metrics import measure_settlement
 from .._legacy_application import LegacyApplication
 from .repository import BuffRepository, LegacyBuffRepository
 from .rename_repository import BlessedSpotRenameSqlRepository
@@ -626,6 +627,7 @@ class BuffApplication(LegacyApplication):
             operation_id, challenger_id, opponent_id
         )
 
+    @measure_settlement
     def pvp_settle(self, *, operation_id: str, user_id: str, **kwargs: Any):
         if self._explicit_repository is None:
             if not kwargs.get("opponent_id"):

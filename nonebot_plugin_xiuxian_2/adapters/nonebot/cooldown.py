@@ -287,6 +287,7 @@ _cooldown_key_budget = _CooldownKeyBudget(_COOLDOWN_MAX_ACTIVE_KEYS)
 class _CooldownState:
     remaining: int
     started_at: int | None = None
+    replay_key: tuple[str, str, str | None, str] | None = None
 
 
 class _CooldownRuntime:
@@ -324,6 +325,7 @@ def Cooldown(
         parallel: int = 1,
         stamina_cost: int = 0,
         stamina_operation_prefix: str | None = None,
+        allow_same_message: bool = False,
 ) -> None:
     """依赖注入形式的命令冷却
 
@@ -340,7 +342,10 @@ def Cooldown(
         parallel: 并行执行的命令数量
         stamina_cost: 每次执行命令消耗的体力值
         stamina_operation_prefix: 可选的稳定事件前缀，用于重放时避免重复扣体力
+        allow_same_message: 仅供由业务事务防重、扣体力的单并发指令查回执
     """
+    if allow_same_message and (parallel != 1 or stamina_cost):
+        raise ValueError("重放指令须单并发且由业务事务扣体力")
     if not isinstance(isolate_level, CooldownIsolateLevel):
         raise ValueError(
             f"invalid isolate level: {isolate_level!r}, "
@@ -541,6 +546,16 @@ def Cooldown(
             state = _CooldownState(remaining=parallel)
             running[key] = state
 
+        replay_key = None
+        if allow_same_message:
+            message_id = str(getattr(event, "message_id", None) or "").strip() or str(
+                getattr(event, "id", None) or ""
+            ).strip()
+            if message_id and len(message_id) <= _RATE_LIMIT_KEY_MAX_LENGTH:
+                replay_key = (str(bot.self_id), user_id, group_id, message_id)
+                if state.replay_key == replay_key:
+                    return
+
         if state.remaining <= 0:
             if cd_time >= 1.5:
                 # 全量群：闲聊/表情静默；正常艾特/指令保留冷却提示
@@ -559,6 +574,7 @@ def Cooldown(
                 await matcher.finish()
         else:
             state.started_at = int(loop.time())
+            state.replay_key = replay_key
             state.remaining -= 1
             timer_ref: list[object | None] = [None]
 

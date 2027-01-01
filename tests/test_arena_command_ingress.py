@@ -32,6 +32,7 @@ from nonebot_plugin_xiuxian_2.features.arena.state_application import ArenaState
 from nonebot_plugin_xiuxian_2.features.info.profile_application import PlayerProfileApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
+from nonebot_plugin_xiuxian_2.adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
 
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
@@ -107,7 +108,7 @@ class _Finished(Exception):
 
 def _handlers(context):
     messages, battle_messages = [], []
-    fight = Mock(return_value=(
+    fight = AsyncMock(return_value=(
         ["battle transcript"], 0,
         [{"challenger": {"user_id": "u", "hp": 11, "mp": 12}},
          {"opponent": {"user_id": "v", "hp": 21, "mp": 22}}],
@@ -138,7 +139,7 @@ def _handlers(context):
         "parse_quantity": parse_quantity,
         **result_types, "re": re, "ConflictError": ConflictError, "DomainError": DomainError, "logger": Mock(),
         "CommandArg": lambda: None, "assign_bot": assign_bot, "handle_send": send,
-        "send_msg_handler": send_battle, "arena_application": context.application,
+        "send_msg_handler": send_battle, "persist_only": persist_only, "safe_bounded_send": safe_bounded_send, "arena_application": context.application,
         "arena_opponent_application": context.opponents, "arena_profile_application": context.profiles,
         "arena_state_application": context.state, "runtime_clock": context.clock,
         "arena_ids": SimpleNamespace(new_id=Mock(side_effect=AssertionError("event identity required"))),
@@ -329,7 +330,7 @@ def test_real_match_handler_settles_both_players_before_sending_and_never_refigh
     context.opponents.set_cache("u", [{"user_id": "v", "score": 1100}])
     first = handlers.run("arena_challenge_", "1", event_id="battle")
     assert VICTORY in first
-    handlers.fight.assert_called_once_with("u", "v", "bot", "arena-challenge:battle:u")
+    handlers.fight.assert_awaited_once_with("u", "v", "bot", "arena-challenge:battle:u")
     assert _battle_state(context) == (
         [("u", 1020, 1, 0, 1), ("v", 1090, 0, 1, 0)],
         [("u", 11, 12, 8), ("v", 21, 22, 9)],

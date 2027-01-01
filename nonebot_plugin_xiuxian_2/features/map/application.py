@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import inspect
 from ...core.numeric import as_int_like
 from collections.abc import Awaitable, Mapping
 from dataclasses import replace
@@ -13,6 +14,7 @@ from ..combat_settlement.application import CombatSettlementApplication
 from ...core.result import OperationOutcome
 from ...core.errors import DomainError
 from ...infrastructure.database import DatabaseUnitOfWork
+from ...infrastructure.database.ledger import request_hash
 from .schemas import MapNearbyTargetResult
 from .nearby_display_query import select_nearby_display, select_nearby_display_for_user
 from .nearby_display_repository import MapNearbyDisplayReadError, MapNearbyDisplaySqlQueryRepository
@@ -21,6 +23,13 @@ from .random_target_repository import MapRandomTargetSqlQueryRepository
 from .repository import LegacyMapRepository, MapCombatLifecyclePlanSqlRepository, MapCombatLifecycleQueryRepository, MapCombatLifecycleStartSqlRepository, MapDongfuBuildSqlRepository, MapDongfuSqlQueryRepository, MapExploreSettlementSqlRepository, MapExploreStartSqlRepository, MapExploreStatusSqlQueryRepository, MapExploreStatusSqlWriteRepository, MapMissionClaimSqlRepository, MapMissionSqlQueryRepository, MapMissionSqlWriteRepository, MapNearbyPlayersSqlQueryRepository, MapProjectionSqlRepository, MapProjectionSqlWriteRepository, MapSeedPurchaseSqlRepository, MapHomeReturnSqlRepository, MapInteractiveFailureSqlRepository, MapInteractiveSettlementSqlRepository, MapInteractiveSqlQueryRepository, MapInteractiveStartSqlRepository, MapMovementSqlRepository, MapResourceRewardSqlRepository, MapStatusSqlQueryRepository, MapStatusSqlWriteRepository, MapRepository
 
 logger = logging.getLogger(__name__)
+
+_QUEUE_REFUSALS = {'battle_queue_full', 'battle_actor_busy', 'battle_wait_timeout', 'battle_queue_cancelled'}
+_INTERRUPTIONS = {'battle_compute_timeout': '战斗计算超时', 'battle_cancelled': '战斗已取消'}
+
+
+def combat_confirmation(user_id: str, snapshot: str) -> str:
+    return request_hash([str(user_id), snapshot])[:12]
 
 
 def _nearby_display_read_failure(exc: MapNearbyDisplayReadError) -> DomainError:
@@ -45,7 +54,7 @@ class MapCombatRunner(Protocol):
         enemy: dict[str, Any],
         *,
         bot_id: Any,
-    ) -> Awaitable[tuple[Any, str, dict[str, Any]]]: ...
+    ) -> Awaitable[tuple[Any, ...]]: ...
 
 
 # Receipt reconciliation replays an already committed claim; it never writes.
@@ -298,6 +307,11 @@ class MapApplication(LegacyApplication):
         )
     def combat_pending(self, user_id: str): return MapCombatLifecycleQueryRepository(self.game_database,self.player_database).get_pending(user_id)
     def combat_replay(self, operation_id: str, user_id: str): return MapCombatLifecycleQueryRepository(self.game_database,self.player_database).replay_start(operation_id,user_id)
+    def combat_recover_note(self, operation_id: str, user_id: str, snapshot: str) -> bool:
+        return MapCombatLifecycleQueryRepository(self.game_database, self.player_database).record_recover(
+            operation_id, user_id, snapshot,
+        )
+
     async def combat_battle(
         self,
         *,
@@ -308,12 +322,139 @@ class MapApplication(LegacyApplication):
     ) -> tuple[Any, ...]:
         if self._combat_runner is None:
             raise RuntimeError("MapApplication requires a combat runner to execute battles")
+        kwargs = {"bot_id": bot_id}
         if return_status:
+            signature = inspect.signature(self._combat_runner)
             try:
-                return await self._combat_runner(user_id, enemy, bot_id=bot_id, return_status=True)
+                signature.bind(user_id, enemy, **kwargs, return_status=True)
             except TypeError:
-                pass
-        return await self._combat_runner(user_id, enemy, bot_id=bot_id)
+                signature.bind(user_id, enemy, **kwargs)
+            else:
+                kwargs["return_status"] = True
+        return await self._combat_runner(user_id, enemy, **kwargs)
+
+    def combat_reserve(self, *, operation_id: str, user_id: str, snapshot: str):
+        """Reserve once before awaiting the engine. An interrupted run needs review."""
+        payload = {"user_id": user_id, "snapshot": snapshot}
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            prior = self.ledger.begin(uow, operation_id, "map.combat_compute", payload)
+            if prior is None:
+                reservation = self.ledger.get(uow, operation_id, "map.combat_compute")
+                if (not reservation or reservation.status != 'started' or reservation.result_json is not None
+                        or reservation.request_hash != request_hash(payload)):
+                    raise RuntimeError('map combat reservation was not saved')
+                return None
+            outcome = prior.outcome()
+            if outcome and outcome.status == 'rejected' and outcome.code in _INTERRUPTIONS:
+                return outcome
+            plan = dict(outcome.data) if outcome and outcome.ok and outcome.data else {}
+            # 战报只暂存于计算回执，不进入计划、结算快照及其请求哈希。
+            plan.pop('_pending_report', None)
+            return plan
+
+    def combat_interrupted(self, *, operation_id: str, user_id: str, snapshot: str,
+                           reason: str, message: str = '') -> str:
+        """只有明确未提交给计算线程的请求可重新占用原任务。"""
+        action = 'map.combat_compute'
+        if reason in _QUEUE_REFUSALS:
+            finish = OperationOutcome.failed
+            message += '本局尚未开战，请稍后发送「节点战斗」继续原任务，不重复扣体力。'
+        elif reason in _INTERRUPTIONS:
+            finish = OperationOutcome.rejected
+            message = _INTERRUPTIONS[reason] + '，本局不会重打。请联系管理员核对。'
+        else:
+            raise ValueError('unknown battle interruption')
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            prior = self.ledger.get(uow, operation_id, action)
+            if (not prior or prior.status != 'started' or prior.result_json is not None
+                    or prior.request_hash != request_hash({'user_id': user_id, 'snapshot': snapshot})):
+                return '本局已有其他处理记录，请发送「节点战斗」查看当前结果。'
+            self.ledger.finish(uow, finish(
+                operation_id, action, message, code=reason, audit_category='map',
+                data={'reason': reason, 'subject': 'battle'},
+            ))
+        return message
+
+    def combat_freeze(self, *, operation_id: str, user_id: str, snapshot: str, plan: dict[str, Any],
+                      report_nodes=None, report_policy=None):
+        action = "map.combat_compute"
+        receipt = dict(plan)
+        if report_nodes and report_policy is not None:
+            # 临时战报不影响奖励冻结。异常或超大节点仍可在本次结算后直接发送。
+            try:
+                now, max_nodes, keep_hours = report_policy
+                nodes = list(report_nodes[:max_nodes])
+                encoded = json.dumps(nodes, ensure_ascii=False, sort_keys=True, allow_nan=False)
+                if len(encoded.encode('utf-8')) <= 512 * 1024:
+                    receipt['_pending_report'] = {
+                        'owner': user_id, 'nodes': nodes, 'created_at': now,
+                        'expires_at': now + keep_hours * 3600 if keep_hours > 0 else None,
+                    }
+                else:
+                    logger.warning('节点战斗临时战报过大，跳过暂存')
+            except (TypeError, ValueError, RecursionError):
+                logger.warning('节点战斗临时战报格式异常，跳过暂存')
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            prior = self.ledger.get(uow, operation_id, action)
+            if not prior or prior.status != "started" or prior.request_hash != request_hash({"user_id": user_id, "snapshot": snapshot}):
+                raise ValueError("combat computation is not reserved")
+            if '_pending_report' in receipt:
+                # 战斗计算期间可能已经确认放弃，迟到的结果不应重新留下临时战报。
+                forfeited = self.ledger.get(uow, f"map-combat-forfeit:{plan['task_id']}", 'map.combat_forfeit')
+                if forfeited and forfeited.status == 'applied':
+                    receipt.pop('_pending_report')
+            self.ledger.finish(uow, OperationOutcome.applied(
+                operation_id, action, data=receipt, audit_category="map",
+            ))
+
+    def take_combat_report(self, *, operation_id: str, user_id: str, task_id: str,
+                           report_policy=None, pending=False) -> list[Any]:
+        """续结时剔除到期或已禁用的战报，任务结束后无条件移除本人的暂存字段。"""
+        if not task_id or operation_id != f'map-combat-compute:{task_id}':
+            return []
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            record = self.ledger.get(uow, operation_id, 'map.combat_compute')
+            if not record or record.status != 'applied' or not record.result_json:
+                return []
+            receipt = json.loads(record.result_json)
+            data = receipt.get('data')
+            if not isinstance(data, dict) or data.get('task_id') != task_id:
+                return []
+            report = data.get('_pending_report')
+            if not isinstance(report, dict) or report.get('owner') != user_id:
+                return []
+            nodes = []
+            if report_policy is not None and isinstance(report.get('nodes'), list):
+                now, max_nodes, keep_hours = report_policy
+                created = report.get('created_at')
+                expires = report.get('expires_at')
+                if (isinstance(created, (int, float)) and 'expires_at' in report
+                        and (expires is None or isinstance(expires, (int, float)) and now < expires)
+                        and (keep_hours <= 0 or now < created + keep_hours * 3600)):
+                    nodes = report['nodes'][:max_nodes]
+            if pending and nodes:
+                return []
+            MapCombatLifecyclePlanSqlRepository.clear_pending_report(uow, record)
+            return nodes
+
+    def combat_forfeit(self, *, operation_id: str, user_id: str, snapshot: str, confirmation: str):
+        plan = json.loads(snapshot)
+        if (not plan.get("task_id") or plan.get("status") not in {"running", "planned"}
+                or operation_id != f"map-combat-forfeit:{plan['task_id']}"
+                or confirmation != combat_confirmation(user_id, snapshot)):
+            return OperationOutcome.rejected(
+                operation_id, "map.combat_forfeit", "本局确认码无效，请重新查看待结算战斗。",
+                code="operation_conflict", data={"reason": "operation_conflict", "subject": "actor"},
+            )
+        return self._execute(
+            operation_id=operation_id, user_id=user_id, action="map.combat_forfeit",
+            payload={"user_id": user_id, "snapshot": snapshot}, call=lambda: None,
+            uow_call=lambda uow: MapCombatLifecyclePlanSqlRepository(self.player_database).forfeit_in_uow(
+                uow, user_id, snapshot, plan,
+            ),
+            retryable_rejections=("map_combat_settlement_snapshot_write_rejected",),
+        )
+
     def combat_save_plan(self, *, operation_id: str, user_id: str, task_id: str, plan: dict[str, Any]):
         if self._explicit_repository is None:
             return self._execute(
