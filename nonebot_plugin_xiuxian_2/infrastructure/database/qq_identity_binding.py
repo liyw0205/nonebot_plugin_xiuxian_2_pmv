@@ -11,11 +11,11 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import os
 import shutil
-import sqlite3
+import stat
+import uuid
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Any, Callable
@@ -23,8 +23,9 @@ from typing import Any, Callable
 import requests
 from PIL import Image
 
+from ...core.result import OperationOutcome
 from ..clock_parsing import business_now
-from . import backend as db_backend
+from .ledger import OperationLedger, request_hash
 from .uow import DatabaseUnitOfWork
 
 
@@ -184,16 +185,13 @@ class QqIdentityBindingStore:
         appid, openid = str(appid or "").strip(), str(openid or "").strip()
         if not appid or not openid or not self.database.is_file():
             return None
-        try:
-            with DatabaseUnitOfWork(self.database, read_only=True) as uow:
-                if not self._ensure_ready(uow):
-                    return None
-                return uow.query_one(
-                    f"SELECT * FROM {self.TABLE} WHERE appid=? AND openid=? LIMIT 1",
-                    (appid, openid),
-                )
-        except sqlite3.DatabaseError:
-            return None
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            if not self._ensure_ready(uow):
+                return None
+            return uow.query_one(
+                f"SELECT * FROM {self.TABLE} WHERE appid=? AND openid=? LIMIT 1",
+                (appid, openid),
+            )
 
     def get_by_qq(self, appid: str, qq_id: str) -> list[dict[str, Any]]:
         appid, qq_id = str(appid or "").strip(), str(qq_id or "").strip()
@@ -210,19 +208,27 @@ class QqIdentityBindingStore:
     def upsert_binding(
         self, appid: str, openid: str, qq_id: str, active_user_id: str, *, verified_lm: str = ""
     ) -> None:
-        now = datetime.now(timezone.utc).isoformat()
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-            uow.execute(
-                f"INSERT INTO {self.TABLE} (appid,openid,qq_id,active_user_id,avatar_last_modified,created_at,updated_at) "
-                "VALUES(?,?,?,?,?,?,?) "
-                "ON CONFLICT(appid,openid) DO UPDATE SET "
-                "qq_id=excluded.qq_id,active_user_id=excluded.active_user_id,"
-                "avatar_last_modified=excluded.avatar_last_modified,updated_at=excluded.updated_at",
-                (appid, openid, qq_id, active_user_id, verified_lm, now, now),
-            )
+            self.write_binding(uow, appid, openid, qq_id, active_user_id, verified_lm)
+
+    @classmethod
+    def write_binding(cls, uow, appid, openid, qq_id, active_user_id, verified_lm="") -> None:
+        now = business_now().isoformat()
+        uow.execute(
+            f"INSERT INTO {cls.TABLE} (appid,openid,qq_id,active_user_id,avatar_last_modified,created_at,updated_at) "
+            "VALUES(?,?,?,?,?,?,?) "
+            "ON CONFLICT(appid,openid) DO UPDATE SET "
+            "qq_id=excluded.qq_id,active_user_id=excluded.active_user_id,"
+            "avatar_last_modified=excluded.avatar_last_modified,updated_at=excluded.updated_at",
+            (appid, openid, qq_id, active_user_id, verified_lm, now, now),
+        )
+        row = uow.query_one(f"SELECT qq_id,active_user_id FROM {cls.TABLE} WHERE appid=? AND openid=?",
+                            (appid, openid))
+        if not row or row["qq_id"] != qq_id or row["active_user_id"] != active_user_id:
+            raise RuntimeError("binding write was not applied")
 
     def set_active_user_id(self, appid: str, openid: str, active_user_id: str) -> None:
-        now = datetime.now(timezone.utc).isoformat()
+        now = business_now().isoformat()
         with DatabaseUnitOfWork(self.database, immediate=True) as uow:
             uow.execute(
                 f"UPDATE {self.TABLE} SET active_user_id=?, updated_at=? WHERE appid=? AND openid=?",
@@ -240,186 +246,308 @@ def default_game_databases(game_database: str | Path, player_database: str | Pat
     }
 
 
-class PlayerDataInspector:
-    """Read which candidate IDs actually have user_xiuxian profiles."""
+class BindingConflict(Exception):
+    """A specific ownership or recovery conflict safe to show to the player."""
 
-    def __init__(self, databases: dict[str, Path]) -> None:
+
+_ACTION = "info.qq-binding"
+_DATABASES = ("game_db", "player_db", "impart_db", "trade_db")
+
+
+def _directory_id(path: Path) -> list[int] | None:
+    try:
+        entry = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISDIR(entry.st_mode):
+        raise BindingConflict("玩家目录不是普通目录，请联系管理员核对。")
+    return [entry.st_dev, entry.st_ino, entry.st_ctime_ns]
+
+
+def _profile(game, uid):
+    # The role's identity, not its balance or level, is being confirmed.
+    row = game.query_one("SELECT rowid AS rid, * FROM user_xiuxian WHERE user_id=?", (uid,))
+    if not row:
+        return None
+    return [row.get(key) for key in ("rid", "user_name", "create_time")]
+
+
+def _tables(uow):
+    for row in uow.query_all("SELECT name FROM sqlite_master WHERE type='table' "
+                             "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'admin_id_%' "
+                             "ORDER BY name='user_xiuxian', name"):
+        table = str(row["name"])
+        quoted = '"' + table.replace('"', '""') + '"'
+        yield table, quoted, {c["name"] for c in uow.query_all(f"PRAGMA table_info({quoted})")}
+
+
+def _owned_avatars(player, uid: str, protected: set[str]) -> list[str]:
+    if not player.query_one("SELECT 1 FROM sqlite_master WHERE name='avatar' AND type='table'"):
+        return []
+    owned = set()
+    for row in player.query_all("SELECT user_id,main_id,avatar_id,active_id FROM avatar"):
+        owner, main, avatar, active = (str(row[field] or "").strip() for field in
+                                       ("user_id", "main_id", "avatar_id", "active_id"))
+        if owner == uid:
+            if main and main != uid:
+                raise BindingConflict("待清理角色的化身归属不一致，请联系管理员核对。")
+            if avatar and avatar != uid:
+                owned.add(avatar)
+        else:
+            if uid in (main, avatar, active):
+                raise BindingConflict("待清理角色被其他身份的化身引用，请先核对归属。")
+            protected.update((owner, main, avatar, active))
+    return sorted(owned - protected)
+
+
+class PlayerDataInspector:
+    """Freeze a confirmed cleanup, then roll it forward using local commit receipts."""
+
+    def __init__(self, databases: dict[str, Path], players_dir: Path | None = None) -> None:
         self.databases = databases
+        self.game = databases["game_db"]
+        self.players = players_dir if players_dir is not None else self.game.parent / "players"
+        self.archive = self.players.parent / "qq_bind_archived_dirs"
+        self.ledger = OperationLedger()
 
     def profile_summary(self, user_id: str) -> dict[str, Any] | None:
-        db = self.databases["game_db"]
-        if not db.is_file() or not str(user_id or "").strip():
-            return None
-        try:
-            with DatabaseUnitOfWork(db, read_only=True) as uow:
-                row = uow.query_one(
-                    "SELECT user_id,user_name,level,exp,stone FROM user_xiuxian WHERE user_id=? LIMIT 1",
-                    (str(user_id),),
-                )
-                return dict(row) if row is not None else None
-        except sqlite3.DatabaseError:
-            return None
+        with DatabaseUnitOfWork(self.game, read_only=True) as uow:
+            return uow.query_one("SELECT user_id,user_name,level,exp,stone FROM user_xiuxian "
+                                 "WHERE user_id=? LIMIT 1", (str(user_id),))
 
-    def _collect_owned_avatar_ids(self, uid: str, protected: set[str]) -> list[str]:
-        """Return avatar IDs owned by ``uid`` that are not other players' main IDs."""
-        player_db = self.databases.get("player_db")
-        if player_db is None or not player_db.is_file():
-            return []
-        try:
-            with DatabaseUnitOfWork(player_db, read_only=True) as uow:
-                exists = uow.query_one(
-                    "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='avatar'"
-                )
-                if not exists:
-                    return []
-                rows = uow.query_all(
-                    "SELECT avatar_id FROM avatar "
-                    "WHERE CAST(user_id AS TEXT)=? OR CAST(main_id AS TEXT)=?",
-                    (uid, uid),
-                )
-                main_rows = uow.query_all("SELECT CAST(user_id AS TEXT) AS uid FROM avatar")
-                main_ids = {str(r["uid"]) for r in main_rows}
-        except sqlite3.DatabaseError:
-            return []
-        result: list[str] = []
+    def identities(self, *uids):
+        with DatabaseUnitOfWork(self.game, read_only=True) as game:
+            return {uid: _profile(game, uid) for uid in uids}
+
+    def pending_migration(self, appid, owner, qq):
+        with DatabaseUnitOfWork(self.game, read_only=True) as game:
+            row = game.query_one("SELECT operation_id FROM admin_id_update_operations "
+                                 "WHERE status IN ('started','needs_reconcile') LIMIT 1")
+            if row:
+                op = row["operation_id"]
+                old = f"qq-bind-migrate:{appid}:{owner}:{qq}"
+                if op == old or op.startswith(old + ":"):
+                    return op
+                raise BindingConflict("原身份迁移尚未完成，请先恢复原操作。")
+            if game.query_one("SELECT 1 FROM admin_id_swap_operations "
+                              "WHERE status IN ('started','needs_reconcile') LIMIT 1"):
+                raise BindingConflict("角色交换尚未完成，请先恢复原操作。")
+        return None
+
+    def bind_without_cleanup(self, appid, owner, qq, active, binding):
+        with DatabaseUnitOfWork(self.game, immediate=True, require_exists=True) as game:
+            for plan in self._pending(game):
+                if {owner, qq, active}.intersection([plan["keep"], *plan["ids"]]):
+                    raise BindingConflict("存档有未完成的绑定任务，请先恢复原操作。")
+            previous = game.query_one("SELECT qq_id,active_user_id FROM qq_identity_bindings "
+                                      "WHERE appid=? AND openid=?", (appid, owner))
+            if (list(previous.values()) if previous else None) != binding:
+                raise BindingConflict("当前绑定已切换，请重新查询绑定状态。")
+            if owner != qq and _profile(game, owner):
+                raise BindingConflict("当前身份已有存档，请重新绑定。")
+            QqIdentityBindingStore.write_binding(game, appid, owner, qq, active)
+
+    @contextmanager
+    def _locked_databases(self):
+        # Commit game last. A commit failure rolls back the remaining handles;
+        # each already committed database carries its own durable step receipt.
+        with ExitStack() as stack:
+            yield {key: stack.enter_context(DatabaseUnitOfWork(self.databases[key], immediate=True,
+                                                               require_exists=True)) for key in _DATABASES}
+
+    @staticmethod
+    def _pending(game):
+        rows = game.query_all("SELECT operation_id,request_hash,result_json FROM operation_ledger "
+                              "WHERE operation_id GLOB 'qq-bind:*' AND action=? AND status='started'", (_ACTION,))
         for row in rows:
-            avatar_id = str(row["avatar_id"] or "").strip()
-            if not avatar_id or avatar_id == uid or avatar_id in protected:
+            plan = json.loads(row["result_json"])["data"]
+            if request_hash(plan) != row["request_hash"] or plan["op"] != row["operation_id"]:
+                raise BindingConflict("绑定恢复记录损坏，请联系管理员核对。")
+            yield plan
+
+    def pending(self, appid: str, openid: str) -> dict | None:
+        with DatabaseUnitOfWork(self.game, read_only=True) as game:
+            return next((p for p in self._pending(game) if (p["app"], p["owner"]) == (appid, openid)), None)
+
+    @staticmethod
+    def _check_bindings(game, plan):
+        protected = set(plan["protected"])
+        own = None
+        for row in game.query_all("SELECT appid,openid,qq_id,active_user_id FROM qq_identity_bindings"):
+            if (row["appid"], row["openid"]) == (plan["app"], plan["owner"]):
+                own = [row["qq_id"], row["active_user_id"]]
+            else:
+                protected.update((row["openid"], row["qq_id"], row["active_user_id"]))
+        if own != plan["binding"]:
+            raise BindingConflict("当前绑定已切换，请重新核对绑定状态。")
+        if protected.intersection(plan["ids"]) or (plan["migrate"] and plan["owner"] in protected):
+            raise BindingConflict("待处理角色仍关联其他绑定，请先联系管理员核对。")
+        return protected
+
+    def freeze(self, *, appid, owner, qq, keep, drop, binding, migrate=False, protected=()) -> dict:
+        plan = dict(op="qq-bind:" + uuid.uuid4().hex, app=appid, owner=owner, qq=qq, keep=keep,
+                    ids=[drop], protected=list(protected), migrate=migrate, binding=binding,
+                    players=str(self.players.resolve()))
+        with self._locked_databases() as db:
+            game = db["game_db"]
+            protected_ids = self._check_bindings(game, plan)
+            protected_ids.add(keep)
+            avatars = _owned_avatars(db["player_db"], drop, protected_ids)
+            if migrate and avatars:
+                raise BindingConflict("目标QQ已有化身关系，请联系管理员核对。")
+            plan["ids"].extend(avatars)
+            plan["profiles"] = {uid: _profile(game, uid) for uid in [keep, *plan["ids"]] if uid}
+            if (keep and not plan["profiles"][keep]) or bool(plan["profiles"][drop]) == migrate:
+                raise BindingConflict("保留或清理的角色已不存在，或目标QQ已有存档，请重新查询。")
+            for uid in [*plan["ids"], keep]:
+                if uid and (uid in (".", "..") or any(c in uid for c in "/\\:\x00") or len(uid.encode()) > 210):
+                    raise BindingConflict("玩家目录名称无效，请联系管理员核对。")
+            _directory_id(self.players)
+            plan["directories"] = {uid: _directory_id(self.players / uid) for uid in plan["ids"]}
+            self._validate(db, plan)
+        return plan
+
+    def _done(self, uow, plan, step):
+        receipt = self.ledger.get(uow, plan["op"], f"{_ACTION}.{step}")
+        if receipt is None:
+            return False
+        if receipt.request_hash != request_hash(plan) or receipt.status != "applied":
+            raise BindingConflict("绑定步骤回执不一致，请联系管理员核对。")
+        return True
+
+    def _mark(self, uow, plan, step):
+        action = f"{_ACTION}.{step}"
+        self.ledger.begin(uow, plan["op"], action, plan)
+        self.ledger.finish(uow, OperationOutcome.applied(plan["op"], action, data={"step": step}))
+
+    def _validate(self, db, plan):
+        game, player = db["game_db"], db["player_db"]
+        protected = self._check_bindings(game, plan)
+        protected.add(plan["keep"])
+        avatars = _owned_avatars(player, plan["ids"][0], protected)
+        expected = [] if self._done(player, plan, "player_db") else plan["ids"][1:]
+        if avatars != expected or protected.intersection(plan["ids"]):
+            raise BindingConflict("化身归属已改变，请核对原存档和化身后重新绑定。")
+        for uid, identity in plan["profiles"].items():
+            if _profile(game, uid) != identity:
+                raise BindingConflict("保留或清理的角色已被更换，请核对存档后重新绑定。")
+        for _, table, columns in _tables(game):
+            if "sect_owner" in columns:
+                for uid in plan["ids"]:
+                    if game.query_one(f"SELECT 1 FROM {table} WHERE CAST(sect_owner AS TEXT)=?", (uid,)):
+                        raise BindingConflict("待清理角色仍是宗主，请先转让宗主后重新绑定。")
+        if str(self.players.resolve()) != plan["players"]:
+            raise BindingConflict("玩家目录位置已改变，请联系管理员核对。")
+
+    def _start(self, plan):
+        with self._locked_databases() as db:
+            game = db["game_db"]
+            for other in self._pending(game):
+                if other == plan:
+                    return
+                if set(filter(None, [plan["keep"], *plan["ids"]])).intersection([other["keep"], *other["ids"]]):
+                    raise BindingConflict("该角色已有绑定任务待恢复，请先完成原操作。")
+            self._validate(db, plan)
+            for uid, identity in plan["directories"].items():
+                if _directory_id(self.players / uid) != identity:
+                    raise BindingConflict("待清理目录已更换，请先核对存档后重新绑定。")
+            if self.ledger.begin(game, plan["op"], _ACTION, plan):
+                raise BindingConflict("这次绑定已处理，请查询绑定状态。")
+            payload = dict(status="started", action=_ACTION, operation_id=plan["op"], data=plan)
+            changed = game.execute("UPDATE operation_ledger SET result_json=? WHERE operation_id=? AND action=?",
+                                   (json.dumps(payload, ensure_ascii=False), plan["op"], _ACTION))
+            if changed.rowcount != 1:
+                raise RuntimeError("binding plan was not saved")
+
+    def _isolate(self, plan, *, purging=False):
+        _directory_id(self.players)
+        _directory_id(self.archive)
+        for uid, identity in plan["directories"].items():
+            source = self.players / uid
+            target = self.archive / f"{uid}_{plan['op'].split(':')[-1]}"
+            original, isolated = _directory_id(source), _directory_id(target)
+            if original is not None:
+                if purging or original != identity or isolated is not None:
+                    raise BindingConflict("原位置发现新玩家目录，已停止清理，请联系管理员核对。")
+                self.archive.mkdir(mode=0o700, parents=True, exist_ok=True)
+                source.rename(target)
+                isolated = _directory_id(target)
+            if isolated is not None:
+                if identity is None or isolated[:2] != identity[:2]:
+                    raise BindingConflict("隔离目录不属于此次绑定，请联系管理员核对。")
+                if purging and not plan["migrate"]:
+                    shutil.rmtree(target)
+            elif identity and (not purging or plan["migrate"]):
+                raise BindingConflict("原玩家目录及隔离目录均未找到，请联系管理员核对。")
+
+    @staticmethod
+    def _clean(uow, key, plan):
+        changed = 0
+        for name, table, columns in _tables(uow):
+            if "user_id" not in columns or (plan["migrate"] and key == "game_db" and name == "user_xiuxian"):
                 continue
-            if avatar_id in main_ids:
-                continue  # Never cascade into another main identity's avatar mapping.
-            if avatar_id not in result:
-                result.append(avatar_id)
-        return result
+            for uid in plan["ids"]:
+                if name == "partner" and "partner_id" in columns:
+                    uow.execute("UPDATE partner SET partner_id=NULL,bind_time=NULL,affection=0 "
+                                "WHERE CAST(partner_id AS TEXT)=?", (uid,))
+                    if uow.query_one("SELECT 1 FROM partner WHERE CAST(partner_id AS TEXT)=?", (uid,)):
+                        raise RuntimeError("partner unbind was not applied")
+                cursor = uow.execute(f"DELETE FROM {table} WHERE CAST(user_id AS TEXT)=?", (uid,))
+                changed += int(cursor.rowcount > 0)
+                if uow.query_one(f"SELECT 1 FROM {table} WHERE CAST(user_id AS TEXT)=?", (uid,)):
+                    raise RuntimeError("player cleanup was not applied")
+        return changed
 
-    def delete_player_profile(
-        self,
-        user_id: str,
-        protected_ids: tuple[str, ...] = (),
-        *,
-        _cascade_avatars: bool = True,
-    ) -> int:
-        """Remove a discarded candidate ID from all four databases and its JSON directory.
+    def clean(self, plan) -> int:
+        self._start(plan)
+        changed = 0
+        with self._locked_databases() as db:
+            game = db["game_db"]
+            if self._done(game, plan, "game_db"):
+                return 0
+            self._validate(db, plan)
+            self._isolate(plan)
+            self._mark(game, plan, "isolated")
+            for key in reversed(_DATABASES):
+                if not self._done(db[key], plan, key):
+                    changed += self._clean(db[key], key, plan)
+                    self._mark(db[key], plan, key)
+        return changed
 
-        Only used after the player explicitly confirmed the strongly-worded
-        deletion prompt. Foreign keys are kept safe by clearing child tables first.
-        Other players' ``partner`` rows are unbound (NULL defaults) rather than
-        deleted, shared ``group_id`` columns are never matched by user ID, and
-        orphaned avatar characters owned by the discarded ID are cleaned up too.
-        """
+    def finish(self, plan):
+        with self._locked_databases() as db:
+            game = db["game_db"]
+            if not all(self._done(db[key], plan, key) for key in _DATABASES):
+                raise BindingConflict("绑定清理步骤尚未完成，请重试。")
+            self._check_bindings(game, plan)
+            keep = plan["keep"]
+            active = plan["qq"] if plan["migrate"] else keep
+            if keep and _profile(game, active) != plan["profiles"][keep]:
+                raise BindingConflict("未找到原保留存档，请联系管理员核对。")
+            discarded = [keep] if plan["migrate"] else plan["ids"]
+            if any(_profile(game, uid) for uid in discarded):
+                raise BindingConflict("原角色位置已有新存档，请联系管理员核对。")
+            if not plan["migrate"]:
+                self._isolate(plan, purging=True)
+            self._mark(game, plan, "directories")
+            if plan["app"]:
+                QqIdentityBindingStore.write_binding(game, plan["app"], plan["owner"], plan["qq"], active)
+            self.ledger.finish(game, OperationOutcome.applied(plan["op"], _ACTION, data={"active": active}))
+
+    def delete_player_profile(self, user_id: str, protected_ids: tuple[str, ...] = ()) -> int:
         uid = str(user_id or "").strip()
-        protected = {str(x).strip() for x in protected_ids if str(x or "").strip()}
-        protected.add(uid)
-        if not uid or uid in {str(x) for x in protected_ids}:
+        if not uid or uid in protected_ids:
             return 0
-
-        # Bound main identities (QQ numbers / openids) are never collateral damage.
-        game_db = self.databases.get("game_db")
-        if game_db is not None and game_db.is_file():
-            try:
-                with DatabaseUnitOfWork(game_db, read_only=True) as uow:
-                    if uow.query_one(
-                        "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name=?",
-                        (QqIdentityBindingStore.TABLE,),
-                    ):
-                        for row in uow.query_all(
-                            f"SELECT qq_id, openid, active_user_id FROM {QqIdentityBindingStore.TABLE}"
-                        ):
-                            for field in ("qq_id", "openid", "active_user_id"):
-                                value = str(row[field] or "").strip()
-                                if value and value != uid:
-                                    protected.add(value)
-            except sqlite3.DatabaseError:
-                pass
-
-        avatar_ids = (
-            self._collect_owned_avatar_ids(uid, protected) if _cascade_avatars else []
-        )
-
-        removed_tables = 0
-        for key, db in self.databases.items():
-            if not db.is_file():
-                continue
-            with DatabaseUnitOfWork(db, immediate=True) as uow:
-                tables = [
-                    str(r["name"])
-                    for r in uow.query_all(
-                        "SELECT name FROM sqlite_master WHERE type='table' "
-                        "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'admin_id_%'"
-                    )
-                ]
-                # Only per-player ownership columns are deleted. group_id is a
-                # shared group/team ID, active_id/partner_id reference other rows.
-                columns_to_clean = {"user_id"}
-                if key == "player_db":
-                    columns_to_clean.add("main_id")
-                if key == "game_db":
-                    columns_to_clean.add("sect_owner")
-                plan: list[tuple[str, str]] = []
-                table_columns: dict[str, set[str]] = {}
-                for table in tables:
-                    cols = {
-                        str(c["name"])
-                        for c in uow.query_all(f'PRAGMA table_info("{table.replace(chr(34), chr(34) * 2)}")')
-                    }
-                    table_columns[table] = cols
-                    for col in sorted(cols & columns_to_clean):
-                        if col == "main_id" and table != "avatar":
-                            continue
-                        if table == "user_xiuxian" and col == "user_id":
-                            continue  # delete main profile row last
-                        plan.append((table, col))
-                # Reset other players' partner rows to official unbind defaults
-                # instead of deleting the counterpart's whole partner row.
-                if "partner" in table_columns and "partner_id" in table_columns["partner"]:
-                    try:
-                        uow.execute(
-                            "UPDATE partner SET partner_id=NULL, bind_time=NULL, affection=0 "
-                            "WHERE CAST(partner_id AS TEXT)=?",
-                            (uid,),
-                        )
-                    except sqlite3.DatabaseError:
-                        pass
-                for table, col in plan:
-                    try:
-                        cur = uow.execute(
-                            f'DELETE FROM "{table.replace(chr(34), chr(34) * 2)}" '
-                            f'WHERE CAST("{col}" AS TEXT)=?',
-                            (uid,),
-                        )
-                        removed_tables += 1 if (cur.rowcount or 0) else 0
-                    except sqlite3.DatabaseError:
-                        continue
-                if "user_xiuxian" in tables:
-                    try:
-                        uow.execute("DELETE FROM user_xiuxian WHERE CAST(user_id AS TEXT)=?", (uid,))
-                    except sqlite3.DatabaseError:
-                        pass
-                # Clear QQ binding rows pointing at the discarded ID so stale rows never resurrect it.
-                try:
-                    uow.execute(f"DELETE FROM {QqIdentityBindingStore.TABLE} WHERE active_user_id=?", (uid,))
-                except sqlite3.DatabaseError:
-                    pass
-
-        # Cascade only after the main row's avatar mapping is gone, and re-check
-        # protected identities before deleting each avatar character.
-        for avatar_id in avatar_ids:
-            peer_avatars = (set(avatar_ids) - {avatar_id})
-            removed_tables += self.delete_player_profile(
-                avatar_id,
-                protected_ids=tuple(sorted((protected - {uid}) | peer_avatars)),
-                _cascade_avatars=False,
-            )
-
-        players_root = self.databases["game_db"].parent / "players"
-        target_dir = players_root / uid
-        if target_dir.is_dir() and not target_dir.is_symlink():
-            shutil.rmtree(target_dir, ignore_errors=True)
-        return removed_tables
+        plan = self.pending("", uid) or self.freeze(appid="", owner=uid, qq="", keep="", drop=uid,
+                                                    binding=None, protected=protected_ids)
+        count = self.clean(plan)
+        self.finish(plan)
+        return count
 
 
 __all__ = [
     "AvatarProbe",
+    "BindingConflict",
     "QqIdentityBindingStore",
     "PlayerDataInspector",
     "default_game_databases",

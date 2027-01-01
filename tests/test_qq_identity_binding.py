@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -18,6 +19,7 @@ from PIL import Image
 from nonebot_plugin_xiuxian_2.features.info.migrations import apply_qq_identity_binding_game
 from nonebot_plugin_xiuxian_2.features.info.qq_identity_service import (
     QqIdentityService,
+    _PENDING_CHOICES,
     _runtime_cache,
     resolve_bound_active_id,
 )
@@ -62,6 +64,8 @@ class _FakeResponse:
 
 class QqIdentityBindingTests(unittest.TestCase):
     def setUp(self) -> None:
+        _PENDING_CHOICES.clear()
+        self.addCleanup(_PENDING_CHOICES.clear)
         _runtime_cache["ts"] = 0.0
         _runtime_cache["map"] = {}
         self.temp = tempfile.TemporaryDirectory()
@@ -291,6 +295,9 @@ class QqIdentityBindingTests(unittest.TestCase):
             self.assertEqual(str(row["main_id"]), QQ_1)
             self.assertEqual(str(row["avatar_id"]), avatar_id)
             self.assertEqual(str(row["active_id"]), avatar_id)
+            status = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument="")[1]
+            self.assertIn(avatar_id, status)
+            self.assertIn("化身", status)
 
             is_user, user_info, msg = player_checks.check_user(mapped_event)
             self.assertTrue(is_user, msg)
@@ -307,7 +314,62 @@ class QqIdentityBindingTests(unittest.TestCase):
             with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as uow:
                 other_row = uow.query_one("SELECT * FROM teams WHERE user_id='OTHER_USER'")
                 self.assertIsNotNone(other_row)
-                self.assertTrue(other_row["group_id"])
+                self.assertEqual(other_row["group_id"], OPENID_1)
+
+    def test_migration_resumes_after_game_commit_before_binding(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.admin.id_update_repository import AdminIdUpdateSqlRepository
+
+        self._add_profile(OPENID_1, "旧身", stone=234)
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            player.execute("INSERT INTO user_xiuxian VALUES(?, '随身物品')", (OPENID_1,))
+        (self.players_dir / OPENID_1).mkdir()
+        (self.players_dir / OPENID_1 / "save").write_text("原存档", encoding="utf-8")
+        args = dict(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        with patch.object(AdminIdUpdateSqlRepository, "_after_database_step", side_effect=OSError("stop")):
+            ok, msg = self._service().handle(**args)
+        self.assertFalse(ok, msg)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertIsNone(self.inspector_profile(OPENID_1))
+        self.assertEqual(self.inspector_profile(QQ_1)["stone"], 234)
+        self.assertTrue((self.players_dir / OPENID_1).is_dir())
+        _PENDING_CHOICES.clear()
+        ok, msg = self._service().handle(**args)
+        self.assertTrue(ok, msg)
+        self.assertEqual(resolve_bound_active_id(APPID_A, OPENID_1), QQ_1)
+        self.assertEqual((self.players_dir / QQ_1 / "save").read_text(encoding="utf-8"), "原存档")
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
+            self.assertEqual(player.query_one("SELECT item FROM user_xiuxian WHERE user_id=?", (QQ_1,))["item"], "随身物品")
+
+    def test_migration_conflict_never_recleans_a_new_qq_profile(self) -> None:
+        self._add_profile(OPENID_1, "旧身", stone=123)
+        def register_new_qq(operation_id, old_id, new_id):
+            self._add_profile(new_id, "新注册", stone=987)
+            return SimpleNamespace(ok=False, code="user_id_conflict", message="ID已占用")
+
+        service = self._service(migrator=lambda: SimpleNamespace(update=register_new_qq))
+        args = dict(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        ok, msg = service.handle(**args)
+        self.assertFalse(ok, msg)
+        self.assertIn("占用", msg)
+        self.assertFalse(self._service().handle(**args)[0])
+        self.assertEqual(self.inspector_profile(QQ_1)["stone"], 987)
+        self.assertEqual(self.inspector_profile(OPENID_1)["stone"], 123)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+
+    def test_pending_map_battle_prevents_migration_and_preserves_plan(self) -> None:
+        self._add_profile(OPENID_1, "旧身", stone=123)
+        snapshot = '{"status":"planned","task_id":"frozen-battle"}'
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            player.execute("CREATE TABLE map_combat_settlement(user_id TEXT PRIMARY KEY,snapshot TEXT)")
+            player.execute("INSERT INTO map_combat_settlement VALUES(?,?)", (OPENID_1, snapshot))
+        ok, msg = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        self.assertFalse(ok, msg)
+        self.assertIn("地图", msg)
+        self.assertIsNone(self.inspector_profile(QQ_1))
+        self.assertEqual(self.inspector_profile(OPENID_1)["stone"], 123)
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
+            self.assertEqual(player.query_one("SELECT snapshot FROM map_combat_settlement WHERE user_id=?",
+                                              (OPENID_1,))["snapshot"], snapshot)
 
     def test_delete_discarded_profile_cleans_orphan_avatars_and_unbinds_partner(self) -> None:
         from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player
@@ -358,6 +420,169 @@ class QqIdentityBindingTests(unittest.TestCase):
             # Other player's team/group rows untouched.
             self.assertIsNotNone(uow.query_one("SELECT * FROM teams WHERE group_id=?", (shared_group,)))
             self.assertIsNone(uow.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (avatar_id,)))
+
+    def _choose_qq(self):
+        self._add_profile(OPENID_1, name="旧号")
+        self._add_profile(QQ_1, name="保留号", stone=888)
+        service = self._service()
+        for argument in (QQ_1, "选择QQ"):
+            ok, message = service.handle(raw_openid=OPENID_1, appid=APPID_A, argument=argument)
+            self.assertTrue(ok, message)
+        return service
+
+    def test_interrupted_cleanup_resumes_after_trade_delete_failure(self) -> None:
+        for key in ("player_db", "trade_db"):
+            with DatabaseUnitOfWork(self.databases[key], immediate=True) as uow:
+                uow.execute("INSERT INTO user_xiuxian VALUES(?, '旧物')", (OPENID_1,))
+        with DatabaseUnitOfWork(self.databases["trade_db"], immediate=True) as uow:
+            uow.execute("CREATE TRIGGER stop_delete BEFORE DELETE ON user_xiuxian "
+                        "BEGIN SELECT RAISE(ABORT, 'interrupted'); END")
+        service = self._choose_qq()
+        args = dict(raw_openid=OPENID_1, appid=APPID_A, argument=f"确认删除 {QQ_1[-6:]}")
+        ok, message = service.handle(**args)
+        self.assertFalse(ok, message)
+        self.assertNotIn("已永久清理", message)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertEqual(self.inspector_profile(QQ_1)["stone"], 888)
+        with DatabaseUnitOfWork(self.databases["trade_db"], immediate=True) as uow:
+            uow.execute("DROP TRIGGER stop_delete")
+        # Simulate restart without the in-memory prompt or the original service.
+        _PENDING_CHOICES.clear()
+        ok, message = self._service().handle(**args)
+        self.assertTrue(ok, message)
+        self.assertEqual(resolve_bound_active_id(APPID_A, OPENID_1), QQ_1)
+        self.assertIsNone(self.inspector_profile(OPENID_1))
+        for key in ("player_db", "trade_db"):
+            with DatabaseUnitOfWork(self.databases[key], read_only=True) as uow:
+                self.assertIsNone(uow.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (OPENID_1,)))
+
+    def _confirm(self, service=None):
+        return (service or self._service()).handle(raw_openid=OPENID_1, appid=APPID_A,
+                                                   argument=f"确认删除 {QQ_1[-6:]}")
+
+    def test_database_commit_failure_keeps_local_receipts_for_restart(self) -> None:
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            player.execute("INSERT INTO user_xiuxian VALUES(?, '角色物品')", (OPENID_1,))
+            player.execute("CREATE TABLE hold(ref TEXT REFERENCES user_xiuxian(user_id) "
+                           "DEFERRABLE INITIALLY DEFERRED)")
+            player.execute("INSERT INTO hold VALUES(?)", (OPENID_1,))
+        with DatabaseUnitOfWork(self.databases["trade_db"], immediate=True) as trade:
+            trade.execute("INSERT INTO user_xiuxian VALUES(?, '旧物')", (OPENID_1,))
+        service = self._choose_qq()
+        ok, message = self._confirm(service)
+        self.assertFalse(ok, message)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertIsNotNone(self.inspector_profile(OPENID_1))
+        with DatabaseUnitOfWork(self.databases["trade_db"], immediate=True) as trade:
+            self.assertIsNone(trade.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (OPENID_1,)))
+            self.assertEqual(trade.query_one("SELECT status FROM operation_ledger "
+                                             "WHERE action='info.qq-binding.trade_db'")["status"], "applied")
+            trade.execute("INSERT INTO user_xiuxian VALUES(?, '新物')", (OPENID_1,))
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            self.assertIsNotNone(player.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (OPENID_1,)))
+            player.execute("DELETE FROM hold")
+        _PENDING_CHOICES.clear()
+        ok, message = self._confirm()
+        self.assertTrue(ok, message)
+        self.assertEqual(resolve_bound_active_id(APPID_A, OPENID_1), QQ_1)
+        with DatabaseUnitOfWork(self.databases["trade_db"], read_only=True) as trade:
+            self.assertEqual(trade.query_one("SELECT item FROM user_xiuxian WHERE user_id=?", (OPENID_1,))["item"], "新物")
+
+    def test_restart_after_isolation_keeps_recreated_directory_and_original_avatar(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player
+
+        avatar = "AVATAR_DROP"
+        self._add_profile(avatar, "化身")
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            apply_avatar_identity_player(player)
+            player.execute("INSERT INTO avatar VALUES(?,?,?,?,?)", (OPENID_1, OPENID_1, avatar, avatar, "2026"))
+        self.players_dir = self.root / "alternate" / "players"
+        for uid in (QQ_1, OPENID_1, avatar):
+            directory = self.players_dir / uid
+            directory.mkdir(parents=True)
+            (directory / "save").write_text("原存档", encoding="utf-8")
+        with patch("shutil.rmtree", side_effect=PermissionError("busy")):
+            ok, message = self._confirm(self._choose_qq())
+        self.assertFalse(ok, message)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertIsNone(self.inspector_profile(avatar))
+        self.assertFalse((self.players_dir / avatar).exists())
+        _PENDING_CHOICES.clear()
+        rebuilt = self.players_dir / OPENID_1
+        rebuilt.mkdir()
+        (rebuilt / "save").write_text("新存档", encoding="utf-8")
+        ok, message = self._confirm()
+        self.assertFalse(ok, message)
+        self.assertEqual((rebuilt / "save").read_text(encoding="utf-8"), "新存档")
+        rebuilt.rename(self.root / "recovered")
+        ok, message = self._confirm()
+        self.assertTrue(ok, message)
+        self.assertEqual((self.players_dir / QQ_1 / "save").read_text(encoding="utf-8"), "原存档")
+        self.assertEqual(list((self.players_dir.parent / "qq_bind_archived_dirs").iterdir()), [])
+
+    def test_final_binding_failure_resumes_without_deleting_new_rows(self) -> None:
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as game:
+            game.execute("CREATE TRIGGER block_switch BEFORE INSERT ON qq_identity_bindings "
+                         "BEGIN SELECT RAISE(IGNORE); END")
+        ok, message = self._confirm(self._choose_qq())
+        self.assertFalse(ok, message)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        _PENDING_CHOICES.clear()
+        ok, status = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument="")
+        self.assertIn("确认删除", status)
+        self.assertFalse(self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument="选择当前")[0])
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as game:
+            game.execute("DROP TRIGGER block_switch")
+            game.execute("INSERT INTO extra_user VALUES(?, '恢复后新增')", (OPENID_1,))
+        ok, message = self._confirm()
+        self.assertTrue(ok, message)
+        self.assertEqual(resolve_bound_active_id(APPID_A, OPENID_1), QQ_1)
+        with DatabaseUnitOfWork(self.databases["game_db"], read_only=True) as game:
+            self.assertIsNotNone(game.query_one("SELECT 1 FROM extra_user WHERE user_id=?", (OPENID_1,)))
+
+    def test_expiry_is_two_minutes_from_choice_and_status_uses_active_role(self) -> None:
+        self._add_profile(OPENID_1, "旧号")
+        self._add_profile(QQ_1, "生效号", stone=4321)
+        svc = self._service()
+        now = datetime(2027, 1, 1, tzinfo=timezone.utc)
+        svc.clock = SimpleNamespace(now=lambda: now)
+        args = dict(raw_openid=OPENID_1, appid=APPID_A)
+        self.assertTrue(svc.handle(**args, argument=QQ_1)[0])
+        now += timedelta(seconds=170)
+        self.assertIn("2 分钟", svc.handle(**args, argument="选择QQ")[1])
+        now += timedelta(seconds=119)
+        self.assertTrue(self._confirm(svc)[0])
+        status = svc.handle(**args, argument="")[1]
+        self.assertIn("生效号", status)
+        self.assertIn("4321", status)
+
+    def test_expired_token_and_new_binding_request_cancel_unconfirmed_deletion(self) -> None:
+        svc = self._choose_qq()
+        svc.clock = SimpleNamespace(now=lambda: datetime.now(timezone.utc) + timedelta(seconds=125))
+        self.assertFalse(self._confirm(svc)[0])
+        svc = self._choose_qq()
+        self.assertTrue(svc.handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)[0])
+        self.assertFalse(self._confirm(svc)[0])
+        self.assertIsNotNone(self.inspector_profile(OPENID_1))
+
+    def test_binding_and_sect_ownership_rechecked_at_confirmation(self) -> None:
+        svc = self._choose_qq()
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as game:
+            game.execute("CREATE TABLE sects(sect_id INTEGER PRIMARY KEY, sect_owner TEXT)")
+            game.execute("INSERT INTO sects VALUES(1, ?)", (OPENID_1,))
+        ok, message = self._confirm(svc)
+        self.assertFalse(ok, message)
+        self.assertIn("宗主", message)
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as game:
+            self.assertEqual(game.query_one("SELECT sect_owner FROM sects")["sect_owner"], OPENID_1)
+            game.execute("UPDATE sects SET sect_owner='另一人'")
+        self.store.upsert_binding(APPID_B, "other", "123456", OPENID_1)
+        ok, message = self._confirm(svc)
+        self.assertFalse(ok, message)
+        self.assertIn("其他绑定", message)
+        self.assertEqual(self.store.get_by_openid(APPID_B, "other")["active_user_id"], OPENID_1)
+        self.assertIsNotNone(self.inspector_profile(OPENID_1))
+        self.assertEqual(self.inspector_profile(QQ_1)["stone"], 888)
 
     def test_mismatch_avatar_is_rejected_without_side_effects(self) -> None:
         def fetcher(url, **kw):
