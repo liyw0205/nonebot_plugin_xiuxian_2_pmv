@@ -19,6 +19,7 @@ from .schemas import MAX_CLOUD_LIST_BYTES
 
 LOCAL_KEEP_DAYS = 7
 CLOUD_KEEP_DAYS = 10
+DB_BACKUP_LOCAL_KEEP_MIN = 3
 # Background retention cleans in bounded batches instead of sharing the
 # 1000-item interactive listing cap. Large historical backlogs are listed in
 # full (bounded by bytes) and drained oldest-first across several passes.
@@ -213,10 +214,73 @@ def cleanup_local_backups(root: str | Path, now: datetime) -> tuple[bool, str]:
     return True, message
 
 
+def cleanup_local_db_backups(
+    directory: str | Path,
+    now: datetime,
+    *,
+    keep_min: int = DB_BACKUP_LOCAL_KEEP_MIN,
+    keep_days: int = LOCAL_KEEP_DAYS,
+) -> tuple[bool, str]:
+    """Clean expired standard ``db_backup_*.zip`` files, keeping newest ``keep_min``.
+
+    Only regular non-symlink files directly inside ``directory`` matching the
+    database backup filename pattern are eligible; directory symlinks are rejected.
+    """
+    directory = Path(directory)
+    try:
+        if directory.is_symlink() or any(p.is_symlink() for p in directory.parents):
+            return False, f"本地数据库备份目录不能是符号链接: {directory}"
+        entries = os.scandir(directory)
+    except FileNotFoundError:
+        return True, "本地数据库备份目录不存在，无需清理"
+    except OSError as exc:
+        return False, str(exc)
+
+    cutoff = now.timestamp() - timedelta(days=keep_days).total_seconds()
+    candidates: list[tuple[float, str, Path]] = []
+    errors: list[str] = []
+    with entries:
+        for entry in entries:
+            if not is_known_backup_name("db_backup", entry.name):
+                continue
+            try:
+                metadata = entry.stat(follow_symlinks=False)
+                if not stat.S_ISREG(metadata.st_mode):
+                    continue
+                stamp = re.search(r"\d{8}_\d{6}", entry.name).group(0)
+                try:
+                    created = datetime.strptime(stamp, "%Y%m%d_%H%M%S").replace(tzinfo=now.tzinfo)
+                    timestamp = created.timestamp()
+                except ValueError:
+                    timestamp = metadata.st_mtime
+                candidates.append((timestamp, entry.name, Path(entry.path)))
+            except OSError as exc:
+                errors.append(f"{entry.name}: {exc}")
+
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    keep_count = max(0, int(keep_min))
+    deleted = 0
+    for timestamp, _name, file_path in candidates[keep_count:]:
+        if timestamp >= cutoff:
+            continue
+        try:
+            file_path.unlink()
+            deleted += 1
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            errors.append(f"{_name}: {exc}")
+    message = f"本地数据库旧备份清理完成：删除{deleted}个（保留最近{keep_count}个，超{keep_days}天旧包清理）"
+    if errors:
+        return False, f"{message}；清理部分失败: {'; '.join(errors)}"
+    return True, message
+
+
 def finish_backup(
     path: Path, *, cloud_enabled: bool, upload: Callable[[], tuple[bool, str]],
     cleanup_local: Callable[[], tuple[bool, str]],
     cleanup_cloud: Callable[[], tuple[bool, str]], defer_cloud_cleanup: bool = False,
+    cleanup_local_extra: Callable[[], tuple[bool, str]] | None = None,
 ) -> tuple[bool, str, bool]:
     """Create already succeeded: report partial failure without losing that fact."""
     if not cloud_enabled:
@@ -240,6 +304,13 @@ def finish_backup(
         path.unlink()
     except Exception as exc:
         return False, f"备份已上传: {path.name}；本次本地备份删除部分失败: {exc}", True
+    if cleanup_local_extra is not None:
+        # Best-effort local age cleanup also runs in cloud mode so failed/expired
+        # historical local archives never accumulate indefinitely on disk.
+        try:
+            cleanup_local_extra()
+        except Exception:
+            pass
     if not defer_cloud_cleanup:
         try:
             cleaned, message = cleanup_cloud()

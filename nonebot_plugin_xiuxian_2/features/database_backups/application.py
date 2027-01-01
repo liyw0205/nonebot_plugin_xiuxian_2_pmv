@@ -53,6 +53,9 @@ class DatabaseBackupApplication:
                 upload=lambda: self._repository.upload_cloud_backup(archive_path),
                 cleanup_local=self._repository.cleanup_known_local_backups,
                 cleanup_cloud=self._runtime.database_backup_cleanup_cloud,
+                cleanup_local_extra=getattr(
+                    self._repository, "cleanup_old_local_db_backups", None
+                ),
             )
             if not completed:
                 return False, f"数据库{message}，已备份: {', '.join(database_names)}"
