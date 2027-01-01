@@ -240,25 +240,49 @@ def build_battle_rewards(
     )
 
 
-async def _send_explore_response(bot: Bot, event, response: dict) -> None:
-    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+def _explore_participants(owner_id: str, snapshot: Any) -> tuple[str, ...]:
+    # 只授权同时在冻结队伍和结算成员中的玩家。旧回执缺少这些信息时仅本人可见。
+    if not isinstance(snapshot, dict):
+        return (owner_id,)
+    team, members = snapshot.get("team"), snapshot.get("members")
+    if not isinstance(team, dict) or str(team.get("leader", "")) != owner_id:
+        return (owner_id,)
+    roster = team.get("members")
+    if not isinstance(roster, list) or not isinstance(members, list):
+        return (owner_id,)
+
+    def valid_id(value: Any) -> bool:
+        return type(value) in (str, int) and value != "" and str(value) == str(value).strip()
+
+    team_ids = {str(uid) for uid in roster if valid_id(uid)}
+    settled_ids = {
+        str(member["user_id"]) for member in members
+        if isinstance(member, dict) and valid_id(member.get("user_id"))
+    }
+    participants = team_ids & settled_ids
+    if owner_id not in participants:
+        return (owner_id,)
+    return (owner_id, *sorted(participants - {owner_id}))
+
+
+async def _send_explore_response(
+    bot: Bot, event, response: dict, *, operation_id: str, owner_id: str, participants: tuple[str, ...],
+    replayed: bool = False,
+) -> None:
+    from ....adapters.nonebot.battle_report_delivery import lookup_report_id, persist_only, safe_bounded_send
     battle_messages = response.get("battle_messages") or []
     summary = str(response.get("message", "副本结算完成。"))
-    owner_id = ""
-    try:
-        from ....adapters.nonebot.player_checks import check_user
-        ok_u, info_u, _ = check_user(event)
-        if ok_u and info_u:
-            owner_id = str(info_u.get("user_id", ""))
-    except Exception:
-        owner_id = ""
-    if not owner_id:
-        owner_id = str(getattr(event, "user_id", "") or (event.get_user_id() if hasattr(event, "get_user_id") else ""))
-    stored_id = persist_only(
-        battle_messages, operation_id=f"dungeon:{owner_id}:{getattr(event, 'message_id', '')}",
-        owner_id=owner_id, gameplay="dungeon", title="探索副本",
-        outcome_label="胜利" if ("胜利" in summary or "击败" in summary) else "",
-    )
+    key = dict(operation_id=operation_id, owner_id=owner_id, gameplay="dungeon")
+    stored_id = None
+    if replayed:
+        # 探索回执的保留期长于战报，历史消息不能重新创建已清理的战报或授权。
+        if battle_messages:
+            stored_id = lookup_report_id(**key)
+    elif battle_messages:
+        stored_id = persist_only(
+            battle_messages, **key, participants=participants, title="探索副本",
+            outcome_label="胜利" if ("胜利" in summary or "击败" in summary) else "",
+        )
     summary_text = summary + (f"\n📜 战报编号：{stored_id}（发送「战报 回放 {stored_id}」查看完整战报）" if stored_id else "")
     await handle_send(
         bot,
@@ -272,7 +296,7 @@ async def _send_explore_response(bot: Bot, event, response: dict) -> None:
         k3="副本帮助",
         v3="副本帮助",
     )
-    if battle_messages:
+    if battle_messages and (not replayed or stored_id):
         ok_send = await safe_bounded_send(send_msg_handler, bot, event, battle_messages, max_messages=2)
         if not ok_send:
             logger.exception("副本战报发送失败，结算 operation 已保留完整战报")
@@ -554,32 +578,45 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
         await explore_dungeon.finish()
 
     user_id = str(user_info["user_id"])
-    event_id = getattr(event, "message_id", None)
-    operation_id = (
-        f"dungeon-explore:{event_id}:{user_id}"
-        if event_id
-        else f"dungeon-explore:{dungeon_ids.new_id()}:{user_id}"
+    event_id = (
+        str(getattr(event, "message_id", None) or "").strip()
+        or str(getattr(event, "id", None) or "").strip()
+        or dungeon_ids.new_id()
     )
+    operation_id = f"dungeon-explore:{event_id}:{user_id}"
+
+    async def send_result(result, *, frozen=None, fallback=None, replayed=False):
+        # 首次结算不返回 plan，沿用已持久化的准备计划或意图。
+        replayed = replayed or result.get("status") == "duplicate"
+        snapshot = result.get("plan") or result.get("intent") or frozen
+        await _send_explore_response(
+            bot, event, result.get("response") or fallback or {},
+            operation_id=operation_id, owner_id=user_id,
+            participants=(user_id,) if replayed else _explore_participants(user_id, snapshot),
+            replayed=replayed,
+        )
+
+    async def resume_existing(record):
+        if record.get("phase") == "completed":
+            await send_result(record, replayed=True)
+            await explore_dungeon.finish()
+        if record.get("phase") == "prepared":
+            resumed = _dungeon_explore_execution_application(bot).resume_prepared(
+                operation_id=operation_id,
+                user_id=user_id,
+                max_goods_num=XiuConfig().max_goods_num,
+            )
+            if resumed.get("phase") == "completed":
+                await send_result(resumed, frozen=record.get("plan") or record.get("intent"))
+            else:
+                await handle_send(bot, event, "副本结算任务恢复失败：结算未完成。")
+            await explore_dungeon.finish()
 
     replay = dungeon_application.replay(operation_id=operation_id, user_id=user_id)
-
     if replay.get("status") == "operation_conflict":
         await handle_send(bot, event, "这条探索指令与原记录不一致，无法恢复原结果，请重新发送探索指令。")
         await explore_dungeon.finish()
-    if replay.get("phase") == "completed":
-        await _send_explore_response(bot, event, replay.get("response") or {})
-        await explore_dungeon.finish()
-    if replay.get("phase") == "prepared":
-        resumed = _dungeon_explore_execution_application(bot).resume_prepared(
-            operation_id=operation_id,
-            user_id=user_id,
-            max_goods_num=XiuConfig().max_goods_num,
-        )
-        if resumed.get("phase") == "completed":
-            await _send_explore_response(bot, event, resumed.get("response") or {})
-        else:
-            await handle_send(bot, event, "副本结算任务恢复失败：结算未完成。")
-        await explore_dungeon.finish()
+    await resume_existing(replay)
 
     frozen_intent = replay.get("intent") if replay.get("phase") == "intent" else None
 
@@ -595,7 +632,7 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
             current_layer=int(status.get("current_layer", 0) or 0),
             dungeon_status=str(status.get("dungeon_status", "")),
         )
-        await _send_explore_response(bot, event, stored_data.get("response") or response)
+        await send_result(stored_data, fallback=response)
 
     async def complete_intent(intent: dict[str, Any]) -> None:
         result = await _dungeon_explore_execution_application(bot).resolve(
@@ -609,7 +646,7 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
         elif result.get("status") in {"schema_missing", "unsupported"}:
             await handle_send(bot, event, "副本探索结算失败：结算 schema 尚未就绪，请稍后重试。")
         elif result.get("phase") == "completed":
-            await _send_explore_response(bot, event, result.get("response") or {})
+            await send_result(result, frozen=intent)
         else:
             await handle_send(bot, event, "副本探索结算失败：处理过程异常。")
 
@@ -800,6 +837,8 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, "该探索事件身份冲突，无法冻结结算输入。")
         await explore_dungeon.finish()
 
+    # 并发探索可能已在首次查询后准备或完成，不能再以本次读取的队伍重算。
+    await resume_existing(intent_result)
     await complete_intent(intent)
     await explore_dungeon.finish()
 
