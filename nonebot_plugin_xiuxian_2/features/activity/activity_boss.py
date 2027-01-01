@@ -669,7 +669,7 @@ def claim_boss_milestone_reward(
                 "state_changed": "首领进度领奖状态已变化，请重新查询",
                 "operation_conflict": "领取请求冲突，请重新发送",
             }
-            return reply(False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status, f"领取失败（{previous.status}）"),
+            return reply(False, reason_text(getattr(previous, "reason", "")) or messages.get(previous.status) or reason_text("legacy_rejection"),
                          getattr(previous, "reason", "") or previous.status, getattr(previous, "subject", ""))
     config = load_config()
     now = activity_business_now(application.clock)
@@ -718,7 +718,7 @@ def claim_boss_milestone_reward(
         "state_changed": "首领进度领奖状态已变化，请重新查询",
         "operation_conflict": "领取请求冲突，请重新发送",
     }
-    return reply(False, reason_text(getattr(result, "reason", "")) or messages.get(result.status, f"领取失败（{result.status}）"),
+    return reply(False, reason_text(getattr(result, "reason", "")) or messages.get(result.status) or reason_text("legacy_rejection"),
                  getattr(result, "reason", "") or result.status, getattr(result, "subject", ""))
 
 
@@ -818,7 +818,7 @@ def claim_boss_rank_reward(
         "user_missing": "角色不存在",
         "operation_conflict": "领取请求冲突，请重新发送",
     }
-    return reply(False, reason_text(getattr(result, "reason", "")) or messages.get(result.status, f"领取失败（{result.status}）"),
+    return reply(False, reason_text(getattr(result, "reason", "")) or messages.get(result.status) or reason_text("legacy_rejection"),
                  getattr(result, "reason", "") or result.status, getattr(result, "subject", ""))
 
 

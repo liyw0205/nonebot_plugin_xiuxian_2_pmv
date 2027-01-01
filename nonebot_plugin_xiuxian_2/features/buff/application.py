@@ -259,14 +259,33 @@ class BuffApplication(LegacyApplication):
             if "expected_level" not in kwargs or "stone_cost" not in kwargs:
                 raise ValidationError("expected_level and stone_cost are required")
             repository = BlessedSpotUpgradeSqlRepository(self.game_database, self.player_database)
-            return self._execute(operation_id=operation_id, user_id=user_id, action="buff.upgrade_field", payload={"user_id": user_id, **kwargs}, call=lambda: repository.upgrade(operation_id, user_id, kwargs["expected_level"], kwargs["stone_cost"], kwargs.get("max_level", 10)))
+            return self._execute(
+                operation_id=operation_id,
+                user_id=user_id,
+                action="buff.upgrade_field",
+                payload={"user_id": user_id, **kwargs},
+                call=lambda: None,
+                uow_call=lambda uow: repository.upgrade_in_uow(
+                    uow, operation_id, user_id, kwargs["expected_level"],
+                    kwargs["stone_cost"], kwargs.get("max_level", 10),
+                ),
+            )
         return self._action("upgrade_field", operation_id=operation_id, user_id=user_id, **kwargs)
     def rename(self, *, operation_id: str, user_id: str, **kwargs: Any):
         if self._explicit_repository is None:
             if "expected_name" not in kwargs or "new_name" not in kwargs:
                 raise ValidationError("expected_name and new_name are required")
             repository = BlessedSpotRenameSqlRepository(self.game_database)
-            return self._execute(operation_id=operation_id, user_id=user_id, action="buff.rename", payload={"user_id": user_id, **kwargs}, call=lambda: repository.rename(operation_id, user_id, kwargs["expected_name"], kwargs["new_name"]))
+            return self._execute(
+                operation_id=operation_id,
+                user_id=user_id,
+                action="buff.rename",
+                payload={"user_id": user_id, **kwargs},
+                call=lambda: None,
+                uow_call=lambda uow: repository.rename_in_uow(
+                    uow, operation_id, user_id, kwargs["expected_name"], kwargs["new_name"],
+                ),
+            )
         return self._action("rename", operation_id=operation_id, user_id=user_id, **kwargs)
     def training_start(self, *, operation_id: str, user_id: str, **kwargs: Any):
         if self._explicit_repository is None:

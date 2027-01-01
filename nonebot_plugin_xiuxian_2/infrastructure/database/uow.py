@@ -358,6 +358,7 @@ class DatabaseUnitOfWork:
             self.connection.execute(f"PRAGMA busy_timeout={max(int(self.timeout * 1000), 0)}")
             if not self.read_only:
                 self._ensure_wal()
+                self.connection.execute("PRAGMA synchronous=NORMAL")
             self.connection.execute(f"PRAGMA foreign_keys={'ON' if self.foreign_keys else 'OFF'}")
             if self.query_only:
                 self.connection.execute("PRAGMA query_only=ON")
@@ -518,6 +519,15 @@ class DatabaseUnitOfWork:
         self.execute(f'DETACH DATABASE "{safe_schema}"')
         self._attached_schemas.discard(safe_schema)
 
+    def ensure_attached_database(self, database: str | Path, schema: str) -> None:
+        """Attach ``database`` under ``schema`` unless that schema is already attached."""
+        safe_schema = "".join(char if char.isalnum() or char == "_" else "_" for char in schema)
+        if safe_schema in self._attached_schemas:
+            return
+        attached = {str(row["name"]) for row in self.query_all("PRAGMA database_list")}
+        if safe_schema not in attached:
+            self.attach_database(database, safe_schema)
+
     @contextmanager
     def savepoint(self, name: str = "nested") -> Iterator[None]:
         safe_name = "".join(char if char.isalnum() or char == "_" else "_" for char in name)
@@ -525,11 +535,15 @@ class DatabaseUnitOfWork:
         try:
             yield
         except Exception:
-            self.execute(f'ROLLBACK TO SAVEPOINT "{safe_name}"')
-            self.execute(f'RELEASE SAVEPOINT "{safe_name}"')
+            self.rollback_to_savepoint(safe_name)
             raise
         else:
             self.execute(f'RELEASE SAVEPOINT "{safe_name}"')
+
+    def rollback_to_savepoint(self, name: str = "nested") -> None:
+        safe_name = "".join(char if char.isalnum() or char == "_" else "_" for char in name)
+        self.execute(f'ROLLBACK TO SAVEPOINT "{safe_name}"')
+        self.execute(f'RELEASE SAVEPOINT "{safe_name}"')
 
 
 def is_database_busy(exc: BaseException) -> bool:

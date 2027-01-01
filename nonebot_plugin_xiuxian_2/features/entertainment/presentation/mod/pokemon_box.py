@@ -2,7 +2,7 @@ import re
 
 from .....infrastructure.random_source import SystemRandom
 
-from .....compatibility.framework import CommandArg
+from .....adapters.nonebot.framework import CommandArg
 
 from ..command import *
 

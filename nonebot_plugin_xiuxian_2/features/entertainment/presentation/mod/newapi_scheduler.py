@@ -1,8 +1,8 @@
 """NewAPI 自动签到辅助逻辑（定时任务与指令已下架，函数保留用于内部兼容调用与测试）。"""
 from __future__ import annotations
 
-from .....compatibility.framework import require
-from .....compatibility.framework import logger
+from .....adapters.nonebot.framework import require
+from .....adapters.nonebot.framework import logger
 
 from .newapi_commands import run_scheduled_auto_checkins
 

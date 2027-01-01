@@ -93,7 +93,7 @@ class AdminExpAdjustmentSqlRepository:
                 return AdminExpAdjustmentResult("state_changed", actual, actual, reason="exp_changed")
             final = max(0, expected_exp + requested_delta)
             applied = final - expected_exp
-            if uow.execute("UPDATE user_xiuxian SET exp=? WHERE user_id=? AND xiuxian_int_cmp(COALESCE(exp,0),?)=0", (final, user_id, expected_exp)).rowcount != 1:
+            if uow.execute("UPDATE user_xiuxian SET exp=xiuxian_int_store(?,'exp','actor') WHERE user_id=? AND xiuxian_int_cmp(COALESCE(exp,0),?)=0", (final, user_id, expected_exp)).rowcount != 1:
                 raise DomainError("exp_write_rejected", "admin exp adjustment was not saved")
             detail = json.dumps({"operator_id": operator_id, "target_name": str(target_name), "requested_delta": requested_delta, "previous_exp": expected_exp, "final_exp": final}, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
             uow.execute("INSERT INTO economy_log(user_id,source,action,exp_delta,item_delta,detail,trace_id,created_at) VALUES(?,'admin',?,?,'[]',?,?,CURRENT_TIMESTAMP)", (user_id, "admin_exp_add" if applied > 0 else "admin_exp_cost", applied, detail, operation_id))
@@ -158,7 +158,7 @@ class AdminExpAdjustmentSqlRepository:
                 affected_users = int(
                     uow.execute(
                         "UPDATE user_xiuxian SET exp="
-                        "CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL)",
+                        "xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor')",
                         (requested_delta,),
                     ).rowcount
                 )

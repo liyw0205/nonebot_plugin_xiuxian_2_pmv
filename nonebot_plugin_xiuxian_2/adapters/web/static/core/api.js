@@ -1,4 +1,5 @@
-const token = () => document.querySelector('meta[name="csrf-token"]')?.content || '';
+const token = () => document.querySelector('meta[name="xiuxian-csrf-token"]')?.content ||
+  document.querySelector('meta[name="csrf-token"]')?.content || '';
 
 export async function requestJson(url, options = {}) {
   const controller = new AbortController();
@@ -8,7 +9,8 @@ export async function requestJson(url, options = {}) {
   if (!headers.has('X-Request-ID')) headers.set('X-Request-ID', crypto.randomUUID());
   const method = (options.method || 'GET').toUpperCase();
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && !headers.has('X-CSRF-Token')) {
-    headers.set('X-CSRF-Token', token());
+    const csrf = token();
+    if (csrf) headers.set('X-CSRF-Token', csrf);
   }
   try {
     const response = await fetch(url, { ...options, method, headers, signal: controller.signal });

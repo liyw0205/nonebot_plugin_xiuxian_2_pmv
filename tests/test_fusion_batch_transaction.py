@@ -41,6 +41,9 @@ class FusionBatchTransactionTests(unittest.TestCase):
         self.assertEqual(parse_fusion_args("青锋剑 10"), ("青锋剑", 10))
         self.assertEqual(parse_fusion_args("青锋剑"), ("青锋剑", 1))
         self.assertEqual(parse_fusion_args("青锋剑 0"), ("青锋剑", None))
+        self.assertEqual(parse_fusion_args("青锋剑 -1"), ("青锋剑", None))
+        self.assertEqual(parse_fusion_args("青锋剑 999999"), ("青锋剑", None))
+        self.assertEqual(parse_fusion_args("青锋剑 " + "9" * 5000), ("青锋剑", None))
 
     def test_partial_results_settle_all_costs_and_rewards_once(self) -> None:
         result = self.apply()

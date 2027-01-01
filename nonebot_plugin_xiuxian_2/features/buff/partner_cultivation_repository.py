@@ -282,7 +282,7 @@ class PartnerCultivationSqlRepository:
             ):
                 before = user_snapshots[user_id]
                 changed = uow.execute(
-                    "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL),"
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor'),"
                     "power=?,hp=?,mp=?,atk=?,"
                     "level_up_rate=COALESCE(level_up_rate,0)+? WHERE user_id=?",
                     (gain, power, hp, mp, atk, rate, user_id),

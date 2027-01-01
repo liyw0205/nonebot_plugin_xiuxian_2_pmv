@@ -42,6 +42,7 @@ from ...player_state.application import PlayerStateApplication
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.config.main import XiuConfig
+from ....core.quantity import parse_quantity
 from ....infrastructure.config.item_catalog import Items
 from ....core.number_format import number_to
 
@@ -376,14 +377,17 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         len(parts) not in (1, 2)
         or not parts[0].isascii()
         or not parts[0].isdigit()
-        or (len(parts) == 2 and (not parts[1].isascii() or not parts[1].isdigit() or int(parts[1]) <= 0))
     ):
         msg = "请输入正确的商品编号！"
         await handle_send(bot, event, msg, md_type="历练", k1="兑换", v1="历练兑换", k2="商店", v2="历练商店", k3="历练状态", v3="历练状态")
         await training_buy.finish()
 
     shop_id = parts[0]
-    quantity = int(parts[1]) if len(parts) == 2 else 1
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(parts[1], maximum) if len(parts) == 2 else 1
+    if quantity is None:
+        await handle_send(bot, event, f"兑换数量必须为1至{maximum}的整数。", md_type="历练")
+        return
     
     shop_items = training_data.config["商店商品"]
     if shop_id not in shop_items:
@@ -398,7 +402,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     ledger_payload = {
         "item_id": shop_id, "item_name": item_info["name"], "item_type": item_info["type"],
         "quantity": quantity, "unit_cost": item_data["cost"], "weekly_limit": item_data["weekly_limit"],
-        "max_goods_num": XiuConfig().max_goods_num, "bind_flag": 1,
+        "max_goods_num": maximum, "bind_flag": 1,
     }
     resumed = training_application.resume_purchase(operation_id=operation_id, user_id=user_id, identity=ledger_payload)
     if resumed is not None:

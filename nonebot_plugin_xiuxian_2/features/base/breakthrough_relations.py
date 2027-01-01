@@ -93,7 +93,7 @@ class DirectBreakthroughRelations:
             _reject("breakthrough_reward_cap_reached", target, "direct breakthrough reward deferred: mentor exp cap")
         power = self.power_for(dict(row), new_exp)
         changed = game.execute(
-            "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL),power=? WHERE rowid=?",
+            "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor'),power=? WHERE rowid=?",
             (str(reward), str(power), row["_rowid"]),
         )
         _require_write(changed, "reward_recipient")

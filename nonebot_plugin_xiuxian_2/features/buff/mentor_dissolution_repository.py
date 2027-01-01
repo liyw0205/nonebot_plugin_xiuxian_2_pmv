@@ -375,7 +375,7 @@ class MentorDissolutionService:
                 )
             if decision.charge > 0:
                 changed = uow.execute(
-                    "UPDATE user_xiuxian SET exp=COALESCE(exp,0)-?"
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_sub(COALESCE(exp,0),?,'exp','actor')"
                     " WHERE user_id=? AND xiuxian_int_cmp(COALESCE(exp,0),?)>=0",
                     (decision.charge, apprentice_id, decision.charge),
                 )

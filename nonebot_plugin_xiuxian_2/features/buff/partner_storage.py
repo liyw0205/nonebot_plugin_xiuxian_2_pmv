@@ -132,14 +132,14 @@ def save_partner(user_id, data):
 
     affection = safe_int(affection, 0)
 
-    _player_data_manager().update_or_write_data(
-        str(user_id), "partner", "partner_id", partner_id, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "partner", "bind_time", bind_time, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "partner", "affection", affection, data_type="INTEGER"
+    _player_data_manager().update_fields_batch(
+        str(user_id),
+        "partner",
+        [
+            ("partner_id", partner_id, "TEXT"),
+            ("bind_time", bind_time, "TEXT"),
+            ("affection", affection, "INTEGER"),
+        ],
     )
 
 
@@ -273,38 +273,22 @@ def save_mentor(user_id, data):
         MENTOR_BREAKTHROUGH_REWARD_LIMIT,
     )
 
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_id", mentor_id, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "apprentice_ids", apprentice_ids, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "bind_time", bind_time, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_cd_until", mentor_cd_until, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "apprentice_cd_until", apprentice_cd_until, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_rebind_cd", mentor_rebind_cd, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_history", mentor_history, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_protect", mentor_protect, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_apply_time", mentor_apply_time, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "mentor_apply_target", mentor_apply_target, data_type="TEXT"
-    )
-    _player_data_manager().update_or_write_data(
-        str(user_id), "mentor", "breakthrough_reward_count", breakthrough_reward_count, data_type="INTEGER"
+    _player_data_manager().update_fields_batch(
+        str(user_id),
+        "mentor",
+        [
+            ("mentor_id", mentor_id, "TEXT"),
+            ("apprentice_ids", apprentice_ids, "TEXT"),
+            ("bind_time", bind_time, "TEXT"),
+            ("mentor_cd_until", mentor_cd_until, "TEXT"),
+            ("apprentice_cd_until", apprentice_cd_until, "TEXT"),
+            ("mentor_rebind_cd", mentor_rebind_cd, "TEXT"),
+            ("mentor_history", mentor_history, "TEXT"),
+            ("mentor_protect", mentor_protect, "TEXT"),
+            ("mentor_apply_time", mentor_apply_time, "TEXT"),
+            ("mentor_apply_target", mentor_apply_target, "TEXT"),
+            ("breakthrough_reward_count", breakthrough_reward_count, "INTEGER"),
+        ],
     )
 
 

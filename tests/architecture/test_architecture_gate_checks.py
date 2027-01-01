@@ -138,6 +138,48 @@ class FeatureConnectionRuleTests(unittest.TestCase):
             self.assertNotIn("nonebot", roots, str(path.relative_to(ROOT)))
         self.assertEqual(gates.check_framework_import_boundaries(), [])
 
+
+class ExpIntegerStoreSqlTests(unittest.TestCase):
+    def test_repository_tree_uses_integer_store_for_user_exp(self) -> None:
+        self.assertEqual(gates.check_exp_integer_store_sql(), [])
+
+    def test_detects_real_cast_and_raw_exp_arithmetic(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-exp-store-") as directory:
+            root = Path(directory)
+            pkg = root / "nonebot_plugin_xiuxian_2" / "features" / "demo"
+            pkg.mkdir(parents=True)
+            (pkg / "bad.py").write_text(
+                "BAD_REAL = \"UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(? AS REAL) WHERE user_id=?\"\n"
+                "BAD_ADD = \"UPDATE user_xiuxian SET exp=COALESCE(exp,0)+? WHERE user_id=?\"\n"
+                "BAD_RAW = \"UPDATE user_xiuxian SET exp=? WHERE user_id=?\"\n"
+                "GOOD = \"UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor') WHERE user_id=?\"\n",
+                encoding="utf-8",
+            )
+            with patch.object(gates, "PACKAGE", root / "nonebot_plugin_xiuxian_2"), patch.object(gates, "ROOT", root):
+                errors = gates.check_exp_integer_store_sql()
+        self.assertEqual(len(errors), 3)
+
+
+class ImportCycleAndGameStorageFreezeTests(unittest.TestCase):
+    def test_repository_has_no_top_level_import_cycles(self) -> None:
+        self.assertEqual(gates.check_no_top_level_import_cycles(), [])
+
+    def test_game_storage_has_no_top_level_feature_or_compat_imports(self) -> None:
+        self.assertEqual(gates.check_game_storage_no_top_level_features(), [])
+
+    def test_feature_compatibility_imports_are_frozen(self) -> None:
+        self.assertEqual(gates.check_feature_compat_imports_frozen(), [])
+
+    def test_detects_mutual_top_level_cycle(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="arch-cycle-") as directory:
+            pkg = Path(directory) / "nonebot_plugin_xiuxian_2"
+            (pkg / "features" / "demo").mkdir(parents=True)
+            (pkg / "features" / "demo" / "a.py").write_text("from .b import thing\n", encoding="utf-8")
+            (pkg / "features" / "demo" / "b.py").write_text("from .a import thing\n", encoding="utf-8")
+            with patch.object(gates, "PACKAGE", pkg):
+                errors = gates.check_no_top_level_import_cycles()
+        self.assertEqual(len(errors), 1)
+
     def test_framework_boundary_rejects_direct_imports_in_presentation(self) -> None:
         with tempfile.TemporaryDirectory(prefix="arch-framework-boundary-") as directory:
             root = Path(directory)

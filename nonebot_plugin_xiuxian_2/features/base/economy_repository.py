@@ -113,12 +113,17 @@ class PlayerEconomySqlRepository:
                 f'xiuxian_int_cmp(COALESCE("{field}",0),?,1,?,?)=0'
                 if money else f'xiuxian_int_cmp(COALESCE("{field}",0),?)=0'
             )
+            assignment = (
+                f'"{field}"=?'
+                if money else
+                f'"{field}"=xiuxian_int_store(?,\'{field}\',\'actor\')'
+            )
             parameters = (bind_sqlite_param(target, exact=True) if money else target,
                           row["_rowid"], user_id, current)
             if money:
                 parameters += (field, user_id)
             changed = uow.execute(
-                f"UPDATE user_xiuxian SET \"{field}\"=? WHERE rowid=? "
+                f"UPDATE user_xiuxian SET {assignment} WHERE rowid=? "
                 f"AND user_id=? AND {guard}", parameters,
             )
             if changed.rowcount != 1:
@@ -186,7 +191,10 @@ class PlayerEconomySqlRepository:
             )
             if row is None:
                 return ExperienceNormalizationResult("user_missing", user_id)
-            current = row["exp"]
+            raw_current = row["exp"]
+            current = raw_current
+            if isinstance(current, (bytes, bytearray, memoryview)):
+                current = bytes(current).decode("ascii", errors="replace")
             try:
                 current_numeric = Decimal(current)
                 if not current_numeric.is_finite():
@@ -197,15 +205,15 @@ class PlayerEconomySqlRepository:
                 return ExperienceNormalizationResult(
                     "state_changed", user_id, current, int(current_numeric)
                 )
-            if current == target:
+            if current == target or current_numeric == Decimal(target):
                 return ExperienceNormalizationResult(
                     "unchanged", user_id, current, target
                 )
 
             changed = uow.execute(
-                "UPDATE user_xiuxian SET exp=? "
+                "UPDATE user_xiuxian SET exp=xiuxian_int_store(?,'exp','actor') "
                 "WHERE rowid=? AND user_id=? AND exp IS ?",
-                (target, row["_rowid"], user_id, current),
+                (target, row["_rowid"], user_id, raw_current),
             )
             if changed.rowcount != 1:
                 return ExperienceNormalizationResult(

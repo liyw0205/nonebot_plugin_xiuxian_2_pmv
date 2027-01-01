@@ -20,6 +20,7 @@ ADAPTER_COMMAND_FEATURES = {
     "growth": "growth", "daily": "daily", "bank": "bank", "season_rewards": "base", "cooperative": "dungeon",
     "dungeon_queries": "dungeon", "dungeon_team_mutations": "dungeon",
     "avatar_identity": "info", "user_info": "info", "changelog": "info",
+    "qq_identity_bind": "info",
     "activity_queries": "activity", "activity_mutations": "activity",
 }
 

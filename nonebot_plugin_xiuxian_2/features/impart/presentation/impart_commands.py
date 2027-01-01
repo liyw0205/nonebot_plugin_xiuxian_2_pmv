@@ -10,14 +10,15 @@ from ....adapters.nonebot.event_bridge import (
     Message,
     MessageSegment,
 )
-from ....compatibility.framework import CommandArg
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import CommandArg
+from ....adapters.nonebot.framework import logger
 
 from ....adapters.nonebot.events import NICKNAME
 from ..application import ImpartApplication
 from ....adapters.nonebot.command_guard import guard_command, result_failure
 from ....infrastructure.ids import UUIDGenerator
 from ....infrastructure.config.main import XiuConfig
+from ....core.quantity import parse_quantity
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
 from ....core.number_format import number_to
 from ....adapters.nonebot.message_helpers import append_draw_card_node
@@ -184,6 +185,9 @@ async def impart_pk_help_(
     await send_help_message(bot, event, msg, k1="对决", v1="虚神界对决", k2="信息", v2="虚神界信息", k3="探索", v3="虚神界探索")
     await impart_pk_help.finish()
 
+DAILY_DRAW_LIMIT = 1000
+
+
 def _parse_impart_draw_args(args) -> tuple[int, bool, str | None]:
     """Parse '2', '2 灵石', '灵石 2', '结晶 3' -> (times, use_stone, error_text)."""
     plain = args.extract_plain_text().strip() if args is not None else ""
@@ -197,9 +201,11 @@ def _parse_impart_draw_args(args) -> tuple[int, bool, str | None]:
         return 0, use_stone, "祈愿次数必须为正整数，例如：传承祈愿 2 或 传承祈愿 2 灵石。"
     times = 1
     if parts:
-        if not parts[0].isascii() or not parts[0].isdigit() or int(parts[0]) <= 0:
+        if not parts[0].isascii() or not parts[0].isdigit() or not parts[0].strip("0"):
             return 0, use_stone, "祈愿次数必须为正整数，例如：传承祈愿 2 或 传承祈愿 2 灵石。"
-        times = int(parts[0])
+        times = parse_quantity(parts[0], DAILY_DRAW_LIMIT)
+        if times is None:
+            return 0, use_stone, f"传承祈愿和抽卡每日共用上限{DAILY_DRAW_LIMIT}次，请减少次数。"
     return times, use_stone, None
 
 
@@ -218,7 +224,7 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
         await impart_draw.finish()
         return
     user_id = str(user_info["user_id"])
-    daily_limit = 1000
+    daily_limit = DAILY_DRAW_LIMIT
     if use_stone:
         await _run_stone_draw(bot, event, user_id, user_info, times, action_label="传承祈愿")
         await impart_draw.finish()
@@ -339,7 +345,7 @@ async def impart_draw_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent,
 
 async def _run_stone_draw(bot, event, user_id: str, user_info: dict, requested_times: int, action_label: str = "传承祈愿"):
     """1000万灵石 = 1 次祈愿。先查回执重放（幂等），再判每日上限与余额。"""
-    daily_limit = 1000
+    daily_limit = DAILY_DRAW_LIMIT
     user_stone_num = as_int_like(user_info['stone'])
     impart_data_draw = _impart_state(user_id, ensure=True)
     if impart_data_draw is None:
@@ -456,7 +462,7 @@ async def impart_draw2_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent
     plain = args.extract_plain_text().strip() if args is not None else ""
     times, use_stone, err = _parse_impart_draw_args(args)
     if err:
-        if plain and ("灵石" not in plain) and ("stone" not in plain.lower()):
+        if plain and not use_stone and err.startswith("祈愿次数必须"):
             await handle_send(bot, event, "传承抽卡次数必须为正整数，例如：传承抽卡 2。")
         else:
             await handle_send(bot, event, err)
@@ -828,9 +834,13 @@ async def impart_disassemble_(bot: Bot, event: GroupMessageEvent | PrivateMessag
         await handle_send(bot, event, "格式：传承分解 卡名 [数量]")
         return
     card_name = parts[0]
-    quantity = int(parts[1]) if len(parts) == 2 else 1
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(parts[1], maximum) if len(parts) == 2 else 1
+    if quantity is None:
+        await handle_send(bot, event, f"传承卡名或数量无效！每次可分解1至{maximum}张。")
+        return
     card_definitions = impart_application.card_definitions()
-    if card_name not in card_definitions or quantity <= 0:
+    if card_name not in card_definitions:
         await handle_send(bot, event, "传承卡名或数量无效！")
         return
     user_id = str(user_info["user_id"])

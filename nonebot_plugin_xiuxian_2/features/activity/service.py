@@ -8,6 +8,7 @@ from loguru import logger
 
 from ...core.errors import DomainError, OperationConflictError
 from ...core.numeric import require_exact_integer
+from ...core.quantity import parse_quantity
 from ...infrastructure.database import request_hash
 from ...paths import get_paths
 from ...infrastructure.ids import UUIDGenerator
@@ -15,6 +16,7 @@ from ..compensation.presentation.common import get_item_list, send_reward_to_use
 from ...infrastructure.config.main import XiuConfig
 from ...infrastructure.database import backend as db_backend
 from ...core.number_format import number_to
+from ...core.player_reasons import reason_text
 from .helpers import as_bool as _as_bool
 from .presentation.activity_config import (
     CONFIG_PATH,
@@ -1266,12 +1268,9 @@ def _parse_shop_query(query: str) -> tuple[str, int]:
     if not text:
         return "", 1
     parts = text.split()
-    if len(parts) >= 2:
-        try:
-            quantity = int(parts[-1])
-        except ValueError:
-            return text, 1
-        return " ".join(parts[:-1]).strip(), quantity
+    if len(parts) >= 2 and parts[-1].lstrip("+-").isdecimal():
+        quantity = parse_quantity(parts[-1], XiuConfig().max_goods_num)
+        return " ".join(parts[:-1]).strip(), quantity or 0
     return text, 1
 
 
@@ -1313,9 +1312,14 @@ def claim_point_shop_item(
     *,
     settlement_repository=None,
     detailed_result: bool = False,
+    uow=None,
 ) -> tuple[bool, str]:
     uid = str(user_id)
-    if operation_id and settlement_repository is not None:
+    if uow is not None and settlement_repository is not None:
+        # Inside a shared transaction (UOW execution): validate parameters first,
+        # let purchase_in_uow perform replay/identity check atomically in one transaction.
+        pass
+    elif operation_id and settlement_repository is not None:
         lookup = getattr(settlement_repository, "lookup_receipt", None)
         replay = lookup(operation_id, uid) if callable(lookup) else None
         if replay is not None:
@@ -1323,8 +1327,9 @@ def claim_point_shop_item(
                 return _redemption_rejection(replay.status, "兑换请求冲突，请重新发送", detailed_result)
             return True, replay.response
     target, quantity = _parse_shop_query(query)
-    if quantity <= 0:
-        return _redemption_rejection("invalid_amount", "活动购买数量必须为正整数", detailed_result)
+    maximum = XiuConfig().max_goods_num
+    if not 1 <= quantity <= maximum:
+        return _redemption_rejection("invalid_amount", f"活动购买数量必须为正整数，每次最多{maximum}份", detailed_result)
     if not target:
         return _redemption_rejection("query_required", "请发送：活动购买 灵石补给", detailed_result)
 
@@ -1364,7 +1369,7 @@ def claim_point_shop_item(
     item_name = item.get("name") or item_key
     quantity_text = f"x{quantity}" if quantity > 1 else ""
     response = f"{activity['name']}兑换成功：{item_name}{quantity_text}\n消耗：{total_cost}{point_name}\n奖励：{reward_result}"
-    result = settlement.purchase(
+    purchase_args = (
         operation_id,
         uid,
         activity["key"],
@@ -1375,8 +1380,12 @@ def claim_point_shop_item(
         _as_int(item.get("stock_limit"), 0),
         reward_items,
         XiuConfig().max_goods_num,
-        **({"response": response} if settlement_repository is not None else {}),
     )
+    extra_kwargs = {"response": response} if settlement_repository is not None else {}
+    if uow is not None and hasattr(settlement, "purchase_in_uow"):
+        result = settlement.purchase_in_uow(uow, *purchase_args, **extra_kwargs)
+    else:
+        result = settlement.purchase(*purchase_args, **extra_kwargs)
     if result.status == "points_insufficient":
         return _redemption_rejection(result.status, f"{point_name}不足，还缺 {max(total_cost - result.points, 0)}", detailed_result)
     if result.status == "personal_limit":
@@ -1388,7 +1397,7 @@ def claim_point_shop_item(
     if result.status == "operation_conflict":
         return _redemption_rejection(result.status, "兑换请求冲突，请重新发送", detailed_result)
     if result.status == "user_missing":
-        return _redemption_rejection(result.status, "角色不存在，请先创建角色", detailed_result)
+        return _redemption_rejection(result.status, reason_text("user_missing"), detailed_result)
     if not result.succeeded:
         raise RuntimeError(f"unexpected shop redemption status: {result.status}")
     return True, getattr(result, "response", "") or response

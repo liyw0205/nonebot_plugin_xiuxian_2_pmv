@@ -54,11 +54,15 @@ class BossLimit:
         return data
 
     def _save_data(self, user_id, data):
-        """保存数据"""
-        _player_data_manager().update_or_write_data(user_id, "boss", "boss_integral", data["boss_integral"])
-        _player_data_manager().update_or_write_data(user_id, "boss", "boss_stone", data["boss_stone"])
-        _player_data_manager().update_or_write_data(user_id, "boss", "boss_battle_count", data["boss_battle_count"])
-        _player_data_manager().update_or_write_data(user_id, "boss", "weekly_purchases", data["weekly_purchases"])
+        """保存数据（4 个字段合并为一个原子事务提交）"""
+        fields = ("boss_integral", "boss_stone", "boss_battle_count", "weekly_purchases")
+
+        def _apply(doc):
+            for key in fields:
+                doc[key] = data[key]
+            return True
+
+        _player_data_manager().patch_doc(user_id, "boss", list(fields), _apply, default_factory=lambda: dict(data))
 
     def get_integral(self, user_id):
         """获取用户今日已获得BOSS积分"""
@@ -77,22 +81,28 @@ class BossLimit:
 
     def update_integral(self, user_id, amount):
         """更新用户今日BOSS积分"""
-        data = self._load_data(user_id)
-        data["boss_integral"] = data.get("boss_integral", 0) + amount
-        self._save_data(user_id, data)
+        fields = ["boss_integral"]
+        _player_data_manager().patch_doc(
+            user_id, "boss", fields,
+            lambda doc: doc.update(boss_integral=int(doc.get("boss_integral") or 0) + int(amount)),
+            default_factory=lambda: {"boss_integral": int(amount)},
+        )
 
     def update_stone(self, user_id, amount):
         """更新用户今日BOSS灵石"""
-        data = self._load_data(user_id)
-        data["boss_stone"] = data.get("boss_stone", 0) + amount
-        self._save_data(user_id, data)
+        _player_data_manager().patch_doc(
+            user_id, "boss", ["boss_stone"],
+            lambda doc: doc.update(boss_stone=int(doc.get("boss_stone") or 0) + int(amount)),
+            default_factory=lambda: {"boss_stone": int(amount)},
+        )
 
     def update_battle_count(self, user_id):
         """更新用户今日讨伐次数"""
-        data = self._load_data(user_id)
-        current_count = data.get("boss_battle_count", 0)
-        data["boss_battle_count"] = current_count + 1
-        self._save_data(user_id, data)
+        _player_data_manager().patch_doc(
+            user_id, "boss", ["boss_battle_count"],
+            lambda doc: doc.update(boss_battle_count=int(doc.get("boss_battle_count") or 0) + 1),
+            default_factory=lambda: {"boss_battle_count": 1},
+        )
 
     def get_weekly_purchases(self, user_id, item_id):
         """获取用户本周已购买某商品的数量"""
@@ -121,17 +131,22 @@ class BossLimit:
 
     def update_weekly_purchase(self, user_id, item_id, quantity):
         """更新用户本周购买某商品的数量"""
-        data = self._load_data(user_id)
         user_id = str(user_id)
         item_id = str(item_id)
-        
-        if "_last_reset" not in data["weekly_purchases"]:
-            data["weekly_purchases"] = {"_last_reset": datetime.now().strftime("%Y-%m-%d")}
-        else:
-            user_data = data["weekly_purchases"]
-            current = user_data.get(item_id, 0)
-            user_data[item_id] = current + quantity
-            data["weekly_purchases"] = user_data
-        self._save_data(user_id, data)
+
+        def _apply(doc):
+            weekly = doc.get("weekly_purchases")
+            if not isinstance(weekly, dict) or "_last_reset" not in weekly:
+                doc["weekly_purchases"] = {"_last_reset": datetime.now().strftime("%Y-%m-%d")}
+            else:
+                weekly = dict(weekly)
+                weekly[item_id] = int(weekly.get(item_id, 0) or 0) + int(quantity)
+                doc["weekly_purchases"] = weekly
+            return True
+
+        _player_data_manager().patch_doc(
+            user_id, "boss", ["weekly_purchases"], _apply,
+            default_factory=lambda: {"weekly_purchases": {}},
+        )
 
 boss_limit = BossLimit()

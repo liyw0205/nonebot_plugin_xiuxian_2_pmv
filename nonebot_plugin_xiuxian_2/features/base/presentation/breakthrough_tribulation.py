@@ -29,6 +29,7 @@ from ...combat_settlement.engine import Boss_fight
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import handle_send
 from ....core.number_format import number_to
+from ....core.quantity import parse_quantity
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....infrastructure.observability.player_logs import log_message
 from ...info.statistics_service import update_statistics_value
@@ -426,10 +427,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     args = args.extract_plain_text().strip()
     
     # 解析数量参数
-    try:
-        num = int(args) if args else 2  # 默认2个渡厄丹合成1个天命丹
-        num = max(2, min(num, 10))
-    except ValueError:
+    num = parse_quantity(args or "2", 10, minimum=2)
+    if num is None:
         msg = "请输入有效的数量(2-10)！"
         await handle_send(bot, event, msg)
         await fusion_destiny_pill.finish()
@@ -490,10 +489,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     args = args.extract_plain_text().strip()
     
     # 解析数量参数
-    try:
-        num = int(args) if args else 2  # 默认2个天命丹合成1个天命渡劫丹
-        num = max(2, min(num, 10))
-    except ValueError:
+    num = parse_quantity(args or "2", 10, minimum=2)
+    if num is None:
         msg = "请输入有效的数量(2-10)！"
         await handle_send(bot, event, msg)
         await fusion_destiny_tribulation_pill.finish()

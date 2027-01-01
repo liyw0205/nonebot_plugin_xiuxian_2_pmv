@@ -23,6 +23,7 @@ from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig, base_rank
+from ....core.quantity import parse_quantity
 from ..schemas import (
     MapCombatLifecycleResult,
     MapDongfuBuildResult,
@@ -34,6 +35,7 @@ from ..schemas import (
 )
 
 from ...combat_settlement.application import CombatSettlementApplication
+from ...combat_settlement.engine import resolve_final_user_statuses
 from ..application import MapApplication
 from ..domain import decide_interactive_action, decide_interactive_reward
 from ..rewards import MapRewardResolver
@@ -1548,13 +1550,10 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         return
 
     seed_name = parts[0]
-    try:
-        num = int(parts[1])
-    except ValueError:
-        await handle_send(bot, event, "数量必须是整数。")
-        return
-    if num <= 0:
-        await handle_send(bot, event, "数量需大于0。")
+    maximum = XiuConfig().max_goods_num
+    num = parse_quantity(parts[1], maximum)
+    if num is None:
+        await handle_send(bot, event, f"数量必须是整数，数量需大于0且不超过{maximum}。")
         return
 
     map_data = _load_map_data()
@@ -1582,7 +1581,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     outcome = map_application.purchase_seed(
         operation_id=operation_id, user_id=uid, item_id=seed_id,
         item_name=seed["name"], quantity=num, unit_cost=seed["price"],
-        expected_stone=int(user_info.get("stone", 0)), max_goods_num=XiuConfig().max_goods_num,
+        expected_stone=int(user_info.get("stone", 0)), max_goods_num=maximum,
         clock=runtime_clock,
     )
     data = result_data(outcome.data)
@@ -2118,12 +2117,24 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
     if snapshot.get("status") == "running":
         ntype = str(snapshot["node_type"])
         conf = COMBAT_CONFIG[ntype]
-        battle_result, victor, bossinfo_new = await map_application.combat_battle(
+        from ....adapters.nonebot.player_checks import get_user_profile
+        raw_user = get_user_profile(uid) or user_info
+        expected_hp, expected_mp = int(raw_user["hp"]), int(raw_user["mp"])
+        battle_out = await map_application.combat_battle(
             user_id=uid,
             enemy=snapshot["enemy"],
             bot_id=bot.self_id,
+            return_status=True,
         )
-        await send_msg_handler(bot, event, battle_result)
+        battle_result, victor, bossinfo_new = battle_out[0], battle_out[1], battle_out[2]
+        status_list = battle_out[3] if len(battle_out) > 3 else None
+        final_vitals = None
+        if status_list:
+            final_status = resolve_final_user_statuses(status_list, bot.self_id).get(str(uid))
+            if final_status is not None:
+                final_vitals = {
+                    str(uid): {"hp": int(final_status["hp"]), "mp": int(final_status["mp"]), "expected_hp": expected_hp, "expected_mp": expected_mp}
+                }
         rewards, reward_items, stone = [], [], 0
         decay = float(snapshot["decay"])
         title = conf["fail_msg"]
@@ -2159,6 +2170,14 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             "title": title,
             "won": won,
         })
+        if final_vitals is not None:
+            plan["final_vitals"] = final_vitals
+            battle_report_nodes = battle_result
+        else:
+            try:
+                await send_msg_handler(bot, event, battle_result)
+            except Exception:
+                logger.warning("地图节点战报发送失败（结算前旧路径）")
         plan_outcome = map_application.combat_save_plan(
             operation_id=f"map-combat-plan:{snapshot['task_id']}",
             user_id=uid,
@@ -2185,6 +2204,10 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
     else:
         settlement_operation_id = snapshot.get("operation_id", "")
 
+    pending_vitals = snapshot.get("final_vitals")
+    settle_kwargs = {}
+    if pending_vitals is not None:
+        settle_kwargs["final_vitals"] = pending_vitals
     outcome = combat_settlement_application.settle(
         operation_id=settlement_operation_id,
         user_id=uid,
@@ -2194,7 +2217,15 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         stone=snapshot["stone"],
         items=snapshot["items"],
         max_goods_num=XiuConfig().max_goods_num,
+        **settle_kwargs,
     )
+    report_sent_after_settle = False
+    if pending_vitals is not None and outcome.ok and locals().get("battle_report_nodes"):
+        report_sent_after_settle = True
+        try:
+            await send_msg_handler(bot, event, battle_report_nodes)
+        except Exception:
+            logger.warning("地图节点战报发送失败，奖励已结算")
     result = outcome.data or {}
     result_status = str(result.get("status") or outcome.status)
     if result_status == "inventory_full":

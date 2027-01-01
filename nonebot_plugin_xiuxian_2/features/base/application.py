@@ -235,7 +235,20 @@ class BaseApplication(LegacyApplication):
         )
     def rename(self, *, operation_id: str, user_id: str, **kwargs: Any):
         if self.repository is None:
-            return self._execute(operation_id=operation_id, user_id=user_id, action="base.rename", payload={"user_id": user_id, **kwargs}, call=lambda: BaseRenameSqlRepository(self.database).rename(operation_id, user_id, kwargs.get("rename_kind", "user"), kwargs.get("new_name", ""), item_id=kwargs.get("item_id"), stone_cost=int(kwargs.get("stone_cost", 0) or 0)))
+            repository = BaseRenameSqlRepository(self.database)
+            return self._execute(
+                operation_id=operation_id,
+                user_id=user_id,
+                action="base.rename",
+                payload={"user_id": user_id, **kwargs},
+                call=lambda: None,
+                success_statuses=frozenset({"renamed", "duplicate"}),
+                uow_call=lambda uow: repository.rename_in_uow(
+                    uow, operation_id, user_id, kwargs.get("rename_kind", "user"),
+                    kwargs.get("new_name", ""), item_id=kwargs.get("item_id"),
+                    stone_cost=int(kwargs.get("stone_cost", 0) or 0),
+                ),
+            )
         return self._action("rename", operation_id=operation_id, user_id=user_id, **kwargs)
     def get_stone_theft_result(self, operation_id: str, thief_id: str, victim_id: str):
         return BaseStoneTheftSqlRepository(self.database).get_result(operation_id, thief_id, victim_id)

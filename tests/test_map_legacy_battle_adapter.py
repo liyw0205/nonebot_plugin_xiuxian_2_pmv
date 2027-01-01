@@ -37,6 +37,7 @@ class LegacyMapBattleRunnerTests(unittest.TestCase):
 
         self.assertEqual("u", calls["player"])
         user_id, passed_boss, kwargs = calls["engine"]
+        self.assertEqual(0, kwargs["type_in"])
         self.assertEqual(("u", boss, "bot-1", player_data), (
             user_id,
             passed_boss,

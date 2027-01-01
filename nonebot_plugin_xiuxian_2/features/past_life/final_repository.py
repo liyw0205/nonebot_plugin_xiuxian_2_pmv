@@ -75,7 +75,7 @@ class PastLifeFinalSettlementSqlRepository:
                 if self._canon(current.get(f))!=self._canon(v):return PastLifeFinalResult('state_changed',{})
             previous_runs=int(expected_state.get('total_runs',0) or 0); previous_best=int(expected_state.get('best_score',0) or 0); endings_log=list(expected_state.get('endings_log',[]) or []); endings_log.append({'run_number':previous_runs+1,'name':str(ending_name),'score':score,'time':completed_at})
             persisted=dict(final_state); persisted.update({'state':0,'last_run_time':completed_at,'total_runs':previous_runs+1,'best_score':max(previous_best,score),'best_ending':str(ending_name) if score > previous_best else str(expected_state.get('best_ending','') or ''),'endings_log':endings_log[-10:],'achievement_points':int(expected_state.get('achievement_points',0) or 0)+achievement_points})
-            uow.execute('UPDATE user_xiuxian SET exp=COALESCE(exp,0)+?,stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,\'stone\',\'actor\')) WHERE user_id=?',(exp_reward,stone_reward,user_id))
+            uow.execute("UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor'),stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,\'stone\',\'actor\')) WHERE user_id=?", (exp_reward,stone_reward,user_id))
             if item and item['num']:
                 existing=uow.query_one('SELECT goods_num FROM back WHERE user_id=? AND goods_id=?',(user_id,item['id']))
                 if existing:uow.execute('UPDATE back SET goods_name=?,goods_type=?,goods_num=MIN(COALESCE(goods_num,0)+?,?),update_time=? WHERE user_id=? AND goods_id=?',(item['name'],item['type'],item['num'],self.max_goods_num,completed_at,user_id,item['id']))

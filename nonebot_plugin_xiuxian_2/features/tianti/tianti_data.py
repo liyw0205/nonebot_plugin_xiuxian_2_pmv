@@ -391,7 +391,8 @@ class TiantiDataManager:
         # 保存前再次清洗，避免上层写入脏数据
         clean_data = self._clean_user_data(data)
 
-        for k, v in clean_data.items():
-            if isinstance(v, (list, dict)):
-                v = json.dumps(v, ensure_ascii=False)
-            _player_data_manager().update_or_write_data(user_id, self.TABLE, k, v, data_type="TEXT")
+        _player_data_manager().update_fields_batch(
+            user_id,
+            self.TABLE,
+            [(k, v, "TEXT") for k, v in clean_data.items()],
+        )

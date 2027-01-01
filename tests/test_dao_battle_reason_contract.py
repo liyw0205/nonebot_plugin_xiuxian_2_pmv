@@ -57,7 +57,7 @@ class DaoBattleReasonContractTests(unittest.TestCase):
                              ("user_missing", "user_missing", "target"))
             self.assertTrue(replay.replayed)
             self.assertEqual(replay.data, first.data)
-            self.assertEqual(first.message, "未找到本次操作所需的角色资料，请确认角色已创建。")
+            self.assertEqual(first.message, reason_text("user_missing"))
             with DatabaseUnitOfWork(Path(directory) / "player.db", read_only=True) as uow:
                 self.assertIsNone(uow.query_one("SELECT 1 FROM dao_record"))
                 row = uow.query_one(

@@ -73,10 +73,9 @@ class DatabaseCatalog:
 
     def readonly_connection(self, key: str):
         """Return a read-only sqlite connection for compatibility projections."""
-        import sqlite3
+        from . import backend as db_backend
 
-        uri = f"file:{self.path(key).resolve()}?mode=ro"
-        return sqlite3.connect(uri, uri=True)
+        return db_backend.open_sqlite(self.path(key), read_only=True)
 
     def readonly_query(self, key: str):
         from .readonly import ReadOnlyQuery

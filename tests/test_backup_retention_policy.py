@@ -239,3 +239,80 @@ def test_real_cloud_config_update_uses_restore_copy_after_current_backup_deleted
     assert ok is download_ok, message
     assert runtime.saved == ([{"debug": True}] if download_ok else [])
     assert not list(root.rglob("*.json"))
+
+
+def _backlog_paths():
+    root = "https://dav.invalid/backups"
+    return root, {"plugin_url": root, "db_url": root + "/db_backup", "config_url": root + "/config_backups", "auth": ("u", "p")}
+
+
+def test_cloud_cleanup_drains_large_backlog_beyond_1000_item_list_limit():
+    root, paths = _backlog_paths()
+    now = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
+    # 1695 expired files: round1 deletes 150, round2 150, round3 150, round4 150 -> 600 per invocation.
+    # Deduplicate timestamps for simplicity by using sequential seconds from epoch.
+    base_ts = int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
+    surviving = [datetime.fromtimestamp(base_ts + index * 60, tz=timezone.utc) for index in range(1695)]
+
+    def current_xml():
+        items = "".join(
+            _dav_entry(f"{root}/db_backup/db_backup_{dt.strftime('%Y%m%d_%H%M%S')}.zip", format_datetime(dt, usegmt=True))
+            for dt in surviving
+        )
+        return f'<d:multistatus xmlns:d="DAV:">{items}</d:multistatus>'.encode()
+
+    def request(method, url, **kwargs):
+        r = Mock(status_code=207 if url != root and "db_backup" in url else (207 if url == root or url.endswith("config_backups") else 404))
+        if url == root:
+            r.iter_content = lambda **_: [b'<d:multistatus xmlns:d="DAV:"/>']
+        elif url.endswith("db_backup"):
+            r.iter_content = lambda **_: [current_xml()]
+        else:
+            r.iter_content = lambda **_: [b'<d:multistatus xmlns:d="DAV:"/>']
+        return r
+
+    def delete(file_url, **kwargs):
+        name = file_url.rsplit("/", 1)[1]
+        nonlocal surviving
+        surviving = [dt for dt in surviving if f"db_backup_{dt.strftime('%Y%m%d_%H%M%S')}.zip" != name]
+        return Mock(status_code=204)
+
+    ok, message = cleanup_cloud_backups(paths, now, request=request, delete=delete)
+    assert ok, message
+    assert "删除600个" in message, message
+    assert len(surviving) == 1695 - 600
+    # Second invocation drains another 600 oldest items.
+    ok2, message2 = cleanup_cloud_backups(paths, now, request=request, delete=delete)
+    assert ok2 and "删除600个" in message2
+    assert len(surviving) == 1695 - 1200
+    # All remaining 495 items are still expired, so a third invocation removes all of them.
+    ok3, message3 = cleanup_cloud_backups(paths, now, request=request, delete=delete)
+    assert ok3 and "删除495个" in message3
+    assert surviving == []
+
+
+def test_cloud_cleanup_keeps_recent_files_and_still_bounds_byte_size():
+    root, paths = _backlog_paths()
+    now = datetime(2027, 1, 1, 12, tzinfo=timezone.utc)
+    recent = format_datetime(now - timedelta(days=2), usegmt=True)
+    items = "".join(_dav_entry(f"{root}/db_backup/db_backup_20261230_120000.zip".replace("120000", f"12{i%10}00"), recent) for i in range(10))
+    payload = f'<d:multistatus xmlns:d="DAV:">{items}</d:multistatus>'.encode()
+
+    def request(method, url, **kwargs):
+        r = Mock(status_code=207)
+        r.iter_content = lambda **_: [payload]
+        return r
+
+    delete = Mock(return_value=Mock(status_code=204))
+    ok, message = cleanup_cloud_backups(paths, now, request=request, delete=delete)
+    assert ok and "删除0个" in message
+    delete.assert_not_called()
+
+    # Oversized payload is refused and never deletes anything.
+    big = Mock(status_code=207)
+    big.iter_content = lambda **_: [b"x" * (16 * 1024 * 1024 + 1)]
+    big_close = []
+    big.close = lambda: big_close.append(True)
+    ok2, message2 = cleanup_cloud_backups(paths, now, request=lambda *a, **k: big, delete=delete)
+    assert not ok2 and "清理列表大小限制" in message2 and big_close == [True] * 3
+    delete.assert_not_called()

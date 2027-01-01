@@ -12,7 +12,7 @@ class LunhuiStorageLazyReaderTests(unittest.TestCase):
         self.assertNotIn("player_data_manager = PlayerDataManager()", source)
         self.assertIn("lunhui_application.get_reincarnation_memory(", source)
         self.assertNotIn("_player_data_manager().get_fields(", source)
-        self.assertIn("_player_data_manager().update_or_write_data(", source)
+        self.assertIn("_player_data_manager().update_fields_batch(", source)
 
 
 if __name__ == "__main__":

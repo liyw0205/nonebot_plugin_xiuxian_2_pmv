@@ -4,8 +4,8 @@ import json
 import time
 from datetime import datetime
 from ....adapters.nonebot.matchers import on_command, on_regex
-from ....compatibility.framework import CommandArg, RegexGroup
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import CommandArg, RegexGroup
+from ....adapters.nonebot.framework import logger
 from ....adapters.nonebot.command_guard import result_failure
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -13,7 +13,7 @@ from ....adapters.nonebot.event_bridge import (
     GroupMessageEvent,
     PrivateMessageEvent
 )
-from ....compatibility.framework import SUPERUSER
+from ....adapters.nonebot.framework import SUPERUSER
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
@@ -21,6 +21,7 @@ from ....infrastructure.messaging.text_image import get_msg_pic
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import handle_send
 from ....core.number_format import number_to
+from ....core.quantity import parse_quantity
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.player_checks import restore_player_stamina
@@ -439,15 +440,18 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     
     user_id = user_info["user_id"]
     msg = args.extract_plain_text().strip()
-    shop_info = re.findall(r"(\d+)\s*(\d*)", msg)
-    
-    if not shop_info:
-        msg = "请输入正确的物品ID！"
+    parts = msg.split()
+    if len(parts) not in (1, 2) or not parts[0].isdecimal():
+        msg = "格式：通天塔兑换 物品ID [数量]"
         await handle_send(bot, event, msg, md_type="通天塔", k1="兑换", v1="通天塔兑换", k2="商店", v2="通天塔帮助", k3="信息", v3="通天塔信息")
         await tower_buy.finish()
-    
-    item_id = shop_info[0][0]
-    quantity = int(shop_info[0][1]) if shop_info[0][1] else 1
+
+    item_id = parts[0]
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(parts[1], maximum) if len(parts) == 2 else 1
+    if quantity is None:
+        await handle_send(bot, event, f"兑换数量必须为1至{maximum}的整数。", md_type="通天塔")
+        return
     
     shop_items = tower_data.config["商店商品"]
     if item_id not in shop_items:
@@ -484,7 +488,7 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         weekly_limit=item_data["weekly_limit"],
         expected_score=tower_info["score"],
         expected_weekly_purchases=tower_info["weekly_purchases"],
-        max_goods_num=XiuConfig().max_goods_num,
+        max_goods_num=maximum,
         bind_flag=1,
     )
     purchase_data = purchase_outcome.data or {}

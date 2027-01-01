@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Iterator
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,12 +62,306 @@ def check_data_dir_paths_are_centralized() -> list[str]:
     return errors
 
 
+_USER_XIUXIAN_UPDATE_RE = re.compile(
+    r'\bUPDATE\s+(?:[A-Za-z_][\w]*\.)?"?user_xiuxian"?\b', re.IGNORECASE
+)
+_SQL_SET_CLAUSE_RE = re.compile(r"\bSET\b(.*?)(?:\bWHERE\b|$)", re.IGNORECASE | re.DOTALL)
+_EXP_ASSIGN_RE = re.compile(r'(?:^|,)\s*"?exp"?\s*=\s*', re.IGNORECASE)
+
+
+def _sql_string_literals(tree: ast.AST) -> Iterator[str]:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            yield node.value
+        elif isinstance(node, ast.JoinedStr):
+            parts = []
+            for value in node.values:
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    parts.append(value.value)
+                else:
+                    parts.append(",{}")
+            yield "".join(parts)
+
+
+def _sql_split_assignments(set_body: str) -> list[tuple[str, str]]:
+    """Split SET a=expr,b=expr on top-level commas (ignoring commas inside parens)."""
+    items: list[str] = []
+    depth = 0
+    quote = ""
+    start = 0
+    for index, ch in enumerate(set_body):
+        if quote:
+            if ch == quote:
+                quote = ""
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            items.append(set_body[start:index])
+            start = index + 1
+    items.append(set_body[start:])
+    assignments: list[tuple[str, str]] = []
+    for item in items:
+        match = re.match(r'^\s*"?([A-Za-z_][\w]*)"?\s*=\s*(.*)$', item, re.DOTALL)
+        if match:
+            assignments.append((match.group(1).lower(), match.group(2).strip()))
+    return assignments
+
+
+def check_exp_integer_store_sql() -> list[str]:
+    """user_xiuxian.exp writes must use xiuxian_int_store/add/sub (no REAL / bare arithmetic)."""
+    errors: list[str] = []
+    for path in sorted(PACKAGE.rglob("*.py")):
+        if "vendor" in path.parts:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "user_xiuxian" not in source:
+            continue
+        tree = ast.parse(source, filename=str(path))
+        for literal in _sql_string_literals(tree):
+            for statement in re.split(r";", literal):
+                if not _USER_XIUXIAN_UPDATE_RE.search(statement):
+                    continue
+                set_match = _SQL_SET_CLAUSE_RE.search(statement)
+                if not set_match:
+                    continue
+                for column, expr in _sql_split_assignments(set_match.group(1)):
+                    if column != "exp":
+                        continue
+                    compact = re.sub(r"\s+", "", expr)
+                    allowed = (
+                        compact.startswith(("xiuxian_int_store(", "xiuxian_int_nonneg(", "xiuxian_int_add(", "xiuxian_int_sub("))
+                        or compact in {"0", "100", "exp", "old.exp", "excluded.exp"}
+                        or "excluded.exp" == compact.lower()
+                        or re.fullmatch(r"\{[A-Za-z_][\w]*\}=\?", compact) is not None
+                    )
+                    if not allowed:
+                        errors.append(
+                            f"{path.relative_to(ROOT)} writes user_xiuxian.exp without xiuxian_int_*: {expr[:80]}"
+                        )
+    return errors
+
+
 def check_core_imports() -> list[str]:
     errors: list[str] = []
     for path in (PACKAGE / "core").rglob("*.py"):
         forbidden = {name for name in _imports(path) if name.split(".", 1)[0] in {"nonebot", "flask", "sqlite3", "requests"}}
         if forbidden:
             errors.append(f"{path.relative_to(ROOT)} imports {sorted(forbidden)}")
+    return errors
+
+
+def _module_name_for_path(path: Path, package_root: Path) -> str:
+    rel = path.relative_to(package_root)
+    parts = list(rel.parts[:-1]) if rel.name == "__init__.py" else [*rel.parts[:-1], rel.stem]
+    return ".".join(parts)
+
+
+def _is_code_module(module_name: str, all_modules: set[str]) -> bool:
+    return module_name in all_modules and module_name not in _CURRENT_PACKAGE_INITS
+
+
+_CURRENT_PACKAGE_INITS: set[str] = set()
+
+
+def _top_level_module_edges(path: Path, package_root: Path, all_modules: set[str], package_inits: set[str]) -> set[str]:
+    """Resolve module-level imports (incl. relative) to concrete non-__init__ modules."""
+    own_mod = _module_name_for_path(path, package_root)
+    rel_parent = list(path.relative_to(package_root).parts[:-1])
+    pkg_root_name = package_root.name
+    edges: set[str] = set()
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+
+    def strip_pkg_root(target: str) -> str:
+        parts = target.split(".")
+        if parts and parts[0] == pkg_root_name:
+            parts = parts[1:]
+        return ".".join(parts)
+
+    def add_candidate(target: str) -> bool:
+        cur = strip_pkg_root(target)
+        while cur:
+            if cur in all_modules and cur not in package_inits and cur != own_mod:
+                edges.add(cur)
+                return True
+            if "." not in cur:
+                return False
+            cur = cur.rsplit(".", 1)[0]
+        return False
+
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = rel_parent[: max(0, len(rel_parent) - (node.level - 1))]
+                base_str = ".".join(base)
+                target = f"{base_str}.{node.module}" if node.module else base_str
+            else:
+                target = node.module or ""
+            if not target:
+                continue
+            matched_submodule = False
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                if add_candidate(f"{target}.{alias.name}"):
+                    matched_submodule = True
+            if not matched_submodule:
+                add_candidate(target)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                add_candidate(alias.name)
+    return edges
+
+
+def check_no_top_level_import_cycles() -> list[str]:
+    """Module-level imports must be acyclic (zero top-level import cycles)."""
+    paths = [
+        p for p in sorted(PACKAGE.rglob("*.py"))
+        if "vendor" not in p.parts and "__pycache__" not in p.parts
+    ]
+    all_modules = {_module_name_for_path(p, PACKAGE) for p in paths}
+    package_inits = {_module_name_for_path(p, PACKAGE) for p in paths if p.name == "__init__.py"}
+    graph = {_module_name_for_path(p, PACKAGE): _top_level_module_edges(p, PACKAGE, all_modules, package_inits) for p in paths}
+
+    index = 0
+    indices: dict[str, int] = {}
+    lowlink: dict[str, int] = {}
+    on_stack: set[str] = set()
+    stack: list[str] = []
+    errors: list[str] = []
+
+    def visit(v: str) -> None:
+        nonlocal index
+        indices[v] = lowlink[v] = index
+        index += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in graph.get(v, ()):
+            if w not in indices:
+                visit(w)
+                lowlink[v] = min(lowlink[v], lowlink[w])
+            elif w in on_stack:
+                lowlink[v] = min(lowlink[v], indices[w])
+        if lowlink[v] == indices[v]:
+            component: list[str] = []
+            while True:
+                w = stack.pop()
+                on_stack.discard(w)
+                component.append(w)
+                if w == v:
+                    break
+            if len(component) > 1 or v in graph.get(v, ()):
+                errors.append("top-level import cycle: " + " <-> ".join(sorted(component)[:6]))
+
+    import sys as _sys
+    limit = _sys.getrecursionlimit()
+    try:
+        _sys.setrecursionlimit(max(limit, 50000))
+        for node in sorted(graph):
+            if node not in indices:
+                visit(node)
+    finally:
+        _sys.setrecursionlimit(limit)
+    return errors
+
+
+_GAME_STORAGE_ALLOWED_FEATURE_IMPORTS = frozenset({
+    ("features.impart.config", "config_impart"),
+    ("features.base.cultivation_rules", "OtherSet"),
+    ("features.base.cultivation_rules", "XiuxianJsonDate"),
+    ("features.back.item_info_messages", "get_armor_info_msg"),
+    ("features.back.item_info_messages", "get_effect_info_msg"),
+    ("features.back.item_info_messages", "get_main_info_msg"),
+    ("features.back.item_info_messages", "get_sec_msg"),
+    ("features.back.item_info_messages", "get_sub_info_msg"),
+    ("features.back.item_info_messages", "get_weapon_info_msg"),
+    ("features.back.item_info_messages", "readf"),
+    ("features.buff.buff_catalog", "BuffJsonDate"),
+    ("features.buff.buff_catalog", "UserBuffDate"),
+})
+
+
+def check_game_storage_no_top_level_features() -> list[str]:
+    """game_storage.py must not add new top-level imports from features/."""
+    path = PACKAGE / "infrastructure" / "database" / "game_storage.py"
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    errors: list[str] = []
+    pkg_root_name = PACKAGE.name
+    rel_parent = list(path.relative_to(PACKAGE).parts[:-1])
+    for node in tree.body:
+        pairs: list[tuple[str, str]] = []
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = rel_parent[: max(0, len(rel_parent) - (node.level - 1))]
+                resolved = ".".join([*base, *(node.module.split(".") if node.module else [])])
+            else:
+                resolved = node.module or ""
+            parts = resolved.split(".")
+            if parts and parts[0] == pkg_root_name:
+                resolved = ".".join(parts[1:])
+            for alias in node.names:
+                pairs.append((resolved, alias.name))
+        for mod, name in pairs:
+            if mod.startswith("features."):
+                if (mod, name) not in _GAME_STORAGE_ALLOWED_FEATURE_IMPORTS:
+                    errors.append(
+                        f"game_storage.py adds non-whitelisted top-level feature import {mod}.{name} "
+                        "(import locally inside functions instead)"
+                    )
+    return errors
+
+
+def _collect_feature_compat_edges(path: Path) -> set[str]:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    except SyntaxError:
+        return set()
+    # Compute package path relative to nonebot_plugin_xiuxian_2 root
+    rel_pkg = path.relative_to(PACKAGE)
+    pkg_parts = list(rel_pkg.parts[:-1])
+    mods: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = list(pkg_parts)
+                for _ in range(node.level - 1):
+                    if parts:
+                        parts.pop()
+                full = ".".join([*parts, *([node.module] if node.module else [])])
+            else:
+                full = node.module or ""
+            if full == "compatibility":
+                for alias in node.names:
+                    mods.add(alias.name)
+            elif full.startswith("compatibility."):
+                mods.add(full[len("compatibility."):])
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "compatibility" or alias.name.startswith("compatibility."):
+                    mods.add(alias.name.split(".", 1)[1] if "." in alias.name else "*")
+    return mods
+
+
+def check_feature_compat_imports_frozen() -> list[str]:
+    """Freeze existing features -> compatibility imports; new edges must not be added."""
+    baseline_path = ROOT / "tests" / "fixtures" / "feature_compat_import_baseline.json"
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    baseline_sets = {k: set(v) for k, v in baseline.items()}
+    errors: list[str] = []
+    for path in sorted((PACKAGE / "features").rglob("*.py")):
+        rel = path.relative_to(PACKAGE / "features").as_posix()
+        current = _collect_feature_compat_edges(path)
+        allowed = baseline_sets.get(rel, set())
+        extra = sorted(current - allowed)
+        if extra:
+            errors.append(
+                f"features/{rel} adds new compatibility imports: {extra} "
+                "(boundary is frozen; depend on core/infrastructure or migrate compat code first)"
+            )
     return errors
 
 
@@ -964,7 +1259,11 @@ def main() -> int:
     with redirect_stdout(sys.stderr):
         checks = {
             "core_imports": check_core_imports(),
+            "no_top_level_import_cycles": check_no_top_level_import_cycles(),
+            "game_storage_no_top_level_features": check_game_storage_no_top_level_features(),
+            "feature_compat_imports_frozen": check_feature_compat_imports_frozen(),
             "source_hygiene": check_no_bare_except_or_absolute_package_imports(),
+            "exp_integer_store_sql": check_exp_integer_store_sql(),
             "centralized_data_paths": check_data_dir_paths_are_centralized(),
             "framework_import_boundaries": check_framework_import_boundaries(),
             "feature_connections": check_feature_connections(),

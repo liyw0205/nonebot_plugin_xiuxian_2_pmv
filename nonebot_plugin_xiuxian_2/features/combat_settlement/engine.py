@@ -1,3 +1,4 @@
+import asyncio
 import json
 import random as _random
 from contextvars import ContextVar
@@ -174,7 +175,7 @@ async def _run_pve_fight(
         monster_data.append(enemy)
 
     battle = BattleSystem(user_data, monster_data, bot_id)
-    play_list, winner, status_list = battle.run_battle()
+    play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
 
     if type_in == 2:
         update_all_user_status(status_list, bot_id, level_ratios)
@@ -227,6 +228,7 @@ async def Boss_fight(
     boss_skill_provider=None,
     boss_status_updater=None,
     player_status_updater=None,
+    random_source=None,
 ):
     """Run a Boss battle, optionally using a pre-resolved player snapshot.
 
@@ -249,18 +251,28 @@ async def Boss_fight(
     apply_player_buffs(player1, player1_data)
 
     if not is_scarecrow:
-        if boss_buff_provider is generate_boss_buff and boss_buff_random_source is not None:
+        buff_rng = boss_buff_random_source if boss_buff_random_source is not None else random_source
+        if boss_buff_provider is generate_boss_buff and buff_rng is not None:
             boss_buffs = boss_buff_provider(
                 boss,
-                random_source=boss_buff_random_source,
+                random_source=buff_rng,
             )
+        elif boss_buff_provider is generate_boss_buff and boss_buff_random_source is None and random_source is not None:
+            boss_buffs = boss_buff_provider(boss, random_source=random_source)
         else:
             boss_buffs = boss_buff_provider(boss)
         boss1.start_skills.extend(boss_buffs)
         boss_skill_provider(boss1, [14501, 14502])
 
     battle = BattleSystem([player1], [boss1], bot_id)
-    play_list, winner, status_list = battle.run_battle()
+    if random_source is not None:
+        token = _battle_random_source.set(random_source)
+        try:
+            play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
+        finally:
+            _battle_random_source.reset(token)
+    else:
+        play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
 
     boss_status_updater(boss, status_list)
 
@@ -290,7 +302,16 @@ def get_players_attributes(
     natal_provider=None,
     buff_info_provider=None,
 ):
-    item_provider = item_provider or items.get_data_by_item_id
+    item_provider_arg = item_provider
+    raw_item_provider = item_provider or items.get_data_by_item_id
+    item_memo: dict = {}
+
+    def item_provider(item_id):
+        if item_id not in item_memo:
+            import copy
+            item_memo[item_id] = copy.deepcopy(raw_item_provider(item_id))
+        return item_memo[item_id]
+
     pet_provider = pet_provider or get_user_pet_for_battle
     natal_provider = natal_provider or get_natal_data_for_battle
     buff_info_provider = buff_info_provider or (lambda current_user_id: UserBuffDate(current_user_id).BuffInfo)
@@ -319,12 +340,14 @@ def get_players_attributes(
     weapon_data = buffs.get('法器', {})
 
     if attribute_provider is None:
-        final_attr = get_player_attributes(
-            user_id,
+        call_kwargs = dict(
             ratio=ratio,
             include_current=True,
             buff_info_provider=lambda _user_id: buff_data_info,
         )
+        if item_provider_arg is None:
+            call_kwargs["item_provider"] = item_provider
+        final_attr = get_player_attributes(user_id, **call_kwargs)
     else:
         final_attr = attribute_provider(user_id, ratio=ratio, include_current=True)
     if not final_attr:

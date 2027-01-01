@@ -1,7 +1,7 @@
 import time
 from urllib.parse import quote
 
-from .....compatibility.framework import CommandArg
+from .....adapters.nonebot.framework import CommandArg
 
 from ..command import *
 

@@ -53,6 +53,7 @@ from ...combat_settlement.engine import (
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig, convert_rank
+from ....core.quantity import parse_quantity
 from ....infrastructure.config.game_catalog import jsondata
 
 from .dungeon_manager import DungeonManager
@@ -423,13 +424,14 @@ async def handle_dungeon_purchase(bot: Bot, event: GroupMessageEvent | PrivateMe
         await handle_send(bot, event, msg, md_type="我要修仙")
         await dungeon_purchase.finish()
     parts = args.extract_plain_text().strip().split()
-    if not parts or not parts[0].isdigit() or (len(parts) > 1 and not parts[1].isdigit()):
+    if not 1 <= len(parts) <= 2 or not parts[0].isascii() or not parts[0].isdecimal() or len(parts[0]) > 19:
         await handle_send(bot, event, "格式：副本兑换 物品ID 数量")
         await dungeon_purchase.finish()
     item_id = int(parts[0])
-    quantity = int(parts[1]) if len(parts) > 1 else 1
-    if quantity <= 0:
-        await handle_send(bot, event, "副本商店中没有该商品，或数量无效。")
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(parts[1], maximum) if len(parts) == 2 else 1
+    if quantity is None:
+        await handle_send(bot, event, f"兑换数量必须为1至{maximum}的整数。")
         await dungeon_purchase.finish()
     event_id = getattr(event, "message_id", None)
     operation_id = f"dungeon-purchase:{event_id or dungeon_ids.new_id()}:{user_info['user_id']}"
@@ -463,7 +465,7 @@ async def handle_dungeon_purchase(bot: Bot, event: GroupMessageEvent | PrivateMe
             quantity=quantity,
             unit_cost=shop_item["cost"],
             expected_stone=user_info["stone"],
-            max_goods=XiuConfig().max_goods_num,
+            max_goods=maximum,
             bind_flag=1,
         )
         await handle_send(bot, event, str((outcome.data or {}).get("response") or outcome.message) if outcome.ok else result_failure("副本兑换", outcome))

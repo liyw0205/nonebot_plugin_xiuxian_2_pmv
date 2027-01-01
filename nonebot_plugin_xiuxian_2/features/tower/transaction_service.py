@@ -597,12 +597,12 @@ class TowerSettlementService:
                         return result("state_changed")
                 if player is None:
                     conn.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL) WHERE user_id=%s",
+                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor') WHERE user_id=%s",
                         (stone, exp, user_id),
                     )
                 else:
                     conn.execute(
-                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL), hp=%s, mp=%s, user_stamina=user_stamina-%s WHERE user_id=%s",
+                        "UPDATE user_xiuxian SET stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),%s,'stone','actor')), exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'), hp=%s, mp=%s, user_stamina=user_stamina-%s WHERE user_id=%s",
                         (stone, exp, final_hp, final_mp, stamina_cost, user_id),
                     )
                 now = datetime.now()

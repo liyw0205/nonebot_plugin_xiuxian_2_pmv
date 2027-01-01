@@ -200,6 +200,8 @@ def register(case):
             ("购买种子 青灵草种 nope", "数量必须是整数"),
             ("购买种子 青灵草种 1 extra", "购买格式"),
             ("购买种子 不存在的种子 1", "未找到种子"),
+            ("购买种子 青灵草种 999999", "不超过"),
+            ("购买种子 青灵草种 " + "9" * 5000, "不超过"),
         )
         for index, (command, expected) in enumerate(checks):
             before = (

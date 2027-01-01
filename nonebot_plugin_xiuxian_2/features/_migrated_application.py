@@ -49,6 +49,91 @@ class MigratedFeatureApplication:
         self.repository = repository
         self.ledger = ledger or OperationLedger()
 
+    def _use_uow_repository(self, action: str) -> bool:
+        supports_action = getattr(self.repository, "supports_uow_action", None)
+        if callable(supports_action):
+            if not supports_action(action):
+                return False
+        elif not callable(getattr(self.repository, "execute_in_uow", None)):
+            return False
+        return callable(getattr(self.repository, "execute_in_uow", None))
+
+    def _execute_in_uow(
+        self,
+        *,
+        operation_id: str,
+        user_id: str,
+        ledger_action: str,
+        ledger_request: Mapping[str, Any],
+        request: Mapping[str, Any],
+        action: str,
+    ) -> OperationOutcome[dict[str, Any]]:
+        try:
+            with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+                existing = self.ledger.begin(uow, operation_id, ledger_action, ledger_request)
+                if existing is not None:
+                    previous = existing.outcome()
+                    if previous is not None:
+                        return previous.replay()
+                    raise ConflictError("操作正在处理中", reason="operation_pending")
+
+                class _BusinessRefused(Exception):
+                    pass
+
+                try:
+                    try:
+                        with uow.savepoint("uow_business"):
+                            raw = _result_data(
+                                self.repository.execute_in_uow(
+                                    uow, operation_id, user_id, action, dict(request)
+                                )
+                            )
+                            status = str(raw.get("status", "applied")).casefold()
+                            raw.setdefault("status", status)
+                            if status not in self.success_statuses:
+                                raise _BusinessRefused()
+                    except _BusinessRefused:
+                        # savepoint() has rolled back all business writes on exception.
+                        outcome = OperationOutcome.rejected(
+                            operation_id,
+                            ledger_action,
+                            str(raw.get("message") or raw.get("response") or f"{self.feature} 操作未完成。"),
+                            code=status or "rejected",
+                            data=raw,
+                            audit_category=self.feature,
+                        )
+                        self.ledger.finish(uow, outcome)
+                        return outcome
+
+                    outcome = OperationOutcome.applied(
+                        operation_id,
+                        ledger_action,
+                        data=raw,
+                        consumed=dict(raw.get("consumed", {}) or {}),
+                        granted=dict(raw.get("granted", {}) or {}),
+                        audit_category=self.feature,
+                    )
+                    self.ledger.finish(uow, outcome)
+                    return outcome
+                except DomainError as exc:
+                    # savepoint() already rolled back partial business writes before re-raising.
+                    uow.execute(
+                        "DELETE FROM operation_ledger WHERE operation_id=? AND action=? AND status='started'",
+                        (operation_id, ledger_action),
+                    )
+                    uow.commit()
+                    raise
+        except BaseException as exc:
+            # DomainError already cleaned ledger + rolled back partial business; real crashes (BaseException) leave nothing on disk.
+            if isinstance(exc, Exception) and not isinstance(exc, DomainError):
+                try:
+                    self.ledger.record_failure(
+                        self.database, operation_id, ledger_action, ledger_request, str(exc)
+                    )
+                except Exception:
+                    pass
+            raise
+
     def execute(
         self,
         *,
@@ -68,6 +153,15 @@ class MigratedFeatureApplication:
         ledger_action = f"{self.feature}.{action}"
         precision_atomic = action in getattr(self.repository, "precision_atomic_actions", ())
         with trace_context(operation_id=operation_id, user_scope=user_id):
+            if self._use_uow_repository(action):
+                return self._execute_in_uow(
+                    operation_id=operation_id,
+                    user_id=user_id,
+                    ledger_action=ledger_action,
+                    ledger_request=ledger_request,
+                    request=request,
+                    action=action,
+                )
             reservation = None
             try:
                 # Legacy services open their own SQLite connections.  Keep the

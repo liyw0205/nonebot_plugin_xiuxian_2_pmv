@@ -150,7 +150,7 @@ class WorkSettlementService:
                         return WorkSettlementResult("inventory_full", 0, False)
 
                 conn.execute(
-                    "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL) WHERE user_id=%s",
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor') WHERE user_id=%s",
                     (applied_exp, user_id),
                 )
                 conn.execute(

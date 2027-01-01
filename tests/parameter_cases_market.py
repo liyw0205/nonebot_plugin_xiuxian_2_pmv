@@ -113,6 +113,23 @@ def register(case):
         assert receipts and receipts[-1] == (1, 30), (text, receipts)
         probe.evidence.update(item_id=item_id, name=name, stock_after=before_stock - 1, receipt=receipts[-1])
 
+    @case("market-quantity-boundaries", "仙肆购买", "购买、下架与自动上架的零负和超量",
+          "有效挂单和真实背包", "数量不合规不创建交易、不扣费、不改库存", group="market-parameters", outcome="rejection")
+    async def market_quantity_boundaries(probe):
+        item_id, name, offer = await listing(probe)
+        module = trade_module()
+        rank = module.items.get_data_by_item_id(item_id)["level"]
+        before = balances(probe), backpack(probe), module.trade_application.xianshi_get_items()
+        for command, target, actor, over_limit in (
+            ("仙肆购买", offer["id"], "900001", "1000"),
+            ("仙肆下架", name, "900002", "1000"),
+            ("仙肆自动上架", f"药材 {rank}", "900002", "11"),
+        ):
+            for raw in ("0", "-1", over_limit):
+                reply = await probe.command(command, f"{command} {target} {raw}", actor=actor)
+                assert "数量" in reply, reply
+                assert before == (balances(probe), backpack(probe), module.trade_application.xianshi_get_items()), reply
+
     @case("market-fast-buy-multiple-listings", "仙肆快速购买", "实际物品名 数量2", "卖家3个同名真实挂单、买方充足灵石和体力",
           "跨2个挂单购买2件，只扣一次10体力，售罄后事件重放不多买剩余挂单", group="market-fast-parameters")
     async def fast_buy(probe):
@@ -155,11 +172,11 @@ def register(case):
             assert probe.rows(probe.context.paths.game_db, "SELECT user_stamina FROM user_xiuxian WHERE user_id='900001'") == [(90,)]
             after, stock = balances(probe), backpack(probe)
             text = await probe.command("仙肆快速购买", f"仙肆快速购买 {name} 3", number=950004)
-            assert "请求" in text and "另一项内容" in text, text
+            assert "请求" in text and "重复" in text, text
             assert after == balances(probe) and stock == backpack(probe)
         probe.evidence.update(resumed_count=1, total_count=2, total_stamina=10, altered_request_rejected=True)
 
-    for label, value in (("zero", "0"), ("negative", "-2"), ("bad-count", "abc"),
+    for label, value in (("zero", "0"), ("negative", "-2"), ("over-limit", "999999"), ("bad-count", "abc"),
                          ("extra", "1 extra"), ("excess-list", "1,1"), ("huge-price", "9" * 350)):
         def build(label, value):
             async def run(probe):

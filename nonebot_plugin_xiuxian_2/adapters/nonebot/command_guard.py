@@ -113,6 +113,8 @@ def _generic_state_hint(action: str, status: str, code: str) -> str:
     action_s = str(action or "")
     if key in {"cooldown", "cooldown_changed"}:
         return "指令还在冷却中，稍等片刻再来吧。"
+    if key in {"schema_missing", "feature_disabled"} and reason_text(key):
+        return reason_text(key)
     if key in {"unavailable", "schema_missing", "feature_disabled"}:
         return "功能刚刚在维护或还没准备好，稍后再试一次吧。"
     if key in {"busy", "already_running", "activity_type_changed"}:

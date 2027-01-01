@@ -1,7 +1,7 @@
-from ....compatibility.framework import Event as BaseEvent
-from ....compatibility.framework import Matcher
-from ....compatibility.framework import EventPlainText
-from ....compatibility.framework import Rule
+from ....adapters.nonebot.framework import Event as BaseEvent
+from ....adapters.nonebot.framework import Matcher
+from ....adapters.nonebot.framework import EventPlainText
+from ....adapters.nonebot.framework import Rule
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_message

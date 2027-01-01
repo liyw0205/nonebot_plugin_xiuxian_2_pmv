@@ -389,7 +389,7 @@
 .qq-shell {
     height: 100%;
     display: grid;
-    grid-template-columns: 330px minmax(0, 1fr);
+    grid-template-columns: 300px minmax(0, 1fr);
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: 14px;
@@ -407,8 +407,8 @@
 }
 
 .qq-side-header {
-    height: 78px;
-    padding: 14px;
+    height: 64px;
+    padding: 10px 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -799,12 +799,12 @@
 }
 
 .qq-chat-header {
-    min-height: 74px;
-    padding: 9px 14px;
+    min-height: 56px;
+    padding: 7px 12px;
     border-bottom: 1px solid var(--border-color);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
     backdrop-filter: blur(8px);
 }
@@ -818,8 +818,8 @@
 }
 
 .qq-chat-avatar {
-    width: 44px;
-    height: 44px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     background: linear-gradient(135deg, var(--accent-color), var(--success-color));
     color: white;
@@ -881,6 +881,7 @@
 
 .qq-chat-title {
     font-weight: 800;
+    font-size: 0.95rem;
     color: var(--text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -912,13 +913,13 @@
 .qq-message-list {
     flex: 1;
     overflow-y: auto;
-    padding: 18px 18px 12px;
+    padding: 12px 16px 8px;
     scroll-behavior: smooth;
 }
 
 .msg-date-divider {
     text-align: center;
-    margin: 12px 0;
+    margin: 9px 0;
 }
 
 .msg-date-divider span {
@@ -932,8 +933,8 @@
 
 .msg-row {
     display: flex;
-    gap: 9px;
-    margin-bottom: 13px;
+    gap: 8px;
+    margin-bottom: 9px;
     align-items: flex-start;
 }
 
@@ -942,13 +943,13 @@
 }
 
 .msg-avatar {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    max-width: 34px;
-    min-height: 34px;
-    max-height: 34px;
-    flex: 0 0 34px;
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    max-width: 30px;
+    min-height: 30px;
+    max-height: 30px;
+    flex: 0 0 30px;
     aspect-ratio: 1 / 1;
     border-radius: 50%;
     background: var(--info-color);
@@ -988,9 +989,9 @@
     display: flex;
     gap: 6px;
     align-items: center;
-    font-size: 0.7rem;
+    font-size: 0.62rem;
     color: var(--text-secondary);
-    margin-bottom: 4px;
+    margin-bottom: 2px;
 }
 
 .msg-row.send .msg-meta {
@@ -1003,8 +1004,10 @@
 
 .msg-bubble {
     position: relative;
-    padding: 9px 12px;
-    border-radius: 13px;
+    padding: 7px 10px;
+    border-radius: 11px;
+    font-size: 0.8rem;
+    line-height: 1.4;
     background: var(--bg-primary);
     color: var(--text-primary);
     border: 1px solid var(--border-color);
@@ -1021,12 +1024,12 @@
     border-left: 3px solid var(--accent-color);
     border-radius: 6px;
     background: color-mix(in srgb, var(--accent-color) 8%, var(--surface-muted));
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-secondary);
     max-width: 100%;
 }
-.msg-quote-author { font-weight: 600; color: var(--text-primary); font-size: 11px; }
-.msg-quote-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.msg-quote-author { font-weight: 600; color: var(--text-primary); font-size: 10.5px; }
+.msg-quote-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; font-size: 10px; }
 .msg-quote-placeholder { font-style: italic; }
 
 .msg-row.recv .msg-bubble {
@@ -1104,7 +1107,7 @@
 }
 
 .msg-md {
-    line-height: 1.55;
+    line-height: 1.4;
 }
 
 .msg-md p {
@@ -1173,7 +1176,7 @@
 
 .msg-extra {
     margin-top: 4px;
-    font-size: 0.66rem;
+    font-size: 0.58rem;
     color: var(--text-secondary);
     opacity: 0.78;
 }
@@ -1226,7 +1229,7 @@
 .qq-composer {
     border-top: 1px solid var(--border-color);
     background: color-mix(in srgb, var(--bg-secondary) 96%, transparent);
-    padding: 9px 10px;
+    padding: 7px 10px;
 }
 
 .reply-bar {
@@ -1250,7 +1253,7 @@
 }
 
 .composer-collapsed {
-    min-height: 42px;
+    min-height: 38px;
     border-radius: 999px;
     background: var(--bg-primary);
     border: 1px solid var(--border-color);
@@ -1374,12 +1377,12 @@
     background: var(--bg-primary);
     color: var(--text-primary);
     border-radius: 999px;
-    padding: 7px 13px;
+    padding: 5px 11px;
     display: inline-flex;
     align-items: center;
     gap: 7px;
     cursor: pointer;
-    font-size: 0.84rem;
+    font-size: 0.8rem;
     font-weight: 600;
     box-shadow: 0 2px 8px var(--shadow-color);
     transition: all .18s ease;
@@ -1989,7 +1992,7 @@
 }
 
 .composer-actions {
-    margin-top: 8px;
+    margin-top: 6px;
     display: flex;
     justify-content: space-between;
     gap: 8px;
@@ -2049,14 +2052,14 @@
     }
 
     .qq-chat-header {
-        min-height: 54px;
-        padding: 5px 8px;
+        min-height: 48px;
+        padding: 4px 8px;
         gap: 8px;
     }
 
     .qq-chat-avatar {
-        width: 32px;
-        height: 32px;
+        width: 30px;
+        height: 30px;
         font-size: 0.8rem;
     }
 
@@ -2128,14 +2131,14 @@
     }
 
     .msg-bubble {
-        padding: 6px 9px;
-        border-radius: 10px;
-        font-size: 0.9rem;
-        line-height: 1.42;
+        padding: 5px 8px;
+        border-radius: 9px;
+        font-size: 0.78rem;
+        line-height: 1.34;
     }
 
     .msg-md {
-        line-height: 1.42;
+        line-height: 1.34;
     }
 
     .msg-md p {
@@ -2151,7 +2154,7 @@
     }
 
     .qq-composer {
-        padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
+        padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
     }
 
     .reply-bar {
@@ -2213,10 +2216,10 @@
     }
 
     .composer-expanded textarea {
-        min-height: 42px !important;
-        max-height: 90px;
+        min-height: 36px !important;
+        max-height: 72px;
         padding: 0.55rem;
-        font-size: 0.85rem;
+        font-size: 0.8rem;
     }
 
     .media-draft-box {
@@ -2275,19 +2278,55 @@
     .msg-bubble img,
     .msg-md img {
         display: block;
-        max-width: min(260px, 100%);
-        max-height: 320px;
+        max-width: min(200px, 100%);
+        max-height: 220px;
         width: auto;
         height: auto;
         object-fit: contain;
         border-radius: 10px;
-        margin-top: 6px;
-        box-shadow: 0 2px 8px var(--shadow-color);
+        margin: 0;
+        box-shadow: none;
     }
-    
+
     .msg-row.send .msg-bubble img,
     .msg-row.send .msg-md img {
         margin-left: auto;
+    }
+
+    .msg-attachment-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+    }
+
+    .msg-attachment-wrap .msg-image,
+    .msg-attachment-wrap .msg-media {
+        margin: 0;
+        line-height: 0;
+    }
+
+    .msg-attachment-wrap .msg-image > a {
+        display: inline-block;
+        line-height: 0;
+    }
+
+    .msg-bubble.image-only-bubble {
+        padding: 3px;
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    .msg-bubble.image-only-bubble .msg-attachment-wrap {
+        gap: 4px;
+    }
+
+    .msg-bubble.image-only-bubble img {
+        max-width: min(220px, 100%);
+        max-height: 240px;
+        border-radius: 9px;
+        cursor: zoom-in;
     }
 
     .msg-image-fallback {
@@ -2307,8 +2346,12 @@
     @media (max-width: 768px) {
         .msg-bubble img,
         .msg-md img {
-            max-width: min(220px, 100%);
-            max-height: 260px;
+            max-width: min(180px, 100%);
+            max-height: 190px;
+        }
+        .msg-bubble.image-only-bubble img {
+            max-width: min(200px, 100%);
+            max-height: 210px;
         }
     }
 
@@ -2438,7 +2481,7 @@ body.messages-layout {
     height: 100%;
     min-height: 0;
     display: grid;
-    grid-template-columns: 322px minmax(0, 1fr);
+    grid-template-columns: 296px minmax(0, 1fr);
     border: none;
     border-radius: 0;
     box-shadow: none;
@@ -2452,8 +2495,8 @@ body.messages-layout {
 }
 
 .qq-side-header {
-    height: 70px;
-    padding: 13px 14px 9px;
+    height: 62px;
+    padding: 10px 14px 8px;
 }
 
 .qq-side-header h2 {
@@ -2599,7 +2642,7 @@ body.messages-layout {
 
 .qq-message-list {
     min-height: 0;
-    padding: 18px 22px 12px;
+    padding: 12px 18px 8px;
     background:
         linear-gradient(#f4f7fb, #f4f7fb),
         repeating-linear-gradient(45deg, rgba(18, 183, 245, 0.04) 0 1px, transparent 1px 14px);
@@ -2612,7 +2655,7 @@ body.messages-layout {
 }
 
 .msg-main {
-    max-width: min(70%, 760px);
+    max-width: min(72%, 760px);
 }
 
 .msg-bubble {
@@ -2641,7 +2684,7 @@ body.messages-layout {
 .qq-composer {
     background: #fff;
     border-top: 1px solid #dfe8f0;
-    padding: 9px 12px 10px;
+    padding: 7px 10px 8px;
 }
 
 .composer-collapsed,
@@ -2944,42 +2987,42 @@ body.messages-layout[data-theme='dark'] header {
 
     .qq-message-list {
         min-height: 0;
-        padding: 9px 8px 7px;
+        padding: 8px 7px 6px;
     }
 
     .msg-main {
-        max-width: 83%;
+        max-width: 86%;
     }
 
     .msg-row {
-        gap: 7px;
-        margin-bottom: 9px;
+        gap: 6px;
+        margin-bottom: 7px;
     }
 
     .msg-avatar {
-        width: 28px;
-        height: 28px;
-        min-width: 28px;
-        max-width: 28px;
-        min-height: 28px;
-        max-height: 28px;
-        flex-basis: 28px;
+        width: 26px;
+        height: 26px;
+        min-width: 26px;
+        max-width: 26px;
+        min-height: 26px;
+        max-height: 26px;
+        flex-basis: 26px;
     }
 
     .msg-bubble {
-        padding: 6px 9px;
-        font-size: 0.9rem;
-        line-height: 1.42;
+        padding: 5px 8px;
+        font-size: 0.78rem;
+        line-height: 1.34;
         border-radius: 7px;
     }
 
     .msg-meta {
-        font-size: 0.62rem;
+        font-size: 0.58rem;
         margin-bottom: 2px;
     }
 
     .qq-composer {
-        padding: 6px 7px calc(6px + env(safe-area-inset-bottom));
+        padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
         flex-shrink: 0;
     }
 
@@ -3049,7 +3092,7 @@ body.messages-layout .qq-session-pane, body.messages-layout .qq-chat-pane { min-
 body.messages-layout .qq-session-list, body.messages-layout #messageList { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 body.messages-layout #messageList { scroll-behavior: auto; }
 body.messages-layout .qq-composer, body.messages-layout .qq-chat-header { flex-shrink: 0; }
-body.messages-layout .qq-composer { min-height: 0; max-height: 55%; overflow-y: auto; overscroll-behavior: contain; }
+body.messages-layout .qq-composer { min-height: 0; max-height: 42%; overflow-y: auto; overscroll-behavior: contain; }
 @media (max-height: 500px) {
     body.messages-layout .qq-composer { max-height: 40%; }
     body.messages-layout .qq-chat-header { padding-top: 8px; padding-bottom: 8px; }
@@ -3100,6 +3143,14 @@ var currentSession = null;
 var sessionsCache = [];
 var autoRefresh = true; // 默认开启
 var autoRefreshTimer = null;
+var pollAbortController = null;
+var pollInFlight = false;
+var pollRerunRequested = false;
+var pollDisposed = false;
+var pollIdleRounds = 0;
+var pollFailureCount = 0;
+var POLL_BASE_INTERVAL_MS = 2000;
+var POLL_MAX_BACKOFF_MS = 30000;
 var isLoadingMessages = false;
 var isLoadingHistory = false;
 var sendMode = getStoredValue('webMessageSendMode', 'plain') || 'plain';
@@ -3940,7 +3991,9 @@ function renderMarkdown(text, mentionMap = {}) {
 
         const source = replaceMentionsForMarkdown(text, mentionMap);
         const raw = marked.parse(source, { renderer });
-        const clean = window.DOMPurify ? DOMPurify.sanitize(raw) : raw;
+        const clean = (window.DOMPurify && typeof window.DOMPurify.sanitize === 'function')
+            ? window.DOMPurify.sanitize(raw)
+            : escapeHtml(raw);
 
         return `<div class="msg-md">${clean}</div>`;
     } catch (e) {
@@ -4147,7 +4200,9 @@ function renderAttachmentHtml(type, url) {
     if (type === 'image') {
         return `
             <div class="msg-media msg-image">
-                <img src="${safeImageUrl}" alt="${label}" loading="lazy" onerror="this.closest('.msg-image')?.classList.add('load-failed')">
+                <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();">
+                    <img src="${safeImageUrl}" alt="${label}" loading="lazy" onerror="this.closest('.msg-image')?.classList.add('load-failed')">
+                </a>
                 <a class="msg-image-fallback" href="${safeUrl}" target="_blank" rel="noopener noreferrer">打开图片链接</a>
             </div>
         `;
@@ -4228,6 +4283,15 @@ function renderAttachmentHtml(type, url) {
     `;
 }
 
+function appendPlainTextSegment(text, mentionMap = {}) {
+    const trimmed = String(text || '').replace(/\r\n?/g, '\n').trim();
+    if (!trimmed) return '';
+    if (looksLikeMarkdown(trimmed)) {
+        return renderMarkdown(trimmed, mentionMap);
+    }
+    return `<div class="msg-raw">${renderTextWithMentions(trimmed, mentionMap)}</div>`;
+}
+
 function renderPlainWithAttachments(text, mentionMap = {}) {
     text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
 
@@ -4239,34 +4303,12 @@ function renderPlainWithAttachments(text, mentionMap = {}) {
 
     while ((match = re.exec(text)) !== null) {
         const before = text.slice(lastIndex, match.index);
-
-        /**
-         * 附件前的普通文字：
-         * 如果像 Markdown，就按 Markdown 渲染；
-         * 否则安全 escape 后保留换行。
-         */
-        if (before) {
-            if (looksLikeMarkdown(before)) {
-                html += renderMarkdown(before, mentionMap);
-            } else {
-                html += `<div class="msg-raw">${renderTextWithMentions(before, mentionMap)}</div>`;
-            }
-        }
-
+        html += appendPlainTextSegment(before, mentionMap);
         html += renderAttachmentHtml(match[1], match[2]);
-
         lastIndex = re.lastIndex;
     }
 
-    const rest = text.slice(lastIndex);
-    if (rest) {
-        if (looksLikeMarkdown(rest)) {
-            html += renderMarkdown(rest, mentionMap);
-        } else {
-            html += `<div class="msg-raw">${renderTextWithMentions(rest, mentionMap)}</div>`;
-        }
-    }
-
+    html += appendPlainTextSegment(text.slice(lastIndex), mentionMap);
     return `<div class="msg-attachment-wrap">${html}</div>`;
 }
 
@@ -4277,21 +4319,22 @@ function renderPlainWithLocalStickers(text, mentionMap = {}) {
     let match;
     while ((match = re.exec(String(text || ''))) !== null) {
         const before = String(text || '').slice(lastIndex, match.index);
-        if (before) html += `<div class="msg-raw">${renderTextWithMentions(before, mentionMap)}</div>`;
+        html += appendPlainTextSegment(before, mentionMap);
         const packId = encodeURIComponent(match[1]);
         const stem = match[2].toLowerCase().endsWith('.webp') ? match[2] : `${match[2]}.webp`;
         const url = `/api/messages/stickers/file/${packId}/${encodeURIComponent(stem)}`;
-        html += `<div class="msg-media msg-image"><img src="${url}" alt="表情包" loading="lazy"></div>`;
+        html += `<div class="msg-media msg-image"><a href="${url}" target="_blank" rel="noopener noreferrer"><img src="${url}" alt="表情包" loading="lazy"></a></div>`;
         lastIndex = re.lastIndex;
     }
-    const rest = String(text || '').slice(lastIndex);
-    if (rest) html += `<div class="msg-raw">${renderTextWithMentions(rest, mentionMap)}</div>`;
+    html += appendPlainTextSegment(String(text || '').slice(lastIndex), mentionMap);
     return `<div class="msg-attachment-wrap">${html}</div>`;
 }
 
 function renderMessageContent(text, mentionMap = {}) {
     text = String(text || '').replace(/<reference:[^>]+>/g, '').replace(/<local_attachment\[([a-z_]+)\]>/g, (m, k) => '[本地' + ({file_image:'图片',file_audio:'语音',file_video:'视频',file_file:'文件'}[k] || '附件') + ']');
-    text = stripQQFaceMarkup(normalizeAttachmentRepr(String(text || '')));
+    text = stripQQFaceMarkup(normalizeAttachmentRepr(text));
+    // 官方 Bot 纯图片常以 ![alt](url) 形式下发；先转成附件标签统一走小图紧凑渲染。
+    text = text.replace(/!\[[^\]]*\]\((https?:\/\/[^\s)]+)\)/g, (full, url) => `<attachment[image]:${url}>`);
 
     if (/<sticker\[[a-z0-9][a-z0-9_-]{0,31}\/[A-Za-z0-9._-]+\]>/.test(text)) {
         return renderPlainWithLocalStickers(text, mentionMap);
@@ -4322,6 +4365,16 @@ function renderMessageContent(text, mentionMap = {}) {
      * 普通文本安全显示。
      */
     return `<div class="msg-raw">${renderTextWithMentions(text, mentionMap)}</div>`;
+}
+
+function isImageOnlyMessage(text) {
+    let value = String(text || '').replace(/<reference:[^>]+>/g, '');
+    value = stripQQFaceMarkup(normalizeAttachmentRepr(value));
+    value = value.replace(/!\[[^\]]*\]\((https?:\/\/[^\s)]+|\/api\/[^\s)]+)\)/g, '<attachment[image]:$1>');
+    const imageTokenRe = /<attachment\[image\]:(?:https?:\/\/|\/api\/)[^>]+>/gi;
+    const matches = value.match(imageTokenRe) || [];
+    if (!matches.length) return false;
+    return value.replace(imageTokenRe, '').trim() === '';
 }
 
 function hasRenderableAttachment(text) {
@@ -4379,7 +4432,8 @@ function renderMessageRow(row, idx = 0) {
     const replyCountLimited = !!row.reply_count_limited;
     const createdDate = (row.created_at || '').slice(0, 10);
 
-    const contentHtml = row.content_format === 'markdown' && !hasRenderableAttachment(content)
+    const imageOnly = isImageOnlyMessage(content);
+    const contentHtml = row.content_format === 'markdown' && !hasRenderableAttachment(content) && !/!\[[^\]]*\]\(/.test(String(content || ''))
         ? renderMarkdown(content, mentionMap)
         : renderMessageContent(content, mentionMap);
 
@@ -4430,7 +4484,7 @@ function renderMessageRow(row, idx = 0) {
                     <span>${escapeHtml(shortTime(row.created_at))}</span>
                     <span>${escapeHtml(row.adapter || '')}</span>
                 </div>
-                <div class="msg-bubble">
+                <div class="msg-bubble${imageOnly ? ' image-only-bubble' : ''}">
                     ${quoteHtml}
                     ${contentHtml}
                 </div>
@@ -4928,14 +4982,158 @@ function sortSessionsByPinnedThenLatest(rows) {
     });
 }
 
-function renderSessionsFromCache(silent = false) {
-    const list = document.getElementById('sessionList');
-    const newKeys = sessionsCache.map(getSessionRenderKey);
+// Keyed reconciliation：按稳定 key 复用节点、按序移动，只移除消失项与非会话占位节点。
+function reconcileSessionList(container, items, getKey, createItem, updateItem) {
+    const nextKeys = new Set();
+    (items || []).forEach(item => nextKeys.add(getKey(item)));
 
-    if (silent && arraysEqual(lastRenderedSessionKeys, newKeys)) {
-        return;
+    const pool = new Map();
+    Array.from(container.children || []).forEach(child => {
+        const key = child.getAttribute && child.getAttribute('data-session-key');
+        if (!key || !nextKeys.has(key) || pool.has(key)) {
+            container.removeChild(child);
+        } else {
+            pool.set(key, child);
+        }
+    });
+
+    (items || []).forEach((item, idx) => {
+        const key = getKey(item);
+        let el = pool.get(key);
+        if (el) {
+            pool.delete(key);
+        } else {
+            el = createItem(item, idx);
+        }
+        if (el.getAttribute('data-session-key') !== key) {
+            el.setAttribute('data-session-key', key);
+        }
+        updateItem(el, item, idx);
+        const ref = (container.children && container.children[idx]) || null;
+        if (el !== ref) {
+            container.insertBefore(el, ref);
+        }
+    });
+
+    pool.forEach(el => container.removeChild(el));
+}
+
+function createSessionItemElement() {
+    const root = document.createElement('div');
+    root.className = 'session-item';
+    const avatar = document.createElement('div');
+    avatar.className = 'session-avatar';
+    const info = document.createElement('div');
+    info.className = 'session-info';
+    const titleRow = document.createElement('div');
+    titleRow.className = 'session-title-row';
+    const title = document.createElement('div');
+    title.className = 'session-title';
+    const badges = document.createElement('div');
+    badges.className = 'session-badges';
+    const time = document.createElement('div');
+    time.className = 'session-time';
+    const meta = document.createElement('div');
+    meta.className = 'session-meta';
+
+    titleRow.appendChild(title);
+    titleRow.appendChild(badges);
+    titleRow.appendChild(time);
+    info.appendChild(titleRow);
+    info.appendChild(meta);
+    root.appendChild(avatar);
+    root.appendChild(info);
+
+    root.__sessionParts = { avatar, title, badges, time, meta };
+    return root;
+}
+
+function syncSessionBadges(badgesEl, isPinned, isFull) {
+    let pinEl = badgesEl.querySelector('.session-badge-pin');
+    let fullEl = badgesEl.querySelector('.session-badge-full');
+    if (isPinned && !pinEl) {
+        pinEl = document.createElement('span');
+        pinEl.className = 'session-badge-pin';
+        pinEl.setAttribute('title', '已置顶');
+        pinEl.textContent = '置顶';
+        badgesEl.insertBefore(pinEl, fullEl || null);
+    } else if (!isPinned && pinEl) {
+        badgesEl.removeChild(pinEl);
+    }
+    if (isFull && !fullEl) {
+        fullEl = document.createElement('span');
+        fullEl.className = 'session-badge-full';
+        fullEl.setAttribute('title', '全量消息群');
+        fullEl.textContent = '全量';
+        badgesEl.appendChild(fullEl);
+    } else if (!isFull && fullEl) {
+        badgesEl.removeChild(fullEl);
+    }
+}
+
+function updateSessionItemElement(el, s, idx, active) {
+    const parts = el.__sessionParts;
+    if (!parts) return;
+
+    el.setAttribute('data-session-key', getSessionKey(s));
+    el.setAttribute('data-session-idx', String(idx));
+    const onclickAttr = `selectSession(${idx})`;
+    if (el.getAttribute('onclick') !== onclickAttr) {
+        el.setAttribute('onclick', onclickAttr);
+    }
+    const contextmenuAttr = `return onSessionContextMenu(event, ${idx})`;
+    if (el.getAttribute('oncontextmenu') !== contextmenuAttr) {
+        el.setAttribute('oncontextmenu', contextmenuAttr);
+    }
+    el.classList.toggle('active', !!active);
+
+    const title = s.title || s.target_id || '未知会话';
+    if (parts.title.textContent !== title) parts.title.textContent = title;
+    const titleAttr = s.group_remark
+        ? `备注：${s.group_remark}\n原名：${s.raw_title || s.target_id || ''}`
+        : `${s.target_id || title}`;
+    if (parts.title.getAttribute('title') !== titleAttr) {
+        parts.title.setAttribute('title', titleAttr);
     }
 
+    const timeText = shortTime(s.last_time);
+    if (parts.time.textContent !== timeText) parts.time.textContent = timeText;
+
+    const previewText = s.last_preview || s.target_id || '';
+    if (parts.meta.textContent !== previewText) parts.meta.textContent = previewText;
+
+    const isGroup = s.scene === 'group' || s.scene === 'channel_group';
+    syncSessionBadges(parts.badges, !!s.is_pinned, !!(isGroup && s.is_full_message));
+
+    const avatarUrl = isHttpUrl(s.avatar) ? String(s.avatar) : '';
+    const existingImg = parts.avatar.querySelector('img.avatar-img');
+    if (avatarUrl) {
+        if (existingImg) {
+            if (existingImg.getAttribute('src') !== avatarUrl) {
+                existingImg.setAttribute('src', avatarUrl);
+            }
+        } else {
+            const img = document.createElement('img');
+            img.className = 'avatar-img';
+            img.setAttribute('src', avatarUrl);
+            img.setAttribute('alt', '');
+            img.setAttribute('loading', 'lazy');
+            img.setAttribute('draggable', 'false');
+            parts.avatar.textContent = '';
+            parts.avatar.appendChild(img);
+        }
+    } else {
+        const avatarText = s.avatar_text || getInitial(title);
+        if (existingImg || parts.avatar.textContent !== avatarText) {
+            parts.avatar.textContent = avatarText;
+        }
+    }
+}
+
+function renderSessionsFromCache(silent = false, forceFull = false) {
+    const list = document.getElementById('sessionList');
+    if (!list) return;
+    const newKeys = sessionsCache.map(getSessionRenderKey);
     const oldScrollTop = list.scrollTop;
     lastRenderedSessionKeys = newKeys;
 
@@ -4944,46 +5142,25 @@ function renderSessionsFromCache(silent = false) {
         return;
     }
 
-    list.innerHTML = sessionsCache.map((s, idx) => {
-        const active = currentSession &&
-            currentSession.scene === s.scene &&
-            currentSession.target_id === s.target_id &&
-            currentSession.adapter === s.adapter;
+    if (forceFull) {
+        list.innerHTML = '';
+    }
 
-        const title = s.title || s.target_id || '未知会话';
-        const isGroup = s.scene === 'group' || s.scene === 'channel_group';
-        const fullBadge = (isGroup && s.is_full_message)
-            ? `<span class="session-badge-full" title="全量消息群">全量</span>`
-            : '';
-        const pinBadge = s.is_pinned
-            ? `<span class="session-badge-pin" title="已置顶">置顶</span>`
-            : '';
-        const remarkHint = s.group_remark
-            ? ` title="备注：${escapeHtml(s.group_remark)}\n原名：${escapeHtml(s.raw_title || s.target_id || '')}"`
-            : ` title="${escapeHtml(s.target_id || title)}"`;
-        const sessionAvatar = isHttpUrl(s.avatar)
-            ? renderAvatarImage(s.avatar)
-            : escapeHtml(s.avatar_text || getInitial(title));
+    reconcileSessionList(
+        list,
+        sessionsCache,
+        getSessionKey,
+        (s) => createSessionItemElement(),
+        (el, s, idx) => {
+            const active = currentSession &&
+                currentSession.scene === s.scene &&
+                currentSession.target_id === s.target_id &&
+                currentSession.adapter === s.adapter;
+            updateSessionItemElement(el, s, idx, active);
+        }
+    );
 
-        return `
-            <div class="session-item ${active ? 'active' : ''}"
-                 data-session-idx="${idx}"
-                 onclick="selectSession(${idx})"
-                 oncontextmenu="return onSessionContextMenu(event, ${idx})">
-                <div class="session-avatar">${sessionAvatar}</div>
-                <div class="session-info">
-                    <div class="session-title-row">
-                        <div class="session-title"${remarkHint}>${escapeHtml(title)}</div>
-                        <div class="session-badges">${pinBadge}${fullBadge}</div>
-                        <div class="session-time">${escapeHtml(shortTime(s.last_time))}</div>
-                    </div>
-                    <div class="session-meta">${escapeHtml(s.last_preview || s.target_id || '')}</div>
-                </div>
-            </div>
-        `;
-    }).join('');
-
-    if (silent) {
+    if (silent && list.scrollTop !== oldScrollTop) {
         list.scrollTop = oldScrollTop;
     }
 }
@@ -5026,47 +5203,45 @@ async function loadSessions(silent = false) {
     }
 }
 
-async function loadSessionUpdates() {
-    if (pageScope.signal.aborted) return;
+async function loadSessionUpdates(signal) {
+    if (pageScope.signal.aborted || document.hidden) return false;
     const scene = document.getElementById('sceneSelect').value;
     const adapter = document.getElementById('adapterSelect').value;
     const token = sessionLoadToken;
 
     if (!lastSessionRowId) {
         await loadSessions(true);
-        return;
+        return false;
     }
 
-    try {
-        const qs = new URLSearchParams({
-            scene,
-            after_id: String(lastSessionRowId)
-        });
-        if (adapter) qs.set('adapter', adapter);
+    const qs = new URLSearchParams({
+        scene,
+        after_id: String(lastSessionRowId)
+    });
+    if (adapter) qs.set('adapter', adapter);
 
-        const res = await fetch('/api/messages/sessions_since?' + qs.toString());
-        const data = await res.json();
+    const res = await fetch('/api/messages/sessions_since?' + qs.toString(), signal ? { signal } : {});
+    if (res.ok === false) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
 
-        if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return;
+    if (token !== sessionLoadToken || scene !== document.getElementById('sceneSelect').value || adapter !== document.getElementById('adapterSelect').value) return false;
 
-        if (!data.success) return;
+    if (!data.success) throw new Error(data.error || '会话增量加载失败');
 
-        const updates = normalizeSessionRows(data.rows || []);
-        updateLastSessionRowId(updates, false, data.last_row_id || lastSessionRowId);
+    const updates = normalizeSessionRows(data.rows || []);
+    updateLastSessionRowId(updates, false, data.last_row_id || lastSessionRowId);
 
-        if (!updates.length) {
-            lastSessionRowId = Math.max(lastSessionRowId, Number(data.last_row_id || 0));
-            return;
-        }
-
-        const byKey = new Map();
-        sessionsCache.forEach(s => byKey.set(getSessionKey(s), s));
-        updates.forEach(s => byKey.set(getSessionKey(s), s));
-        sessionsCache = sortSessionsByPinnedThenLatest(Array.from(byKey.values()));
-        renderSessionsFromCache(true);
-    } catch (e) {
-        console.error('会话增量加载失败', e);
+    if (!updates.length) {
+        lastSessionRowId = Math.max(lastSessionRowId, Number(data.last_row_id || 0));
+        return false;
     }
+
+    const byKey = new Map();
+    sessionsCache.forEach(s => byKey.set(getSessionKey(s), s));
+    updates.forEach(s => byKey.set(getSessionKey(s), s));
+    sessionsCache = sortSessionsByPinnedThenLatest(Array.from(byKey.values()));
+    renderSessionsFromCache(true);
+    return true;
 }
 
 async function selectSession(index) {
@@ -5214,11 +5389,11 @@ function onDateChange() {
     withMessageProgress(() => loadMessages(true, false));
 }
 
-async function loadMessagesSince() {
-    if (!currentSession || isLoadingMessages) return;
+async function loadMessagesSince(signal) {
+    if (!currentSession || isLoadingMessages || document.hidden || pageScope.signal.aborted) return false;
 
     const box = document.getElementById('messageList');
-    if (!box) return;
+    if (!box) return false;
     const wasBottom = shouldStickToBottom(box, 120);
     const context = {
         adapter: currentSession.adapter || '',
@@ -5227,43 +5402,41 @@ async function loadMessagesSince() {
         date: currentDate,
         keyword: document.getElementById('keywordInput')?.value.trim() || ''
     };
-    if (context.keyword) return;
+    if (context.keyword) return false;
 
-    try {
-        const qs = new URLSearchParams({
-            scene: currentSession.scene,
-            target_id: currentSession.target_id,
-            last_row_id: String(currentLastRowId || 0)
-        });
+    const qs = new URLSearchParams({
+        scene: currentSession.scene,
+        target_id: currentSession.target_id,
+        last_row_id: String(currentLastRowId || 0)
+    });
 
-        if (currentSession.adapter) qs.set('adapter', currentSession.adapter);
-        if (currentDate) qs.set('date', currentDate);
+    if (currentSession.adapter) qs.set('adapter', currentSession.adapter);
+    if (currentDate) qs.set('date', currentDate);
 
-        const res = await fetch('/api/messages/list_since?' + qs.toString());
-        const data = await res.json();
+    const res = await fetch('/api/messages/list_since?' + qs.toString(), signal ? { signal } : {});
+    if (res.ok === false) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
 
-        if (!isCurrentMessageContext(context)) {
-            return;
-        }
-
-        if (!data.success || !data.rows || !data.rows.length) return;
-
-        appendMessages(data.rows);
-
-        currentLastRowId = Number(data.last_row_id || currentLastRowId);
-
-        if (wasBottom) {
-            scrollMessagesToBottom();
-            hideUnreadHint();
-            hasUnreadWhileReadingHistory = false;
-        } else {
-            hasUnreadWhileReadingHistory = true;
-            showUnreadHint();
-        }
-
-    } catch (e) {
-        console.error('增量加载失败', e);
+    if (!isCurrentMessageContext(context)) {
+        return false;
     }
+
+    if (!data.success) throw new Error(data.error || '消息增量加载失败');
+    if (!data.rows || !data.rows.length) return false;
+
+    appendMessages(data.rows);
+
+    currentLastRowId = Number(data.last_row_id || currentLastRowId);
+
+    if (wasBottom) {
+        scrollMessagesToBottom();
+        hideUnreadHint();
+        hasUnreadWhileReadingHistory = false;
+    } else {
+        hasUnreadWhileReadingHistory = true;
+        showUnreadHint();
+    }
+    return true;
 }
 
 function appendMessages(rows) {
@@ -5541,7 +5714,7 @@ function insertTextAtCursor(input, text) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function addMentionToInput(userId) {
+function addMentionToInput(userId, displayName) {
     userId = String(userId || '').trim();
     if (!userId) return;
 
@@ -5549,11 +5722,13 @@ function addMentionToInput(userId) {
     if (!composerExpanded) expandComposer();
 
     const token = `<@${userId}>`;
+    const label = String(userId === '@all' ? '全体成员' : (displayName || '')).trim()
+        || `${userId.slice(0, 8)}…`;
     setTimeout(() => {
         const input = document.getElementById('messageInput');
         insertTextAtCursor(input, token);
         input?.focus();
-        showMessageToast(`已添加 ${token}`);
+        showMessageToast(`已添加 @${label}`);
     }, 0);
 }
 
@@ -5632,6 +5807,7 @@ function insertMentionFromAvatar(event, el) {
 
     const target = el || avatarPressTarget;
     const userId = target?.dataset?.userId || '';
+    const displayName = target?.dataset?.name || '';
     const now = Date.now();
     cancelAvatarMentionPress();
 
@@ -5641,7 +5817,7 @@ function insertMentionFromAvatar(event, el) {
 
     lastAvatarMentionAt = now;
     lastAvatarMentionUserId = userId;
-    addMentionToInput(userId);
+    addMentionToInput(userId, displayName);
 }
 
 function startMessagePress(event, el) {
@@ -6223,7 +6399,7 @@ function pushOptimisticBubble(snap, textContent, opts = {}) {
         const labelMap = { image: '图片', audio: '语音', video: '视频', file: '文件' };
         const label = labelMap[opts.mediaType] || '媒体';
         if (opts.mediaType === 'image' && opts.localPreviewUrl) {
-            innerHtml = `<div class="msg-media msg-image"><img src="${escapeHtml(opts.localPreviewUrl)}" alt="图片" style="max-width:260px;border-radius:8px;"></div>`;
+            innerHtml = `<div class="msg-attachment-wrap"><div class="msg-media msg-image"><img src="${escapeHtml(opts.localPreviewUrl)}" alt="图片"></div></div>`;
         } else {
             innerHtml = `<div class="msg-raw">[${label}] ${escapeHtml(opts.fileName || opts.mediaUrl || '')}</div>`;
         }
@@ -6322,9 +6498,24 @@ function renderStickerTabs() {
     tabs.innerHTML = packs.map(p => {
         const active = p.id === stickerActivePackId ? ' active' : '';
         const installed = p.installed ? ' installed' : '';
-        const count = p.count != null ? ` (${p.count})` : '';
-        return `<button type="button" class="sticker-tab${active}${installed}" data-pack-id="${p.id}" onclick="selectStickerPack('${p.id}')">${escapeHtml(p.name || p.id)}${count}</button>`;
+        const count = p.count != null ? ` (${escapeHtml(p.count)})` : '';
+        return `<button type="button" class="sticker-tab${active}${installed}" data-pack-id="${escapeHtml(p.id)}">${escapeHtml(p.name || p.id)}${count}</button>`;
     }).join('');
+}
+
+function handleStickerTabsClick(event) {
+    const button = event.target?.closest?.('.sticker-tab[data-pack-id]');
+    if (button?.dataset?.packId != null) selectStickerPack(button.dataset.packId);
+}
+
+function handleStickerDetailClick(event) {
+    const button = event.target?.closest?.('button[data-download-pack-id]');
+    if (button?.dataset?.downloadPackId != null) downloadStickerPack(button.dataset.downloadPackId);
+}
+
+function handleStickerGridClick(event) {
+    const button = event.target?.closest?.('.sticker-item[data-sticker-token]');
+    if (button?.dataset?.stickerToken != null) sendSticker(button.dataset.stickerToken);
 }
 
 function renderStickerGrid() {
@@ -6344,7 +6535,7 @@ function renderStickerGrid() {
         detail.innerHTML = `
             <h4>${escapeHtml(pack.name || pack.id)}</h4>
             <p>共 ${Number(pack.remote_count || pack.count || 0)} 个表情，尚未下载到本机。</p>
-            <button type="button" class="btn btn-primary btn-sm" onclick="downloadStickerPack('${pack.id}')">
+            <button type="button" class="btn btn-primary btn-sm" data-download-pack-id="${escapeHtml(pack.id)}">
                 <i class="fas fa-download"></i> 下载表情包
             </button>
         `;
@@ -6356,7 +6547,7 @@ function renderStickerGrid() {
     grid.innerHTML = items.map(item => {
         const token = item.token || `${pack.id}/${item.id}`;
         const url = item.url || '';
-        return `<button type="button" class="sticker-item" title="${escapeHtml(token)}" onclick="sendSticker('${token}')"><img src="${url}" alt="${escapeHtml(token)}" loading="lazy"></button>`;
+        return `<button type="button" class="sticker-item" title="${escapeHtml(token)}" data-sticker-token="${escapeHtml(token)}"><img src="${escapeHtml(url)}" alt="${escapeHtml(token)}" loading="lazy"></button>`;
     }).join('');
 }
 
@@ -6697,22 +6888,112 @@ async function revokeMessage(btn) {
 function ensureAutoRefresh() {
     if (pageScope.signal.aborted) return;
     autoRefresh = true;
+    pollDisposed = false;
     const btn = document.getElementById('autoRefreshBtn');
     btn?.classList.add('auto-refresh-on');
     if (btn) {
         btn.title = '自动刷新中，点击刷新一次';
     }
 
-    if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+    clearAutoRefreshTimer();
+    scheduleNextPoll(getNextPollDelay(pollIdleRounds, pollFailureCount));
+}
 
-    autoRefreshTimer = setInterval(async () => {
-        if (refreshPending || pageScope.signal.aborted) return;
-        refreshPending = true;
-        try {
-            await loadSessionUpdates();
-            if (currentSession && !pageScope.signal.aborted) await loadMessagesSince();
-        } finally { refreshPending = false; }
-    }, 1500);
+function getNextPollDelay(idleRounds, failureCount) {
+    if (failureCount > 0) {
+        // 失败指数退避：3s -> 6s -> 12s -> 24s -> 30s（上限 30s）
+        return Math.min(POLL_MAX_BACKOFF_MS, 3000 * Math.pow(2, failureCount - 1));
+    }
+    // 连续空闲降频：前 3 轮 2s，随后 3s -> 5s -> 10s（上限 10s）
+    if (idleRounds < 3) return POLL_BASE_INTERVAL_MS;
+    if (idleRounds === 3) return 3000;
+    if (idleRounds === 4) return 5000;
+    return 10000;
+}
+
+function clearAutoRefreshTimer() {
+    if (autoRefreshTimer) {
+        clearTimeout(autoRefreshTimer);
+        autoRefreshTimer = null;
+    }
+}
+
+function abortPollRequests() {
+    if (pollAbortController) {
+        pollAbortController.abort();
+        pollAbortController = null;
+    }
+}
+
+function scheduleNextPoll(delay) {
+    clearAutoRefreshTimer();
+    if (pollDisposed || pageScope.signal.aborted || !autoRefresh || document.hidden) return;
+    autoRefreshTimer = setTimeout(() => {
+        autoRefreshTimer = null;
+        return runAutoRefreshTick();
+    }, delay);
+}
+
+async function runAutoRefreshTick() {
+    if (pollDisposed || pageScope.signal.aborted || !autoRefresh || document.hidden) return;
+    if (pollInFlight) {
+        pollRerunRequested = true;
+        return;
+    }
+    pollInFlight = true;
+    refreshPending = true;
+    const controller = new AbortController();
+    pollAbortController = controller;
+    let failed = false;
+    let hasNewData = false;
+    try {
+        const sessionChanged = await loadSessionUpdates(controller.signal);
+        hasNewData = hasNewData || !!sessionChanged;
+        if (!controller.signal.aborted && currentSession && !pageScope.signal.aborted && !document.hidden) {
+            const messageChanged = await loadMessagesSince(controller.signal);
+            hasNewData = hasNewData || !!messageChanged;
+        }
+    } catch (e) {
+        if (e?.name !== 'AbortError' && !controller.signal.aborted) {
+            failed = true;
+            console.error('消息自动刷新失败', e);
+        }
+    } finally {
+        if (pollAbortController === controller) pollAbortController = null;
+        refreshPending = false;
+        pollInFlight = false;
+        const rerunNow = pollRerunRequested && !document.hidden && !controller.signal.aborted;
+        pollRerunRequested = false;
+        if (!pollDisposed && !pageScope.signal.aborted) {
+            if (failed) {
+                pollFailureCount += 1;
+                pollIdleRounds = 0;
+            } else if (!controller.signal.aborted) {
+                pollFailureCount = 0;
+                pollIdleRounds = hasNewData ? 0 : pollIdleRounds + 1;
+            }
+            scheduleNextPoll(rerunNow ? 0 : getNextPollDelay(pollIdleRounds, pollFailureCount));
+        }
+    }
+}
+
+function handleAutoRefreshVisibilityChange() {
+    if (pollDisposed || pageScope.signal.aborted) return;
+    if (document.hidden) {
+        clearAutoRefreshTimer();
+        abortPollRequests();
+        return;
+    }
+    pollIdleRounds = 0;
+    pollFailureCount = 0;
+    clearAutoRefreshTimer();
+    runAutoRefreshTick();
+}
+
+function handleAutoRefreshPageHide() {
+    pollDisposed = true;
+    clearAutoRefreshTimer();
+    abortPollRequests();
 }
 
 function toggleAutoRefresh() {
@@ -6833,10 +7114,9 @@ function cleanupMessagesPage() {
     messagePageInitialized = false;
     clearSessionLongPress();
 
-    if (autoRefreshTimer) {
-        clearInterval(autoRefreshTimer);
-        autoRefreshTimer = null;
-    }
+    pollDisposed = true;
+    clearAutoRefreshTimer();
+    abortPollRequests();
     if (historyScrollTimer) {
         clearTimeout(historyScrollTimer);
         historyScrollTimer = null;
@@ -6945,6 +7225,11 @@ async function initMessagesPage() {
         document.getElementById(records ? 'broadcastStatusBtn' : 'broadcastCreateTab').focus();
     });
     addMessagePageListener(window, 'beforeunload', cleanupMessagesPage);
+    addMessagePageListener(window, 'pagehide', handleAutoRefreshPageHide);
+    addMessagePageListener(document, 'visibilitychange', handleAutoRefreshVisibilityChange);
+    addMessagePageListener(document.getElementById('stickerTabs'), 'click', handleStickerTabsClick);
+    addMessagePageListener(document.getElementById('stickerPackDetail'), 'click', handleStickerDetailClick);
+    addMessagePageListener(document.getElementById('stickerGrid'), 'click', handleStickerGridClick);
 
     await loadBots();
     if (pageScope.signal.aborted) return;

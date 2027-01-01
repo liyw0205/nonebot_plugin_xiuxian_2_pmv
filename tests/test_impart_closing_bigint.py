@@ -14,8 +14,8 @@ affinities (``user_xiuxian`` NUMERIC) and pin:
 
 * normal and high-realm settlement both finish as ``applied``;
 * the receipt returns the exact Python int reward (nothing is clamped);
-* storage beyond int64 is SQLite REAL (double) — the disclosed historic
-  precision limit, not a silent clamp to int64;
+* ``exp`` storage beyond int64 uses exact integer BLOB storage (no precision
+  loss), while other numeric columns keep their historical affinity behavior;
 * duplicate/retried requests replay the stored reward without granting again or
   consuming 祝福 twice;
 * a conflicting operation id and a stale state change write nothing;
@@ -30,7 +30,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from nonebot_plugin_xiuxian_2.core.numeric import adapt_sqlite_params
+from nonebot_plugin_xiuxian_2.core.numeric import adapt_sqlite_params, bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.impart_pk.closing_settlement_repository import (
     ImpartClosingSettlementSqlRepository,
 )
@@ -87,11 +87,15 @@ class ClosingSettlementBigIntegerTests(unittest.TestCase):
     def seed(self, *, exp, power, exp_day=30) -> None:
         with sqlite3.connect(self.game) as connection:
             # Mirror the app: oversized ints reach the driver through the shared
-            # adapter, which is what leaves them stored as REAL in NUMERIC columns.
+            # exact-integer storage for exp (others keep NUMERIC affinity).
+            connection.create_function(
+                "xiuxian_int_store", 3,
+                lambda v, *_: bind_sqlite_param(int(v), exact=True), deterministic=True,
+            )
             connection.execute(
                 "INSERT INTO user_xiuxian(user_id,exp,hp,mp,atk,power)"
-                " VALUES(?,?,?,?,?,?)",
-                adapt_sqlite_params(("u", exp, 1, 2, 3, power)),
+                " VALUES('u',xiuxian_int_store(?,'exp','actor'),?,?,?,?)",
+                adapt_sqlite_params((exp, 1, 2, 3, power)),
             )
             connection.execute("INSERT INTO user_cd VALUES('u',4,'start',NULL)")
         with sqlite3.connect(self.impart) as connection:
@@ -157,10 +161,10 @@ class ClosingSettlementBigIntegerTests(unittest.TestCase):
         self.assertEqual(HUGE_GAIN, result.exp_gain)
         self.assertEqual(20, result.exp_day_remaining)
         kind, stored_exp, power_kind, stored_power, hp, mp, atk = self.user_row()
-        # NUMERIC affinity cannot hold >int64 as INTEGER: the value is kept as
-        # REAL (double), which is the disclosed historic precision limit.
-        self.assertEqual("real", kind)
-        self.assertEqual(float(HUGE_EXP) + float(HUGE_GAIN), stored_exp)
+        # exp now goes through xiuxian_int_store: >int64 integers bind as ASCII
+        # digit BLOBs and round-trip exactly without REAL rounding.
+        self.assertEqual("blob", kind)
+        self.assertEqual(HUGE_EXP + HUGE_GAIN, int(stored_exp))
         self.assertEqual("real", power_kind)
         self.assertEqual(float(HUGE_POWER), stored_power)
         self.assertEqual((40, 50, 6), (hp, mp, atk))

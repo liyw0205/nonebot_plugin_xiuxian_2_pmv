@@ -728,7 +728,7 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 member_id = str(member["user_id"])
                 hp = int(member.get("final_hp", member["expected"]["hp"]))
                 mp = int(member.get("final_mp", member["expected"]["mp"]))
-                written = uow.execute("UPDATE user_xiuxian SET hp=?,mp=?,stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=COALESCE(exp,0)+? WHERE user_id=?", (hp, mp, as_int_like(member.get("stone_delta", 0)), as_int_like(member.get("exp_delta", 0)), member_id))
+                written = uow.execute("UPDATE user_xiuxian SET hp=?,mp=?,stone=xiuxian_int_store(xiuxian_int_add(COALESCE(stone,0),?,'stone','actor')),exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),?,'exp','actor'),'exp','actor') WHERE user_id=?", (hp, mp, as_int_like(member.get("stone_delta", 0)), as_int_like(member.get("exp_delta", 0)), member_id))
                 if written.rowcount != 1:
                     self._explore_write_rejected("dungeon_explore_resources_write_rejected", member_id)
                 for item in member.get("items", []):

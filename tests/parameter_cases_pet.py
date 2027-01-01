@@ -196,12 +196,14 @@ def register(case):
         case("pet-hatch-reject-" + label, "砸蛋", label, "真实宠物与足够单次费用",
              "数量拒绝且不扣费、不生成宠物", group="pet-parameters", outcome="rejection")(build(value))
 
-    for label, value in (("zero", "0"), ("negative", "-2"), ("extra", "2 extra"), ("huge", "9" * 350)):
+    for label, value in (("zero", "0"), ("negative", "-2"), ("extra", "2 extra"), ("huge", "9" * 5000)):
         def build(value):
             async def run(probe):
                 before = seed_pet(probe)
                 item_id, name = feed_item(probe)
                 text = await probe.command("宠物喂食", f"宠物喂食 {name} {value}")
+                if value != "2 extra":
+                    assert "喂食数量" in text, text
                 assert probe.managers[0].goods_num("900001", item_id) == 10 and system().get_pet_doc("900001") == before, text
                 probe.evidence.update(item_id=item_id, inventory_unchanged=True, pets_unchanged=True)
             return run

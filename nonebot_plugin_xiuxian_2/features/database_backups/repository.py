@@ -17,7 +17,10 @@ from xml.etree import ElementTree as ET
 
 import requests
 
-from ..plugin_backups.retention import cleanup_local_backups as cleanup_known_local_backups
+from ..plugin_backups.retention import (
+    cleanup_local_backups as cleanup_known_local_backups,
+    cleanup_local_db_backups,
+)
 from ...infrastructure.database.backup_capacity import preflight_capacity
 from .schemas import (
     DATABASE_BACKUP_ARCHIVE_PATTERN,
@@ -222,6 +225,9 @@ class DatabaseBackupRepository:
 
     def cleanup_known_local_backups(self) -> tuple[bool, str]:
         return cleanup_known_local_backups(self._backup_directory.parent, self._now())
+
+    def cleanup_old_local_db_backups(self) -> tuple[bool, str]:
+        return cleanup_local_db_backups(self._backup_directory, self._now())
 
     def list_local_backups(self) -> list[dict[str, Any]]:
         if not self._backup_directory.exists():

@@ -211,7 +211,7 @@ def register(case):
         assert after["inventory"] == [(1, 1)], after
         assert len(after["receipts"]) == 1, after
 
-        for offset, suffix in enumerate(("0", "-1", "abc", "1 extra"), 1):
+        for offset, suffix in enumerate(("0", "-1", "abc", "1 extra", "999999", str(10**80)), 1):
             _seed(probe, module)
             invalid_before = _purchase_projection(probe)
             reply = await probe.command(
@@ -226,6 +226,8 @@ def register(case):
                 "after": invalid_after,
             }
             assert "成功兑换" not in reply, (suffix, reply)
+            if len(suffix) >= 6 and suffix.isdecimal():
+                assert "兑换数量" in reply, reply
             assert invalid_after == invalid_before, (suffix, invalid_before, invalid_after)
         probe.evidence.update(
             item_name=definition["name"],

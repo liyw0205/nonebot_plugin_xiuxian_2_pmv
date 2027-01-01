@@ -1,6 +1,6 @@
 from ....adapters.nonebot.matchers import on_command
-from ....compatibility.framework import CommandArg
-from ....compatibility.framework import SUPERUSER
+from ....adapters.nonebot.framework import CommandArg
+from ....adapters.nonebot.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, Message, MessageEvent, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown

@@ -48,6 +48,7 @@ from ..xianshi_listing_rules import listing_fee
 from .. import auction_config
 from ..auction_config import * # 显式导入模块，避免冲突和混乱
 from .trade_help import trade_help
+from .trade_quantity import AUTO_LIST_MAX_QUANTITY, GUISHI_MAX_QUANTITY, MAX_QUANTITY, trade_quantity as _trade_quantity
 from ..trade_utils import (
     _trade_economy_context,
     get_item_trade_rank,
@@ -443,14 +444,12 @@ async def initialize_xianshi_repository():
 
 # === 全局常量配置 ===
 ITEM_TYPES = ["技能", "装备", "药材", "丹药"] # 仙肆允许上架的物品类型
-MIN_PRICE = 600000 # 仙肆最大上架价格
-MAX_QUANTITY = 999 #仙肆最大上架数量
+MIN_PRICE = 600000 # 仙肆最低上架价格
 
 GUISHI_TYPES = ["药材", "装备", "技能"] # 鬼市允许交易的物品类型
 GUISHI_BAITAN_START_HOUR = 20  # 鬼市摆摊开始时间（20点）
 GUISHI_BAITAN_END_HOUR = 8     # 鬼市摆摊结束时间（次日8点）
 GUISHI_AUTO_HOUR = 2           # 鬼市自动交易频率（每2小时）
-GUISHI_MAX_QUANTITY = 10       # 鬼市单次最大交易数量（求购/摆摊）
 MAX_QIUGOU_ORDERS = 10         # 每个用户最大求购订单数
 MAX_BAITAN_ORDERS = 10         # 每个用户最大摆摊订单数
 
@@ -777,7 +776,7 @@ def buy_xianshi_item_safely(
             subjects[str(result.subject)] = f"对象 {result.subject}"
         return False, result_failure(
             "仙肆购买", result, messages=messages, subjects=subjects
-        ), None
+        ), {"status": result.status}
 
     if result.applied:
         trace_id = operation_id or f"xianshi:{result.listing_id}:{buyer_id}"
@@ -860,9 +859,9 @@ async def xian_shop_add_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
     item_name = args[0]
     try:
         price = int(args[1])
-        quantity = int(args[2]) if len(args) > 2 else 1
-        if price <= 0 or not 1 <= quantity <= MAX_QUANTITY:
-            raise ValueError("price and quantity must be positive and within limits")
+        quantity = _trade_quantity(args[2]) if len(args) > 2 else 1
+        if price <= 0:
+            raise ValueError("price must be positive")
         price = max(price, MIN_PRICE)
     except ValueError:
         msg = f"价格必须为正整数，数量必须为1至{MAX_QUANTITY}的整数！"
@@ -964,14 +963,16 @@ async def xianshi_auto_add_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     
     item_type = args[0]
     # 品阶可能包含空格，所以需要特殊处理
-    if args[-1].isdigit(): # 如果最后一个参数是数字，则为数量
+    if len(args) >= 3 and args[-1].lstrip("+-").isdigit():
         rank_name = " ".join(args[1:-1])
-        quantity = int(args[-1])
+        try:
+            quantity = _trade_quantity(args[-1], AUTO_LIST_MAX_QUANTITY)
+        except ValueError:
+            await handle_send(bot, event, f"自动上架每种物品的数量必须为1至{AUTO_LIST_MAX_QUANTITY}的整数！", md_type="交易")
+            await xianshi_auto_add.finish()
     else: # 否则，最后一个参数是品阶的一部分
         rank_name = " ".join(args[1:])
         quantity = 1 # 默认数量1
-    
-    quantity = max(1, min(quantity, MAX_QUANTITY))
     
     if item_type not in type_mapping:
         msg = f"❌ 无效类型！可用类型：{', '.join(type_mapping.keys())}"
@@ -1115,16 +1116,12 @@ async def xianshi_auto_add_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         await handle_send(bot, event, msg, md_type="交易", k1="上架", v1=f"仙肆自动上架 {item_type} {rank_name}", k2="查看", v2=f"仙肆查看 {item_type}", k3="购买", v3="仙肆购买")
         await xianshi_auto_add.finish()
     
-    # 限制显示数量，防止消息过长
-    result_messages = []
-    for item_summary in processed_items_summary:
-        for _ in range(item_summary['quantity']):
-            result_messages.append(
-                f"{item_summary['name']} x1 - 单价:{number_to(item_summary['price'])}"
-            )
-    display_msg_lines = result_messages[:20]
-    if len(result_messages) > 20:
-        display_msg_lines.append(f"...等共{len(result_messages)}件物品")
+    display_msg_lines = [
+        f"{item['name']} x{item['quantity']} - 单价:{number_to(item['price'])}"
+        for item in processed_items_summary[:5]
+    ]
+    if len(processed_items_summary) > 5:
+        display_msg_lines.append(f"另有{len(processed_items_summary) - 5}种物品，可在【我的仙肆】查看。")
     
     msg = f"\n✨ 成功上架 {result.listed_quantity} 件物品\n"
     msg += f"💎 总手续费: {number_to(result.fee_charged)}灵石"
@@ -1151,7 +1148,7 @@ async def xianshi_fast_add_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     user_id = user_info['user_id']
     args = args.extract_plain_text().split()
     
-    if len(args) < 1:
+    if not 1 <= len(args) <= 2:
         msg = "指令格式：仙肆快速上架 物品名 [价格]\n" \
               "▶ 价格：可选，不填则自动匹配仙肆最低价\n" \
               "▶ 数量：固定为10个（或背包中全部数量）"
@@ -1162,8 +1159,10 @@ async def xianshi_fast_add_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     # 尝试解析价格参数
     try:
         price = int(args[1]) if len(args) > 1 else None
+        if price is not None and price <= 0:
+            raise ValueError("price must be positive")
     except ValueError:
-        msg = "请输入有效的价格！"
+        msg = "价格必须为正整数！"
         await handle_send(bot, event, msg, md_type="交易", k1="上架", v1=f"仙肆快速上架 {item_name}", k2="查看", v2="仙肆查看", k3="购买", v3="仙肆购买")
         await xianshi_fast_add.finish()
     
@@ -1624,8 +1623,12 @@ async def xian_shop_remove_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         await handle_send(bot, event, msg, md_type="交易", k1="下架", v1="仙肆下架", k2="上架", v2="仙肆上架", k3="我的", v3="我的仙肆")
         await xian_shop_remove.finish()
 
-    if len(parts) >= 2 and parts[-1].isdigit():
-        quantity = int(parts[-1])
+    if len(parts) >= 2 and parts[-1].lstrip("+-").isdigit():
+        try:
+            quantity = _trade_quantity(parts[-1])
+        except ValueError:
+            await handle_send(bot, event, f"下架数量必须为1至{MAX_QUANTITY}的整数！", md_type="交易")
+            await xian_shop_remove.finish()
         item_name = " ".join(parts[:-1])
     else:
         item_name = " ".join(parts)
@@ -1695,11 +1698,9 @@ async def xian_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, ar
     
     xianshi_id = args[0]
     try:
-        quantity_to_buy = int(args[1]) if len(args) > 1 else 1
-        if quantity_to_buy <= 0:
-            raise ValueError("quantity must be positive")
+        quantity_to_buy = _trade_quantity(args[1]) if len(args) > 1 else 1
     except ValueError:
-        await handle_send(bot, event, "购买数量必须为正整数！", md_type="交易")
+        await handle_send(bot, event, f"购买数量必须为1至{MAX_QUANTITY}的整数！", md_type="交易")
         await xian_buy.finish()
 
     operation_id = _xianshi_operation_id(event, xianshi_id)
@@ -1774,7 +1775,7 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     if not 1 <= len(args) <= 2:
         msg = "指令格式：仙肆快速购买 物品名1,物品名2,... [数量1,数量2,...]\n" \
               "▶ 物品名：支持1-5个物品（可重复），用逗号分隔\n" \
-              "▶ 数量：可选，用逗号分隔，数量不得多于物品名，省略的数量默认为1"
+              f"▶ 数量：用逗号分隔，省略默认为1，合计最多{MAX_QUANTITY}件"
         await handle_send(bot, event, msg, md_type="交易", k1="购买", v1="仙肆快速购买", k2="查看", v2="仙肆查看", k3="我的", v3="我的仙肆")
         await xianshi_fast_buy.finish()
     
@@ -1786,16 +1787,18 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         await xianshi_fast_buy.finish()
     
     # 解析数量列表
-    quantities_input = args[1] if len(args) > 1 else ""
-    quantities = quantities_input.split(",") if quantities_input else []
-    if len(quantities) > len(goods_names) or any(not q.isdecimal() or int(q) <= 0 for q in quantities):
-        await handle_send(bot, event, "数量必须为正整数，且数量项不能多于物品名。")
+    raw_counts = args[1].split(",") if len(args) > 1 else []
+    if len(raw_counts) > len(goods_names):
+        await handle_send(bot, event, "数量项不能多于物品名。", md_type="交易")
         return
-    quantities = [int(q) for q in quantities]
-    
-    # 确保数量列表长度不超过物品名列表长度，不足则补1
-    if len(quantities) < len(goods_names):
+    try:
+        quantities = [_trade_quantity(raw) for raw in raw_counts]
         quantities.extend([1] * (len(goods_names) - len(quantities)))
+        if sum(quantities) > MAX_QUANTITY:
+            raise ValueError("batch too large")
+    except ValueError:
+        await handle_send(bot, event, f"购买数量必须为正整数，每次合计最多{MAX_QUANTITY}件。", md_type="交易")
+        return
 
     stamina_operation_id = _xianshi_fast_purchase_stamina_operation_id(event, user_id)
 
@@ -1825,13 +1828,15 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
     replay_cost = 0
     
     success_items = []
-    failed_items = []
+    failed_items = {}
+    purchased_listings = set()
     seller_trade_summary = {}
     
     for i, target_item_name in enumerate(goods_names):
         target_quantity = quantities[i]
         purchased_count = 0
         item_total_cost = 0
+        failure = None
         
         # 查找该物品所有可购买项（按价格排序）
         available_target_items = [item for item in purchasable_items if item["name"] == target_item_name]
@@ -1839,6 +1844,8 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
         for item_data in available_target_items:
             if purchased_count >= target_quantity:
                 break # 达到目标购买数量
+            if item_data["id"] in purchased_listings:
+                continue
             
             try:
                 success, result_msg, trade_info = buy_xianshi_item_safely(
@@ -1854,8 +1861,13 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
                     stamina_cost=10,
                 )
                 if not success:
-                    failed_items.append(f"{item_data['name']}×1 ({result_msg})")
-                    continue
+                    failure = result_msg
+                    # 挂单被抢仍可换下一单；余额不足时，同物品后面的报价只会更高。
+                    if trade_info["status"] in {"listing_missing", "stock_insufficient", "seller_missing", "self_purchase"}:
+                        continue
+                    break
+                if item_data.get("quantity", 1) == 1:
+                    purchased_listings.add(item_data["id"])
                 if not trade_info["applied"]:
                     purchased_count += trade_info["quantity"]
                     item_total_cost += trade_info["total_cost"]
@@ -1876,14 +1888,16 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
             except (MatcherException, ProcessException):
                 raise
             except Exception as e:
-                failed_items.append(report_exception("仙肆快速购买", e, event=event))
+                failure = report_exception("仙肆快速购买", e, event=event)
                 break
         
         if purchased_count > 0:
             success_items.append(f"{target_item_name}×{purchased_count} ({number_to(item_total_cost)}灵石)")
         
-        if purchased_count < target_quantity and not any(f.startswith(target_item_name) and "灵石不足" in f for f in failed_items):
-            failed_items.append(f"{target_item_name}×{target_quantity - purchased_count}（库存不足）")
+        if purchased_count < target_quantity:
+            missing, reasons = failed_items.get(target_item_name, (0, {}))
+            reasons[failure or "库存不足"] = None
+            failed_items[target_item_name] = (missing + target_quantity - purchased_count, reasons)
             
     # 构建结果消息
     msg_parts = []
@@ -1898,7 +1912,7 @@ async def xianshi_fast_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageE
             msg_parts.append("\n购买失败：")
         else:
             msg_parts.append("购买失败：")
-        msg_parts.extend(failed_items)
+        msg_parts.extend(f"{name}×{missing}：{'；'.join(reasons)}" for name, (missing, reasons) in failed_items.items())
     
     if not msg_parts:
         msg_parts.append("未进行任何购买操作！")
@@ -1975,7 +1989,7 @@ async def xian_shop_added_by_admin_(bot: Bot, event: GroupMessageEvent | Private
     
     args = args.extract_plain_text().split()
     
-    if len(args) < 1:
+    if not 1 <= len(args) <= 3:
         msg = "请输入正确指令！格式：系统仙肆上架 物品名称 [价格] [数量]"
         await handle_send(bot, event, msg)
         await xian_shop_added_by_admin.finish()
@@ -1983,14 +1997,15 @@ async def xian_shop_added_by_admin_(bot: Bot, event: GroupMessageEvent | Private
     goods_name = args[0]
     try:
         price = int(args[1]) if len(args) > 1 else MIN_PRICE
-        quantity = int(args[2]) if len(args) > 2 else -1 # 数量-1表示不限量
+        raw_quantity = args[2] if len(args) > 2 else "-1"  # -1表示不限量
+        quantity = -1 if raw_quantity == "-1" else _trade_quantity(raw_quantity)
     except ValueError:
-        msg = "请输入有效的价格和数量！"
+        msg = f"价格必须为有效正整数，数量必须为1至{MAX_QUANTITY}的整数或-1（不限量）。"
         await handle_send(bot, event, msg)
         await xian_shop_added_by_admin.finish()
-    
-    if quantity < -1: # 数量不能小于-1
-        quantity = -1
+    if price <= 0:
+        await handle_send(bot, event, "价格必须为正整数。")
+        await xian_shop_added_by_admin.finish()
 
     # 检查物品是否存在
     goods_id, item_info = items.get_data_by_item_name(goods_name)
@@ -2249,10 +2264,9 @@ async def guishi_qiugou_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             msg = f"当前价格过低！最低{number_to(MIN_PRICE * 10)}灵石"
             await handle_send(bot, event, msg, md_type="交易", k1="求购", v1="鬼市求购", k2="信息", v2="鬼市信息", k3="帮助", v3="鬼市帮助")
             await guishi_qiugou.finish()
-        quantity = int(args[2]) if len(args) > 2 else 1
-        quantity = max(1, min(quantity, GUISHI_MAX_QUANTITY)) # 数量限制
+        quantity = _trade_quantity(args[2], GUISHI_MAX_QUANTITY) if len(args) > 2 else 1
     except ValueError:
-        msg = "请输入有效的价格和数量！"
+        msg = f"请输入有效的价格，求购数量必须为1至{GUISHI_MAX_QUANTITY}的整数！"
         await handle_send(bot, event, msg, md_type="交易", k1="求购", v1="鬼市求购", k2="信息", v2="鬼市信息", k3="帮助", v3="鬼市帮助")
         await guishi_qiugou.finish()
 
@@ -2397,10 +2411,9 @@ async def guishi_baitan_(bot: Bot, event: GroupMessageEvent | PrivateMessageEven
             msg = f"当前价格过低！最低{number_to(MIN_PRICE * 10)}灵石"
             await handle_send(bot, event, msg, md_type="交易", k1="摆摊", v1="鬼市摆摊", k2="信息", v2="鬼市信息", k3="帮助", v3="鬼市帮助")
             await guishi_baitan.finish()
-        quantity = int(args[2]) if len(args) > 2 else 1
-        quantity = max(1, min(quantity, GUISHI_MAX_QUANTITY))
+        quantity = _trade_quantity(args[2], GUISHI_MAX_QUANTITY) if len(args) > 2 else 1
     except ValueError:
-        msg = "请输入有效的价格和数量！"
+        msg = f"请输入有效的价格，摆摊数量必须为1至{GUISHI_MAX_QUANTITY}的整数！"
         await handle_send(bot, event, msg, md_type="交易", k1="摆摊", v1="鬼市摆摊", k2="信息", v2="鬼市信息", k3="帮助", v3="鬼市帮助")
         await guishi_baitan.finish()
     
@@ -3456,7 +3469,7 @@ async def my_auction_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         elif result.status == "operation_conflict":
             reply = f"该领取请求与之前的记录冲突（原因：{result.reason or result.status}；主体：{result.subject}），请重新发送指令。"
         elif result.reason:
-            reply = f"拍卖领取未完成。（原因：{result.reason}；主体：{result.subject}）"
+            reply = f"拍卖领取未完成（原因：{result.reason or result.status}；主体：{result.subject}），请核对后再试。"
         elif result.status == "empty":
             reply = (
                 f"未找到拍卖ID {scope} 的待领取物品。" if scope else "您没有待领取的拍卖物品。"

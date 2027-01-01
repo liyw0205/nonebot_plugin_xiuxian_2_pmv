@@ -76,7 +76,7 @@ def _migration_file_lock(target: Path):
 
 
 def _sqlite_integrity_check(path: Path) -> None:
-    connection = sqlite3.connect(path)
+    connection = db_backend.open_sqlite(path, read_only=True)
     try:
         result = connection.execute("PRAGMA integrity_check").fetchone()
     finally:
@@ -118,8 +118,8 @@ def migrate_legacy_message_db(
         )
         installed = False
         try:
-            source = sqlite3.connect(legacy)
-            destination = sqlite3.connect(temporary)
+            source = db_backend.open_sqlite(legacy, read_only=True)
+            destination = db_backend.open_sqlite(temporary)
             try:
                 source.backup(destination)
                 destination.commit()
@@ -408,11 +408,45 @@ def _message_db_size_mb() -> float:
 
 def _vacuum_message_db(conn):
     try:
+        if conn.in_transaction:
+            # Never run VACUUM inside an active write transaction.
+            return
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         conn.execute("VACUUM")
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     except Exception as e:
         logger.debug(f"[message.db] VACUUM失败: {e}")
+
+
+_MESSAGE_DB_CLEANUP_BATCH = 500
+
+
+def _delete_oldest_message_ids(conn, extra_where: str, params: tuple, limit: int) -> int:
+    """Delete oldest matching rows in small committed batches (bounded lock hold)."""
+    deleted_total = 0
+    remaining_budget = max(0, int(limit))
+    cur = conn.cursor()
+    while remaining_budget > 0:
+        batch_size = min(_MESSAGE_DB_CLEANUP_BATCH, remaining_budget)
+        if conn.in_transaction:
+            conn.rollback()
+        cur.execute(
+            f"""
+            DELETE FROM messages
+            WHERE id IN (
+                SELECT id FROM messages {('WHERE ' + extra_where) if extra_where else ''}
+                ORDER BY id ASC LIMIT %s
+            )
+            """,
+            (*params, batch_size),
+        )
+        deleted = int(cur.rowcount or 0)
+        conn.commit()
+        deleted_total += deleted
+        remaining_budget -= batch_size
+        if deleted < batch_size:
+            break
+    return deleted_total
 
 
 def _cleanup_message_db_by_size(conn, max_size_mb: int) -> int:
@@ -435,18 +469,7 @@ def _cleanup_message_db_by_size(conn, max_size_mb: int) -> int:
     delete_count = min(total_rows, max(1, math.ceil(total_rows * delete_ratio)))
     deleted_total = 0
 
-    cur = conn.cursor()
-    cur.execute(
-        """
-        DELETE FROM messages
-        WHERE id IN (
-            SELECT id FROM messages ORDER BY id ASC LIMIT %s
-        )
-        """,
-        (delete_count,),
-    )
-    deleted_total += int(cur.rowcount or 0)
-    conn.commit()
+    deleted_total += _delete_oldest_message_ids(conn, "", (), delete_count)
     _vacuum_message_db(conn)
 
     # 消息大小差异可能很大；估算不足时继续按固定批次删除，最多执行 20 轮。
@@ -457,20 +480,10 @@ def _cleanup_message_db_by_size(conn, max_size_mb: int) -> int:
         if remaining_rows <= 0:
             break
         batch_size = min(remaining_rows, max(1000, math.ceil(remaining_rows * 0.1)))
-        cur.execute(
-            """
-            DELETE FROM messages
-            WHERE id IN (
-                SELECT id FROM messages ORDER BY id ASC LIMIT %s
-            )
-            """,
-            (batch_size,),
-        )
-        deleted = int(cur.rowcount or 0)
+        deleted = _delete_oldest_message_ids(conn, "", (), batch_size)
         if deleted <= 0:
             break
         deleted_total += deleted
-        conn.commit()
         _vacuum_message_db(conn)
         rounds += 1
 
@@ -484,40 +497,26 @@ def _cleanup_message_db_by_size(conn, max_size_mb: int) -> int:
 
 def _cleanup_message_db_by_keep_days(conn, group_keep_days: int, private_keep_days: int) -> int:
     deleted_total = 0
-    cur = conn.cursor()
 
     if group_keep_days > 0:
         cutoff = (datetime.now() - timedelta(days=group_keep_days)).strftime("%Y-%m-%d %H:%M:%S")
-        cur.execute(
-            """
-            DELETE FROM messages
-            WHERE scene IN ('group', 'channel_group')
-              AND created_at < %s
-            """,
-            (cutoff,),
+        deleted = _delete_oldest_message_ids(
+            conn, "scene IN ('group', 'channel_group') AND created_at < %s", (cutoff,), 10_000_000
         )
-        deleted = cur.rowcount or 0
         deleted_total += deleted
         if deleted > 0:
             logger.info(f"[message.db] 已按群聊保留天数 {group_keep_days} 天清理消息 {deleted} 条")
 
     if private_keep_days > 0:
         cutoff = (datetime.now() - timedelta(days=private_keep_days)).strftime("%Y-%m-%d %H:%M:%S")
-        cur.execute(
-            """
-            DELETE FROM messages
-            WHERE scene IN ('private', 'channel_private')
-              AND created_at < %s
-            """,
-            (cutoff,),
+        deleted = _delete_oldest_message_ids(
+            conn, "scene IN ('private', 'channel_private') AND created_at < %s", (cutoff,), 10_000_000
         )
-        deleted = cur.rowcount or 0
         deleted_total += deleted
         if deleted > 0:
             logger.info(f"[message.db] 已按私聊保留天数 {private_keep_days} 天清理消息 {deleted} 条")
 
     if deleted_total > 0:
-        conn.commit()
         _vacuum_message_db(conn)
 
     return deleted_total

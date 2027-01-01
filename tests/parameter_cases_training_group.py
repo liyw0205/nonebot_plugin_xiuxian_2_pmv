@@ -191,7 +191,8 @@ def register(case):
         from nonebot_plugin_xiuxian_2.features.training.presentation import training_commands as module
         from tests.parameter_cases_training_purchase import _seed, _purchase_projection
 
-        for index, (points, quantity) in enumerate(((10000, "10"), (1000, "1"), (10000, str(10**80)))):
+        # 单次上限内仍按周余量结算；超大请求另在参数拒绝场景验证零写入。
+        for index, (points, quantity) in enumerate(((10000, "10"), (1000, "1"), (10000, str(module.XiuConfig().max_goods_num)))):
             _seed(probe, module, points=points)
             text = "历练兑换 1999 " + quantity
             first = await probe.command("历练兑换", text, number=999500 + index)

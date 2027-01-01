@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from ...core.numeric import as_int_like
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -80,12 +80,14 @@ class MapApplication(LegacyApplication):
 
     def move(self, *, operation_id: str, user_id: str, **kwargs: Any):
         if self._explicit_repository is None:
+            repository = MapMovementSqlRepository(self.game_database, self.player_database)
             return self._execute(
                 operation_id=operation_id,
                 user_id=user_id,
                 action="map.move",
                 payload={"user_id": user_id, **kwargs},
-                call=lambda: MapMovementSqlRepository(self.game_database, self.player_database).move(operation_id, user_id, **kwargs),
+                call=lambda: None,
+                uow_call=lambda uow: repository.move_in_uow(uow, operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_move_position_write_rejected",
                     "map_move_stamina_write_rejected",
@@ -302,9 +304,15 @@ class MapApplication(LegacyApplication):
         user_id: str,
         enemy: dict[str, Any],
         bot_id: Any,
-    ) -> tuple[Any, str, dict[str, Any]]:
+        return_status: bool = False,
+    ) -> tuple[Any, ...]:
         if self._combat_runner is None:
             raise RuntimeError("MapApplication requires a combat runner to execute battles")
+        if return_status:
+            try:
+                return await self._combat_runner(user_id, enemy, bot_id=bot_id, return_status=True)
+            except TypeError:
+                pass
         return await self._combat_runner(user_id, enemy, bot_id=bot_id)
     def combat_save_plan(self, *, operation_id: str, user_id: str, task_id: str, plan: dict[str, Any]):
         if self._explicit_repository is None:
@@ -345,7 +353,9 @@ class MapApplication(LegacyApplication):
                 ),
             )
         return self._action("combat_start",operation_id=operation_id,user_id=user_id,**kwargs)
-    def combat_settle(self, *, operation_id: str, user_id: str, **kwargs: Any):
+    def combat_settle(self, *, operation_id: str, user_id: str, final_vitals: Mapping[str, Any] | None = None, **kwargs: Any):
+        if final_vitals is not None:
+            kwargs["final_vitals"] = final_vitals
         if self._explicit_repository is None:
             return self._combat_settlement_application.settle(
                 operation_id=operation_id,

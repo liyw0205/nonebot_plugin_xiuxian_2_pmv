@@ -15,6 +15,7 @@ from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ...info.statistics_service import update_statistics_value
 from ....core.number_format import number_to
+from ....core.quantity import parse_quantity
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.database.game_storage import XiuxianDateManage, PlayerDataManager
 from ...combat_settlement.engine import BattleSystem, Entity, apply_player_buffs, get_players_attributes
@@ -116,21 +117,24 @@ ARENA_CHALLENGE_STAMINA_COST = 0
 
 
 def _arena_fight(user_id, opponent_id, bot_id, operation_id):
-    random_state = random.getstate()
+    import hashlib
+    from ...combat_settlement.engine import _battle_random_source
+    seed_int = int.from_bytes(hashlib.sha256(f"arena:{operation_id}".encode("utf-8")).digest(), "big")
+    rng = random.Random(seed_int)
+    players = []
+    for team_id, current_id in enumerate((user_id, opponent_id)):
+        data = get_players_attributes(current_id)
+        attributes = data["属性"]
+        attributes["natal_data"] = data.get("本命法宝")
+        player = Entity(attributes, team_id=team_id)
+        apply_player_buffs(player, data)
+        players.append(player)
+    token = _battle_random_source.set(rng)
     try:
-        random.seed(operation_id)
-        players = []
-        for team_id, current_id in enumerate((user_id, opponent_id)):
-            data = get_players_attributes(current_id)
-            attributes = data["属性"]
-            attributes["natal_data"] = data.get("本命法宝")
-            player = Entity(attributes, team_id=team_id)
-            apply_player_buffs(player, data)
-            players.append(player)
         # BattleSystem requires two teams, not a single flat player list.
         return BattleSystem([players[0]], [players[1]], bot_id).run_battle()
     finally:
-        random.setstate(random_state)
+        _battle_random_source.reset(token)
 
 
 def _arena_final_vitals(status_list, user_id, fallback):
@@ -352,8 +356,9 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
                 await handle_send(bot, event, "对手角色数据不可用，请重新查看；本次未结算挑战。")
                 return
             opponent_arena = arena_opponent_application.state(opponent_id)
-            battle_messages, winner, status_list = _arena_fight(
-                user_id, opponent_id, bot.self_id, operation_id
+            import asyncio as _asyncio
+            battle_messages, winner, status_list = await _asyncio.to_thread(
+                _arena_fight, user_id, opponent_id, bot.self_id, operation_id
             )
             final_challenger = _arena_final_vitals(status_list, user_id, challenger_player)
             final_opponent = _arena_final_vitals(status_list, opponent_id, opponent_player)
@@ -611,9 +616,10 @@ async def arena_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
         await handle_send(bot, event, "格式：竞技场兑换 编号 [正整数数量]。")
         return
     shop_id = str(int(parsed.group(1)))
-    quantity = int(parsed.group(2) or "1")
-    if quantity <= 0 or int(shop_id) <= 0:
-        await handle_send(bot, event, "商品编号和数量必须为正整数。")
+    maximum = XiuConfig().max_goods_num
+    quantity = parse_quantity(parsed.group(2) or "1", maximum)
+    if quantity is None or int(shop_id) <= 0:
+        await handle_send(bot, event, f"商品编号和数量必须为正整数，每次最多兑换{maximum}件。")
         return
     try:
         isUser, user_info, msg = check_user(event)
@@ -650,7 +656,7 @@ async def arena_buy_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, a
             item_name=item_info["name"], item_type=item_info["type"], quantity=quantity,
             unit_cost=item_data["cost"], weekly_limit=item_data["weekly_limit"],
             expected_honor=arena_info["honor_points"], expected_weekly_purchases=arena_info["weekly_purchases"],
-            max_goods_num=XiuConfig().max_goods_num, bind_flag=1, clamp_quantity=True,
+            max_goods_num=maximum, bind_flag=1, clamp_quantity=True,
         ))
         msg = _arena_purchase_message(purchase_result, item_info["name"])
     except ConflictError:
@@ -715,13 +721,10 @@ async def arena_buy_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessa
 
     user_id = str(user_info["user_id"])
     msg_text = args.extract_plain_text().strip()
-    buy_amount = 1
-    if msg_text:
-        match = re.search(r"\d+", msg_text)
-        if not match:
-            await handle_send(bot, event, "请输入正确的购买次数，例如：竞技场购买次数 1")
-            await arena_buy_challenge.finish()
-        buy_amount = max(1, int(match.group()))
+    buy_amount = parse_quantity(msg_text or "1", arena_limit.daily_buy_limit)
+    if buy_amount is None:
+        await handle_send(bot, event, f"购买次数必须为1至{arena_limit.daily_buy_limit}的整数，例如：竞技场购买次数 1")
+        return
 
     arena_info = arena_limit.get_user_arena_info(user_id)
     bought = int(arena_info.get("daily_challenge_buys", 0))

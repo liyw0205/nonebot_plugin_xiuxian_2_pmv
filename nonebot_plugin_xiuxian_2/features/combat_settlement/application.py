@@ -42,6 +42,7 @@ class CombatSettlementApplication:
         stone: int,
         items: Sequence[Mapping[str, Any]],
         max_goods_num: int,
+        final_vitals: Mapping[str, Any] | None = None,
     ) -> OperationOutcome[dict[str, Any]]:
         try:
             request = CombatSettlementRequest.build(
@@ -53,6 +54,7 @@ class CombatSettlementApplication:
                 stone=stone,
                 items=items,
                 max_goods_num=max_goods_num,
+                final_vitals=final_vitals,
             )
         except (TypeError, ValueError) as exc:
             raise ValidationError(str(exc)) from exc
@@ -69,7 +71,7 @@ class CombatSettlementApplication:
                         raise ConflictError("操作正在处理中")
                     reservation = self.ledger.get(uow, request.operation_id, self.action)
                 repository = self.repository or CombatSettlementSqlRepository(self.game_database, self.player_database)
-                raw = repository.settle(
+                repo_args = (
                     request.operation_id,
                     request.user_id,
                     dict(request.expected_daily),
@@ -79,6 +81,10 @@ class CombatSettlementApplication:
                     tuple(dict(item) for item in request.items),
                     request.max_goods_num,
                 )
+                if request.final_vitals is not None:
+                    raw = repository.settle(*repo_args, final_vitals=dict(request.final_vitals))
+                else:
+                    raw = repository.settle(*repo_args)
                 status = str(getattr(raw, "status", None) or (raw.get("status") if isinstance(raw, dict) else "failed"))
                 raw_stone = getattr(raw, "stone", None)
                 if raw_stone is None and isinstance(raw, dict):
@@ -96,6 +102,8 @@ class CombatSettlementApplication:
                     "map_combat_settlement_stone_write_rejected",
                     "map_combat_settlement_inventory_write_rejected",
                     "map_combat_settlement_receipt_write_rejected",
+                    "hp_changed",
+                    "mp_changed",
                 }
                 if data.get("reason") in retryable_reasons or status == "inventory_full":
                     messages = {

@@ -66,7 +66,7 @@ class ActivityBossMilestoneClaimApplication:
         return OperationOutcome.rejected(
             operation_id,
             ActivityBossMilestoneClaimApplication.action,
-            reason_text(result.reason) or messages.get(result.status, f"领取失败（{result.status}）"),
+            reason_text(result.reason) or messages.get(result.status) or reason_text("legacy_rejection"),
             code=result.status,
             data=data,
             audit_category="activity_reward",

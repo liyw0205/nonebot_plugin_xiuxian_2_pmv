@@ -80,7 +80,7 @@ demon_claim_application = DemonClaimApplication(
 player_state_application = PlayerStateApplication(get_paths().player_db)
 
 
-demon_attack_application = DemonAttackApplication(get_paths().player_db)
+demon_attack_application = DemonAttackApplication(get_paths().player_db, game_database=get_paths().game_db)
 demon_event_lifecycle_application = DemonEventLifecycleApplication(get_paths().player_db)
 demon_wave_refresh_application = DemonWaveRefreshApplication(get_paths().player_db)
 spirit_vein_lifecycle_application = SpiritVeinLifecycleApplication(get_paths().player_db)
@@ -1349,11 +1349,26 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
     result, victor, bossinfo_new, status_list = await Boss_fight(
         user_id,
         boss_snapshot,
+        type_in=0,
         bot_id=bot.self_id,
         return_status=True,
     )
 
     total_damage = _extract_total_damage(status_list, user_id)
+    from ...combat_settlement.engine import resolve_final_user_statuses
+    from ....adapters.nonebot.player_checks import get_user_profile
+    resolved_vitals = resolve_final_user_statuses(status_list, bot.self_id).get(str(user_id))
+    demon_final_vitals = None
+    raw_profile = (get_user_profile(user_id) or user_info) if resolved_vitals is not None else None
+    if resolved_vitals is not None and raw_profile is not None and "mp" in raw_profile and "hp" in raw_profile:
+        demon_final_vitals = {
+            str(user_id): {
+                "hp": int(resolved_vitals["hp"]),
+                "mp": int(resolved_vitals["mp"]),
+                "expected_hp": int(raw_profile["hp"]),
+                "expected_mp": int(raw_profile["mp"]),
+            }
+        }
 
     real_damage = 0
     boss_now_hp = 0
@@ -1371,6 +1386,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
             expected_boss=expected_boss_snapshot, expected_participants=participants_snapshot,
             attack_limit=DEMON_ATTACK_LIMIT, real_hp_multiplier=BOSS_REAL_HP_MULTIPLIER,
             max_damage_ratio=MAX_SINGLE_DAMAGE_RATIO, max_pursuit_ratio=MAX_PURSUIT_DAMAGE_RATIO,
+            **({"final_vitals": demon_final_vitals} if demon_final_vitals is not None else {}),
         )
     if settlement.status == "duplicate":
         msg = (

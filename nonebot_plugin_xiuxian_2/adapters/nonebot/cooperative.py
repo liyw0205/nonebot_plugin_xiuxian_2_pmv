@@ -8,7 +8,7 @@ from ...core.result import ReplyPlan
 from ...features.dungeon.cooperative_binding import cooperative_application
 from ...features.dungeon.cooperative_command_service import CooperativeCommandService, cooperative_help, parse as parse_command
 from ...features.dungeon.cooperative_messages import failure, reply
-from .command_guard import guard_command
+from .command_guard import GENERIC_FAILURE_TEXT, guard_command
 from .context import context_from_event
 from .cooldown import Cooldown, assign_bot
 from .event_bridge import Bot, GroupMessageEvent, Message, PrivateMessageEvent
@@ -75,7 +75,7 @@ async def execute(bot, event, args, withdraw=False):
     except Exception:
         reference = uuid4().hex[:12]
         logger.exception("Cooperative command failed: reference=%s", reference)
-        value = reply((f"闯关处理发生异常，请查看仙途共闯并联系管理员（定位号：{reference}）。",),
+        value = reply((f"仙途共闯：{GENERIC_FAILURE_TEXT}（定位号：{reference}）",),
                       buttons=(("闯关近况", "仙途共闯"),), reason="internal_error")
     await send(bot, event, value)
 

@@ -365,7 +365,7 @@ class BaseDirectBreakthroughSqlRepository:
             if outcome == "failure":
                 changed = uow.execute(
                     "UPDATE user_xiuxian SET "
-                    "exp=MAX(CAST(COALESCE(exp,0) AS REAL)-CAST(? AS REAL),0),"
+                    "exp=xiuxian_int_nonneg(xiuxian_int_sub(COALESCE(exp,0),?,'exp','actor')),"
                     "hp=?,mp=?,level_up_rate=?,level_up_cd=? "
                     "WHERE rowid=? AND user_id=?",
                     (

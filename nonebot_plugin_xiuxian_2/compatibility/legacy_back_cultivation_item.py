@@ -131,7 +131,7 @@ class CultivationItemService:
                 updated = conn.execute(
                     """
                     UPDATE user_xiuxian
-                    SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),
+                    SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),
                         hp=CAST(COALESCE(hp,0) AS REAL)+CAST(%s AS REAL),
                         mp=CAST(COALESCE(mp,0) AS REAL)+CAST(%s AS REAL),
                         atk=CAST(COALESCE(atk,0) AS REAL)+CAST(%s AS REAL),

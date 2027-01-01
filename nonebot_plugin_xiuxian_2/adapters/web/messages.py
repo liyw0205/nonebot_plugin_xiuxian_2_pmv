@@ -39,7 +39,10 @@ from ..nonebot.broadcast import format_broadcast_status, start_broadcast
 from ...infrastructure.messaging.delivery_exports import delivery_service
 from ...infrastructure.http.proxy import http_client
 from ...features.admin.config_application import AdminConfigApplication
-from ...features.logs.history_repository import MessageHistoryRepository
+from ...features.logs.history_repository import (
+    MessageHistoryRepository,
+    _canonical_private_target,
+)
 from ...features.logs.message_recall_application import MessageRecallApplication
 from ...features.logs.message_recall_repository import MessageRecallRepository
 from ...features.logs.message_reply_repository import MessageReplyRepository
@@ -63,6 +66,35 @@ def _parse_message_config_int(data, key: str, minimum: int, maximum: int) -> int
 
 def _message_history_repository() -> MessageHistoryRepository:
     return MessageHistoryRepository(get_paths().message_db)
+
+
+def _bound_alias_session_rows(rows: list[dict]) -> list[dict]:
+    """Merge private sessions belonging to the same QQ binding by canonical active_user_id."""
+    merged: dict[tuple[str, str, str], dict] = {}
+    order: list[tuple[str, str, str]] = []
+    for row in rows:
+        scene = str(row.get("scene") or "")
+        if scene not in ("private", "channel_private"):
+            order.append((str(row.get("adapter") or ""), scene, str(row.get("target_id") or "")))
+            merged[order[-1]] = row
+            continue
+        raw_target = str(row.get("target_id") or "").strip()
+        bot_id = str(row.get("bot_id") or "").strip()
+        canonical = _canonical_private_target(raw_target, bot_id=bot_id)
+        key = (str(row.get("adapter") or ""), scene, canonical)
+        if key not in merged:
+            item = dict(row)
+            item["target_id"] = canonical
+            merged[key] = item
+            order.append(key)
+        else:
+            existing = merged[key]
+            if int(row.get("last_row_id") or 0) > int(existing.get("last_row_id") or 0):
+                last_row_id = existing.get("last_row_id")
+                existing.update(row)
+                existing["target_id"] = canonical
+                existing["last_row_id"] = row.get("last_row_id")
+    return [merged[k] for k in order]
 
 
 def _message_reply_repository() -> MessageReplyRepository:
@@ -122,9 +154,11 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
         r["has_reference_token"] = bool(m_ref)
         if m_ref and not r.get("reference_id"):
             r["reference_id"] = m_ref.group(1)
+    # recv 行的 reference_id 是“本条可被引用”的官方 token，不代表引用了别人；
+    # 只有面板/主动发送的 send 行才用它反查被引用的玩家消息。
     ref_lookup_ids = {
         str(r.get("reference_id") or "") for r in rows
-        if r.get("reference_id") and not r.get("quote_content")
+        if r.get("direction") == "send" and r.get("reference_id") and not r.get("quote_content")
     }
     owns_quote_conn = False
     if ref_lookup_ids and conn is None:
@@ -148,6 +182,8 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
                 if ref_id and ref_id not in ref_quotes:
                     ref_quotes[ref_id] = (str(qr["content"] or "")[:500], str(qr["username"] or ""))
             for r in rows:
+                if r.get("direction") != "send":
+                    continue
                 if not r.get("quote_content") and not r.get("quote_user"):
                     hit = ref_quotes.get(str(r.get("reference_id") or ""))
                     if hit:
@@ -218,7 +254,60 @@ def _prepare_message_rows(rows: list[dict], conn=None) -> list[dict]:
     return rows
 
 
+GROUP_PROFILE_TTL_OK_SECONDS = 24 * 3600
+GROUP_PROFILE_TTL_FAIL_SECONDS = 300
+GROUP_PROFILE_REFRESH_LIMIT_PER_REQUEST = 2
+_group_profile_cache: dict[str, tuple[float, str]] = {}
+
+
+def _lookup_group_names(group_openids: list[str]) -> dict[str, str]:
+    """用官方群基本信息接口反查群名（白名单能力）。
+
+    成功缓存 24 小时、失败缓存 5 分钟；单次面板请求最多反查 2 个群，
+    避免阻塞消息轮询。返回 {group_openid: 群名}，仅包含已知名称。
+    """
+    now = time.time()
+    names: dict[str, str] = {}
+    pending: list[str] = []
+    seen: set[str] = set()
+    for gid in group_openids:
+        if gid in seen:
+            continue
+        seen.add(gid)
+        cached = _group_profile_cache.get(gid)
+        if cached is not None and cached[0] > now:
+            if cached[1]:
+                names[gid] = cached[1]
+        else:
+            pending.append(gid)
+    if not pending:
+        return names
+
+    bot = get_bot_by_adapter("QQ")
+    if bot is None or not hasattr(bot, "get_group_info"):
+        return names
+
+    for gid in pending[:GROUP_PROFILE_REFRESH_LIMIT_PER_REQUEST]:
+        name = ""
+        try:
+            info = run_async(bot.get_group_info(group_openid=gid))
+            name = str(getattr(info, "group_name", "") or "").strip()
+        except Exception:
+            name = ""
+        expires_at = time.time() + (GROUP_PROFILE_TTL_OK_SECONDS if name else GROUP_PROFILE_TTL_FAIL_SECONDS)
+        _group_profile_cache[gid] = (expires_at, name)
+        if name:
+            names[gid] = name
+    return names
+
+
 def _prepare_session_rows(rows: list[dict], conn=None) -> list[dict]:
+    group_names = _lookup_group_names([
+        str(r.get("target_id") or "").strip()
+        for r in rows
+        if str(r.get("scene") or "") in ("group", "channel_group")
+        and str(r.get("target_id") or "").strip()
+    ])
     lookup_ids = {
         str(row.get("target_id") or "").strip()
         for row in rows
@@ -277,6 +366,10 @@ def _prepare_session_rows(rows: list[dict], conn=None) -> list[dict]:
             # 显示备注，原始 title 保留
             r["raw_title"] = r.get("title") or target_id
             r["title"] = remark
+        elif is_group_scene and group_names.get(target_id):
+            # 官方群信息接口反查到的群名，优先于加密的 group_openid
+            r["raw_title"] = r.get("title") or target_id
+            r["title"] = group_names[target_id]
         pin_key = f"{scene}:{target_id}"
         r["is_pinned"] = bool(pin_key in pinned_keys)
         r["pin_key"] = pin_key
@@ -406,6 +499,7 @@ def api_messages_list():
         page = max(1, int(request.args.get("page", 1)))
         page_size = min(max(int(request.args.get("page_size", 50)), 10), 300)
         include_total = str(request.args.get("include_total", "1")).strip().lower() not in ("0", "false", "no")
+        bot_id = args.get("bot_id", "").strip()
         result = _message_history_repository().list_messages(
             scene=scene,
             direction=direction,
@@ -420,6 +514,8 @@ def api_messages_list():
             page_size=page_size,
             include_total=include_total,
             presenter=_prepare_message_rows,
+            merge_bound_aliases=True,
+            bot_id=bot_id,
         )
         return jsonify(result)
 
@@ -435,11 +531,14 @@ def api_messages_dates():
         adapter = request.args.get("adapter", "").strip()
         target_id = request.args.get("target_id", "").strip()
         include_counts = str(request.args.get("include_counts", "1")).strip().lower() not in ("0", "false", "no")
+        bot_id = request.args.get("bot_id", "").strip()
         result = _message_history_repository().dates(
             scene=scene,
             target_id=target_id,
             adapter=adapter,
             include_counts=include_counts,
+            merge_bound_aliases=True,
+            bot_id=bot_id,
         )
         today = runtime_clock.now().strftime("%Y-%m-%d")
         for row in result.get("rows", []):
@@ -460,11 +559,14 @@ def api_messages_sessions():
     if 'admin_id' not in session:
         return jsonify({"success": False, "error": "未登录"})
     try:
+        scene = request.args.get("scene", "group").strip()
         result = _message_history_repository().sessions(
-            scene=request.args.get("scene", "group").strip(),
+            scene=scene,
             adapter=request.args.get("adapter", "").strip(),
             presenter=_prepare_session_rows,
         )
+        if scene in ("private", "channel_private") and isinstance(result.get("rows"), list):
+            result["rows"] = _bound_alias_session_rows(result["rows"])
         return jsonify(result)
 
     except Exception as e:
@@ -488,6 +590,8 @@ def api_messages_sessions_since():
             after_id=after_id,
             presenter=_prepare_session_rows,
         )
+        if scene in ("private", "channel_private") and isinstance(result.get("rows"), list):
+            result["rows"] = _bound_alias_session_rows(result["rows"])
         return jsonify(result)
 
     except Exception as e:
@@ -514,6 +618,8 @@ def api_messages_list_since():
             date=date,
             last_row_id=last_row_id,
             presenter=_prepare_message_rows,
+            merge_bound_aliases=True,
+            bot_id=request.args.get("bot_id", "").strip(),
         )
         return jsonify(result)
 
@@ -548,6 +654,8 @@ def api_messages_list_before():
             before_row_id=before_row_id,
             page_size=page_size,
             presenter=_prepare_message_rows,
+            merge_bound_aliases=True,
+            bot_id=request.args.get("bot_id", "").strip(),
         ))
 
     except Exception as e:

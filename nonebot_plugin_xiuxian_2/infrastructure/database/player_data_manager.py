@@ -128,6 +128,37 @@ def _encode_doc_field(value):
     return None if value is None else str(value)
 
 
+def _encode_batch_field(table_name, field, value, data_type):
+    """Encode one scalar/JSON field for batch SQL writes matching update_or_write_data."""
+    dt = str(data_type).upper().strip() if data_type is not None else "TEXT"
+    alias = {
+        "INT": "INTEGER",
+        "STR": "TEXT",
+        "STRING": "TEXT",
+        "FLOAT": "REAL",
+        "DOUBLE": "REAL",
+        "BOOL": "NUMERIC",
+        "BOOLEAN": "NUMERIC",
+        "BLOB": "BYTEA",
+    }
+    dt = alias.get(dt, dt)
+    if dt not in ("INTEGER", "REAL", "TEXT", "BYTEA", "NUMERIC"):
+        dt = "TEXT"
+    money = _MONEY_FIELDS.get(table_name, {}).get(field)
+    if money:
+        return dt, bind_sqlite_param(
+            require_exact_integer(value, field=money, subject="batch"), exact=True
+        )
+    if isinstance(value, (dict, list)):
+        return dt, json.dumps(value, ensure_ascii=False)
+    if value is None:
+        # Preserve historical stringified values except explicit NULL for partner/mentor nullable columns.
+        if table_name in {"partner", "mentor"}:
+            return dt, None
+        return dt, str(None)
+    return dt, str(value)
+
+
 class PlayerDataManager:
     global player_num
     _instance = {}
@@ -197,7 +228,7 @@ class PlayerDataManager:
             self._commit_write()
             self._ensured_fields.add(cache_key)
 
-    def update_or_write_data(self, user_id, table_name, field, value, data_type='TEXT'):
+    def update_or_write_data(self, user_id, table_name, field, value, data_type='TEXT', *, expected_value=None):
         dt = str(data_type).upper().strip() if data_type is not None else "TEXT"
         alias = {
             "INT": "INTEGER",
@@ -230,15 +261,30 @@ class PlayerDataManager:
             cursor = self._get_cursor()
             table_sql = self._quote_ident(table_name)
             field_sql = self._quote_ident(field)
-            cursor.execute(
-                f"UPDATE {table_sql} SET {field_sql}=%s WHERE user_id=%s",
-                (value, str(user_id))
-            )
-            if cursor.rowcount == 0:
-                cursor.execute(
-                    f"INSERT INTO {table_sql} (user_id, {field_sql}) VALUES (%s, %s)",
-                    (str(user_id), value)
+            if expected_value is not None:
+                # Cross-process compare-and-swap for JSON/scalar fields. Expected value
+                # is encoded with the exact same rules as the incoming value above.
+                expected_raw = (
+                    json.dumps(expected_value, ensure_ascii=False)
+                    if isinstance(expected_value, (dict, list))
+                    else str(expected_value)
                 )
+                cursor.execute(
+                    f"UPDATE {table_sql} SET {field_sql}=%s WHERE user_id=%s AND {field_sql}=%s",
+                    (value, str(user_id), expected_raw),
+                )
+                if cursor.rowcount == 0:
+                    raise DocumentWriteRejected(table_name, str(user_id))
+            else:
+                cursor.execute(
+                    f"UPDATE {table_sql} SET {field_sql}=%s WHERE user_id=%s",
+                    (value, str(user_id))
+                )
+                if cursor.rowcount == 0:
+                    cursor.execute(
+                        f"INSERT INTO {table_sql} (user_id, {field_sql}) VALUES (%s, %s)",
+                        (str(user_id), value)
+                    )
             self._commit_write()
             self._invalidate_field_list_cache(table_name, field)
 
@@ -742,6 +788,8 @@ class PlayerDataManager:
                     cursor.execute(f"UPDATE {table_sql} SET {set_sql} WHERE user_id=%s", vals)
 
             self._commit_write()
+        for f in fields:
+            self._invalidate_field_list_cache(table_name, f)
 
     def patch_doc(self, user_id, table_name, fields, mutator, default_factory=None):
         """
@@ -749,6 +797,7 @@ class PlayerDataManager:
         mutator(doc) -> bool(是否有变化) 或 None(默认视为有变化)
         """
         user_id = str(user_id)
+        fields = list(fields)
         table_sql = self._quote_ident(table_name)
         columns = [self._quote_ident(field) for field in fields]
         select = f"SELECT {','.join(['user_id', *columns])} FROM {table_sql} WHERE user_id=%s"
@@ -771,7 +820,18 @@ class PlayerDataManager:
                 if changed is not None and not changed:
                     return doc
 
-                values = tuple(_encode_doc_field(doc.get(field)) for field in fields)
+                encoded_map = {
+                    field: _encode_doc_field(doc.get(field)) for field in fields
+                }
+                # Preserve money/integer storage rules when mutator writes non-str scalars.
+                for field in fields:
+                    money = _MONEY_FIELDS.get(table_name, {}).get(field)
+                    if money and encoded_map[field] is not None:
+                        encoded_map[field] = bind_sqlite_param(
+                            require_exact_integer(doc.get(field), field=money, subject=str(user_id)),
+                            exact=True,
+                        )
+                values = tuple(encoded_map[field] for field in fields)
                 if row is None:
                     placeholders = ",".join(["%s"] * (len(columns) + 1))
                     write = conn.execute(
@@ -779,17 +839,78 @@ class PlayerDataManager:
                         f"VALUES ({placeholders})",
                         (user_id, *values),
                     )
-                elif tuple(row)[1:] != values:
-                    assignments = ", ".join(f"{column}=%s" for column in columns)
+                    if write.rowcount != 1:
+                        raise DocumentWriteRejected(table_name, user_id)
+                else:
+                    dirty_fields = [
+                        (columns[i], values[i])
+                        for i, field in enumerate(fields)
+                        if row[i + 1] != values[i]
+                    ]
+                    if not dirty_fields:
+                        return doc
+                    assignments = ", ".join(f"{col}=%s" for col, _ in dirty_fields)
                     write = conn.execute(
                         f"UPDATE {table_sql} SET {assignments} WHERE user_id=%s",
-                        (*values, user_id),
+                        tuple(val for _, val in dirty_fields) + (user_id,),
                     )
-                else:
-                    return doc
-                if write.rowcount != 1:
-                    raise DocumentWriteRejected(table_name, user_id)
+                    if write.rowcount != 1:
+                        raise DocumentWriteRejected(table_name, user_id)
+                for f in fields:
+                    self._invalidate_field_list_cache(table_name, f)
                 return doc
+
+    def update_fields_batch(self, user_id, table_name, changes):
+        """写入多个字段：一次事务提交，避免连写产生半行状态。
+
+        ``changes`` 支持两种形式：
+        - ``{field: value}``
+        - ``[(field, value, data_type), ...]`` 或 ``{field: (value, data_type)}``
+        """
+        user_id = str(user_id)
+        items = []
+        if isinstance(changes, dict):
+            iterable = changes.items()
+        else:
+            iterable = list(changes)
+        for entry in iterable:
+            field = entry[0]
+            if len(entry) == 3:
+                value, data_type = entry[1], entry[2]
+            elif isinstance(entry[1], tuple) and len(entry[1]) == 2 and isinstance(changes, dict):
+                value, data_type = entry[1]
+            else:
+                value, data_type = entry[1], "TEXT"
+            dt, encoded = _encode_batch_field(table_name, str(field), value, data_type)
+            items.append((str(field), dt, encoded))
+        if not items:
+            return
+        self._ensure_table_exists(table_name)
+        for field, dt, _ in items:
+            self._ensure_field_exists(table_name, field, dt)
+
+        with self._conn_lock:
+            if self.conn.in_transaction:
+                raise RuntimeError("update_fields_batch requires an idle manager connection")
+            self._ensure_table_exists(table_name)
+            table_sql = self._quote_ident(table_name)
+            fields_sql = ", ".join(self._quote_ident(field) for field, _, _ in items)
+            placeholders = ", ".join("%s" for _ in items)
+            assignments = ", ".join(
+                f"{self._quote_ident(field)}=excluded.{self._quote_ident(field)}"
+                for field, _, _ in items
+            )
+            with db_backend.transaction(self.database_path) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                written = conn.execute(
+                    f"INSERT INTO {table_sql} (user_id, {fields_sql}) VALUES (%s, {placeholders}) "
+                    f"ON CONFLICT(user_id) DO UPDATE SET {assignments}",
+                    (user_id, *(encoded for _, _, encoded in items)),
+                )
+                if written.rowcount != 1:
+                    raise DocumentWriteRejected(table_name, user_id)
+        for field, _, _ in items:
+            self._invalidate_field_list_cache(table_name, field)
 
     def close(self):
         with self._conn_lock:

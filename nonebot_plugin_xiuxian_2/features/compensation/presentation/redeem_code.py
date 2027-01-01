@@ -1,8 +1,8 @@
 from datetime import datetime
 
 from ....adapters.nonebot.matchers import on_command
-from ....compatibility.framework import CommandArg
-from ....compatibility.framework import SUPERUSER
+from ....adapters.nonebot.framework import CommandArg
+from ....adapters.nonebot.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, Message, MessageEvent, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
@@ -73,7 +73,7 @@ async def _(bot: Bot, event: MessageEvent, args: Message = CommandArg()):
         _compensation_operation_id(event, "delete", code),
     )
     if not result.succeeded:
-        await handle_send(bot, event, f"删除兑换码失败：使用记录存储未就绪或操作冲突（{result.status}）")
+        await handle_send(bot, event, f"删除兑换码失败：使用记录存储未就绪或操作冲突，请稍后重试或联系管理员核对。")
         return
     await handle_send(bot, event, f"已删除兑换码 {code} 及其使用记录")
 
@@ -87,7 +87,7 @@ async def _(bot: Bot, event: MessageEvent):
         _compensation_operation_id(event, "clear", config["type_key"]),
     )
     if not result.succeeded:
-        await handle_send(bot, event, f"清空兑换码失败：使用记录存储未就绪或操作冲突（{result.status}）")
+        await handle_send(bot, event, f"清空兑换码失败：使用记录存储未就绪或操作冲突，请稍后重试或联系管理员核对。")
         return
     await handle_send(bot, event, "已清空所有兑换码及使用记录")
 

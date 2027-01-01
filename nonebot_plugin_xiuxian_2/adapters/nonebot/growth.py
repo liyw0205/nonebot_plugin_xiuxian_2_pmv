@@ -12,7 +12,7 @@ from ...features.growth.command_service import (
 )
 from ...features.growth.messages import failure, message
 from ...features.growth.presentation.binding import growth_application
-from .command_guard import guard_command
+from .command_guard import GENERIC_FAILURE_TEXT, guard_command
 from .cooldown import Cooldown, assign_bot
 from .event_bridge import Bot, GroupMessageEvent, Message, PrivateMessageEvent
 from .matchers import on_command
@@ -100,7 +100,7 @@ async def execute(bot, event, args, *, claiming=False):
     except Exception:
         reference = uuid4().hex[:12]
         logger.exception("Growth command failed: reference=%s", reference)
-        reply = message((f"修行目标处理失败，请联系管理员核对（定位号：{reference}）。",), buttons=(("记录", "修行目标 记录"),))
+        reply = message((f"修行目标：{GENERIC_FAILURE_TEXT}（定位号：{reference}）",), buttons=(("记录", "修行目标 记录"),))
     await send(bot, event, reply)
 
 

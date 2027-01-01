@@ -317,19 +317,22 @@ def _extract_event_reference_id(event: BaseEvent) -> str:
     return ""
 
 
-def _get_author_username_avatar(event: BaseEvent) -> tuple[str, str]:
+def _get_author_profile(event: BaseEvent) -> tuple[str, str, str]:
+    """读取官方事件 author 的 QQ 昵称、群昵称与头像（平台 2026-11-16 起下发后两个字段）。"""
     username = ""
+    member_nickname = ""
     avatar = ""
 
     try:
         author = getattr(event, "author", None)
         if author is not None:
             username = str(getattr(author, "username", "") or "")
+            member_nickname = str(getattr(author, "member_nickname", "") or "")
             avatar = str(getattr(author, "avatar", "") or "")
     except Exception:
         pass
 
-    return username, avatar
+    return username, member_nickname, avatar
 
 
 
@@ -440,8 +443,10 @@ def record_recv_message(bot: Any, event: BaseEvent):
             nickname = str(getattr(sender, "nickname", "") or "")
             username = str(getattr(sender, "card", "") or nickname or "")
 
-        author_username, author_avatar = _get_author_username_avatar(event)
-        username = author_username or username
+        author_username, author_member_nickname, author_avatar = _get_author_profile(event)
+        # 群昵称（卡）优先作为展示名，QQ 昵称兜底；昵称列保留 QQ 昵称供面板回退。
+        nickname = author_username or nickname
+        username = author_member_nickname or author_username or username
         avatar = author_avatar or avatar
 
         group_name = str(getattr(event, "group_name", "") or "")

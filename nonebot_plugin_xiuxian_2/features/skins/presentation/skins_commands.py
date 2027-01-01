@@ -22,7 +22,7 @@ from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.markdown import build_md_command_link
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.command_guard import guard_command
-from ....compatibility.framework import CommandArg, SUPERUSER
+from ....adapters.nonebot.framework import CommandArg, SUPERUSER
 from ....core.errors import DomainError
 from ....core.player_reasons import reason_text
 from ....infrastructure.database.game_storage import XiuxianDateManage

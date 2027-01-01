@@ -114,80 +114,87 @@ class FestivalGameplayRepository:
         return row, None
 
     def settle(self, operation_id, user_id, action, query=""):
+        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
+            result = self.settle_in_uow(uow, operation_id, user_id, action, query)
+        if result.get("status") == "applied" or result.get("status") == "duplicate":
+            return result
+        return result
+
+    def settle_in_uow(self, uow, operation_id, user_id, action, query=""):
         if action not in {"draw", "claim"} or not operation_id or not user_id:
             raise ValueError("valid festival settlement request required")
         identity = self._identity(user_id, action, query)
         now = self.clock()
-        with DatabaseUnitOfWork(self.database, immediate=True) as uow:
-            replay = self._replay(uow, operation_id, identity)
-            if replay:
-                return replay
-            activity, refusal = self._select("festival_lottery" if action == "draw" else "community_goal", query.strip(), now, claiming=action == "claim")
-            if refusal:
-                return refusal
-            if not uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=? LIMIT 1", (user_id,)):
-                return rejected("user_missing", "请先使用我要修仙创建角色。")
-            state = uow.query_one("SELECT total,balance FROM activity_festival_progress WHERE activity_key=? AND user_id=?", (activity["key"], user_id)) or {"total": "0", "balance": "0"}
-            total = require_exact_integer(state["total"], field="festival_progress", subject=user_id)
-            balance = require_exact_integer(state["balance"], field="festival_tickets", subject=user_id)
-            if min(total, balance) < 0:
-                return rejected("festival_progress_invalid", "活动参与记录存在负数，请管理员核对。")
-            if action == "draw":
-                if balance < activity["draw_cost"]:
-                    return rejected("festival_tickets_insufficient", f"需要 {activity['draw_cost']} {activity['ticket_name']}，当前 {balance}。完成活动玩法可获得抽奖券。")
-                daily = uow.query_one("SELECT draw_count FROM activity_lottery_daily WHERE activity_key=? AND user_id=? AND record_date=?", (activity["key"], user_id, now.strftime("%Y-%m-%d")))
-                count = int(daily["draw_count"]) if daily else 0
-                if count >= activity["daily_draw_limit"]:
-                    return rejected("festival_draw_limit", f"今日已抽奖 {count} 次，明日再来。")
-                prizes = activity["prizes"]
-                pick = self.rng.randrange(sum(row["weight"] for row in prizes))
-                for prize in prizes:
-                    pick -= prize["weight"]
-                    if pick < 0:
-                        chosen = prize
-                        break
-                rewards = [chosen]
-                message = f"【{activity['name']}】抽中了{chosen['name']}：{chosen['reward']}\n剩余 {balance - activity['draw_cost']} {activity['ticket_name']}"
-            else:
-                if total < activity["min_contribution"]:
-                    return rejected("community_not_participant", f"个人贡献需达到 {activity['min_contribution']}，当前 {total}；请先参与活动玩法。")
-                global_row = uow.query_one("SELECT total FROM activity_community_progress WHERE activity_key=?", (activity["key"],)) or {"total": "0"}
-                global_total = require_exact_integer(global_row["total"], field="community_progress", subject=user_id)
-                claimed = {row["milestone_key"] for row in uow.query_all("SELECT milestone_key FROM activity_community_claim WHERE activity_key=? AND user_id=?", (activity["key"], user_id))}
-                unlocked = [row for row in activity["milestones"] if row["target"] <= global_total]
-                rewards = [row for row in unlocked if row["key"] not in claimed]
-                if not rewards:
-                    return rejected("community_rewards_claimed" if unlocked else "community_goal_unreached", "已解锁的共建奖励均已领取。" if unlocked else f"全服贡献 {global_total}，尚未达到首档目标 {activity['milestones'][0]['target']}。")
-                message = f"【{activity['name']}】共建奖励领取成功：\n" + "\n".join(f"{row['name']}：{row['reward']}" for row in rewards)
-            from .service import parse_reward
-            from ...infrastructure.config.main import XiuConfig
-            parser = self.reward_parser or parse_reward
-            assets = []
+        replay = self._replay(uow, operation_id, identity)
+        if replay:
+            return replay
+        activity, refusal = self._select("festival_lottery" if action == "draw" else "community_goal", query.strip(), now, claiming=action == "claim")
+        if refusal:
+            return refusal
+        if not uow.query_one("SELECT 1 FROM user_xiuxian WHERE user_id=? LIMIT 1", (user_id,)):
+            from ...core.player_reasons import reason_text
+            return rejected("user_missing", reason_text("user_missing"))
+        state = uow.query_one("SELECT total,balance FROM activity_festival_progress WHERE activity_key=? AND user_id=?", (activity["key"], user_id)) or {"total": "0", "balance": "0"}
+        total = require_exact_integer(state["total"], field="festival_progress", subject=user_id)
+        balance = require_exact_integer(state["balance"], field="festival_tickets", subject=user_id)
+        if min(total, balance) < 0:
+            return rejected("festival_progress_invalid", "活动参与记录存在负数，请管理员核对。")
+        if action == "draw":
+            if balance < activity["draw_cost"]:
+                return rejected("festival_tickets_insufficient", f"需要 {activity['draw_cost']} {activity['ticket_name']}，当前 {balance}。完成活动玩法可获得抽奖券。")
+            daily = uow.query_one("SELECT draw_count FROM activity_lottery_daily WHERE activity_key=? AND user_id=? AND record_date=?", (activity["key"], user_id, now.strftime("%Y-%m-%d")))
+            count = int(daily["draw_count"]) if daily else 0
+            if count >= activity["daily_draw_limit"]:
+                return rejected("festival_draw_limit", f"今日已抽奖 {count} 次，明日再来。")
+            prizes = activity["prizes"]
+            pick = self.rng.randrange(sum(row["weight"] for row in prizes))
+            for prize in prizes:
+                pick -= prize["weight"]
+                if pick < 0:
+                    chosen = prize
+                    break
+            rewards = [chosen]
+            message = f"【{activity['name']}】抽中了{chosen['name']}：{chosen['reward']}\n剩余 {balance - activity['draw_cost']} {activity['ticket_name']}"
+        else:
+            if total < activity["min_contribution"]:
+                return rejected("community_not_participant", f"个人贡献需达到 {activity['min_contribution']}，当前 {total}；请先参与活动玩法。")
+            global_row = uow.query_one("SELECT total FROM activity_community_progress WHERE activity_key=?", (activity["key"],)) or {"total": "0"}
+            global_total = require_exact_integer(global_row["total"], field="community_progress", subject=user_id)
+            claimed = {row["milestone_key"] for row in uow.query_all("SELECT milestone_key FROM activity_community_claim WHERE activity_key=? AND user_id=?", (activity["key"], user_id))}
+            unlocked = [row for row in activity["milestones"] if row["target"] <= global_total]
+            rewards = [row for row in unlocked if row["key"] not in claimed]
+            if not rewards:
+                return rejected("community_rewards_claimed" if unlocked else "community_goal_unreached", "已解锁的共建奖励均已领取。" if unlocked else f"全服贡献 {global_total}，尚未达到首档目标 {activity['milestones'][0]['target']}。")
+            message = f"【{activity['name']}】共建奖励领取成功：\n" + "\n".join(f"{row['name']}：{row['reward']}" for row in rewards)
+        from .service import parse_reward
+        from ...infrastructure.config.main import XiuConfig
+        parser = self.reward_parser or parse_reward
+        assets = []
+        for row in rewards:
+            try:
+                parsed = parser(row["reward"])
+            except ValueError as exc:
+                return rejected("festival_reward_invalid", f"奖励【{row['name']}】无法识别：{exc}。请管理员修正配置。")
+            if not parsed:
+                return rejected("festival_reward_invalid", f"奖励【{row['name']}】无法识别，请管理员修正配置。")
+            assets.extend(parsed)
+        stamp = now.strftime("%Y-%m-%d %H:%M:%S")
+        grant_festival_rewards(uow, user_id, assets, self.max_goods_num if self.max_goods_num is not None else XiuConfig().max_goods_num, stamp)
+        key = activity["key"]
+        if action == "draw":
+            changed = uow.execute("UPDATE activity_festival_progress SET balance=?,update_time=? WHERE activity_key=? AND user_id=?", (str(balance - activity["draw_cost"]), stamp, key, user_id))
+            require_redemption_write(changed, "festival_progress_write_rejected")
+            changed = uow.execute("INSERT INTO activity_lottery_daily(activity_key,user_id,record_date,draw_count) VALUES(?,?,?,?) ON CONFLICT(activity_key,user_id,record_date) DO UPDATE SET draw_count=excluded.draw_count", (key, user_id, now.strftime("%Y-%m-%d"), count + 1))
+            require_redemption_write(changed, "festival_progress_write_rejected")
+        else:
             for row in rewards:
-                try:
-                    parsed = parser(row["reward"])
-                except ValueError as exc:
-                    return rejected("festival_reward_invalid", f"奖励【{row['name']}】无法识别：{exc}。请管理员修正配置。")
-                if not parsed:
-                    return rejected("festival_reward_invalid", f"奖励【{row['name']}】无法识别，请管理员修正配置。")
-                assets.extend(parsed)
-            stamp = now.strftime("%Y-%m-%d %H:%M:%S")
-            grant_festival_rewards(uow, user_id, assets, self.max_goods_num if self.max_goods_num is not None else XiuConfig().max_goods_num, stamp)
-            key = activity["key"]
-            if action == "draw":
-                changed = uow.execute("UPDATE activity_festival_progress SET balance=?,update_time=? WHERE activity_key=? AND user_id=?", (str(balance - activity["draw_cost"]), stamp, key, user_id))
+                changed = uow.execute("INSERT INTO activity_community_claim(activity_key,user_id,milestone_key,create_time) VALUES(?,?,?,?)", (key, user_id, row["key"], stamp))
                 require_redemption_write(changed, "festival_progress_write_rejected")
-                changed = uow.execute("INSERT INTO activity_lottery_daily(activity_key,user_id,record_date,draw_count) VALUES(?,?,?,?) ON CONFLICT(activity_key,user_id,record_date) DO UPDATE SET draw_count=excluded.draw_count", (key, user_id, now.strftime("%Y-%m-%d"), count + 1))
-                require_redemption_write(changed, "festival_progress_write_rejected")
-            else:
-                for row in rewards:
-                    changed = uow.execute("INSERT INTO activity_community_claim(activity_key,user_id,milestone_key,create_time) VALUES(?,?,?,?)", (key, user_id, row["key"], stamp))
-                    require_redemption_write(changed, "festival_progress_write_rejected")
-            result = {"status": "applied", "message": message, "activity_key": key,
-                      "rewards": [{"key": row["key"], "name": row["name"], "reward": row["reward"]} for row in rewards]}
-            changed = uow.execute("INSERT INTO activity_festival_operations(operation_id,payload,result_json,created_at) VALUES(?,?,?,?)", (operation_id, identity, json.dumps(result, ensure_ascii=True), stamp))
-            require_redemption_write(changed, "festival_receipt_write_rejected")
-            return result
+        result = {"status": "applied", "message": message, "activity_key": key,
+                  "rewards": [{"key": row["key"], "name": row["name"], "reward": row["reward"]} for row in rewards]}
+        changed = uow.execute("INSERT INTO activity_festival_operations(operation_id,payload,result_json,created_at) VALUES(?,?,?,?)", (operation_id, identity, json.dumps(result, ensure_ascii=True), stamp))
+        require_redemption_write(changed, "festival_receipt_write_rejected")
+        return result
 
     def progress_text(self, user_id=None, kind=None, query=""):
         return self.progress_message(user_id, kind, query).plain

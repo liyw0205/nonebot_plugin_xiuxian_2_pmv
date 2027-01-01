@@ -46,6 +46,7 @@ from ....adapters.nonebot.player_checks import get_user_profile_by_name
 from ....adapters.nonebot.player_checks import get_target_profile
 from ....infrastructure.messaging.text_image import get_msg_pic
 from ....core.number_format import number_to
+from ....core.player_reasons import reason_text
 from ....infrastructure.messaging.text_image import Txt2Img
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....adapters.nonebot.message_helpers import handle_send
@@ -1035,7 +1036,7 @@ async def sign_in_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     if not sign_result.succeeded:
         await handle_send(bot, event, "❌ 贪心的人是不会有好运的！")
         await sign_in.finish()
-    result = f"✅ 签到成功，获取{sign_result.stone}块灵石!"
+    result = f"✅ 签到成功，获取{number_to(sign_result.stone)}块灵石!"
     effects_message = sign_outcome.message or ""
     msg = f"**修仙签到**\n---\n{result}"
     if effects_message:
@@ -1827,7 +1828,7 @@ async def give_stone_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, 
         receive_used=already_received,
     )
     if result.status == "stone_insufficient":
-        msg = "道友的灵石不够，请重新输入！"
+        msg = reason_text("stone_insufficient")
     elif result.status == "recipient_missing":
         msg = "对方未踏入修仙界，不可赠送！"
     elif result.succeeded:

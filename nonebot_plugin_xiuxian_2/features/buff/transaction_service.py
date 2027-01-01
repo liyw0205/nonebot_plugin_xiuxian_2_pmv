@@ -635,7 +635,7 @@ class PartnerCultivationService:
                     # Concurrency already checked in Python under BEGIN IMMEDIATE.
                     changed = conn.execute(
                         "UPDATE user_xiuxian SET "
-                        "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),"
+                        "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),"
                         "power=%s,hp=%s,mp=%s,atk=%s,"
                         "level_up_rate=COALESCE(level_up_rate,0)+%s "
                         "WHERE user_id=%s",
@@ -1159,7 +1159,7 @@ class PartnerBreakthroughService:
                 # do not CAST-equal huge ints (bind truncates to scientific TEXT).
                 changed = conn.execute(
                     "UPDATE user_xiuxian SET "
-                    "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),power=%s "
+                    "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),power=%s "
                     "WHERE user_id=%s",
                     (reward_exp, partner_power, partner_id),
                 )
@@ -2037,7 +2037,7 @@ class MentorBreakthroughRewardService:
                     conn.rollback(); return result("state_changed")
                 changed = conn.execute(
                     "UPDATE user_xiuxian SET "
-                    "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),power=%s "
+                    "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),power=%s "
                     "WHERE user_id=%s "
                     "AND xiuxian_int_cmp(COALESCE(exp,0),%s)<=0",
                     (values[4], values[6], mentor_id, values[5] - _as_int_like_num(values[4])),
@@ -2262,7 +2262,7 @@ class MentorTransmissionService:
                     conn.rollback(); return result("state_changed", "user_missing" if exp_row is None else "exp_changed", apprentice_id)
                 changed = conn.execute(
                     "UPDATE user_xiuxian SET "
-                    "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),"
+                    "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),"
                     "power=%s,hp=%s,mp=%s,atk=%s "
                     "WHERE user_id=%s",
                     (values[1], values[2], values[3], values[4], values[5], apprentice_id),
@@ -2589,7 +2589,7 @@ class ClosingSettlementService:
                 # exp may already be TEXT scientific; use CAST for arithmetic
                 changed = conn.execute(
                     "UPDATE user_xiuxian SET "
-                    "exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),"
+                    "exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),"
                     "stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),%s,'stone','actor')),"
                     "hp=%s,mp=%s,atk=%s,power=%s "
                     "WHERE user_id=%s AND xiuxian_int_cmp(stone,%s,1,'stone','actor')>=0",
@@ -2809,7 +2809,7 @@ class NormalTrainingLifecycleService:
                     new_mp = min(new_exp, old_mp + expected_exp // 20)
                     hp_gain, mp_gain = max(0, new_hp - old_hp), max(0, new_mp - old_mp)
                     changed = conn.execute(
-                        "UPDATE user_xiuxian SET exp=%s,hp=%s,mp=%s,atk=%s,power=ROUND(%s*%s,0) "
+                        "UPDATE user_xiuxian SET exp=xiuxian_int_store(%s,'exp','actor'),hp=%s,mp=%s,atk=%s,power=ROUND(%s*%s,0) "
                         "WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(exp,0),%s)=0 AND xiuxian_int_cmp(COALESCE(stone,0),%s,1,'stone','actor')=0",
                         (new_exp, new_hp, new_mp, expected_exp // 10, new_exp, power_multiplier,
                          user_id, expected_exp, expected_stone),
@@ -2940,28 +2940,9 @@ class NormalPvpSettlementService:
             return self._saved_result(row[1])
 
     @staticmethod
-    def calculate_battle(challenger_id, opponent_id, bot_id=0):
-        players = [get_players_attributes(challenger_id), get_players_attributes(opponent_id)]
-        entities = []
-        for team_id, player in enumerate(players):
-            attributes = player["属性"]
-            attributes["natal_data"] = player.get("本命法宝")
-            entity = Entity(attributes, team_id=team_id)
-            apply_player_buffs(entity, player)
-            entities.append(entity)
-        messages, winner, statuses = BattleSystem([entities[0]], [entities[1]], bot_id).run_battle()
-        final = {}
-        for item in statuses:
-            for attributes in item.values():
-                hp_multiplier = float(attributes.get("hp_multiplier", 1) or 1)
-                mp_multiplier = float(attributes.get("mp_multiplier", 1) or 1)
-                final[str(attributes["user_id"])] = (
-                    max(1, int(float(attributes.get("hp", 1)) / hp_multiplier)),
-                    max(1, int(float(attributes.get("mp", 1)) / mp_multiplier)),
-                )
-        winner_id = "" if winner == 2 else str((challenger_id, opponent_id)[winner])
-        winner_name = "没有人" if winner == 2 else str(players[winner]["属性"]["nickname"])
-        return messages, winner_id, winner_name, final
+    def calculate_battle(challenger_id, opponent_id, bot_id=0, random_source=None):
+        from .pvp_battle import calculate_battle as _calc
+        return _calc(challenger_id, opponent_id, bot_id, random_source=random_source)
 
     def settle(
         self,
@@ -3170,7 +3151,7 @@ class StoneTrainingSettlementService:
                     conn.rollback()
                     return StoneTrainingResult("stone_insufficient", exp_gain, stone_cost)
                 changed = conn.execute(
-                    "UPDATE user_xiuxian SET exp=CAST(COALESCE(exp,0) AS REAL)+CAST(%s AS REAL),stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),%s,'stone','actor')),power=ROUND((exp+%s)*%s,0) "
+                    "UPDATE user_xiuxian SET exp=xiuxian_int_store(xiuxian_int_add(COALESCE(exp,0),%s,'exp','actor'),'exp','actor'),stone=xiuxian_int_store(xiuxian_int_sub(COALESCE(stone,0),%s,'stone','actor')),power=ROUND((exp+%s)*%s,0) "
                     "WHERE user_id=%s AND xiuxian_int_cmp(exp,%s)=0 AND xiuxian_int_cmp(stone,%s,1,'stone','actor')=0 AND xiuxian_int_cmp(stone,%s,1,'stone','actor')>=0",
                     (exp_gain, stone_cost, exp_gain, power_multiplier, user_id, expected_exp, expected_stone, stone_cost),
                 )

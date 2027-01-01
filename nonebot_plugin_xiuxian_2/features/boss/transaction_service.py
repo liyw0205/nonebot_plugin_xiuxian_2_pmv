@@ -601,7 +601,7 @@ class WorldBossBattleSettlementService:
                 count = int(expected_battle_count) + 1
                 integral = int(expected_total_integral) + int(integral_reward)
                 conn.execute(
-                    "UPDATE user_xiuxian SET user_stamina=%s,hp=%s,mp=%s,exp=%s,stone=xiuxian_int_store(%s,'stone','actor') WHERE user_id=%s",
+                    "UPDATE user_xiuxian SET user_stamina=%s,hp=%s,mp=%s,exp=xiuxian_int_store(%s,'exp','actor'),stone=xiuxian_int_store(%s,'stone','actor') WHERE user_id=%s",
                     (stamina, max(1, int(final_hp)), max(1, int(final_mp)), exp, stone, user_id),
                 )
                 conn.execute("UPDATE user_cd SET last_check_info_time=%s WHERE user_id=%s", (str(checked_at), user_id))
@@ -1438,7 +1438,7 @@ class BossRewardService:
                     if (int(item[0]) if item else 0) + item_quantity > max_goods_num:
                         conn.rollback(); return rejected("inventory_full", user[0])
                 total_exp, wallet = expected_exp + exp, int(user[0]) + stone
-                if conn.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(%s,'stone','actor'),exp=%s WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(stone,0),%s,1,'stone','actor')=0 AND xiuxian_int_cmp(COALESCE(exp,0),%s)=0",
+                if conn.execute("UPDATE user_xiuxian SET stone=xiuxian_int_store(%s,'stone','actor'),exp=xiuxian_int_store(%s,'exp','actor') WHERE user_id=%s AND xiuxian_int_cmp(COALESCE(stone,0),%s,1,'stone','actor')=0 AND xiuxian_int_cmp(COALESCE(exp,0),%s)=0",
                                 (wallet, total_exp, user_id, int(user[0]), expected_exp)).rowcount != 1:
                     conn.rollback(); return rejected("state_changed", user[0])
                 daily_stone, daily_integral, total_integral = (expected_daily_stone + stone,

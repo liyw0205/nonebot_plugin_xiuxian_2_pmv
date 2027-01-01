@@ -33,6 +33,10 @@ class MapMovementSqlRepository:
         raise _MapMovementWriteConflict(f"map_move_{suffix}", subject)
 
     def move(self, operation_id: str, user_id: str, expected_position: dict[str, Any], target_position: dict[str, Any], expected_stamina: int, cost: int) -> dict[str, Any]:
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            return self.move_in_uow(uow, operation_id, user_id, expected_position, target_position, expected_stamina, cost)
+
+    def move_in_uow(self, uow, operation_id: str, user_id: str, expected_position: dict[str, Any], target_position: dict[str, Any], expected_stamina: int, cost: int) -> dict[str, Any]:
         operation_id, user_id = str(operation_id).strip(), str(user_id)
         expected = {key: str(dict(expected_position)[key]) for key in ("realm", "heaven", "node_id")}
         target = {key: str(dict(target_position)[key]) for key in ("realm", "heaven", "node_id")}
@@ -40,73 +44,72 @@ class MapMovementSqlRepository:
         if not operation_id or expected_stamina < 0 or cost <= 0 or expected == target:
             raise ValueError("valid operation, distinct positions and positive cost are required")
         payload = json.dumps([user_id, expected, target, cost], ensure_ascii=True, sort_keys=True)
-        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
-            uow.attach_database(self.player_database, "player_data")
-            old = uow.query_one("SELECT payload,stamina FROM map_movement_operations WHERE operation_id=?", (operation_id,))
-            if old:
-                try:
-                    old_payload = json.loads(str(old["payload"]))
-                except (TypeError, ValueError, json.JSONDecodeError):
-                    return {"status": "state_changed", "stamina": expected_stamina,
-                            "reason": "map_move_receipt_invalid", "subject": "receipt"}
-                old_stamina = exact_crystal_integer(old["stamina"])
-                if old_stamina is None:
-                    return {"status": "state_changed", "stamina": expected_stamina,
-                            "reason": "map_move_receipt_invalid", "subject": "receipt"}
-                if old_payload != json.loads(payload):
-                    legacy_match = (
-                        isinstance(old_payload, list) and len(old_payload) == 5
-                        and old_payload[:3] == [user_id, expected, target] and old_payload[4] == cost
-                    )
-                    if not legacy_match:
-                        return {"status": "state_changed", "stamina": expected_stamina,
-                                "reason": "operation_conflict", "subject": "receipt"}
-                return {"status": "duplicate", "stamina": old_stamina}
-            user = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
-            if user is None:
-                return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stamina": expected_stamina}
-            stamina = int(user["user_stamina"] or 0)
-            if stamina < cost:
-                return {"status": "stamina_insufficient", "reason": "stamina_insufficient", "subject": "actor", "stamina": stamina}
-            row = uow.query_one("SELECT realm,heaven,node_id,visited_nodes FROM player_data.map_status WHERE user_id=?", (user_id,))
-            if row is None or (str(row["realm"]), str(row["heaven"]), str(row["node_id"])) != tuple(expected.values()):
-                return {"status": "state_changed", "stamina": stamina}
-            visited = row["visited_nodes"]
+        uow.ensure_attached_database(self.player_database, "player_data")
+        old = uow.query_one("SELECT payload,stamina FROM map_movement_operations WHERE operation_id=?", (operation_id,))
+        if old:
             try:
-                visited = json.loads(visited) if isinstance(visited, str) else visited
+                old_payload = json.loads(str(old["payload"]))
             except (TypeError, ValueError, json.JSONDecodeError):
-                visited = []
-            visited = [str(item) for item in visited] if isinstance(visited, list) else []
-            if target["node_id"] not in visited:
-                visited.append(target["node_id"])
-            remaining = stamina - cost
-            try:
-                with uow.savepoint("map_movement"):
-                    if uow.execute(
-                        "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? "
-                        "WHERE user_id=? AND COALESCE(user_stamina,0)>=?",
-                        (cost, user_id, cost),
-                    ).rowcount != 1:
-                        self._reject("stamina_write_rejected", "stamina")
-                    if uow.execute(
-                        "UPDATE player_data.map_status SET realm=?,heaven=?,node_id=?,visited_nodes=? "
-                        "WHERE user_id=? AND realm=? AND heaven=? AND node_id=?",
-                        (*target.values(), json.dumps(visited, ensure_ascii=False), user_id, *expected.values()),
-                    ).rowcount != 1:
-                        self._reject("position_write_rejected", "map_status")
-                    if uow.execute(
-                        "INSERT INTO map_movement_operations(operation_id,payload,stamina) VALUES(?,?,?)",
-                        (operation_id, payload, remaining),
-                    ).rowcount != 1:
-                        self._reject("receipt_write_rejected", "receipt")
-            except _MapMovementWriteConflict as conflict:
-                return {
-                    "status": "state_changed",
-                    "stamina": stamina,
-                    "reason": conflict.reason,
-                    "subject": conflict.subject,
-                }
-            return {"status": "applied", "stamina": remaining}
+                return {"status": "state_changed", "stamina": expected_stamina,
+                        "reason": "map_move_receipt_invalid", "subject": "receipt"}
+            old_stamina = exact_crystal_integer(old["stamina"])
+            if old_stamina is None:
+                return {"status": "state_changed", "stamina": expected_stamina,
+                        "reason": "map_move_receipt_invalid", "subject": "receipt"}
+            if old_payload != json.loads(payload):
+                legacy_match = (
+                    isinstance(old_payload, list) and len(old_payload) == 5
+                    and old_payload[:3] == [user_id, expected, target] and old_payload[4] == cost
+                )
+                if not legacy_match:
+                    return {"status": "state_changed", "stamina": expected_stamina,
+                            "reason": "operation_conflict", "subject": "receipt"}
+            return {"status": "duplicate", "stamina": old_stamina}
+        user = uow.query_one("SELECT user_stamina FROM user_xiuxian WHERE user_id=?", (user_id,))
+        if user is None:
+            return {"status": "user_missing", "reason": "user_missing", "subject": "actor", "stamina": expected_stamina}
+        stamina = int(user["user_stamina"] or 0)
+        if stamina < cost:
+            return {"status": "stamina_insufficient", "reason": "stamina_insufficient", "subject": "actor", "stamina": stamina}
+        row = uow.query_one("SELECT realm,heaven,node_id,visited_nodes FROM player_data.map_status WHERE user_id=?", (user_id,))
+        if row is None or (str(row["realm"]), str(row["heaven"]), str(row["node_id"])) != tuple(expected.values()):
+            return {"status": "state_changed", "stamina": stamina}
+        visited = row["visited_nodes"]
+        try:
+            visited = json.loads(visited) if isinstance(visited, str) else visited
+        except (TypeError, ValueError, json.JSONDecodeError):
+            visited = []
+        visited = [str(item) for item in visited] if isinstance(visited, list) else []
+        if target["node_id"] not in visited:
+            visited.append(target["node_id"])
+        remaining = stamina - cost
+        try:
+            with uow.savepoint("map_movement"):
+                if uow.execute(
+                    "UPDATE user_xiuxian SET user_stamina=COALESCE(user_stamina,0)-? "
+                    "WHERE user_id=? AND COALESCE(user_stamina,0)>=?",
+                    (cost, user_id, cost),
+                ).rowcount != 1:
+                    self._reject("stamina_write_rejected", "stamina")
+                if uow.execute(
+                    "UPDATE player_data.map_status SET realm=?,heaven=?,node_id=?,visited_nodes=? "
+                    "WHERE user_id=? AND realm=? AND heaven=? AND node_id=?",
+                    (*target.values(), json.dumps(visited, ensure_ascii=False), user_id, *expected.values()),
+                ).rowcount != 1:
+                    self._reject("position_write_rejected", "map_status")
+                if uow.execute(
+                    "INSERT INTO map_movement_operations(operation_id,payload,stamina) VALUES(?,?,?)",
+                    (operation_id, payload, remaining),
+                ).rowcount != 1:
+                    self._reject("receipt_write_rejected", "receipt")
+        except _MapMovementWriteConflict as conflict:
+            return {
+                "status": "state_changed",
+                "stamina": stamina,
+                "reason": conflict.reason,
+                "subject": conflict.subject,
+            }
+        return {"status": "applied", "stamina": remaining}
 
 
 class _MapMovementWriteConflict(Exception):

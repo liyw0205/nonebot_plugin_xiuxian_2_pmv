@@ -8,7 +8,7 @@ from ....compatibility.framework import logger
 from ....adapters.nonebot.event_bridge import Bot
 from ...world_events.game_events import safe_record_game_event
 from ....core.number_format import number_to
-from .trade_commands import auction_config
+from .. import auction_config
 from .auction_utils import (
     get_auction_status,
 )

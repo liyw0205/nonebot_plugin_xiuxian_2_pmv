@@ -8,7 +8,7 @@
     <meta name="xiuxian-csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#ffffff">
     <link rel="icon" href="{{ url_for('static', filename='assets/favicon.png') }}" type="image/png">
-    <link rel="stylesheet" href="{{ url_for('static', filename='assets/fontawesome/css/all.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='assets/fontawesome/css/icons.min.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='components/panel-pages.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='components/ui.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='components/reward-picker.css') }}">
@@ -18,7 +18,8 @@
         (function() {
             const nativeFetch = window.fetch.bind(window);
             window.xiuxianCsrfToken = function() {
-                const meta = document.querySelector('meta[name="xiuxian-csrf-token"]');
+                const meta = document.querySelector('meta[name="xiuxian-csrf-token"]')
+                    || document.querySelector('meta[name="csrf-token"]');
                 return meta ? meta.getAttribute('content') || '' : '';
             };
             window.fetch = function(input, init = {}) {

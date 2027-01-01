@@ -1,6 +1,6 @@
 from ....adapters.nonebot.matchers import on_command
-from ....compatibility.framework import CommandArg
-from ....compatibility.framework import SUPERUSER
+from ....adapters.nonebot.framework import CommandArg
+from ....adapters.nonebot.framework import SUPERUSER
 
 from ....adapters.nonebot.event_bridge import Bot, Message, MessageEvent, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
@@ -61,7 +61,7 @@ async def _(bot: Bot, event: MessageEvent, args: Message = CommandArg()):
         _compensation_operation_id(event, "delete", gift_id),
     )
     if not result.succeeded:
-        await handle_send(bot, event, f"删除礼包失败：领取记录存储未就绪或操作冲突（{result.status}）")
+        await handle_send(bot, event, f"删除礼包失败：领取记录存储未就绪或操作冲突，请稍后重试或联系管理员核对。")
         return
     await handle_send(bot, event, f"已删除礼包 {gift_id} 及其领取记录")
 
@@ -75,7 +75,7 @@ async def _(bot: Bot, event: MessageEvent):
         _compensation_operation_id(event, "clear", config["type_key"]),
     )
     if not result.succeeded:
-        await handle_send(bot, event, f"清空礼包失败：领取记录存储未就绪或操作冲突（{result.status}）")
+        await handle_send(bot, event, f"清空礼包失败：领取记录存储未就绪或操作冲突，请稍后重试或联系管理员核对。")
         return
     await handle_send(bot, event, "已清空所有礼包及领取记录")
 

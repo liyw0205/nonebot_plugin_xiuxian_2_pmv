@@ -5,7 +5,7 @@ import json
 import time
 from types import SimpleNamespace
 from ....adapters.nonebot.matchers import on_command
-from ....compatibility.framework import EventPlainText, CommandArg
+from ....adapters.nonebot.framework import EventPlainText, CommandArg
 from ....adapters.nonebot.event_bridge import (
     Bot,
     GROUP,
@@ -24,6 +24,11 @@ from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....infrastructure.messaging.text_image import get_msg_pic
 from ....adapters.nonebot.message_helpers import handle_send
+from ....adapters.nonebot.button_templates import (
+    MIXELIXIR_FIRE_UPGRADE_BUTTONS,
+    MIXELIXIR_HARVEST_BUTTONS,
+    MIXELIXIR_RECIPE_BUTTONS,
+)
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.config.item_catalog import Items
@@ -31,6 +36,7 @@ from ..mixelixirutil import get_mix_elixir_msg, tiaohe, check_mix, make_dict, ge
 from .. import harvest_rules
 from ..harvest_view import MixelixirHarvestFieldApplication
 from ....infrastructure.config.main import convert_rank, XiuConfig, added_ranks
+from ....core.quantity import parse_quantity
 from datetime import datetime
 from ..mix_elixir_config import MIXELIXIRCONFIG
 from ....paths import get_paths
@@ -180,12 +186,12 @@ async def mix_elixir_sqdj_up_(bot: Bot, event: GroupMessageEvent | PrivateMessag
     operation_id = f"mixelixir-harvest-level:{event_id}:{user_id}" if event_id else f"mixelixir-harvest-level:{user_id}:{runtime_ids.new_id()}"
     if now_level >= len(SQDJCONFIG):
         msg = f"道友的收取等级已达到最高等级，无法升级了"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_sqdj_up.finish()
     next_level_cost = SQDJCONFIG[str(now_level + 1)]['level_up_cost']
     if now_exp < next_level_cost:
         msg = f"下一个收取等级需要炼丹经验{next_level_cost}点，道友当前炼丹经验不足（现有{now_exp}点）。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_sqdj_up.finish()
     outcome = mixelixir_application.harvest_level_upgrade(
         operation_id=operation_id,
@@ -200,7 +206,7 @@ async def mix_elixir_sqdj_up_(bot: Bot, event: GroupMessageEvent | PrivateMessag
 
     if upgrade.status == "duplicate":
         msg = f"道友消耗炼丹经验{upgrade.cost}点，收取等级目前为：{upgrade.level}级，可以使灵田收获的药材增加{upgrade.level}个！\n该升级请求已经处理，无需重复提交。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_sqdj_up.finish()
     if upgrade.status == "experience_insufficient":
         msg = f"下一个收取等级需要炼丹经验{next_level_cost}点，道友当前炼丹经验不足。"
@@ -217,7 +223,7 @@ async def mix_elixir_sqdj_up_(bot: Bot, event: GroupMessageEvent | PrivateMessag
             f"> 灵田额外药材：+{upgrade.level}\n"
             f"> 剩余炼丹经验：{upgrade.experience}"
     )
-    await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+    await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
     await mix_elixir_sqdj_up.finish()
 
 
@@ -241,29 +247,29 @@ async def mix_elixir_dykh_up_(bot: Bot, event: GroupMessageEvent | PrivateMessag
 
     if now_level >= len(DYKHCONFIG):
         msg = f"道友的丹药控火等级已达到最高等级，无法升级了"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_dykh_up.finish()
     next_level_cost = DYKHCONFIG[str(now_level + 1)]['level_up_cost']
     if now_exp < next_level_cost:
         msg = f"下一个丹药控火等级需要炼丹经验{next_level_cost}点，道友当前炼丹经验不足（现有{now_exp}点）。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_dykh_up.finish()
     outcome = mixelixir_application.fire_control_upgrade(operation_id=operation_id, user_id=user_id, current_level=now_level, experience=now_exp, expected_stone=user_info['stone'], next_level=now_level + 1, cost=next_level_cost)
     upgrade = SimpleNamespace(**dict(outcome.data or {})); upgrade.status = outcome.status; upgrade.succeeded = outcome.ok
     if upgrade.status == "duplicate":
         msg = f"道友消耗炼丹经验{upgrade.cost}点，丹药控火等级目前为：{upgrade.level}级，可以使炼丹收获的丹药增加{upgrade.level}个！\n该升级请求已经处理，无需重复提交。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_dykh_up.finish()
     if upgrade.status == "experience_insufficient":
         msg = f"下一个丹药控火等级需要炼丹经验{next_level_cost}点，道友当前炼丹经验不足。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_dykh_up.finish()
     if not upgrade.succeeded:
         msg = "控火升级未完成：控火进度已更新，请重新升级。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
         await mix_elixir_dykh_up.finish()
     msg = f"道友消耗炼丹经验{upgrade.cost}点，丹药控火等级目前为：{upgrade.level}级，可以使炼丹收获的丹药增加{upgrade.level}个！\n剩余炼丹经验：{upgrade.experience}点"
-    await handle_send(bot, event, msg, md_type="炼丹", k1="升级", v1="升级丹药控火", k2="信息", v2="我的炼丹信息", k3="帮助", v3="炼丹帮助")
+    await handle_send(bot, event, msg, **MIXELIXIR_FIRE_UPGRADE_BUTTONS.kwargs())
     await mix_elixir_dykh_up.finish()
 
 
@@ -286,14 +292,14 @@ async def yaocai_get_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     field = harvest_field_application.snapshot(str(user_id))
     if not field.ok:
         msg = field.notice or "灵田状态读取失败，请稍后再试。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="收取", v1="灵田收取", k2="查看", v2="洞天福地查看", k3="帮助", v3="洞天福地帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_HARVEST_BUTTONS.kwargs())
         await yaocai_get.finish()
     event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
     operation_id = f"mixelixir-harvest:{event_id}:{user_id}" if event_id else f"mixelixir-harvest:{user_id}:{runtime_ids.new_id()}"
     last_time = field.last_time
     if field.state == harvest_rules.WAITING:
         msg = f"道友的灵田还不能收取，下次收取时间为：{harvest_rules.remaining_text(field.remaining_hours)}之后"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="收取", v1="灵田收取", k2="查看", v2="洞天福地查看", k3="帮助", v3="洞天福地帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_HARVEST_BUTTONS.kwargs())
         await yaocai_get.finish()
     nowtime = runtime_clock.now().strftime('%Y-%m-%d %H:%M:%S')  # str
     yaocai_id_list = items.get_random_id_list_by_rank_and_item_type(
@@ -339,11 +345,11 @@ async def yaocai_get_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         await yaocai_get.finish()
     if harvest_status in {"state_changed", "user_missing"}:
         msg = "药材未发放：灵田状态已更新，请重新收取。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="收取", v1="灵田收取", k2="查看", v2="洞天福地查看", k3="帮助", v3="洞天福地帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_HARVEST_BUTTONS.kwargs())
         await yaocai_get.finish()
     if harvest_status == "schema_missing":
         msg = "药材未发放：灵田数据尚未就绪，请稍后重新收取。"
-        await handle_send(bot, event, msg, md_type="炼丹", k1="收取", v1="灵田收取", k2="查看", v2="洞天福地查看", k3="帮助", v3="洞天福地帮助")
+        await handle_send(bot, event, msg, **MIXELIXIR_HARVEST_BUTTONS.kwargs())
         await yaocai_get.finish()
     msg = "".join(
         f"道友成功收获药材：{reward.get('name', '')} {reward.get('quantity', 0)} 个！\n"
@@ -595,13 +601,14 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
         await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="药材", v2="药材背包", k3="帮助", v3="炼丹帮助")
         await mix_make.finish()
     else:
-        zhuyao_name = matched.groups()[0]
-        zhuyao_num = int(matched.groups()[1])  # 数量一定会有
-        yaoyin_name = matched.groups()[2]
-        yaoyin_num = int(matched.groups()[3])
-        fuyao_name = matched.groups()[4]
-        fuyao_num = int(matched.groups()[5])
-        ldl_name = matched.groups()[6]
+        zhuyao_name, main_raw, yaoyin_name, guide_raw, fuyao_name, side_raw, ldl_name = matched.groups()
+        maximum = XiuConfig().max_goods_num
+        zhuyao_num = parse_quantity(main_raw, maximum)
+        yaoyin_num = parse_quantity(guide_raw, maximum)
+        fuyao_num = parse_quantity(side_raw, maximum)
+        if None in (zhuyao_num, yaoyin_num, fuyao_num):
+            await handle_send(bot, event, f"主药、药引、辅药的数量必须分别为1至{maximum}的整数。", md_type="炼丹")
+            return
         recipe_key = (
             f"主药{zhuyao_name}{zhuyao_num}"
             f"药引{yaoyin_name}{yaoyin_num}"
@@ -647,7 +654,7 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
                 msg = result_failure("炼丹", claimed)
             else:
                 msg = claimed.message or "丹药尚未入账：炼丹领取未完成，材料消耗记录已保留，请稍后重试原消息。"
-            await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+            await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
             await mix_make.finish()
 
         replay, ready_task_id = mixelixir_application.refine_recovery_state(
@@ -676,21 +683,21 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
         )
         if not check:
             msg = f"请检查主药：{zhuyao_name} 是否在背包中，或者数量是否足够！"
-            await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+            await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
             await mix_make.finish()
         check, yaoyin_goods_id = await check_yaocai_name_in_back(
             user_id, yaoyin_name, yaoyin_num, back_rows=user_back
         )
         if not check:
             msg = f"请检查药引：{yaoyin_name} 是否在背包中，或者数量是否足够！"
-            await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+            await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
             await mix_make.finish()
         check, fuyao_goods_id = await check_yaocai_name_in_back(
             user_id, fuyao_name, fuyao_num, back_rows=user_back
         )
         if not check:
             msg = f"请检查辅药：{fuyao_name} 是否在背包中，或者数量是否足够！"
-            await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+            await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
             await mix_make.finish()
         if zhuyao_name == fuyao_name:
             check, fuyao_goods_id = await check_yaocai_name_in_back(
@@ -698,7 +705,7 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
             )
             if not check:
                 msg = f"请检查主药：{zhuyao_name} 是否在背包中，或者数量是否足够！"
-                await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+                await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
                 await mix_make.finish()
         if yaoyin_name == fuyao_name:
             check, fuyao_goods_id = await check_yaocai_name_in_back(
@@ -706,20 +713,20 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
             )
             if not check:
                 msg = f"请检查药引：{yaoyin_name} 是否在背包中，或者数量是否足够！"
-                await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+                await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
                 await mix_make.finish()
 
         check, ldl_info = await check_ldl_name_in_back(user_id, ldl_name, back_rows=user_back)
         if not check:
             msg = f"请检查炼丹炉：{ldl_name} 是否在背包中！"
-            await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+            await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
             await mix_make.finish()
         # 检测通过
         zhuyao_info = Items().get_data_by_item_id(zhuyao_goods_id)
         yaoyin_info = Items().get_data_by_item_id(yaoyin_goods_id)
         if await tiaohe(zhuyao_info, zhuyao_num, yaoyin_info, yaoyin_num):  # 调和失败
             msg = f"冷热调和失败！小心炸炉哦~"
-            await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+            await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
             await mix_make.finish()
         else:
             # 自定义配方：以当前提交文本为准，不强制先「炼丹」生成/保存
@@ -743,7 +750,7 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
                         furnace_id = int(back["goods_id"])
                         break
             if furnace_id <= 0:
-                await handle_send(bot, event, f"请检查炼丹炉：{ldl_name} 是否在背包中！", md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+                await handle_send(bot, event, f"请检查炼丹炉：{ldl_name} 是否在背包中！", **MIXELIXIR_RECIPE_BUTTONS.kwargs())
                 await mix_make.finish()
 
             elixir_config = {
@@ -841,7 +848,7 @@ async def mix_make_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, mo
                 await claim_and_finish(started.task_id, exp_gain=exp_gain)
             else:
                 msg = f"没有炼成丹药哦~就不扣你药材啦"
-                await handle_send(bot, event, msg, md_type="炼丹", k1="炼丹", v1="配方", k2="信息", v2="我的炼丹信息", k3="丹药", v3="丹药背包")
+                await handle_send(bot, event, msg, **MIXELIXIR_RECIPE_BUTTONS.kwargs())
                 await mix_make.finish()
 
 

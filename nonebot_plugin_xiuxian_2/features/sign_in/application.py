@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from ...core.errors import ConflictError, DomainError, ValidationError
 from ...core.player_reasons import reason_text
+from ...core.number_format import number_to
 from ...core.result import INTENT_MARKDOWN, OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger, OutboxStore
 from ...infrastructure.observability import trace_context
@@ -606,7 +607,7 @@ class SignInApplication:
         else:
             sign_in = (result.data or {}).get("sign_in", {}) if isinstance(result.data, dict) else {}
             stone = sign_in.get("stone", result.granted.get("stone", 0))
-            content = f"**修仙签到**\n\n---\n\n✅ 签到成功，获取{stone}块灵石!"
+            content = f"**修仙签到**\n\n---\n\n✅ 签到成功，获取{number_to(stone)}块灵石!"
         user_id = str(kwargs.get("user_id", ""))
         if user_id and (result.ok or result.code == "already_signed"):
             calendar_text = self.calendar_text(user_id)
