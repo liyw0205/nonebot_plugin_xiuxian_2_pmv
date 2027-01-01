@@ -74,6 +74,8 @@ def ingress(monkeypatch):
     assert len(registered) == 4
     assert v140_gameplay.register_v140_matchers(driver, {}) == registered
 
+    last_call = {}
+
     async def invoke(text):
         event = C2CMessageCreateEvent.model_validate({
             "id": "m1", "content": text, "timestamp": "2026-07-10T00:00:00+08:00",
@@ -95,19 +97,26 @@ def ingress(monkeypatch):
                 break
         if not send.await_args_list:
             pytest.fail(f"No handler replied to {text!r}")
-        reply = send.await_args_list[-1].args[2]
-        assert "mqqapi://" not in reply
+        args, kwargs = send.await_args_list[-1]
+        reply = args[2]
+        last_call.clear()
+        last_call.update({"text": reply, "kwargs": kwargs})
+        if kwargs.get("native_markdown") is True:
+            assert "mqqapi://" not in (kwargs.get("fallback_msg") or "")
+        else:
+            assert "mqqapi://" not in reply
         return reply
 
     try:
-        yield lambda text: asyncio.run(invoke(text)), calls
+        yield SimpleNamespace(invoke=lambda text: asyncio.run(invoke(text)), last=last_call), calls
     finally:
         for m in registered:
             m.destroy()
 
 
 def test_all_four_matchers_dispatch_aliases_and_parameters(ingress):
-    invoke, calls = ingress
+    harness, calls = ingress
+    invoke = harness.invoke
     assert "预设处理：保存 剑修" in invoke("流派预设 保存 剑修")
     assert "预设处理：切换 剑修" in invoke("搭配预设 切换 剑修")
     assert "对比处理：精铁符剑 桃木符剑" in invoke("装备对比 精铁符剑 桃木符剑")
@@ -117,3 +126,29 @@ def test_all_four_matchers_dispatch_aliases_and_parameters(ingress):
     assert "远征处理：出发" in invoke("宗门副本 出发")
     kinds = {c[0] for c in calls}
     assert kinds == {"preset", "compare", "coach", "exp"}
+
+
+def test_textreply_result_sends_native_markdown_with_keyboard(ingress, monkeypatch):
+    harness, _ = ingress
+    from nonebot_plugin_xiuxian_2.core.messaging import TextReply
+    from nonebot_plugin_xiuxian_2.features.build_preset import application as preset_app
+
+    reply = TextReply(
+        lines=("【流派预设】", "---", ["已整套换上「剑修」。", ("  查看预设", "流派预设")]),
+        links=(("再对比一次", "流派预设 对比 剑修"),),
+        buttons=(("帮助", "流派预设 帮助"),),
+    )
+    monkeypatch.setattr(
+        preset_app, "execute_build_preset",
+        lambda uid, raw, op: {"ok": True, "reply": reply, "text": reply.plain},
+    )
+    text = harness.invoke("流派预设 切换 剑修")
+    call = harness.last
+    assert call["kwargs"].get("native_markdown") is True
+    assert call["kwargs"].get("fallback_msg") == reply.plain
+    assert call["kwargs"].get("keyboard_rows") == [[("帮助", "流派预设 帮助")]]
+    # Native markdown carries QQ blue command links; fallback text must never.
+    assert "mqqapi://aio/inlinecmd" in call["text"]
+    assert "再对比一次" in call["text"] and "流派预设 对比 剑修" in call["kwargs"]["fallback_msg"]
+    assert "mqqapi://" not in call["kwargs"]["fallback_msg"]
+    assert "已整套换上「剑修」" in text

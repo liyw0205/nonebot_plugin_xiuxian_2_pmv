@@ -10,6 +10,7 @@ from nonebot.params import CommandArg
 from .command_guard import failure_reply, report_exception
 from .matchers import on_command
 from .message_helpers import handle_send
+from .text_replies import render_text_reply
 
 
 def _operation_id(action: str, user_id: str, event: Any) -> str:
@@ -34,6 +35,21 @@ def _safe_text(result: Any) -> str:
         from ...core.player_reasons import reason_text
         return reason_text(reason) or "本次操作未完成，请稍后重试。"
     return str(result or "本次操作未完成，请稍后重试。")
+
+
+async def _send_result(bot: Any, event: Any, result: Any) -> None:
+    """Send a gameplay reply as native Markdown with blue links and buttons."""
+    from ...core.messaging import TextReply
+
+    reply = result.get("reply") if isinstance(result, dict) else None
+    if isinstance(reply, TextReply):
+        await handle_send(
+            bot, event, render_text_reply(reply), native_markdown=True,
+            fallback_msg=reply.plain,
+            keyboard_rows=[list(reply.buttons)] if reply.buttons else None,
+        )
+        return
+    await handle_send(bot, event, _safe_text(result))
 
 
 def register_v140_matchers(driver: Any, holder: dict) -> tuple[Any, ...]:
@@ -103,8 +119,7 @@ def _attach_handler(matcher: Any, feature_key: str, command_name: str) -> None:
                 )
             else:
                 result = {"text": "未识别的功能。"}
-            text = _safe_text(result)
-            await handle_send(bot, event, text)
+            await _send_result(bot, event, result)
         except Exception as exc:  # noqa: BLE001
             from nonebot.exception import MatcherException, ProcessException
             if isinstance(exc, (MatcherException, ProcessException)):

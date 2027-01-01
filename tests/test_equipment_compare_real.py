@@ -99,6 +99,13 @@ def test_single_item_comparison_computes_real_delta_and_never_writes(isolated_en
     assert result["candidate_item"] == item2["name"]
     assert any(r["delta"] != 0 for r in result["rows"] if r["key"] == "attack")
     assert "mqqapi://" not in result["text"]
+    from nonebot_plugin_xiuxian_2.core.messaging import TextReply
+    assert isinstance(result["reply"], TextReply)
+    assert result["candidate_item"] in result["text"]
+    assert "「" in result["text"] and "法器" in result["text"]
+    for forbidden in ("A：", "B：", "候选", "slot", "item_a", "item_b", "rank"):
+        assert forbidden not in result["text"], forbidden
+    assert any(cmd.startswith("使用 ") for _, cmd in result["reply"].buttons)
 
     # Two-item mode
     two = svc.compare_for_user("u_test", "7002 7003")
@@ -106,6 +113,9 @@ def test_single_item_comparison_computes_real_delta_and_never_writes(isolated_en
     assert two["mode"] == "two_items"
     assert "mqqapi://" not in two["text"]
     assert "NaN" not in two["text"]
+    assert "A：" not in two["text"] and "B：" not in two["text"]
+    assert item2["name"] in two["text"]
+    assert two["reply"].links and all(c.startswith("装备对比 ") for _, c in two["reply"].links)
 
     # Rejections preserve specific reason and subject
     bad = svc.compare_for_user("u_test", "绝对不存在的法宝名XYZ")

@@ -300,7 +300,7 @@ class BuildPresetRepository:
                 "rejected",
                 reason=REASON_OPERATION_CONFLICT,
                 subject="operation_id",
-                message="操作号已用于其他请求，请更换操作号后重试。",
+                message="这次操作的单号已经被用过了，请重新发送指令再试。",
             )
             raise _PresetRollback(BuildPresetResult.from_dict(conflict))
         stored = _decode_json(row["result_json"], dict, None)
@@ -357,7 +357,7 @@ class BuildPresetRepository:
         except (TypeError, ValueError) as exc:
             return BuildPresetResult(
                 False, "rejected", reason=REASON_INVALID_CONTENT, subject=name,
-                message=f"预设内容无效：{exc}", preset_name=name,
+                message="这份预设的内容有点问题，请重新保存当前搭配。", preset_name=name,
             )
 
         payload = {
@@ -384,7 +384,7 @@ class BuildPresetRepository:
                     if exists is None:
                         result = _result_dict(
                             False, "rejected", reason=REASON_USER_MISSING, subject=user_id,
-                            message="玩家尚未注册，无法保存流派预设。", preset_name=name,
+                            message="还没有查到你的修炼记录，先发送「我要修仙」踏入仙途吧。", preset_name=name,
                         )
                         self._record_receipt(uow, operation_id, user_id, "save_preset", digest, result)
                         return BuildPresetResult.from_dict(result)
@@ -396,7 +396,7 @@ class BuildPresetRepository:
                 if row is not None and expected_updated_at is not None and str(row["updated_at"]) != str(expected_updated_at):
                     result = _result_dict(
                         False, "rejected", reason=REASON_BUILD_STATE_CHANGED, subject=name,
-                        message="该流派预设已被其他操作更新，请重新查看后再保存。",
+                        message="这套预设在别处被改过了，请先查看最新内容再保存。",
                         preset_name=name,
                     )
                     self._record_receipt(uow, operation_id, user_id, "save_preset", digest, result)
@@ -436,7 +436,7 @@ class BuildPresetRepository:
         except _PresetWriteError as exc:
             return BuildPresetResult(
                 False, "rejected", reason="build_preset_write_failed", subject=exc.subject,
-                message=f"流派预设写入校验未通过，已回滚：{exc.detail}",
+                message="预设没能保存好，你的穿戴没有任何变化，请稍后重试。",
             )
 
     def apply_preset(
@@ -458,7 +458,7 @@ class BuildPresetRepository:
         except (TypeError, ValueError) as exc:
             return BuildPresetResult(
                 False, "rejected", reason=REASON_INVALID_CONTENT, subject=name,
-                message=f"预设内容无效：{exc}", preset_name=name,
+                message="这份预设的内容有点问题，请重新保存当前搭配。", preset_name=name,
             )
         exp_buffs = (
             {
@@ -505,7 +505,7 @@ class BuildPresetRepository:
                         raise _PresetRollback(
                             BuildPresetResult(
                                 False, "rejected", reason=REASON_USER_MISSING, subject=user_id,
-                                message="玩家尚未注册，无法切换流派预设。", preset_name=name,
+                                message="还没有查到你的修炼记录，先发送「我要修仙」踏入仙途吧。", preset_name=name,
                             )
                         )
 
@@ -519,7 +519,7 @@ class BuildPresetRepository:
                         BuildPresetResult(
                             False, "rejected", reason=REASON_PROFILE_MISSING,
                             subject=f"BuffInfo:{user_id}",
-                            message="缺少 BuffInfo 配装数据，无法切换流派预设。",
+                            message="你的配装记录不完整，先装备或卸下一件物品再试。",
                             preset_name=name,
                         )
                     )
@@ -533,7 +533,7 @@ class BuildPresetRepository:
                                 BuildPresetResult(
                                     False, "rejected", reason=REASON_STATE_CHANGED,
                                     subject=slot,
-                                    message=f"{SLOT_LABELS[slot]}在切换前已发生变化，请重新对比后再切换。",
+                                    message=f"你的{SLOT_LABELS[slot]}刚才变了，本次未做任何改动，请重新发送「流派预设 对比 {name}」看看。",
                                     preset_name=name,
                                 )
                             )
@@ -555,7 +555,7 @@ class BuildPresetRepository:
                                 BuildPresetResult(
                                     False, "rejected", reason=REASON_STATE_CHANGED,
                                     subject=slot,
-                                    message=f"{SLOT_LABELS[slot]}在切换前已发生变化，请重新对比后再切换。",
+                                    message=f"你的{SLOT_LABELS[slot]}刚才变了，本次未做任何改动，请重新发送「流派预设 对比 {name}」看看。",
                                     preset_name=name,
                                 )
                             )
@@ -572,7 +572,7 @@ class BuildPresetRepository:
                         raise _PresetRollback(
                             BuildPresetResult(
                                 False, "rejected", reason=REASON_ITEM_MISSING, subject=slot,
-                                message=f"{SLOT_LABELS[slot]}目标物品（{target}）不在背包中且当前未装备，未切换任何槽位。",
+                                message=f"预设里的{SLOT_LABELS[slot]}（{target}）已不在背包里，也没有穿在身上，本次未换装。",
                                 preset_name=name,
                                 data={"missing_item_id": target, "slot": slot},
                             )
@@ -610,14 +610,14 @@ class BuildPresetRepository:
                                 BuildPresetResult(
                                     False, "rejected", reason=REASON_ACCESSORY_SLOT_MISMATCH,
                                     subject=slot,
-                                    message=f"{SLOT_LABELS[slot]}目标饰品已穿戴在{SLOT_LABELS[other_slot_hit]}，未切换任何槽位。",
+                                    message=f"预设里的{SLOT_LABELS[slot]}正戴在{SLOT_LABELS[other_slot_hit]}上，一次没法重复占用，本次未换装。",
                                     preset_name=name,
                                 )
                             )
                         raise _PresetRollback(
                             BuildPresetResult(
                                 False, "rejected", reason=REASON_ACCESSORY_MISSING, subject=slot,
-                                message=f"{SLOT_LABELS[slot]}目标饰品（{target_uid}）已不在饰品背包中，未切换任何槽位。",
+                                message=f"预设里的{SLOT_LABELS[slot]}已不在饰品背包中，本次未换装。",
                                 preset_name=name,
                             )
                         )
@@ -627,7 +627,7 @@ class BuildPresetRepository:
                             BuildPresetResult(
                                 False, "rejected", reason=REASON_ACCESSORY_SLOT_MISMATCH,
                                 subject=slot,
-                                message=f"饰品「{hit.get('name', target_uid)}」部位为 {part}，不能穿戴到 {slot}。",
+                                message=f"饰品「{hit.get('name', target_uid)}」是戴在{part}上的，不能放到{slot}，本次未换装。",
                                 preset_name=name,
                             )
                         )
@@ -756,13 +756,13 @@ class BuildPresetRepository:
             # Return rejected with reason while leaving state untouched.
             return BuildPresetResult(
                 False, "rejected", reason="build_preset_write_failed", subject=exc.subject,
-                message=f"流派预设切换未生效，已整体回滚：{exc.detail}",
+                message="整套换装没能完成，已原样恢复成你原来的穿戴，请稍后重试。",
                 preset_name=name,
             )
         except sqlite3.Error as exc:
             return BuildPresetResult(
                 False, "rejected", reason="build_preset_write_failed", subject=name,
-                message=f"流派预设切换发生数据库错误，已整体回滚：{exc}",
+                message="整套换装没能完成，已原样恢复成你原来的穿戴，请稍后重试。",
                 preset_name=name,
             )
 
@@ -831,7 +831,7 @@ class BuildPresetRepository:
                 if row is None:
                     result = _result_dict(
                         False, "rejected", reason=REASON_PRESET_NOT_FOUND, subject=name,
-                        message=f"未找到流派预设「{name}」。", preset_name=name,
+                        message=f"没有找到叫「{name}」的流派预设，可发送「流派预设」查看已有预设。", preset_name=name,
                     )
                     self._record_receipt(uow, operation_id, user_id, "delete_preset", digest, result)
                     return BuildPresetResult.from_dict(result)
@@ -858,12 +858,12 @@ class BuildPresetRepository:
         except _PresetWriteError as exc:
             return BuildPresetResult(
                 False, "rejected", reason="build_preset_write_failed", subject=exc.subject,
-                message=f"删除流派预设失败并已回滚：{exc.detail}", preset_name=name,
+                message="没能删除这套预设，原有内容还在，请稍后重试。", preset_name=name,
             )
         except sqlite3.Error as exc:
             return BuildPresetResult(
                 False, "rejected", reason="build_preset_write_failed", subject=name,
-                message=f"删除流派预设失败并已回滚：{exc}", preset_name=name,
+                message="没能删除这套预设，原有内容还在，请稍后重试。", preset_name=name,
             )
 
 

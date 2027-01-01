@@ -413,6 +413,26 @@ class BuildPresetCoreTests(unittest.TestCase):
             out_help = execute_build_preset("u1", "帮助", "e-help")
             self.assertTrue(out_help["ok"])
             self.assertIn("流派预设", out_help["text"])
+
+            # Player-facing copy: TextReply cards, blue links, buttons, no engineering jargon.
+            from nonebot_plugin_xiuxian_2.core.messaging import TextReply
+            from nonebot_plugin_xiuxian_2.core.messaging import TextReply as _TR
+            forbidden = ("原子", "回滚", "快照", "幂等", "操作号", "回执", "事务", "BuffInfo",
+                         "slot", "payload", "uid", "item_id", "goods_id")
+            for out in (out_list, out_save, out_view, out_cmp, out_del, out_sw, out_help):
+                self.assertIsInstance(out["reply"], _TR)
+                self.assertEqual(out["text"], out["reply"].plain)
+                self.assertNotIn("mqqapi://", out["text"])
+                for word in forbidden:
+                    self.assertNotIn(word, out["text"], f"{word} leaked into player copy")
+                for label, command in out["reply"].buttons:
+                    self.assertTrue(command.startswith("流派预设"), command)
+            self.assertIn("流派预设", out_list["text"])
+            # Empty state still teaches the save command; populated list gets switch links.
+            self.assertIn("保存", out_list["text"])
+            self.assertIn("整套换上", [b[0] for b in out_view["reply"].buttons])
+            self.assertTrue(out_view["reply"].buttons)
+            self.assertIn("整套换上", [b[0] for b in out_view["reply"].buttons])
         finally:
             mod._DEFAULT_APP = old_app
 

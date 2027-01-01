@@ -1,4 +1,4 @@
-"""宗门远征应用服务：报名、出发冻结、子进程分关战斗与幂等发奖。"""
+"""宗门远征应用服务：报名集结、启程扣费、逐关战斗与按关发奖，并渲染玩家文案卡片。"""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from typing import Any
 from uuid import uuid4
 
 from ...core.errors import DomainError
+from ...core.messaging import TextReply
 from ...paths import get_paths
 from ..daily.domain import encode
 from ..dungeon.cooperative_domain import (
@@ -27,6 +28,7 @@ from .domain import (
     LEADER_POSITIONS,
     DEFAULT_MAX_MEMBERS,
     MIN_MEMBERS,
+    REASONS,
     ROLE_ROTATION,
     STAGE_CANCELLED,
     STAGE_CHOICES,
@@ -49,25 +51,296 @@ logger = logging.getLogger(__name__)
 
 STAGE_LABELS = {
     STAGE_PREPARING: "集结中",
-    STAGE_RUNNING: "远征进行中",
-    STAGE_SETTLED: "已通关",
-    STAGE_FAILED: "远征失败",
+    STAGE_RUNNING: "恶战正酣",
+    STAGE_SETTLED: "凯歌而还",
+    STAGE_FAILED: "抱憾而归",
     STAGE_CANCELLED: "已解散",
 }
 DEFAULT_CHOICES = {1: "稳守", 2: "绕行", 3: "持久"}
 DEFAULT_PREPARE_SECONDS = 3600
 LEASE_SECONDS = 30.0
 
-HELP_TEXT = (
-    "【宗门远征】宗门道友结伴远征三关（破阵、渡厄、镇岳）。\n"
-    "• 宗门远征 发起：发起本宗远征（同宗同时限一场进行中）。\n"
-    "• 宗门远征 加入：加入本宗集结中的远征（2~4人，重复加入不重复计费）。\n"
-    "• 宗门远征 出发：发起人确认出发，按冻结名单一次性原子扣除入场灵石并冻结队伍快照。\n"
-    "• 宗门远征 继续：推进下一关（本队成员或发起人均可触发）。\n"
-    "• 宗门远征 退出：集结中退出（发起人退出则解散且未扣费）；远征中退出仅放弃后续关卡奖励，战斗仍按冻结快照打完。\n"
-    "• 宗门远征 状态 / 战报 [页码]：查看进度与已保存战报（每页12条）。\n"
-    "• 奖励：每胜一关发放灵石与修为给未退出成员，失败保留已得关卡奖励并给未退出成员保底参与奖。"
+HELP_LINES = (
+    "【宗门远征 · 须知】",
+    "---",
+    "同宗道友结伴远征，连破三关：破阵、渡厄、镇岳。",
+    "",
+    "• 宗门远征 发起——宗主、副宗主或长老开口；本宗同时只限一趟远征在外。",
+    "• 宗门远征 加入——本宗弟子入队同行，2~4 人；重复加入不会重复算路费。",
+    "• 宗门远征 出发——发起人定下启程，按当时在队的人头每人扣一份路费。",
+    "• 宗门远征 继续——推进下一关，胜败都记进战报，本队道友都能开口催战。",
+    "• 宗门远征 退出——未启程退出分文不取，发起人退出则此局作罢；已启程退出只放弃后面几关的赏赐。",
+    "• 宗门远征 状态——看走到哪一关；宗门远征 战报 [页码]——翻阅已记下的战事（每页 12 则）。",
+    "• 赏赐——每胜一关，在队道友各得灵石与修为；中途折戟，已得的照旧留下，另有一份辛苦费。",
 )
+HELP_TEXT = "\n".join(HELP_LINES)
+
+
+# ---------------------------------------------------------------------- #
+# 玩家文案渲染：正文 + 蓝字 + 按钮（TextReply）
+# ---------------------------------------------------------------------- #
+SEPARATOR = "---"
+
+BUTTON_STATUS = ("看进度", "宗门远征 状态")
+BUTTON_JOIN = ("加入", "宗门远征 加入")
+BUTTON_LEAVE = ("退出", "宗门远征 退出")
+BUTTON_LAUNCH = ("出发", "宗门远征 出发")
+BUTTON_ADVANCE = ("继续征战", "宗门远征 继续")
+BUTTON_REPORT = ("战报", "宗门远征 战报")
+BUTTON_REPORT_VIEW = ("看战报", "宗门远征 战报")
+BUTTON_RESTART = ("再启远征", "宗门远征 发起")
+BUTTON_HELP = ("远征须知", "宗门远征 帮助")
+
+LINK_SECT = ("查看宗门", "我的宗门")
+LINK_DAILY = ("今日修行", "今日修行")
+
+
+def stone_text(value) -> str:
+    """灵石数额的玩家读法：12000 → 12,000。"""
+
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return str(value if value is not None else 0)
+
+
+def _reply(lines, *, links=(), buttons=(), reason: str = "", subject: str = "") -> TextReply:
+    return TextReply(tuple(str(line) for line in lines), tuple(links), tuple(buttons),
+                     str(reason or ""), str(subject or ""))
+
+
+def _int_or(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _chapter_title(chapter) -> str:
+    return str(CHAPTER_NAMES.get(_int_or(chapter, 0)) or "远征途中")
+
+
+def _chapter_short(chapter) -> str:
+    """句中提到关隘时用短称：远征第一关·破阵 → 第一关·破阵。"""
+
+    return _chapter_title(chapter).replace("远征", "", 1)
+
+
+def _member_line(member: dict, stage: str) -> str:
+    name = str(member.get("display_name") or member.get("user_id") or "无名道友")
+    tags: list[str] = []
+    if member.get("is_leader"):
+        tags.append("领队")
+    if member.get("withdrawn"):
+        tags.append("已离队")
+    elif stage == STAGE_CANCELLED:
+        tags.append("曾同行")
+    elif stage == STAGE_PREPARING:
+        tags.append("已候命" if member.get("ready") else "未候命")
+    else:
+        tags.append("在阵")
+    realm = str(member.get("level") or "").strip()
+    if realm:
+        tags.append(realm)
+    total = (member.get("reward") or {}).get("total") if isinstance(member.get("reward"), dict) else None
+    stone = _int_or((total or {}).get("stone"), 0)
+    if stone > 0:
+        tags.append(f"已得 {stone_text(stone)} 灵石")
+    return f"{name} · {'、'.join(tags)}"
+
+
+def _member_of(view: dict, viewer: str):
+    for member in view.get("members") or []:
+        if str(member.get("user_id")) == str(viewer):
+            return member
+    return None
+
+
+def _stage_buttons(stage: str, view: dict, viewer: str) -> tuple[tuple[str, str], ...]:
+    if stage == STAGE_PREPARING:
+        if viewer and viewer == str(view.get("leader_id") or ""):
+            return (BUTTON_LAUNCH, BUTTON_STATUS, BUTTON_LEAVE)
+        return (BUTTON_JOIN, BUTTON_LEAVE, BUTTON_STATUS)
+    if stage == STAGE_RUNNING:
+        return (BUTTON_ADVANCE, BUTTON_REPORT, BUTTON_STATUS)
+    if stage == STAGE_SETTLED:
+        return (BUTTON_REPORT, BUTTON_RESTART)
+    if stage == STAGE_FAILED:
+        return (BUTTON_RESTART, BUTTON_REPORT_VIEW)
+    return (BUTTON_RESTART, BUTTON_STATUS)
+
+
+def _next_step(view: dict, stage: str, viewer: str) -> str:
+    if view.get("computing"):
+        return "此关正在恶战之中，稍候再发「宗门远征 状态」探问战况。"
+    if stage == STAGE_PREPARING:
+        if viewer and viewer == str(view.get("leader_id") or ""):
+            return "凑足 2 人以上，发送「宗门远征 出发」即可启程。"
+        if _member_of(view, viewer) is not None:
+            return "你已在队中候命，只待发起人「宗门远征 出发」。"
+        return "发送「宗门远征 加入」便可随同宗同行。"
+    if stage == STAGE_RUNNING:
+        return f"发送「宗门远征 继续」会一会{_chapter_short(view.get('chapter'))}的守关之敌。"
+    if stage == STAGE_SETTLED:
+        return "三关俱破，赏赐已入账；「宗门远征 战报」可回味这一程。"
+    if stage == STAGE_FAILED:
+        return "此程已止，已得的赏赐照旧留下，同行者另有一份辛苦费；整顿人马后可「宗门远征 发起」再启远征。"
+    return "这趟远征已然作罢，未动一分灵石；随时能够「宗门远征 发起」重来。"
+
+
+def _own_take(view: dict, viewer: str) -> str:
+    member = _member_of(view, viewer)
+    if member is None:
+        return ""
+    reward = member.get("reward") if isinstance(member.get("reward"), dict) else {}
+    total = reward.get("total") if isinstance(reward.get("total"), dict) else {}
+    stone = _int_or(total.get("stone"), 0)
+    exp = _int_or(total.get("exp"), 0)
+    if stone <= 0 and exp <= 0:
+        return ""
+    parts = []
+    if stone:
+        parts.append(f"{stone_text(stone)} 灵石")
+    if exp:
+        parts.append(f"{stone_text(exp)} 修为")
+    return "你此程已得：" + "、".join(parts) + "。"
+
+
+def _status_card(view: dict, *, viewer: str = "", narrative: str = "",
+                 reason: str = "", subject: str = "") -> TextReply:
+    stage = str(view.get("stage") or "")
+    label = STAGE_LABELS.get(stage, "远征程")
+    members = [m for m in (view.get("members") or []) if isinstance(m, dict)]
+    lines: list[str] = [f"【宗门远征 · {label}】", SEPARATOR]
+    if narrative:
+        lines.extend(str(narrative).split("\n"))
+    sect = str(view.get("sect_name") or "").strip() or "本宗"
+    cap = _int_or(view.get("max_members"), DEFAULT_MAX_MEMBERS)
+    roster = f"{len(members)}/{cap} 人" if stage == STAGE_PREPARING else f"{len(members)} 人"
+    lines.append(f"{sect}出征 · 同宗 {roster}同行")
+    if stage in (STAGE_RUNNING, STAGE_SETTLED, STAGE_FAILED):
+        keys = [_int_or(key, 0) for key in (view.get("chapters") or {})]
+        fought = max(keys) if keys else 0
+        last = view.get("last_chapter_summary")
+        noted = _int_or(view.get("report_count"), 0)
+        if stage == STAGE_RUNNING:
+            lines.append(f"战至 {_chapter_title(view.get('chapter'))}"
+                         f"（{_int_or(view.get('chapter'), 1)}/{_int_or(view.get('max_chapters'), DEFAULT_MAX_CHAPTERS)}）")
+            if isinstance(last, dict) and fought:
+                lines.append(f"上一关 {_chapter_title(fought)}"
+                             f"{'大捷' if _int_or(last.get('winner'), 1) == 0 else '折戟'}，已记下 {noted} 则战事。")
+        else:
+            outcome = "三关尽破" if stage == STAGE_SETTLED else "就此止步"
+            head = _chapter_title(fought or view.get("chapter"))
+            verdict = "大捷" if stage == STAGE_SETTLED else "折戟"
+            lines.append(f"{outcome} · 末战 {head}{verdict}，共记下 {noted} 则战事")
+    if members:
+        lines.extend(["", "【队伍名单】"])
+        lines.extend(_member_line(member, stage) for member in members)
+    lines.append("")
+    entry = view.get("entry_stone")
+    free = entry is None or _int_or(entry, 0) <= 0
+    if free:
+        lines.append("此程不收路费" if stage != STAGE_CANCELLED else "此程未曾取一分灵石")
+    elif stage == STAGE_CANCELLED:
+        lines.append(f"每人路费 {stone_text(entry)} 灵石，终究未曾扣取")
+    elif stage in (STAGE_SETTLED, STAGE_FAILED):
+        lines.append(f"每人路费 {stone_text(entry)} 灵石，启程时已收")
+    else:
+        lines.append(f"每人路费 {stone_text(entry)} 灵石")
+    mine = _own_take(view, viewer)
+    if mine:
+        lines.append(mine)
+    lines.append(_next_step(view, stage, viewer))
+    links = [LINK_SECT]
+    if stage == STAGE_SETTLED:
+        links.append(LINK_DAILY)
+    return _reply(lines, links=links, buttons=_stage_buttons(stage, view, viewer),
+                  reason=reason, subject=subject)
+
+
+def _report_card(out: dict, viewer: str = "") -> TextReply:
+    data = out.get("data") if isinstance(out.get("data"), dict) else {}
+    page = max(1, _int_or(data.get("page"), 1))
+    pages = max(1, _int_or(data.get("pages"), 1))
+    total = max(0, _int_or(data.get("total"), 0))
+    items = [item for item in (data.get("items") or []) if isinstance(item, dict)]
+    if page <= pages:
+        head = f"第 {page}/{pages} 页 · 共记下 {total} 则战事"
+    else:
+        head = f"远征共 {pages} 页战事，第 {page} 页上是空的"
+    lines = ["【宗门远征 · 战报】", SEPARATOR, head]
+    if items:
+        lines.append("")
+        for item in items:
+            content = str(item.get("content") or "").strip() or "（此则战事未曾留下文字）"
+            lines.append(f"· 第{_int_or(item.get('chapter'), 1)}关｜{content}")
+    else:
+        lines.append("")
+        lines.append(str(out.get("message") or "这一页不曾记下战事，换一个页码再看看。"))
+    buttons = [BUTTON_STATUS]
+    if page < pages:
+        buttons.append(("下一页", f"宗门远征 战报 {page + 1}"))
+    if page > 1 and page <= pages + 1:
+        buttons.append(("上一页", f"宗门远征 战报 {page - 1}"))
+    lines.append("")
+    lines.append("看完可发「宗门远征 状态」回看全局。")
+    return _reply(lines, buttons=tuple(buttons[:3]))
+
+
+def _help_card(out: dict) -> TextReply:
+    message = str(out.get("message") or HELP_TEXT)
+    return _reply(message.split("\n"), links=(("召集道友", "宗门远征 发起"), ("结伴入队", "宗门远征 加入")),
+                  buttons=(BUTTON_STATUS,))
+
+
+def _failure_card(out: dict, viewer: str = "") -> TextReply:
+    data = out.get("data") if isinstance(out.get("data"), dict) else {}
+    reason = str(out.get("reason") or "")
+    subject = str(out.get("subject") or "")
+    message = str(out.get("message") or REASONS.get(reason) or "远征这一步没能走通。")
+    # 恶战未歇/开战失手都发生在交战阶段，按钮仍按「继续征战」口径给出。
+    hinted = STAGE_RUNNING if reason in ("advancing", "battle_failed") else ""
+    stage = str(data.get("stage") or hinted)
+    lines = ["【宗门远征】", SEPARATOR]
+    lines.extend(message.split("\n"))
+    chapter = _chapter_short(data.get("chapter")) if data.get("chapter") else ""
+    if stage and chapter and chapter not in message:
+        lines.extend(["", f"此程仍停在 {chapter}。"])
+    if stage and data.get("members"):
+        return _status_card(data, viewer=viewer, narrative=message, reason=reason, subject=subject)
+    buttons = _stage_buttons(stage, data, viewer) if stage else (BUTTON_STATUS, BUTTON_HELP)
+    return _reply(lines, buttons=buttons, reason=reason, subject=subject)
+
+
+def build_reply(action: str, out: dict, *, viewer: str = "") -> TextReply:
+    """把一次处理结果渲染成玩家可读的卡片（正文 + 蓝字 + 阶段按钮）。"""
+
+    if not isinstance(out, dict):
+        return _reply((str(out or "宗门远征这一程已有了新动向。"),), buttons=(BUTTON_STATUS,))
+    data = out.get("data") if isinstance(out.get("data"), dict) else {}
+    if not out.get("ok"):
+        return _failure_card(out, viewer)
+    if action in ("help", "unknown"):
+        return _help_card(out)
+    if action == "report":
+        return _report_card(out, viewer)
+    if data.get("stage"):
+        return _status_card(data, viewer=viewer, narrative=str(out.get("message") or ""))
+    message = str(out.get("message") or "宗门远征这一程已有了新动向。")
+    return _reply(["【宗门远征】", SEPARATOR, *message.split("\n")], buttons=(BUTTON_STATUS, BUTTON_HELP))
+
+
+def attach_reply(action: str, out: dict, *, viewer: str = "") -> dict:
+    """为结果字典补上 reply: TextReply，并令 text 与 reply.plain 一致。"""
+
+    if not isinstance(out, dict):
+        return out
+    value = dict(out)
+    reply = build_reply(action, value, viewer=str(viewer or ""))
+    value["reply"] = reply
+    value["text"] = reply.plain
+    return value
 
 
 def _default_choice(chapter: int) -> str:
@@ -108,38 +381,46 @@ class SectExpeditionService:
         return self._battle
 
     @staticmethod
-    def _guard_call(action: str, fn, *args, **kwargs) -> dict:
+    def _guard_call(action: str, fn, *args, viewer: str = "", **kwargs) -> dict:
         try:
-            return fn(*args, **kwargs)
+            out = fn(*args, **kwargs)
         except Exception as exc:
             if isinstance(exc, DomainError):
-                return failure_from_error(action, exc)
-            logger.exception("sect expedition action failed: action=%s", action)
-            return failure_from_error(action, exc)
+                out = failure_from_error(action, exc)
+            else:
+                logger.exception("sect expedition action failed: action=%s", action)
+                out = failure_from_error(action, exc)
+        return attach_reply(action, out, viewer=str(viewer or ""))
 
     # ------------------------------------------------------------------ #
     # 公开 API（统一返回 dict）
     # ------------------------------------------------------------------ #
     def start(self, user_id, operation_id, *, scene: str = "", max_members: int = DEFAULT_MAX_MEMBERS) -> dict:
-        return self._guard_call("start", self._start, str(user_id), operation_id, scene, max_members)
+        return self._guard_call("start", self._start, str(user_id), operation_id, scene, max_members,
+                                viewer=str(user_id))
 
     def join(self, user_id, operation_id, trial_id=None, *, scene: str = "") -> dict:
-        return self._guard_call("join", self._join, str(user_id), operation_id, trial_id, scene)
+        return self._guard_call("join", self._join, str(user_id), operation_id, trial_id, scene,
+                                viewer=str(user_id))
 
     def leave(self, user_id, operation_id, trial_id=None) -> dict:
-        return self._guard_call("leave", self._leave, str(user_id), operation_id, trial_id)
+        return self._guard_call("leave", self._leave, str(user_id), operation_id, trial_id,
+                                viewer=str(user_id))
 
     def launch(self, user_id, operation_id, trial_id=None) -> dict:
-        return self._guard_call("launch", self._launch, str(user_id), operation_id, trial_id)
+        return self._guard_call("launch", self._launch, str(user_id), operation_id, trial_id,
+                                viewer=str(user_id))
 
     def advance(self, operation_id, trial_id=None, user_id=None) -> dict:
-        return self._guard_call("advance", self._advance, operation_id, trial_id, user_id)
+        return self._guard_call("advance", self._advance, operation_id, trial_id, user_id,
+                                viewer=str(user_id or ""))
 
     def status(self, user_id=None, trial_id=None) -> dict:
-        return self._guard_call("status", self._status, user_id, trial_id)
+        return self._guard_call("status", self._status, user_id, trial_id, viewer=str(user_id or ""))
 
     def report(self, trial_id=None, page=1, user_id=None, page_size: int = 12) -> dict:
-        return self._guard_call("report", self._report, trial_id, page, user_id, page_size)
+        return self._guard_call("report", self._report, trial_id, page, user_id, page_size,
+                                viewer=str(user_id or ""))
 
     # ------------------------------------------------------------------ #
     # start / join / leave / launch
@@ -205,8 +486,7 @@ class SectExpeditionService:
                 (trial_id, user_id, now),
             )
             view = self._view(uow, trial_id)
-            msg = (f"已发起宗门远征（{view['sect_name'] or '本宗'}），队伍编号 {trial_id[:8]}。"
-                   f"请同宗道友发送「宗门远征 加入」（2~{limit}人，入场费 {self.entry_stone} 灵石于出发时扣除），满员后由你发送「宗门远征 出发」。")
+            msg = f"「{view['sect_name'] or '本宗'}」的远征大旗已然竖起，只候同宗道友结伴同行（至多 {limit} 人）。"
             return result("start", True, msg, view)
 
         return self._run_mutate("start", operation_id, {"user_id": user_id, "scene": scene or "", "max_members": limit}, handler)
@@ -258,7 +538,7 @@ class SectExpeditionService:
             existing = self.repository.member(uow, selected, user_id)
             if existing is not None and not int(existing["withdrawn"]):
                 view = self._view(uow, selected)
-                out = result("join", True, "你已在本次宗门远征队伍中，无需重复加入（未重复扣费）。", view)
+                out = result("join", True, "你已在远征队中，这一趟不必再算一遍路费。", view)
                 out["replayed"] = True
                 return out
             if trial["stage"] != STAGE_PREPARING:
@@ -286,7 +566,8 @@ class SectExpeditionService:
                     (selected, user_id, now),
                 )
             view = self._view(uow, selected)
-            return result("join", True, f"已加入宗门远征（当前 {len(members) + 1} 人），出发时由发起人统一支付入场费。", view)
+            return result("join", True,
+                          f"你已入队，同行共 {len(members) + 1} 人；路费待人齐启程时由发起人一并代收。", view)
 
         return self._run_mutate("join", operation_id, {"user_id": user_id, "trial_id": trial_id or "", "scene": scene or ""}, handler)
 
@@ -308,14 +589,14 @@ class SectExpeditionService:
                     row["result_json"] = trial["result_json"]
                     self.repository.save_trial(uow, row, int(trial["version"]))
                     view = self._view(uow, selected)
-                    return result("leave", True, "发起人退出，本次宗门远征报名已解散；尚未出发，无人扣除灵石。", view)
+                    return result("leave", True, "你既撤令，这趟远征就此作罢；尚未启程，谁的灵石也不曾动过。", view)
                 uow.execute("DELETE FROM sect_expedition_members WHERE trial_id=? AND user_id=?", (selected, user_id))
                 row = dict(trial, updated_at=self.now())
                 self.repository.save_trial(uow, row, int(trial["version"]))
-                return result("leave", True, "已退出宗门远征集结，未产生任何扣费。", {"trial_id": selected, "stage": STAGE_PREPARING})
+                return result("leave", True, "你已辞别队伍，此程分文未取，来日同行再叙。", self._view(uow, selected))
             if row_stage == STAGE_RUNNING:
                 if int(member["withdrawn"]):
-                    out = result("leave", True, "你已标记退出后续奖励资格，战斗仍按出发时冻结快照进行。", self._view(uow, selected))
+                    out = result("leave", True, "你早前已辞出后续关隘，此战仍照旧推进。", self._view(uow, selected))
                     out["replayed"] = True
                     return out
                 uow.execute("UPDATE sect_expedition_members SET withdrawn=1, ready=0 WHERE trial_id=? AND user_id=?",
@@ -323,7 +604,8 @@ class SectExpeditionService:
                 row = dict(trial, updated_at=self.now())
                 self.repository.save_trial(uow, row, int(trial["version"]))
                 view = self._view(uow, selected)
-                return result("leave", True, "已离开后续奖励名单：战斗仍按冻结快照打完以保证确定性，此前已获得的关卡奖励保留，后续关卡不再发奖。", view)
+                return result("leave", True,
+                              "你已辞出后续关隘：此战仍按启程定下的人马打到底，先前所得照旧留下，往后的赏赐不再有你。", view)
             reject("phase_invalid", selected)
 
         return self._run_mutate("leave", operation_id, {"user_id": user_id, "trial_id": trial_id or ""}, handler)
@@ -338,7 +620,7 @@ class SectExpeditionService:
                 reject("not_leader", user_id)
             if trial["stage"] == STAGE_RUNNING:
                 # 重复出发友好幂等：不重新冻结、不重复扣费。
-                out = result("launch", True, "本次远征已经出发，正在按冻结名单推进关卡。", self._view(uow, selected))
+                out = result("launch", True, "这一趟远征早已启程，此刻正在恶战之中。", self._view(uow, selected))
                 out["replayed"] = True
                 return out
             if trial["stage"] != STAGE_PREPARING:
@@ -367,8 +649,8 @@ class SectExpeditionService:
             row["updated_at"] = self.now()
             self.repository.save_trial(uow, row, int(trial["version"]))
             view = self._view(uow, selected)
-            msg = (f"宗门远征出发！已冻结 {len(members)} 名队员快照并扣除每人 {entry_cost} 灵石入场费。"
-                   f"发送「宗门远征 继续」挑战{CHAPTER_NAMES.get(1, '第一关')}。")
+            msg = (f"号角已响，{len(members)} 位道友各出 {stone_text(entry_cost)} 灵石凑作路费，"
+                   f"队伍已开赴{_chapter_short(1)}。")
             return result("launch", True, msg, view)
 
         return self._run_mutate("launch", operation_id, {"user_id": user_id, "trial_id": trial_id or ""}, handler)
@@ -579,7 +861,7 @@ class SectExpeditionService:
             self._clear_lease(selected, token)
             logger.warning("sect expedition battle deferred trial=%s chapter=%s: %s", selected, chapter, type(exc).__name__)
             return result("advance", False,
-                          f"第{chapter}关战斗执行异常，远征仍在原关卡，可稍后重新发送「宗门远征 继续」。",
+                          f"这一战没能顺利开场，队伍仍停在{_chapter_short(chapter)}，稍后可再发一次「宗门远征 继续」。",
                           {"trial_id": selected, "stage": STAGE_RUNNING, "chapter": chapter},
                           reason="battle_failed", subject=str(type(exc).__name__))
         finally:
@@ -598,7 +880,7 @@ class SectExpeditionService:
                 if replay_now is not None:
                     return replay_now
                 view = self._view(uow, selected)
-                out = result("advance", True, "本关已由其他道友完成结算，未重复发奖。", view)
+                out = result("advance", True, f"{_chapter_short(chapter)}已由同行道友打完，赏赐不重复发放。", view)
                 out["replayed"] = True
                 self.repository.receipt(uow, str(operation_id), digest, out, self.now())
                 return out
@@ -658,8 +940,7 @@ class SectExpeditionService:
                     self.repository.save_member_reward(uow, selected, m, now)
 
             report_lines = [str(line) for line in battle_result.get("report", [])]
-            header = (f"【{CHAPTER_NAMES.get(chapter, f'第{chapter}关')}】"
-                      f"{'胜利' if won else '落败'}（{int(battle_result.get('rounds') or 0)}回合，用时 {int(battle_result.get('rounds') or 0)} 回合）")
+            header = f"此关{'大捷' if won else '折戟'} · 历经 {int(battle_result.get('rounds') or 0)} 回合"
             self.repository.append_report(uow, selected, chapter, "battle", [header, *report_lines], {
                 "winner": int(battle_result["winner"]), "rounds": battle_result.get("rounds", 0),
                 "plan_hash": battle_result.get("plan_hash", ""), "rewards": granted,
@@ -693,12 +974,12 @@ class SectExpeditionService:
 
             view = self._view(uow, selected)
             if won and row["stage"] == STAGE_SETTLED:
-                msg = f"{CHAPTER_NAMES.get(chapter, '本关')}通关！宗门远征三关尽破，总计发放奖励 {len(granted)} 人，可发送「宗门远征 战报」查看详情。"
+                msg = (f"{_chapter_short(chapter)}一战定局，三关尽破！"
+                       f"此程赏赐已分头入账，可发「宗门远征 战报」回味这一趟。")
             elif won:
-                msg = (f"{CHAPTER_NAMES.get(chapter, '本关')}获胜！已为未退出成员发放本关灵石与修为奖励，"
-                       f"当前进度 {view['chapter']}/{view['max_chapters']}。发送「宗门远征 继续」挑战下一关。")
+                msg = f"{_chapter_short(chapter)}已破，在队道友各得一份灵石与修为，稍作调息便取下一关。"
             else:
-                msg = f"{CHAPTER_NAMES.get(chapter, '本关')}落败，远征结束；已获得的关卡奖励保留，并为未退出成员发放保底参与奖。"
+                msg = f"{_chapter_short(chapter)}折戟，此程就此收兵；已得的赏赐照旧留下，同行者另领一份辛苦费。"
             out = result("advance", True, msg, view)
             out["chapter_won"] = won
             out["granted_rewards"] = granted
@@ -730,22 +1011,31 @@ class SectExpeditionService:
         members = self.repository.members(uow, trial_id)
         result_doc = json.loads(trial["result_json"] or "{}")
         snapshot = {}
+        raw_plan: dict = {}
         try:
-            raw_plan = json.loads(trial["plan_json"] or "{}")
+            loaded = json.loads(trial["plan_json"] or "{}")
+            if isinstance(loaded, dict):
+                raw_plan = loaded
             if "players" in raw_plan:
                 snapshot = {"member_count": len(raw_plan.get("players", {})),
                             "levels": raw_plan.get("levels", {})}
         except ValueError:
-            pass
+            raw_plan = {}
+        plan_rules = raw_plan.get("rules") if isinstance(raw_plan.get("rules"), dict) else {}
+        max_members = _int_or(plan_rules.get("max_members") or raw_plan.get("max_members"), DEFAULT_MAX_MEMBERS)
+        entry_stone = _int_or(plan_rules.get("entry_stone", self.entry_stone), 0)
         member_views = []
         for m in members:
             reward = m.get("reward") if isinstance(m.get("reward"), dict) else {}
+            display_name, level = self._member_identity(uow, str(m["user_id"]))
             member_views.append({
                 "user_id": m["user_id"],
                 "ready": bool(m["ready"]),
                 "withdrawn": bool(m["withdrawn"]),
                 "is_leader": m["user_id"] == trial["leader_id"],
                 "reward": reward,
+                "display_name": display_name,
+                "level": level,
             })
         chapter_results = result_doc.get("chapters", {})
         last_chapter = max((int(k) for k in chapter_results), default=0)
@@ -767,9 +1057,8 @@ class SectExpeditionService:
             "created_at": float(trial["created_at"]),
             "updated_at": float(trial["updated_at"]),
             "deadline": float(trial["deadline"]),
-            "entry_stone": int(
-                ((json.loads(trial["plan_json"] or "{}").get("rules") or {}).get("entry_stone", self.entry_stone))
-            ),
+            "entry_stone": entry_stone,
+            "max_members": max_members,
             "rules": self._rules_snapshot(),
             "snapshot": snapshot,
             "members": member_views,
@@ -780,29 +1069,14 @@ class SectExpeditionService:
             "computing": bool((result_doc.get("lease") or {}).get("until", 0) > self.now()),
         }
 
-    def _status_text(self, view: dict) -> str:
-        lines = [
-            f"【宗门远征】{view['stage_label']}（{view['trial_id'][:8]}）",
-            f"关卡：{view['chapter']}/{view['max_chapters']}"
-            f"（{CHAPTER_NAMES.get(view['chapter'], '远征')}）｜入場费 {view['entry_stone']} 灵石",
-            f"成员（{len(view['members'])}人）：",
-        ]
-        for m in view["members"]:
-            tags = []
-            if m["is_leader"]:
-                tags.append("队长")
-            if m["withdrawn"]:
-                tags.append("已退出后续奖励")
-            total = (m["reward"] or {}).get("total", {})
-            if total.get("stone"):
-                tags.append(f"已领灵石{total['stone']}")
-            suffix = f"（{'、'.join(tags)}）" if tags else ""
-            lines.append(f"- {m['user_id']}{suffix}")
-        last = view.get("last_chapter_summary")
-        if last:
-            lines.append(f"最近关卡结果：第{max((int(k) for k in view['chapters']), default=0)}关 "
-                         f"{'胜利' if last['winner'] == 0 else '失败'}，已保存战报 {view['report_count']} 行。")
-        return "\n".join(lines)
+    def _member_identity(self, uow, user_id: str) -> tuple[str, str]:
+        """取队员在名册上的称呼与境界，只读展示不因名册缺失而失败。"""
+
+        try:
+            profile = self.repository.profile_safe(uow, user_id) or {}
+        except Exception:  # noqa: BLE001
+            profile = {}
+        return str(profile.get("user_name") or user_id), str(profile.get("level") or "")
 
     def _status(self, user_id, trial_id) -> dict:
         with self.repository.transaction(read_only=True) as uow:
@@ -816,9 +1090,10 @@ class SectExpeditionService:
                         if active is not None:
                             selected = active["trial_id"]
             if not selected:
-                return result("status", False, "你当前没有参与任何宗门远征。", {}, reason="trial_missing", subject=str(user_id or ""))
+                return result("status", False, REASONS["trial_missing"], {},
+                              reason="trial_missing", subject=str(user_id or ""))
             view = self._view(uow, selected)
-        out = result("status", True, self._status_text(view), view)
+        out = result("status", True, "此刻战况如下。", view)
         return out
 
     def _report(self, trial_id, page, user_id, page_size) -> dict:
@@ -849,25 +1124,35 @@ class SectExpeditionService:
                 "created_at": float(r["created_at"]),
             } for r in rows]
         pages = max(1, (total + size - 1) // size)
-        text = "\n".join(f"[第{i['chapter']}关] {i['content']}" for i in items)
         data = {
             "trial_id": selected, "page": page_no, "page_size": size, "pages": pages,
             "total": total, "items": items, "reports": items,
         }
-        return result("report", True, f"【宗门远征战报】第 {page_no}/{pages} 页（共 {total} 行）\n{text}" if items
-                      else f"第 {page_no} 页暂无战报记录（共 {pages} 页）。", data)
+        if items:
+            message = f"已为你翻到第 {page_no}/{pages} 页战报。"
+        else:
+            message = f"这一页都不曾记下战事，远征共 {pages} 页战报，换一个页码再看看。"
+        return result("report", True, message, data)
 
     @staticmethod
     def render_text(value: dict | None) -> str:
         if not isinstance(value, dict):
             return str(value or "")
+        reply = value.get("reply")
+        if isinstance(reply, TextReply):
+            return reply.plain
         text = value.get("text") or value.get("message")
         return str(text) if text else encode(value.get("data", {}))
 
     def help(self) -> dict:
-        out = result("help", True, f"{HELP_TEXT}\n当前配置：入场费 {self.entry_stone} 灵石/人，每关胜利灵石 {self.reward_stone_base}/人。", {})
+        rules = self._rules_snapshot()
+        note = (f"本服规矩：路费 {stone_text(rules.get('entry_stone', self.entry_stone))} 灵石/人，"
+                f"每关得胜赏灵石 {stone_text(rules.get('reward_stone_base', self.reward_stone_base))}/人。")
+        out = result("help", True, "\n".join([*HELP_LINES, "", note]), {})
+        out["data"] = {"entry_stone": int(rules.get("entry_stone", self.entry_stone) or 0),
+                       "reward_stone": int(rules.get("reward_stone_base", self.reward_stone_base) or 0)}
         out["ok"] = True
-        return out
+        return attach_reply("help", out)
 
 
 # ---------------------------------------------------------------------- #
@@ -915,17 +1200,21 @@ def execute_sect_expedition(user_id: str, raw_args: str, operation_id: str, scen
     action = parsed["action"]
     args = parsed.get("args", {})
     svc = default_service()
+    viewer = str(user_id or "")
     if action == "help":
-        out = svc.help()
+        out = attach_reply("help", svc.help(), viewer=viewer)
     elif action == "invalid":
-        out = result("unknown", False, f"未识别的宗门远征子命令：{args.get('text', '')}。\n{HELP_TEXT}",
-                     {}, reason="arguments_invalid", subject=str(args.get("text", "")))
+        out = attach_reply("unknown", result(
+            "unknown", False,
+            f"没有「{str(args.get('text') or '').strip() or '此'}」这一号号令。"
+            "远征的号令只有：发起、加入、退出、出发、继续、状态、战报、帮助。",
+            {}, reason="arguments_invalid", subject=str(args.get("text", ""))), viewer=viewer)
     elif action == "start":
         out = svc.start(str(user_id), str(operation_id), scene=scene or "")
         if args.get("scene_note") and out.get("ok"):
-            note = f"\n远征说明：{args['scene_note']}"
-            out["message"] += note
-            out["text"] = out["message"]
+            out = dict(out)
+            out["message"] = f"{out.get('message', '')}\n远征名目：{args['scene_note']}"
+            out = attach_reply("start", out, viewer=viewer)
     elif action == "join":
         out = svc.join(str(user_id), str(operation_id), trial_id=args.get("trial_id"), scene=scene or "")
     elif action == "leave":
@@ -939,20 +1228,25 @@ def execute_sect_expedition(user_id: str, raw_args: str, operation_id: str, scen
     elif action == "report":
         out = svc.report(trial_id=None, page=args.get("page", 1), user_id=str(user_id))
     else:
-        out = result(action or "unknown", False, HELP_TEXT, {}, reason="arguments_invalid")
-    text = svc.render_text(out) if out.get("ok") else str(out.get("message") or out.get("text") or "")
+        out = attach_reply(action or "unknown", result(action or "unknown", False, HELP_TEXT, {},
+                                                      reason="arguments_invalid"), viewer=viewer)
+    out = attach_reply(out.get("action", action) or "unknown", out, viewer=viewer)
+    reply = out["reply"]
+    text = reply.plain
+    message = str(out.get("message") or "") or text
     return {
         "ok": bool(out.get("ok")),
         "reason": str(out.get("reason") or ""),
         "subject": str(out.get("subject") or ""),
-        "message": str(out.get("message") or text),
-        "text": text or str(out.get("message") or "宗门远征操作已处理。"),
+        "message": message,
+        "text": text,
         "data": out.get("data", {}),
         "action": out.get("action", action),
+        "reply": reply,
     }
 
 
 __all__ = [
-    "HELP_TEXT", "SectExpeditionService", "default_service", "execute_sect_expedition",
-    "parse_expedition_command",
+    "HELP_LINES", "HELP_TEXT", "SectExpeditionService", "attach_reply", "build_reply",
+    "default_service", "execute_sect_expedition", "parse_expedition_command", "stone_text",
 ]

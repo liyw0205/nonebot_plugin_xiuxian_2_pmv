@@ -256,7 +256,8 @@ def test_degrades_gracefully_on_missing_tables_and_uninitialized_modules(tmp_pat
     _assert_whitelist(result["advice"])
     assert result["data_gaps"], "expected non-empty data_gaps for missing tables"
     joined = "；".join(result["data_gaps"])
-    assert "back" in joined or "user_cd" in joined
+    assert "背包暂时翻不开" in joined or "看不全你此刻正在忙什么" in joined
+    assert "user_cd" not in joined and "back" not in joined
 
     # Also test completely missing game_db file
     missing = GrowthCoachService(tmp_path / "no_game.db", player, clock=FixedClock(NOW)).advise("u1")
@@ -284,15 +285,21 @@ def test_advise_for_user_integration_and_disabled_switch(tmp_path, monkeypatch):
         res = advise_for_user("u1")
         assert res["ok"] is True
         _assert_whitelist(res["advice"])
-        assert res["text"] and "建议指令：" in res["text"]
+        from nonebot_plugin_xiuxian_2.core.messaging import TextReply
+        assert res["text"] and "下面的建议只是给你参考" in res["text"]
         assert "mqqapi://" not in res["text"]
+        assert isinstance(res["reply"], TextReply)
+        assert res["reply"].buttons
+        assert "去" in res["text"] or "看" in res["text"]
+        assert "rank" not in res["text"].lower() and "重伤线" not in res["text"]
 
         # Test missing user message exact contract
         missing = advise_for_user("no-such-player")
         assert missing["ok"] is False
         assert missing["reason"] == "user_missing"
         assert missing["subject"] == "profile"
-        assert missing["text"] == "尚未找到你的修仙档案，请先发送「我要修仙」入门。"
+        assert "还没在仙途上留下你的名字" in missing["text"]
+        assert missing["reply"].buttons and missing["reply"].buttons[0][1] == "我要修仙"
 
         # Test growth_coach_enabled=False in config.json
         (tmp_path / "config.json").write_text(json.dumps({"growth_coach_enabled": False}), encoding="utf-8")

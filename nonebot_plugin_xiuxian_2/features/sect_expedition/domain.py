@@ -18,34 +18,34 @@ MIN_MEMBERS = 2
 MAX_MEMBERS_LIMIT = 4
 # 宗主(0)、副宗主(1)、长老(2) 可发起宗门远征。
 LEADER_POSITIONS = frozenset({0, 1, 2})
-CHAPTER_NAMES = {1: "远征第一关·破阵", 2: "远征第二关·渡厄", 3: "远征最终BOSS·镇岳"}
+CHAPTER_NAMES = {1: "远征第一关·破阵", 2: "远征第二关·渡厄", 3: "远征第三关·镇岳"}
 STAGE_CHOICES = {1: "稳守", 2: "绕行", 3: "持久"}
 ROLE_ROTATION = ("破阵", "护持", "辅灵", "破阵")
 MAX_REPORT_PAGE_SIZE = 50
 
 REASONS = {
-    "disabled": "宗门远征暂未开放，请稍后再试。",
-    "arguments_invalid": "指令参数不正确，请发送「宗门远征 帮助」查看用法。",
-    "profile_missing": "尚未查到你的修仙角色，请先踏入仙途。",
-    "sect_required": "你尚未加入宗门，无法参与宗门远征。",
-    "sect_permission": "只有宗主、副宗主或长老才能发起宗门远征。",
-    "sect_expedition_active": "本宗门已有一场进行中的宗门远征，请先结束当前远征。",
-    "sect_expedition_joined": "你已在另一场宗门远征队伍中，请先退出原队伍。",
-    "trial_missing": "当前没有可操作的宗门远征，请先由宗门发起远征。",
-    "not_leader": "只有远征发起人才能执行该操作。",
-    "not_member": "你不在本次宗门远征队伍中。",
-    "sect_mismatch": "只有本宗门成员才能加入或操作本次宗门远征。",
-    "scene_mismatch": "请回到发起远征的群聊中操作，或私聊查看状态。",
-    "member_count": "远征队伍需2至4人才能出发，请先召集同宗道友。",
-    "team_full": "远征队伍已满员（最多4人）。",
-    "phase_invalid": "当前远征阶段不允许此操作。",
-    "stone_insufficient": "队伍中有道友灵石不足，支付不了远征入场费。",
-    "stone_write_rejected": "远征灵石扣费或发奖写入失败，本次操作已整体回滚。",
-    "operation_conflict": "操作号已用于另一项不同请求，请重新生成操作号。",
-    "request_missing": "缺少操作标识，请稍后重试。",
-    "advancing": "当前关卡正在交战中，请稍候再查看状态。",
-    "report_missing": "本次远征还没有已完成的战斗战报。",
-    "battle_failed": "战斗子进程执行异常，远征保持当前关卡，可稍后重试「继续」。",
+    "disabled": "宗门远征今日未曾开启，且待来日再邀同宗道友同行。",
+    "arguments_invalid": "这句号令本宗参不透，发送「宗门远征 帮助」看看如何调兵。",
+    "profile_missing": "名册上寻不见你的修行记录，先「我要修仙」踏入仙途再说。",
+    "sect_required": "你尚无宗门可依，结不成这份同宗之谊，远征未能成行。",
+    "sect_permission": "远征要由宗主、副宗主或长老发话，你在本宗还差些资历。",
+    "sect_expedition_active": "本宗已有一趟远征在外，一事不两役，先收了这一局再启新程。",
+    "sect_expedition_joined": "你已随另一支远征队在外，先「宗门远征 退出」那一边再来。",
+    "trial_missing": "眼下没有贵宗的远征在进行，请让长老发起",
+    "not_leader": "这一步须远征发起人点头，你且请同宗长老来发令。",
+    "not_member": "你不在这一支远征队中，发送「宗门远征 加入」方可同行。",
+    "sect_mismatch": "远征只带本宗弟子，这位道友与贵宗缘浅，同行不得。",
+    "scene_mismatch": "这趟远征是在别处集结的，请回原来那处商议；私聊里随时能看进度与战报。",
+    "member_count": "远征队至少要两名、至多四名同宗道友，眼下人数还不够，先召集人手。",
+    "team_full": "这支远征队已满四人，再无人可添。",
+    "phase_invalid": "眼下的远征进程做不得这件事，发送「宗门远征 状态」看看走到哪一关。",
+    "stone_insufficient": "队里有人灵石不够凑路费，远征未能成行",
+    "stone_write_rejected": "灵石的进出没能记全账，这一趟分毫未动，请稍后重试或请管理员核对。",
+    "operation_conflict": "这一句号令与先前记下的对不上，远征未生变化，请重新发一次。",
+    "request_missing": "这一句号令没能递到远征堂前，远征未生变化，请重新发一次。",
+    "advancing": "上一场恶战正酣，稍候再探",
+    "report_missing": "这一趟远征还没有打完的战事，先「宗门远征 继续」会一会守关之敌。",
+    "battle_failed": "这一战出了岔子，远征停在当前关，可稍后重试「宗门远征 继续」",
 }
 
 
@@ -84,7 +84,7 @@ def failure_from_error(action: str, exc: Exception) -> dict:
         subject = str(details.get("subject") or "")
         message = exc.message or REASONS.get(reason, reason)
     else:
-        reason, subject, message = "internal_error", "", f"宗门远征处理异常（{type(exc).__name__}），请稍后重试。"
+        reason, subject, message = "internal_error", "", "远征这一程遇上了想不通的岔子，队伍与灵石都未变动，请稍后再试。"
     return result(action, False, message, {}, reason=reason, subject=subject)
 
 

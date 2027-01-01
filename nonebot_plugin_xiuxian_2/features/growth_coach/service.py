@@ -14,6 +14,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from ...core.errors import DomainError
+from ...core.messaging import TextReply
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.config.main import XiuConfig, added_ranks, convert_rank
 from ...infrastructure.database import DatabaseUnitOfWork
@@ -25,6 +26,21 @@ logger = logging.getLogger(__name__)
 
 BUSINESS_ZONE = ZoneInfo("Asia/Shanghai")
 MAX_TEXT_CHARS = 1200
+
+# Shown once at the end when some read-only sources were unavailable; never names tables or fields.
+GAP_NOTE = "有些记录暂时看不到，先按眼前能做的安排。"
+
+# 今日修行来源的内部标识 -> 玩家看得懂的名字。
+SOURCE_LABELS = {
+    "tasks": "每日任务",
+    "sect_weekly": "宗门周常",
+    "pet_travel": "宠物游历",
+    "activity": "活动",
+    "demon_reward": "魔修战功",
+    "work": "悬赏历练",
+    "map": "地图委托",
+    "dongfu": "洞府灵田",
+}
 
 # Only real on_command / CommandSpec names and on_regex patterns verified in the repo.
 VERIFIED_COMMANDS = frozenset({
@@ -206,29 +222,33 @@ class GrowthCoachService:
         uid = str(user_id or "").strip()
         enabled = cfg.get("growth_coach_enabled", True) is not False
         if not enabled:
+            disabled_reply = build_disabled_reply()
             return {
                 "ok": False,
                 "reason": "feature_disabled",
                 "subject": "growth_coach",
-                "text": "成长建议功能当前已关闭。",
+                "reply": disabled_reply,
+                "text": disabled_reply.plain,
                 "advice": [],
                 "data_gaps": [],
             }
         context = self._load_context(uid)
         if context is None:
+            missing_reply = build_not_started_reply()
             return {
                 "ok": False,
                 "reason": "user_missing",
                 "subject": "profile",
-                "text": "尚未找到你的修仙档案，请先发送「我要修仙」入门。",
+                "reply": missing_reply,
+                "text": missing_reply.plain,
                 "advice": [],
-                "data_gaps": ["game_db 中未找到 user_xiuxian 档案"],
+                "data_gaps": ["还没查到这个角色的修仙档案"],
             }
 
         growth_status = self._read_growth(uid, context.gaps, cfg)
         if cfg.get("daily_relief_enabled", True) is False:
             daily_entries = None
-            context.gaps.append("今日修行总览功能已关闭（daily_relief_enabled=False），未读取每日可领取奖励")
+            context.gaps.append("今日修行还没开通，这部分先不参考")
         else:
             daily_entries = self._read_daily(uid, context, context.gaps)
 
@@ -251,12 +271,17 @@ class GrowthCoachService:
         for idx, item in enumerate(deduped, 1):
             item["priority"] = idx
 
+        gaps = list(dict.fromkeys(context.gaps))
+        advice_reply = build_advice_reply(
+            deduped, level=str(context.profile.get("level") or ""), gaps=gaps, subject="growth_coach"
+        )
         return {
             "ok": True,
             "level": context.profile.get("level"),
             "advice": deduped,
-            "data_gaps": list(dict.fromkeys(context.gaps)),
-            "text": format_advice_text({"advice": deduped, "data_gaps": list(dict.fromkeys(context.gaps))}),
+            "data_gaps": gaps,
+            "reply": advice_reply,
+            "text": advice_reply.plain,
         }
 
     # ------------------------------------------------------------------
@@ -266,13 +291,13 @@ class GrowthCoachService:
         gaps: list[str] = []
         profile = None
         if not self.game_db or not Path(self.game_db).is_file():
-            gaps.append("game_db 数据库文件不存在，无法读取玩家档案")
+            gaps.append("暂时找不到这个角色的修仙档案")
             return None
         try:
             with DatabaseUnitOfWork(self.game_db, read_only=True, require_exists=True) as uow:
                 cols = {r["name"] for r in uow.query_all("PRAGMA table_info(user_xiuxian)")}
                 if "user_id" not in cols:
-                    gaps.append("user_xiuxian 缺少 user_id 列，无法读取档案")
+                    gaps.append("档案记录不完整，这次只按能看到的信息给建议")
                     return None
                 select_cols = [c for c in USER_COLUMNS if c in cols]
                 row = uow.query_one(
@@ -281,7 +306,7 @@ class GrowthCoachService:
                 )
                 profile = dict(row) if row else None
         except Exception as exc:
-            gaps.append(f"读取 user_xiuxian 失败：{type(exc).__name__}")
+            gaps.append("档案暂时读不出来，先按眼前能做的安排")
             return None
         if profile is None:
             return None
@@ -297,7 +322,7 @@ class GrowthCoachService:
                 )
         except sqlite3.OperationalError as exc:
             ctx.cd_row = None
-            gaps.append("缺少 user_cd 表，无法确认当前修炼/闭关/任务状态")
+            gaps.append("看不全你此刻正在忙什么，建议里可能重复已经做过的事")
         except Exception:
             ctx.cd_row = None
 
@@ -317,7 +342,7 @@ class GrowthCoachService:
         except Exception:
             ctx.back_rows = None
             ctx.back_missing = True
-            gaps.append("背包表 back 不存在或不可读，丹药与装备建议仅给查看入口")
+            gaps.append("背包暂时翻不开，丹药和装备这部分先不参考")
 
         # Sign-in daily reset: compare sign_in flag with latest sign_in_operations date if available.
         ctx.sign_today = bool(_to_int(profile.get("is_sign"), 0))
@@ -335,7 +360,7 @@ class GrowthCoachService:
                             ctx.sign_today = parsed.astimezone(BUSINESS_ZONE).date() == now.astimezone(BUSINESS_ZONE).date()
             except Exception:
                 # Cannot verify date; trust is_sign but note gap.
-                gaps.append("缺少 sign_in_operations 表，签到状态仅按 user_xiuxian.is_sign 判断")
+                gaps.append("签到的具体日期没法核对，先按档案上记的签到状态判断")
         return ctx
 
     def _read_growth(self, uid: str, gaps: list[str], cfg: dict) -> dict | None:
@@ -351,23 +376,23 @@ class GrowthCoachService:
                     enabled=lambda: enabled_cfg,
                 )
             except Exception as exc:
-                gaps.append(f"修行目标应用构造失败（{type(exc).__name__}），已跳过成长目标进度")
+                gaps.append("修行目标暂时看不了，这部分先不参考")
                 return None
         if app is None:
-            gaps.append("未提供修行目标（GrowthGuide）应用且 player_db 不可用，跳过新手目标进度")
+            gaps.append("修行目标暂时看不了，这部分先不参考")
             return None
         actor = SimpleNamespace(user_id=uid)
         try:
             status = app.status(actor, None)
         except DomainError as exc:
             reason = str(exc.details.get("reason") or exc.code)
-            gaps.append(f"读取修行目标受限（{reason}），目标建议已降级")
+            gaps.append("修行目标暂时看不了，这部分先不参考")
             return None
         except sqlite3.OperationalError as exc:
-            gaps.append(f"修行目标表未就绪（{exc}），跳过新手目标建议；可用「修行目标」查看")
+            gaps.append("修行目标还没备好，可以晚点发送「修行目标」看看")
             return None
         except Exception as exc:
-            gaps.append(f"读取修行目标异常（{type(exc).__name__}），跳过新手目标建议")
+            gaps.append("修行目标暂时看不了，这部分先不参考")
             return None
         if not getattr(status, "enabled", True) and not enabled_cfg:
             gaps.append("修行目标功能开关已关闭，未纳入目标建议")
@@ -425,7 +450,7 @@ class GrowthCoachService:
                     (uid,),
                 )
         except Exception:
-            gaps.append("缺少 xiuxian_tasks 表，每日任务可领取情况未核实")
+            gaps.append("每日任务记录暂时读不到，今天可领的奖励先没法核对")
             return None
         from ..tasks.definitions import TASKS
         today_key = self._now().astimezone(BUSINESS_ZONE).strftime("%Y-%m-%d")
@@ -487,17 +512,17 @@ class GrowthCoachService:
             if hp_pills:
                 best_name, qty = hp_pills[0]
                 add(1, "服用回血丹恢复气血",
-                    f"当前气血 {hp}（上限 {_fmt(max_hp)}，仅 {hp_pct * 100:.1f}%），低于重伤线（修为1/10或上限30%），重伤状态会限制切磋等玩法且游戏不自动回血；背包有 {best_name}×{qty} 可直接服用。",
+                    f"你现在气血只剩 {hp}/{_fmt(max_hp)}（约{hp_pct * 100:.1f}%），受了重伤，切磋之类的活动会受限，自身也不会自动回血；背包里的「{best_name}」还有 {qty} 颗，正好可以服下。",
                     f"使用 {best_name}", "恢复")
             else:
                 # 闭关 itself is NOT blocked by injury, and 出关 restores HP.
                 if cd_type == 1:
                     add(1, "出关结算恢复气血",
-                        f"当前正在闭关且气血 {hp} 低于重伤线；出关结算可恢复气血（上限为修为的一半 {_fmt(max_hp)}）并结算修为。",
+                        f"你正在闭关，但气血只剩 {hp}，已受重伤；出关结算可恢复气血（上限为修为的一半 {_fmt(max_hp)}），还能拿到这段时间的修为。",
                         "出关", "恢复")
                 elif cd_type == 0:
                     add(1, "进入闭关并通过出关恢复",
-                        f"当前气血 {hp} 仅约上限 {hp_pct * 100:.1f}%（重伤线以下），闭关与出关不受重伤限制且出关可回血；背包暂无可用回血丹。",
+                        f"你现在气血只有 {hp}，约为上限的 {hp_pct * 100:.1f}%，已经受重伤；闭关不碍事，出关还能回满气血，背包里暂时没有合用的回血丹。",
                         "闭关", "恢复")
                 else:
                     add(1, "查看丹药背包准备回血",
@@ -795,8 +820,8 @@ class GrowthCoachService:
                         name2 = str(info["name"])
                         return {
                             "priority": 4,
-                            "title": f"对比{slot}：{name1} 与 {name2}",
-                            "reason": f"背包中有可穿戴的同类型装备「{name2}」（品阶 rank {r}），可能优于当前穿戴的「{name1}」（rank {cur_rank}）；先对比属性再决定是否换装。",
+                            "title": f"先对比{name1}与{name2}",
+                            "reason": f"背包里的「{name2}」（品阶 {_rank_name(name2)}）或许胜过你现在的「{name1}」（品阶 {_rank_name(name1)}），先对比一下再决定要不要换。",
                             "command": f"快速对比 {name1} {name2}",
                             "category": "装备",
                             "actionable": True,
@@ -807,8 +832,8 @@ class GrowthCoachService:
                 if " " not in name:
                     return {
                         "priority": 4,
-                        "title": f"穿戴更好的{slot}：{name}",
-                        "reason": f"当前境界可装备该{slot}但对应部位未穿戴装备，背包中有「{name}」，发送使用指令即可穿戴（纯查看建议，不会自动穿戴）。",
+                        "title": f"给{slot}栏添件「{name}」",
+                        "reason": f"你的{slot}栏还空着，背包里的「{name}」（品阶 {_rank_name(name)}）正好可以穿上。",
                         "command": f"使用 {name}",
                         "category": "装备",
                         "actionable": True,
@@ -840,6 +865,79 @@ def _parse_dt(value: Any) -> datetime | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=BUSINESS_ZONE)
     return dt
+
+
+
+def _rank_name(item_name: str) -> str:
+    """Return a player-facing grade for an item name, without internal rank values."""
+    try:
+        for info in _item_catalog().values():
+            if str(info.get("name") or "") == str(item_name):
+                grade = str(info.get("level") or "").strip()
+                if grade:
+                    return grade
+    except Exception:
+        pass
+    return "未知品阶"
+
+
+def build_advice_reply(advice, *, level="", gaps=(), subject=""):
+    """Compose a player-facing suggestion card with blue command links and buttons."""
+    from ...core.messaging import TextReply
+
+    heading = "【修仙建议" + (f" · {level}" if level else "") + "】"
+    lines = [heading, "---", "下面的建议只是给你参考，不会替你动手。"]
+    links = []
+    for idx, item in enumerate(list(advice)[:5], 1):
+        title = str(item.get("title") or "").strip()
+        reason = str(item.get("reason") or "").strip()
+        command = str(item.get("command") or "").strip()
+        label = _btn_label(command)
+        lines.append([f"{idx}. {title}", ("  " + label, command)] if command else f"{idx}. {title}")
+        if reason:
+            lines.append(reason)
+    if list(gaps):
+        lines.append("")
+        lines.append(GAP_NOTE)
+    buttons = ()
+    commands = [str(i.get("command") or "") for i in list(advice)[:5]]
+    if any(c.startswith("修行目标") for c in commands):
+        buttons = (("修行目标", "修行目标"), ("我的状态", "我的状态"))
+    else:
+        buttons = (("我的状态", "我的状态"), ("今日修行", "今日修行"))
+    return TextReply(tuple(lines), links=tuple(links), buttons=buttons,
+                     reason="", subject=subject)
+
+
+def _btn_label(command: str) -> str:
+    text = str(command or "").strip()
+    if not text:
+        return "查看"
+    head = text.split()[0]
+    mapping = {
+        "修炼": "去修炼", "闭关": "去闭关", "出关": "出关", "直接突破": "去突破",
+        "渡厄突破": "渡厄突破", "开始渡劫": "开始渡劫", "修仙签到": "去签到",
+        "修行领取": "领取今日奖励", "今日修行": "看今日修行", "修行目标": "看修行目标",
+        "丹药背包": "翻丹药背包", "快速对比": "对比看看", "使用": "去穿戴",
+        "我的状态": "看状态", "我的装备": "看装备", "我的背包": "看背包",
+    }
+    return mapping.get(head, "去看看")
+
+
+def build_not_started_reply():
+    from ...core.messaging import TextReply
+    return TextReply(
+        ("【修仙建议】", "还没在仙途上留下你的名字——先入门，再谈长生。"),
+        buttons=(("我要修仙", "我要修仙"),),
+    )
+
+
+def build_disabled_reply():
+    from ...core.messaging import TextReply
+    return TextReply(
+        ("【修仙建议】", "这个功能暂时没有开放，改天再来问问吧。"),
+        buttons=(("我的状态", "我的状态"),),
+    )
 
 
 def format_advice_text(result: dict) -> str:

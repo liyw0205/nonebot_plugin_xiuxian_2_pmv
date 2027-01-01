@@ -16,6 +16,11 @@ ITEM_TYPE_SLOTS: dict[str, tuple[str, str]] = {
     "防具": ("armor_buff", "防具"),
 }
 
+PERCENT_FIELDS = frozenset({
+    "critical_rate", "critical_damage", "crit_resist",
+    "crit_damage_reduction", "damage_reduction", "boss_damage_bonus", "armor_penetration",
+})
+
 COMPARE_FIELDS: tuple[tuple[str, str], ...] = (
     ("max_hp", "气血上限"),
     ("max_mp", "真元上限"),
@@ -142,6 +147,50 @@ def _fmt_signed(value: float) -> str:
     return f"+{_fmt_num(value)}" if value > 0 else _fmt_num(value)
 
 
+def _fmt_value(key: str, value: float) -> str:
+    if key in PERCENT_FIELDS:
+        return f"{value * 100:.1f}%"
+    return _fmt_num(value)
+
+
+def _fmt_delta(key: str, value: float) -> str:
+    if abs(value) < 1e-9:
+        return "相同"
+    arrow = "📈" if value > 0 else "📉"
+    if key in PERCENT_FIELDS:
+        return f"{arrow}{value * 100:+.1f}%".replace("+", "+", 1)
+    return f"{arrow}{_fmt_signed(value)}"
+
+
+def _required_realm(info: dict) -> str:
+    """Translate an item's numeric rank into the realm name a player knows."""
+    try:
+        from ...infrastructure.config.main import added_ranks, convert_rank
+
+        raw = int(info.get("rank", -1))
+        if raw < 0:
+            return ""
+        index = 23 if raw == -5 else raw + added_ranks()
+        names = convert_rank("江湖好手")[1]
+        return str(names[min(index, len(names) - 1)])
+    except Exception:
+        return ""
+
+
+def _item_header(info: dict | None, fallback_name: str) -> str:
+    if not info:
+        return f"「{fallback_name}」"
+    name = str(info.get("name") or fallback_name)
+    parts = [f"「{name}」"]
+    grade = str(info.get("level") or "").strip()
+    if grade:
+        parts.append(grade)
+    realm = _required_realm(info)
+    if realm:
+        parts.append(f"需{realm}")
+    return " · ".join(parts)
+
+
 class EquipmentCompareService:
     def __init__(
         self,
@@ -194,32 +243,32 @@ class EquipmentCompareService:
     def compare_items(self, user_id: str, item_a: str, item_b: str | None = None) -> dict[str, Any]:
         user_id = str(user_id)
         if not self.profile_checker(user_id):
-            return self._reject("user_missing", "profile", "尚未找到你的修仙档案，请先发送「我要修仙」入门。")
+            return self._reject("user_missing", "profile", "还没在仙途上留下你的名字，先发送「我要修仙」入门吧。")
         buffs = self.buff_reader(user_id)
 
         id_a, data_a = self._resolve_item(item_a)
         if not data_a:
-            return self._reject("compare_item_missing", item_a, f"未找到物品「{item_a}」，请核对物品名称。")
+            return self._reject("compare_item_missing", item_a, f"没有找到「{item_a}」这件物品，可发送「我的背包」看看都有些什么。")
         slot_a = self._slot_of(data_a)
         if not slot_a:
             itype = str(data_a.get("item_type") or "该类型")
-            return self._reject("compare_item_type_unsupported", itype, f"「{data_a.get('name')}」属于{itype}，不属于功法、神通、身法、瞳术、法器或防具，无法进行装备面板对比。")
+            return self._reject("compare_item_type_unsupported", itype, f"「{data_a.get('name')}」是{itype}，不是功法或装备，比不了穿戴效果。")
         field_a, label_a = slot_a
         cur_a = buffs.get(field_a) or 0
 
         if item_b is not None and str(item_b).strip():
             id_b, data_b = self._resolve_item(str(item_b))
             if not data_b:
-                return self._reject("compare_item_missing", str(item_b), f"未找到物品「{item_b}」，请核对物品名称。")
+                return self._reject("compare_item_missing", str(item_b), f"没有找到「{item_b}」这件物品，可发送「我的背包」看看都有些什么。")
             slot_b = self._slot_of(data_b)
             if not slot_b:
                 itype = str(data_b.get("item_type") or "该类型")
-                return self._reject("compare_item_type_unsupported", itype, f"「{data_b.get('name')}」属于{itype}，无法与装备或功法进行面板对比。")
+                return self._reject("compare_item_type_unsupported", itype, f"「{data_b.get('name')}」是{itype}，不是功法或装备，比不了穿戴效果。")
             field_b, label_b = slot_b
             if field_a != field_b:
                 return self._reject(
                     "compare_item_slot_mismatch", label_a,
-                    f"两件物品对应槽位不同（{label_a} vs {label_b}），不能直接替换同一槽位对比。",
+                    f"「{data_a.get('name')}」是{label_a}，「{data_b.get('name')}」是{label_b}，戴的位置不一样，没法互相替换对比。",
                 )
             base = self.panel_calculator(user_id, buffs)
             panel_a = self.panel_calculator(user_id, {**buffs, field_a: id_a})
@@ -227,7 +276,7 @@ class EquipmentCompareService:
             name_a = str(data_a.get("name") or item_a)
             name_b = str(data_b.get("name") or item_b)
             if not base or not panel_a or not panel_b:
-                return self._reject("compare_attributes_unavailable", user_id, "暂时无法计算该角色的完整战斗属性，请确认角色基础信息完整后再试。")
+                return self._reject("compare_attributes_unavailable", user_id, "暂时算不出你完整的属性，先用「我的状态」看看角色数据是否齐全。")
 
             rows = []
             for key, label in COMPARE_FIELDS:
@@ -244,15 +293,17 @@ class EquipmentCompareService:
                 "item_a": {"id": id_a, "name": name_a},
                 "item_b": {"id": id_b, "name": name_b},
                 "current_equipped": self._item_name(cur_a),
+                "item_a_info": data_a, "item_b_info": data_b,
                 "rows": rows, "verdict": verdict, "preview_only": True,
             }
-            result["text"] = format_compare_text(result)
+            result["reply"] = format_compare_reply(result)
+            result["text"] = result["reply"].plain
             return result
 
         base = self.panel_calculator(user_id, buffs)
         panel = self.panel_calculator(user_id, {**buffs, field_a: id_a})
         if not base or not panel:
-            return self._reject("compare_attributes_unavailable", user_id, "暂时无法计算该角色的完整战斗属性，请确认角色基础信息完整后再试。")
+            return self._reject("compare_attributes_unavailable", user_id, "暂时算不出你完整的属性，先用「我的状态」看看角色数据是否齐全。")
         cand_name = str(data_a.get("name") or item_a)
         cur_name = self._item_name(cur_a)
         rows = []
@@ -267,9 +318,12 @@ class EquipmentCompareService:
             "ok": True, "mode": "equip_compare", "slot": label_a,
             "current_item": cur_name, "candidate_item": cand_name,
             "item_a": {"id": cur_a, "name": cur_name}, "item_b": {"id": id_a, "name": cand_name},
+            "candidate_info": data_a,
+            "current_info": self.lookup_by_id(str(cur_a)) if cur_a else None,
             "rows": rows, "verdict": verdict, "preview_only": True,
         }
-        result["text"] = format_compare_text(result)
+        result["reply"] = format_compare_reply(result)
+        result["text"] = result["reply"].plain
         return result
 
     @staticmethod
@@ -277,58 +331,114 @@ class EquipmentCompareService:
         a_better = sum(1 for r in rows if r["delta"] < 0 and r["key"] in {"max_hp", "max_mp", "attack", "speed"})
         b_better = sum(1 for r in rows if r["delta"] > 0 and r["key"] in {"max_hp", "max_mp", "attack", "speed"})
         if a_better > b_better:
-            return f"在气血/攻击/速度等核心维度上，「{name_a}」相对「{name_b}」略占优，具体取舍请结合会心或防御需求。"
+            return f"论气血、攻击和速度，「{name_a}」比「{name_b}」更硬气些，要不要会心或减伤就看你自己的路数。"
         if b_better > a_better:
-            return f"在气血/攻击/速度等核心维度上，「{name_b}」相对「{name_a}」略占优，具体取舍请结合会心或防御需求。"
-        return "两件物品各有侧重，请按上方各项差值结合自身流派需求选择。"
+            return f"论气血、攻击和速度，「{name_b}」比「{name_a}」更硬气些，要不要会心或减伤就看你自己的路数。"
+        return "两件各有长处，照上面的差值挑合你路数的就好。"
 
     @staticmethod
     def _verdict_single(rows: list[dict[str, Any]], cur: str, cand: str, empty: bool) -> str:
         ups = [r["label"] for r in rows if r["delta"] > 1e-6 and r["key"] in {"max_hp", "max_mp", "attack", "speed"}]
         downs = [r["label"] for r in rows if r["delta"] < -1e-6 and r["key"] in {"max_hp", "max_mp", "attack", "speed"}]
-        head = f"当前槽位未装备物品，以下为装备「{cand}」后的面板变化。" if empty else f"若将「{cur}」换为「{cand}」："
+        head = f"这个位置还空着，换上「{cand}」之后会是这样：" if empty else f"把「{cur}」换成「{cand}」，会变成这样："
         parts = [head]
         if ups:
-            parts.append("提升项：" + "、".join(ups) + "。")
+            parts.append("见长的是：" + "、".join(ups) + "。")
         if downs:
-            parts.append("下降项：" + "、".join(downs) + "，请注意取舍。")
+            parts.append("弱一些的是：" + "、".join(downs) + "，掂量着来。")
         if not ups and not downs:
-            parts.append("核心面板无明显变化（可能仅影响辅助词条）。")
+            parts.append("主要属性几乎没变，差别只在细枝末节。")
         return "".join(parts)
 
     @staticmethod
     def _reject(reason: str, subject: str, message: str) -> dict[str, Any]:
-        return {"ok": False, "reason": reason, "subject": subject, "message": message, "text": message}
+        reply = _card(("【装备对比】", "---", message),
+                      buttons=(("我的背包", "我的背包"), ("我的装备", "我的装备")))
+        return {"ok": False, "reason": reason, "subject": subject, "message": message,
+                "text": reply.plain, "reply": reply}
 
     def usage(self, user_id: str) -> dict[str, Any]:
         user_id = str(user_id)
         if not self.profile_checker(user_id):
-            return self._reject("user_missing", "profile", "尚未找到你的修仙档案，请先发送「我要修仙」入门。")
+            return self._reject("user_missing", "profile", "还没在仙途上留下你的名字，先发送「我要修仙」入门吧。")
         buffs = self.buff_reader(user_id)
-        lines = ["【装备对比 · 用法】", "· 装备对比 <物品名>：对比当前装备与候选物品的真实面板差值", "· 装备对比 <物品A> <物品B>：对比两件同槽位物品代入后的属性", "当前穿戴："] + self._current_equipped_names(user_id, buffs)
-        return {"ok": True, "reason": "", "subject": "", "message": "\n".join(lines), "text": "\n".join(lines), "current": buffs}
+        lines: list[Any] = ["【装备对比】", "---", "把候选装备套到你现在这身上算一算，不会动你的装备。",
+                            "· 装备对比 <物品名>：跟身上同位置的装备比",
+                            "· 装备对比 <物品A> <物品B>：两件同位置的物品互相比",
+                            "你现在的穿戴："]
+        lines.extend("· " + line for line in self._current_equipped_names(user_id, buffs))
+        reply = _card(tuple(lines), buttons=(("我的装备", "我的装备"), ("我的背包", "我的背包")))
+        return {"ok": True, "reason": "", "subject": "", "message": reply.plain,
+                "text": reply.plain, "reply": reply, "current": buffs}
+
+
+
+def _card(lines, *, links=(), buttons=()):
+    from ...core.messaging import TextReply
+
+    return TextReply(tuple(lines), tuple(links), tuple(buttons))
+
+
+def format_compare_reply(result: dict) -> Any:
+    """Render a comparison as a player-facing card: real item names, grades, blue links."""
+    if not result.get("ok"):
+        return _card(("【装备对比】", "---", str(result.get("message") or "这次比不了。")),
+                     buttons=(("我的背包", "我的背包"),))
+    slot = str(result.get("slot") or "装备")
+    if result.get("mode") == "two_items":
+        name_a = result["item_a"]["name"]
+        name_b = result["item_b"]["name"]
+        now = str(result.get("current_equipped") or "空")
+        lines: list[Any] = [f"【{name_a} ↔ {name_b}】", "---",
+                            f"两件都是{slot}，现在身上的是「{now}」。"]
+        info_a = result.get("item_a_info") or {}
+        info_b = result.get("item_b_info") or {}
+        if info_a:
+            lines.append("其中：" + _item_header(info_a, name_a))
+        if info_b:
+            lines.append("　　　" + _item_header(info_b, name_b))
+        lines.append("")
+        for r in result["rows"]:
+            va, vb = r["item_a"], r["item_b"]
+            diff = r["delta"]
+            if abs(diff) < 1e-9 and r["key"] not in {"attack", "max_hp", "critical_rate"}:
+                continue
+            lines.append(f"· {r['label']}：{_fmt_value(r['key'], va)} ↔ {_fmt_value(r['key'], vb)}  {_fmt_delta(r['key'], diff)}")
+        lines.append("")
+        lines.append(result.get("verdict", ""))
+        links = ((f"只比 {name_a}", f"装备对比 {name_a}"), (f"只比 {name_b}", f"装备对比 {name_b}"))
+        return _card(tuple(lines), links=links, buttons=(("我的装备", "我的装备"), ("我的背包", "我的背包")))
+    cur = str(result.get("current_item") or "空")
+    cand = str(result.get("candidate_item") or "")
+    info_c = result.get("candidate_info") or {}
+    info_cur = result.get("current_info") or {}
+    lines = [f"【{cur} → {cand}】", "---",
+             f"换上之后会这样（{slot}，只算不换）："]
+    head_bits = []
+    if info_c:
+        head_bits.append(_item_header(info_c, cand))
+    if info_cur and cur != "（空）":
+        head_bits.append("现在：" + _item_header(info_cur, cur))
+    if head_bits:
+        lines.append(" · ".join(head_bits))
+        lines.append("")
+    for r in result["rows"]:
+        d = r["delta"]
+        if abs(d) < 1e-9 and r["key"] not in {"attack", "max_hp", "critical_rate"}:
+            continue
+        lines.append(
+            f"· {r['label']}：{_fmt_value(r['key'], r['current'])} → {_fmt_value(r['key'], r['candidate'])}  {_fmt_delta(r['key'], d)}"
+        )
+    lines.append("")
+    lines.append(result.get("verdict", ""))
+    buttons = (("换上它", f"使用 {cand}"), ("我的装备", "我的装备")) if cand else (("我的装备", "我的装备"),)
+    return _card(tuple(lines), buttons=buttons)
 
 
 def format_compare_text(result: dict[str, Any]) -> str:
-    if not result.get("ok"):
-        return str(result.get("message") or result.get("text") or "对比未能完成。")
-    lines = [f"【{result.get('slot', '装备')}属性对比】（预览，不消耗资源）"]
-    if result.get("mode") == "two_items":
-        lines.append(f"A：{result['item_a']['name']}  |  B：{result['item_b']['name']}（当前穿戴：{result.get('current_equipped', '空')}）")
-        lines.append("指标：A相对当前 / B相对当前（B减A）")
-        for r in result["rows"]:
-            da, db, d = r["a_vs_current"], r["b_vs_current"], r["delta"]
-            lines.append(f"{r['label']}：{_fmt_signed(da)} / {_fmt_signed(db)}（B-A {_fmt_signed(d)}）")
-    else:
-        lines.append(f"当前：{result.get('current_item')}  →  候选：{result.get('candidate_item')}")
-        for r in result["rows"]:
-            d = r["delta"]
-            if abs(d) < 1e-6 and r["label"] not in {"攻击", "气血上限", "会心率"}:
-                continue
-            sign = "+" if d > 0 else ""
-            lines.append(f"{r['label']}：{_fmt_num(r['current'])} → {_fmt_num(r['candidate'])}（{sign}{_fmt_num(d)}）")
-    lines.append(result.get("verdict", ""))
-    text = "\n".join(lines)
+    """Plain-text fallback mirroring the card (no markdown, no internal ids)."""
+    reply = format_compare_reply(result)
+    text = reply.plain
     return text[:1500]
 
 
