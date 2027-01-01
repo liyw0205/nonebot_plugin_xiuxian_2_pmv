@@ -80,3 +80,15 @@ def test_nav_and_scheduler_styles_are_non_sticky_and_wrap():
     assert "html .config-workspace .config-categories {" in polish
     assert "flex-wrap: wrap !important;" in polish
     assert ".tab-nav:not(.command-grid .tab-nav)" in polish
+
+
+def test_nav_unselected_items_have_faint_border_and_aligned_flex_layout():
+    polish = (ROOT / "panel_static/components/polish.css").read_text(encoding="utf-8")
+    # Command category buttons must override legacy sidebar width:100% and border-right.
+    assert "html .command-registry-layout .command-category-nav > button {" in polish
+    assert "width: auto !important;" in polish
+    assert "border-right: 0 !important;" in polish
+    # Both unselected config tabs and general section nav buttons get a faint visible border.
+    assert ".config-categories .tab-link {" in polish
+    assert "border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);" in polish
+    assert ".ui-section-nav:not(.app-nav) > button:not([aria-selected='true']):not(.active)" in polish

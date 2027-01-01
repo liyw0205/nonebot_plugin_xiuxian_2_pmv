@@ -250,16 +250,71 @@ html .config-workspace .config-categories {
     border-bottom: 1px solid var(--section-border-color) !important;
 }
 html .config-workspace .config-categories .tab-link {
-    flex: 0 1 auto;
-    white-space: normal;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    justify-content: center;
+    border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    border-radius: 6px;
+    background: var(--bg-secondary, transparent);
+    min-height: 38px;
+}
+html .config-workspace .config-categories .tab-link:hover {
+    border-color: color-mix(in srgb, var(--accent-color) 30%, var(--border-color));
+}
+html .config-workspace .config-categories .tab-link.active,
+html .config-workspace .config-categories .tab-link[aria-selected='true'] {
+    border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color));
+    background: var(--accent-tint);
 }
 html .config-workspace > .tab-content {
     border-left: 0 !important;
     padding-left: 0 !important;
 }
 html .command-registry-layout .command-category-nav {
+    display: flex !important;
+    flex-direction: row !important;
     flex-wrap: wrap !important;
+    align-items: flex-start;
+    justify-content: flex-start;
+    max-height: none !important;
+    gap: 6px !important;
+    padding: 0 0 12px !important;
+    border-right: 0 !important;
     overflow-x: visible !important;
+}
+html .command-registry-layout .command-category-nav > button {
+    flex: 0 0 auto;
+    width: auto !important;
+    min-height: 38px;
+    justify-content: flex-start !important;
+    border: 1px solid color-mix(in srgb, var(--border-color) 70%, transparent);
+    background: var(--bg-secondary, transparent);
+    text-align: left;
+}
+html .command-registry-layout .command-category-nav > button:hover {
+    border-color: color-mix(in srgb, var(--accent-color) 30%, var(--border-color));
+}
+html .command-registry-layout .command-category-nav > button[aria-selected='true'],
+html .command-registry-layout .command-category-nav > button.active {
+    border-color: color-mix(in srgb, var(--accent-color) 35%, var(--border-color));
+    background: var(--accent-tint);
+}
+html .command-registry-layout .command-category-nav .command-category-label {
+    white-space: nowrap;
+}
+/* 页面内通用分区导航（概览/活动/发放中心/更新等）未选中项也给淡框并单行对齐 */
+html .ui-section-nav:not(.app-nav) > button:not([aria-selected='true']):not(.active) {
+    border-color: color-mix(in srgb, var(--border-color) 70%, transparent);
+    background: var(--bg-secondary, transparent);
+}
+html .ui-section-nav > button {
+    white-space: nowrap;
+}
+@media (max-width: 900px) {
+    html .command-registry-layout .command-category-nav {
+        max-height: none !important;
+        overflow-y: visible !important;
+    }
 }
 @media (min-width: 901px) {
     html[data-theme='sky'] .app-nav {
