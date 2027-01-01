@@ -191,7 +191,7 @@ def optimize_md(msg: Union[Message, str, List[Union[Message, str]]]) -> Union[st
     else:
         return _process(msg)
 
-async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=None, button_id=None):
+async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=None, button_id=None, max_messages=None):
     """
     统一消息发送处理器
     :param bot: 机器人实例
@@ -201,6 +201,7 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
         - ([forward_nodes],)
     :param title: 标题
     :param page/page_param: 分页参数
+    :param max_messages: 主代理限流；模式 1/2/4 分片循环最多发送前 N 片，None/负数不限制，0 不发分片
     """
     is_group = is_group_event(event)
     scene = get_chat_scene(event)  # group/private/channel_group/channel_private
@@ -263,11 +264,9 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
         msg = merge_args_to_text(args)
         if not msg or not msg.strip():
             return
-        text_chunks = _send_msg_handler_node_text_chunks(args, 3500, 25)
-        if len(text_chunks) > 1:
-            await _send_msg_handler_plain_chunks(
-                bot, event, text_chunks, is_group, title, _should_reference_reply(bot, event)
-            )
+        if await _send_msg_handler_mode1_fragments(
+            bot, event, args, is_group, title, page, page_param, button_id, max_messages
+        ):
             return
 
         # Markdown 路径
@@ -300,6 +299,10 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
         # 普通文本兜底
         if XiuConfig().message_optimization:
             msg = optimize_message(msg, is_group)        
+        # 纯文本回退前把蓝字语法降级掉，删空的内容按「空白不发」丢弃
+        msg = _send_msg_handler_plain_text(msg)
+        if not msg.strip():
+            return
         if title:
             msg = title + msg
         await handle_send2(bot, event, msg)
@@ -320,7 +323,7 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
             return
 
         elif len(args) == 1 and isinstance(args[0], list):
-            for messages in split_to_groups(args[0]):
+            for messages in _send_msg_handler_limit(split_to_groups(args[0]), max_messages):
                 if isinstance(event, GroupMessageEvent):
                     await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
                 else:
@@ -374,7 +377,8 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
 
         if not merged_content.strip():
             return
-        for index, chunk in enumerate(_send_msg_handler_text_chunks(merged_content, 3500)):
+        forward_fragments = _send_msg_handler_forward_fragments(args, merged_content, 3500, 25, is_group)
+        for index, chunk in enumerate(_send_msg_handler_limit(forward_fragments, max_messages)):
             if index:
                 await asyncio.sleep(0.2)
             messages = [{"type": "node", "data": {"name": name, "uin": uin, "content": chunk}}]
@@ -1363,8 +1367,8 @@ def _send_msg_handler_text_chunks(text: str, max_chars: int = 3500) -> list[str]
     return chunks
 
 
-def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: int = 25) -> list[str]:
-    """把战报节点按节点条数与字符数双重上限聚合为纯文本分片。"""
+def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: int = 25, title=None) -> list[str]:
+    """把战报节点按「字符 ≤max_chars（含标题与节点分隔符）+ 源节点 ≤max_nodes」聚合为纯文本分片。"""
     if len(args) == 1 and isinstance(args[0], (list, tuple)):
         items = [str(m.get("data", {}).get("content", "")) for m in args[0]]
         sep = "\n\n"
@@ -1372,7 +1376,13 @@ def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: i
         items = [str(m) for m in args[2]]
         sep = "\n"
     else:
-        return _send_msg_handler_text_chunks("\n\n".join(str(a) for a in args), max_chars)
+        return _send_msg_handler_text_chunks(_send_msg_handler_plain_text("\n\n".join(str(a) for a in args)), max_chars)
+
+    # 标题会被拼在第 1 片最前面（见 _send_msg_handler_plain_chunks），所以首片预算先扣掉标题长度，
+    # 否则「正文刚好打满 3500 + 标题」这种纯文本回退会超上限。标题自身异常长时最多只扣一半预算，
+    # 避免把整篇战报炸成成千上万个 1 字符分片去刷接口。
+    prefix_len = min(len(str(title or "")), max_chars // 2)
+    first_budget = max(max_chars - prefix_len, 1)
 
     chunks: list[str] = []
     current: list[str] = []
@@ -1387,9 +1397,10 @@ def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: i
         current, current_len = [], 0
 
     for item in items:
-        pieces = _send_msg_handler_text_chunks(item, max_chars)
+        pieces = _send_msg_handler_text_chunks(_send_msg_handler_plain_text(item), first_budget)
         for piece in pieces:
-            if current and (len(current) >= max_nodes or current_len + len(sep) + len(piece) > max_chars):
+            limit_chars = first_budget if not chunks else max_chars
+            if current and (len(current) >= max_nodes or current_len + len(sep) + len(piece) > limit_chars):
                 flush()
             current.append(piece)
             current_len += len(piece) if current_len == 0 else len(sep) + len(piece)
@@ -1407,3 +1418,119 @@ async def _send_msg_handler_plain_chunks(bot, event, chunks, is_group: bool, tit
         if XiuConfig().message_optimization and not reference_reply:
             piece = optimize_message(piece, is_group)
         await handle_send2(bot, event, piece)
+
+
+# 蓝字语法被截断时也可能只剩裸串（"mqqapi://aio/inlinecmd?command=…"），所以裸链接一并清掉
+_BARE_INLINE_CMD_RE = re.compile(r"mqqapi://[^\s)\]]+")
+
+
+def _send_msg_handler_plain_text(text) -> str:
+    """纯文本或转发节点发送前，把 QQ 蓝字语法降级成可读标签（AGENTS.override 红线：不泄漏 mqqapi://）。
+
+    同时覆盖 ``[标签](mqqapi://...)`` 与裸 ``mqqapi://`` 两种写法；降级后只剩空白的内容返回空串，
+    由调用方按「空白不发」丢弃，不会发出空白消息。
+    """
+    content = str(text or "")
+    if "mqqapi://" not in content:
+        return content
+    content = strip_md_command_links(content)
+    content = _BARE_INLINE_CMD_RE.sub("", content)
+    if "mqqapi://" in content:
+        content = content.replace("mqqapi://", "")
+    return content if content.strip() else ""
+
+
+def _send_msg_handler_limit(items, max_messages) -> list:
+    """主代理限流：正整数只发前 N 片，0 一片都不发，None 或负数保持现有全量发送行为。"""
+    chunks = list(items)
+    if max_messages is None or isinstance(max_messages, bool):
+        return chunks
+    try:
+        cap = int(max_messages)
+    except (TypeError, ValueError):
+        return chunks
+    if cap < 0 or len(chunks) <= cap:
+        return chunks
+    logger.warning(f"send_msg_handler: 战报共 {len(chunks)} 片，max_messages={cap}，只发送前 {cap} 片")
+    return chunks[:cap]
+
+
+def _send_msg_handler_is_pagination_menu(page, page_param, button_id) -> bool:
+    """普通分页菜单的页码与按钮靠 MD 模板渲染，不能套用战报分片，否则按钮会被整条丢掉。"""
+    if page is not None:
+        return True
+    if str(page_param or "").strip():
+        return True
+    return _has_button_id(button_id)
+
+
+async def _send_msg_handler_mode1_fragments(bot, event, args, is_group, title, page, page_param, button_id, max_messages) -> bool:
+    """模式 1 的战报分片发送；返回 True 表示本轮已按分片处理完（含被限流后一片都不发）。
+
+    普通分页菜单的页码与按钮由 MD/模板渲染，标题在那里是独立字段，所以正文没超出单条预算时
+    原样交回 MD 路径；只有正文本身也超预算的菜单才退回分片纯文本保底送达（不受 max_messages 影响，
+    菜单不是战报）。战报按「字符 ≤3500（含标题与分隔符）+ 源节点 ≤25」双限分片。
+    """
+    is_menu = _send_msg_handler_is_pagination_menu(page, page_param, button_id)
+    if is_menu and len(_send_msg_handler_node_text_chunks(args, 3500, 25)) <= 1:
+        return False
+    chunks = _send_msg_handler_node_text_chunks(args, 3500, 25, title=title)
+    limited = chunks if is_menu else _send_msg_handler_limit(chunks, max_messages)
+    if len(chunks) <= 1 and len(limited) == len(chunks):
+        return False  # 未超双限也没被限流：保留原有 MD/模板与纯文本回退路径
+    await _send_msg_handler_plain_chunks(
+        bot, event, limited, is_group, title, _should_reference_reply(bot, event)
+    )
+    return True
+
+
+def _send_msg_handler_forward_contents(args):
+    """还原模式 4 的源节点正文与合并分隔符；入参形状不认识时返回 None，交回整段字符切分。"""
+    if len(args) == 1 and isinstance(args[0], (list, tuple)):
+        contents = []
+        for item in args[0]:
+            if not isinstance(item, dict) or "content" not in (item.get("data") or {}):
+                return None
+            contents.append(str(item["data"]["content"]))
+        return contents, "\n\n"
+    if len(args) == 3 and isinstance(args[2], (list, tuple)):
+        return [str(m) for m in args[2]], "\n"
+    return None
+
+
+def _send_msg_handler_forward_fragments(args, merged_content, max_chars: int = 3500, max_nodes: int = 25, is_group: bool = False) -> list[str]:
+    """模式 4：按「字符 ≤max_chars（含节点分隔符）+ 源节点 ≤max_nodes」把战报节点合并成分片正文。
+
+    超长单节点继续按字符切分且不丢字；空白分片直接丢弃（空白不发）；源节点结构还原不了时退回
+    merged_content 的整段切分，保证纯文本回退仍然可用；转发节点是纯文本，蓝字语法在这里先降级。
+    """
+    parsed = _send_msg_handler_forward_contents(args)
+    if parsed is None:
+        return _send_msg_handler_text_chunks(_send_msg_handler_plain_text(merged_content), max_chars)
+
+    contents, sep = parsed
+    chunks: list[str] = []
+    current: list[str] = []
+    current_len = 0
+    node_count = 0
+
+    def flush():
+        nonlocal current, current_len, node_count
+        if current:
+            text = sep.join(current).strip()
+            if text:
+                chunks.append(text)
+        current, current_len, node_count = [], 0, 0
+
+    for content in contents:
+        if XiuConfig().message_optimization:
+            content = optimize_message(content, is_group)
+        pieces = _send_msg_handler_text_chunks(_send_msg_handler_plain_text(content), max_chars)
+        for piece in pieces:
+            if current and (node_count >= max_nodes or current_len + len(sep) + len(piece) > max_chars):
+                flush()
+            current.append(piece)
+            current_len += len(piece) if current_len == 0 else len(sep) + len(piece)
+            node_count += 1
+    flush()
+    return chunks
