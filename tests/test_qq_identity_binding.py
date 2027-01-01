@@ -340,6 +340,62 @@ class QqIdentityBindingTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
             self.assertEqual(player.query_one("SELECT item FROM user_xiuxian WHERE user_id=?", (QQ_1,))["item"], "随身物品")
 
+    def test_migration_retries_only_blocked_admin_step_after_cleanup_commit(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.admin.id_update_repository import AdminIdUpdateSqlRepository
+
+        self._add_profile(OPENID_1, "旧身", stone=234)
+        self._add_profile("OTHER", "其他玩家", stone=678)
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as game:
+            game.execute("INSERT INTO extra_user VALUES(?, '旧残留')", (QQ_1,))
+        (self.players_dir / QQ_1).mkdir()
+        (self.players_dir / QQ_1 / "save").write_text("旧残留", encoding="utf-8")
+        (self.players_dir / OPENID_1).mkdir()
+        (self.players_dir / OPENID_1 / "save").write_text("原存档", encoding="utf-8")
+        args = dict(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+
+        def interrupted():
+            raise OSError("stop after cleanup")
+
+        service = self._service(migrator=interrupted)
+        self.assertFalse(service.handle(**args)[0])
+        plan = service.inspector.pending(APPID_A, OPENID_1)
+        with DatabaseUnitOfWork(self.databases["game_db"], read_only=True) as game:
+            self.assertIsNone(game.query_one("SELECT * FROM extra_user WHERE user_id=?", (QQ_1,)))
+            self.assertEqual(OperationLedger().get(game, plan["op"], "info.qq-binding.game_db").status, "applied")
+
+        # Simulate a competing job and the terminal rejection left by an older binder.
+        admin = AdminIdUpdateSqlRepository(self.databases, self.players_dir)
+        with patch.object(admin, "_after_database_step", side_effect=OSError("stop other job")):
+            self.assertEqual(admin.update("other-job", "OTHER", "MOVED").code, "needs_reconcile")
+        blocked = admin.update(plan["op"], OPENID_1, QQ_1)
+        self.assertEqual((blocked.status, blocked.code), ("rejected", "reconcile_pending"))
+        _PENDING_CHOICES.clear()
+        self.assertFalse(self._service().handle(**args)[0])
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertTrue(admin.update("other-job", "OTHER", "MOVED").ok)
+
+        # Interrupt the new attempt too. Its own partial migration must resume in place.
+        with patch.object(AdminIdUpdateSqlRepository, "_after_database_step", side_effect=OSError("stop retry")):
+            self.assertFalse(self._service().handle(**args)[0])
+        self.assertIsNone(self.inspector_profile(OPENID_1))
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        ok, message = self._service().handle(**args)
+        self.assertTrue(ok, message)
+        self.assertEqual(resolve_bound_active_id(APPID_A, OPENID_1), QQ_1)
+        self.assertEqual(self.inspector_profile(QQ_1)["stone"], 234)
+        self.assertEqual(self.inspector_profile("MOVED")["stone"], 678)
+        self.assertEqual((self.players_dir / QQ_1 / "save").read_text(encoding="utf-8"), "原存档")
+        archived = list((self.root / "qq_bind_archived_dirs").glob(f"{QQ_1}_*/save"))
+        self.assertEqual([p.read_text(encoding="utf-8") for p in archived], ["旧残留"])
+        with DatabaseUnitOfWork(self.databases["game_db"], read_only=True) as game:
+            ledger = OperationLedger()
+            self.assertEqual(ledger.get(game, plan["op"], "admin.id-update").outcome().code, "reconcile_pending")
+            self.assertEqual(ledger.get(game, plan["op"], "info.qq-binding").status, "applied")
+            self.assertEqual(game.query_one("SELECT count(*) AS n FROM operation_audit "
+                                            "WHERE action='info.qq-binding.game_db'")["n"], 1)
+            self.assertEqual(game.query_one("SELECT count(*) AS n FROM operation_ledger "
+                                            "WHERE action='admin.id-update' AND status='rejected'")["n"], 1)
+
     def test_migration_conflict_never_recleans_a_new_qq_profile(self) -> None:
         self._add_profile(OPENID_1, "旧身", stone=123)
         def register_new_qq(operation_id, old_id, new_id):
@@ -361,6 +417,8 @@ class QqIdentityBindingTests(unittest.TestCase):
         snapshot = '{"status":"planned","task_id":"frozen-battle"}'
         with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
             player.execute("CREATE TABLE map_combat_settlement(user_id TEXT PRIMARY KEY,snapshot TEXT)")
+            # Reading unrelated snapshots would trigger a UTF-8 decoding failure.
+            player.execute("INSERT INTO map_combat_settlement VALUES('OTHER', CAST(X'FF' AS TEXT))")
             player.execute("INSERT INTO map_combat_settlement VALUES(?,?)", (OPENID_1, snapshot))
         ok, msg = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
         self.assertFalse(ok, msg)
@@ -370,6 +428,50 @@ class QqIdentityBindingTests(unittest.TestCase):
         with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
             self.assertEqual(player.query_one("SELECT snapshot FROM map_combat_settlement WHERE user_id=?",
                                               (OPENID_1,))["snapshot"], snapshot)
+
+    def test_map_query_error_stops_binding_without_cleaning_target(self) -> None:
+        self._add_profile(OPENID_1, "旧身", stone=123)
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            player.execute("CREATE TABLE map_combat_settlement(user_id TEXT PRIMARY KEY, broken TEXT)")
+            player.execute("INSERT INTO map_combat_settlement VALUES(?, '待核对')", (QQ_1,))
+        ok, message = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        self.assertFalse(ok, message)
+        self.assertIn("定位号", message)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertEqual(self.inspector_profile(OPENID_1)["stone"], 123)
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
+            self.assertEqual(player.query_one("SELECT broken FROM map_combat_settlement WHERE user_id=?",
+                                              (QQ_1,))["broken"], "待核对")
+
+    def test_confirmation_rechecks_map_battles_for_discarded_profile_and_avatar(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player
+
+        avatar = "AVATAR_PENDING"
+        self._add_profile(avatar, "化身")
+        (self.players_dir / OPENID_1).mkdir()
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            apply_avatar_identity_player(player)
+            player.execute("INSERT INTO avatar VALUES(?,?,?,?,?)", (OPENID_1, OPENID_1, avatar, avatar, "2026"))
+            player.execute("CREATE TABLE map_combat_settlement(user_id TEXT PRIMARY KEY,snapshot TEXT)")
+            player.execute("INSERT INTO map_combat_settlement VALUES('OTHER', 'unrelated')")
+        service = self._choose_qq()
+        for uid in (OPENID_1, avatar):
+            with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+                player.execute("INSERT INTO map_combat_settlement VALUES(?, 'planned')", (uid,))
+            ok, message = self._confirm(service)
+            self.assertFalse(ok, message)
+            self.assertIn("地图", message)
+            self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+            self.assertTrue((self.players_dir / OPENID_1).is_dir())
+            self.assertIsNotNone(self.inspector_profile(OPENID_1))
+            self.assertIsNotNone(self.inspector_profile(avatar))
+            with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+                self.assertEqual(player.query_one("SELECT snapshot FROM map_combat_settlement WHERE user_id=?",
+                                                  (uid,))["snapshot"], "planned")
+                player.execute("UPDATE map_combat_settlement SET snapshot='' WHERE user_id=?", (uid,))
+        ok, message = self._confirm(service)
+        self.assertTrue(ok, message)
+        self.assertEqual(self.inspector_profile(QQ_1)["stone"], 888)
 
     def test_delete_discarded_profile_cleans_orphan_avatars_and_unbinds_partner(self) -> None:
         from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player

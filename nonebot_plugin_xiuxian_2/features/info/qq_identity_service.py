@@ -144,28 +144,8 @@ class QqIdentityService:
                 return False, "绑定已切换，请重新查询绑定状态。"
             return self._verified(openid, appid, target_qq, binding, detail)
 
-    _PENDING_MAP_HINT = (
-        "你的旧身份还有未结算的地图节点战斗。请先完成该场战斗的结算，或按提示明确放弃并核对后，再重新绑定。\n"
-        "本次未迁移、未删除任何存档。"
-    )
-
-    def _pending_map_battles(self, user_ids) -> list[str]:
-        """返回仍持有未结算地图节点战斗计划的候选ID（快照为空的已结算行不算）。"""
-        player_db = self.databases.get("player_db")
-        if player_db is None:
-            return []
-        wanted = {str(x) for x in user_ids}
-        try:
-            with DatabaseUnitOfWork(player_db, read_only=True) as uow:
-                rows = uow.query_all("SELECT user_id, snapshot FROM map_combat_settlement")
-        except sqlite3.Error:
-            return []  # 旧库没有地图模块时视为无待结算。
-        return [str(r["user_id"]) for r in rows
-                if str(r["user_id"]) in wanted and str(r["snapshot"] or "").strip()]
-
     def _verified(self, openid, appid, target_qq, binding, detail):
-        if self._pending_map_battles((openid, target_qq)):
-            return False, self._PENDING_MAP_HINT
+        self.inspector.check_map_battles(openid, target_qq)
         existing = [binding["qq_id"], binding["active_user_id"]] if binding else None
         legacy = self.inspector.pending_migration(appid, openid, target_qq)
         if legacy:
@@ -236,14 +216,17 @@ class QqIdentityService:
 
         with exclusive_id_mutation_lock(self.databases["game_db"]):
             self.inspector.clean(plan)
+            if plan["migrate"]:
+                migration_op = self.inspector.migration_operation_id(plan)
         invalidate_all_user_id_cache_if_initialized()
         if plan["migrate"]:
-            # Admin updates acquire their own interprocess lock. Always replay
-            # this operation even when only the game.db step was committed.
-            result = self._id_migrator().update(plan["op"], plan["owner"], plan["qq"])
+            # Admin updates acquire their own interprocess lock.
+            result = self._id_migrator().update(migration_op, plan["owner"], plan["qq"])
             if not result.ok:
                 if result.code == "user_id_conflict":
                     return False, "目标QQ存档或目录已被占用，已停止迁移，请联系管理员核对。"
+                if result.code == "reconcile_pending":
+                    return False, "其他身份操作尚未完成，请等待恢复后重发原绑定指令。"
                 return False, self._recovery_hint(plan)
         with exclusive_id_mutation_lock(self.databases["game_db"]):
             self.inspector.finish(plan)
@@ -276,9 +259,6 @@ class QqIdentityService:
                 c for c in pending["candidates"] if c != pending["qq_id"]
             )
             drop_ids = [c for c in pending["candidates"] if c != keep_id]
-            # 未结算战斗快照按旧 user_id 寻址：删除候选会让待结计划永远无法结算，先停止且不删除。
-            if self._pending_map_battles(drop_ids):
-                return False, self._PENDING_MAP_HINT
             pending.pop("plan", None)
             plan = self.inspector.freeze(appid=appid, owner=openid, qq=pending["qq_id"], keep=keep_id,
                                          drop=drop_ids[0], binding=pending["binding"])

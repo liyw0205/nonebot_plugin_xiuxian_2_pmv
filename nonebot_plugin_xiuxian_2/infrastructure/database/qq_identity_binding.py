@@ -251,6 +251,7 @@ class BindingConflict(Exception):
 
 
 _ACTION = "info.qq-binding"
+_MIGRATION_ACTION = "admin.id-update"
 _DATABASES = ("game_db", "player_db", "impart_db", "trade_db")
 
 
@@ -270,6 +271,22 @@ def _profile(game, uid):
     if not row:
         return None
     return [row.get(key) for key in ("rid", "user_name", "create_time")]
+
+
+def _check_map_battles(player, user_ids):
+    # Old installations can lack the map table. Any other read failure must
+    # stop the binding rather than allow an unverified cleanup.
+    if not player.query_one("SELECT 1 FROM sqlite_master WHERE type='table' "
+                            "AND name='map_combat_settlement' COLLATE NOCASE"):
+        return
+    ids = tuple(dict.fromkeys(uid for uid in user_ids if uid))
+    if not ids:
+        return
+    placeholders = ','.join('?' for _ in ids)
+    rows = player.query_all(f"SELECT snapshot FROM map_combat_settlement WHERE user_id IN ({placeholders})", ids)
+    if any(str(row["snapshot"] or "").strip() for row in rows):
+        raise BindingConflict("相关身份或化身还有未结算的地图节点战斗，已暂停绑定。请先完成结算，"
+                              "或按提示明确放弃并核对后，再重发原指令。")
 
 
 def _tables(uow):
@@ -319,20 +336,52 @@ class PlayerDataInspector:
         with DatabaseUnitOfWork(self.game, read_only=True) as game:
             return {uid: _profile(game, uid) for uid in uids}
 
+    def check_map_battles(self, *uids):
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
+            _check_map_battles(player, uids)
+
+    @staticmethod
+    def _pending_id_update(game):
+        if game.query_one("SELECT 1 FROM admin_id_swap_operations "
+                          "WHERE status IN ('started','needs_reconcile') LIMIT 1"):
+            raise BindingConflict("角色交换尚未完成，请先恢复原操作。")
+        row = game.query_one("SELECT operation_id FROM admin_id_update_operations "
+                             "WHERE status IN ('started','needs_reconcile') LIMIT 1")
+        return row["operation_id"] if row else None
+
     def pending_migration(self, appid, owner, qq):
         with DatabaseUnitOfWork(self.game, read_only=True) as game:
-            row = game.query_one("SELECT operation_id FROM admin_id_update_operations "
-                                 "WHERE status IN ('started','needs_reconcile') LIMIT 1")
-            if row:
-                op = row["operation_id"]
-                old = f"qq-bind-migrate:{appid}:{owner}:{qq}"
-                if op == old or op.startswith(old + ":"):
-                    return op
+            op = self._pending_id_update(game)
+            old = f"qq-bind-migrate:{appid}:{owner}:{qq}"
+            if op and op != old and not op.startswith(old + ":"):
                 raise BindingConflict("原身份迁移尚未完成，请先恢复原操作。")
-            if game.query_one("SELECT 1 FROM admin_id_swap_operations "
-                              "WHERE status IN ('started','needs_reconcile') LIMIT 1"):
-                raise BindingConflict("角色交换尚未完成，请先恢复原操作。")
-        return None
+            return op
+
+    def migration_operation_id(self, plan) -> str:
+        """Retry only pre-plan contention. Never rotate the cleanup or a started migration."""
+        digest = request_hash({"old_id": plan["owner"], "new_id": plan["qq"]})
+        op = plan["op"]
+        attempt = 0
+        with self._locked_databases() as db:
+            game = db["game_db"]
+            while (receipt := self.ledger.get(game, op, _MIGRATION_ACTION)) is not None:
+                if receipt.request_hash != digest:
+                    raise BindingConflict("身份迁移参数不一致，请联系管理员核对。")
+                if receipt.status != "rejected":
+                    return op
+                outcome = receipt.outcome()
+                if not outcome or outcome.code != "reconcile_pending":
+                    return op
+                if game.query_one("SELECT 1 FROM admin_id_update_operations WHERE operation_id=?", (op,)):
+                    raise BindingConflict("身份迁移计划与回执不一致，请联系管理员核对。")
+                # A restart follows the same receipt chain, including a retry that
+                # has already committed one database or is waiting to switch IDs.
+                attempt += 1
+                op = f"{plan['op']}:migration:{attempt}"
+            if self._pending_id_update(game):
+                raise BindingConflict("其他身份迁移尚未完成，请等待恢复后重发原绑定指令。")
+            self._validate(db, plan)
+            return op
 
     def bind_without_cleanup(self, appid, owner, qq, active, binding):
         with DatabaseUnitOfWork(self.game, immediate=True, require_exists=True) as game:
@@ -422,6 +471,7 @@ class PlayerDataInspector:
 
     def _validate(self, db, plan):
         game, player = db["game_db"], db["player_db"]
+        _check_map_battles(player, [plan["keep"], *plan["ids"]])
         protected = self._check_bindings(game, plan)
         protected.add(plan["keep"])
         avatars = _owned_avatars(player, plan["ids"][0], protected)
@@ -486,15 +536,16 @@ class PlayerDataInspector:
         for name, table, columns in _tables(uow):
             if "user_id" not in columns or (plan["migrate"] and key == "game_db" and name == "user_xiuxian"):
                 continue
+            user_column = "user_id" if name == "map_combat_settlement" else "CAST(user_id AS TEXT)"
             for uid in plan["ids"]:
                 if name == "partner" and "partner_id" in columns:
                     uow.execute("UPDATE partner SET partner_id=NULL,bind_time=NULL,affection=0 "
                                 "WHERE CAST(partner_id AS TEXT)=?", (uid,))
                     if uow.query_one("SELECT 1 FROM partner WHERE CAST(partner_id AS TEXT)=?", (uid,)):
                         raise RuntimeError("partner unbind was not applied")
-                cursor = uow.execute(f"DELETE FROM {table} WHERE CAST(user_id AS TEXT)=?", (uid,))
+                cursor = uow.execute(f"DELETE FROM {table} WHERE {user_column}=?", (uid,))
                 changed += int(cursor.rowcount > 0)
-                if uow.query_one(f"SELECT 1 FROM {table} WHERE CAST(user_id AS TEXT)=?", (uid,)):
+                if uow.query_one(f"SELECT 1 FROM {table} WHERE {user_column}=?", (uid,)):
                     raise RuntimeError("player cleanup was not applied")
         return changed
 
