@@ -117,21 +117,24 @@ ARENA_CHALLENGE_STAMINA_COST = 0
 
 
 def _arena_fight(user_id, opponent_id, bot_id, operation_id):
-    random_state = random.getstate()
+    import hashlib
+    from ...combat_settlement.engine import _battle_random_source
+    seed_int = int.from_bytes(hashlib.sha256(f"arena:{operation_id}".encode("utf-8")).digest(), "big")
+    rng = random.Random(seed_int)
+    players = []
+    for team_id, current_id in enumerate((user_id, opponent_id)):
+        data = get_players_attributes(current_id)
+        attributes = data["属性"]
+        attributes["natal_data"] = data.get("本命法宝")
+        player = Entity(attributes, team_id=team_id)
+        apply_player_buffs(player, data)
+        players.append(player)
+    token = _battle_random_source.set(rng)
     try:
-        random.seed(operation_id)
-        players = []
-        for team_id, current_id in enumerate((user_id, opponent_id)):
-            data = get_players_attributes(current_id)
-            attributes = data["属性"]
-            attributes["natal_data"] = data.get("本命法宝")
-            player = Entity(attributes, team_id=team_id)
-            apply_player_buffs(player, data)
-            players.append(player)
         # BattleSystem requires two teams, not a single flat player list.
         return BattleSystem([players[0]], [players[1]], bot_id).run_battle()
     finally:
-        random.setstate(random_state)
+        _battle_random_source.reset(token)
 
 
 def _arena_final_vitals(status_list, user_id, fallback):
@@ -353,8 +356,9 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
                 await handle_send(bot, event, "对手角色数据不可用，请重新查看；本次未结算挑战。")
                 return
             opponent_arena = arena_opponent_application.state(opponent_id)
-            battle_messages, winner, status_list = _arena_fight(
-                user_id, opponent_id, bot.self_id, operation_id
+            import asyncio as _asyncio
+            battle_messages, winner, status_list = await _asyncio.to_thread(
+                _arena_fight, user_id, opponent_id, bot.self_id, operation_id
             )
             final_challenger = _arena_final_vitals(status_list, user_id, challenger_player)
             final_opponent = _arena_final_vitals(status_list, opponent_id, opponent_player)

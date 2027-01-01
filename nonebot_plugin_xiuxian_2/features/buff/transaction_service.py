@@ -2940,28 +2940,9 @@ class NormalPvpSettlementService:
             return self._saved_result(row[1])
 
     @staticmethod
-    def calculate_battle(challenger_id, opponent_id, bot_id=0):
-        players = [get_players_attributes(challenger_id), get_players_attributes(opponent_id)]
-        entities = []
-        for team_id, player in enumerate(players):
-            attributes = player["属性"]
-            attributes["natal_data"] = player.get("本命法宝")
-            entity = Entity(attributes, team_id=team_id)
-            apply_player_buffs(entity, player)
-            entities.append(entity)
-        messages, winner, statuses = BattleSystem([entities[0]], [entities[1]], bot_id).run_battle()
-        final = {}
-        for item in statuses:
-            for attributes in item.values():
-                hp_multiplier = float(attributes.get("hp_multiplier", 1) or 1)
-                mp_multiplier = float(attributes.get("mp_multiplier", 1) or 1)
-                final[str(attributes["user_id"])] = (
-                    max(1, int(float(attributes.get("hp", 1)) / hp_multiplier)),
-                    max(1, int(float(attributes.get("mp", 1)) / mp_multiplier)),
-                )
-        winner_id = "" if winner == 2 else str((challenger_id, opponent_id)[winner])
-        winner_name = "没有人" if winner == 2 else str(players[winner]["属性"]["nickname"])
-        return messages, winner_id, winner_name, final
+    def calculate_battle(challenger_id, opponent_id, bot_id=0, random_source=None):
+        from .pvp_battle import calculate_battle as _calc
+        return _calc(challenger_id, opponent_id, bot_id, random_source=random_source)
 
     def settle(
         self,

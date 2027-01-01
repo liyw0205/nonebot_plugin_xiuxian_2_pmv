@@ -13,7 +13,7 @@ def format_number(num):
             formatted = formatted[:-2]
         return formatted
 
-def number_to(num):
+def _number_to_impl(num):
     """带中文单位的格式化（精确到小数点后2位）"""
     units = [
         "",
@@ -94,3 +94,21 @@ def number_to(num):
         result = f"-{result}"
 
     return result
+
+
+
+
+_NUMBER_TO_INT_CACHE: dict[int, str] = {}
+
+
+def number_to(num):
+    if type(num) is int:
+        cached = _NUMBER_TO_INT_CACHE.get(num)
+        if cached is not None:
+            return cached
+        value = _number_to_impl(num)
+        if len(_NUMBER_TO_INT_CACHE) >= 16384:
+            _NUMBER_TO_INT_CACHE.clear()
+        _NUMBER_TO_INT_CACHE[num] = value
+        return value
+    return _number_to_impl(num)
