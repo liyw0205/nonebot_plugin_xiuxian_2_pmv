@@ -119,6 +119,11 @@
                     <li><a href="{{ url_for('backups') }}" data-refresh-page="true" {% if is_active('backups') %}class="active"{% endif %}><i class="fas fa-box-archive"></i><span>备份管理</span></a></li>
                     <li><a href="{{ url_for('update') }}" data-refresh-page="true" {% if is_active('update') %}class="active"{% endif %}><i class="fas fa-rotate"></i><span>检测更新</span></a></li>
                     <li><a href="{{ url_for('scheduler_management') }}" data-refresh-page="true" {% if is_active('scheduler_management') %}class="active"{% endif %}><i class="fas fa-clock"></i><span>定时任务</span></a></li>
+                    {% if _ops_nav_urls is defined %}
+                    {% for href, label, icon, ep in _ops_nav_urls %}
+                    <li><a href="{{ href }}" data-refresh-page="true" {% if is_active(ep) %}class="active"{% endif %}><i class="fas {{ icon }}"></i><span>{{ label }}</span></a></li>
+                    {% endfor %}
+                    {% endif %}
                 </ul>
             </nav>
 

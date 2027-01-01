@@ -5303,6 +5303,46 @@
       "permission": "admin"
     },
     {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/economy-analytics",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/inspection",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/monitor-ops",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/players/<path:user_id>",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/admin/players/search",
+      "permission": "admin"
+    },
+    {
       "feature": "arena",
       "methods": [
         "POST"
@@ -6437,6 +6477,14 @@
       "methods": [
         "GET"
       ],
+      "path": "/pages/economy-analytics",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
       "path": "/pages/economy_logs",
       "permission": "admin"
     },
@@ -6445,7 +6493,23 @@
       "methods": [
         "GET"
       ],
+      "path": "/pages/inspection",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
       "path": "/pages/logs",
+      "permission": "admin"
+    },
+    {
+      "feature": "runtime_web",
+      "methods": [
+        "GET"
+      ],
+      "path": "/pages/players",
       "permission": "admin"
     },
     {

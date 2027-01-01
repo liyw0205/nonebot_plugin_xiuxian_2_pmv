@@ -56,7 +56,12 @@ def create_app(
     """Create the refactored Flask app without importing the legacy global app."""
     from flask import Flask, g, request, session
 
+    from pathlib import Path
+    from jinja2 import ChoiceLoader, FileSystemLoader
+
     app = Flask(__name__)
+    _panel_dir = Path(__file__).resolve().parent / "panel_templates"
+    app.jinja_loader = ChoiceLoader([app.jinja_loader, FileSystemLoader(str(_panel_dir))])
     context = context or build_runtime_context()
     settings = context.settings
     configured_secret = settings.get("web_secret_key", "") if settings is not None and hasattr(settings, "get") else ""
@@ -510,6 +515,17 @@ def create_app(
     )
     app.register_blueprint(economy_logs_blueprint(application=economy_ledger, permission=has_permission))
     app.register_blueprint(pages_blueprint(context=context, permission=has_permission))
+    from .blueprints.operations_admin import create_blueprint as operations_admin_blueprint
+    app.register_blueprint(operations_admin_blueprint(context=context, permission=has_permission))
+
+    @app.context_processor
+    def _inject_ops_nav():
+        from flask import url_for as _url_for
+        return {"_ops_nav_urls": (
+            (_url_for("operations_admin.players_page"), "玩家综合查询", "fa-magnifying-glass", "operations_admin.players_page"),
+            (_url_for("operations_admin.inspection_page"), "只读巡检", "fa-circle-info", "operations_admin.inspection_page"),
+            (_url_for("operations_admin.economy_page"), "经济分析", "fa-chart-line", "operations_admin.economy_page"),
+        )}
     app.register_blueprint(create_legacy_blueprint(has_permission))
     for blueprint in feature_blueprints:
         app.register_blueprint(blueprint)
