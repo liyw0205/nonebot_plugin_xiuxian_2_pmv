@@ -15,10 +15,15 @@ from typing import Any, Callable
 from urllib.parse import quote, unquote, urljoin, urlsplit
 from xml.etree import ElementTree as ET
 
-from .schemas import MAX_CLOUD_LIST_BYTES, MAX_CLOUD_LIST_ENTRIES
+from .schemas import MAX_CLOUD_LIST_BYTES
 
 LOCAL_KEEP_DAYS = 7
 CLOUD_KEEP_DAYS = 10
+# Background retention cleans in bounded batches instead of sharing the
+# 1000-item interactive listing cap. Large historical backlogs are listed in
+# full (bounded by bytes) and drained oldest-first across several passes.
+CLOUD_CLEANUP_MAX_LIST_BYTES = 16 * 1024 * 1024
+CLOUD_CLEANUP_DELETE_LIMIT = 600
 _NAMES = {
     "": re.compile(r"backup_\d{8}_\d{6}_[A-Za-z0-9._+-]+\.zip\Z"),
     "db_backup": re.compile(r"db_backup_\d{8}_\d{6}(?:_\d+)?\.zip\Z"),
@@ -52,91 +57,112 @@ def _cloud_entry_name(directory_url: str, href: str, folder: str) -> str | None:
     return name
 
 
-def cleanup_cloud_backups(paths: dict[str, Any], now: datetime, *, request, delete) -> tuple[bool, str]:
-    """Bounded, non-redirecting DAV cleanup, never deleting arbitrary hrefs."""
-    errors: list[str] = []
-    checked = deleted = 0
-    cutoff = now.timestamp() - timedelta(days=CLOUD_KEEP_DAYS).total_seconds()
-    root = paths["plugin_url"].rstrip("/")
+def _propfind_entries(directory_url, paths, request):
+    """Fetch a non-redirecting Depth:1 listing bounded by cleanup byte budget."""
     body = b'<d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/><d:resourcetype/></d:prop></d:propfind>'
     ns = {"d": "DAV:"}
+    response = None
+    try:
+        response = request("PROPFIND", directory_url, data=body, headers={"Depth": "1"},
+                           auth=paths["auth"], timeout=30, stream=True, allow_redirects=False)
+        status = int(getattr(response, "status_code", 0))
+        if status == 404:
+            return None  # This type has not been backed up yet.
+        if status not in {200, 207}:
+            raise ValueError(f"PROPFIND失败 HTTP {status}")
+        iterator = getattr(response, "iter_content", None)
+        chunks = iterator(chunk_size=64 * 1024) if callable(iterator) else (getattr(response, "content", b""),)
+        payload = bytearray()
+        for chunk in chunks:
+            if not chunk:
+                continue
+            payload.extend(chunk)
+            if len(payload) > CLOUD_CLEANUP_MAX_LIST_BYTES:
+                raise ValueError("WebDAV 响应超过清理列表大小限制")
+        if b"<!doctype" in payload.lower() or b"<!entity" in payload.lower():
+            raise ValueError("WebDAV XML 不允许声明实体")
+        return ET.fromstring(payload).findall("d:response", ns)
+    finally:
+        close = getattr(response, "close", None)
+        if callable(close):
+            close()
+
+
+def _expired_cloud_entries(entries, directory_url, folder, cutoff):
+    """Return (created_ts, name, file_url) for expired direct-child backups, oldest first."""
+    ns = {"d": "DAV:"}
+    candidates = []
     seen: set[str] = set()
+    checked = 0
+    for entry in entries:
+        name = _cloud_entry_name(directory_url, entry.findtext("d:href", "", ns), folder)
+        if name is None:
+            continue
+        prop = None
+        for propstat in entry.findall("d:propstat", ns):
+            prop_status = propstat.findtext("d:status", "", ns)
+            if not prop_status or re.search(r"\s200(?:\s|$)", prop_status):
+                prop = propstat.find("d:prop", ns)
+                if prop is not None:
+                    break
+        if prop is None or prop.find("d:resourcetype/d:collection", ns) is not None:
+            continue
+        modified = prop.findtext("d:getlastmodified", "", ns)
+        try:
+            created = parsedate_to_datetime(modified)
+            if created.tzinfo is None:
+                continue
+        except (TypeError, ValueError):
+            continue
+        file_url = directory_url + "/" + quote(name, safe="")
+        if file_url in seen:
+            continue
+        seen.add(file_url)
+        checked += 1
+        if created.timestamp() < cutoff:
+            candidates.append((created.timestamp(), name, file_url))
+    candidates.sort(key=lambda row: row[0])
+    return checked, candidates
+
+
+def cleanup_cloud_backups(paths: dict[str, Any], now: datetime, *, request, delete) -> tuple[bool, str]:
+    """Bounded, non-redirecting DAV cleanup, never deleting arbitrary hrefs.
+
+    Backlogs larger than the interactive listing limit are drained in bounded
+    rounds of oldest-first batches instead of failing closed on a count check.
+    """
+    errors: list[str] = []
+    checked_total = deleted_total = 0
+    cutoff = now.timestamp() - timedelta(days=CLOUD_KEEP_DAYS).total_seconds()
+    root = paths["plugin_url"].rstrip("/")
     for folder, key in (("", "plugin_url"), ("db_backup", "db_url"), ("config_backups", "config_url")):
         directory_url = paths[key].rstrip("/")
         expected = root + ("/" + folder if folder else "")
         if directory_url != expected:
             errors.append(f"{key}: 云端目录不在统一备份根目录")
             continue
-        response = None
         try:
-            response = request("PROPFIND", directory_url, data=body, headers={"Depth": "1"},
-                               auth=paths["auth"], timeout=30, stream=True, allow_redirects=False)
-            status = int(getattr(response, "status_code", 0))
-            if status == 404:
-                continue  # This type has not been backed up yet.
-            if status not in {200, 207}:
-                raise ValueError(f"PROPFIND失败 HTTP {status}")
-            iterator = getattr(response, "iter_content", None)
-            chunks = iterator(chunk_size=64 * 1024) if callable(iterator) else (getattr(response, "content", b""),)
-            payload = bytearray()
-            for chunk in chunks:
-                if not chunk:
-                    continue
-                payload.extend(chunk)
-                if len(payload) > MAX_CLOUD_LIST_BYTES:
-                    raise ValueError("WebDAV 响应超过大小限制")
-            if b"<!doctype" in payload.lower() or b"<!entity" in payload.lower():
-                raise ValueError("WebDAV XML 不允许声明实体")
-            entries = ET.fromstring(payload).findall("d:response", ns)
-            if len(entries) > MAX_CLOUD_LIST_ENTRIES:
-                raise ValueError("云端备份条目超过限制")
-            for entry in entries:
-                name = _cloud_entry_name(directory_url, entry.findtext("d:href", "", ns), folder)
-                if name is None:
-                    continue
-                prop = None
-                for propstat in entry.findall("d:propstat", ns):
-                    prop_status = propstat.findtext("d:status", "", ns)
-                    if not prop_status or re.search(r"\s200(?:\s|$)", prop_status):
-                        prop = propstat.find("d:prop", ns)
-                        if prop is not None:
-                            break
-                if prop is None or prop.find("d:resourcetype/d:collection", ns) is not None:
-                    continue
-                modified = prop.findtext("d:getlastmodified", "", ns)
-                try:
-                    created = parsedate_to_datetime(modified)
-                    if created.tzinfo is None:
-                        continue
-                except (TypeError, ValueError):
-                    continue
-                file_url = directory_url + "/" + quote(name, safe="")
-                if file_url in seen:
-                    continue
-                seen.add(file_url)
-                checked += 1
-                if created.timestamp() >= cutoff:
-                    continue
-                deletion = None
-                try:
-                    deletion = delete(file_url, auth=paths["auth"], timeout=20, allow_redirects=False)
-                    status = int(getattr(deletion, "status_code", 0))
-                    if status not in {200, 202, 204}:
-                        raise ValueError(f"删除失败 HTTP {status}")
-                    deleted += 1
-                except Exception as exc:
-                    errors.append(f"{name}: {exc}")
-                finally:
-                    close = getattr(deletion, "close", None)
-                    if callable(close):
-                        close()
+            entries = _propfind_entries(directory_url, paths, request)
+            if entries is not None:
+                checked, candidates = _expired_cloud_entries(entries, directory_url, folder, cutoff)
+                checked_total += min(checked, len(candidates) + max(0, checked - len(candidates)))
+                for _, name, file_url in candidates[:CLOUD_CLEANUP_DELETE_LIMIT]:
+                    deletion = None
+                    try:
+                        deletion = delete(file_url, auth=paths["auth"], timeout=20, allow_redirects=False)
+                        status = int(getattr(deletion, "status_code", 0))
+                        if status not in {200, 202, 204}:
+                            raise ValueError(f"删除失败 HTTP {status}")
+                        deleted_total += 1
+                    except Exception as exc:
+                        errors.append(f"{key}/{name}: {exc}")
+                    finally:
+                        close = getattr(deletion, "close", None)
+                        if callable(close):
+                            close()
         except Exception as exc:
             errors.append(f"{key}: {exc}")
-        finally:
-            close = getattr(response, "close", None)
-            if callable(close):
-                close()
-    message = f"云端清理完成：检查{checked}个文件，删除{deleted}个（>{CLOUD_KEEP_DAYS}天）"
+    message = f"云端清理完成：检查{checked_total}个文件，删除{deleted_total}个（>{CLOUD_KEEP_DAYS}天）"
     return (False, f"{message}；清理部分失败: {'; '.join(errors)}") if errors else (True, message)
 
 
