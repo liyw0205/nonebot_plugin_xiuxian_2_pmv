@@ -23,11 +23,8 @@ class STONE_LIMIT(object):
         user_id = str(user_id)
         record = self._player_data_manager().get_fields(user_id, self.table_name)
         if not record:
-            self._player_data_manager().update_or_write_data(
-                user_id, self.table_name, "send_limit", 0
-            )
-            self._player_data_manager().update_or_write_data(
-                user_id, self.table_name, "receive_limit", 0
+            self._player_data_manager().update_fields_batch(
+                user_id, self.table_name, [("send_limit", 0, "INTEGER"), ("receive_limit", 0, "INTEGER")]
             )
 
     def __ensure_xiangyuan_record(self, user_id):
@@ -35,14 +32,14 @@ class STONE_LIMIT(object):
         user_id = str(user_id)
         record = self._player_data_manager().get_fields(user_id, self.xiangyuan_table)
         if not record:
-            self._player_data_manager().update_or_write_data(
-                user_id, self.xiangyuan_table, "send_count", 0
-            )
-            self._player_data_manager().update_or_write_data(
-                user_id, self.xiangyuan_table, "receive_count", 0
-            )
-            self._player_data_manager().update_or_write_data(
-                user_id, self.xiangyuan_table, "last_reset_date", ""
+            self._player_data_manager().update_fields_batch(
+                user_id,
+                self.xiangyuan_table,
+                [
+                    ("send_count", 0, "INTEGER"),
+                    ("receive_count", 0, "INTEGER"),
+                    ("last_reset_date", "", "TEXT"),
+                ],
             )
 
     def get_send_limit(self, user_id):

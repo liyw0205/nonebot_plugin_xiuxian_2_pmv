@@ -11,7 +11,7 @@ class TiantiDataLazyReaderTests(unittest.TestCase):
         self.assertIn("def _player_data_manager(", source)
         self.assertNotIn("player_data_manager = PlayerDataManager()", source)
         self.assertIn("_player_data_manager().get_fields(", source)
-        self.assertIn("_player_data_manager().update_or_write_data(", source)
+        self.assertIn("_player_data_manager().update_fields_batch(", source)
 
 
 if __name__ == "__main__":

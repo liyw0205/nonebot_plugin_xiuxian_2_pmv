@@ -115,3 +115,73 @@ class A11PlayerDocAtomicityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class A11BatchMultiFieldWritesTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db_path = Path(self.temp.name) / "player.db"
+        from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+        import threading
+
+        self.manager = PlayerDataManager.__new__(PlayerDataManager)
+        self.manager.database_path = self.db_path
+        self.manager.conn = db_backend.connect(self.db_path, check_same_thread=False)
+        self.manager._conn_lock = threading.RLock()
+        self.manager.lock = self.manager._conn_lock
+        self.manager._ensured_tables = set()
+        self.manager._ensured_fields = set()
+        self.manager._field_list_cache = {}
+        self.manager._field_list_cache_charged_bytes = 0
+
+    def test_update_fields_batch_atomic_rollback_on_trigger_rejection(self):
+        from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+
+        with db_backend.transaction(self.db_path) as conn:
+            conn.execute("CREATE TABLE mentor(user_id TEXT PRIMARY KEY, mentor_id TEXT, apprentice_ids TEXT, bind_time TEXT, breakthrough_reward_count INTEGER)")
+            conn.execute("INSERT INTO mentor VALUES('u1',NULL,'[]',NULL,0)")
+            conn.execute("CREATE TRIGGER refuse_ids BEFORE UPDATE OF apprentice_ids ON mentor BEGIN SELECT RAISE(ABORT, 'ids refused'); END")
+
+        with self.assertRaises(Exception):
+            self.manager.update_fields_batch(
+                "u1",
+                "mentor",
+                [
+                    ("mentor_id", "m1", "TEXT"),
+                    ("apprentice_ids", ["a1"], "TEXT"),
+                    ("bind_time", "2027-01-01 09:00:00", "TEXT"),
+                    ("breakthrough_reward_count", 3, "INTEGER"),
+                ],
+            )
+        row = self.manager.get_fields("u1", "mentor")
+        self.assertIsNone(row["mentor_id"])
+        self.assertEqual(row["apprentice_ids"], [])
+        self.assertEqual(row["breakthrough_reward_count"], 0)
+
+    def test_save_mentor_and_save_partner_write_single_batch(self):
+        from nonebot_plugin_xiuxian_2.features.buff import partner_storage
+        from unittest.mock import patch
+
+        calls = []
+
+        class Spy:
+            def update_fields_batch(self, user_id, table, changes):
+                calls.append((user_id, table, list(changes)))
+
+            def update_or_write_data(self, *args, **kwargs):
+                raise AssertionError("must use update_fields_batch")
+
+        with patch.object(partner_storage, "player_data_manager", Spy()):
+            partner_storage.save_partner("u1", {"partner_id": None, "bind_time": None, "affection": 7})
+            partner_storage.save_mentor("u1", partner_storage.default_mentor_data())
+        self.assertEqual([c[1] for c in calls], ["partner", "mentor"])
+        self.assertEqual(len(calls[0][2]), 3)
+        self.assertEqual(len(calls[1][2]), 11)
+        # Verify None is preserved as SQL NULL in database roundtrip.
+        saved = self.manager.update_fields_batch(
+            "u9", "partner", [("partner_id", None, "TEXT"), ("bind_time", None, "TEXT"), ("affection", 5, "INTEGER")]
+        )
+        row = self.manager.get_fields("u9", "partner")
+        self.assertIsNone(row["partner_id"])
+        self.assertEqual(row["affection"], 5)

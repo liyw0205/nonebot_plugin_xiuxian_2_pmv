@@ -462,15 +462,15 @@ def save_reincarnation_memory(user_id):
         "retrieved_effect2": 0
     }
     
-    # 字段化存储，每个属性独立存储
-    for field, value in memory.items():
-        _player_data_manager().update_or_write_data(
-            str(user_id),
-            "reincarnation_memory",
-            field,
-            value,
-            data_type="TEXT" if field == "memory_level" else "INTEGER"
-        )
+    # 字段化存储，同一轮回的 10 个字段一次事务写入，避免半截记忆。
+    _player_data_manager().update_fields_batch(
+        str(user_id),
+        "reincarnation_memory",
+        [
+            (field, value, "TEXT" if field == "memory_level" else "INTEGER")
+            for field, value in memory.items()
+        ],
+    )
     
     logger.info(f"[轮回印记] 用户 {user_id} 轮回记忆已保存")
     return memory
