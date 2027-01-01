@@ -11,6 +11,8 @@ from datetime import datetime
 from typing import List, Union, Any, TypeVar
 from .event_bridge import Bot, Message, GroupMessageEvent, is_group_event, get_chat_scene, MessageSegment
 from ...infrastructure.messaging.delivery_exports import delivery_service
+from ...infrastructure.messaging.reliability import DeliveryError
+from ...infrastructure.observability import battle_metrics
 from .delivery_errors import is_passive_reply_limit, is_qq_bot_not_group_member
 from ...compatibility.framework import MatcherException, ProcessException
 from PIL import Image
@@ -192,6 +194,24 @@ def optimize_md(msg: Union[Message, str, List[Union[Message, str]]]) -> Union[st
     else:
         return _process(msg)
 
+async def _send_forward(bot, event, messages, is_group):
+    # 合并转发绕过统一投递服务，每个实际分片单独计时。
+    with battle_metrics.measure("send"):
+        try:
+            if is_group:
+                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
+            else:
+                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+        except (MatcherException, ProcessException):
+            raise
+
+
+def _stop_fallback(exc):
+    return isinstance(exc, (MatcherException, ProcessException)) or (
+        isinstance(exc, DeliveryError) and exc.kind == "rate_limited"
+    ) or is_passive_reply_limit(exc)
+
+
 async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=None, button_id=None, max_messages=None):
     """
     统一消息发送处理器
@@ -259,18 +279,12 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
                 {"type": "node", "data": {"name": name, "uin": uin, "content": msg}}
                 for msg in msgs
             ]
-            if isinstance(event, GroupMessageEvent):
-                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-            else:
-                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+            await _send_forward(bot, event, messages, isinstance(event, GroupMessageEvent))
             return
 
         elif len(args) == 1 and isinstance(args[0], list):
             for messages in _send_msg_handler_limit(split_to_groups(args[0]), max_messages):
-                if isinstance(event, GroupMessageEvent):
-                    await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-                else:
-                    await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+                await _send_forward(bot, event, messages, isinstance(event, GroupMessageEvent))
             return
 
         else:
@@ -310,10 +324,7 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
             if index:
                 await asyncio.sleep(0.2)
             messages = [{"type": "node", "data": {"name": name, "uin": uin, "content": chunk}}]
-            if is_group:
-                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-            else:
-                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+            await _send_forward(bot, event, messages, is_group)
         return
 
 def _allow_native_markdown(event) -> bool:
@@ -350,10 +361,12 @@ async def _send_event_message(bot, event, message, **kwargs):
                     **kwargs,
                 )
             except Exception as e:
+                if _stop_fallback(e):
+                    raise
                 if is_qq_bot_not_group_member(e):
-                    logger.warning(f"消息发送跳过：机器人非群成员: {e}")
+                    logger.warning("消息发送跳过：机器人非群成员")
                     return None
-                logger.warning(f"引用回复发送失败，降级普通发送: {e}")
+                logger.warning(f"引用回复发送失败，降级普通发送: {type(e).__name__}")
 
         return await delivery_service.reply(
             bot,
@@ -364,8 +377,10 @@ async def _send_event_message(bot, event, message, **kwargs):
         )
     except Exception as e:
         # 11293：bot 不在群，重试/抛 Matcher ERROR 无意义
+        if _stop_fallback(e):
+            raise
         if is_qq_bot_not_group_member(e):
-            logger.warning(f"消息发送跳过：机器人非群成员: {e}")
+            logger.warning("消息发送跳过：机器人非群成员")
             return None
         raise
 
@@ -535,7 +550,9 @@ async def handle_send(
             return
 
         except Exception as e:
-            logger.warning(f"MD发送失败，降级普通消息: {e}")
+            if _stop_fallback(e):
+                raise
+            logger.warning(f"MD发送失败，降级普通消息: {type(e).__name__}")
             await handle_send2(bot, event, msg)
             return
 
@@ -763,9 +780,9 @@ async def handle_send_md(bot, event, msg: str, markdown_id=None, shell=None, tit
         md_msg = MessageSegment.markdown_template(bot, markdown_id, param, button_id)
         await _send_event_message(bot=bot, event=event, message=md_msg)
     except Exception as e:
-        if shell:  # send_msg_handler 统一处理模板、原生 MD 与有界纯文本回退
+        if shell or _stop_fallback(e):  # send_msg_handler 统一处理模板、原生 MD 与有界纯文本回退
             raise
-        logger.warning(f"md模板发送失败，降级普通消息: {e}\n\n内容：{param}")
+        logger.warning(f"md模板发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_send_markdown(
@@ -870,9 +887,9 @@ async def handle_send_markdown(
             allow_plain_fallback=not shell,
         )
     except Exception as e:
-        if shell:
+        if shell or _stop_fallback(e):
             raise
-        logger.warning(f"原生md发送失败，降级普通消息: {e}")
+        logger.warning(f"原生md发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_send_native_markdown(
@@ -943,7 +960,9 @@ async def handle_send_native_markdown(
         )
         return True
     except Exception as e:
-        logger.warning(f"原生 Markdown 发送失败: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.warning(f"原生 Markdown 发送失败: {type(e).__name__}")
         if not allow_plain_fallback:
             raise
         await handle_send2(bot, event, raw_plain)
@@ -1097,7 +1116,9 @@ async def handle_send_md_type(bot, event, msg: str, md_type, k1, v1, k2, v2, k3,
         md_msg = MessageSegment.markdown_template(bot, XiuConfig().markdown_id2, param, button_id)
         await _send_event_message(bot=bot, event=event, message=md_msg)
     except Exception as e:
-        logger.warning(f"md模板(type)发送失败，降级普通消息: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.warning(f"md模板(type)发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_send_markdown_type(bot, event, msg: str, md_type, k1, v1, k2, v2, k3, v3, k4, v4, button_id=None):
@@ -1173,7 +1194,9 @@ async def handle_send_markdown_type(bot, event, msg: str, md_type, k1, v1, k2, v
             log_prefix="原生md(type)按钮",
         )
     except Exception as e:
-        logger.warning(f"原生md(type)发送失败，降级普通消息: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.warning(f"原生md(type)发送失败，降级普通消息: {type(e).__name__}")
         await handle_send2(bot, event, raw_plain)
 
 async def handle_pic_send(bot, event, imgpath: Union[str, Path, BytesIO, Image.Image] = None):
@@ -1185,8 +1208,10 @@ async def handle_pic_send(bot, event, imgpath: Union[str, Path, BytesIO, Image.I
         await _send_event_message(bot=bot, event=event, message=seg)
 
     except Exception as e:
-        logger.error(f"发送图片失败: {e}")
-        await _send_event_message(bot=bot, event=event, message=f"发送图片失败: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.error(f"发送图片失败: {type(e).__name__}")
+        await _send_event_message(bot=bot, event=event, message="发送图片失败，请稍后再试。")
 
 async def handle_pic_msg_send(
     bot,
@@ -1262,8 +1287,10 @@ async def handle_pic_msg_send(
             await _send_event_message(bot=bot, event=event, message=msg)
 
     except Exception as e:
-        logger.error(f"发送图文消息失败: {e}")
-        await _send_event_message(bot=bot, event=event, message=f"发送消息失败: {e}")
+        if _stop_fallback(e):
+            raise
+        logger.error(f"发送图文消息失败: {type(e).__name__}")
+        await _send_event_message(bot=bot, event=event, message="发送消息失败，请稍后再试。")
 
 
 def _send_msg_handler_empty_input(args) -> bool:
@@ -1411,7 +1438,7 @@ async def _send_msg_handler_mode1_fragments(
             except (MatcherException, ProcessException):
                 raise
             except Exception as exc:
-                if is_passive_reply_limit(exc):
+                if _stop_fallback(exc):
                     raise
                 logger.warning(f"send_msg_handler: Markdown 发送失败，降级: {type(exc).__name__}")
         return False

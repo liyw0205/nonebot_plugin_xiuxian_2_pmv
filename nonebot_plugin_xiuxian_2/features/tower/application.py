@@ -10,6 +10,7 @@ from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.observability import trace_context
+from ...infrastructure.observability.battle_metrics import measure_settlement
 from .domain import TowerPurchaseRequest, TowerSettlementRequest, TowerSettlementResult
 from .repository import TowerPurchaseSqlRepository, TowerRepository
 
@@ -85,6 +86,7 @@ class TowerApplication:
             messages={"score_insufficient": "积分不足。", "limit_reached": "该物品已达到每周限购。", "inventory_full": "物品数量已达上限。", "state_changed": "通天塔状态已更新，请重新兑换。", "user_missing": "未找到道友数据。"},
         )
 
+    @measure_settlement
     def settle(self, *, operation_id: str, user_id: str, expected_tower: Mapping[str, Any], floor: int, score: int, stone: int, exp: int, items: Any, max_goods_num: int, expected_player: Mapping[str, Any] | None = None, final_hp: int | None = None, final_mp: int | None = None, stamina_cost: int = 0, challenge_succeeded: bool = True, failed_floor: int | None = None) -> OperationOutcome[dict[str, Any]]:
         try:
             request = TowerSettlementRequest(str(operation_id).strip(), str(user_id).strip(), dict(expected_tower or {}), int(floor), int(score), int(stone), int(exp), tuple(dict(item) for item in (items or ())), int(max_goods_num), dict(expected_player) if expected_player is not None else None, final_hp, final_mp, int(stamina_cost), bool(challenge_succeeded), failed_floor)

@@ -12,6 +12,7 @@ from ...core.result import OperationOutcome, ReplyPlan
 from ...infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from ...infrastructure.database.ledger import request_hash
 from ...infrastructure.observability import trace_context
+from ...infrastructure.observability.battle_metrics import measure_settlement
 from .domain import CombatSettlementRequest, plan_rejection, read_combat_plan
 from .repository import CombatSettlementRepository, CombatSettlementSqlRepository, DaoBattleSqlRepository, DaoBattleWriteRejected
 from .schemas import CombatSettlementResult
@@ -32,6 +33,7 @@ class CombatSettlementApplication:
         self.repository = repository
         self.ledger = ledger or OperationLedger()
 
+    @measure_settlement
     def settle(
         self,
         *,
@@ -231,6 +233,7 @@ class CombatSettlementApplication:
                 ).replay()
         return None
 
+    @measure_settlement
     def settle_dao_battle(
         self, *, operation_id: str, challenger_id: str, target_id: str,
         expected_position: Mapping[str, Any], challenger_won: bool,

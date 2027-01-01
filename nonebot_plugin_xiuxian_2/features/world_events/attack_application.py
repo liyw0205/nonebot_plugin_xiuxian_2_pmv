@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Mapping
 
+from ...infrastructure.observability.battle_metrics import measure_settlement
 from .attack_repository import (
     DemonAttackSettlementRepository,
     DemonAttackSettlementSqlRepository,
@@ -27,6 +28,7 @@ class DemonAttackApplication:
     def get_result(self, operation_id: str) -> DemonAttackSettlementResult | None:
         return self.repository.get_result(operation_id)
 
+    @measure_settlement
     def settle(
         self,
         *,

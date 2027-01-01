@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import contextmanager
+from time import monotonic
 from typing import Any
 
 from ...core.messaging import SendRequest, SendResult
 from ...core.ports.contracts import MessageTransport
+from ..observability import battle_metrics
 from ..runtime_services import RuntimeMetrics, runtime_metrics
 from .media import MediaInput, MediaResolver, media_resolver
 from .reliability import (
@@ -19,6 +22,44 @@ def _send_result_from_raw(raw: Any, transport: MessageTransport) -> SendResult:
         reference_id=transport.extract_result_reference_id(raw) or None,
         raw=raw,
     )
+
+
+def _control_flow(exc: BaseException) -> bool:
+    # 仅异常路径需要判断，正常投递不加载宿主框架。
+    from ...compatibility.framework import MatcherException, ProcessException
+
+    return isinstance(exc, (MatcherException, ProcessException))
+
+
+@contextmanager
+def _observe_send(transport: MessageTransport, bot: Any):
+    """一次投递计一条，含内部序号重试。降级另发的消息另计。"""
+    started = monotonic()
+    error = ""
+    try:
+        yield
+    except asyncio.CancelledError:
+        error = "cancelled"
+        raise
+    except Exception as exc:
+        if _control_flow(exc):
+            raise
+        error = "exception"
+        cause = exc.cause if isinstance(exc, DeliveryError) else exc
+        if isinstance(cause, TimeoutError):
+            error = "timeout"
+        elif isinstance(cause, ConnectionError):
+            error = "network"
+        else:
+            kind = exc.kind if isinstance(exc, DeliveryError) else transport.classify_error(exc)[0]
+            if kind == "rate_limited":
+                error = "rate_limited"
+                is_qq = getattr(transport, "is_qq_bot", None)
+                if is_qq and is_qq(bot):
+                    battle_metrics.observe("qq_rate_limit", monotonic() - started, error)
+        raise
+    finally:
+        battle_metrics.observe("send", monotonic() - started, error)
 
 
 class MessageDeliveryService:
@@ -94,6 +135,8 @@ class MessageDeliveryService:
         try:
             resolved, raw = await transport.resolve_audit_result(exc, timeout)
         except Exception as audit_exc:
+            if _control_flow(audit_exc):
+                raise
             if isinstance(audit_exc, (asyncio.TimeoutError, TimeoutError)):
                 self._metrics.increment("delivery.audit.timeout")
             kind, retryable = self._transport().classify_error(audit_exc)
@@ -110,6 +153,10 @@ class MessageDeliveryService:
         return _send_result_from_raw(raw, transport)
 
     async def send(self, bot: Any, request: SendRequest, **kwargs: Any) -> SendResult:
+        with _observe_send(self._transport(), bot):
+            return await self._send_request(bot, request, kwargs)
+
+    async def _send_request(self, bot: Any, request: SendRequest, kwargs: dict[str, Any]) -> SendResult:
         if request.reference_id:
             kwargs.setdefault("message_reference_id", request.reference_id)
         if request.source_message_id:
@@ -129,6 +176,8 @@ class MessageDeliveryService:
             else:
                 raise ValueError(f"不支持的消息场景: {request.scene}")
         except Exception as exc:
+            if _control_flow(exc):
+                raise
             if self._transport().is_audit_exception(exc):
                 return await self._audit_result(exc, request.audit_timeout)
             if isinstance(exc, DeliveryError):
@@ -270,10 +319,11 @@ class MessageDeliveryService:
                 source_message_id=source_message_id,
             )
         else:
-            raw = await transport.send_event_message(
-                bot, event=event, message=message, **kwargs
-            )
-            return _send_result_from_raw(raw, transport)
+            with _observe_send(transport, bot):
+                raw = await transport.send_event_message(
+                    bot, event=event, message=message, **kwargs
+                )
+                return _send_result_from_raw(raw, transport)
         return await self.send(bot, request, **kwargs)
 
     async def reply_enhanced(
@@ -327,10 +377,12 @@ class MessageDeliveryService:
                 **kwargs,
             )
         except Exception as e:
+            if _control_flow(e) or (isinstance(e, DeliveryError) and e.kind == "rate_limited"):
+                raise
             try:
                 from ...compatibility.framework import logger
 
-                logger.warning(f"reply_enhanced Markdown 失败: {e}")
+                logger.warning(f"reply_enhanced Markdown 失败: {type(e).__name__}")
             except Exception:
                 pass
             if not allow_plain_fallback:

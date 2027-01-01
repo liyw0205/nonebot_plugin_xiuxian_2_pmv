@@ -10,6 +10,7 @@ from threading import RLock, current_thread, get_ident, main_thread
 from typing import Any, Mapping
 
 from ...core.numeric import adapt_sqlite_params, register_numeric_functions
+from ..observability.battle_metrics import measure
 
 
 class _ConnectionScope:
@@ -313,6 +314,15 @@ class DatabaseUnitOfWork:
             raise sqlite3.OperationalError("scoped database identity changed")
         self._scope_key = current_key
 
+    def _begin_transaction(self) -> None:
+        connection = self._conn()
+        if self.immediate and not self.read_only:
+            # Includes SQLite statement overhead: an upper bound on writer lock wait.
+            with measure("db_lock_wait"):
+                connection.execute("BEGIN IMMEDIATE")
+        else:
+            connection.execute("BEGIN")
+
     def _enter_connection(self, borrowed=None) -> "DatabaseUnitOfWork":
         scope = _CONNECTION_SCOPE.get()
         self._connection_scope = scope if self._read_owner is None and scope is not None and scope.available() else None
@@ -324,7 +334,7 @@ class DatabaseUnitOfWork:
         if borrowed is not None:
             self.connection, self._numeric_functions = borrowed
             try:
-                self.connection.execute("BEGIN IMMEDIATE" if self.immediate and not self.read_only else "BEGIN")
+                self._begin_transaction()
                 self._check_scoped_database_identity()
                 self._check_read_identity()
             except Exception:
@@ -362,9 +372,7 @@ class DatabaseUnitOfWork:
             self.connection.execute(f"PRAGMA foreign_keys={'ON' if self.foreign_keys else 'OFF'}")
             if self.query_only:
                 self.connection.execute("PRAGMA query_only=ON")
-            self.connection.execute(
-                "BEGIN IMMEDIATE" if self.immediate and not self.read_only else "BEGIN"
-            )
+            self._begin_transaction()
             self._check_scoped_database_identity()
             self._check_read_identity()
         except Exception:
