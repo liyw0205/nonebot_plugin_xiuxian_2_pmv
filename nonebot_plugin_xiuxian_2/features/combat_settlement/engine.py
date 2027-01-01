@@ -302,7 +302,15 @@ def get_players_attributes(
     natal_provider=None,
     buff_info_provider=None,
 ):
-    item_provider = item_provider or items.get_data_by_item_id
+    item_provider_arg = item_provider
+    raw_item_provider = item_provider or items.get_data_by_item_id
+    item_memo: dict = {}
+
+    def item_provider(item_id):
+        if item_id not in item_memo:
+            import copy
+            item_memo[item_id] = copy.deepcopy(raw_item_provider(item_id))
+        return item_memo[item_id]
 
     pet_provider = pet_provider or get_user_pet_for_battle
     natal_provider = natal_provider or get_natal_data_for_battle
@@ -332,12 +340,14 @@ def get_players_attributes(
     weapon_data = buffs.get('法器', {})
 
     if attribute_provider is None:
-        final_attr = get_player_attributes(
-            user_id,
+        call_kwargs = dict(
             ratio=ratio,
             include_current=True,
             buff_info_provider=lambda _user_id: buff_data_info,
         )
+        if item_provider_arg is None:
+            call_kwargs["item_provider"] = item_provider
+        final_attr = get_player_attributes(user_id, **call_kwargs)
     else:
         final_attr = attribute_provider(user_id, ratio=ratio, include_current=True)
     if not final_attr:

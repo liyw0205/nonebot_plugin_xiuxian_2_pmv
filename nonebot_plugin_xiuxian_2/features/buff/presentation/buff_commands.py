@@ -534,15 +534,15 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
     base2 = give_info if give_info is not None else (
         _sql_message().get_user_info_with_id(give_qq) if give_qq else None
     )
-    user1 = get_player_attributes(user_id)
-    user2 = get_player_attributes(give_qq) if give_qq else None
+    # user_info 与 base2 已在上方读档；此处不再为判空重复全量 get_player_attributes（战斗内还会读取一次完整属性）。
+    user1 = base1
+    user2 = base2
 
     if base1 and (base1['hp'] is None or base1['hp'] == 0):
         _initialize_player_state(user_id, base1)
         base1 = _sql_message().get_user_info_with_id(user_id)
-        user1 = get_player_attributes(user_id)
 
-    if not base1 or not base2 or not user1 or not user2:
+    if not base1 or not base2:
         msg = "修仙界没有对方的信息，快邀请对方加入修仙界吧！"
         await handle_send(bot, event, msg, md_type="buff", k1="切磋", v1="切磋", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
         await qc.finish()
