@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, patch
 
+from nonebot_plugin_xiuxian_2.adapters.nonebot import message_helpers
 from nonebot_plugin_xiuxian_2.core.numeric import bind_sqlite_param
 from nonebot_plugin_xiuxian_2.features.admin.item_catalog_repository import AdminItemCatalogRepository
 from nonebot_plugin_xiuxian_2.features.sect.application import SectApplication
@@ -75,13 +76,16 @@ class SectBuffViewEmptyCatalogTests(unittest.TestCase):
             handle_send=direct, handle_send2=text, GroupMessageEvent=GroupEvent,
             is_group_event=lambda event: True, get_chat_scene=lambda event: "group",
             _is_onebot_v11_bot=lambda bot: True, _should_reference_reply=lambda bot, event: False,
-            XiuConfig=lambda: SimpleNamespace(merge_forward_send=mode, message_optimization=False))
+            XiuConfig=lambda: SimpleNamespace(merge_forward_send=mode, markdown_status=False, message_optimization=False))
         load(SOURCE / "features/sect/sect_member_utils.py", {"sect_catalog_ids"}, namespace)
         load(SOURCE / "features/back/item_info_messages.py", {"get_main_info_msg", "get_sec_msg"}, namespace)
-        load(SOURCE / "adapters/nonebot/message_helpers.py", {"send_msg_handler"}, namespace)
+        namespace['send_msg_handler'] = message_helpers.send_msg_handler
         name = "sect_buff_info_" if branch == "main" else "sect_buff_info2_"
         load(COMMANDS, {name}, namespace)
-        with patch.object(self.app, "get_sect_info", wraps=self.app.get_sect_info) as reads:
+        transport = ('handle_send2', 'XiuConfig', 'GroupMessageEvent', 'is_group_event',
+                     'get_chat_scene', '_is_onebot_v11_bot', '_should_reference_reply')
+        with patch.multiple(message_helpers, **{key: namespace[key] for key in transport}), \
+                patch.object(self.app, "get_sect_info", wraps=self.app.get_sect_info) as reads:
             with self.assertRaises(Finished):
                 asyncio.run(namespace[name](bot, GroupEvent()))
             self.assertEqual(1, reads.call_count)
@@ -95,9 +99,13 @@ class SectBuffViewEmptyCatalogTests(unittest.TestCase):
         direct.assert_not_awaited()
         if mode == 1:
             label = "功法" if branch == "main" else "神通"
-            self.assertEqual("【宗门" + label + "】" + "\n".join(lines), text.await_args.args[2])
-            self.assertEqual({}, text.await_args.kwargs)
-            self.assertEqual(1, text.await_count)
+            expected = ['\n'.join(lines[i:i + 25]) for i in range(0, len(lines), 25)]
+            expected[0] = '【宗门' + label + '】' + expected[0]
+            self.assertEqual(len(expected), text.await_count)
+            for call, page in zip(text.await_args_list, expected):
+                self.assertEqual(page, call.args[2])
+                self.assertEqual({}, call.kwargs)
+                self.assertLessEqual(len(page), 3500)
             forward.assert_not_awaited()
         else:
             text.assert_not_awaited()

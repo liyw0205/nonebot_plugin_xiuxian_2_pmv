@@ -361,8 +361,8 @@ def test_mode1_in_budget_pagination_menu_keeps_markdown_buttons(monkeypatch):
     assert len(sent) == 2 and all(len(s) <= 3500 for s in sent)
 
 
-def test_mode1_over_budget_menu_falls_back_to_delivered_plain_chunks(monkeypatch):
-    """菜单正文本身也超出单条预算时按现状分片纯文本保底送达，不能整条发不出去。"""
+def test_mode1_over_budget_menu_keeps_template_buttons_on_last_chunk(monkeypatch):
+    """前文只发一次，末片保留页码、翻页命令和按钮模板。"""
     cfg = _Config(merge_forward_send=1, markdown_status=True)
     cfg.markdown_id = "tpl_md"
     _patch_dispatch(monkeypatch, cfg)
@@ -378,14 +378,137 @@ def test_mode1_over_budget_menu_falls_back_to_delivered_plain_chunks(monkeypatch
 
     async def run():
         await mh.send_msg_handler(
-            SimpleNamespace(self_id="900"), _event(), "背包", "10001", lines, title="【背包】\n", page=2
+            SimpleNamespace(self_id="900"), _event(), "背包", "10001", lines, title="【背包】\n",
+            page=["下一页", "背包 3", "2/5"], button_id="pager", max_messages=0,
         )
 
     asyncio.run(run())
-    assert len(sent) >= 2
-    assert all(s.strip() and len(s) <= 3500 for s in sent)
-    assert "".join(sent).count("装备名称：玄铁剑") == 120
-    assert md_calls == []
+    assert len(md_calls) == 1
+    last, kwargs = md_calls[0]
+    assert kwargs["page"] == ["下一页", "背包 3", "2/5"]
+    assert kwargs["button_id"] == "pager" and kwargs["markdown_id"] == "tpl_md"
+    assert len(sent) == 4
+    assert all(s.strip() and len(s) <= 3500 and s.count("装备名称") <= 25 for s in [*sent, last])
+    assert "\n".join([*sent, last]) == "【背包】\n" + "\n".join(lines)
+
+
+def test_mode1_long_menu_native_keyboard_keeps_page_and_all_lines(monkeypatch):
+    cfg = _Config(markdown_status=True)
+    cfg.markdown_button_status = True
+    _patch_dispatch(monkeypatch, cfg)
+    sent = _capture_send2(monkeypatch)
+    enhanced = []
+
+    async def real_id(user):
+        return user
+
+    async def reply_enhanced(bot, event, **kwargs):
+        enhanced.append(kwargs)
+
+    monkeypatch.setattr(mh, "get_real_id_async", real_id)
+    monkeypatch.setattr(mh, "delivery_service", SimpleNamespace(reply_enhanced=reply_enhanced))
+    lines = [f"物品{i}" for i in range(26)]
+    asyncio.run(mh.send_msg_handler(_CallBot(), _event(), "背包", "10001", lines,
+                                    page=["下一页", "背包 2", "1/3"], max_messages=0))
+    assert sent == ["\n".join(lines[:25])]
+    assert len(enhanced) == 1
+    assert enhanced[0]["keyboard_rows"] == [[("下一页", "背包 2")]]
+    assert "物品25" in enhanced[0]["markdown"]
+    assert "物品24" not in enhanced[0]["markdown"]
+    assert "1/3" in enhanced[0]["markdown"]
+
+
+@pytest.mark.parametrize("with_template", [True, False])
+def test_mode1_channel_menu_plain_fallback_is_bounded_and_sanitized(monkeypatch, with_template):
+    cfg = _Config(markdown_status=True)
+    cfg.markdown_id = "tpl_md" if with_template else ""
+    _patch_dispatch(monkeypatch, cfg)
+    monkeypatch.setattr(mh, "get_chat_scene", lambda event: "channel_group")
+    sent = _capture_send2(monkeypatch)
+
+    async def real_id(user):
+        return user
+
+    async def reject_template(**kwargs):
+        raise RuntimeError("模板不可用")
+
+    async def no_native(*args, **kwargs):
+        pytest.fail("频道不能发原生 Markdown")
+
+    monkeypatch.setattr(mh, "get_real_id_async", real_id)
+    monkeypatch.setattr(mh, "_send_event_message", reject_template)
+    monkeypatch.setattr(mh, "handle_send_markdown", no_native)
+    monkeypatch.setattr(mh, "MessageSegment", SimpleNamespace(
+        markdown_param=lambda key, value: (key, value), markdown_template=lambda *args: args,
+    ))
+    title = build_md_command_link("标题" * 200, "返回")
+    body = "甲" * 3220 + "\n" + _link_blob(1) + "\n" + _bare_links(1)
+    asyncio.run(mh.send_msg_handler(_CallBot(), _event(), [_node(body)], title=title,
+                                    page_param="第1页", max_messages=0))
+    assert len(sent) == 2 and all(s.strip() and len(s) <= 3500 for s in sent)
+    assert "".join(sent).rstrip() == "标题" * 200 + "甲" * 3220 + "\n查看效果0"
+
+
+def test_mode1_failed_menu_tail_only_falls_back_once(monkeypatch):
+    cfg = _Config(markdown_status=True)
+    cfg.markdown_id = "template"
+    _patch_dispatch(monkeypatch, cfg)
+    sent = _capture_send2(monkeypatch)
+    attempts = []
+
+    async def fail(bot, event, msg, **kwargs):
+        attempts.append((msg, kwargs["page_param"]))
+        raise RuntimeError("不可用")
+
+    monkeypatch.setattr(mh, "handle_send_md", fail)
+    monkeypatch.setattr(mh, "handle_send_markdown", fail)
+    lines = [f"物品{i}".ljust(150, "甲") for i in range(25)] + [_link_blob(1)]
+    asyncio.run(mh.send_msg_handler(_CallBot(), _event(), "背包", "10001", lines,
+                                    page_param="第2页", max_messages=0))
+    assert attempts == [("\n".join([*lines[23:25], "查看效果0"]), "第2页")] * 2
+    assert sent == ["\n".join(lines[:23]), attempts[0][0]]
+
+
+def test_template_with_separate_title_failure_keeps_native_menu_tail(monkeypatch):
+    cfg = _Config(markdown_status=True)
+    cfg.markdown_id = "template"
+    _patch_dispatch(monkeypatch, cfg)
+    sent = _capture_send2(monkeypatch)
+    calls = []
+
+    async def template(bot, event, msg, **kwargs):
+        calls.append((msg, kwargs["title"]))
+        raise RuntimeError("模板不可用")
+
+    async def native(bot, event, msg, **kwargs):
+        calls.append((msg, kwargs["page"]))
+
+    monkeypatch.setattr(mh, "handle_send_md", template)
+    monkeypatch.setattr(mh, "handle_send_markdown", native)
+    title, body = "题" * 100, "甲" * 3450
+    page = ["下一页", "背包 2", "1/2"]
+    asyncio.run(mh.send_msg_handler(_CallBot(), _event(), [_node(body)], title=title, page=page))
+    assert sent == [title + body[:3400]]
+    assert calls == [(body, title), (body[3400:], page)]
+
+
+@pytest.mark.parametrize("error", [RuntimeError("40034128"), mh.MatcherException()])
+def test_markdown_limit_or_control_flow_stops_without_retry(monkeypatch, error):
+    cfg = _Config(markdown_status=True)
+    cfg.markdown_id = "template"
+    _patch_dispatch(monkeypatch, cfg)
+    sent = _capture_send2(monkeypatch)
+    calls = []
+
+    async def fail(bot, event, msg, **kwargs):
+        calls.append(msg)
+        raise error
+
+    monkeypatch.setattr(mh, "handle_send_md", fail)
+    monkeypatch.setattr(mh, "handle_send_markdown", fail)
+    with pytest.raises(type(error)):
+        asyncio.run(mh.send_msg_handler(_CallBot(), _event(), [_node("战报")]))
+    assert calls == ["战报"] and sent == []
 
 
 def test_mode1_plain_fallback_does_not_leak_mqqapi(monkeypatch):
@@ -599,4 +722,45 @@ def test_mode1_absurdly_long_title_does_not_explode_fragments(monkeypatch):
 
     assert len(sent) <= 4
     assert [n for s in sent for n in _markers(s)] == list(range(60))
-    assert all(len(s) - (len(huge_title) if i == 0 else 0) <= 3500 for i, s in enumerate(sent))
+    assert all(s.strip() and len(s) <= 3500 for s in sent)
+    assert "".join(sent).startswith(huge_title + "第0段")
+
+
+@pytest.mark.parametrize("size", [1751, 3499, 3500, 3501])
+def test_long_title_uses_first_budget_only_and_preserves_text(monkeypatch, size):
+    cfg = _Config()
+    _patch_dispatch(monkeypatch, cfg)
+    sent = _capture_send2(monkeypatch)
+    title, body = "标" * size, "甲" * 7000
+    asyncio.run(mh.send_msg_handler(_CallBot(), _event(), [_node(body)], title=title))
+    assert all(s.strip() and len(s) <= 3500 for s in sent)
+    assert len(sent) == (size + len(body) + 3499) // 3500
+    assert "".join(sent) == title + body
+
+
+@pytest.mark.parametrize("size", [3500, 7000])
+def test_mode1_group_optimization_newline_counts_in_every_chunk(monkeypatch, size):
+    cfg = _Config()
+    cfg.message_optimization = True
+    _patch_dispatch(monkeypatch, cfg)
+    sent = _capture_send2(monkeypatch)
+    text = "甲" * size
+    asyncio.run(mh.send_msg_handler(_CallBot(), _event(), [_node(text)]))
+    assert all(s.startswith("\n") and len(s) <= 3500 for s in sent)
+    assert "".join(s[1:] for s in sent) == text
+
+
+@pytest.mark.parametrize("mode", [1, 4])
+@pytest.mark.parametrize("optimization", [False, True])
+def test_long_node_keeps_boundary_spaces_and_line_breaks(monkeypatch, mode, optimization):
+    cfg = _Config(merge_forward_send=mode)
+    cfg.message_optimization = optimization
+    _patch_dispatch(monkeypatch, cfg, onebot=True)
+    sent = _capture_send2(monkeypatch)
+    bot = _CallBot()
+    body = "甲" * 3497 + "  \n\t 缩进" + "乙" * 3490 + "   丙尾"
+    asyncio.run(mh.send_msg_handler(bot, _event(), [_node(body)], title="题"))
+    pieces = bot.contents() if mode == 4 else sent
+    assert all(piece.strip() and len(piece) <= 3500 for piece in pieces)
+    prefix = "\n" if optimization and mode == 1 else ""
+    assert "".join(piece.removeprefix(prefix) for piece in pieces) == "题" + body
