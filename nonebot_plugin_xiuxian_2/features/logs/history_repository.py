@@ -48,6 +48,100 @@ def _append_date_filter(where: list[str], params: list[Any], date_value: str) ->
     params.extend([start, end])
 
 
+def _query_qq_identity_binding_rows(target_id: str, bot_id: str = "") -> list[tuple[str, str, str]]:
+    """Read ``(openid, qq_id, active_user_id)`` binding rows touching ``target_id`` (read-only)."""
+    try:
+        from ...paths import get_paths
+        game_db = Path(get_paths().game_db)
+        if not game_db.is_file():
+            return []
+        with DatabaseUnitOfWork(game_db, read_only=True) as uow:
+            exists = uow.query_one(
+                "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='qq_identity_bindings'"
+            )
+            if not exists:
+                return []
+            if bot_id:
+                rows = uow.query_all(
+                    "SELECT openid, qq_id, active_user_id FROM qq_identity_bindings "
+                    "WHERE appid=? AND (qq_id=? OR openid=? OR active_user_id=?)",
+                    (bot_id, target_id, target_id, target_id),
+                )
+            else:
+                rows = uow.query_all(
+                    "SELECT openid, qq_id, active_user_id FROM qq_identity_bindings "
+                    "WHERE qq_id=? OR openid=? OR active_user_id=?",
+                    (target_id, target_id, target_id),
+                )
+            return [(str(r["openid"]), str(r["qq_id"]), str(r["active_user_id"])) for r in rows]
+    except Exception:
+        return []
+
+
+BindingRowResolver = Callable[[str, str], list[tuple[str, str, str]]]
+
+
+def _private_identity_aliases(
+    target_id: str,
+    *,
+    bot_id: str = "",
+    resolver: BindingRowResolver | None = None,
+) -> tuple[str, ...]:
+    """Return ``(target_id, *related_ids)`` for a private-message target via QQ bindings."""
+    target_id = str(target_id or "").strip()
+    if not target_id:
+        return ()
+    lookup = resolver or _query_qq_identity_binding_rows
+    rows = lookup(target_id, bot_id)
+    result = [target_id]
+    for openid, qq, active in rows:
+        for candidate in (openid, qq, active):
+            if candidate and candidate not in result:
+                result.append(candidate)
+    return tuple(result)
+
+
+def _canonical_private_target(
+    target_id: str,
+    *,
+    bot_id: str = "",
+    resolver: BindingRowResolver | None = None,
+) -> str:
+    target_id = str(target_id or "").strip()
+    if not target_id:
+        return target_id
+    lookup = resolver or _query_qq_identity_binding_rows
+    rows = lookup(target_id, bot_id)
+    for openid, _qq, active in rows:
+        if openid == target_id and active:
+            return active
+    for _openid, qq, active in rows:
+        if active == target_id and qq:
+            return active or qq
+    return target_id
+
+
+def _append_target_filter(
+    where: list[str],
+    params: list[Any],
+    column: str,
+    target_id: str,
+    aliases: tuple[str, ...] = (),
+) -> None:
+    values = [v for v in (target_id, *aliases) if v]
+    deduped: list[str] = []
+    for v in values:
+        if v not in deduped:
+            deduped.append(v)
+    if len(deduped) <= 1:
+        where.append(f"{column} = ?")
+        params.append(deduped[0] if deduped else target_id)
+    else:
+        placeholders = ",".join("?" for _ in deduped)
+        where.append(f"{column} IN ({placeholders})")
+        params.extend(deduped)
+
+
 class MessageHistoryRepository:
     """Read the operational message history without initializing its database."""
 
@@ -70,6 +164,9 @@ class MessageHistoryRepository:
         page_size: Any = 50,
         include_total: Any = True,
         presenter: MessagePresenter | None = None,
+        merge_bound_aliases: bool = False,
+        bot_id: str = "",
+        alias_resolver: BindingRowResolver | None = None,
     ) -> dict[str, Any]:
         scene = str(scene or "").strip()
         direction = str(direction or "").strip()
@@ -104,8 +201,12 @@ class MessageHistoryRepository:
             where.append("group_id = ?")
             params.append(group_id)
         if user_id:
-            where.append("user_id = ?")
-            params.append(user_id)
+            aliases = (
+                _private_identity_aliases(user_id, bot_id=bot_id, resolver=alias_resolver)
+                if merge_bound_aliases
+                else ()
+            )
+            _append_target_filter(where, params, "user_id", user_id, aliases)
         if adapter:
             where.append("adapter = ?")
             params.append(adapter)
@@ -158,6 +259,9 @@ class MessageHistoryRepository:
         adapter: str = "",
         include_counts: Any = True,
         today: str | None = None,
+        merge_bound_aliases: bool = False,
+        bot_id: str = "",
+        alias_resolver: BindingRowResolver | None = None,
     ) -> dict[str, Any]:
         scene = str(scene or "").strip()
         target_id = str(target_id or "").strip()
@@ -174,9 +278,14 @@ class MessageHistoryRepository:
             params.append(adapter)
         if scene in ("group", "channel_group"):
             where.append("group_id = ?")
+            params.append(target_id)
         else:
-            where.append("user_id = ?")
-        params.append(target_id)
+            aliases = (
+                _private_identity_aliases(target_id, bot_id=bot_id, resolver=alias_resolver)
+                if merge_bound_aliases
+                else ()
+            )
+            _append_target_filter(where, params, "user_id", target_id, aliases)
 
         date_expr = "substr(CAST(created_at AS TEXT), 1, 10)"
         include_counts = self._enabled(include_counts)
@@ -317,6 +426,9 @@ class MessageHistoryRepository:
         date: str = "",
         last_row_id: Any = 0,
         presenter: MessagePresenter | None = None,
+        merge_bound_aliases: bool = False,
+        bot_id: str = "",
+        alias_resolver: BindingRowResolver | None = None,
     ) -> dict[str, Any]:
         scene = str(scene or "").strip()
         target_id = str(target_id or "").strip()
@@ -338,8 +450,16 @@ class MessageHistoryRepository:
             params.append(adapter)
         if date:
             _append_date_filter(where, params, date)
-        where.append("group_id = ?" if scene in ("group", "channel_group") else "user_id = ?")
-        params.append(target_id)
+        if scene in ("group", "channel_group"):
+            where.append("group_id = ?")
+            params.append(target_id)
+        else:
+            aliases = (
+                _private_identity_aliases(target_id, bot_id=bot_id, resolver=alias_resolver)
+                if merge_bound_aliases
+                else ()
+            )
+            _append_target_filter(where, params, "user_id", target_id, aliases)
 
         with self._uow() as uow:
             conn = self._connection(uow)
@@ -362,6 +482,9 @@ class MessageHistoryRepository:
         before_row_id: Any = 0,
         page_size: Any = 300,
         presenter: MessagePresenter | None = None,
+        merge_bound_aliases: bool = False,
+        bot_id: str = "",
+        alias_resolver: BindingRowResolver | None = None,
     ) -> dict[str, Any]:
         scene = str(scene or "").strip()
         target_id = str(target_id or "").strip()
@@ -398,8 +521,16 @@ class MessageHistoryRepository:
             )
             like = f"%{keyword}%"
             params.extend([like] * 6)
-        where.append("group_id = ?" if scene in ("group", "channel_group") else "user_id = ?")
-        params.append(target_id)
+        if scene in ("group", "channel_group"):
+            where.append("group_id = ?")
+            params.append(target_id)
+        else:
+            aliases = (
+                _private_identity_aliases(target_id, bot_id=bot_id, resolver=alias_resolver)
+                if merge_bound_aliases
+                else ()
+            )
+            _append_target_filter(where, params, "user_id", target_id, aliases)
 
         with self._uow() as uow:
             conn = self._connection(uow)

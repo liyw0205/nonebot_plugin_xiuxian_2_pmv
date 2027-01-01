@@ -419,3 +419,113 @@ class QqEventMappingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QqAtTargetMappingTests(unittest.TestCase):
+    def test_get_at_user_id_maps_bound_openid_by_appid_and_leaves_unbound_and_numeric(self) -> None:
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import get_at_user_id, get_at_user_ids
+
+        msg = [{"type": "at", "data": {"user_id": OPENID_1}}]
+        bot_a = SimpleNamespace(self_id=APPID_A)
+        bot_b = SimpleNamespace(self_id=APPID_B)
+
+        def fake_resolve(appid, raw_id):
+            if appid == APPID_A and raw_id == OPENID_1:
+                return QQ_1
+            return None
+
+        with patch(
+            "nonebot_plugin_xiuxian_2.features.info.qq_identity_service.resolve_bound_active_id",
+            side_effect=fake_resolve,
+        ):
+            self.assertEqual(get_at_user_id(msg, bot_a), QQ_1)
+            self.assertEqual(get_at_user_ids(msg, bot_a), [QQ_1])
+            # Different appid must NOT map.
+            self.assertEqual(get_at_user_id(msg, bot_b), OPENID_1)
+            # Pure numeric IDs never map.
+            numeric_msg = [{"type": "at", "data": {"user_id": "123456789"}}]
+            self.assertEqual(get_at_user_id(numeric_msg, bot_a), "123456789")
+
+    def test_get_at_user_ids_without_bot_uses_runtime_appid_and_skips_bot_mention(self) -> None:
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import get_at_user_ids
+
+        msg = SimpleNamespace(
+            mentions=[
+                {"id": "BOT_SELF_OPENID", "is_you": True},
+                {"member_openid": OPENID_1},
+            ]
+        )
+        with patch("nonebot.get_bots", return_value={"b": SimpleNamespace(self_id=APPID_A)}), patch(
+            "nonebot_plugin_xiuxian_2.features.info.qq_identity_service.resolve_bound_active_id",
+            return_value=QQ_1,
+        ):
+            self.assertEqual(get_at_user_ids(msg), [QQ_1])
+
+
+class QqHistoryAliasMergeTests(unittest.TestCase):
+    def test_private_history_queries_merge_qq_and_openid_readonly(self) -> None:
+        import sqlite3
+        import tempfile
+
+        from nonebot_plugin_xiuxian_2.features.info.migrations import apply_qq_identity_binding_game
+        from nonebot_plugin_xiuxian_2.features.logs.history_repository import MessageHistoryRepository
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game_db = root / "game.db"
+            message_db = root / "message.db"
+            with DatabaseUnitOfWork(game_db, immediate=True) as uow:
+                apply_qq_identity_binding_game(uow)
+                uow.execute(
+                    "INSERT INTO qq_identity_bindings(appid,openid,qq_id,active_user_id,created_at,updated_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (APPID_A, OPENID_1, QQ_1, QQ_1, "2027-01-01", "2027-01-01"),
+                )
+            with sqlite3.connect(message_db) as conn:
+                conn.execute(
+                    "CREATE TABLE messages(id INTEGER PRIMARY KEY, adapter TEXT, bot_id TEXT, scene TEXT, "
+                    "group_id TEXT, user_id TEXT, username TEXT, content TEXT, created_at TEXT)"
+                )
+                conn.executemany(
+                    "INSERT INTO messages(id,adapter,bot_id,scene,user_id,username,content,created_at) VALUES(?,?,?,?,?,?,?,?)",
+                    [
+                        (1, "QQ", APPID_A, "private", OPENID_1, "旧名", "绑定前消息", "2026-12-30 10:00:00"),
+                        (2, "QQ", APPID_A, "private", QQ_1, "新名", "绑定后消息", "2027-01-01 10:00:00"),
+                        (3, "QQ", APPID_B, "private", "OTHER_BOT_OPENID", "别的机器人", "其他appid消息", "2026-12-29 10:00:00"),
+                    ],
+                )
+            repo = MessageHistoryRepository(message_db)
+            resolver = lambda target, bot_id: [
+                (OPENID_1, QQ_1, QQ_1)
+            ] if (target in (OPENID_1, QQ_1) and bot_id in ("", APPID_A)) else []
+
+            by_qq = repo.list_messages(
+                scene="private", user_id=QQ_1, merge_bound_aliases=True, bot_id=APPID_A, alias_resolver=resolver
+            )
+            self.assertEqual([r["content"] for r in by_qq["rows"]], ["绑定后消息", "绑定前消息"])
+            self.assertEqual(by_qq["total"], 2)
+            by_openid = repo.list_messages(
+                scene="private", user_id=OPENID_1, merge_bound_aliases=True, bot_id=APPID_A, alias_resolver=resolver
+            )
+            self.assertEqual(by_openid["total"], 2)
+
+            before = repo.list_before(
+                scene="private", target_id=QQ_1, before_row_id=100, page_size=50,
+                merge_bound_aliases=True, bot_id=APPID_A, alias_resolver=resolver,
+            )
+            self.assertEqual(len(before["rows"]), 2)
+            since = repo.list_since(
+                scene="private", target_id=OPENID_1, last_row_id=0,
+                merge_bound_aliases=True, bot_id=APPID_A, alias_resolver=resolver,
+            )
+            self.assertEqual([r["id"] for r in since["rows"]], [1, 2])
+            dates = repo.dates(
+                scene="private", target_id=QQ_1, bot_id=APPID_A,
+                merge_bound_aliases=True, alias_resolver=resolver, today="2027-01-01",
+            )
+            self.assertEqual(len(dates["rows"]), 2)
+
+            # Raw message.db user_id values are untouched.
+            with sqlite3.connect(message_db) as conn:
+                users = {r[0] for r in conn.execute("SELECT DISTINCT user_id FROM messages").fetchall()}
+            self.assertEqual(users, {OPENID_1, QQ_1, "OTHER_BOT_OPENID"})

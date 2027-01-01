@@ -156,6 +156,8 @@ class MessageHistoryRouteTests(unittest.TestCase):
                 "page": 2,
                 "page_size": 10,
                 "include_total": False,
+                "merge_bound_aliases": True,
+                "bot_id": "",
             },
             message_routes._prepare_message_rows,
         )
@@ -183,6 +185,8 @@ class MessageHistoryRouteTests(unittest.TestCase):
                 "target_id": "group-42",
                 "adapter": "QQ",
                 "include_counts": False,
+                "merge_bound_aliases": True,
+                "bot_id": "",
             },
             None,
         )
@@ -294,6 +298,8 @@ class MessageHistoryRouteTests(unittest.TestCase):
                 "adapter": "QQ",
                 "date": "2026-10-02",
                 "last_row_id": 104,
+                "merge_bound_aliases": True,
+                "bot_id": "",
             },
             message_routes._prepare_message_rows,
         )
@@ -325,6 +331,8 @@ class MessageHistoryRouteTests(unittest.TestCase):
                 "date": "2026-10-02",
                 "before_row_id": 92,
                 "page_size": 50,
+                "merge_bound_aliases": True,
+                "bot_id": "",
             },
             message_routes._prepare_message_rows,
         )
