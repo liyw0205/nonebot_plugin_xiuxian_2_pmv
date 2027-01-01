@@ -1,9 +1,13 @@
+import asyncio
 import json
 import sqlite3
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import nonebot
 import pytest
+from nonebot.exception import FinishedException
 
 nonebot.init()
 
@@ -41,6 +45,165 @@ def create_db(path):
     return boss
 
 
+@pytest.fixture
+def attack_command(tmp_path, monkeypatch):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks
+    from nonebot_plugin_xiuxian_2.features.world_events.event_state import read_event_state
+    from nonebot_plugin_xiuxian_2.features.world_events.presentation import world_events_commands as commands
+
+    player, game = tmp_path / 'player.db', tmp_path / 'game.db'
+    create_db(player)
+    with sqlite3.connect(game) as conn:
+        conn.execute('CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY, hp INTEGER, mp INTEGER)')
+        conn.execute("INSERT INTO user_xiuxian VALUES ('10001', 9000, 4000)")
+
+    def profile(user_id):
+        with sqlite3.connect(game) as conn:
+            hp, mp = conn.execute('SELECT hp,mp FROM user_xiuxian WHERE user_id=?', (user_id,)).fetchone()
+        return dict(user_id=user_id, user_name='测试道友', hp=hp, mp=mp,
+                    stone=10, atk=500, exp=20000, level='练气境')
+
+    def attributes(user_id, *, base_provider):
+        base = base_provider(user_id)
+        return {'属性': {'current_hp': base['base_hp'] * 2, 'current_mp': base['base_mp'] * 2}}
+
+    def state():
+        with DatabaseUnitOfWork(player, read_only=True) as uow:
+            return read_event_state(uow, 'global')
+
+    bot = SimpleNamespace(self_id='bot')
+    event = SimpleNamespace(message_id='message-1')
+    sender = AsyncMock()
+    app = DemonAttackApplication(player, game_database=game)
+    monkeypatch.setattr(commands, 'assign_bot', AsyncMock(return_value=(bot, None)))
+    monkeypatch.setattr(commands, 'check_user', lambda event: (True, profile('10001'), ''))
+    monkeypatch.setattr(commands, 'check_user_type', lambda *args: (True, ''))
+    monkeypatch.setattr(commands, 'update_last_check_info_time', lambda uid: None)
+    monkeypatch.setattr(commands, '_ensure_daily_state', state)
+    monkeypatch.setattr(commands, 'demon_attack_application', app)
+    monkeypatch.setattr(commands, 'get_players_attributes', attributes)
+    monkeypatch.setattr(player_checks, 'get_user_profile', profile)
+    monkeypatch.setattr(commands, 'send_msg_handler', AsyncMock())
+    monkeypatch.setattr(commands, 'handle_send', sender)
+    monkeypatch.setattr(commands, 'log_message', lambda *args: None)
+
+    async def attack():
+        with pytest.raises(FinishedException):
+            await commands.attack_demon_invasion_(bot, event)
+        return sender.call_args.args[2]
+
+    return SimpleNamespace(attack=attack, app=app, commands=commands, event=event,
+                           game=game, player=player, state=state)
+
+
+@pytest.mark.parametrize(('restored', 'subject'), [((9500, 4000), '气血'), ((9000, 4500), '真元')])
+def test_recovery_during_demon_fight_is_preserved(attack_command, monkeypatch, restored, subject):
+    command = attack_command
+
+    async def run():
+        started, resume = asyncio.Event(), asyncio.Event()
+
+        async def fight(user_id, boss, **kwargs):
+            started.set()
+            await resume.wait()
+            assert kwargs['player_data']['属性'] == {'current_hp': 18000, 'current_mp': 8000}
+            status = {'team_id': 0, 'user_id': user_id, 'total_dmg': 1, 'hp': 5000, 'mp': 3000}
+            return [], '群友赢了', boss, [{'player': status}]
+
+        monkeypatch.setattr(command.commands, 'Boss_fight', fight)
+        task = asyncio.create_task(command.attack())
+        try:
+            await asyncio.wait_for(started.wait(), timeout=3)
+            with sqlite3.connect(command.game) as conn:
+                conn.execute('UPDATE user_xiuxian SET hp=?,mp=?', restored)
+        finally:
+            resume.set()
+            reply = await task
+        return reply
+
+    reply = asyncio.run(run())
+    with sqlite3.connect(command.game) as conn:
+        assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == restored
+    assert command.state()['participants'] == {}
+    assert command.state()['bosses']['练气境']['boss_hp'] == 1000
+    with sqlite3.connect(command.player) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM statistics').fetchone()[0] == 0
+        assert conn.execute('SELECT COUNT(*) FROM demon_attack_settlement_operations').fetchone()[0] == 0
+    assert subject in reply and '未计入贡献' in reply
+
+
+def test_concurrent_delivery_waits_for_one_demon_fight(attack_command, monkeypatch):
+    command = attack_command
+
+    async def run():
+        started, resume = asyncio.Event(), asyncio.Event()
+
+        async def fight(user_id, boss, **kwargs):
+            started.set()
+            await resume.wait()
+            status = {'team_id': 0, 'user_id': user_id, 'total_dmg': 1, 'hp': 5000, 'mp': 3000}
+            return [], '群友赢了', boss, [{'player': status}]
+
+        battle = AsyncMock(side_effect=fight)
+        monkeypatch.setattr(command.commands, 'Boss_fight', battle)
+        first = asyncio.create_task(command.attack())
+        await asyncio.wait_for(started.wait(), timeout=3)
+        second = asyncio.create_task(command.attack())
+        asyncio.get_running_loop().call_soon(resume.set)
+        replies = await asyncio.wait_for(asyncio.gather(first, second), timeout=3)
+        assert sum('显示原结果' in reply for reply in replies) == 1
+        battle.assert_awaited_once()
+
+    asyncio.run(run())
+    assert command.state()['participants']['练气境:1:10001']['attacks'] == 1
+    with sqlite3.connect(command.player) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM demon_attack_settlement_operations').fetchone()[0] == 1
+        assert conn.execute('SELECT "魔修入侵参与" FROM statistics').fetchone() == (1,)
+
+
+def test_pursuit_replay_after_disconnect_and_event_rollover(attack_command, monkeypatch):
+    command = attack_command
+    command.event.id, command.event.message_id = command.event.message_id, ' '
+    bosses = command.state()['bosses']
+    bosses['练气境']['boss_hp'] = 0
+    with sqlite3.connect(command.player) as conn:
+        conn.execute('UPDATE world_event_state SET bosses=?', (json.dumps(bosses),))
+    status = {'team_id': 0, 'user_id': '10001', 'total_dmg': 1, 'hp': 200, 'mp': 400,
+              'hp_multiplier': 2, 'mp_multiplier': 2}
+    fight = AsyncMock(return_value=([], 'Boss赢了', {}, [{'player': status}]))
+    monkeypatch.setattr(command.commands, 'Boss_fight', fight)
+    monkeypatch.setattr(command.commands, 'DEMON_ATTACK_LIMIT', 1)
+    monkeypatch.setattr(command.commands, 'send_msg_handler', AsyncMock(side_effect=ConnectionError('offline')))
+    assert '追击贡献' in asyncio.run(command.attack())
+    with sqlite3.connect(command.game) as conn:
+        assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (100, 200)
+    command.event.message_id = command.event.id
+    replay = asyncio.run(command.attack())
+    assert '显示原结果' in replay and '追击贡献' in replay
+    with sqlite3.connect(command.player) as conn:
+        conn.execute("UPDATE world_event_state SET status='finished', event_id='event-2'")
+    with sqlite3.connect(command.game) as conn:
+        conn.execute('UPDATE user_xiuxian SET hp=9900, mp=4100')
+    assert asyncio.run(command.attack()) == replay
+    fight.assert_awaited_once()
+    assert command.state()['participants']['练气境:1:10001']['pursuit_attacks'] == 1
+    with sqlite3.connect(command.game) as conn:
+        assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (9900, 4100)
+    with sqlite3.connect(command.player) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM demon_attack_settlement_operations').fetchone()[0] == 1
+        assert conn.execute('SELECT "魔修入侵参与" FROM statistics').fetchone() == (1,)
+
+
+@pytest.mark.parametrize('status', [[], [{'player': {'team_id': 0, 'user_id': '10001', 'hp': 150, 'total_dmg': 7}}]])
+def test_missing_battle_vitals_do_not_consume_attack(attack_command, monkeypatch, status):
+    command = attack_command
+    monkeypatch.setattr(command.commands, 'Boss_fight', AsyncMock(return_value=([], 'Boss赢了', {}, status)))
+    assert '未计入贡献' in asyncio.run(command.attack())
+    assert command.state()['participants'] == {}
+    with sqlite3.connect(command.game) as conn:
+        assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (9000, 4000)
+
+
 def settle(app, boss, operation_id="op-1", participants=None, **kwargs):
     return app.settle(
         operation_id=operation_id,
@@ -56,7 +219,77 @@ def settle(app, boss, operation_id="op-1", participants=None, **kwargs):
         real_hp_multiplier=kwargs.get("real_hp_multiplier", 100),
         max_damage_ratio=kwargs.get("max_damage_ratio", 0.2),
         max_pursuit_ratio=kwargs.get("max_pursuit_ratio", 0.1),
+        final_vitals=kwargs.get("final_vitals"),
     )
+
+
+@pytest.mark.parametrize(('change', 'reason', 'subject'), [
+    ("status='finished'", 'demon_attack_closed', 'event'),
+    ("event_id='event-2'", 'demon_attack_refreshed', 'event'),
+    ('''participants='{"record":{"user_id":"10001","attacks":3}}' ''', 'demon_attack_limit', 'actor'),
+    ('''claimed='{"10001":true}' ''', 'demon_reward_already_claimed', 'actor'),
+])
+def test_settlement_rechecks_live_event_and_limits(attack_command, change, reason, subject):
+    command = attack_command
+    boss = command.state()['bosses']['练气境']
+    with sqlite3.connect(command.player) as conn:
+        conn.execute(f'UPDATE world_event_state SET {change}')
+    before = command.state()
+    vitals = {'10001': {'hp': 100, 'mp': 50, 'expected_hp': 9000, 'expected_mp': 4000}}
+    result = settle(command.app, boss, final_vitals=vitals)
+    assert (result.reason, result.subject) == (reason, subject)
+    assert command.state() == before
+    assert command.app.get_result('op-1') is None
+    with sqlite3.connect(command.game) as conn:
+        assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (9000, 4000)
+
+
+@pytest.mark.parametrize(('target', 'subject'), [
+    ('UPDATE ON world_event_state', 'event'), ('INSERT ON statistics', 'statistics'),
+    ('UPDATE ON user_xiuxian', 'actor'), ('INSERT ON demon_attack_settlement_operations', 'receipt'),
+])
+def test_silent_write_failure_rolls_back_both_databases(attack_command, target, subject):
+    command = attack_command
+    db = command.game if subject == 'actor' else command.player
+    with sqlite3.connect(db) as conn:
+        conn.execute(f'CREATE TRIGGER reject_write BEFORE {target} BEGIN SELECT RAISE(IGNORE); END')
+    before = command.state()
+    vitals = {'10001': {'hp': 100, 'mp': 50, 'expected_hp': 9000, 'expected_mp': 4000}}
+    result = settle(command.app, before['bosses']['练气境'], final_vitals=vitals)
+    assert (result.status, result.reason, result.subject) == ('write_rejected', 'demon_attack_write_rejected', subject)
+    assert command.state() == before
+    assert command.app.get_result('op-1') is None
+    with sqlite3.connect(command.game) as conn:
+        assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (9000, 4000)
+    with sqlite3.connect(command.player) as conn:
+        assert conn.execute('SELECT COUNT(*) FROM statistics').fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(('receipt', 'expected'), [
+    ('{"status":"applied","real_damage":"100","unrelated":true}', ('duplicate', '', '')),
+    ('{"status":"state_changed","reason":"mp_changed","subject":"actor"}', ('state_changed', 'mp_changed', 'actor')),
+    ('{"status":"already_settled"}', ('already_settled', 'legacy_rejection', '')),
+    ('{"status":"applied"}', ('receipt_corrupt', 'receipt_corrupt', 'receipt')),
+    ('invalid', ('receipt_corrupt', 'receipt_corrupt', 'receipt')),
+])
+def test_historical_receipts_are_replayed_without_new_attack(attack_command, monkeypatch, receipt, expected):
+    command = attack_command
+    key = 'demon-attack:event-1:10001:message-1'
+    payload = json.dumps(dict(realm='练气境', event_key='global', event_id='event-1', user_id='10001'))
+    with sqlite3.connect(command.player) as conn:
+        conn.execute('INSERT INTO demon_attack_settlement_operations VALUES(?,?,?,CURRENT_TIMESTAMP)',
+                     (key, payload, receipt))
+    result = command.app.get_result(key)
+    assert (result.status, result.reason, result.subject) == expected
+    assert settle(command.app, command.state()['bosses']['练气境'], operation_id=key) == result
+    fight = AsyncMock()
+    monkeypatch.setattr(command.commands, 'Boss_fight', fight)
+    reply = asyncio.run(command.attack())
+    fight.assert_not_awaited()
+    assert ('讨伐已结算' in reply) == (result.status == 'duplicate')
+    if result.status == 'duplicate':
+        assert '本次贡献：100' in reply
+    assert command.state()['participants'] == {}
 
 
 def test_application_settlement_atomically_updates_state_stats_and_operation(tmp_path):

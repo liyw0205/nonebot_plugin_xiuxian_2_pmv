@@ -15,6 +15,8 @@ class DemonAttackSettlementResult:
     contribution_ratio: float = 0.0
     reward_multiplier: float = 1.0
     total_contribution: float = 0.0
+    reason: str = ""
+    subject: str = ""
 
 
 @dataclass(frozen=True)

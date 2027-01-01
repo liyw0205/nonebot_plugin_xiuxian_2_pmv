@@ -1,17 +1,23 @@
 from __future__ import annotations
 
-from ...core.numeric import as_int_like
-
 import json
 from dataclasses import asdict
+from math import isfinite
 from pathlib import Path
 from typing import Any, Mapping, Protocol
 
+from ...core.numeric import as_int_like, sqlite_int_compare
 from ...infrastructure.database import DatabaseUnitOfWork
 from .domain import DemonAttackSettlementResult
 
 _SQLITE_INT_MIN = -(2**63)
 _SQLITE_INT_MAX = 2**63 - 1
+
+
+class _AttackWriteRejected(Exception):
+    def __init__(self, subject: str):
+        super().__init__(subject)
+        self.subject = subject
 
 
 class DemonAttackSettlementRepository(Protocol):
@@ -80,16 +86,42 @@ class DemonAttackSettlementSqlRepository:
             (amount_param, user_id),
         )
         if changed.rowcount == 0:
-            uow.execute(
-                f"INSERT INTO statistics (user_id,{column}) VALUES (?,?)",
-                (user_id, amount_param),
+            changed = uow.execute(
+                f"INSERT INTO statistics (user_id,{column}) SELECT ?,? "
+                "WHERE NOT EXISTS (SELECT 1 FROM statistics WHERE user_id=?)",
+                (user_id, amount_param, user_id),
             )
+        if changed.rowcount != 1:
+            raise _AttackWriteRejected("statistics")
 
     @staticmethod
-    def _from_json(value: str, status: str) -> DemonAttackSettlementResult:
-        data = json.loads(str(value))
-        data["status"] = status
-        return DemonAttackSettlementResult(**data)
+    def _from_json(value: str) -> DemonAttackSettlementResult:
+        corrupt = DemonAttackSettlementResult("receipt_corrupt", reason="receipt_corrupt", subject="receipt")
+        try:
+            data = json.loads(value)
+            if not isinstance(data, dict):
+                return corrupt
+            status = data.get("status")
+            if status in {"state_changed", "already_settled", "operation_conflict", "rejected", "write_rejected"}:
+                return DemonAttackSettlementResult(
+                    status, reason=str(data.get("reason") or "legacy_rejection"), subject=str(data.get("subject") or ""),
+                )
+            if status not in {"applied", "duplicate"} or data.get("reason"):
+                return corrupt
+            damage = as_int_like(data.get("real_damage"), -1)
+            hp = as_int_like(data.get("boss_now_hp", 0), -1)
+            max_hp = as_int_like(data.get("boss_all_hp", max(hp, 1)), -1)
+            ratios = [float(data.get(key, default)) for key, default in (
+                ("contribution_ratio", 0), ("reward_multiplier", 1), ("total_contribution", 0),
+            )]
+            if damage < 0 or not 0 <= hp <= max_hp or max_hp < 1 or not all(isfinite(v) for v in ratios):
+                return corrupt
+            return DemonAttackSettlementResult(
+                "duplicate", damage, hp, max_hp, data.get("killed") in (True, "1"),
+                data.get("pursuit_mode") in (True, "1"), *ratios,
+            )
+        except (TypeError, ValueError, OverflowError):
+            return corrupt
 
     @staticmethod
     def _payload(
@@ -119,7 +151,7 @@ class DemonAttackSettlementSqlRepository:
                 "SELECT result_json FROM demon_attack_settlement_operations WHERE operation_id=?",
                 (operation_id,),
             )
-            return self._from_json(row["result_json"], "duplicate") if row else None
+            return self._from_json(row["result_json"]) if row else None
 
     def settle(
         self,
@@ -139,10 +171,6 @@ class DemonAttackSettlementSqlRepository:
         max_pursuit_ratio: float,
         final_vitals: Mapping[str, Any] | None = None,
     ) -> DemonAttackSettlementResult:
-        vitals = {
-            str(uid): (max(1, int(v["hp"])), max(1, int(v["mp"])), v.get("expected_hp"), v.get("expected_mp"))
-            for uid, v in dict(final_vitals or {}).items()
-        }
         operation_id = str(operation_id).strip()
         event_key, user_id, realm = str(event_key), str(user_id), str(realm)
         if not operation_id:
@@ -155,38 +183,54 @@ class DemonAttackSettlementSqlRepository:
                 (operation_id,),
             )
             if previous is not None:
-                if str(previous["payload"]) != payload:
-                    return DemonAttackSettlementResult("operation_conflict")
-                return self._from_json(previous["result_json"], "duplicate")
+                if self._json(previous["payload"], None) != json.loads(payload):
+                    return DemonAttackSettlementResult("operation_conflict", reason="operation_conflict", subject="actor")
+                return self._from_json(previous["result_json"])
 
             row = uow.query_one(
                 "SELECT status,event_id,bosses,participants,claimed "
                 "FROM world_event_state WHERE user_id=?",
                 (event_key,),
             )
-            if row is None:
-                return DemonAttackSettlementResult("state_changed")
-            status = str(row["status"] or "")
-            event_id = str(row["event_id"] or "")
-            bosses = self._json(row["bosses"], {})
-            participants = self._json(row["participants"], {})
-            claimed = self._json(row["claimed"], {})
+            if row is None or row["status"] != "active":
+                return DemonAttackSettlementResult("state_changed", reason="demon_attack_closed", subject="event")
+            if expected_event.get("status") != "active" or str(row["event_id"] or "") != str(expected_event.get("event_id") or ""):
+                return DemonAttackSettlementResult("state_changed", reason="demon_attack_refreshed", subject="event")
+            bosses, participants, claimed = (self._json(row[key], None) for key in ("bosses", "participants", "claimed"))
+            if (not all(isinstance(obj, dict) for obj in (bosses, participants, claimed))
+                    or not all(isinstance(item, dict) for item in participants.values())):
+                return DemonAttackSettlementResult("state_changed", reason="demon_reward_state_invalid", subject="event")
             boss = bosses.get(realm)
-            if (
-                status != str(expected_event.get("status") or "")
-                or event_id != str(expected_event.get("event_id") or "")
-                or status != "active"
-                or boss != dict(expected_boss)
-                or participants != dict(expected_participants)
-            ):
-                return DemonAttackSettlementResult("state_changed")
+            if not isinstance(boss, dict):
+                return DemonAttackSettlementResult("state_changed", reason="demon_attack_refreshed", subject="boss")
 
             wave = max(self._integer(boss.get("wave"), 1), 1)
             record_key = self._participant_key(user_id, realm, wave)
-            if self._claimed(claimed, user_id, record_key) or self._count_attacks(
-                participants, user_id
-            ) >= int(attack_limit):
-                return DemonAttackSettlementResult("already_settled")
+            if self._claimed(claimed, user_id, record_key):
+                return DemonAttackSettlementResult("already_settled", reason="demon_reward_already_claimed", subject="actor")
+            if self._count_attacks(participants, user_id) >= int(attack_limit):
+                return DemonAttackSettlementResult("already_settled", reason="demon_attack_limit", subject="actor")
+            # Read current contributions in this transaction. Another player's attack
+            # in an unrelated realm does not invalidate this player's battle.
+            if any(sqlite_int_compare(boss.get(key, default), expected_boss.get(key, default)) != 0
+                   for key, default in (("wave", 1), ("boss_hp", 0), ("boss_max_hp", 1), ("battle_max_hp", 1))):
+                return DemonAttackSettlementResult("state_changed", reason="demon_attack_refreshed", subject="boss")
+
+            vitals = None
+            if final_vitals is not None:
+                snapshots = {str(uid): values for uid, values in final_vitals.items()}
+                vitals = snapshots.get(user_id)
+                if (len(snapshots) != 1 or not isinstance(vitals, Mapping)
+                        or any(as_int_like(vitals.get(field), None) is None
+                               for field in ("hp", "mp", "expected_hp", "expected_mp"))):
+                    return DemonAttackSettlementResult("state_changed", reason="demon_attack_status_invalid", subject="actor")
+                uow.ensure_attached_database(self.game_database or self.player_database, "game_vitals")
+                current = uow.query_one("SELECT hp,mp FROM game_vitals.user_xiuxian WHERE user_id=?", (user_id,))
+                if current is None:
+                    return DemonAttackSettlementResult("state_changed", reason="user_missing", subject="actor")
+                for field, reason in (("hp", "hp_changed"), ("mp", "mp_changed")):
+                    if sqlite_int_compare(current[field], vitals[f"expected_{field}"]) != 0:
+                        return DemonAttackSettlementResult("state_changed", reason=reason, subject="actor")
 
             boss_all_hp = max(self._integer(boss.get("boss_max_hp")), 1)
             reward_multiplier = max(float(boss.get("reward_multiplier") or 1.0), 1.0)
@@ -267,27 +311,40 @@ class DemonAttackSettlementSqlRepository:
                 "applied", real_damage, boss_now_hp, boss_all_hp, killed, pursuit_mode,
                 contribution_ratio, reward_multiplier, total_contribution,
             )
-            uow.execute(
-                "UPDATE world_event_state SET bosses=?,participants=? WHERE user_id=?",
-                (json.dumps(bosses, ensure_ascii=False), json.dumps(participants, ensure_ascii=False), event_key),
-            )
-            self._increment_stat(uow, user_id, "魔修入侵参与", 1)
-            if real_damage > 0:
-                self._increment_stat(uow, user_id, "魔修入侵伤害", real_damage)
-            if killed:
-                self._increment_stat(uow, user_id, "魔修入侵击退", 1)
-            if vitals:
-                uow.ensure_attached_database(self.game_database or self.player_database, "game_vitals")
-                for uid, (new_hp, new_mp, exp_hp, exp_mp) in vitals.items():
-                    cur = uow.query_one("SELECT hp,mp FROM game_vitals.user_xiuxian WHERE user_id=?", (uid,))
-                    if cur is None or (exp_hp is not None and int(cur["hp"]) != int(exp_hp)) or (exp_mp is not None and int(cur["mp"]) != int(exp_mp)):
-                        raise ValueError("player vitals changed during demon battle")
-                    uow.execute("UPDATE game_vitals.user_xiuxian SET hp=?,mp=? WHERE user_id=?", (new_hp, new_mp, uid))
-            uow.execute(
-                "INSERT INTO demon_attack_settlement_operations "
-                "(operation_id,payload,result_json,created_at) VALUES (?,?,?,CURRENT_TIMESTAMP)",
-                (operation_id, payload, json.dumps(asdict(result), ensure_ascii=False)),
-            )
+            # RAISE(IGNORE) silently skips a write. Any missing row must unwind
+            # every change, including those in the attached game database.
+            try:
+                with uow.savepoint("demon_attack"):
+                    updated = uow.execute(
+                        "UPDATE world_event_state SET bosses=?,participants=? WHERE user_id=?",
+                        (json.dumps(bosses, ensure_ascii=False), json.dumps(participants, ensure_ascii=False), event_key),
+                    )
+                    if updated.rowcount != 1:
+                        raise _AttackWriteRejected("event")
+                    self._increment_stat(uow, user_id, "魔修入侵参与", 1)
+                    if real_damage > 0:
+                        self._increment_stat(uow, user_id, "魔修入侵伤害", real_damage)
+                    if killed:
+                        self._increment_stat(uow, user_id, "魔修入侵击退", 1)
+                    if vitals is not None:
+                        hp, mp = (self._sqlite_integer(max(1, as_int_like(vitals[key]))) for key in ("hp", "mp"))
+                        updated = uow.execute(
+                            "UPDATE game_vitals.user_xiuxian SET hp=?,mp=? WHERE user_id=?",
+                            (hp, mp, user_id),
+                        )
+                        if updated.rowcount != 1:
+                            raise _AttackWriteRejected("actor")
+                    recorded = uow.execute(
+                        "INSERT INTO demon_attack_settlement_operations "
+                        "(operation_id,payload,result_json,created_at) VALUES (?,?,?,CURRENT_TIMESTAMP)",
+                        (operation_id, payload, json.dumps(asdict(result), ensure_ascii=False)),
+                    )
+                    if recorded.rowcount != 1:
+                        raise _AttackWriteRejected("receipt")
+            except _AttackWriteRejected as exc:
+                return DemonAttackSettlementResult(
+                    "write_rejected", reason="demon_attack_write_rejected", subject=exc.subject,
+                )
             return result
 
 

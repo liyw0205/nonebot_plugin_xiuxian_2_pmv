@@ -1,4 +1,5 @@
 import random
+import asyncio
 from datetime import datetime, timedelta, timezone
 from threading import RLock
 import time
@@ -7,18 +8,20 @@ from zoneinfo import ZoneInfo
 from ....compatibility.framework import require
 from ....compatibility.framework import logger
 from ....compatibility.framework import SUPERUSER
+from ....compatibility.framework import MatcherException, ProcessException
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command
-from ....adapters.nonebot.command_guard import guard_command
+from ....adapters.nonebot.command_guard import guard_command, report_exception, result_failure
 from ....infrastructure.config.game_catalog import jsondata
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
-from ...combat_settlement.engine import Boss_fight
+from ...combat_settlement.engine import Boss_fight, get_players_attributes, resolve_final_user_statuses
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
 from ....adapters.nonebot.message_helpers import handle_send
 from ....infrastructure.observability.player_logs import log_message
 from ....core.number_format import number_to
+from ....core.numeric import as_int_like
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.message_helpers import send_msg_handler
 from ....adapters.nonebot.player_checks import update_last_check_info_time
@@ -26,6 +29,7 @@ from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.database.game_storage import (
     PlayerDataManager,
     XiuxianDateManage,
+    get_base_attributes,
     leave_harm_time,
 )
 from ....paths import get_paths
@@ -1256,7 +1260,31 @@ async def close_spirit_vein_(bot: Bot, event: GroupMessageEvent | PrivateMessage
     await close_spirit_vein.finish()
 
 
-@attack_demon_invasion.handle(parameterless=[Cooldown(cd_time=30)])
+async def _send_attack_receipt(bot, event, settlement):
+    if settlement.status in {"applied", "duplicate"}:
+        contribution = "追击贡献" if getattr(settlement, "pursuit_mode", False) else "贡献"
+        msg = (
+            "讨伐已结算（显示原结果）。\n"
+            f"本次{contribution}：{number_to(settlement.real_damage)}\n"
+            "该讨伐请求已经处理，无需重复提交。"
+        )
+    else:
+        msg = result_failure("讨伐魔修", settlement, subjects={
+            "event": "本期魔修入侵", "boss": "本波魔修", "statistics": "战绩统计", "receipt": "讨伐记录",
+        })
+        if settlement.status in {"state_changed", "already_settled", "write_rejected"}:
+            msg += "\n本次战斗未计入贡献。"
+    await handle_send(bot, event, msg, md_type="世界事件", k1="领奖", v1="领取魔修奖励", k2="状态", v2="魔修入侵状态")
+    await attack_demon_invasion.finish()
+
+
+# 进程内同消息在算表：QQ 重投并发时只允许一笔真正开战，其余等待首笔落账后回放回执。
+_ATTACK_FLIGHT_TIMEOUT_SECONDS = 180
+_attack_flights: dict[str, asyncio.Event] = {}
+
+
+@attack_demon_invasion.handle(parameterless=[Cooldown(cd_time=30, allow_same_message=True)])
+@guard_command("讨伐魔修")
 async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     bot, send_group_id = await assign_bot(bot=bot, event=event)
     is_user, user_info, msg = check_user(event)
@@ -1265,10 +1293,20 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         await attack_demon_invasion.finish()
 
     user_id = str(user_info["user_id"])
-    event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    # 先回放：成功后次数/HP 会挡住同事件幂等，且避免二次开战。
-    # event_id 在 operation 里，先用 get_result 扫近期不可行；用 stable op 前缀后在 settle 内按 op_id 查。
-    # 这里在拿到 event_id 前无法完整 op_id，故在 settle 后处理 duplicate；同时把 op_id 构造前移到开战前。
+    event_message_id = str(getattr(event, "message_id", "") or "").strip() or str(getattr(event, "id", "") or "").strip()
+    # 新回执按角色和消息寻址，掉线后即使活动换期也能回放。
+    operation_id = f"demon-message:{len(user_id)}:{user_id}:{event_message_id or runtime_ids.new_id()}"
+    if event_message_id:
+        prior_attack = demon_attack_application.get_result(operation_id)
+        if prior_attack is not None:
+            return await _send_attack_receipt(bot, event, prior_attack)
+    with _state_lock:
+        state = _ensure_daily_state()
+    if event_message_id and state.get("event_id"):
+        legacy_key = f"demon-attack:{state['event_id']}:{user_id}:{event_message_id}"
+        prior_attack = demon_attack_application.get_result(legacy_key)
+        if prior_attack is not None:
+            return await _send_attack_receipt(bot, event, prior_attack)
     is_type, msg = check_user_type(user_id, 0)
     if not is_type:
         await handle_send(bot, event, msg, md_type="世界事件", k1="帮助", v1="世界事件帮助")
@@ -1289,7 +1327,6 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         await attack_demon_invasion.finish()
 
     with _state_lock:
-        state = _ensure_daily_state()
         no_active_event = state.get("status") != "active"
         attack_limit_msg = ""
         realm = ""
@@ -1331,92 +1368,82 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         await handle_send(bot, event, attack_limit_msg, md_type="世界事件", k1="领奖", v1="领取魔修奖励")
         await attack_demon_invasion.finish()
 
-    operation_id = (
-        f"demon-attack:{event_snapshot.get('event_id')}:{user_id}:{event_message_id}"
-        if event_message_id
-        else f"demon-attack:{event_snapshot.get('event_id')}:{user_id}:{runtime_ids.new_id()}"
-    )
-    prior_attack = demon_attack_application.get_result(operation_id)
-    if prior_attack is not None and prior_attack.status in {"applied", "duplicate"}:
-        msg = (
-            f"讨伐已结算（显示原结果）。\n"
-            f"本次贡献：{number_to(prior_attack.real_damage)}\n"
-            f"该讨伐请求已经处理，无需重复提交。"
-        )
-        await handle_send(bot, event, msg, md_type="世界事件", k1="领奖", v1="领取魔修奖励", k2="状态", v2="魔修入侵状态")
+    # 同一消息的并发投递共享同一条回执：先查回执未命中且已有在算任务时，只等待其提交，不再重复计算。
+    flight_key = operation_id if event_message_id else ""
+    if flight_key and flight_key in _attack_flights:
+        try:
+            await asyncio.wait_for(_attack_flights[flight_key].wait(), timeout=_ATTACK_FLIGHT_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError:
+            logger.warning(f"魔修讨伐等待首笔结算超时: op={operation_id}")
+        prior = demon_attack_application.get_result(operation_id)
+        if prior is not None:
+            return await _send_attack_receipt(bot, event, prior)
+        await handle_send(bot, event, "你的讨伐请求正在处理中，请稍后用「魔修入侵状态」核对结果，请勿重复发送。",
+                          md_type="世界事件", k1="状态", v1="魔修入侵状态")
         await attack_demon_invasion.finish()
 
-    result, victor, bossinfo_new, status_list = await Boss_fight(
-        user_id,
-        boss_snapshot,
-        type_in=0,
-        bot_id=bot.self_id,
-        return_status=True,
-    )
-
-    total_damage = _extract_total_damage(status_list, user_id)
-    from ...combat_settlement.engine import resolve_final_user_statuses
-    from ....adapters.nonebot.player_checks import get_user_profile
-    resolved_vitals = resolve_final_user_statuses(status_list, bot.self_id).get(str(user_id))
-    demon_final_vitals = None
-    raw_profile = (get_user_profile(user_id) or user_info) if resolved_vitals is not None else None
-    if resolved_vitals is not None and raw_profile is not None and "mp" in raw_profile and "hp" in raw_profile:
-        demon_final_vitals = {
-            str(user_id): {
-                "hp": int(resolved_vitals["hp"]),
-                "mp": int(resolved_vitals["mp"]),
-                "expected_hp": int(raw_profile["hp"]),
-                "expected_mp": int(raw_profile["mp"]),
-            }
-        }
-
-    real_damage = 0
-    boss_now_hp = 0
-    boss_all_hp = 1
-    killed = False
-    contribution_ratio = 0.0
-    reward_multiplier = 1.0
-    total_contribution = 0.0
-    attack_duplicate_after_fight = False
-    with _state_lock:
-        settlement = demon_attack_application.settle(
-            operation_id=operation_id, user_id=str(user_id), event_key=EVENT_KEY,
-            user_name=user_info.get("user_name", user_id), realm=realm,
-            total_damage=total_damage, expected_event=event_snapshot,
-            expected_boss=expected_boss_snapshot, expected_participants=participants_snapshot,
-            attack_limit=DEMON_ATTACK_LIMIT, real_hp_multiplier=BOSS_REAL_HP_MULTIPLIER,
-            max_damage_ratio=MAX_SINGLE_DAMAGE_RATIO, max_pursuit_ratio=MAX_PURSUIT_DAMAGE_RATIO,
-            **({"final_vitals": demon_final_vitals} if demon_final_vitals is not None else {}),
+    if flight_key:
+        _attack_flights[flight_key] = asyncio.Event()
+    try:
+        # 原始存档值不能从含增益、截断后的战斗属性反推。
+        base = get_base_attributes(user_id, user_info=user_info)
+        player_data = get_players_attributes(user_id, base_provider=lambda _: base)
+        result, victor, bossinfo_new, status_list = await Boss_fight(
+            user_id,
+            boss_snapshot,
+            type_in=0,
+            bot_id=bot.self_id,
+            return_status=True,
+            player_data=player_data,
         )
-    if settlement.status == "duplicate":
-        msg = (
-            f"讨伐已结算（显示原结果）。\n"
-            f"本次贡献：{number_to(settlement.real_damage)}\n"
-            f"该讨伐请求已经处理，无需重复提交。"
-        )
-        await handle_send(bot, event, msg, md_type="世界事件", k1="领奖", v1="领取魔修奖励", k2="状态", v2="魔修入侵状态")
-        await attack_demon_invasion.finish()
-    battle_closed = settlement.status != "applied"
-    attack_duplicate_after_fight = settlement.status == "already_settled"
-    if not battle_closed:
-        real_damage = settlement.real_damage
-        boss_now_hp = settlement.boss_now_hp
-        boss_all_hp = settlement.boss_all_hp
-        killed = settlement.killed
-        pursuit_mode = settlement.pursuit_mode
-        contribution_ratio = settlement.contribution_ratio
-        reward_multiplier = settlement.reward_multiplier
-        total_contribution = settlement.total_contribution
 
-    if battle_closed:
-        msg = "你本期次数已用尽或已领取本期奖励，本次战斗未重复计入贡献。" if attack_duplicate_after_fight else "本场魔修入侵已经结束或已刷新，本次战斗未计入贡献。"
-        await handle_send(bot, event, msg, md_type="世界事件", k1="领奖", v1="领取魔修奖励")
-        await attack_demon_invasion.finish()
+        # 通用转换器对缺失血蓝默认补 1，结算前必须核实本角色的原始战斗状态。
+        actors = [
+            stats for item in status_list or () if isinstance(item, dict)
+            for stats in item.values() if isinstance(stats, dict)
+            and stats.get("team_id") == 0 and str(stats.get("user_id")) == user_id
+        ]
+        if len(actors) != 1 or any(as_int_like(actors[0].get(key), None) is None for key in ("hp", "mp")):
+            msg = result_failure("讨伐魔修", {"reason": "demon_attack_status_invalid", "subject": "actor"})
+            await handle_send(bot, event, msg + "\n本次战斗未计入贡献。", md_type="世界事件")
+            await attack_demon_invasion.finish()
+        actor_status = [{"player": actors[0]}]
+        total_damage = _extract_total_damage(actor_status, user_id)
+        resolved = resolve_final_user_statuses(actor_status, bot.self_id)[user_id]
+        demon_final_vitals = {user_id: {**resolved, "expected_hp": base["base_hp"], "expected_mp": base["base_mp"]}}
+        with _state_lock:
+            settlement = demon_attack_application.settle(
+                operation_id=operation_id, user_id=str(user_id), event_key=EVENT_KEY,
+                user_name=user_info.get("user_name", user_id), realm=realm,
+                total_damage=total_damage, expected_event=event_snapshot,
+                expected_boss=expected_boss_snapshot, expected_participants=participants_snapshot,
+                attack_limit=DEMON_ATTACK_LIMIT, real_hp_multiplier=BOSS_REAL_HP_MULTIPLIER,
+                max_damage_ratio=MAX_SINGLE_DAMAGE_RATIO, max_pursuit_ratio=MAX_PURSUIT_DAMAGE_RATIO,
+                final_vitals=demon_final_vitals,
+            )
+        if settlement.status != "applied":
+            return await _send_attack_receipt(bot, event, settlement)
+    finally:
+        if flight_key:
+            flight_done = _attack_flights.pop(flight_key, None)
+            if flight_done is not None:
+                flight_done.set()
+    real_damage = settlement.real_damage
+    boss_now_hp = settlement.boss_now_hp
+    boss_all_hp = settlement.boss_all_hp
+    killed = settlement.killed
+    pursuit_mode = settlement.pursuit_mode
+    contribution_ratio = settlement.contribution_ratio
+    reward_multiplier = settlement.reward_multiplier
+    total_contribution = settlement.total_contribution
 
     try:
         await send_msg_handler(bot, event, result)
-    except Exception:
-        msg = "对战消息发送错误，可能被风控。\n"
+    except (MatcherException, ProcessException):
+        raise
+    except Exception as exc:
+        report_exception("魔修战报", exc, event=event, phase="发送战报")
+        msg = "战报发送失败，讨伐已结算。\n"
     else:
         msg = ""
 
