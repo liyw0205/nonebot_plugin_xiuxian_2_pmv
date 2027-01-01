@@ -298,6 +298,34 @@ def _tables(uow):
         yield table, quoted, {c["name"] for c in uow.query_all(f"PRAGMA table_info({quoted})")}
 
 
+def _delete_owned_reports(player, user_ids):
+    """Delete owned reports before generic user_id cleanup revokes other memberships."""
+    columns = {row["name"] for row in player.query_all("PRAGMA table_info(battle_reports)")}
+    if not columns:
+        return 0
+    if not {"owner_user_id", "report_id"}.issubset(columns):
+        raise RuntimeError("battle report ownership schema is incomplete")
+    placeholders = ",".join("?" for _ in user_ids)
+    owner = f"owner_user_id IN ({placeholders})"
+    owned = f"report_id IN (SELECT report_id FROM battle_reports WHERE {owner})"
+    changed = 0
+    for table in ("battle_report_nodes", "battle_report_participants", "battle_report_operations", "battle_reports"):
+        if table == "battle_report_operations":
+            # The indexed link was introduced in battle_report.003.
+            if not any(row["name"] == "report_id" for row in player.query_all("PRAGMA table_info(battle_report_operations)")):
+                continue
+        elif table != "battle_reports" and not player.query_one(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ):
+            continue
+        where = owner if table == "battle_reports" else owned
+        cursor = player.execute(f"DELETE FROM {table} WHERE {where}", user_ids)
+        changed += int(cursor.rowcount > 0)
+        if player.query_one(f"SELECT 1 FROM {table} WHERE {where} LIMIT 1", user_ids):
+            raise RuntimeError("battle report cleanup was not applied")
+    return changed
+
+
 def _owned_avatars(player, uid: str, protected: set[str]) -> list[str]:
     if not player.query_one("SELECT 1 FROM sqlite_master WHERE name='avatar' AND type='table'"):
         return []
@@ -532,11 +560,12 @@ class PlayerDataInspector:
 
     @staticmethod
     def _clean(uow, key, plan):
-        changed = 0
+        changed = _delete_owned_reports(uow, plan["ids"]) if key == "player_db" else 0
         for name, table, columns in _tables(uow):
             if "user_id" not in columns or (plan["migrate"] and key == "game_db" and name == "user_xiuxian"):
                 continue
-            user_column = "user_id" if name == "map_combat_settlement" else "CAST(user_id AS TEXT)"
+            user_column = ("user_id" if name in {"map_combat_settlement", "battle_report_participants"}
+                           else "CAST(user_id AS TEXT)")
             for uid in plan["ids"]:
                 if name == "partner" and "partner_id" in columns:
                     uow.execute("UPDATE partner SET partner_id=NULL,bind_time=NULL,affection=0 "

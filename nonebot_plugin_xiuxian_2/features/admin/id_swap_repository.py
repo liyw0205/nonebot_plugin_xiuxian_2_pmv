@@ -28,8 +28,37 @@ def _quote_ident(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
+def _move_identity_column(uow, database_key, table, column, old_id, new_id) -> int:
+    table_sql, column_sql = _quote_ident(table), _quote_ident(column)
+    report_field = database_key == "player_db" and (table, column) in {
+        ("battle_reports", "owner_user_id"), ("battle_report_participants", "user_id"),
+    }
+    field = column_sql if report_field else f"CAST({column_sql} AS TEXT)"
+    cursor = uow.execute(f"UPDATE {table_sql} SET {column_sql}=? WHERE {field}=?", (new_id, old_id))
+    # RAISE(IGNORE) must not let an old ID keep reading a migrated report.
+    if report_field and uow.query_one(f"SELECT 1 FROM {table_sql} WHERE {field}=? LIMIT 1", (old_id,)):
+        raise RuntimeError("战报归属或参与权限未能完成迁移")
+    return max(0, int(cursor.rowcount))
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def _write_step_receipt(uow: DatabaseUnitOfWork, table: str, operation_id: str,
+                        payload_hash: str, updated_cells: int) -> None:
+    """A missing or altered receipt must roll back this database's ID changes."""
+    table_sql = _quote_ident(table)
+    values = (operation_id, payload_hash, updated_cells, _now())
+    cursor = uow.execute(
+        f"INSERT INTO {table_sql} (operation_id,payload_hash,updated_cells,created_at) VALUES (?,?,?,?)",
+        values,
+    )
+    if cursor.rowcount != 1 or not uow.query_one(
+        f"SELECT 1 FROM {table_sql} WHERE operation_id=? AND payload_hash=? AND updated_cells=? AND created_at=?",
+        values,
+    ):
+        raise RuntimeError("ID 操作步骤回执未能正确保存")
 
 
 def _path_entry_exists(path: Path) -> bool:
@@ -367,6 +396,8 @@ class AdminIdSwapSqlRepository:
             }
             for column in sorted(columns.intersection(targets)):
                 yield table, column
+            if database_key == "player_db" and table == "battle_reports" and "owner_user_id" in columns:
+                yield table, "owner_user_id"
 
     def _allocate_temp_id(self, game_uow: DatabaseUnitOfWork) -> str | None:
         for _ in range(4):
@@ -526,17 +557,8 @@ class AdminIdSwapSqlRepository:
             updated_cells = 0
             for old_id, new_id in ((id1, temp_id), (id2, id1), (temp_id, id2)):
                 for table, column in targets:
-                    cursor = uow.execute(
-                        f"UPDATE {_quote_ident(table)} SET {_quote_ident(column)}=? "
-                        f"WHERE CAST({_quote_ident(column)} AS TEXT)=?",
-                        (new_id, old_id),
-                    )
-                    updated_cells += max(0, int(cursor.rowcount))
-            uow.execute(
-                "INSERT INTO admin_id_swap_step_receipts "
-                "(operation_id,payload_hash,updated_cells,created_at) VALUES (?,?,?,?)",
-                (operation_id, payload_hash, updated_cells, _now()),
-            )
+                    updated_cells += _move_identity_column(uow, database_key, table, column, old_id, new_id)
+            _write_step_receipt(uow, "admin_id_swap_step_receipts", operation_id, payload_hash, updated_cells)
             return updated_cells
 
     def _after_database_step(self, database_key: str) -> None:

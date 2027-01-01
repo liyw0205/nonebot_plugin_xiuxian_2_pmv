@@ -562,6 +562,82 @@ class QqIdentityBindingTests(unittest.TestCase):
         return (service or self._service()).handle(raw_openid=OPENID_1, appid=APPID_A,
                                                    argument=f"确认删除 {QQ_1[-6:]}")
 
+    def _reports(self):
+        from nonebot_plugin_xiuxian_2.features.battle_report.application import BattleReportApplication
+        from nonebot_plugin_xiuxian_2.features.battle_report.migrations import MIGRATIONS
+
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            for migration in MIGRATIONS:
+                migration.apply(player)
+        return BattleReportApplication(self.databases["player_db"])
+
+    def test_binding_migrates_reports_without_inheriting_target_residue(self) -> None:
+        from tests.test_battle_report_storage import play_list
+
+        self._add_profile(OPENID_1, "原角色")
+        reports = self._reports()
+        ids = []
+        for index, owner in enumerate((OPENID_1, QQ_1, "friend")):
+            result = reports.store(operation_id=f"fight-{index}", owner_user_id=owner, gameplay="tower",
+                                   nodes=play_list(), participants=(OPENID_1, QQ_1))
+            self.assertTrue(result.ok, result.reason)
+            ids.append(result.data["report_id"])
+        ok, message = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        self.assertTrue(ok, message)
+        self.assertEqual(reports.list_reports(OPENID_1).data["reports"], [])
+        self.assertFalse(reports.read(OPENID_1, ids[0]).ok)
+        self.assertEqual(reports.read(QQ_1, ids[1]).reason, "battle_report_missing")
+        access = {row["report_id"]: row["access"] for row in reports.list_reports(QQ_1).data["reports"]}
+        self.assertEqual(access, {ids[0]: "owner", ids[2]: "participant"})
+
+    def test_binding_removes_discarded_reports_and_only_revokes_other_owners_grants(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player
+        from tests.test_battle_report_storage import play_list
+
+        avatar = "AVATAR_DISCARD"
+        self._add_profile(avatar, "弃用化身")
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            apply_avatar_identity_player(player)
+            player.execute("INSERT INTO avatar VALUES(?,?,?,?,?)", (OPENID_1, OPENID_1, avatar, avatar, "2026"))
+        reports = self._reports()
+        report_ids = []
+        for index, owner in enumerate((OPENID_1, avatar, QQ_1)):
+            result = reports.store(operation_id=f"fight-{index}", owner_user_id=owner, gameplay="tower",
+                                   nodes=play_list(), participants=(OPENID_1, avatar, "friend"))
+            self.assertTrue(result.ok, result.reason)
+            report_ids.append(result.data["report_id"])
+        kept = report_ids[-1]
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            player.execute("CREATE TRIGGER stop_node_delete BEFORE DELETE ON battle_report_nodes "
+                           "BEGIN SELECT RAISE(IGNORE); END")
+        service = self._choose_qq()
+        ok, message = self._confirm(service)
+        self.assertFalse(ok, message)
+        self.assertIsNone(self.store.get_by_openid(APPID_A, OPENID_1))
+        self.assertTrue(reports.read(OPENID_1, kept).ok)
+        self.assertTrue(reports.read(avatar, report_ids[1]).ok)
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
+            player.execute("DROP TRIGGER stop_node_delete")
+        _PENDING_CHOICES.clear()
+        ok, message = self._confirm()
+        self.assertTrue(ok, message)
+        for uid in (OPENID_1, avatar):
+            self._add_profile(uid, "复用旧ID")
+            self.assertFalse(reports.read(uid, kept).ok)
+            self.assertEqual(reports.list_reports(uid).data["reports"], [])
+        self.assertTrue(reports.read(QQ_1, kept).ok)
+        self.assertTrue(reports.read("friend", kept).ok)
+        for rid in report_ids[:-1]:
+            self.assertEqual(reports.read("friend", rid).reason, "battle_report_missing")
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as player:
+            for table in ("battle_reports", "battle_report_nodes", "battle_report_participants",
+                          "battle_report_operations"):
+                rows = player.query_all(f"SELECT DISTINCT report_id FROM {table}")
+                self.assertEqual([row["report_id"] for row in rows], [kept], table)
+            saved = player.query_one("SELECT result_json FROM battle_report_operations")["result_json"]
+            self.assertNotIn(OPENID_1, saved)
+            self.assertNotIn(avatar, saved)
+
     def test_database_commit_failure_keeps_local_receipts_for_restart(self) -> None:
         with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as player:
             player.execute("INSERT INTO user_xiuxian VALUES(?, '角色物品')", (OPENID_1,))
