@@ -1,0 +1,462 @@
+{% extends "ops_shell.html" %}
+
+{% block title %}经济分析 - 修仙管理面板{% endblock %}
+
+{% block content %}
+<style>
+.eco-wrap { max-width: 1200px; }
+.eco-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border-bottom: 1px solid var(--border-color); padding-bottom: 20px; margin-bottom: 24px; gap: 16px; }
+.eco-stat { min-width: 0; padding-right: 16px; border-right: 1px solid var(--border-color); }
+.eco-stat:last-child { border-right: 0; padding-right: 0; }
+.eco-stat-label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.eco-stat-value { display: block; font-size: 24px; line-height: 32px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.eco-stat-caption { display: block; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.eco-income { color: #2d6e57; }
+.eco-expense { color: #b0434f; }
+html[data-theme='sky'] .eco-income { color: #2b6a54; }
+html[data-theme='sky'] .eco-expense { color: #b0434f; }
+.eco-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 24px; }
+.eco-filters .form-group { margin-bottom: 0; min-width: 150px; flex: 0 1 190px; }
+.eco-filters .eco-quick { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding-bottom: 2px; }
+.eco-quick .btn[aria-pressed="true"] { background: var(--accent-tint); border-color: var(--accent-color); color: var(--accent-color); }
+.eco-meta { font-size: 12px; color: var(--text-secondary); margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.eco-section { margin-bottom: 28px; min-width: 0; }
+.eco-section h2 { font-size: 16px; line-height: 24px; margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.eco-section-desc { font-size: 12px; color: var(--text-secondary); margin: 0 0 16px; }
+.eco-chart-box { border: 1px solid var(--border-color); border-radius: var(--border-radius-base); background: var(--bg-secondary); padding: 16px 16px 8px; overflow-x: auto; }
+.eco-chart-svg { display: block; width: 100%; min-width: 560px; height: 260px; font-family: inherit; }
+.eco-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }
+.eco-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.eco-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.eco-notice { padding: 12px 14px; border-radius: 6px; background: var(--surface-muted); border: 1px solid var(--border-color); color: var(--text-secondary); font-size: 13px; margin-bottom: 16px; }
+.eco-notice.warn { background: #fff8ec; border-color: #eadbb8; color: #74551c; }
+.eco-error { color: var(--danger-color); background: #fff1f3; border: 1px solid #f0d3d8; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; }
+.eco-num { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+th.eco-num { text-align: right; }
+.eco-table th, .eco-table td { padding: 10px 12px; font-variant-numeric: tabular-nums; }
+.eco-tag-transfer { font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--accent-tint); color: var(--accent-color); margin-left: 4px; }
+.eco-item-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.eco-item-chip { font-size: 12px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; }
+.eco-item-chip.active { background: var(--accent-tint); border-color: var(--accent-color); color: var(--accent-color); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--accent-color); outline-offset: 2px; }
+@media (max-width: 900px) {
+    .eco-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .eco-stat { border-right: 0; padding-right: 0; }
+    .eco-stat-value { font-size: 20px; }
+    .eco-filters .form-group { flex: 1 1 44%; min-width: 130px; }
+    .eco-filters .btn { min-height: 42px; }
+}
+</style>
+
+<div class="eco-wrap" id="economyAnalyticsRoot">
+    <section class="page-hero">
+        <div>
+            <h1 class="page-title"><i class="fas fa-chart-line" aria-hidden="true"></i> 经济分析</h1>
+            <p style="color:var(--text-secondary);font-size:13px;margin-top:6px;">按日与来源查看灵石系统产出、消耗与净变化；玩家转账与赠送单独统计，不混入系统收支。</p>
+        </div>
+    </section>
+
+    <form class="eco-filters" id="ecoFilterForm">
+        <div class="form-group">
+            <label for="ecoStartDate">开始日期</label>
+            <input type="date" id="ecoStartDate" name="start_date" required pattern="\d{4}-\d{2}-\d{2}">
+        </div>
+        <div class="form-group">
+            <label for="ecoEndDate">结束日期</label>
+            <input type="date" id="ecoEndDate" name="end_date" required pattern="\d{4}-\d{2}-\d{2}">
+        </div>
+        <div class="form-group">
+            <label for="ecoDays">快捷跨度（天）</label>
+            <input type="number" id="ecoDays" name="days" min="1" max="90" value="14">
+        </div>
+        <div class="eco-quick" role="group" aria-label="快捷时间范围">
+            <button type="button" class="btn btn-sm" data-preset-days="7" aria-pressed="false">近 7 天</button>
+            <button type="button" class="btn btn-sm" data-preset-days="14" aria-pressed="true">近 14 天</button>
+            <button type="button" class="btn btn-sm" data-preset-days="30" aria-pressed="false">近 30 天</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="ecoQueryBtn"><i class="fas fa-search" aria-hidden="true"></i> 查询</button>
+        </div>
+    </form>
+
+    <div class="eco-meta" aria-live="polite">
+        <span id="ecoRangeText">正在加载…</span>
+        <span id="ecoSampledAt"></span>
+        <span id="ecoStatusText" role="status"></span>
+    </div>
+
+    <div id="ecoErrorBox" class="eco-error" role="alert" hidden></div>
+    <div id="ecoGapsBox" class="eco-notice warn" hidden></div>
+
+    <section aria-label="核心指标汇总">
+        <div class="eco-summary">
+            <div class="eco-stat">
+                <span class="eco-stat-label">系统灵石产出</span>
+                <strong class="eco-stat-value eco-income" id="sumIncome">0</strong>
+                <span class="eco-stat-caption">任务/签到/奖励等非转账入账</span>
+            </div>
+            <div class="eco-stat">
+                <span class="eco-stat-label">系统灵石消耗</span>
+                <strong class="eco-stat-value eco-expense" id="sumExpense">0</strong>
+                <span class="eco-stat-caption">消费/捐献等非转账支出</span>
+            </div>
+            <div class="eco-stat">
+                <span class="eco-stat-label">系统净变化</span>
+                <strong class="eco-stat-value" id="sumNet">0</strong>
+                <span class="eco-stat-caption">产出 − 消耗</span>
+            </div>
+            <div class="eco-stat">
+                <span class="eco-stat-label">系统交易笔数</span>
+                <strong class="eco-stat-value" id="sumTx">0</strong>
+                <span class="eco-stat-caption">不含玩家间转账</span>
+            </div>
+            <div class="eco-stat">
+                <span class="eco-stat-label">转账 / 赠送</span>
+                <strong class="eco-stat-value" id="sumTransfer">0</strong>
+                <span class="eco-stat-caption" id="sumTransferSub">转入 0 · 转出 0</span>
+            </div>
+        </div>
+    </section>
+
+    <section class="eco-section" aria-labelledby="dailyChartTitle">
+        <h2 id="dailyChartTitle"><i class="fas fa-chart-line" aria-hidden="true"></i> 每日灵石收支与净变化</h2>
+        <p class="eco-section-desc">绿柱为当日系统产出，红柱为当日系统消耗，折线为净变化；鼠标悬停或键盘聚焦数据柱可查看明细（已剔除转账）。</p>
+        <div class="eco-legend">
+            <span><i class="eco-dot" style="background:#368263"></i>产出</span>
+            <span><i class="eco-dot" style="background:#c65b66"></i>消耗</span>
+            <span><i class="eco-dot" style="background:#397cce"></i>净变化折线</span>
+        </div>
+        <div class="eco-chart-box">
+            <div id="dailyChartEmpty" class="eco-notice" hidden>所选时间范围内暂无灵石流水数据。</div>
+            <svg id="dailyChart" class="eco-chart-svg" viewBox="0 0 900 260" role="img" aria-label="按日灵石产出、消耗柱状图与净变化折线"></svg>
+        </div>
+    </section>
+
+    <section class="eco-section" aria-labelledby="itemTrendTitle">
+        <h2 id="itemTrendTitle"><i class="fas fa-box-open" aria-hidden="true"></i> 物品产出与消耗趋势</h2>
+        <p class="eco-section-desc">统计账本 item_delta 中的物品数量变动（不含单价估值）。</p>
+        <div id="itemDataGapBox" class="eco-notice" hidden></div>
+        <div id="itemTrendContent">
+            <div class="eco-item-picker" id="itemPicker" role="group" aria-label="选择物品查看按日趋势"></div>
+            <div class="eco-chart-box">
+                <svg id="itemChart" class="eco-chart-svg" viewBox="0 0 900 220" role="img" aria-label="选中物品的按日产出与消耗柱状图"></svg>
+            </div>
+            <div class="table-scroll" style="margin-top:14px;">
+                <table class="eco-table">
+                    <thead><tr><th>物品名称</th><th class="eco-num">累计产出</th><th class="eco-num">累计消耗</th><th class="eco-num">净变化</th></tr></thead>
+                    <tbody id="itemSummaryBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="eco-section" aria-labelledby="sourceTableTitle">
+        <h2 id="sourceTableTitle"><i class="fas fa-coins" aria-hidden="true"></i> 来源与动作明细</h2>
+        <p class="eco-section-desc">按 source · action 汇总；标记「转账」的行单独列出转入/转出，不计入上方系统产出与消耗。</p>
+        <div class="table-scroll">
+            <table class="eco-table">
+                <thead>
+                    <tr>
+                        <th>来源</th><th>动作</th>
+                        <th class="eco-num">系统产出</th><th class="eco-num">系统消耗</th>
+                        <th class="eco-num">净变化</th><th class="eco-num">笔数</th>
+                        <th class="eco-num">转账转入</th><th class="eco-num">转账转出</th>
+                    </tr>
+                </thead>
+                <tbody id="sourceTableBody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="eco-section" aria-labelledby="dailyTableTitle">
+        <h2 id="dailyTableTitle"><i class="fas fa-clock" aria-hidden="true"></i> 按日明细表</h2>
+        <div class="table-scroll">
+            <table class="eco-table">
+                <thead>
+                    <tr>
+                        <th>日期</th>
+                        <th class="eco-num">产出</th><th class="eco-num">消耗</th><th class="eco-num">净变化</th><th class="eco-num">笔数</th>
+                        <th class="eco-num">转账转入</th><th class="eco-num">转账转出</th>
+                    </tr>
+                </thead>
+                <tbody id="dailyTableBody"></tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+<script>
+(function () {
+    'use strict';
+    var root = document.getElementById('economyAnalyticsRoot');
+    if (!root) return;
+    // 支持面板 SPA 切页后重复初始化而不重复绑定
+    if (root.dataset.ecoBound === '1') return;
+    root.dataset.ecoBound = '1';
+
+    var API_URL = '/api/v1/admin/economy-analytics';
+    var currentController = null;
+    var pollTimer = null;
+    var selectedItemIndex = 0;
+    var lastData = null;
+
+    function $(id) { return document.getElementById(id); }
+    function fmt(n) {
+        var v = Number(n || 0);
+        if (!isFinite(v)) v = 0;
+        return Math.round(v).toLocaleString('zh-CN');
+    }
+    function signed(n) {
+        var v = Number(n || 0);
+        return (v > 0 ? '+' : '') + fmt(v);
+    }
+    function escapeHtml(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+        });
+    }
+    function isoDate(d) {
+        var y = d.getFullYear();
+        var m = String(d.getMonth() + 1).padStart(2, '0');
+        var day = String(d.getDate()).padStart(2, '0');
+        return y + '-' + m + '-' + day;
+    }
+    function setRangeDays(n) {
+        var end = new Date();
+        var start = new Date(end.getTime() - (n - 1) * 86400000);
+        $('ecoStartDate').value = isoDate(start);
+        $('ecoEndDate').value = isoDate(end);
+        $('ecoDays').value = String(n);
+        document.querySelectorAll('[data-preset-days]').forEach(function (btn) {
+            btn.setAttribute('aria-pressed', btn.getAttribute('data-preset-days') === String(n) ? 'true' : 'false');
+        });
+    }
+
+    function drawBarLine(svg, rows, keyIn, keyOut, keyNet) {
+        if (!svg) return;
+        var W = 900, H = svg.id === 'itemChart' ? 220 : 260;
+        var padL = 62, padR = 20, padT = 18, padB = 38;
+        var plotW = W - padL - padR, plotH = H - padT - padB;
+        var maxVal = 0, minVal = 0, hasAny = false;
+        rows.forEach(function (r) {
+            maxVal = Math.max(maxVal, Number(r[keyIn] || 0), Number(r[keyOut] || 0), keyNet ? Number(r[keyNet] || 0) : 0);
+            minVal = Math.min(minVal, keyNet ? Number(r[keyNet] || 0) : 0);
+            if (Number(r[keyIn] || 0) !== 0 || Number(r[keyOut] || 0) !== 0) hasAny = true;
+        });
+        if (!rows.length) { svg.innerHTML = ''; return; }
+        if (maxVal === minVal) { maxVal += 1; minVal -= 1; }
+        var span = maxVal - minVal;
+        function y(v) { return padT + (maxVal - v) / span * plotH; }
+        var step = plotW / rows.length;
+        var barW = Math.max(3, Math.min(22, step * 0.3));
+        var parts = [];
+        [maxVal, (maxVal + minVal) / 2, minVal].forEach(function (val) {
+            var yy = y(val).toFixed(1);
+            parts.push('<line x1="' + padL + '" y1="' + yy + '" x2="' + (W - padR) + '" y2="' + yy + '" stroke="#e4e9e6" stroke-dasharray="3 3"/>');
+            parts.push('<text x="' + (padL - 8) + '" y="' + (y(val) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#68756e">' + fmt(Math.abs(val) >= 100000 ? Math.round(val / 1000) + 'k' : val) + '</text>');
+        });
+        var points = [];
+        rows.forEach(function (r, i) {
+            var cx = padL + step * i + step / 2;
+            var inc = Number(r[keyIn] || 0), exp = Number(r[keyOut] || 0);
+            var y0 = y(0);
+            if (inc > 0) {
+                var yi = y(inc);
+                parts.push('<rect x="' + (cx - barW - 1).toFixed(1) + '" y="' + yi.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, y0 - yi).toFixed(1) + '" fill="#368263" rx="1.5"><title>' + escapeHtml(r.date) + ' 产出 ' + fmt(inc) + '</title></rect>');
+            }
+            if (exp > 0) {
+                var ye = y(exp);
+                parts.push('<rect x="' + (cx + 1).toFixed(1) + '" y="' + ye.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + Math.max(1, y0 - ye).toFixed(1) + '" fill="#c65b66" rx="1.5"><title>' + escapeHtml(r.date) + ' 消耗 ' + fmt(exp) + '</title></rect>');
+            }
+            if (keyNet) {
+                var net = Number(r[keyNet] || 0);
+                points.push(cx.toFixed(1) + ',' + y(net).toFixed(1));
+            }
+            if (rows.length <= 16 || i % Math.ceil(rows.length / 14) === 0) {
+                parts.push('<text x="' + cx.toFixed(1) + '" y="' + (H - 14) + '" text-anchor="middle" font-size="11" fill="#68756e">' + escapeHtml(r.date.slice(5)) + '</text>');
+            }
+        });
+        if (keyNet && points.length) {
+            parts.push('<polyline points="' + points.join(' ') + '" fill="none" stroke="#397cce" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>');
+        }
+        svg.innerHTML = parts.join('');
+        return hasAny;
+    }
+
+    function render(data) {
+        lastData = data;
+        var totals = data.totals || {};
+        var transfer = data.transfer || {};
+        $('sumIncome').textContent = fmt(totals.income);
+        $('sumExpense').textContent = fmt(totals.expense);
+        var net = Number(totals.net || 0);
+        $('sumNet').textContent = signed(net);
+        $('sumTx').textContent = fmt(totals.transactions);
+        $('sumTransfer').textContent = fmt(Number(transfer.transfer_in || 0) + Number(transfer.transfer_out || 0));
+        $('sumTransferSub').textContent = '转入 ' + fmt(transfer.transfer_in || totals.transfer_in) + ' · 转出 ' + fmt(transfer.transfer_out || totals.transfer_out);
+
+        $('ecoRangeText').textContent = (data.start_date || '') + ' 至 ' + (data.end_date || '') + '（共 ' + (data.days || 0) + ' 天）';
+        $('ecoSampledAt').textContent = data.sampled_at ? '采样时间：' + data.sampled_at : '';
+
+        var gaps = (data.gaps || []).slice();
+        (data.data_gaps || []).forEach(function (g) { if (gaps.indexOf(g) < 0) gaps.push(g); });
+        if (gaps.length) {
+            $('ecoGapsBox').hidden = false;
+            $('ecoGapsBox').innerHTML = '<i class="fas fa-circle-info" aria-hidden="true"></i> <strong>数据说明：</strong><ul style="margin:6px 0 0;padding-left:20px;">' +
+                gaps.map(function (g) { return '<li>' + escapeHtml(g) + '</li>'; }).join('') + '</ul>';
+        } else {
+            $('ecoGapsBox').hidden = true;
+        }
+
+        var daily = data.daily || [];
+        var hasDaily = drawBarLine($('dailyChart'), daily, 'income', 'expense', 'net');
+        $('dailyChartEmpty').hidden = hasDaily;
+
+        var itemTrends = data.item_trends || [];
+        var dataGaps = data.data_gaps || [];
+        if (dataGaps.length && itemTrends.length === 0) {
+            $('itemDataGapBox').hidden = false;
+            $('itemDataGapBox').textContent = dataGaps.join('；');
+            $('itemTrendContent').hidden = true;
+        } else if (itemTrends.length === 0) {
+            $('itemDataGapBox').hidden = false;
+            $('itemDataGapBox').textContent = '该时间范围内暂无物品产出/消耗流水记录。';
+            $('itemTrendContent').hidden = true;
+        } else {
+            $('itemDataGapBox').hidden = true;
+            $('itemTrendContent').hidden = false;
+            if (selectedItemIndex >= itemTrends.length) selectedItemIndex = 0;
+            var picker = $('itemPicker');
+            picker.innerHTML = itemTrends.map(function (it, idx) {
+                return '<button type="button" class="eco-item-chip' + (idx === selectedItemIndex ? ' active' : '') + '" data-item-idx="' + idx + '" aria-pressed="' + (idx === selectedItemIndex ? 'true' : 'false') + '">' +
+                    escapeHtml(it.name) + '（' + fmt(it.income + it.expense) + '）</button>';
+            }).join('');
+            picker.querySelectorAll('[data-item-idx]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    selectedItemIndex = Number(btn.getAttribute('data-item-idx')) || 0;
+                    render(lastData);
+                });
+            });
+            var chosen = itemTrends[selectedItemIndex] || itemTrends[0];
+            drawBarLine($('itemChart'), chosen.series || chosen.daily || [], 'income', 'expense', null);
+            $('itemSummaryBody').innerHTML = itemTrends.map(function (it) {
+                return '<tr><td>' + escapeHtml(it.name) + '</td><td class="eco-num eco-income">' + fmt(it.income) + '</td><td class="eco-num eco-expense">' + fmt(it.expense) + '</td><td class="eco-num">' + signed(it.net) + '</td></tr>';
+            }).join('');
+        }
+
+        var srcBody = $('sourceTableBody');
+        var sources = data.by_source || [];
+        if (!sources.length) {
+            srcBody.innerHTML = '<tr><td colspan="8" style="color:var(--text-secondary)">暂无来源汇总数据</td></tr>';
+        } else {
+            srcBody.innerHTML = sources.map(function (s) {
+                var tag = s.is_transfer ? '<span class="eco-tag-transfer">转账</span>' : '';
+                return '<tr><td>' + escapeHtml(s.source) + tag + '</td><td>' + escapeHtml(s.action || '—') + '</td>' +
+                    '<td class="eco-num eco-income">' + fmt(s.income) + '</td>' +
+                    '<td class="eco-num eco-expense">' + fmt(s.expense) + '</td>' +
+                    '<td class="eco-num">' + signed(s.net) + '</td>' +
+                    '<td class="eco-num">' + fmt(s.transactions) + '</td>' +
+                    '<td class="eco-num">' + fmt(s.transfer_in) + '</td>' +
+                    '<td class="eco-num">' + fmt(s.transfer_out) + '</td></tr>';
+            }).join('');
+        }
+
+        $('dailyTableBody').innerHTML = daily.map(function (r) {
+            return '<tr><td>' + escapeHtml(r.date) + '</td>' +
+                '<td class="eco-num eco-income">' + fmt(r.income) + '</td>' +
+                '<td class="eco-num eco-expense">' + fmt(r.expense) + '</td>' +
+                '<td class="eco-num">' + signed(r.net) + '</td>' +
+                '<td class="eco-num">' + fmt(r.transactions) + '</td>' +
+                '<td class="eco-num">' + fmt(r.transfer_in) + '</td>' +
+                '<td class="eco-num">' + fmt(r.transfer_out) + '</td></tr>';
+        }).join('');
+    }
+
+    function loadData(isPoll) {
+        if (!isPoll) $('ecoStatusText').textContent = '查询中…';
+        if (currentController && currentController.abort) currentController.abort();
+        var controller = ('AbortController' in window) ? new AbortController() : null;
+        currentController = controller;
+        var params = new URLSearchParams();
+        params.set('start_date', $('ecoStartDate').value);
+        params.set('end_date', $('ecoEndDate').value);
+        params.set('days', $('ecoDays').value || '14');
+        var opts = { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' };
+        if (controller) opts.signal = controller.signal;
+        fetch(API_URL + '?' + params.toString(), opts)
+            .then(function (res) {
+                if (res.status === 401 || res.status === 403) throw new Error('权限不足，请使用管理员账号重新登录后再查看。');
+                return res.json().then(function (body) {
+                    if (!res.ok || body.ok === false) {
+                        var msg = (body.error && body.error.message) || ('请求失败（HTTP ' + res.status + '）');
+                        throw new Error(msg);
+                    }
+                    return body.data !== undefined ? body.data : body;
+                });
+            })
+            .then(function (data) {
+                if (controller && controller.signal.aborted) return;
+                $('ecoErrorBox').hidden = true;
+                $('ecoStatusText').textContent = isPoll ? '' : '已更新';
+                render(data);
+            })
+            .catch(function (err) {
+                if (err && err.name === 'AbortError') return;
+                $('ecoStatusText').textContent = '';
+                if (!isPoll) {
+                    $('ecoErrorBox').hidden = false;
+                    $('ecoErrorBox').textContent = (err && err.message) || '网络异常，数据加载失败，请点击「查询」重试。';
+                }
+            });
+    }
+
+    function stopPolling() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        if (currentController && currentController.abort) currentController.abort();
+    }
+    function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(function () {
+            if (document.hidden) return;
+            loadData(true);
+        }, 60000);
+    }
+
+    document.querySelectorAll('[data-preset-days]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var n = Number(btn.getAttribute('data-preset-days')) || 14;
+            setRangeDays(n);
+            loadData(false);
+        });
+    });
+    $('ecoFilterForm').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var s = $('ecoStartDate').value, e = $('ecoEndDate').value;
+        if (!s || !e) return;
+        var sd = new Date(s + 'T00:00:00'), ed = new Date(e + 'T00:00:00');
+        var span = Math.round((ed - sd) / 86400000) + 1;
+        if (span < 1 || span > 90) {
+            $('ecoErrorBox').hidden = false;
+            $('ecoErrorBox').textContent = '日期范围无效：需保证开始日期不晚于结束日期，且跨度不超过 90 天。';
+            return;
+        }
+        $('ecoDays').value = String(span);
+        $('ecoErrorBox').hidden = true;
+        loadData(false);
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+            if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+        } else if (!pollTimer) {
+            loadData(true);
+            startPolling();
+        }
+    });
+    window.addEventListener('pagehide', stopPolling);
+
+    setRangeDays(14);
+    loadData(false);
+    startPolling();
+})();
+</script>
+{% endblock %}

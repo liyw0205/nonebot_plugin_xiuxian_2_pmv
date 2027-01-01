@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{% block title %}修仙管理面板{% endblock %}</title>
+<style>
+:root{--bg:#f5f7f9;--surface:#fff;--surface-soft:#f0f4f6;--border:#d7dfe5;--text:#18242d;--text-secondary:#3d505e;--primary:#1f6655;--primary-soft:#e3f1ec;--danger:#b42318;--warn:#92400e;--radius:8px;--border-color:#d7dfe5;--border-radius-base:8px;--bg-secondary:#f0f4f6;--surface-muted:#f0f4f6;--danger-color:#b42318;--accent-tint:#e3f1ec;--accent-color:#1f6655}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--primary);text-decoration:none}
+a:hover{text-decoration:underline}
+.ops-top{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+.ops-top strong{font-size:16px;margin-right:10px}
+.ops-top a{padding:6px 10px;border-radius:6px;color:var(--text-secondary);font-weight:500}
+.ops-top a.active,.ops-top a:hover{background:var(--primary-soft);color:var(--primary);text-decoration:none}
+.ops-main{max-width:1280px;margin:0 auto;padding:20px 16px 56px}
+.ops-panel,.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:16px;box-shadow:0 1px 3px rgba(24,36,45,.05)}
+button,.btn,button.btn,input,select{font:inherit}
+button,.btn,button.btn{min-height:36px;padding:7px 14px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer}
+button:hover,.btn:hover{border-color:var(--primary);color:var(--primary)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+input,select{min-height:36px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text);max-width:100%}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--text-secondary);background:var(--surface-soft)}
+.muted,.text-muted{color:var(--text-secondary)}
+.ops-scroll,.table-scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+@media(max-width:640px){.ops-top{padding:8px 10px;gap:4px}.ops-main{padding:12px 10px 40px}.ops-panel,.card{padding:12px}th,td{padding:7px 6px;font-size:13px}}
+</style>
+</head>
+<body>
+<nav class="ops-top" aria-label="运维功能导航">
+  <strong>修仙管理面板</strong>
+  <a href="/" class="{% if request.path == '/' %}active{% endif %}">运行总览</a>
+  <a href="{{ url_for('operations_admin.players_page') }}" class="{% if request.path == '/pages/players' %}active{% endif %}">玩家综合查询</a>
+  <a href="{{ url_for('operations_admin.inspection_page') }}" class="{% if request.path == '/pages/inspection' %}active{% endif %}">只读巡检</a>
+  <a href="{{ url_for('operations_admin.economy_page') }}" class="{% if request.path == '/pages/economy-analytics' %}active{% endif %}">经济分析</a>
+  <a href="/database">数据库</a>
+  <a href="/economy_logs">经济流水</a>
+  <a href="/backups">备份管理</a>
+</nav>
+<main class="ops-main">
+{% block content %}{% endblock %}
+</main>
+{% block page_scripts %}{% endblock %}
+</body>
+</html>

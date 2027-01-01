@@ -1,0 +1,584 @@
+{% extends "ops_shell.html" %}
+
+{% block title %}只读巡检 · 修仙管理面板{% endblock %}
+
+{% block content %}
+<div class="insp-page">
+    <section class="insp-head" aria-labelledby="inspTitle">
+        <div class="insp-head-copy">
+            <h1 id="inspTitle">数据一致性巡检</h1>
+            <p class="insp-subtitle">只读扫描业务数据库，不修改或清理任何数据。报告中的角色与回执标识默认脱敏显示。</p>
+        </div>
+        <div class="insp-head-actions">
+            <button type="button" class="btn btn-secondary" id="inspToggleIds" aria-pressed="false">
+                <i class="fas fa-file-lines" aria-hidden="true"></i> <span>显示完整标识</span>
+            </button>
+            <button type="button" class="btn btn-primary" id="inspRefresh">
+                <i class="fas fa-search" aria-hidden="true"></i> <span>开始巡检</span>
+            </button>
+        </div>
+    </section>
+
+    <form class="insp-toolbar" id="inspFilterForm" aria-label="巡检范围筛选">
+        <fieldset class="insp-checks">
+            <legend>检查范围</legend>
+            <label><input type="checkbox" name="checks" value="sect_reference" checked> 关联缺失</label>
+            <label><input type="checkbox" name="checks" value="partner_mutual" checked> 道侣关系</label>
+            <label><input type="checkbox" name="checks" value="sect_owner" checked> 宗主身份</label>
+            <label><input type="checkbox" name="checks" value="avatar_consistency" checked> 化身异常</label>
+            <label><input type="checkbox" name="checks" value="inventory_bounds" checked> 背包越界</label>
+            <label><input type="checkbox" name="checks" value="stale_pending_tasks" checked> 超期任务</label>
+            <label><input type="checkbox" name="checks" value="failed_receipts" checked> 异常回执</label>
+        </fieldset>
+        <div class="insp-limit-field">
+            <label for="inspSampleLimit">样本上限</label>
+            <select id="inspSampleLimit" name="sample_limit">
+                <option value="20">20</option>
+                <option value="50" selected>50</option>
+                <option value="100">100</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-secondary insp-apply-btn">按所选范围巡检</button>
+    </form>
+
+    <div class="insp-statusbar" id="inspStatus" role="status" aria-live="polite">
+        <i class="fas fa-circle-info" aria-hidden="true"></i>
+        <span id="inspStatusText">正在准备巡检…</span>
+        <span class="insp-meta" id="inspMeta"></span>
+    </div>
+
+    <section class="insp-summary" aria-label="巡检汇总">
+        <div class="insp-summary-item">
+            <span class="insp-summary-label">已执行检查</span>
+            <strong class="insp-summary-value" id="sumChecks">—</strong>
+        </div>
+        <div class="insp-summary-item">
+            <span class="insp-summary-label">问题类别</span>
+            <strong class="insp-summary-value" id="sumIssues">—</strong>
+        </div>
+        <div class="insp-summary-item insp-summary-critical">
+            <span class="insp-summary-label">严重问题</span>
+            <strong class="insp-summary-value" id="sumCritical">—</strong>
+        </div>
+        <div class="insp-summary-item insp-summary-warning">
+            <span class="insp-summary-label">警告项</span>
+            <strong class="insp-summary-value" id="sumWarnings">—</strong>
+        </div>
+    </section>
+
+    <div class="insp-banner insp-banner-error" id="inspError" role="alert" hidden></div>
+
+    <section class="insp-results" aria-labelledby="inspResultsTitle">
+        <div class="insp-section-head">
+            <h2 id="inspResultsTitle"><i class="fas fa-list" aria-hidden="true"></i> 问题明细</h2>
+            <span class="insp-muted" id="inspFilterNote"></span>
+        </div>
+        <div class="insp-empty" id="inspEmpty">
+            <i class="fas fa-database" aria-hidden="true"></i>
+            <p id="inspEmptyText">正在加载巡检报告…</p>
+        </div>
+        <div class="insp-table-wrap" id="inspTableWrap" hidden>
+            <table class="insp-table">
+                <thead>
+                    <tr>
+                        <th scope="col">级别</th>
+                        <th scope="col">检查项 / 表</th>
+                        <th scope="col">原因说明</th>
+                        <th scope="col">数量</th>
+                        <th scope="col">定位标识与样本</th>
+                    </tr>
+                </thead>
+                <tbody id="inspTbody"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="insp-missing" id="inspMissingSection" aria-labelledby="inspMissingTitle" hidden>
+        <h2 id="inspMissingTitle"><i class="fas fa-circle-info" aria-hidden="true"></i> 已跳过的缺表或未覆盖项</h2>
+        <ul class="insp-missing-list" id="inspMissingList"></ul>
+    </section>
+</div>
+
+<style>
+.insp-page {
+    --insp-crit-bg: color-mix(in srgb, var(--danger-color) 10%, var(--bg-secondary));
+    --insp-warn-bg: color-mix(in srgb, var(--warning-color) 10%, var(--bg-secondary));
+    --insp-ok-bg: var(--accent-tint);
+    color: var(--text-primary);
+    max-width: 1200px;
+}
+.insp-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 18px;
+}
+.insp-head h1 {
+    margin: 0 0 6px;
+    font-size: 1.5rem;
+    line-height: 1.3;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+}
+.insp-subtitle {
+    margin: 0;
+    max-width: 68ch;
+    color: var(--text-secondary);
+    line-height: 1.6;
+}
+.insp-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.insp-head-actions .btn, .insp-toolbar .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 38px;
+}
+.insp-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 14px 20px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+}
+.insp-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+.insp-checks legend {
+    width: 100%;
+    padding: 0;
+    margin-bottom: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+.insp-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    color: var(--text-primary);
+}
+.insp-checks input[type="checkbox"] {
+    accent-color: var(--accent-color);
+    width: 15px;
+    height: 15px;
+}
+.insp-limit-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+}
+.insp-limit-field select {
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+.insp-statusbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+    color: var(--text-secondary);
+}
+.insp-statusbar i { color: var(--accent-color); }
+.insp-statusbar.is-loading i { animation: spin 1.2s linear infinite; }
+.insp-meta { margin-left: auto; font-variant-numeric: tabular-nums; }
+.insp-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+}
+.insp-summary-item {
+    padding: 14px 16px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.insp-summary-label { font-size: 0.85rem; color: var(--text-secondary); }
+.insp-summary-value {
+    font-size: 1.7rem;
+    line-height: 1.1;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+.insp-summary-critical.has-value .insp-summary-value { color: var(--danger-color); }
+.insp-summary-warning.has-value .insp-summary-value { color: var(--warning-color); }
+.insp-banner {
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border: 1px solid var(--danger-color);
+    border-radius: var(--border-radius-base);
+    background: var(--insp-crit-bg);
+    color: var(--text-primary);
+}
+.insp-results, .insp-missing {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base);
+    padding: 16px;
+    margin-bottom: 16px;
+}
+.insp-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.insp-results h2, .insp-missing h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.insp-results h2 i, .insp-missing h2 i { color: var(--accent-color); }
+.insp-muted { color: var(--text-secondary); font-size: 0.88rem; }
+.insp-empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--text-secondary);
+}
+.insp-empty i { font-size: 1.6rem; color: var(--accent-color); margin-bottom: 8px; }
+.insp-empty p { margin: 6px 0 0; }
+.insp-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.insp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+.insp-table th, .insp-table td {
+    padding: 11px 10px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border-color);
+}
+.insp-table th {
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+.insp-table tbody tr:hover { background: var(--surface-muted); }
+.insp-badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.insp-badge-critical { background: var(--insp-crit-bg); color: var(--danger-color); border: 1px solid color-mix(in srgb, var(--danger-color) 40%, transparent); }
+.insp-badge-warning { background: var(--insp-warn-bg); color: var(--warning-color); border: 1px solid color-mix(in srgb, var(--warning-color) 40%, transparent); }
+.insp-code { font-weight: 600; display: block; margin-bottom: 3px; word-break: break-word; }
+.insp-table-name { font-size: 0.8rem; color: var(--text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.insp-count { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
+.insp-reason { max-width: 46ch; line-height: 1.55; word-break: break-word; }
+.insp-entity { margin-bottom: 6px; word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem; }
+.insp-samples details { max-width: 360px; }
+.insp-samples summary {
+    cursor: pointer;
+    color: var(--accent-color);
+    font-size: 0.82rem;
+    min-height: 28px;
+    line-height: 28px;
+}
+.insp-chip-list { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.insp-chip {
+    padding: 2px 6px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    font-size: 0.76rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    word-break: break-all;
+}
+.insp-missing-list { margin: 10px 0 0; padding-left: 20px; color: var(--text-secondary); line-height: 1.7; }
+.insp-page button:focus-visible, .insp-page input:focus-visible, .insp-page select:focus-visible, .insp-samples summary:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+.insp-page ::selection { background: var(--accent-tint); color: var(--text-primary); }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (max-width: 760px) {
+    .insp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .insp-head-actions { width: 100%; }
+    .insp-head-actions .btn { flex: 1 1 auto; justify-content: center; }
+    .insp-meta { margin-left: 0; width: 100%; }
+    .insp-checks { gap: 8px 10px; }
+    .insp-apply-btn { width: 100%; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .insp-statusbar.is-loading i { animation: none; }
+}
+</style>
+
+<script>
+(function () {
+    if (window.__xiuxianInspectionBound) {
+        if (typeof window.__xiuxianInspectionCleanup === 'function') window.__xiuxianInspectionCleanup();
+    }
+    window.__xiuxianInspectionBound = true;
+
+    const root = document.querySelector('.insp-page');
+    if (!root || root.dataset.bound === '1') return;
+    root.dataset.bound = '1';
+
+    const refreshBtn = document.getElementById('inspRefresh');
+    const toggleIdsBtn = document.getElementById('inspToggleIds');
+    const filterForm = document.getElementById('inspFilterForm');
+    const statusBar = document.getElementById('inspStatus');
+    const statusText = document.getElementById('inspStatusText');
+    const metaText = document.getElementById('inspMeta');
+    const errorBox = document.getElementById('inspError');
+    const emptyBox = document.getElementById('inspEmpty');
+    const emptyText = document.getElementById('inspEmptyText');
+    const tableWrap = document.getElementById('inspTableWrap');
+    const tbody = document.getElementById('inspTbody');
+    const missingSection = document.getElementById('inspMissingSection');
+    const missingList = document.getElementById('inspMissingList');
+    const filterNote = document.getElementById('inspFilterNote');
+
+    let report = null;
+    let revealIds = false;
+    let controller = null;
+
+    function maskId(value) {
+        const text = String(value == null ? '' : value);
+        if (!text) return '—';
+        if (revealIds) return text;
+        if (text.length > 8) return text.slice(0, 4) + '…' + text.slice(-4);
+        if (text.length > 4) return text.slice(0, 2) + '…' + text.slice(-1);
+        return text.slice(0, 1) + '…';
+    }
+
+    function setSummary(reportData) {
+        const summary = (reportData && reportData.summary) || {};
+        document.getElementById('sumChecks').textContent = summary.checks != null ? String(summary.checks) : '0';
+        document.getElementById('sumIssues').textContent = summary.issues != null ? String(summary.issues) : '0';
+        const crit = Number(summary.critical || 0);
+        const warn = Number(summary.warnings || 0);
+        document.getElementById('sumCritical').textContent = String(crit);
+        document.getElementById('sumWarnings').textContent = String(warn);
+        document.querySelector('.insp-summary-critical').classList.toggle('has-value', crit > 0);
+        document.querySelector('.insp-summary-warning').classList.toggle('has-value', warn > 0);
+    }
+
+    function renderReport(reportData) {
+        report = reportData || {};
+        setSummary(report);
+        const issues = Array.isArray(report.issues) ? report.issues : [];
+        tbody.textContent = '';
+        filterNote.textContent = report.sampled_at ? ('采样时间 ' + report.sampled_at) : '';
+        metaText.textContent = (report.duration_ms != null ? ('耗时 ' + report.duration_ms + ' ms') : '');
+
+        if (!issues.length) {
+            tableWrap.hidden = true;
+            emptyBox.hidden = false;
+            emptyText.textContent = '本次巡检未发现一致性问题。';
+        } else {
+            emptyBox.hidden = true;
+            tableWrap.hidden = false;
+            const frag = document.createDocumentFragment();
+            issues.forEach(function (item) {
+                const tr = document.createElement('tr');
+
+                const tdSev = document.createElement('td');
+                const badge = document.createElement('span');
+                const isCritical = String(item.severity || '').toLowerCase() === 'critical';
+                badge.className = 'insp-badge ' + (isCritical ? 'insp-badge-critical' : 'insp-badge-warning');
+                badge.textContent = isCritical ? '严重' : (item.severity || '警告');
+                tdSev.appendChild(badge);
+                tr.appendChild(tdSev);
+
+                const tdCode = document.createElement('td');
+                const codeEl = document.createElement('span');
+                codeEl.className = 'insp-code';
+                codeEl.textContent = item.code || 'unknown';
+                const tblEl = document.createElement('span');
+                tblEl.className = 'insp-table-name';
+                tblEl.textContent = item.table || '';
+                tdCode.appendChild(codeEl);
+                tdCode.appendChild(tblEl);
+                tr.appendChild(tdCode);
+
+                const tdReason = document.createElement('td');
+                tdReason.className = 'insp-reason';
+                tdReason.textContent = item.reason || '';
+                tr.appendChild(tdReason);
+
+                const tdCount = document.createElement('td');
+                tdCount.className = 'insp-count';
+                tdCount.textContent = String(item.count != null ? item.count : 0);
+                tr.appendChild(tdCount);
+
+                const tdIds = document.createElement('td');
+                tdIds.className = 'insp-samples';
+                const ent = document.createElement('div');
+                ent.className = 'insp-entity';
+                ent.textContent = '主标识：' + maskId(item.entity_id);
+                tdIds.appendChild(ent);
+
+                const samples = Array.isArray(item.sample_ids) ? item.sample_ids : [];
+                if (samples.length) {
+                    const details = document.createElement('details');
+                    const summary = document.createElement('summary');
+                    summary.textContent = '样本列表（' + samples.length + '）· 默认脱敏';
+                    const list = document.createElement('div');
+                    list.className = 'insp-chip-list';
+                    samples.forEach(function (sid) {
+                        const chip = document.createElement('span');
+                        chip.className = 'insp-chip';
+                        chip.textContent = maskId(sid);
+                        chip.title = revealIds ? String(sid) : '点击“显示完整标识”查看';
+                        list.appendChild(chip);
+                    });
+                    details.appendChild(summary);
+                    details.appendChild(list);
+                    tdIds.appendChild(details);
+                }
+                tr.appendChild(tdIds);
+                frag.appendChild(tr);
+            });
+            tbody.appendChild(frag);
+        }
+
+        const missing = Array.isArray(report.missing) ? report.missing : [];
+        missingList.textContent = '';
+        missingSection.hidden = missing.length === 0;
+        missing.forEach(function (entry) {
+            const li = document.createElement('li');
+            if (entry && typeof entry === 'object') {
+                const table = entry.table || entry.name || entry.check || '资源';
+                const reason = entry.reason || entry.message || JSON.stringify(entry);
+                li.textContent = table + '：' + reason;
+            } else {
+                li.textContent = String(entry);
+            }
+            missingList.appendChild(li);
+        });
+    }
+
+    function setLoading(loading) {
+        refreshBtn.disabled = loading;
+        filterForm.querySelector('button[type="submit"]').disabled = loading;
+        statusBar.classList.toggle('is-loading', loading);
+        statusText.textContent = loading ? '正在执行只读巡检，请稍候…' : '巡检完成';
+    }
+
+    async function loadInspection() {
+        if (controller) controller.abort();
+        controller = new AbortController();
+        const signal = controller.signal;
+
+        const params = new URLSearchParams();
+        const checked = Array.from(filterForm.querySelectorAll('input[name="checks"]:checked')).map(el => el.value);
+        const allBoxes = filterForm.querySelectorAll('input[name="checks"]').length;
+        if (checked.length && checked.length !== allBoxes) {
+            params.set('checks', checked.join(','));
+        }
+        params.set('sample_limit', document.getElementById('inspSampleLimit').value || '50');
+
+        setLoading(true);
+        errorBox.hidden = true;
+        statusText.textContent = '正在执行只读巡检，请稍候…';
+        try {
+            const response = await fetch('/api/v1/admin/inspection?' + params.toString(), {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin',
+                signal: signal
+            });
+            const payload = await response.json().catch(function () { return null; });
+            if (!response.ok || !payload || payload.ok === false) {
+                const message = (payload && payload.error && payload.error.message) || ('请求失败（HTTP ' + response.status + '）');
+                throw new Error(message);
+            }
+            if (signal.aborted) return;
+            renderReport(payload.data || {});
+            statusText.textContent = report && report.summary && report.summary.issues
+                ? '巡检完成，发现 ' + report.summary.issues + ' 类问题（仅报告，未修改数据）'
+                : '巡检完成，未发现异常（未修改任何数据）';
+        } catch (err) {
+            if (err && err.name === 'AbortError') return;
+            emptyBox.hidden = false;
+            tableWrap.hidden = true;
+            emptyText.textContent = '暂无可用报告';
+            statusText.textContent = '巡检请求未完成';
+            errorBox.textContent = '巡检失败：' + (err && err.message ? err.message : '网络异常') + '。请确认网络与管理员权限后点击“开始巡检”重试。';
+            errorBox.hidden = false;
+            metaText.textContent = '';
+        } finally {
+            if (!signal.aborted) setLoading(false);
+        }
+    }
+
+    function onToggleIds() {
+        revealIds = !revealIds;
+        toggleIdsBtn.setAttribute('aria-pressed', revealIds ? 'true' : 'false');
+        toggleIdsBtn.querySelector('span').textContent = revealIds ? '恢复脱敏显示' : '显示完整标识';
+        if (report) renderReport(report);
+    }
+
+    function onFilterSubmit(event) {
+        event.preventDefault();
+        loadInspection();
+    }
+
+    function onVisibilityChange() {
+        // 页面切后台时取消进行中的只读请求，避免无意义的后台读取。
+        if (document.hidden && controller) controller.abort();
+    }
+
+    function cleanup() {
+        if (controller) controller.abort();
+        refreshBtn.removeEventListener('click', loadInspection);
+        toggleIdsBtn.removeEventListener('click', onToggleIds);
+        filterForm.removeEventListener('submit', onFilterSubmit);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        document.removeEventListener('xiuxian:page-unload', cleanup);
+    }
+
+    refreshBtn.addEventListener('click', loadInspection);
+    toggleIdsBtn.addEventListener('click', onToggleIds);
+    filterForm.addEventListener('submit', onFilterSubmit);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('xiuxian:page-unload', cleanup);
+    window.__xiuxianInspectionCleanup = cleanup;
+
+    loadInspection();
+})();
+</script>
+{% endblock %}
