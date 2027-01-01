@@ -205,6 +205,8 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
     is_group = is_group_event(event)
     scene = get_chat_scene(event)  # group/private/channel_group/channel_private
     MAX_LEN = 3800
+    if _send_msg_handler_empty_input(args):
+        return
 
     # OneBot 不走 markdown
     if _is_onebot_v11_bot(bot):
@@ -259,6 +261,14 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
     # ========== 1) 长文本直发模式 ==========
     if merge_forward_send == 1:
         msg = merge_args_to_text(args)
+        if not msg or not msg.strip():
+            return
+        text_chunks = _send_msg_handler_node_text_chunks(args, 3500, 25)
+        if len(text_chunks) > 1:
+            await _send_msg_handler_plain_chunks(
+                bot, event, text_chunks, is_group, title, _should_reference_reply(bot, event)
+            )
+            return
 
         # Markdown 路径
         if markdown_status:
@@ -345,6 +355,8 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
             name, uin, msgs = args
             merged_content = "\n".join(msgs)
         elif len(args) == 1 and isinstance(args[0], list):
+            if not args[0]:
+                return
             merged_contents = [msg["data"]["content"] for msg in args[0]]
             merged_content = "\n\n".join(merged_contents)
             first_msg = args[0][0] if args[0] else None
@@ -353,16 +365,23 @@ async def send_msg_handler(bot, event, *args, title=None, page=None, page_param=
         else:
             raise ValueError("参数数量或类型不匹配")
 
+        if not str(merged_content).strip():
+            return
         if XiuConfig().message_optimization:
             merged_content = optimize_message(merged_content, is_group)
         if merged_content.startswith('\n'):
             merged_content = merged_content[1:]
 
-        messages = [{"type": "node", "data": {"name": name, "uin": uin, "content": merged_content}}]
-        if is_group:
-            await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
-        else:
-            await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
+        if not merged_content.strip():
+            return
+        for index, chunk in enumerate(_send_msg_handler_text_chunks(merged_content, 3500)):
+            if index:
+                await asyncio.sleep(0.2)
+            messages = [{"type": "node", "data": {"name": name, "uin": uin, "content": chunk}}]
+            if is_group:
+                await bot.call_api("send_group_forward_msg", group_id=event.group_id, messages=messages)
+            else:
+                await bot.call_api("send_private_forward_msg", user_id=event.get_user_id(), messages=messages)
         return
 
 def _allow_native_markdown(event) -> bool:
@@ -1308,3 +1327,83 @@ async def handle_pic_msg_send(
     except Exception as e:
         logger.error(f"发送图文消息失败: {e}")
         await _send_event_message(bot=bot, event=event, message=f"发送消息失败: {e}")
+
+
+def _send_msg_handler_empty_input(args) -> bool:
+    """战报为空时直接早退，避免发送空文本或空节点。"""
+    if not args:
+        return True
+    if len(args) == 1 and isinstance(args[0], (list, tuple)) and not args[0]:
+        return True
+    if len(args) == 3 and isinstance(args[2], (list, tuple)) and not args[2]:
+        return True
+    return False
+
+
+def _send_msg_handler_text_chunks(text: str, max_chars: int = 3500) -> list[str]:
+    """把长文本按字符数切块，优先在换行处断开且绝不产生空白块。"""
+    text = str(text or "")
+    if not text.strip():
+        return []
+    chunks = []
+    start = 0
+    total = len(text)
+    while start < total:
+        end = min(start + max_chars, total)
+        if end < total:
+            break_at = text.rfind("\n", start + max_chars // 2, end)
+            if break_at > start:
+                end = break_at
+        piece = text[start:end].strip()
+        if piece:
+            chunks.append(piece)
+        start = end
+        while start < total and text[start] in "\r\n ":
+            start += 1
+    return chunks
+
+
+def _send_msg_handler_node_text_chunks(args, max_chars: int = 3500, max_nodes: int = 25) -> list[str]:
+    """把战报节点按节点条数与字符数双重上限聚合为纯文本分片。"""
+    if len(args) == 1 and isinstance(args[0], (list, tuple)):
+        items = [str(m.get("data", {}).get("content", "")) for m in args[0]]
+        sep = "\n\n"
+    elif len(args) == 3:
+        items = [str(m) for m in args[2]]
+        sep = "\n"
+    else:
+        return _send_msg_handler_text_chunks("\n\n".join(str(a) for a in args), max_chars)
+
+    chunks: list[str] = []
+    current: list[str] = []
+    current_len = 0
+
+    def flush():
+        nonlocal current, current_len
+        if current:
+            text = sep.join(current).strip()
+            if text:
+                chunks.append(text)
+        current, current_len = [], 0
+
+    for item in items:
+        pieces = _send_msg_handler_text_chunks(item, max_chars)
+        for piece in pieces:
+            if current and (len(current) >= max_nodes or current_len + len(sep) + len(piece) > max_chars):
+                flush()
+            current.append(piece)
+            current_len += len(piece) if current_len == 0 else len(sep) + len(piece)
+    flush()
+    return chunks
+
+
+async def _send_msg_handler_plain_chunks(bot, event, chunks, is_group: bool, title, reference_reply: bool) -> None:
+    """分片发送长文本（用于模式 1），避免 MD 单条超长并保持纯文本可读。"""
+    total = len(chunks)
+    for index, chunk in enumerate(chunks, start=1):
+        if index > 1:
+            await asyncio.sleep(0.2)
+        piece = f"{title}{chunk}" if (title and index == 1) else chunk
+        if XiuConfig().message_optimization and not reference_reply:
+            piece = optimize_message(piece, is_group)
+        await handle_send2(bot, event, piece)

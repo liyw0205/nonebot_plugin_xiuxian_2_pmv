@@ -8,6 +8,7 @@ from ....core.number_format import number_to
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
 from ....adapters.nonebot.message_helpers import send_msg_handler
+from loguru import logger
 from ...info.statistics_service import update_statistics_value
 from ....infrastructure.config.main import convert_rank, base_rank
 from ....infrastructure.config.item_catalog import Items
@@ -173,7 +174,6 @@ class TowerBattle:
         sub_buff_stone_buff = sub_buff_data.get('stone', 0) if sub_buff_data is not None else 0
         tower_info = tower_limit.get_user_tower_info(user_id)
         result, victor, bossinfo_new, status_list = await Boss_fight(user_id, boss_info, type_in=0, bot_id=bot.self_id, return_status=True)
-        await send_msg_handler(bot, event, result)
         final_hp, final_mp = self._player_status(status_list, user_id)
         if victor == "群友赢了":
             reward_rng = random.Random(operation_id)
@@ -264,6 +264,7 @@ class TowerBattle:
                 return True, msg
             if not settlement_outcome.ok:
                 return False, f"通天塔奖励结算失败（{settlement_status}）。"
+            await _safe_send_tower_report(bot, event, result)
             update_statistics_value(user_id, "通天塔通关层数")
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], boss_info["floor"]))
             
@@ -297,6 +298,7 @@ class TowerBattle:
                 )
             if not settlement_outcome.ok:
                 return False, f"通天塔挑战结算失败（{settlement_status}）。"
+            await _safe_send_tower_report(bot, event, result)
             msg = f"道友不敌{boss_info['name']}，止步通天塔第{boss_info['floor'] - 1}层！"
             return False, msg
 
@@ -403,10 +405,6 @@ class TowerBattle:
                 failed_floor = floor
                 break
         
-        # 发送最后一次战斗结果
-        if last_result:
-            await send_msg_handler(bot, event, last_result)
-        
         # 如果有成功层数
         if success_floors:
             max_success = max(success_floors)
@@ -436,8 +434,13 @@ class TowerBattle:
                 return True, msg
             if not settlement_outcome.ok:
                 return False, f"通天塔奖励结算失败（{settlement_status}）。"
+            if last_result:
+                await _safe_send_tower_report(bot, event, last_result)
             update_statistics_value(user_id, "通天塔通关层数", increment=len(success_floors))
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], max_success))
+        elif failed_floor and last_result:
+            # 连爬首层即失败且没有奖励入账时，同样只发战报不改状态
+            await _safe_send_tower_report(bot, event, last_result)
         
         if failed_floor:
             msg = f"连续挑战失败，止步第{failed_floor - 1}层！共获得积分：{total_score}点，灵石：{number_to(total_stone)}枚{reward_msg}"
@@ -467,3 +470,13 @@ class TowerBattle:
         return {"id": item_id, "name": item_info["name"], "type": item_info["type"], "amount": 1}, f"{item_info['level']}:{item_info['name']}"
 
 tower_battle = TowerBattle()
+
+
+async def _safe_send_tower_report(bot, event, result) -> None:
+    """战报发送失败只记日志，绝不回滚或阻断已完成的结算。"""
+    if not result:
+        return
+    try:
+        await send_msg_handler(bot, event, result)
+    except Exception as exc:
+        logger.warning(f"通天塔战报发送失败（不影响已结算结果）: {exc}")
