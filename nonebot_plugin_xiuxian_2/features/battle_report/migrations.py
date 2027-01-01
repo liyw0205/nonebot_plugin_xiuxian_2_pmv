@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from ...infrastructure.database import DatabaseUnitOfWork, Migration
 
 
@@ -75,13 +77,38 @@ def apply_battle_report_read_indexes(uow: DatabaseUnitOfWork) -> None:
     )
 
 
+def apply_battle_report_receipts(uow: DatabaseUnitOfWork) -> None:
+    if 'report_id' not in {row['name'] for row in uow.query_all('PRAGMA table_info(battle_report_operations)')}:
+        uow.execute('ALTER TABLE battle_report_operations ADD COLUMN report_id TEXT')
+    for row in uow.query_all('SELECT operation_id, result_json FROM battle_report_operations WHERE report_id IS NULL'):
+        try:
+            data = json.loads(row['result_json'])
+        except (TypeError, ValueError):
+            continue  # Unknown legacy receipt: preserve for manual reconciliation.
+        if not isinstance(data, dict) or not isinstance(data.get('report_id'), str):
+            continue
+        if not uow.query_one('SELECT 1 FROM battle_reports WHERE report_id=?', (data['report_id'],)):
+            if uow.execute('DELETE FROM battle_report_operations WHERE operation_id=?', (row['operation_id'],)).rowcount != 1:
+                raise RuntimeError('orphan report receipt removal failed')
+            continue
+        compact = json.dumps({'report_id': data['report_id'], 'pruned': data.get('pruned', 0)})
+        uow.execute('UPDATE battle_report_operations SET report_id=?,result_json=? WHERE operation_id=?',
+                    (data['report_id'], compact, row['operation_id']))
+        if not uow.query_one('SELECT 1 FROM battle_report_operations WHERE operation_id=? AND report_id=? AND result_json=?',
+                             (row['operation_id'], data['report_id'], compact)):
+            raise RuntimeError('report receipt backfill failed')
+    uow.execute('CREATE INDEX IF NOT EXISTS idx_battle_report_receipt_report ON battle_report_operations(report_id)')
+
+
 MIGRATIONS = (
     Migration("battle_report.001", "battle_report_tables", apply_battle_reports),
     Migration("battle_report.002", "battle_report_read_indexes", apply_battle_report_read_indexes),
+    Migration("battle_report.003", "battle_report_receipts", apply_battle_report_receipts),
 )
 
 __all__ = [
     "apply_battle_reports",
     "apply_battle_report_read_indexes",
+    "apply_battle_report_receipts",
     "MIGRATIONS",
 ]

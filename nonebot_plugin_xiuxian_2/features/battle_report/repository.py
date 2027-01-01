@@ -13,9 +13,10 @@ from .schemas import ReportRetention
 
 
 class BattleReportRepository:
-    def __init__(self, database: str | Path, *, retention: ReportRetention | None = None) -> None:
+    def __init__(self, database: str | Path, *, retention: ReportRetention | None = None, now=time.time) -> None:
         self.database = str(database)
         self.retention = retention or ReportRetention()
+        self.now = now
 
     def insert_nodes(self, uow: DatabaseUnitOfWork, report_id: str, nodes: list[dict[str, Any]]) -> None:
         for row in nodes:
@@ -56,7 +57,22 @@ class BattleReportRepository:
             if prior is not None:
                 if str(prior["payload"]) != payload_hash:
                     return False, {}, "battle_report_receipt_conflict"
-                saved = json.loads(str(prior["result_json"]))
+                try:
+                    saved = json.loads(str(prior["result_json"]))
+                except ValueError:
+                    return False, {}, 'battle_report_corrupt'
+                if not isinstance(saved, dict) or not saved.get('report_id'):
+                    return False, {}, 'battle_report_corrupt'
+                record = uow.query_one('SELECT report_id,owner_user_id,title,outcome,occurred_at,gameplay,node_count,'
+                                       'stored_count,round_count,truncated FROM battle_reports '
+                                       'WHERE report_id=? AND owner_user_id=? AND expires_at>?',
+                                       (saved['report_id'], owner_user_id, now))
+                if not record:
+                    return False, {}, 'battle_report_missing'
+                saved.update(record)
+                saved['truncated'] = bool(record['truncated'])
+                saved['participants'] = [row['user_id'] for row in uow.query_all(
+                    'SELECT user_id FROM battle_report_participants WHERE report_id=? ORDER BY user_id', (saved['report_id'],))]
                 saved["replayed"] = True
                 return True, saved, ""
 
@@ -83,10 +99,12 @@ class BattleReportRepository:
                 if isinstance(uid, str) and uid.strip():
                     seen.add(uid.strip())
             for uid in seen:
-                uow.execute(
+                cur = uow.execute(
                     "INSERT INTO battle_report_participants (report_id, user_id, role, created_at) VALUES (?,?,?,?)",
                     (report_id, uid, "owner" if uid == owner_user_id else "participant", now),
                 )
+                if cur.rowcount != 1:
+                    raise RuntimeError('battle report participant insert rejected')
 
             stats_prune = self._prune_in(uow, now, owner_user_id=owner_user_id)
             result_data = {
@@ -104,10 +122,12 @@ class BattleReportRepository:
                 "participants": sorted(seen),
                 "replayed": False,
             }
-            uow.execute(
-                "INSERT INTO battle_report_operations (operation_id, payload, result_json, created_at) VALUES (?,?,?,?)",
-                (operation_id, payload_hash, json.dumps(result_data, ensure_ascii=False), now),
+            cur = uow.execute(
+                "INSERT INTO battle_report_operations (operation_id,payload,result_json,created_at,report_id) VALUES (?,?,?,?,?)",
+                (operation_id, payload_hash, json.dumps({'report_id': report_id, 'pruned': result_data['pruned']}), now, report_id),
             )
+            if cur.rowcount != 1:
+                raise RuntimeError('battle report receipt insert rejected')
         return False, result_data, ""
 
     def _prune_in(self, uow: DatabaseUnitOfWork, now: float, owner_user_id: str | None = None) -> dict[str, int]:
@@ -116,9 +136,10 @@ class BattleReportRepository:
         limit = max(1, int(self.retention.batch_limit))
 
         def remove(rid: str) -> None:
-            uow.execute("DELETE FROM battle_report_nodes WHERE report_id=?", (rid,))
-            uow.execute("DELETE FROM battle_report_participants WHERE report_id=?", (rid,))
-            uow.execute("DELETE FROM battle_reports WHERE report_id=?", (rid,))
+            for table in ('battle_report_nodes', 'battle_report_participants', 'battle_report_operations', 'battle_reports'):
+                uow.execute(f'DELETE FROM {table} WHERE report_id=?', (rid,))
+                if uow.query_one(f'SELECT 1 FROM {table} WHERE report_id=? LIMIT 1', (rid,)):
+                    raise RuntimeError('battle report deletion rejected')
 
         if self.retention.keep_hours > 0:
             rows = uow.query_all(f"SELECT report_id FROM battle_reports WHERE expires_at<=? LIMIT {limit}", (now,))
@@ -161,31 +182,38 @@ class BattleReportRepository:
         data["remaining"] = after
         return data
 
-    def list_visible(self, viewer_user_id: str, *, gameplay: str = "", limit: int = 10, before: float | None = None) -> tuple[list[dict[str, Any]], int]:
+    def list_visible(self, viewer_user_id: str, *, gameplay: str = "", limit: int = 10,
+                     before: float | None = None, offset: int = 0) -> tuple[list[dict[str, Any]], int]:
         limit = max(1, min(100, int(limit)))
-        skipped_corrupt = 0
         with DatabaseUnitOfWork(self.database, read_only=True) as uow:
             sql = (
-                "SELECT r.* FROM battle_reports r WHERE (r.owner_user_id=? OR EXISTS (SELECT 1 FROM battle_report_participants p "
-                "WHERE p.report_id=r.report_id AND p.user_id=?))"
+                "SELECT r.* FROM battle_report_participants p JOIN battle_reports r ON r.report_id=p.report_id "
+                "WHERE p.user_id=? AND r.expires_at>?"
             )
-            params: list[Any] = [viewer_user_id, viewer_user_id]
+            params: list[Any] = [viewer_user_id, self.now()]
             if gameplay:
                 sql += " AND r.gameplay=?"
                 params.append(gameplay)
             if before is not None:
                 sql += " AND r.created_at < ?"
                 params.append(float(before))
-            sql += f" ORDER BY r.created_at DESC, r.rowid DESC LIMIT {limit * 4 + 10}"
-            rows = uow.query_all(sql, tuple(params))
+            sql += " ORDER BY r.created_at DESC, r.rowid DESC"
+            return self._visible_page(uow.execute(sql, tuple(params)), viewer_user_id, offset, limit)
+
+    @staticmethod
+    def _visible_page(rows, viewer_user_id, offset, limit):
         result = []
+        skipped_corrupt = 0
         for r in rows:
             item = dict(r)
             try:
-                json.loads(str(item["summary_json"] or "{}"))
-                json.loads(str(item["stats_json"] or "{}"))
+                if not all(isinstance(json.loads(item[key]), dict) for key in ('summary_json', 'stats_json')):
+                    raise ValueError('invalid report payload')
             except (TypeError, ValueError):
                 skipped_corrupt += 1
+                continue
+            if offset:
+                offset -= 1
                 continue
             item["access"] = "owner" if str(item["owner_user_id"]) == str(viewer_user_id) else "participant"
             item["truncated"] = bool(item["truncated"])
@@ -194,31 +222,41 @@ class BattleReportRepository:
                 break
         return result, skipped_corrupt
 
-    def recent_for_admin(self, *, gameplay: str = "", limit: int = 20) -> list[dict[str, Any]]:
+    def recent_for_admin(self, *, gameplay: str = "", limit: int = 20, offset: int = 0) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))
         with DatabaseUnitOfWork(self.database, read_only=True) as uow:
             if gameplay:
                 rows = uow.query_all(
                     f"SELECT report_id, owner_user_id, gameplay, title, outcome, occurred_at, round_count, node_count, truncated "
-                    f"FROM battle_reports WHERE gameplay=? ORDER BY created_at DESC LIMIT {limit}", (gameplay,)
+                    "FROM battle_reports WHERE gameplay=? AND expires_at>? ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+                    (gameplay, self.now(), limit, offset)
                 )
             else:
                 rows = uow.query_all(
                     f"SELECT report_id, owner_user_id, gameplay, title, outcome, occurred_at, round_count, node_count, truncated "
-                    f"FROM battle_reports ORDER BY created_at DESC LIMIT {limit}"
+                    "FROM battle_reports WHERE expires_at>? ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?",
+                    (self.now(), limit, offset)
                 )
         return [dict(r) for r in rows]
 
+    def lookup_report_id(self, operation_id: str, owner_id: str, gameplay: str) -> str | None:
+        with DatabaseUnitOfWork(self.database, read_only=True) as uow:
+            row = uow.query_one(
+                'SELECT r.report_id FROM battle_report_operations o JOIN battle_reports r ON o.report_id=r.report_id '
+                'JOIN battle_report_participants p ON p.report_id=r.report_id AND p.user_id=r.owner_user_id '
+                "WHERE o.operation_id=? AND r.owner_user_id=? AND p.role='owner' AND r.gameplay=? AND r.expires_at>?",
+                (operation_id, owner_id, gameplay, self.now()),
+            )
+        return str(row['report_id']) if row else None
+
     def can_access(self, viewer_user_id: str, report_id: str) -> tuple[bool, dict[str, Any] | None]:
         with DatabaseUnitOfWork(self.database, read_only=True) as uow:
-            row = uow.query_one("SELECT * FROM battle_reports WHERE report_id=?", (report_id,))
+            row = uow.query_one("SELECT * FROM battle_reports WHERE report_id=? AND expires_at>?", (report_id, self.now()))
             if row is None:
                 return False, None
             row = dict(row)
             if not viewer_user_id:
                 return False, row
-            if str(row["owner_user_id"]) == str(viewer_user_id):
-                return True, row
             member = uow.query_one(
                 "SELECT 1 FROM battle_report_participants WHERE report_id=? AND user_id=? LIMIT 1",
                 (report_id, viewer_user_id),

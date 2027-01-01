@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
-import time
 import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from ...core.player_reasons import reason_text
+from ...infrastructure.clock import SystemClock
+from ...infrastructure.clock_parsing import BUSINESS_TZ
 from .domain import GAMEPLAYS, compute_statistics, normalize_gameplay, normalize_node
 from .repository import BattleReportRepository
 from .schemas import BattleReportResult, ReportRetention
@@ -22,17 +23,16 @@ class BattleReportApplication:
     def __init__(self, database: str | Path, *, retention: ReportRetention | None = None, clock=None) -> None:
         self.database = str(database)
         self.retention = retention or ReportRetention()
-        self.clock = clock
-        self.repository = BattleReportRepository(self.database, retention=self.retention)
+        self.clock = clock or SystemClock()
+        self.repository = BattleReportRepository(self.database, retention=self.retention, now=self._now)
 
     def _now(self) -> float:
-        if self.clock is not None:
-            value = self.clock.now() if callable(getattr(self.clock, "now", None)) else self.clock()
-            return float(value.timestamp()) if hasattr(value, "timestamp") else float(value)
-        return time.time()
+        value = self.clock.now() if callable(getattr(self.clock, "now", None)) else self.clock()
+        return float(value.timestamp()) if hasattr(value, "timestamp") else float(value)
 
     @staticmethod
     def _reject(action: str, reason: str, subject: str = "", extra: dict[str, Any] | None = None) -> BattleReportResult:
+        subject = subject or "report"
         data: dict[str, Any] = {"reason": reason, "subject": subject}
         if extra:
             data.update(extra)
@@ -62,6 +62,10 @@ class BattleReportApplication:
         if not gp_raw:
             return self._reject(action, "battle_report_gameplay_invalid", "gameplay")
         gp = normalize_gameplay(gp_raw)
+        if not str(operation_id or '').strip():
+            return self._reject(action, 'battle_report_receipt_conflict', 'operation_id')
+        if isinstance(nodes, (str, bytes, dict)):
+            return self._reject(action, 'battle_report_nodes_invalid', title or gp)
         raw_nodes = list(nodes or ())
         if not raw_nodes:
             return self._reject(action, "battle_report_nodes_empty", title or gp)
@@ -76,22 +80,25 @@ class BattleReportApplication:
                 normalized.append(node)
         except (TypeError, ValueError):
             return self._reject(action, "battle_report_nodes_invalid", title or "nodes")
+        if not any(node['content'].strip() for node in normalized):
+            return self._reject(action, 'battle_report_nodes_empty', title or gp)
         try:
             stats = compute_statistics(gp, normalized)
-        except Exception:
+        except Exception as exc:
+            logger.warning('[battle_report] stats unavailable ref=%s error=%s', uuid.uuid4().hex[:10], type(exc).__name__)
             stats = {"gameplay_label": GAMEPLAYS[gp]["label"], "available": [], "missing": ["伤害来源", "技能", "灵宠", "法宝"]}
         summary_data = dict(summary or {})
         summary_data["max_round"] = current_round
         summary_data["truncated"] = truncated
         report_id = uuid.uuid4().hex[:12]
         now = self._now()
-        occurred = occurred_at if occurred_at is not None else datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M:%S")
+        occurred = occurred_at if occurred_at is not None else datetime.fromtimestamp(now, BUSINESS_TZ).strftime("%Y-%m-%d %H:%M:%S")
         part_list = [uid for uid in (participants or ()) if isinstance(uid, str) and uid.strip()]
         payload = {
             "owner_user_id": owner, "gameplay": gp, "title": title, "outcome": outcome,
-            "node_count": len(raw_nodes), "stored_count": len(normalized),
-            "summary": summary_data, "occurred_at": occurred,
-            "participants": sorted(set(part_list)), "nodes": [n["content"] for n in normalized],
+            # Generated timestamps and retention settings do not identify a battle.
+            "summary": summary or {}, "occurred_at": occurred_at,
+            "participants": sorted({owner, *(uid.strip() for uid in part_list)}), "nodes": raw_nodes,
         }
         try:
             replayed, data, reject = self.repository.store_report(
@@ -102,19 +109,23 @@ class BattleReportApplication:
                 participants=part_list, now=now, occurred_at=occurred,
             )
         except Exception as exc:
-            logger.warning("[battle_report] store failed: %s", type(exc).__name__)
-            return self._reject(action, "battle_report_write_rejected", str(operation_id))
+            ref = uuid.uuid4().hex[:10]
+            logger.warning("[battle_report] store failed ref=%s error=%s", ref, type(exc).__name__)
+            return self._reject(action, "battle_report_write_rejected", str(operation_id), {'reference': ref})
         if reject:
             return self._reject(action, reject, str(operation_id))
         return BattleReportResult(ok=True, action=action, data=data, replayed=replayed)
 
+    def lookup_report_id(self, operation_id: str, owner_id: str, gameplay: str) -> str | None:
+        return self.repository.lookup_report_id(operation_id, owner_id, normalize_gameplay(gameplay))
+
     def list_reports(
-        self, viewer_user_id: str, *, gameplay: str = "", limit: int = 10, before: float | None = None
+        self, viewer_user_id: str, *, gameplay: str = "", limit: int = 10, before: float | None = None, offset: int = 0
     ) -> BattleReportResult:
         viewer = str(viewer_user_id or "").strip()
         if not viewer:
             return self._reject("battle_report.list", "battle_report_forbidden", "viewer")
-        if int(limit) <= 0 or int(limit) > 100:
+        if int(limit) <= 0 or int(limit) > 100 or int(offset) < 0:
             return self._reject("battle_report.list", "battle_report_limit_invalid", "limit")
         gp_key = str(gameplay or "").strip()
         if gp_key:
@@ -127,7 +138,7 @@ class BattleReportApplication:
                 return self._reject("battle_report.list", "battle_report_gameplay_invalid", gp_key[:24])
         else:
             gp = ""
-        rows, skipped = self.repository.list_visible(viewer, gameplay=gp, limit=int(limit), before=before)
+        rows, skipped = self.repository.list_visible(viewer, gameplay=gp, limit=int(limit), before=before, offset=int(offset))
         clean_rows = []
         for row in rows:
             row.pop("summary_json", None)
@@ -177,7 +188,7 @@ class BattleReportApplication:
         if err is not None:
             return err
         nodes = self.repository.get_nodes(row["report_id"])
-        if int(row["stored_count"]) > 0 and not nodes:
+        if not nodes or len(nodes) != row['stored_count'] or any(n['seq'] != i for i, n in enumerate(nodes)):
             return self._reject(action, "battle_report_corrupt", row["report_id"])
         if round_no is not None:
             selected = [n for n in nodes if int(n["round"]) == int(round_no)]

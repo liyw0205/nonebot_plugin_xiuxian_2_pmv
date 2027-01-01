@@ -71,7 +71,7 @@ def test_report_persistence_failure_does_not_block_summary():
         sent.append(text)
 
     class BrokenApp:
-        def record_report(self, **kwargs):
+        def store(self, **kwargs):
             raise RuntimeError("disk full")
 
     with patch.object(brd, "handle_send", fake_handle_send), patch.object(brd, "send_msg_handler", AsyncMock()):
@@ -80,3 +80,25 @@ def test_report_persistence_failure_does_not_block_summary():
             summary="已结算", report_application=BrokenApp(), owner_id="u1", gameplay="通天塔",
         ))
     assert "已结算" in sent
+
+
+def test_long_operation_ids_do_not_collide_and_flow_exceptions_escape():
+    seen = []
+
+    def store(**kwargs):
+        seen.append(kwargs['operation_id'])
+        return SimpleNamespace(ok=True, data={'report_id': 'stored'})
+
+    def persist(suffix):
+        return brd.persist_only(['出手'], operation_id='x' * 120 + suffix, owner_id='a',
+                                gameplay='tower', report_application=SimpleNamespace(store=store))
+
+    assert [persist(key) for key in ('1', '2', '1')] == ['stored'] * 3
+    assert seen[0] == seen[2] and seen[0] != seen[1]
+
+    def stop(**kwargs):
+        raise FinishedException()
+
+    with pytest.raises(FinishedException):
+        brd.persist_only(['出手'], operation_id='m', owner_id='a', gameplay='tower',
+                         report_application=SimpleNamespace(store=stop))

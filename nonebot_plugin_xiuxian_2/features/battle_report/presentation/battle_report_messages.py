@@ -14,7 +14,7 @@ from typing import Any
 
 from ....core.number_format import number_to
 
-_URI_RE = re.compile(r"\b(?:mqqapi|mqqopensdkapi|http|https)://[^\s，。；）)\]】]+", re.IGNORECASE)
+_URI_RE = re.compile(r"(?:mqqapi|mqqopensdkapi|https?)://[^\s，。；）)\]】]*", re.IGNORECASE)
 _TRAILING_QQ_RE = re.compile(r"[（(]\s*mqqapi://[^）)\s]*[）)]", re.IGNORECASE)
 
 OUTCOME_LABELS = {
@@ -52,16 +52,21 @@ GAMEPLAY_LABELS = {
 STAT_EMPTY_TEXT = "本场无此项记录"
 DEFAULT_PAGE_SIZE = 8
 LIST_PAGE_SIZE = 10
+# Leave room for the QQ adapter's four inline commands and sender mention.
+REPLAY_TEXT_LIMIT = 3500 - 512
+
+
+def _plain_content(value: Any) -> str:
+    """Remove links while preserving the saved text's punctuation and spacing."""
+    text = str(value).replace("\x00", "")
+    return _URI_RE.sub("", _TRAILING_QQ_RE.sub("", text))
 
 
 def safe_text(value: Any, default: str = "") -> str:
     """Convert a value to single-line plain text without links or mqqapi URLs."""
     if value is None:
         return default
-    text = str(value)
-    text = _TRAILING_QQ_RE.sub("", text)
-    text = _URI_RE.sub("", text)
-    text = " ".join(text.replace("\x00", "").split())
+    text = " ".join(_plain_content(value).split())
     text = text.strip("：:，, ")
     return text if text else default
 
@@ -203,7 +208,7 @@ def extract_nodes(payload: Any) -> tuple[list[Any], dict[str, Any], Any]:
 
 def node_text(node: Any) -> str:
     if isinstance(node, str):
-        return safe_text(node)
+        return _plain_content(node)
     if isinstance(node, (int, float)) and not isinstance(node, bool):
         return safe_text(node)
     if isinstance(node, Mapping) or hasattr(node, "__dict__"):
@@ -211,7 +216,7 @@ def node_text(node: Any) -> str:
         text = field(node, "text", "message", "content", "desc", "description", "summary", "label", default=None)
         speaker = field(node, "speaker", "actor_name", default="")
         if text is not None:
-            cleaned = safe_text(text)
+            cleaned = _plain_content(text)
             parts = []
             turn_num = None
             if turn is not None:
@@ -276,32 +281,25 @@ def render_summary_header(record_or_meta: Any, *, page: int | None = None, total
     return " · ".join(parts)
 
 
-def render_report_list(items_or_payload: Any, *, page: int = 1, page_size: int = LIST_PAGE_SIZE, gameplay: str = "") -> str:
+def render_report_list(
+    items_or_payload: Any, *, page: int = 1, page_size: int = LIST_PAGE_SIZE, gameplay: str = "",
+    actions: list[tuple[str, str]] | None = None,
+) -> str:
     items, meta = extract_items(items_or_payload)
     page = max(1, int(page or 1))
     page_size = max(1, int(page_size or LIST_PAGE_SIZE))
-    # `count` in list_reports data is the returned row count; prefer explicit `total`.
-    total = field(meta, "total", "total_count", default=None)
-    total_pages = field(meta, "total_pages", "pages", "page_count", default=None)
-    if total is None:
-        total = len(items)
-    try:
-        total = max(0, int(total))
-    except (TypeError, ValueError):
-        total = len(items)
-    if total_pages is None:
-        total_pages = max(1, (total + page_size - 1) // page_size) if total else 1
-    total_pages = max(1, int(total_pages))
     start = (page - 1) * page_size
-    # If backend already returned the current page slice, don't slice again.
-    server_paged = field(meta, "total_pages", "pages", "page_count", default=None) is not None or field(meta, "count", default=None) is not None and len(items) <= page_size and page > 1
-    visible = items if server_paged else items[start:start + page_size]
+    # The application returns the current slice plus one lookahead row.
+    if not any(k in meta for k in ("page", "count", "has_more", "pages", "total_pages")):
+        items = items[start:]
+    visible = items[:page_size]
+    has_more = len(items) > page_size or bool(meta.get("has_more"))
+    total_pages = field(meta, "total_pages", "pages", default=None)
+    if total_pages is not None:
+        has_more = page < int(total_pages)
 
     title = f"【最近战报 · {gameplay_label(gameplay)}】" if gameplay else "【最近战报】"
-    if server_paged or total_pages > 1:
-        lines = [title, f"第{page}页" + (f"/共{total_pages}页" if total_pages > 1 else "") + f" · 本页{len(visible)}场"]
-    else:
-        lines = [title, f"共{total}场"]
+    lines = [title, f"第{page}页 · 本页{len(visible)}场"]
     if not visible:
         lines.append("暂无符合条件的战报记录。")
     else:
@@ -319,7 +317,19 @@ def render_report_list(items_or_payload: Any, *, page: int = 1, page_size: int =
             lines.append(f"{offset}. [{rid}] {gameplay_name} · {outcome}{title_part}{extra}{vs} · {created}")
     if field(meta, "skipped_corrupt", default=0):
         lines.append(f"提示：另有 {safe_text(meta['skipped_corrupt'])} 条损坏记录已跳过。")
-    lines.append("查看详情：战报 回放 <编号> [页码]；统计：战报 统计 <编号>")
+    base = f"战报 列表 {gameplay}" if gameplay else "战报 列表"
+    nav = []
+    if page > 1:
+        nav.append(("上一页", f"{base} {page - 1}"))
+    if has_more:
+        nav.append(("下一页", f"{base} {page + 1}"))
+    if visible:
+        rid = report_id_of(visible[0])
+        nav.extend([("回放首场", f"战报 回放 {rid}"), ("首场统计", f"战报 统计 {rid}")])
+    if actions is not None:
+        actions.extend(nav)
+    lines.extend(f"{label}：{command}" for label, command in nav)
+    lines.append("其他战报：战报 回放 <编号> [页码]、战报 回合 <编号> <回合号>、战报 统计 <编号>")
     return "\n".join(line for line in lines if line is not None)
 
 
@@ -328,6 +338,8 @@ def render_replay(
     *,
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
+    segment: int = 1,
+    actions: list[tuple[str, str]] | None = None,
 ) -> str:
     nodes, meta, _ = extract_nodes(record_or_payload)
     server_page_size = field(meta, "page_size", default=None)
@@ -357,31 +369,78 @@ def render_replay(
     if not field(header_meta, "nodes", default=None):
         header_meta.setdefault("total_nodes", total_nodes)
     header = render_summary_header(header_meta, page=page, total_pages=total_pages)
+    if len(header) > 240:
+        header = f"【战报】第{page}/{total_pages}页"
     rid = report_id_of(record_or_payload if not isinstance(record_or_payload, Mapping) or field(record_or_payload, "report_id", "id", default=None) is not None else meta)
     range_end = (start + len(visible)) if visible else 0
     lines = [header, f"战报编号：{rid} · 本页节点 {start + 1 if visible else 0}-{range_end}/{total_nodes}", ""]
+    round_no = field(meta, "round_no")
+    command = f"战报 回放 {rid}"
+    if round_no is not None:
+        command = f"战报 回合 {rid} {round_no}"
+        lines[1] += " · 开场" if round_no == 0 else f" · 第{round_no}回合"
+    body_lines = []
     if not visible:
         if total_nodes and page > total_pages:
-            lines.append(f"页码超出范围（共{total_pages}页），请使用「战报 回放 {rid} 1」从第一页查看。")
+            body_lines.append(f"页码超出范围（共{total_pages}页），请使用「{command} 1」从第一页查看。")
         else:
-            lines.append("本场暂无可回放的战斗节点记录。")
+            body_lines.append("本场暂无可回放的战斗节点记录。")
     else:
         for index, node in enumerate(visible, start=start + 1):
             seq = field(node, "seq", default=None)
             prefix = safe_text(seq) if seq is not None else str(index)
-            lines.append(f"{prefix}. {node_text(node)}")
+            body_lines.append(f"{prefix}. {node_text(node)}")
     nav = []
     if page > 1:
-        nav.append(f"上一页：战报 回放 {rid} {page - 1}")
+        nav.append(("上一页", f"{command} {page - 1}"))
     if page < total_pages:
-        nav.append(f"下一页：战报 回放 {rid} {page + 1}")
-    lines.append("")
-    if nav:
-        lines.append("翻页：" + "；".join(nav))
+        nav.append(("下一页", f"{command} {page + 1}"))
+    rounds = [row["round"] for row in meta.get("round_index", ()) if isinstance(row.get("round"), int)]
+    if round_no is None and rounds:
+        first_round = next((n for n in rounds if n > 0), rounds[0])
+        nav.append(("按回合查看", f"战报 回合 {rid} {first_round}"))
+    elif round_no in rounds:
+        index = rounds.index(round_no)
+        if index:
+            nav.append(("上一回合", f"战报 回合 {rid} {rounds[index - 1]}"))
+        if index + 1 < len(rounds):
+            nav.append(("下一回合", f"战报 回合 {rid} {rounds[index + 1]}"))
+        nav.append(("整场回放", f"战报 回放 {rid}"))
+    nav.append(("统计查看", f"战报 统计 {rid}"))
+    footer = []
     if field(meta, "truncated", default=False):
         kept = field(meta, "stored_count", "node_count", default=total_nodes)
-        lines.append(f"战报较长，仅保留前 {kept} 条。")
-    lines.append(f"统计查看：战报 统计 {rid}")
+        footer.append(f"战报较长，仅保留前 {kept} 条。")
+
+    # Use the same budget on every segment. Reserve both directions even on the
+    # first/last segment, so changing button counts never shifts the cut points.
+    body = "\n".join(body_lines)
+    page_command = f"{command} {page}"
+    overhead = "\n".join([
+        *lines, "", "", *[f"{label}：{value}" for label, value in nav], *footer,
+        f"上一段：{page_command} 第999999999段", f"下一段：{page_command} 第999999999段",
+        " · 第999999999/999999999段",
+    ])
+    budget = REPLAY_TEXT_LIMIT - len(overhead)
+    if budget < 1:
+        return render_rejection("battle_report_corrupt", message="战报摘要或编号异常，无法生成回放。")
+    segments = max(1, (len(body) + budget - 1) // budget)
+    if not 1 <= segment <= segments:
+        first = f"{page_command} 第1段"
+        if actions is not None:
+            actions.append(("回到首段", first))
+        return render_rejection("battle_report_page_missing", str(segment), f"本页共{segments}段，请发送「{first}」回到首段。")
+    if segments > 1:
+        lines[1] += f" · 第{segment}/{segments}段"
+        if segment > 1:
+            nav.insert(0, ("上一段", f"{page_command} 第{segment - 1}段"))
+        if segment < segments:
+            nav.insert(0, ("下一段", f"{page_command} 第{segment + 1}段"))
+    lines.extend([body[(segment - 1) * budget:segment * budget], ""])
+    if actions is not None:
+        actions.extend(nav)
+    lines.extend(f"{label}：{value}" for label, value in nav)
+    lines.extend(footer)
     return "\n".join(lines)
 
 
@@ -526,7 +585,7 @@ def render_rejection(reason: str = "", subject: str = "", message: str = "") -> 
 
     default_reason_text = {
         "battle_report_missing": "未找到指定的战报，可能已被清理、超出保留上限或编号有误。",
-        "battle_report_forbidden": "你没有权限查看该战报，仅限本人、参与本场战斗的道友或管理员查看。",
+        "battle_report_forbidden": "你只能查看自己参与或拥有的战报。",
         "battle_report_page_missing": "该战报没有这一页内容，请换一个页码查看。",
         "battle_report_corrupt": "该战报内容记录不完整，暂时无法回放，请联系管理员核对。",
         "battle_report_limit_invalid": "分页或查询数量超出允许范围，请调整后重试。",

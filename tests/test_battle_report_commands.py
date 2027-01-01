@@ -70,10 +70,11 @@ class FakeApplication:
         self.raise_on_read = False
         self.prune_calls: list[Any] = []
 
-    def list_reports(self, viewer_user_id, *, gameplay="", limit=10, before=None):
-        self.calls.append(("list_reports", (viewer_user_id,), {"gameplay": gameplay, "limit": limit, "before": before}))
+    def list_reports(self, viewer_user_id, *, gameplay="", limit=10, before=None, offset=0):
+        self.calls.append(("list_reports", (viewer_user_id,), {"gameplay": gameplay, "limit": limit, "before": before, "offset": offset}))
         reports = [r for r in self.reports if not gameplay or gameplay in (r["gameplay"], r["title"])]
-        return FakeBattleReportResult(ok=True, action="list_reports", data={"reports": reports[:limit], "count": len(reports[:limit])})
+        rows = reports[offset:offset + limit]
+        return FakeBattleReportResult(ok=True, action="list_reports", data={"reports": rows, "count": len(rows)})
 
     def read(self, viewer_user_id, report_id, *, round_no=None, page=1, page_size=8, admin=False):
         self.calls.append(("read", (viewer_user_id, report_id), {"round_no": round_no, "page": page, "page_size": page_size, "admin": admin}))
@@ -143,10 +144,28 @@ def test_list_and_gameplay_filter_and_recent_alias():
     assert "无法识别" in bad_gp and "battle_report_gameplay_invalid" in bad_gp
 
     alias = asyncio.run(dispatch_battle_report(app, "1001", "最近战报"))
-    full_alias = asyncio.run(dispatch_battle_report(app, "1001", "最近战报"))
+    full_alias = asyncio.run(dispatch_battle_report(app, "1001", "战斗回放"))
     assert "最近战报" in alias and alias == full_alias
     assert app.calls[-1][0] == "list_reports"
     assert app.calls[-1][1][0] == "1001"
+
+
+def test_filtered_list_travels_one_page_at_a_time_and_keeps_the_filter():
+    app = FakeApplication()
+    app.reports.extend(dict(app.reports[1], report_id=n) for n in range(103, 113))
+    first = asyncio.run(dispatch_battle_report(app, "1001", "最近战报 通天塔"))
+    assert "[102]" in first and "[112]" not in first and "[101]" not in first
+    assert "战报 列表 tower 2" in first
+    last = asyncio.run(dispatch_battle_report(app, "1001", "战报 列表 tower 2"))
+    assert "[112]" in last and "[111]" not in last
+    assert "战报 列表 tower 1" in last and "下一页" not in last
+
+
+@pytest.mark.parametrize("argument", ["回合 101", "回合 101 -1", "回合 101 2 0", "回合 101 1 2 3", "列表 0"])
+def test_invalid_round_or_page_shows_help_without_query(argument):
+    app = FakeApplication()
+    text = asyncio.run(dispatch_battle_report(app, "1001", argument))
+    assert "战报 回合" in text and not app.calls
 
 
 def test_replay_view_and_numeric_shorthand_pagination():
@@ -245,6 +264,10 @@ def test_web_helpers_and_jobs_with_fake_application():
     app = FakeApplication()
     recent = asyncio.run(query_recent_reports(app, "1001", gameplay="arena", limit=5))
     assert recent["ok"] is True and recent["count"] == 1 and recent["reports"][0]["report_id"] == 101
+    first = asyncio.run(query_recent_reports(app, "1001", page=1, limit=1))
+    second = asyncio.run(query_recent_reports(app, "1001", page=2, limit=1))
+    assert first["has_more"] is True and first["reports"][0]["report_id"] == 101
+    assert second["has_more"] is False and second["reports"][0]["report_id"] == 102
 
     detail = asyncio.run(query_report_detail(app, "1001", "101", page=1, page_size=8))
     assert detail["ok"] is True and len(detail["nodes"]) == 8 and detail["total_nodes"] == 20

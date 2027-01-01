@@ -333,7 +333,7 @@ class BattleReportStorageTests(unittest.TestCase):
             for migration in MIGRATIONS:
                 migration.apply(uow)
         self.assertEqual(
-            ["battle_report.001", "battle_report.002"],
+            ["battle_report.001", "battle_report.002", "battle_report.003"],
             [migration.version for migration in MIGRATIONS],
         )
         self.assertTrue(all(migration.checksum for migration in MIGRATIONS))

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from .commands import _resolve_method, _safe_call
+from .commands import _resolve_method, _safe_call, gameplay_filter
 from .presentation.battle_report_messages import extract_nodes
 
 
@@ -34,12 +34,27 @@ def _json_safe(value: Any) -> Any:
     return str(value)
 
 
+def pagination(page: Any, page_size: Any) -> tuple[int, int]:
+    if not all(str(n).isdecimal() and len(str(n)) <= 9 and int(n) > 0 for n in (page, page_size)):
+        raise ValueError("page 与 page_size 必须为正整数")
+    return int(page), min(50, int(page_size))
+
+
+def recent_page(rows, page: int, page_size: int) -> dict[str, Any]:
+    items = rows[:page_size]
+    return {
+        "reports": items, "count": len(items), "page": page, "page_size": page_size,
+        "has_more": len(rows) > page_size,
+    }
+
+
 async def query_recent_reports(
     application: Any,
     viewer_id: str | int,
     *,
     gameplay: str | None = None,
     limit: int = 10,
+    page: int = 1,
     before: int | None = None,
     is_admin: bool = False,
 ) -> dict[str, Any]:
@@ -49,15 +64,22 @@ async def query_recent_reports(
     ``{"ok": False, "reason": ..., "subject": ..., "message": ...}`` on rejection.
     """
     method = _resolve_method(application, ("list_reports", "list_recent", "recent_reports"))
-    limit = max(1, min(50, int(limit or 10)))
+    try:
+        page, limit = pagination(page, limit)
+    except ValueError as exc:
+        return {"ok": False, "reason": "battle_report_limit_invalid", "subject": "page", "message": str(exc)}
+    gameplay_key = gameplay_filter((gameplay or "").strip())
+    if gameplay_key is None:
+        return {"ok": False, "reason": "battle_report_gameplay_invalid", "subject": gameplay}
     if method is None:
         return {"ok": False, "reason": "battle_report_list_unavailable", "subject": "", "reports": [], "count": 0}
     uid = str(viewer_id)
     values = {
         "viewer_user_id": uid,
         "user_id": uid,
-        "gameplay": gameplay or "",
-        "limit": limit,
+        "gameplay": gameplay_key,
+        "limit": limit + 1,
+        "offset": (page - 1) * limit,
         "before": before,
         "is_admin": bool(is_admin),
         "admin": bool(is_admin),
@@ -75,10 +97,8 @@ async def query_recent_reports(
     else:
         meta = {}
         reports = list(data)
-    result = _json_safe({**meta, "reports": reports})
-    result["ok"] = True
-    result.setdefault("count", len(reports))
-    return result
+    meta.pop("items", None)
+    return _json_safe({**meta, **recent_page(reports, page, limit), "ok": True})
 
 
 async def query_report_detail(
@@ -97,13 +117,17 @@ async def query_report_detail(
         return {"ok": False, "reason": "battle_report_detail_unavailable", "subject": str(report_id)}
     uid = str(viewer_id)
     normalized_id: Any = str(report_id).strip()
+    try:
+        page, page_size = pagination(page, page_size)
+    except ValueError as exc:
+        return {"ok": False, "reason": "battle_report_limit_invalid", "subject": "page", "message": str(exc)}
     values = {
         "viewer_user_id": uid,
         "user_id": uid,
         "report_id": normalized_id,
         "round_no": round_no,
-        "page": max(1, int(page or 1)),
-        "page_size": max(1, min(25, int(page_size or 8))),
+        "page": page,
+        "page_size": page_size,
         "is_admin": bool(is_admin),
         "admin": bool(is_admin),
     }

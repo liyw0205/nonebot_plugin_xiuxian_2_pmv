@@ -59,6 +59,20 @@ def test_replay_local_list_pagination_slices_nodes():
     assert "共20" in page2 or "/20" in page2
 
 
+def test_round_navigation_uses_recorded_rounds_and_preserves_the_current_round():
+    payload = _sample_payload()
+    payload.update(
+        round_no=3, round_index=[{"round": 0}, {"round": 3}, {"round": 5}],
+        nodes=[payload["nodes"][3]], page=2, page_size=1, pages=3, total_nodes=3,
+    )
+    text = render_replay(payload)
+    assert "第3回合" in text and "第2/3页" in text
+    assert "战报 回合 55 3 1" in text and "战报 回合 55 3 3" in text
+    assert "战报 回合 55 0" in text and "战报 回合 55 5" in text
+    assert "战报 回合 55 4" not in text
+    assert "mqqapi://" not in node_text({"content": "点击mqqapi://example/path 继续"})
+
+
 def test_report_list_handles_report37_shape_and_empty():
     data = {
         "reports": [

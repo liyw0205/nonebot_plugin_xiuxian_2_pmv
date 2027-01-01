@@ -28,7 +28,7 @@ FEATURE = FeatureManifest(
         ConfigSpec("battle_report_max_nodes", "int", default=1200, reloadable=False,
                    description="单场战报最多保存的战斗节点条数"),
     ),
-    migration_version="battle_report.002",
+    migration_version="battle_report.003",
     test_tag="battle_report",
 )
 

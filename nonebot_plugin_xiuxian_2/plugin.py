@@ -145,7 +145,7 @@ from .features.buff.migrations import (
 )
 from .features.base.manifest import FEATURE as BASE_FEATURE
 from .features.battle_report.manifest import FEATURE as BATTLE_REPORT_FEATURE
-from .features.battle_report.migrations import apply_battle_reports, apply_battle_report_read_indexes
+from .features.battle_report.migrations import MIGRATIONS as BATTLE_REPORT_MIGRATIONS
 from .features.base.migrations import (
     apply_base,
     apply_base_direct_breakthrough_operations,
@@ -501,8 +501,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("base.011", "direct_breakthrough_player", apply_base_direct_breakthrough_player),
         Migration("base.012", "player_stamina_operations", apply_base_stamina_operations),
         Migration("base.013", "base_user_schema", apply_base_user_schema),
-        Migration("battle_report.001", "battle_report_tables", apply_battle_reports),
-        Migration("battle_report.002", "battle_report_read_indexes", apply_battle_report_read_indexes),
+        *BATTLE_REPORT_MIGRATIONS,
         Migration("beg.001", "beg_feature_migrations", apply_beg),
         Migration("beg.002", "beg_claimed_flag_index", apply_beg_claimed_flag_index),
         Migration("boss.001", "boss_feature_migrations", apply_boss),
@@ -869,6 +868,7 @@ _GAME_DATABASE_EXCLUDED_MIGRATION_VERSIONS = frozenset(
         "boss.008",
         "battle_report.001",
         "battle_report.002",
+        "battle_report.003",
         "buff.009",
         "buff.011",
         "buff.013",
@@ -974,6 +974,7 @@ _PLAYER_DATABASE_MIGRATION_VERSIONS = frozenset(
         "boss.008",
         "battle_report.001",
         "battle_report.002",
+        "battle_report.003",
     }
 )
 _TRADE_DATABASE_MIGRATION_VERSIONS = frozenset({"legacy.admin.003", "legacy.admin.005", "platform.001", "platform.002", "trade.003", "trade.005", "trade.006", "trade.007", "trade.008", "trade.015", "trade.018", "auction.004"})

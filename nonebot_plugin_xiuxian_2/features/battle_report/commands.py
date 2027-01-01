@@ -7,10 +7,11 @@ plain-text string, making it directly testable and reusable by adapters.
 from __future__ import annotations
 
 import inspect
-import logging
+import re
 from collections.abc import Mapping
 from typing import Any
 
+from .domain import GAMEPLAYS, normalize_gameplay
 from .presentation.battle_report_messages import (
     DEFAULT_PAGE_SIZE,
     LIST_PAGE_SIZE,
@@ -22,9 +23,6 @@ from .presentation.battle_report_messages import (
     safe_text,
 )
 
-logger = logging.getLogger(__name__)
-
-COMMAND_NAMES = ("战报", "最近战报", "战斗回放")
 HELP_ALIASES = {"", "帮助", "help", "h", "?", "？"}
 LIST_ALIASES = {"列表", "list", "ls"}
 RECENT_ALIASES = {"最近战报", "最近", "最近记录"}
@@ -33,12 +31,14 @@ STATS_ALIASES = {"统计", "stats", "stat", "statistics"}
 
 _USAGE_BLOCK = (
     "可用指令：",
-    "· 战报 列表 [玩法] — 查看最近战报（最多显示10条）",
-    "· 最近战报 — 查看最近战报（「战报」的别名也可直接用）",
-    "· 战报 回放 <编号> [页码] — 按页回放已保存的战斗节点（编号可填「最新」）",
+    "· 最近战报 或 战斗回放 — 查看本人参与的战报",
+    "· 战报 列表 [玩法] [页码] — 每页10场，例如「战报 列表 通天塔 2」",
+    "· 战报 回放 <编号> [页码] — 查看整场，例如「战报 回放 最新」",
+    "· 战报 回合 <编号> <回合号> [页码] — 只看指定回合，0 表示开场",
+    "· 长页可按提示续看，例如「战报 回放 最新 1 第2段」",
     "· 战报 统计 <编号> — 查看伤害来源、技能、灵宠、法宝统计",
     "· 战报 帮助 — 查看本说明",
-    "提示：直接发送「战报 12」或「战报 12 2」等同于「战报 回放 12 2」。",
+    "编号可填「最新」，例如「战报 回合 最新 2」。整场回放可简写为「战报 <编号> [页码]」。",
 )
 
 
@@ -54,23 +54,12 @@ def usage_text(detail: str = "") -> str:
     return "\n".join(lines)
 
 
-def _strip_command_prefix(argument: Any) -> str:
-    text = str(argument or "").strip()
-    if text in COMMAND_NAMES:
-        return ""
-    for name in COMMAND_NAMES:
-        if text.startswith(name + " ") or text.startswith(name + "\t"):
-            # Only strip 「战报」 as a command prefix, NOT 「最近战报 2」 or 「最近战报」.
-            return text[len(name):].strip()
-    return text
-
-
-def _parse_positive_int(token: Any) -> int | None:
+def _parse_number(token: Any, *, minimum: int = 1) -> int | None:
     raw = str(token).strip()
-    if not raw.isdigit():
+    if len(raw) > 9 or not raw.isdecimal():
         return None
     value = int(raw)
-    return value if value >= 1 else None
+    return value if value >= minimum else None
 
 
 def _normalize_report_id(token: Any) -> Any:
@@ -158,7 +147,7 @@ def _unpack_result(result: Any) -> tuple[Any, tuple[str, str, str, Any] | None]:
 
 
 async def _safe_call(method, values: Mapping[str, Any], positional: tuple[Any, ...] = ()):
-    """Returns ``(data, rejection)``; never leaks stack traces to players."""
+    """Translate domain rejections, leaving error reporting and control flow to adapters."""
     try:
         raw = await _invoke(method, values, positional)
     except Exception as exc:  # noqa: BLE001 - convert business rejections to friendly text
@@ -167,8 +156,7 @@ async def _safe_call(method, values: Mapping[str, Any], positional: tuple[Any, .
             subject = safe_text(getattr(exc, "subject", ""))
             message = safe_text(str(exc)) if str(exc) and str(exc) != reason else ""
             return None, (reason, subject, message, None)
-        logger.exception("battle_report application query failed")
-        return None, ("battle_report_query_failed", "", "战报查询出现异常，请稍后重试或联系管理员核对。", None)
+        raise
     data, rejection = _unpack_result(raw)
     if rejection is not None:
         return None, rejection
@@ -190,58 +178,26 @@ def _resolve_page_size(application: Any, explicit: int | None) -> int:
     return DEFAULT_PAGE_SIZE
 
 
-async def _resolve_latest_report_id(application, user_id: str, *, is_admin: bool = False) -> Any:
-    method = _resolve_method(application, ("list_reports", "list_recent", "recent_reports"))
-    if method is None:
+def gameplay_filter(value: str) -> str | None:
+    if not value:
+        return ""
+    key = normalize_gameplay(value)
+    if key == "other" and value.casefold() not in ("other", GAMEPLAYS["other"]["label"]):
         return None
-    values = {
-        "viewer_user_id": user_id,
-        "user_id": user_id,
-        "limit": 1,
-        "page_size": 1,
-        "page": 1,
-        "is_admin": is_admin,
-        "admin": is_admin,
-    }
-    data, _ = await _safe_call(method, values, (user_id,))
-    if isinstance(data, Mapping):
-        items = data.get("reports") or data.get("items") or []
-    elif isinstance(data, (list, tuple)):
-        items = list(data)
-    else:
-        items = []
-    if not items:
-        return None
-    return field(items[0], "report_id", "id", default=None)
+    return key
 
 
-async def _do_list(application, user_id: str, tokens, *, is_admin, gameplay_override=None, page_override=None) -> str:
-    gameplay = gameplay_override
-    before = None
-    limit = LIST_PAGE_SIZE
-    for token in tokens:
-        if token.isdigit() and gameplay is None:
-            # Support both 「列表 页码」 and 「列表 玩法」.
-            limit = max(1, min(25, int(token)))
-        elif gameplay is None:
-            gameplay = token
-        elif before is None and token.isdigit():
-            before = int(token)
-        else:
-            return usage_text(f"无法识别的列表参数：「{safe_text(token)}」，用法为「战报 列表 [玩法]」。")
-
-    gameplay_arg = gameplay or ""
-    try:
-        from .domain import GAMEPLAYS, normalize_gameplay
-
-        normalized_gp = normalize_gameplay(gameplay_arg) if gameplay_arg else ""
-        if gameplay_arg and normalized_gp == "other" and str(gameplay_arg).strip().lower() not in GAMEPLAYS and str(gameplay_arg).strip() not in ("other", "战斗"):
-            known_labels = {v["label"] for v in GAMEPLAYS.values()}
-            if str(gameplay_arg).strip() not in known_labels:
-                return render_rejection("battle_report_gameplay_invalid", subject=safe_text(gameplay_arg), message=f"玩法「{safe_text(gameplay_arg)}」无法识别，可选：通天塔、探索副本、地图节点、竞技场、切磋、魔修入侵、世界BOSS、仙途共闯、虚空幻境、虚神界、炼体/天梯。")
-        gameplay_arg = normalized_gp or ""
-    except Exception:  # noqa: BLE001
-        pass
+async def _do_list(application, user_id: str, tokens, *, actions) -> str:
+    page = 1
+    if tokens and (tokens[-1].isdecimal() or len(tokens) > 1):
+        page = _parse_number(tokens[-1])
+        tokens = tokens[:-1]
+    if page is None or len(tokens) > 1:
+        return usage_text("列表页码应为正整数，格式为「战报 列表 [玩法] [页码]」。")
+    gameplay_arg = gameplay_filter(tokens[0] if tokens else "")
+    if gameplay_arg is None:
+        labels = "、".join(item["label"] for item in GAMEPLAYS.values())
+        return render_rejection("battle_report_gameplay_invalid", subject=tokens[0], message=f"玩法无法识别，可选：{labels}。")
 
     method = _resolve_method(application, ("list_reports", "list_recent", "recent_reports", "recent", "query_reports"))
     if method is None:
@@ -252,28 +208,33 @@ async def _do_list(application, user_id: str, tokens, *, is_admin, gameplay_over
         "owner_user_id": user_id,
         "gameplay": gameplay_arg,
         "mode": gameplay_arg,
-        "limit": limit,
-        "page_size": limit,
-        "page": page_override or 1,
-        "before": before,
-        "is_admin": bool(is_admin),
-        "admin": bool(is_admin),
+        "limit": LIST_PAGE_SIZE + 1,
+        "offset": (page - 1) * LIST_PAGE_SIZE,
     }
     payload, rejection = await _safe_call(method, values, (user_id,))
     if rejection is not None:
         return render_rejection(rejection[0], rejection[1], rejection[2])
-    if payload is None:
-        payload = []
-    return render_report_list(payload, page=page_override or 1, page_size=limit, gameplay=gameplay_arg)
+    return render_report_list(payload, page=page, gameplay=gameplay_arg, actions=actions)
 
 
-async def _do_replay(application, user_id: str, tokens, *, is_admin, page_size) -> str:
+async def _do_replay(application, user_id: str, tokens, *, is_admin, page_size, actions, by_round=False) -> str:
+    segment = 1
+    if tokens and tokens[-1].startswith("第") and tokens[-1].endswith("段"):
+        segment = _parse_number(tokens[-1][1:-1])
+        if segment is None or len(tokens) != (4 if by_round else 3):
+            return usage_text("请在页码后指定段号，例如「战报 回放 最新 1 第2段」。")
+        tokens = tokens[:-1]
+    round_no = None
+    if by_round:
+        if len(tokens) not in (2, 3) or (round_no := _parse_number(tokens[1], minimum=0)) is None:
+            return usage_text("请输入回合号，例如「战报 回合 最新 1」，0 表示开场。")
+        tokens = [tokens[0], *tokens[2:]]
     if not tokens:
         return usage_text("回放战报需要指定战报编号，例如「战报 回放 12 1」或「战报 回放 最新」。")
     report_id_token = tokens[0]
     page = 1
     if len(tokens) >= 2:
-        parsed = _parse_positive_int(tokens[1])
+        parsed = _parse_number(tokens[1])
         if parsed is None:
             return usage_text(f"页码「{safe_text(tokens[1])}」无效，请输入大于等于1的整数页码。")
         page = parsed
@@ -292,7 +253,7 @@ async def _do_replay(application, user_id: str, tokens, *, is_admin, page_size) 
         "viewer_id": user_id,
         "report_id": report_id,
         "id": report_id,
-        "round_no": None,
+        "round_no": round_no,
         "page": page,
         "page_size": page_size,
         "is_admin": bool(is_admin),
@@ -302,12 +263,15 @@ async def _do_replay(application, user_id: str, tokens, *, is_admin, page_size) 
     if rejection is not None:
         reason, subject, message, extra = rejection
         if reason in ("page_missing", "battle_report_page_missing"):
-            pages = (extra.get("pages") or extra.get("total_pages")) if isinstance(extra, Mapping) else None
+            pages = field(extra, "pages", "total_pages")
             page_label = f"第{safe_text(subject)}页" if str(subject).isdigit() else safe_text(subject, "该页")
-            if pages:
-                message = f"{page_label}不存在，本场共{pages}页。可发送「战报 回放 {report_id_token} 1」从第一页查看。"
+            if by_round and pages == 0:
+                message = f"没有第{round_no}回合的记录。可发送「战报 回放 {report_id}」查看已保存的内容。"
             else:
-                message = f"{page_label}不存在，请换一个页码查看（可用「战报 回放 {report_id_token} 1」回到第一页）。"
+                scope = f"第{round_no}回合" if by_round else "本场"
+                command = f"战报 回合 {report_id} {round_no}" if by_round else f"战报 回放 {report_id}"
+                hint = f"，{scope}共{pages}页" if pages else ""
+                message = f"{page_label}不存在{hint}。可发送「{command} 1」从第一页查看。"
             return render_rejection(reason, subject or str(report_id_token), message)
         fallback_subject = report_id_token if reason in ("missing", "battle_report_missing", "battle_report_not_found", "forbidden", "battle_report_forbidden") else ""
         if reason in ("battle_report_corrupt", "corrupt") and (not message or message in ("战报操作未完成。",)):
@@ -315,7 +279,7 @@ async def _do_replay(application, user_id: str, tokens, *, is_admin, page_size) 
         return render_rejection(reason, subject or fallback_subject, message)
     if payload is None:
         return render_rejection("missing", subject=report_id_token, message="未找到该战报，可能已被清理或编号有误。")
-    return render_replay(payload, page=page, page_size=page_size)
+    return render_replay(payload, page=page, page_size=page_size, segment=segment, actions=actions)
 
 
 async def _do_stats(application, user_id: str, tokens, *, is_admin) -> str:
@@ -353,6 +317,7 @@ async def dispatch_battle_report(
     is_admin: bool = False,
     *,
     page_size: int | None = None,
+    actions: list[tuple[str, str]] | None = None,
 ) -> str:
     """Dispatch a battle report command argument and return plain text.
 
@@ -371,47 +336,47 @@ async def dispatch_battle_report(
         Whether the caller has administrator privileges (passed as ``admin``).
     page_size:
         Optional override for replay nodes per page (default 8).
+    actions:
+        Optional output for buttons matching the rendered plain-text navigation.
     """
-    text = _strip_command_prefix(argument)
-    tokens = text.split()
+    tokens = str(argument or "").split()
+    if tokens and tokens[0] in ("战报", "战斗回放"):
+        if tokens == ["战斗回放"]:
+            tokens = ["列表"]
+        else:
+            tokens = tokens[1:]
     uid = str(user_id)
     effective_page_size = _resolve_page_size(application, page_size)
 
     if application is None:
         return render_rejection("battle_report_unavailable", message="战报功能暂未开放，请稍后再试。")
 
-    raw_arg = str(argument or "").strip()
     if not tokens:
-        if raw_arg in ("最近战报",):
-            return await _do_list(application, uid, [], is_admin=is_admin)
         return help_text()
 
     head = tokens[0].strip()
     rest = tokens[1:]
     head_lower = head.casefold()
 
-    if head_lower in {item.casefold() for item in HELP_ALIASES} or head in HELP_ALIASES:
+    if head_lower in HELP_ALIASES:
         return help_text()
 
-    if head in RECENT_ALIASES:
-        if rest:
-            return usage_text("「最近战报」不接参数；查看其他战报请发送「战报 回放 <编号> [页码]」。")
-        return await _do_list(application, uid, [], is_admin=is_admin)
+    if head_lower in RECENT_ALIASES or head_lower in LIST_ALIASES:
+        return await _do_list(application, uid, rest, actions=actions)
 
-    if head in LIST_ALIASES or head_lower in {item.casefold() for item in LIST_ALIASES}:
-        return await _do_list(application, uid, rest, is_admin=is_admin)
-
-    if head in REPLAY_ALIASES or head_lower in {item.casefold() for item in REPLAY_ALIASES}:
-        return await _do_replay(application, uid, rest, is_admin=is_admin, page_size=effective_page_size)
-
-    if head in STATS_ALIASES or head_lower in {item.casefold() for item in STATS_ALIASES}:
+    if head_lower in STATS_ALIASES:
         return await _do_stats(application, uid, rest, is_admin=is_admin)
 
-    # Numeric shorthand: 「战报 12」 or 「战报 12 2」 -> replay.
-    if str(head).isdigit() and len(rest) <= 1:
-        return await _do_replay(application, uid, [str(head), *rest], is_admin=is_admin, page_size=effective_page_size)
+    # Current IDs are UUID prefixes. Retain the numeric shorthand for older reports.
+    if head == "最新" or head.isdecimal() or re.fullmatch(r"[0-9a-f]{12}", head_lower):
+        rest = tokens
+    elif head_lower not in REPLAY_ALIASES and head_lower != "回合":
+        return usage_text(f"未识别的参数：「{safe_text(head)}」。请使用列表、回放、统计或帮助。")
 
-    return usage_text(f"未识别的参数：「{safe_text(head)}」。请使用列表、回放、统计或帮助。")
+    return await _do_replay(
+        application, uid, rest, is_admin=is_admin, page_size=effective_page_size,
+        actions=actions, by_round=head_lower == "回合",
+    )
 
 
 __all__ = ["dispatch_battle_report", "help_text", "usage_text"]

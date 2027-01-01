@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import uuid
 from typing import Any, Iterable
 
 from .delivery_errors import is_passive_reply_limit
@@ -55,36 +57,15 @@ async def deliver_battle_report(
     Never raises transport failures into gameplay settlement (framework control
     flow exceptions still propagate). Does not re-run combat.
     """
-    if report_application is None:
-        report_application = _report_application
-    stored_id = None
     nodes = list(report_nodes or ())
-    if report_application is not None and nodes and owner_id:
-        try:
-            import uuid
-            base_op = operation_id or str(getattr(event, "message_id", "") or getattr(event, "id", "") or uuid.uuid4().hex)
-            op_id = f"battle-report:{gameplay or 'other'}:{owner_id}:{base_op}"[:96]
-            res = report_application.store(
-                operation_id=op_id,
-                owner_user_id=str(owner_id),
-                gameplay=gameplay or "other",
-                nodes=nodes,
-                title=gameplay or "战斗",
-                outcome=outcome_label or "",
-                participants=tuple(str(p) for p in (participants or (owner_id,))),
-            )
-            if getattr(res, "ok", False) and isinstance(getattr(res, "data", None), dict):
-                stored_id = str(res.data.get("report_id") or "") or None
-            elif not getattr(res, "ok", True):
-                logger.warning("[battle_report] 战报落库拒绝 reason=%s subject=%s",
-                               getattr(res, "reason", ""), getattr(res, "subject", ""))
-        except Exception as exc:  # persistence must never roll back committed rewards
-            logger.warning("[battle_report] 战报保存失败 gameplay=%s err=%s", gameplay, type(exc).__name__)
+    key = operation_id or str(getattr(event, 'message_id', '') or '').strip() or str(getattr(event, 'id', '') or '').strip()
+    stored_id = persist_only(nodes, operation_id=key, owner_id=owner_id, gameplay=gameplay,
+                             participants=participants, outcome_label=outcome_label, report_application=report_application)
 
     if summary and str(summary).strip():
         text_out = str(summary)
         if stored_id:
-            text_out += f"\n📜 战报编号：{stored_id}（发送「战报 回放 {stored_id}」查看完整战报，不重打）"
+            text_out += f"\n📜 战报编号：{stored_id}（发送「战报 回放 {stored_id}」查看已保存的战报）"
         try:
             await handle_send(bot, event, text_out, **(summary_kwargs or {}))
         except (MatcherException, ProcessException):
@@ -95,51 +76,52 @@ async def deliver_battle_report(
             else:
                 logger.warning("[battle_report] 摘要发送失败 err=%s", type(exc).__name__)
 
-    if not nodes:
+            return stored_id
+    if not nodes or max_messages == 0:
         return stored_id
 
     # Official QQ / markdown bots drop to mode 1 and exhaust passive reply budget.
     # Send at most `max_messages` chunks, abort immediately on 40034128.
-    sent_any = False
-    rate_limited = False
     try:
-        try:
-            await send_msg_handler(bot, event, nodes, max_messages=max(1, int(max_messages)))
-            sent_any = True
-        except TypeError as exc:
-            # Legacy test doubles may not accept max_messages keyword; fall back once
-            # only when signature mismatch (not internal TypeError).
-            if "max_messages" not in str(exc):
-                raise
-            # Legacy double without max_messages support: bound the node slice locally.
-            limit_nodes = nodes[: max(1, int(max_messages)) * 25]
-            await send_msg_handler(bot, event, limit_nodes)
-            sent_any = True
+        await send_msg_handler(bot, event, nodes, max_messages=max(1, int(max_messages)))
     except (MatcherException, ProcessException):
         raise
     except Exception as exc:
-        if is_passive_reply_limit(exc):
-            rate_limited = True
-        else:
+        if not is_passive_reply_limit(exc):
             logger.warning("[battle_report] 战报详情发送失败 gameplay=%s err=%s", gameplay, type(exc).__name__)
             return stored_id
-
-    # 正常截断（max_messages）时摘要尾注已带战报编号，不再多发一条消耗 QQ 被动回复额度；
-    # 仅当显式未传摘要又需要提示时补发一条简短指引。
-    if rate_limited and stored_id and summary:
-        # 摘要已附编号，不重复发送浪费/耗尽剩余被动额度。
-        pass
-    elif rate_limited or (not sent_any and stored_id):
+        if stored_id and summary:
+            return stored_id
         hint = RATE_LIMITED_HINT if stored_id else RATE_LIMITED_UNSAVED_HINT
         try:
             await handle_send(bot, event, hint)
         except (MatcherException, ProcessException):
             raise
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.info('[battle_report] 额度提示未送达 err=%s', type(exc).__name__)
     return stored_id
 
 
+
+
+def _operation_key(operation_id, owner_id, gameplay):
+    key = f"battle-report:{gameplay or 'other'}:{owner_id}:{operation_id}"
+    if len(key) > 96:
+        return 'battle-report:' + hashlib.sha256(key.encode('utf-8')).hexdigest()
+    return key
+
+
+def lookup_report_id(*, operation_id, owner_id, gameplay):
+    if not operation_id or not owner_id or _report_application is None:
+        return None
+    try:
+        key = _operation_key(operation_id, owner_id, gameplay)
+        return _report_application.lookup_report_id(key, str(owner_id), gameplay)
+    except (MatcherException, ProcessException):
+        raise
+    except Exception as exc:
+        logger.warning('[battle_report] 战报定位失败 err=%s', type(exc).__name__)
+        return None
 
 
 def persist_only(
@@ -159,9 +141,8 @@ def persist_only(
     if app is None or not nodes or not owner_id:
         return None
     try:
-        import uuid
         base_op = operation_id or uuid.uuid4().hex
-        op_id = f"battle-report:{gameplay or 'other'}:{owner_id}:{base_op}"[:96]
+        op_id = _operation_key(base_op, owner_id, gameplay)
         res = app.store(
             operation_id=op_id,
             owner_user_id=str(owner_id),
@@ -173,6 +154,9 @@ def persist_only(
         )
         if getattr(res, "ok", False) and isinstance(getattr(res, "data", None), dict):
             return str(res.data.get("report_id") or "") or None
+        logger.warning('[battle_report] 战报保存拒绝 reason=%s', getattr(res, 'reason', ''))
+    except (MatcherException, ProcessException):
+        raise
     except Exception as exc:
         logger.warning("[battle_report] 战报保存异常 gameplay=%s err=%s", gameplay, type(exc).__name__)
     return None

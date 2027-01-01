@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any, Iterable
+from collections.abc import Iterator
+from decimal import Decimal
+from typing import Any
 
 GAMEPLAYS: dict[str, dict[str, Any]] = {
     "tower": {"label": "通天塔", "fields": ("damage", "skills", "pets", "natal")},
@@ -21,19 +23,59 @@ GAMEPLAYS: dict[str, dict[str, Any]] = {
 }
 
 _ROUND_RE = re.compile(r"第\s*(\d+)\s*回合")
-_DAMAGE_RE = re.compile(r"造成\s*([0-9]+(?:\.[0-9]+)?(?:万|亿)?)\s*(?:点)?(?:真实)?伤害")
+# core.number_format.number_to advances one unit for every four decimal places.
+_UNITS = "万 亿 兆 京 垓 秭 穰 沟 涧 正 载 极 恒河沙 阿僧祗 那由他 不思议 无量大".split()
+_UNITS.extend(unit + "无量大" for unit in _UNITS[:12])
+_POWERS = {unit: 4 * level for level, unit in enumerate(_UNITS, 1)}
+_POWERS["万亿"] = _POWERS["兆"]
+_NUMBER = rf"(?P<value>[0-9]{{1,128}}(?:\.[0-9]+)?)(?P<unit>{'|'.join(_POWERS)}|e\+[0-9]{{1,3}})?"
+_HIT = rf"\s*(?:💥\s*)?{_NUMBER}\s*点?(?:真实)?伤害"
+_DAMAGE_RE = re.compile(rf"造成{_HIT}")
+_SEGMENT_RE = re.compile(rf"{_HIT}|miss|无敌抵挡|护盾吸收[^、！]*")
+_GUARD_RE = re.compile(r"【宠物】[^【！\n]*护主，[^！\n]*！，?")
+_DOT_SUFFIX_RE = re.compile(r"！（剩余\d+回合）")
+_STATUS_LOSS_RE = re.compile(rf"(?P<status>中毒|流血)(?:消耗|损失)气血{_NUMBER}点$")
+_UNKNOWN_SOURCE = "未采集"
 _PET_MARKERS = ("灵宠", "宠物")
 _NATAL_MARKERS = ("本命法宝", "道韵")
 _SKILL_RE = re.compile(r"(?:施展|使用|发动|释放)([^\s，。！：:,]{1,20})")
 
 
-def _to_number(text: str) -> int:
-    unit = 1
-    if text.endswith("亿"):
-        unit, text = 100000000, text[:-1]
-    elif text.endswith("万"):
-        unit, text = 10000, text[:-1]
-    return int(float(text) * unit)
+def _to_number(match: re.Match[str]) -> int:
+    unit = match["unit"] or ""
+    exponent = int(unit[2:]) if unit.startswith("e+") else _POWERS.get(unit, 0)
+    return int(Decimal(f"{match['value']}e+{exponent}"))
+
+
+def _damage_events(content: str, speaker: str) -> Iterator[tuple[str, str, str, int]]:
+    """Yield source, skill, action prefix and visible HP damage per hit."""
+    for line in content.splitlines():
+        # A defender's pet reaction can be inserted even between 造成 and the hit.
+        line = _GUARD_RE.sub("", line)
+        loss = _STATUS_LOSS_RE.search(line)
+        if loss:
+            amount = _to_number(loss)
+            if amount:
+                yield _UNKNOWN_SOURCE, loss["status"], "", amount
+            continue
+        for action in re.finditer("造成", line):
+            prefix = line[:action.start()].strip()
+            skill = _SKILL_RE.search(prefix)
+            name = skill[1] if skill else ("普通攻击" if "攻击" in prefix else "特殊效果")
+            pos = action.end()
+            # MULTI_HIT shares one 造成 across all segments, including misses.
+            while segment := _SEGMENT_RE.match(line, pos):
+                pos = segment.end()
+                if segment["value"] is not None and (amount := _to_number(segment)):
+                    if _DOT_SUFFIX_RE.match(line, pos):
+                        # SKILL_DOT is spoken by the victim. The caster is not in the log.
+                        dot = prefix.removesuffix("💥会心一击，")
+                        yield _UNKNOWN_SOURCE, dot or "持续伤害", "", amount
+                    else:
+                        yield speaker, name, prefix, amount
+                if not line.startswith("、", pos):
+                    break
+                pos += 1
 
 
 def normalize_gameplay(value: Any) -> str:
@@ -45,7 +87,7 @@ def normalize_gameplay(value: Any) -> str:
     }
     if key in GAMEPLAYS:
         return key
-    return aliases.get(str(value or "").strip(), "other")
+    return aliases.get(key) or next((k for k, v in GAMEPLAYS.items() if v['label'].lower() == key), 'other')
 
 
 def normalize_node(raw: Any, seq: int, current_round: int) -> tuple[dict[str, Any], int]:
@@ -86,6 +128,7 @@ def compute_statistics(gameplay: str, nodes: list[dict[str, Any]]) -> dict[str, 
     damage_by_source: dict[str, dict[str, int]] = {}
     damage_by_skill: dict[str, dict[str, int]] = {}
     pets: dict[str, dict[str, Any]] = {}
+    pet_summary = {}
     natal: dict[str, dict[str, Any]] = {}
     total_damage, hits = 0, 0
     max_round = 0
@@ -93,38 +136,50 @@ def compute_statistics(gameplay: str, nodes: list[dict[str, Any]]) -> dict[str, 
         content = node.get("content", "")
         rnd = int(node.get("round") or 0)
         max_round = max(max_round, rnd)
-        speaker = node.get("speaker") or "未知单位"
-        for match in _DAMAGE_RE.finditer(content):
-            amount = _to_number(match.group(1))
+        speaker = node.get("speaker") or _UNKNOWN_SOURCE
+        if node.get("kind") == "system" or speaker in ("Bot", "系统"):
+            speaker = _UNKNOWN_SOURCE
+        # The engine repeats pet damage in a final recap. It must not count as a hit.
+        if content.startswith('宠物战绩：'):
+            for line in content.splitlines()[1:]:
+                pet = re.match(r'(.+)的(.+?)：触发(\d+)次', line)
+                if pet:
+                    owner, name, triggers = pet.groups()
+                    damage = _DAMAGE_RE.search(line)
+                    pet_summary[owner, name] = dict(name=name, owner=owner, hits=int(triggers),
+                                                    amount=_to_number(damage) if damage else 0)
+            continue
+        for source, skill_name, prefix, amount in _damage_events(content, speaker):
             total_damage += amount
             hits += 1
-            entry = damage_by_source.setdefault(speaker, {"name": speaker, "amount": 0, "hits": 0})
+            entry = damage_by_source.setdefault(source, {"name": source, "amount": 0, "hits": 0})
             entry["amount"] += amount
             entry["hits"] += 1
-            is_pet = any(m in content[: max(content.find(match.group(0)), 0)] for m in _PET_MARKERS) or "灵宠" in speaker or "宠物" in speaker
-            is_natal = any(m in content for m in _NATAL_MARKERS)
-            prefix = content[: content.find(match.group(0))].strip()
-            skill_match = _SKILL_RE.search(prefix)
-            skill_name = skill_match.group(1) if skill_match else ("普通攻击" if "攻击" in prefix else "特殊效果")
+            is_pet = any(m in prefix or m in source for m in _PET_MARKERS)
+            is_natal = any(m in prefix for m in _NATAL_MARKERS)
             if len(skill_name) > 16:
                 skill_name = "战斗行动"
             sk = damage_by_skill.setdefault(skill_name, {"name": skill_name, "amount": 0, "hits": 0})
             sk["amount"] += amount
             sk["hits"] += 1
             if is_pet:
-                key = f"{speaker}|{prefix[:20]}"
-                p = pets.setdefault(key, {"name": prefix[:16] or speaker, "owner": speaker, "amount": 0, "hits": 0})
+                key = f"{source}|{prefix[:20]}"
+                p = pets.setdefault(key, {"name": prefix[:16] or source, "owner": source, "amount": 0, "hits": 0})
                 p["amount"] += amount
                 p["hits"] += 1
             elif is_natal:
-                key = f"{speaker}|natal"
-                p = natal.setdefault(key, {"name": "本命法宝", "owner": speaker, "amount": 0, "hits": 0})
+                found = re.search(r'【([^】]+)】道韵', prefix)
+                name = found[1] if found else '本命法宝'
+                key = f"{source}|{name}"
+                p = natal.setdefault(key, {"name": name, "owner": source, "amount": 0, "hits": 0})
                 p["amount"] += amount
                 p["hits"] += 1
 
     def sorted_list(mapping: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
         return sorted(mapping.values(), key=lambda x: (-int(x["amount"]), str(x["name"])))
 
+    if pet_summary:
+        pets = pet_summary
     fields = info["fields"]
     available = []
     missing = []
