@@ -1,6 +1,11 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "demon_attack_closed": "本场魔修入侵已结束，请查看活动状态。",
+    "demon_attack_refreshed": "本期或本波魔修已刷新，请查看活动状态。",
+    "demon_attack_limit": "你本期的讨伐次数已用尽。",
+    "demon_attack_status_invalid": "讨伐角色的气血或真元记录不完整，请核对角色状态。",
+    "demon_attack_write_rejected": "魔修讨伐记录未能保存，本次讨伐已撤销，请稍后重试。",
     "demon_claim_event_changed": "领奖对应的魔修入侵期次已变化，请查看当前状态后重新领取。",
     "demon_claim_claimed_invalid": "魔修入侵领奖记录无法读取，请联系管理员核对。",
     "demon_claim_claimed_changed": "魔修入侵领奖记录已变化，请查看当前状态后重新领取。",
@@ -240,6 +245,8 @@ REASONS = {
     "map_combat_plan_snapshot_write_rejected": "节点战斗结果记录未能保存，战斗仍待结算，服务恢复后可重试原指令。",
     "map_combat_plan_receipt_write_rejected": "节点战斗结果记录未能保存，战斗仍待结算，服务恢复后可重试原指令。",
     "map_combat_settlement_daily_write_rejected": "节点战斗次数未能保存，本次结算已撤销，服务恢复后可重试原指令。",
+    "combat_status_invalid": "未获得本角色完整的气血和真元，战斗暂停结算，请核对战斗记录。",
+    "map_combat_settlement_vitals_write_rejected": "节点战斗气血和真元未能保存，本次结算已撤销，可重试原指令。",
     "map_combat_settlement_snapshot_write_rejected": "节点战斗结果清理未能保存，本次结算已撤销，服务恢复后可重试原指令。",
     "map_combat_settlement_stone_write_rejected": "节点战斗灵石奖励未能保存，本次结算已撤销，服务恢复后可重试原指令。",
     "map_combat_settlement_inventory_write_rejected": "节点战斗物品奖励未能到账，本次结算已撤销，服务恢复后可重试原指令。",
@@ -898,6 +905,7 @@ REASONS = {
     "challenger_injured": "你的气血不足，请恢复气血后再切磋。",
     "stamina_insufficient": "体力不足，休息一会儿等体力恢复再来吧。",
     "tower_missing": "通天塔角色档案缺失，请重新打开通天塔信息完成初始化。",
+    "tower_settlement_write_rejected": "通天塔结算未完整保存，已撤销本次写入，请联系管理员核对。",
     "tower_score_changed": "通天塔积分与操作前不一致，请查看当前积分后重新操作。",
     "tower_floor_changed": "通天塔当前层数与发起时不一致，请查看当前层数后重新挑战。",
     "tower_max_changed": "通天塔最高层数与发起时不一致，请查看通天塔信息后重新挑战。",

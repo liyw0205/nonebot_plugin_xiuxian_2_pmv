@@ -301,6 +301,7 @@ def get_players_attributes(
     attribute_provider=None,
     natal_provider=None,
     buff_info_provider=None,
+    base_provider=None,
 ):
     item_provider_arg = item_provider
     raw_item_provider = item_provider or items.get_data_by_item_id
@@ -347,6 +348,8 @@ def get_players_attributes(
         )
         if item_provider_arg is None:
             call_kwargs["item_provider"] = item_provider
+        if base_provider is not None:
+            call_kwargs["base_provider"] = base_provider
         final_attr = get_player_attributes(user_id, **call_kwargs)
     else:
         final_attr = attribute_provider(user_id, ratio=ratio, include_current=True)
@@ -401,6 +404,8 @@ def get_players_attributes(
     buffs["本命法宝"] = natal_data
     buffs["宠物"] = pet_provider(user_id)
     buffs["属性"] = attributes
+    if "vitality_factors" in final_attr:
+        buffs["vitality_factors"] = final_attr["vitality_factors"]
     buffs["其他"] = buff_data_info
     attributes["pet"] = buffs["宠物"]
 
