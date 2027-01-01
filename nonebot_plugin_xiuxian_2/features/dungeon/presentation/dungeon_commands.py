@@ -241,18 +241,29 @@ def build_battle_rewards(
 
 
 async def _send_explore_response(bot: Bot, event, response: dict) -> None:
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
     battle_messages = response.get("battle_messages") or []
-    if battle_messages:
-        try:
-            await send_msg_handler(bot, event, battle_messages)
-        except (MatcherException, ProcessException):
-            raise
-        except Exception:
-            logger.exception("副本战报发送失败，结算 operation 已保留完整战报")
+    summary = str(response.get("message", "副本结算完成。"))
+    owner_id = ""
+    try:
+        from ....adapters.nonebot.player_checks import check_user
+        ok_u, info_u, _ = check_user(event)
+        if ok_u and info_u:
+            owner_id = str(info_u.get("user_id", ""))
+    except Exception:
+        owner_id = ""
+    if not owner_id:
+        owner_id = str(getattr(event, "user_id", "") or (event.get_user_id() if hasattr(event, "get_user_id") else ""))
+    stored_id = persist_only(
+        battle_messages, operation_id=f"dungeon:{owner_id}:{getattr(event, 'message_id', '')}",
+        owner_id=owner_id, gameplay="dungeon", title="探索副本",
+        outcome_label="胜利" if ("胜利" in summary or "击败" in summary) else "",
+    )
+    summary_text = summary + (f"\n📜 战报编号：{stored_id}（发送「战报 回放 {stored_id}」查看完整战报）" if stored_id else "")
     await handle_send(
         bot,
         event,
-        str(response.get("message", "副本结算完成。")),
+        summary_text,
         md_type="副本",
         k1="探索副本",
         v1="探索副本",
@@ -261,6 +272,10 @@ async def _send_explore_response(bot: Bot, event, response: dict) -> None:
         k3="副本帮助",
         v3="副本帮助",
     )
+    if battle_messages:
+        ok_send = await safe_bounded_send(send_msg_handler, bot, event, battle_messages, max_messages=2)
+        if not ok_send:
+            logger.exception("副本战报发送失败，结算 operation 已保留完整战报")
 
 
 def _dungeon_explore_execution_application(bot: Bot) -> DungeonExploreExecutionApplication:

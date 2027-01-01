@@ -62,7 +62,9 @@ def test_battle_report_preserves_nonebot_flow_control(exception_name):
         with pytest.raises(type(control)) as caught:
             asyncio.run(module.handle_explore_dungeon(bot, event))
     assert caught.value is control
-    summary.assert_not_awaited()
+    # 结算摘要先于战报发出，官方QQ被动回复额度不会被战报刷屏耗尽；战报遇控制流异常照常透传。
+    summary.assert_awaited_once()
+    assert summary.await_args.args[2] == "已保存的战斗结算"
 
 
 def test_battle_report_delivery_failure_keeps_committed_summary_available():

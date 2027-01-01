@@ -1073,10 +1073,6 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
     except Exception as e:
         log_message(user_id, f"[成就称号] 自动检查失败：{e}")
 
-    try:
-        await send_msg_handler(bot, event, result)
-    except Exception:
-        msg += "\n对战消息发送错误，可能被风控！"
 
     if drops_id and drops_info:
         await handle_send(
@@ -1106,6 +1102,14 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
         )
 
     log_message(user_id, msg)
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+    persist_only(
+        result, operation_id=f"world-boss:{operation_id}", owner_id=str(user_id),
+        gameplay="world_boss", title=f"世界BOSS·{bossinfo.get('name', '')}", outcome_label="胜" if '伤害' in msg else '',
+    )
+    if result and not await safe_bounded_send(send_msg_handler, bot, event, result, max_messages=2):
+        log_message(user_id, "对战消息发送错误，可能被风控！")
+
     await battle.finish()
 
 @challenge_scarecrow.handle(parameterless=[Cooldown(stamina_cost=1, cd_time=30)])

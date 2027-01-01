@@ -13,6 +13,7 @@ from ....adapters.nonebot.player_checks import check_user
 from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_msg_handler
+from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
 from ...info.statistics_service import update_statistics_value
 from ....core.number_format import number_to
 from ....core.quantity import parse_quantity
@@ -409,11 +410,19 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
         return
     if use_cached_target:
         clear_arena_opponent_cache(user_id)
-    if battle_messages is not None:
-        await send_msg_handler(bot, event, battle_messages)
     msg = _arena_challenge_result_message(settlement)
-    
+    rid = None
+    if battle_messages is not None:
+        rid = persist_only(
+            battle_messages, operation_id=operation_id, owner_id=str(user_id),
+            gameplay="arena", title="竞技场挑战", outcome_label=msg.split('\n')[0],
+            participants=(str(user_id), str(opponent_id)),
+        )
+        if rid:
+            msg += f"\n📜 战报编号：{rid}（发送「战报 回放 {rid}」查看）"
     await handle_send(bot, event, msg)
+    if battle_messages is not None:
+        await safe_bounded_send(send_msg_handler, bot, event, battle_messages, max_messages=2)
     await arena_challenge.finish()
 
 @arena_view.handle(parameterless=[Cooldown(cd_time=5)])

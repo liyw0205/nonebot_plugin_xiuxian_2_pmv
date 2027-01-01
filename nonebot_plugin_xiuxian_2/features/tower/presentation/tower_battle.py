@@ -303,7 +303,7 @@ class TowerBattle:
             reply = _settlement_reply(settlement_outcome)
             if reply is not None:
                 return reply
-            await _safe_send_tower_report(bot, event, result)
+            await _safe_send_tower_report(bot, event, result, operation_id=operation_id, user_id=user_id, won=True)
             update_statistics_value(user_id, "通天塔通关层数")
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], boss_info["floor"]))
             
@@ -331,7 +331,7 @@ class TowerBattle:
             reply = _settlement_reply(settlement_outcome)
             if reply is not None:
                 return reply
-            await _safe_send_tower_report(bot, event, result)
+            await _safe_send_tower_report(bot, event, result, operation_id=operation_id, user_id=user_id, won=False)
             msg = f"道友不敌{boss_info['name']}，通天塔第{boss_info['floor']}层挑战失败！"
             return False, msg
 
@@ -486,7 +486,7 @@ class TowerBattle:
         if reply is not None:
             return reply
         if last_result:
-            await _safe_send_tower_report(bot, event, last_result)
+            await _safe_send_tower_report(bot, event, last_result, operation_id=operation_id, user_id=user_id, won=won_any)
         if won_any:
             update_statistics_value(user_id, "通天塔通关层数", increment=len(success_floors))
             update_statistics_value(user_id, "通天塔最高层", value=max(tower_info["max_floor"], max_success))
@@ -522,13 +522,16 @@ class TowerBattle:
 tower_battle = TowerBattle()
 
 
-async def _safe_send_tower_report(bot, event, result) -> None:
-    """战报发送失败只记日志，绝不回滚或阻断已完成的结算。"""
+async def _safe_send_tower_report(bot, event, result, *, operation_id: str = "", user_id: str = "", summary: str = "", won: bool = True) -> None:
+    """战报发送失败只记日志，绝不回滚或阻断已完成的结算；同时保存到战报回放。"""
     if not result:
         return
-    try:
-        await send_msg_handler(bot, event, result)
-    except (MatcherException, ProcessException):
-        raise
-    except Exception as exc:
-        logger.warning(f"通天塔战报发送失败（不影响已结算结果）: {exc}")
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+    persist_only(
+        result, operation_id=operation_id, owner_id=str(user_id or event.get_user_id() if hasattr(event, "get_user_id") else ""),
+        gameplay="tower", title=f"通天塔（{summary[:18]}）" if summary else "通天塔",
+        outcome_label="胜利" if won else "败北",
+    )
+    sent = await safe_bounded_send(send_msg_handler, bot, event, result, max_messages=2)
+    if not sent:
+        logger.warning("通天塔战报发送失败（不影响已结算结果与已存战报）")

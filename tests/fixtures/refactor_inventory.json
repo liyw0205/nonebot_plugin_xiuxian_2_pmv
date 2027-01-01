@@ -1437,6 +1437,15 @@
       "permission": "user"
     },
     {
+      "aliases": [
+        "战斗回放",
+        "最近战报"
+      ],
+      "feature": "battle_report",
+      "name": "战报",
+      "permission": "user"
+    },
+    {
       "aliases": [],
       "feature": "entertainment",
       "name": "扫雷信息",
@@ -3274,6 +3283,10 @@
     "bankinfo",
     "base_feature_migrations",
     "batch_pet_egg_use_operations",
+    "battle_report_nodes",
+    "battle_report_operations",
+    "battle_report_participants",
+    "battle_reports",
     "beg_daily_reward_operations",
     "beg_feature_migrations",
     "blessed_flag_replace_operations",
@@ -3761,6 +3774,7 @@
     "back",
     "bank",
     "base",
+    "battle_report",
     "beg",
     "boss",
     "buff",
@@ -5519,6 +5533,22 @@
       ],
       "path": "/api/v1/base/xiangyuan/group",
       "permission": "user"
+    },
+    {
+      "feature": "battle_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/battle-report/detail",
+      "permission": "admin"
+    },
+    {
+      "feature": "battle_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/api/v1/battle-report/recent",
+      "permission": "admin"
     },
     {
       "feature": "boss",

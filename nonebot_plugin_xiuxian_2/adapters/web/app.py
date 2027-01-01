@@ -348,6 +348,14 @@ def create_app(
             str(context.database.path("player_db")),
         )
         app.register_blueprint(tower_blueprint(tower, permission=has_permission))
+    if any(feature.key == "battle_report" for feature in registry.features):
+        from ...features.battle_report.web import blueprint as battle_report_web_blueprint
+
+        battle_report_app = (context.services or {}).get("battle_report")
+        app.register_blueprint(battle_report_web_blueprint(
+            battle_report_app, permission=has_permission,
+            settings=context.settings if context.settings is not None else {},
+        ))
     if any(feature.key == "sect_fairyland" for feature in registry.features):
         from ...features.sect_fairyland.application import SectFairylandApplication
         from ...features.world_events.presentation.world_events_commands import get_spirit_vein_tianti_multiplier

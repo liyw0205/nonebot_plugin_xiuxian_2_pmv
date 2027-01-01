@@ -32,6 +32,7 @@ from nonebot_plugin_xiuxian_2.features.arena.state_application import ArenaState
 from nonebot_plugin_xiuxian_2.features.info.profile_application import PlayerProfileApplication
 from nonebot_plugin_xiuxian_2.infrastructure.database import DatabaseUnitOfWork, OperationLedger
 from nonebot_plugin_xiuxian_2.plugin import build_migrations, migrations_for_database
+from nonebot_plugin_xiuxian_2.adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
 
 
 PACKAGE = Path(__file__).resolve().parents[1] / "nonebot_plugin_xiuxian_2"
@@ -138,7 +139,7 @@ def _handlers(context):
         "parse_quantity": parse_quantity,
         **result_types, "re": re, "ConflictError": ConflictError, "DomainError": DomainError, "logger": Mock(),
         "CommandArg": lambda: None, "assign_bot": assign_bot, "handle_send": send,
-        "send_msg_handler": send_battle, "arena_application": context.application,
+        "send_msg_handler": send_battle, "persist_only": persist_only, "safe_bounded_send": safe_bounded_send, "arena_application": context.application,
         "arena_opponent_application": context.opponents, "arena_profile_application": context.profiles,
         "arena_state_application": context.state, "runtime_clock": context.clock,
         "arena_ids": SimpleNamespace(new_id=Mock(side_effect=AssertionError("event identity required"))),

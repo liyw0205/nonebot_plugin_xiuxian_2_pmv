@@ -1437,12 +1437,12 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
     reward_multiplier = settlement.reward_multiplier
     total_contribution = settlement.total_contribution
 
-    try:
-        await send_msg_handler(bot, event, result)
-    except (MatcherException, ProcessException):
-        raise
-    except Exception as exc:
-        report_exception("魔修战报", exc, event=event, phase="发送战报")
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+    persist_only(
+        result, operation_id=operation_id, owner_id=str(user_id),
+        gameplay="demon", title=f"魔修入侵·{realm}", outcome_label="讨伐" if total_damage else "",
+    )
+    if not await safe_bounded_send(send_msg_handler, bot, event, result, max_messages=2):
         msg = "战报发送失败，讨伐已结算。\n"
     else:
         msg = ""

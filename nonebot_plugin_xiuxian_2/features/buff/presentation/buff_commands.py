@@ -593,16 +593,28 @@ async def qc_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Me
         settlement_data.get("status", settlement_outcome.code or settlement_outcome.status)
     )
     settlement.succeeded = settlement_outcome.ok
+    send_detail = False
     if settlement.succeeded:
-        await send_msg_handler(bot, event, settlement.battle_messages)
         msg = f"获胜的是{settlement.winner_name}" if settlement.winner_id else "没有人获胜"
         if settlement.status == "duplicate":
             msg += "\n该切磋请求已经处理，无需重复提交。"
+        send_detail = True
     elif settlement.status == "stamina_insufficient":
         msg = "你没有足够的体力，请等待体力恢复后再试！"
     else:
         msg = result_failure("切磋", settlement, subjects={str(base1["user_id"]):"你", str(base2["user_id"]):"对方"})
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+    if send_detail:
+        rid = persist_only(
+            settlement.battle_messages, operation_id=operation_id, owner_id=str(base1['user_id']),
+            gameplay="pvp", title="切磋", outcome_label=msg.split('\n')[0],
+            participants=(str(base1['user_id']), str(base2['user_id'])),
+        )
+        if rid:
+            msg += f"\n📜 战报编号：{rid}（发送「战报 回放 {rid}」查看）"
     await handle_send(bot, event, msg, md_type="buff", k1="切磋", v1="切磋", k2="状态", v2="我的状态", k3="修为", v3="我的修为")
+    if send_detail:
+        await safe_bounded_send(send_msg_handler, bot, event, settlement.battle_messages, max_messages=2)
     await qc.finish()
 
 

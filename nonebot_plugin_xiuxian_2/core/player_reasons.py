@@ -1,6 +1,17 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "battle_report_owner_invalid": "战报所属角色信息无效，本次请求未完成。",
+    "battle_report_gameplay_invalid": "战报玩法类型无法识别，本次请求未完成。",
+    "battle_report_nodes_empty": "本场战斗没有可保存的战报内容。",
+    "battle_report_nodes_invalid": "战报内容格式不完整，本次战报未保存。",
+    "battle_report_write_rejected": "战报保存失败，战斗结算不受影响，请稍后重试。",
+    "battle_report_receipt_conflict": "该战报操作编号与已有记录不一致，已停止保存以免覆盖原战报。",
+    "battle_report_missing": "没有找到这条战报，可能已超出保留期被清理。",
+    "battle_report_forbidden": "你只能查看自己参与或拥有的战报。",
+    "battle_report_corrupt": "这条战报记录已损坏，无法完整回放；本次战斗结果不受影响，请联系管理员核对记录。",
+    "battle_report_page_missing": "没有这一页战报内容，请换一个页码。",
+    "battle_report_limit_invalid": "战报查询数量超出范围，请调整后重试。",
     "demon_attack_closed": "本场魔修入侵已结束，请查看活动状态。",
     "demon_attack_refreshed": "本期或本波魔修已刷新，请查看活动状态。",
     "demon_attack_limit": "你本期的讨伐次数已用尽。",
