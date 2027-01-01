@@ -1,0 +1,401 @@
+{# 嵌入 home.html 的 #dashboardMonitor 内；所有元素 id 使用 ops- 前缀避免冲突。 #}
+<div id="ops-monitor-panel" class="ops-monitor" aria-labelledby="ops-monitor-heading">
+    <div class="ops-monitor-header">
+        <div>
+            <h3 id="ops-monitor-heading" class="section-title"><i class="fas fa-chart-line" aria-hidden="true"></i> 运行与存储监控</h3>
+            <p id="ops-monitor-meta" class="ops-monitor-meta">尚未采样，正在获取运维指标…</p>
+        </div>
+        <div class="ops-monitor-actions">
+            <span id="ops-monitor-status" class="ops-monitor-status" role="status" aria-live="polite"></span>
+            <button id="ops-monitor-refresh" type="button" class="btn btn-secondary" aria-label="刷新运行与存储监控">
+                <i class="fas fa-rotate" aria-hidden="true"></i> 刷新监控
+            </button>
+        </div>
+    </div>
+
+    <div id="ops-monitor-missing" class="ops-monitor-notice" hidden></div>
+
+    <div class="ops-monitor-overview">
+        <section class="ops-monitor-block" aria-labelledby="ops-monitor-command-heading">
+            <h4 id="ops-monitor-command-heading">指令执行</h4>
+            <dl class="ops-monitor-kv">
+                <div><dt>成功率</dt><dd id="ops-command-success-rate" class="is-missing">未采集</dd></div>
+                <div><dt>P50 / P95 耗时</dt><dd id="ops-command-latency" class="is-missing">未采集</dd></div>
+                <div><dt>窗口样本 / 失败</dt><dd id="ops-command-counts" class="is-missing">未采集</dd></div>
+            </dl>
+            <p class="ops-monitor-note">统计进程窗口内指令记录，重启后重新采样。</p>
+        </section>
+
+        <section class="ops-monitor-block" aria-labelledby="ops-monitor-runtime-heading">
+            <h4 id="ops-monitor-runtime-heading">QQ 限流与数据库锁等待</h4>
+            <dl class="ops-monitor-kv">
+                <div><dt>QQ 限流次数</dt><dd id="ops-qq-rate-count" class="is-missing">未采集</dd></div>
+                <div><dt>锁等待次数</dt><dd id="ops-db-lock-count" class="is-missing">未采集</dd></div>
+                <div><dt>锁等待 P50 / P95</dt><dd id="ops-db-lock-latency" class="is-missing">未采集</dd></div>
+                <div><dt>锁等待成功率</dt><dd id="ops-db-lock-success" class="is-missing">未采集</dd></div>
+            </dl>
+            <p class="ops-monitor-note">QQ 限流仅统计投递被限流拒绝的事件；锁等待含获取写锁耗时。</p>
+        </section>
+
+        <section class="ops-monitor-block" aria-labelledby="ops-monitor-backup-heading">
+            <h4 id="ops-monitor-backup-heading">备份与待恢复任务</h4>
+            <dl class="ops-monitor-kv">
+                <div><dt>最近备份时间</dt><dd id="ops-backup-latest" class="is-missing">未采集</dd></div>
+                <div><dt>进行中 / 待核对</dt><dd id="ops-pending-counts" class="is-missing">未采集</dd></div>
+                <div><dt>超期待处理</dt><dd id="ops-pending-overdue" class="is-missing">未采集</dd></div>
+                <div><dt>失败回执</dt><dd id="ops-pending-failed" class="is-missing">未采集</dd></div>
+            </dl>
+            <p class="ops-monitor-note" id="ops-pending-note">仅只读统计 operation_ledger 中 started / needs_reconcile 记录。</p>
+        </section>
+
+        <section class="ops-monitor-block" aria-labelledby="ops-monitor-backlog-heading">
+            <h4 id="ops-monitor-backlog-heading">数据库体积与 Outbox 积压</h4>
+            <dl class="ops-monitor-kv">
+                <div><dt>主库 / 玩家库</dt><dd id="ops-db-size-main" class="is-missing">未采集</dd></div>
+                <div><dt>交易库 / 传承库</dt><dd id="ops-db-size-extra" class="is-missing">未采集</dd></div>
+                <div><dt>Outbox 待投递</dt><dd id="ops-backlog-pending" class="is-missing">未采集</dd></div>
+                <div><dt>可重试 / 死信</dt><dd id="ops-backlog-ready-dead" class="is-missing">未采集</dd></div>
+            </dl>
+            <p class="ops-monitor-note">数据库体积为磁盘文件大小；积压来自 domain_outbox 只读查询。</p>
+        </section>
+    </div>
+
+    <h4 class="ops-monitor-subtitle"><i class="fas fa-layer-group" aria-hidden="true"></i> 战斗各阶段耗时（窗口内）</h4>
+    <div class="ops-monitor-table-wrap">
+        <table class="ops-monitor-table">
+            <thead>
+                <tr>
+                    <th scope="col">阶段</th>
+                    <th scope="col">样本数</th>
+                    <th scope="col">P50</th>
+                    <th scope="col">P95</th>
+                    <th scope="col">成功率</th>
+                    <th scope="col">失败数</th>
+                </tr>
+            </thead>
+            <tbody id="ops-battle-rows">
+                <tr><td colspan="6" class="ops-monitor-empty">未采集</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<style>
+#ops-monitor-panel {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+#ops-monitor-panel .ops-monitor-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+#ops-monitor-panel .ops-monitor-header .section-title { margin-top: 0; }
+#ops-monitor-panel .ops-monitor-meta {
+    margin: 4px 0 0;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+#ops-monitor-panel .ops-monitor-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+#ops-monitor-panel .ops-monitor-status {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+#ops-monitor-panel .ops-monitor-status.is-error { color: var(--danger-color); }
+#ops-monitor-panel #ops-monitor-refresh:focus-visible {
+    outline: 2px solid var(--accent-color);
+    outline-offset: 2px;
+}
+#ops-monitor-panel .ops-monitor-notice {
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-base, 6px);
+    background: var(--surface-muted);
+    color: var(--text-primary);
+    font-size: 13px;
+}
+#ops-monitor-panel .ops-monitor-overview {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    margin-top: 16px;
+}
+#ops-monitor-panel .ops-monitor-block { min-width: 0; }
+#ops-monitor-panel .ops-monitor-block h4 {
+    margin: 0 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+#ops-monitor-panel .ops-monitor-kv {
+    margin: 0;
+    border-top: 1px solid var(--border-color);
+}
+#ops-monitor-panel .ops-monitor-kv > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--border-color);
+}
+#ops-monitor-panel .ops-monitor-kv dt { color: var(--text-secondary); }
+#ops-monitor-panel .ops-monitor-kv dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+#ops-monitor-panel .ops-monitor-kv dd.is-missing { color: var(--text-secondary); }
+#ops-monitor-panel .ops-monitor-kv dd.is-warn { color: var(--danger-color); font-weight: 600; }
+#ops-monitor-panel .ops-monitor-note {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+#ops-monitor-panel .ops-monitor-subtitle {
+    margin: 20px 0 8px;
+    font-size: 14px;
+}
+#ops-monitor-panel .ops-monitor-table-wrap { overflow-x: auto; }
+#ops-monitor-panel .ops-monitor-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+#ops-monitor-panel .ops-monitor-table th,
+#ops-monitor-panel .ops-monitor-table td {
+    padding: 8px 10px;
+    text-align: right;
+    border-bottom: 1px solid var(--border-color);
+}
+#ops-monitor-panel .ops-monitor-table th:first-child,
+#ops-monitor-panel .ops-monitor-table td:first-child { text-align: left; }
+#ops-monitor-panel .ops-monitor-table th {
+    color: var(--text-secondary);
+    font-weight: 500;
+}
+#ops-monitor-panel .ops-monitor-empty {
+    text-align: center !important;
+    color: var(--text-secondary);
+}
+@media (max-width: 860px) {
+    #ops-monitor-panel .ops-monitor-overview { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+
+<script>
+(function () {
+    const root = document.getElementById('ops-monitor-panel');
+    if (!root) return;
+
+    const ENDPOINT = '/api/v1/admin/monitor-ops';
+    const POLL_MS = 10000;
+    const STAGE_LABELS = {queue: '排队', read: '读取', compute: '计算', settle: '结算', send: '发送'};
+    let loading = false;
+
+    function el(id) { return document.getElementById(id); }
+    function isMissing(value) { return value === null || value === undefined || value === ''; }
+    function num(value) { return typeof value === 'number' && Number.isFinite(value); }
+
+    function setValue(id, value, warn) {
+        const node = el(id);
+        if (!node) return;
+        const missing = isMissing(value);
+        node.textContent = missing ? '未采集' : String(value);
+        node.classList.toggle('is-missing', missing);
+        node.classList.toggle('is-warn', !missing && !!warn);
+    }
+
+    function percent(value) { return num(value) ? `${(value * 100).toFixed(1)}%` : null; }
+    function ms(value) { return num(value) ? `${value.toFixed(value >= 100 ? 0 : 1)} ms` : null; }
+    function pairMs(a, b) { const ta = ms(a), tb = ms(b); return ta && tb ? `${ta} / ${tb}` : null; }
+    function intText(value) { return num(value) ? value.toLocaleString() : null; }
+
+    function bytesText(value) {
+        if (!num(value)) return null;
+        if (value >= 1024 * 1024 * 1024) return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+        if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+        if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`;
+        return `${value} B`;
+    }
+
+    function pairText(a, b) {
+        if (isMissing(a) && isMissing(b)) return null;
+        return `${isMissing(a) ? '未采集' : a} / ${isMissing(b) ? '未采集' : b}`;
+    }
+
+    function timeText(ts) {
+        if (!num(ts)) return null;
+        const date = new Date(ts * 1000);
+        if (Number.isNaN(date.getTime())) return null;
+        return date.toLocaleString('zh-CN', {hour12: false});
+    }
+
+    function renderBattle(battle) {
+        const body = el('ops-battle-rows');
+        if (!body) return;
+        body.replaceChildren();
+        const stages = battle || {};
+        Object.entries(STAGE_LABELS).forEach(([key, label]) => {
+            const row = stages[key] || {};
+            const tr = document.createElement('tr');
+            const values = [
+                label,
+                row.missing ? null : intText(row.count),
+                ms(row.p50_ms),
+                ms(row.p95_ms),
+                percent(row.success_rate),
+                row.missing ? null : intText(row.failures),
+            ];
+            values.forEach(value => {
+                const td = document.createElement('td');
+                if (isMissing(value)) {
+                    td.textContent = '未采集';
+                    td.className = 'ops-monitor-empty';
+                } else {
+                    td.textContent = String(value);
+                }
+                tr.append(td);
+            });
+            body.append(tr);
+        });
+    }
+
+    function render(data) {
+        data = data || {};
+        const missing = Array.isArray(data.missing) ? data.missing : [];
+        const windowSec = num(data.window_seconds) ? data.window_seconds : null;
+        const windowText = num(windowSec) ? (windowSec >= 60 ? `近 ${Math.round(windowSec / 60)} 分钟` : `近 ${windowSec} 秒`) : '窗口未知';
+        const sampledText = timeText(data.sampled_at);
+        const meta = el('ops-monitor-meta');
+        if (meta) {
+            meta.textContent = sampledText
+                ? `采样时间 ${sampledText} · 统计范围 ${windowText}`
+                : '采样时间未采集';
+        }
+
+        const command = data.command || {};
+        setValue('ops-command-success-rate', command.missing ? null : percent(command.success_rate));
+        setValue('ops-command-latency', command.missing ? null : pairMs(command.p50_ms, command.p95_ms));
+        setValue('ops-command-counts', command.missing ? null : `${intText(command.count)} / ${intText(command.failures)}`);
+
+        const qq = data.qq_rate_limit || {};
+        setValue('ops-qq-rate-count', qq.missing ? null : intText(qq.count));
+        const lock = data.db_lock_wait || {};
+        setValue('ops-db-lock-count', lock.missing ? null : intText(lock.count));
+        setValue('ops-db-lock-latency', lock.missing ? null : pairMs(lock.p50_ms, lock.p95_ms));
+        setValue('ops-db-lock-success', lock.missing ? null : percent(lock.success_rate));
+
+        setValue('ops-backup-latest', data.backup_latest_at === null ? null : timeText(data.backup_latest_at));
+        const pending = data.pending_tasks || {};
+        setValue('ops-pending-counts', pending.missing ? null : `${intText(pending.started)} / ${intText(pending.needs_reconcile)}`);
+        setValue('ops-pending-overdue', pending.missing ? null : intText(pending.overdue), num(pending.overdue) && pending.overdue > 0);
+        setValue('ops-pending-failed', pending.missing ? null : intText(pending.failed), num(pending.failed) && pending.failed > 0);
+        const overdueNote = el('ops-pending-note');
+        if (overdueNote) {
+            const threshold = num(pending.overdue_seconds) ? `${Math.round(pending.overdue_seconds / 60)} 分钟` : '未知时长';
+            overdueNote.textContent = `仅只读统计 operation_ledger；超过 ${threshold} 未完成记为超期。`;
+        }
+
+        const sizes = data.db_size_bytes || {};
+        setValue('ops-db-size-main', pairText(bytesText(sizes.game_db), bytesText(sizes.player_db)));
+        setValue('ops-db-size-extra', pairText(bytesText(sizes.trade_db), bytesText(sizes.impart_db)));
+        const backlog = data.database_backlog || {};
+        setValue('ops-backlog-pending', backlog.missing ? null : intText(backlog.pending));
+        setValue('ops-backlog-ready-dead', backlog.missing ? null : `${intText(backlog.ready)} / ${intText(backlog.dead)}`,
+            num(backlog.dead) && backlog.dead > 0);
+
+        renderBattle(data.battle);
+
+        const notice = el('ops-monitor-missing');
+        if (notice) {
+            if (missing.length) {
+                notice.hidden = false;
+                notice.textContent = `部分指标未采集（${missing.length} 项）：对应位置显示“未采集”，不以 0 代替。`;
+            } else {
+                notice.hidden = true;
+                notice.textContent = '';
+            }
+        }
+    }
+
+    function panelVisible() {
+        if (document.hidden || !root.isConnected) return false;
+        const tabPanel = document.getElementById('dashboardMonitor');
+        return !tabPanel || !tabPanel.hidden;
+    }
+
+    async function load(manual) {
+        if (loading || !root.isConnected) return;
+        loading = true;
+        const button = el('ops-monitor-refresh');
+        const status = el('ops-monitor-status');
+        if (button) button.disabled = true;
+        if (status) {
+            status.classList.remove('is-error');
+            status.textContent = '刷新中…';
+        }
+        try {
+            const client = window.XiuxianWeb;
+            const reader = client && (client.readJson || client.requestJson);
+            if (!reader) throw new Error('面板请求组件不可用');
+            const payload = await reader.call(client, ENDPOINT, {cacheTtl: 0, bypassCache: true});
+            if (!root.isConnected) return;
+            const data = payload && payload.data !== undefined ? payload.data : payload;
+            render(data);
+            if (status) status.textContent = '已更新';
+        } catch (error) {
+            if (!root.isConnected) return;
+            if (status) {
+                status.classList.add('is-error');
+                status.textContent = '刷新失败，请重试';
+            }
+            const meta = el('ops-monitor-meta');
+            if (meta) meta.textContent = `监控数据获取失败：${error && error.message ? error.message : '网络异常'}`;
+            if (manual && window.XiuxianUI && window.XiuxianUI.toast) {
+                window.XiuxianUI.toast('运行与存储监控刷新失败', {kind: 'error'});
+            }
+        } finally {
+            loading = false;
+            if (button && root.isConnected) button.disabled = false;
+        }
+    }
+
+    const refreshButton = el('ops-monitor-refresh');
+    if (refreshButton) refreshButton.addEventListener('click', () => load(true));
+
+    const pageRefresh = document.getElementById('dashboardRefresh');
+    if (pageRefresh) pageRefresh.addEventListener('click', () => load(true));
+
+    const tabNav = document.getElementById('dashboardSections');
+    if (tabNav) {
+        tabNav.addEventListener('xiuxian:tab-change', () => {
+            if (panelVisible()) load(false);
+        });
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && panelVisible()) load(false);
+    });
+
+    const timer = window.setInterval(() => {
+        if (!root.isConnected) {
+            window.clearInterval(timer);
+            return;
+        }
+        if (panelVisible()) load(false);
+    }, POLL_MS);
+
+    load(false);
+})();
+</script>
