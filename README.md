@@ -9,6 +9,10 @@
 - 修仙玩法：修炼、突破、宗门、秘境、悬赏、宠物、拍卖、炼丹等
 - [今日修行](docs/features/daily.md)：待办总览、集中领取与昨日追回；修行目标提供分步新手引导
 - [仙途共闯](docs/features/cooperative_trial.md)：道友结伴、三职同心，共闯山门三关
+- [宗门远征](docs/features/sect_expedition.md)：宗门成员 2~4 人组队远征，独立子进程战斗与幂等奖励
+- [流派预设](docs/features/build_preset.md)：一键保存与原子切换整套功法、装备和饰品搭配
+- [装备对比](docs/features/equipment_compare.md)：代入真实角色面板对比换装前后属性差值
+- [修仙建议](docs/features/growth_coach.md)：按当前状态给出带可执行指令的成长建议
 - [虚空幻境](docs/features/void_realm.md)：独立三轮漫游、技能装备构筑与自动PVP，无需注册修仙角色
 - 双适配器：OneBot V11 / QQ 官方机器人
 - Web 管理：配置、数据库、消息、定时任务、备份、日志和更新

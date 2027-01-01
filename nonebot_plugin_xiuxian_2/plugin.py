@@ -145,6 +145,12 @@ from .features.buff.migrations import (
 )
 from .features.base.manifest import FEATURE as BASE_FEATURE
 from .features.battle_report.manifest import FEATURE as BATTLE_REPORT_FEATURE
+from .features.build_preset.manifest import FEATURE as BUILD_PRESET_FEATURE
+from .features.build_preset.migrations import apply_build_presets as apply_build_presets_001, apply_build_preset_operations as apply_build_presets_002
+from .features.equipment_compare.manifest import FEATURE as EQUIPMENT_COMPARE_FEATURE
+from .features.growth_coach.manifest import FEATURE as GROWTH_COACH_FEATURE
+from .features.sect_expedition.manifest import FEATURE as SECT_EXPEDITION_FEATURE
+from .features.sect_expedition.migrations import apply_sect_expeditions as apply_sect_expeditions_001
 from .features.battle_report.migrations import MIGRATIONS as BATTLE_REPORT_MIGRATIONS
 from .features.base.migrations import (
     apply_base,
@@ -531,6 +537,8 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("buff.017", "mentor_dissolution_player_schema", apply_mentor_dissolution_player_schema),
         Migration("buff.018", "partner_affection_order", apply_partner_rank_index),
         Migration("buff.019", "mentor_ledger_pair_indexes", apply_mentor_ledger_pair_indexes),
+        Migration("build_preset.001", "build_presets", apply_build_presets_001),
+        Migration("build_preset.002", "build_preset_operations", apply_build_presets_002),
         Migration("combat_settlement.001", "combat_settlement_feature_migrations", apply_combat_settlement),
         Migration("combat_settlement.002", "map_combat_settlement_operations", apply_combat_settlement_operations),
         Migration("combat_settlement.003", "map_dao_battle_operations", apply_dao_battle_operations),
@@ -679,6 +687,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("sect.020", "sect_task_weekly_event_status", apply_sect_task_weekly_event_status),
         Migration("sect.021", "sect_member_index", apply_sect_member_index),
         Migration("sect.022", "sect_task_history_index", apply_sect_task_history_index),
+        Migration("sect_expedition.001", "sect_expedition_tables", apply_sect_expeditions_001),
         Migration("sect_fairyland.001", "sect_fairyland_feature_migrations", apply_sect_fairyland),
         Migration("sect_fairyland.002", "sect_fairyland_claim_player_schema", apply_sect_fairyland_player),
         Migration("sign_in.001", "sign_in_operations", apply_sign_in),
@@ -1050,6 +1059,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(BOSS_FEATURE)
     if BUFF_FEATURE.key not in disabled:
         registry.register(BUFF_FEATURE)
+    if BUILD_PRESET_FEATURE.key not in disabled:
+        registry.register(BUILD_PRESET_FEATURE)
     if COMBAT_SETTLEMENT_FEATURE.key not in disabled:
         registry.register(COMBAT_SETTLEMENT_FEATURE)
     if DAILY_FEATURE.key not in disabled:
@@ -1065,6 +1076,10 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(GAME_EVENTS_FEATURE)
     if GROWTH_FEATURE.key not in disabled:
         registry.register(GROWTH_FEATURE)
+    if EQUIPMENT_COMPARE_FEATURE.key not in disabled:
+        registry.register(EQUIPMENT_COMPARE_FEATURE)
+    if GROWTH_COACH_FEATURE.key not in disabled:
+        registry.register(GROWTH_COACH_FEATURE)
     if ILLUSION_FEATURE.key not in disabled:
         registry.register(ILLUSION_FEATURE)
     if INTERACTIVE_FEATURE.key not in disabled:
@@ -1088,6 +1103,8 @@ def build_registry(*, disabled: set[str] | frozenset[str] | tuple[str, ...] = ()
         registry.register(RIFT_FEATURE)
     if SECT_FEATURE.key not in disabled:
         registry.register(SECT_FEATURE)
+    if SECT_EXPEDITION_FEATURE.key not in disabled:
+        registry.register(SECT_EXPEDITION_FEATURE)
     if SECT_FAIRYLAND_FEATURE.key not in disabled:
         registry.register(SECT_FAIRYLAND_FEATURE)
     if SIGN_IN_FEATURE.key not in disabled:
@@ -2116,6 +2133,8 @@ def install_driver_hooks(driver: Any) -> tuple[Any, Any]:
         register_migrated_matchers(driver, holder)
         from .adapters.nonebot.battle_report import register_battle_report_matchers
         register_battle_report_matchers(driver, holder)
+        from .adapters.nonebot.v140_gameplay import register_v140_matchers
+        register_v140_matchers(driver, holder)
         if "void_realm" in context.services:
             from .adapters.nonebot.void_realm import register_void_realm_matchers
             register_void_realm_matchers(driver, holder)

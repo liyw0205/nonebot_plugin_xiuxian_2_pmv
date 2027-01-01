@@ -378,6 +378,15 @@
     },
     {
       "aliases": [
+        "怎么提升",
+        "成长建议"
+      ],
+      "feature": "growth_coach",
+      "name": "修仙建议",
+      "permission": "user"
+    },
+    {
+      "aliases": [
         "修仙管理"
       ],
       "feature": "admin",
@@ -979,6 +988,14 @@
       ],
       "feature": "sect_fairyland",
       "name": "宗门淬体修行",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "宗门副本"
+      ],
+      "feature": "sect_expedition",
+      "name": "宗门远征",
       "permission": "user"
     },
     {
@@ -2030,6 +2047,15 @@
       "permission": "user"
     },
     {
+      "aliases": [
+        "BD预设",
+        "搭配预设"
+      ],
+      "feature": "build_preset",
+      "name": "流派预设",
+      "permission": "user"
+    },
+    {
       "aliases": [],
       "feature": "admin",
       "name": "消息信息",
@@ -2643,6 +2669,15 @@
       ],
       "feature": "rift",
       "name": "裂隙",
+      "permission": "user"
+    },
+    {
+      "aliases": [
+        "属性对比",
+        "真实对比"
+      ],
+      "feature": "equipment_compare",
+      "name": "装备对比",
       "permission": "user"
     },
     {
@@ -3300,6 +3335,8 @@
     "breakthrough_rate_item_operations",
     "buff_feature_migrations",
     "buffinfo",
+    "build_preset_operations",
+    "build_presets",
     "closing_enter_operations",
     "closing_settlement_operations",
     "closing_statistics_events",
@@ -3608,6 +3645,10 @@
     "sect_elixir_claim_operations",
     "sect_elixir_room_maintenance",
     "sect_elixir_room_operations",
+    "sect_expedition_members",
+    "sect_expedition_operations",
+    "sect_expedition_reports",
+    "sect_expeditions",
     "sect_fairyland_claim",
     "sect_fairyland_claim_days",
     "sect_fairyland_claim_operations",
@@ -3778,6 +3819,7 @@
     "beg",
     "boss",
     "buff",
+    "build_preset",
     "cache_files",
     "combat_settlement",
     "compensation",
@@ -3791,11 +3833,13 @@
     "dungeon",
     "economy_ledger",
     "entertainment",
+    "equipment_compare",
     "fallback",
     "fusion",
     "game_events",
     "group_lifecycle",
     "growth",
+    "growth_coach",
     "illusion",
     "impart",
     "impart_pk",
@@ -3821,6 +3865,7 @@
     "runtime_web",
     "scheduler",
     "sect",
+    "sect_expedition",
     "sect_fairyland",
     "sign_in",
     "simulator",
