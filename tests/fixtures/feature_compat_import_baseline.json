@@ -26,12 +26,6 @@
   "admin/presentation/command_controls.py": [
     "framework"
   ],
-  "admin/presentation/empty_fallback.py": [
-    "framework"
-  ],
-  "admin/presentation/event_debug.py": [
-    "framework"
-  ],
   "admin/presentation/group_welcome.py": [
     "framework"
   ],
@@ -174,9 +168,6 @@
     "legacy_base_pill_fusion",
     "legacy_base_tribulation_state_migration"
   ],
-  "base/presentation/xiangyuan.py": [
-    "framework"
-  ],
   "base/repository.py": [
     "legacy_base_breakthrough",
     "legacy_base_destiny_tribulation",
@@ -226,35 +217,14 @@
   "buff/presentation/buff_commands.py": [
     "framework"
   ],
-  "buff/presentation/partner.py": [
-    "framework"
-  ],
   "combat_settlement/repository.py": [
     "legacy_map_transactions"
   ],
   "compensation/manifest.py": [
     "command_inventory"
   ],
-  "compensation/presentation/common.py": [
-    "framework"
-  ],
-  "compensation/presentation/compensation.py": [
-    "framework"
-  ],
-  "compensation/presentation/gift_package.py": [
-    "framework"
-  ],
-  "compensation/presentation/invitation.py": [
-    "framework"
-  ],
-  "compensation/presentation/redeem_code.py": [
-    "framework"
-  ],
   "dongfu/manifest.py": [
     "command_inventory"
-  ],
-  "dongfu/presentation/dongfu_commands.py": [
-    "framework"
   ],
   "dongfu/transaction_service.py": [
     "legacy_dongfu_transactions"
@@ -262,13 +232,7 @@
   "dufang/manifest.py": [
     "command_inventory"
   ],
-  "dufang/presentation/dufang_commands.py": [
-    "framework"
-  ],
   "dungeon/presentation/dungeon_commands.py": [
-    "framework"
-  ],
-  "dungeon/presentation/dungeon_manager.py": [
     "framework"
   ],
   "dungeon/presentation/team_manager.py": [
@@ -297,80 +261,17 @@
   "entertainment/presentation/entertainment_commands.py": [
     "framework"
   ],
-  "entertainment/presentation/media_parser/card.py": [
-    "framework"
-  ],
-  "entertainment/presentation/media_parser/install_core.py": [
-    "framework"
-  ],
-  "entertainment/presentation/media_parser/native.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/alist_webdav.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/anime_reaction.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/answer_book.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/bangumi_calendar.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/cat_picture.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/gomoku.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/guess_number.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/guess_number_puzzle.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/half_ten.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/minesweeper.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/music.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/music_utils.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/newapi_scheduler.py": [
-    "framework"
-  ],
-  "entertainment/presentation/mod/pokemon_box.py": [
-    "framework"
-  ],
   "fusion/manifest.py": [
     "command_inventory"
-  ],
-  "fusion/presentation/fusion_commands.py": [
-    "framework"
   ],
   "illusion/manifest.py": [
     "command_inventory"
   ],
-  "illusion/presentation/illusion_commands.py": [
-    "framework"
-  ],
   "impart/manifest.py": [
     "command_inventory"
   ],
-  "impart/presentation/impart_commands.py": [
-    "framework"
-  ],
   "impart_pk/manifest.py": [
     "command_inventory"
-  ],
-  "impart_pk/presentation/impart_pk_commands.py": [
-    "framework"
   ],
   "info/attribute_application.py": [
     "legacy_player_attributes"
@@ -378,17 +279,11 @@
   "info/manifest.py": [
     "command_inventory"
   ],
-  "info/presentation/user_info.py": [
-    "framework"
-  ],
   "interactive/manifest.py": [
     "command_inventory"
   ],
   "lunhui/manifest.py": [
     "command_inventory"
-  ],
-  "lunhui/presentation/lunhui_commands.py": [
-    "framework"
   ],
   "map/combat_lifecycle_service.py": [
     "legacy_map_transactions"
@@ -415,19 +310,10 @@
   "map/transaction_service.py": [
     "legacy_map_transactions"
   ],
-  "mixelixir/presentation/mixelixir_commands.py": [
-    "framework"
-  ],
-  "natal_treasure/presentation/natal_treasure_commands.py": [
-    "framework"
-  ],
   "past_life/manifest.py": [
     "command_inventory"
   ],
   "past_life/presentation/past_life_commands.py": [
-    "framework"
-  ],
-  "pet/presentation/pet_commands.py": [
     "framework"
   ],
   "pet/repository.py": [
@@ -435,15 +321,6 @@
   ],
   "pet/transaction_service.py": [
     "legacy_pet_transactions"
-  ],
-  "puppet/presentation/puppet_commands.py": [
-    "framework"
-  ],
-  "rift/presentation/rift_commands.py": [
-    "framework"
-  ],
-  "scheduler/presentation/scheduler_commands.py": [
-    "framework"
   ],
   "sect/donation_projection.py": [
     "game_event_effects"
@@ -455,9 +332,6 @@
     "legacy_sect_membership"
   ],
   "sect/presentation/sect_commands.py": [
-    "framework"
-  ],
-  "sect/presentation/sect_weekly_commands.py": [
     "framework"
   ],
   "sect/repository.py": [
@@ -491,9 +365,6 @@
   "skins/manifest.py": [
     "command_inventory"
   ],
-  "skins/presentation/skins_commands.py": [
-    "framework"
-  ],
   "status/manifest.py": [
     "command_inventory"
   ],
@@ -519,9 +390,6 @@
     "command_inventory"
   ],
   "title/presentation/title_commands.py": [
-    "framework"
-  ],
-  "tower/presentation/tower_commands.py": [
     "framework"
   ],
   "trade/auction_queue_service.py": [

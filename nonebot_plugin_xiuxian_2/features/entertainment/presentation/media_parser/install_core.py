@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .....compatibility.framework import logger
+from .....adapters.nonebot.framework import logger
 
 _VENDOR_ROOT = Path(__file__).resolve().parent / "vendor"
 

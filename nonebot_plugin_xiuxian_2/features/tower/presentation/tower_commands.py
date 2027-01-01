@@ -4,8 +4,8 @@ import json
 import time
 from datetime import datetime
 from ....adapters.nonebot.matchers import on_command, on_regex
-from ....compatibility.framework import CommandArg, RegexGroup
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import CommandArg, RegexGroup
+from ....adapters.nonebot.framework import logger
 from ....adapters.nonebot.command_guard import result_failure
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -13,7 +13,7 @@ from ....adapters.nonebot.event_bridge import (
     GroupMessageEvent,
     PrivateMessageEvent
 )
-from ....compatibility.framework import SUPERUSER
+from ....adapters.nonebot.framework import SUPERUSER
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type

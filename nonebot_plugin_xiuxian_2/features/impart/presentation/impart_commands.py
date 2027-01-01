@@ -10,8 +10,8 @@ from ....adapters.nonebot.event_bridge import (
     Message,
     MessageSegment,
 )
-from ....compatibility.framework import CommandArg
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import CommandArg
+from ....adapters.nonebot.framework import logger
 
 from ....adapters.nonebot.events import NICKNAME
 from ..application import ImpartApplication

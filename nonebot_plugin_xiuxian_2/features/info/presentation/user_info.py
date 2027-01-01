@@ -12,7 +12,7 @@ from ..draw_user_info import draw_user_info_img, draw_user_info_img_with_default
 from ....infrastructure.config.main import XiuConfig
 from ...buff.presentation.buff_commands import load_mentor, load_partner
 from ...buff.partner_storage import get_display_apprentice_ids
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import logger
 from ...natal_treasure.natal_data import NatalTreasure
 from ...title.title_data import get_equipped_title_display, get_user_equipped_title, get_title_by_id
 from ..user_info_projection import (

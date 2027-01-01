@@ -1,8 +1,8 @@
 import asyncio
 import os
 
-from ....compatibility.framework import require
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import require
+from ....adapters.nonebot.framework import logger
 from ....bootstrap.legacy import register_legacy_startup
 
 from ....infrastructure.database.game_storage import (

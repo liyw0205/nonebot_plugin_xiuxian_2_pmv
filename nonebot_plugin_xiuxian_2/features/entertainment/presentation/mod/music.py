@@ -1,5 +1,5 @@
 from ..command import *
-from .....compatibility.framework import Command
+from .....adapters.nonebot.framework import Command
 from ...music_sources import MusicSourceError
 from ...music_application import music_selection_command, parse_music_selection
 from .music_utils import (

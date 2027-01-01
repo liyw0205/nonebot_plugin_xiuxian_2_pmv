@@ -2,8 +2,8 @@ import asyncio
 import json
 from datetime import datetime, timedelta
 from ....adapters.nonebot.matchers import on_command
-from ....compatibility.framework import logger
-from ....compatibility.framework import CommandArg
+from ....adapters.nonebot.framework import logger
+from ....adapters.nonebot.framework import CommandArg
 from ....adapters.nonebot.cooldown import assign_bot, Cooldown
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig, convert_rank, added_ranks

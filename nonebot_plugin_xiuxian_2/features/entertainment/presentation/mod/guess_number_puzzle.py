@@ -4,7 +4,7 @@ from ...guess_application import PUZZLE_SESSION_TIMEOUT
 from .....infrastructure.clock import SystemClock
 from .....infrastructure.random_source import SystemRandom
 
-from .....compatibility.framework import CommandArg
+from .....adapters.nonebot.framework import CommandArg
 
 from ..command import *
 from ...io_runtime import run_blocking_io

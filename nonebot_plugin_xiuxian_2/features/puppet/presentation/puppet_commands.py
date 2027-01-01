@@ -1,7 +1,7 @@
 import random
 import time
-from ....compatibility.framework import require
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import require
+from ....adapters.nonebot.framework import logger
 from ....adapters.nonebot.matchers import on_command
 from ....adapters.nonebot.event_bridge import Bot, Message, GroupMessageEvent, PrivateMessageEvent
 

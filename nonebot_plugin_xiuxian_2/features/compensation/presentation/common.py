@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Union
 
-from ....compatibility.framework import logger
+from ....adapters.nonebot.framework import logger
 from ....paths import get_paths
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
