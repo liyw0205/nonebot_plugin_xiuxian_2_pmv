@@ -1869,13 +1869,32 @@ class MapCombatLifecycleQueryRepository:
         snapshot='' if row is None or row['snapshot'] is None else str(row['snapshot'])
         if not snapshot:return None
         return {'status':'pending','stamina':0,'task':self._parse(snapshot),'snapshot':snapshot}
-    def record_recover(self,operation_id:str,user_id:str,task_json:str)->None:
-        # 记录“这条消息曾续结哪个任务”，同消息重投据此判定已处理，不再新开战斗。
-        operation_id,user_id=str(operation_id).strip(),str(user_id).strip()
-        if not operation_id or not user_id or not str(task_json).strip():raise ValueError('recover note requires operation, user and task snapshot')
-        payload=json.dumps([user_id],ensure_ascii=True,separators=(',',':'))
-        with DatabaseUnitOfWork(self.game_database,immediate=True) as uow:
-            uow.execute("INSERT INTO map_combat_start_operations(operation_id,payload,result_status,stamina,task_json) VALUES(?,?,'recovered',0,?) ON CONFLICT(operation_id) DO NOTHING",(operation_id,payload,str(task_json)))
+
+    def record_recover(self, operation_id: str, user_id: str, task_json: str) -> bool:
+        """只有同一角色、同一任务的续结记录落库后才放行。"""
+        operation_id, user_id = str(operation_id).strip(), str(user_id).strip()
+        task_id = str(self._parse(task_json).get('task_id') or '').strip()
+        if not operation_id or not user_id or not task_id:
+            return False
+        payload = json.dumps([user_id], ensure_ascii=True, separators=(',', ':'))
+        try:
+            with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+                uow.execute(
+                    "INSERT INTO map_combat_start_operations(operation_id,payload,result_status,stamina,task_json) "
+                    "VALUES(?,?,'recovered',0,?) ON CONFLICT(operation_id) DO NOTHING",
+                    (operation_id, payload, task_json),
+                )
+                row = uow.query_one(
+                    "SELECT payload,result_status,task_json FROM map_combat_start_operations WHERE operation_id=?",
+                    (operation_id,),
+                )
+                if (not row or row['payload'] != payload or row['result_status'] != 'recovered'
+                        or self._parse(row['task_json']).get('task_id') != task_id):
+                    # IGNORE、写后改写和并发消息冲突均不可继续；在事务内抛出以回滚错误记录。
+                    raise _MapCombatWriteRejected('map_combat_recover_note_write_rejected', 'receipt')
+        except _MapCombatWriteRejected:
+            return False
+        return True
 
 
 class _MapCombatWriteRejected(Exception):
@@ -1981,6 +2000,19 @@ class MapCombatLifecycleStartSqlRepository:
 class MapCombatLifecyclePlanSqlRepository:
     def __init__(self, player_database: str | Path) -> None:
         self.player_database = str(player_database)
+
+    @staticmethod
+    def clear_pending_report(uow: DatabaseUnitOfWork, record) -> None:
+        receipt = json.loads(record.result_json)
+        del receipt['data']['_pending_report']
+        updated = uow.execute(
+            "UPDATE operation_ledger SET result_json=? WHERE operation_id=? AND action='map.combat_compute' "
+            "AND status='applied' AND request_hash=? AND result_json=?",
+            (json.dumps(receipt, ensure_ascii=False, sort_keys=True), record.operation_id,
+             record.request_hash, record.result_json),
+        )
+        if updated.rowcount != 1:
+            raise RuntimeError('map combat temporary report cleanup rejected')
 
     def forfeit_in_uow(self, uow: DatabaseUnitOfWork, user_id: str, snapshot: str, plan: dict[str, Any]):
         uow.ensure_attached_database(self.player_database, "player_data")

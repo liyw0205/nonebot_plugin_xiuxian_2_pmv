@@ -139,6 +139,7 @@ class TowerSettlementRepositoryTests(unittest.TestCase):
 
     def test_concurrent_same_message_returns_first_loss_and_debits_only_once(self):
         from nonebot_plugin_xiuxian_2.features.tower.presentation import tower_battle as tb
+        from nonebot_plugin_xiuxian_2.features.tower.presentation import tower_commands as commands
         from nonebot_plugin_xiuxian_2.features.combat_settlement import engine
         from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks
 
@@ -160,14 +161,18 @@ class TowerSettlementRepositoryTests(unittest.TestCase):
                 return ['victory'], '群友赢了', boss, [{uid: {'user_id': uid, 'hp': 40, 'mp': 45}}]
             return ['defeat'], 'Boss赢了', boss, [{uid: {'user_id': uid, 'hp': 1, 'mp': 5}}]
 
+        async def challenge():
+            result = await battle._continuous_challenge(bot, event, user, 10, 1)
+            return await commands._send_challenge_result(bot, event, result, continuous=True)
+
         async def run():
-            first = asyncio.create_task(battle._continuous_challenge(bot, event, user, 10, 1))
+            first = asyncio.create_task(challenge())
             await waiting.wait()
             try:
-                second = await battle._continuous_challenge(bot, event, user, 10, 1)
+                second = await challenge()
             finally:
                 release.set()
-            return second, await first, await battle._continuous_challenge(bot, event, user, 10, 1)
+            return second, await first, await challenge()
 
         with (
             patch.object(tb, 'tower_application', app),
@@ -177,7 +182,8 @@ class TowerSettlementRepositoryTests(unittest.TestCase):
             patch.object(player_checks, 'get_user_profile', return_value=user),
             patch.object(tb, 'Boss_fight', side_effect=fight) as combat,
             patch.object(tb, 'update_statistics_value') as stats,
-            patch.object(tb, 'send_msg_handler', AsyncMock(side_effect=RuntimeError('报告发送失败'))) as send,
+            patch.object(commands, 'handle_send', AsyncMock()) as summary,
+            patch.object(commands, 'send_msg_handler', AsyncMock(side_effect=RuntimeError('报告发送失败'))) as send,
             patch.object(battle, '_select_random_item', return_value=(None, '无')),
         ):
             results = asyncio.run(asyncio.wait_for(run(), timeout=5))
@@ -187,6 +193,8 @@ class TowerSettlementRepositoryTests(unittest.TestCase):
             self.assertIn('积分：0', text)
         self.assertEqual(2, combat.call_count)
         send.assert_awaited_once()
+        self.assertEqual(['defeat'], send.await_args.args[2])
+        self.assertEqual(3, summary.await_count)
         stats.assert_not_called()
         self.assertEqual((9, 9, 50), tuple(self._tower()))
         with db_backend.connection(self.g) as c:

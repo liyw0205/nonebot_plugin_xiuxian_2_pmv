@@ -4,9 +4,10 @@ import json
 import time
 from datetime import datetime
 from ....adapters.nonebot.matchers import on_command, on_regex
-from ....adapters.nonebot.framework import CommandArg, RegexGroup
+from ....adapters.nonebot.framework import CommandArg, RegexGroup, MatcherException, ProcessException
 from ....adapters.nonebot.framework import logger
-from ....adapters.nonebot.command_guard import result_failure
+from ....adapters.nonebot.command_guard import report_exception, result_failure
+from ....core.errors import DomainError
 from ....adapters.nonebot.event_bridge import (
     Bot,
     Message,
@@ -197,6 +198,19 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     await send_help_message(bot, event, msg, k1="挑战", v1="挑战通天塔", k2="信息", v2="通天塔信息", k3="商店", v3="通天塔商店", k4="记录", v4="我的通天塔记录")
     await tower_help.finish()
 
+async def _send_challenge_result(bot, event, result, *, continuous=False):
+    from ....adapters.nonebot.battle_report_delivery import safe_bounded_send
+
+    success, msg, nodes = result
+    await handle_send(
+        bot, event, msg, md_type="通天塔", k1="速通" if continuous else "挑战",
+        v1="速通通天塔" if continuous else "挑战通天塔", k2="状态", v2="我的状态", k3="商店", v3="通天塔商店",
+    )
+    if nodes:
+        await safe_bounded_send(send_msg_handler, bot, event, nodes, max_messages=2)
+    return success, msg
+
+
 @tower_challenge.handle(parameterless=[Cooldown(allow_same_message=True)])
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """单层爬塔"""
@@ -223,13 +237,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         msg += f"请道友进行闭关，或者使用药品恢复气血，不要干等，没有自动回血！！！"
         await handle_send(bot, event, msg, md_type="通天塔", k1="闭关", v1="闭关", k2="丹药", v2="丹药背包", k3="状态", v3="我的状态")
         await tower_challenge.finish()
-    success, msg = await challenge_floor(bot, event, user_id)
+    result = await challenge_floor(bot, event, user_id)
     try:
         check_and_unlock_titles(user_id)
+    except (MatcherException, ProcessException):
+        raise
     except Exception as e:
         log_message(user_id, f"[成就称号] 自动检查失败：{e}")
-    
-    await handle_send(bot, event, msg, md_type="通天塔", k1="挑战", v1="挑战通天塔", k2="状态", v2="我的状态", k3="商店", v3="通天塔商店")
+
+    _, msg = await _send_challenge_result(bot, event, result)
     log_message(user_id, msg)
     await tower_challenge.finish()
 
@@ -266,13 +282,15 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
         await handle_send(bot, event, msg, md_type="通天塔", k1="闭关", v1="闭关", k2="丹药", v2="丹药背包", k3="状态", v3="我的状态")
         await tower_continuous.finish()
     
-    success, msg = await challenge_floor(bot, event, user_id, continuous=True, target_floors=target_floors)
+    result = await challenge_floor(bot, event, user_id, continuous=True, target_floors=target_floors)
     try:
         check_and_unlock_titles(user_id)
+    except (MatcherException, ProcessException):
+        raise
     except Exception as e:
         log_message(user_id, f"[成就称号] 自动检查失败：{e}")
-    
-    await handle_send(bot, event, msg, md_type="通天塔", k1="速通", v1="速通通天塔", k2="状态", v2="我的状态", k3="商店", v3="通天塔商店")
+
+    _, msg = await _send_challenge_result(bot, event, result, continuous=True)
     log_message(user_id, msg)
     await tower_continuous.finish()
 
@@ -547,15 +565,15 @@ async def tower_integral_rank_(bot: Bot, event: GroupMessageEvent | PrivateMessa
     await tower_integral_rank.finish()
 
 async def challenge_floor(bot, event, user_id, floor=None, continuous=False, target_floors=10):
-    """挑战通天塔"""
+    """返回通关结果、摘要与本次已结算的战报节点。"""
     isUser, user_info, msg = check_user(event)
     if not isUser:
-        return False, msg
+        return False, msg, None
     
     # 检查用户状态
     is_type, msg = check_user_type(user_id, 0)
     if not is_type:
-        return False, msg
+        return False, msg, None
 
     # 获取用户当前层数
     tower_info = tower_limit.get_user_tower_info(user_id)
@@ -566,15 +584,21 @@ async def challenge_floor(bot, event, user_id, floor=None, continuous=False, tar
         floor = current_floor + 1
     else:
         if floor != current_floor + 1:
-            return False, f"只能挑战下一层({current_floor + 1})！"
+            return False, f"只能挑战下一层({current_floor + 1})！", None
     
     # 生成BOSS
     boss_info = tower_battle.generate_tower_boss(floor)
     
-    # 执行战斗
-    if continuous:
-        # 连续爬塔模式
-        return await tower_battle._continuous_challenge(bot, event, user_info, floor, target_floors)
-    else:
-        # 单层挑战模式
+    try:
+        if continuous:
+            return await tower_battle._continuous_challenge(bot, event, user_info, floor, target_floors)
         return await tower_battle._single_challenge(bot, event, user_info, boss_info)
+    except DomainError as exc:
+        if exc.code == 'tower_settlement_write_rejected':
+            msg = result_failure('通天塔结算', {
+                'reason': exc.details.get('reason') or exc.code,
+                'subject': exc.details.get('subject', 'actor'),
+            }, subjects={'actor': '本人', 'receipt': '挑战记录'})
+        else:
+            msg = report_exception('通天塔结算', exc, event=event)
+        return False, msg, None

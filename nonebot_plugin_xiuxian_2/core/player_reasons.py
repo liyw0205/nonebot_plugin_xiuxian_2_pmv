@@ -1,6 +1,7 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    "map_combat_recover_note_write_rejected": "节点战斗续结登记未能保存，本次未继续结算。请稍后重新发送「节点战斗」。",
     "battle_report_owner_invalid": "战报所属角色信息无效，本次请求未完成。",
     "battle_report_gameplay_invalid": "战报玩法类型无法识别，本次请求未完成。",
     "battle_report_nodes_empty": "本场战斗没有可保存的战报内容。",

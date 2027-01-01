@@ -42,7 +42,7 @@ from ..rewards import MapRewardResolver
 from ..static_data import MapStaticDataProvider
 from ....compatibility.legacy_map_battle import build_legacy_map_battle_runner
 from ..._legacy_application import result_data
-from ....adapters.nonebot.command_guard import guard_command, result_failure
+from ....adapters.nonebot.command_guard import guard_command, report_exception, result_failure
 from ....infrastructure.clock import SystemClock
 from ....infrastructure.random_source import SystemRandom
 from ....infrastructure.json_document import JsonDocumentReader
@@ -143,8 +143,12 @@ TRAVEL_NODE_TYPES = {"交通", "渡口", "驿站"}
 SEED_SHOP_TYPES = {"坊市", "城池", "驿站"}
 
 
+def _map_event_id(event) -> str:
+    return str(getattr(event, 'message_id', '') or '').strip() or str(getattr(event, 'id', '') or '').strip()
+
+
 def _map_operation_id(event, action: str, *identifiers) -> str:
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    event_id = _map_event_id(event)
     suffix = ":".join(str(value) for value in identifiers)
     return f"map-{action}:{event_id or runtime_ids.new_id()}:{suffix}"
 
@@ -2014,6 +2018,43 @@ def _combat_final_status(battle_out, uid, bot_id):
         return None
 
 
+def _same_combat_task(receipt, task):
+    recorded = (receipt.task or {}).get('task_id')
+    return bool(recorded and receipt.status in {'duplicate', 'recovered', 'already_running'}
+                and recorded == (task or {}).get('task_id'))
+
+
+def _combat_report_policy():
+    from ....adapters.nonebot.battle_report_delivery import current_battle_report_application
+
+    reports = current_battle_report_application()
+    if reports is None:
+        return None
+    try:
+        return reports._now(), reports.retention.max_nodes, reports.retention.keep_hours
+    except (MatcherException, ProcessException):
+        raise
+    except Exception:
+        logger.exception('[map] 战报保留设置读取失败，跳过暂存与回放')
+        return None
+
+
+def _take_settled_report(uid, snapshot, *, pending=False):
+    task_id = snapshot.get('task_id')
+    if not task_id:
+        return []
+    try:
+        return map_application.take_combat_report(
+            operation_id=f'map-combat-compute:{task_id}', user_id=uid, task_id=task_id,
+            report_policy=_combat_report_policy(), pending=pending,
+        )
+    except (MatcherException, ProcessException):
+        raise
+    except Exception:
+        logger.exception('[map] 节点战斗暂存战报读取或清理失败')
+        return []
+
+
 async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, argument=""):
     ok, user_info, m = check_user(event)
     if not ok:
@@ -2029,20 +2070,25 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         return
 
     operation_id = _map_operation_id(event, "combat-start", uid)
-    event_message_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
-    if snapshot is not None and event_message_id and not argument:
-        own = _combat_lifecycle_result(map_application.combat_replay(operation_id, uid))
-        if own is not None and own.status in {"duplicate", "recovered"}:
-            recorded = str((own.task or {}).get("task_id") or "")
-            if recorded and recorded != str(snapshot.get("task_id") or ""):
-                # 本条消息已经处理过其它战斗，重投不得抢占新的待结算任务。
-                await handle_send(bot, event, "该节点战斗事件已经处理。如需再战，请重新发送「节点战斗」。")
-                return
-        elif own is None:
-            try:
-                map_application.combat_recover_note(operation_id, uid, raw_snapshot)
-            except Exception:
-                logger.warning("节点战斗续结登记失败，结算仍按原任务执行", exc_info=True)
+    if snapshot is not None and _map_event_id(event) and not argument:
+        try:
+            own = _combat_lifecycle_result(map_application.combat_replay(operation_id, uid))
+            recorded = own is not None or map_application.combat_recover_note(operation_id, uid, raw_snapshot)
+            if not isinstance(recorded, bool):
+                raise RuntimeError('map combat recovery registration was not confirmed')
+        except (MatcherException, ProcessException):
+            raise
+        except Exception as exc:
+            await handle_send(bot, event, report_exception('节点战斗续结登记', exc, event=event))
+            return
+        if not recorded:
+            await handle_send(bot, event, result_failure('节点战斗', {
+                'status': 'state_changed', 'reason': 'map_combat_recover_note_write_rejected', 'subject': 'receipt',
+            }, subjects={'receipt': '续结记录'}))
+            return
+        if own is not None and not _same_combat_task(own, snapshot):
+            await handle_send(bot, event, "该节点战斗事件已经处理。如需再战，请重新发送「节点战斗」。")
+            return
 
     if argument:
         parts = argument.split()
@@ -2057,6 +2103,7 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             snapshot=raw_snapshot, confirmation=parts[1],
         )
         if abandoned.ok:
+            _take_settled_report(uid, snapshot)
             await handle_send(bot, event, "已放弃本局节点战斗，奖励作废，已扣体力不退，当前气血和真元不变。")
         elif abandoned.code == "operation_conflict":
             await handle_send(bot, event, abandoned.message)
@@ -2067,13 +2114,9 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
     if snapshot is None:
         replayed = _combat_lifecycle_result(map_application.combat_replay(operation_id, uid))
         if replayed is not None:
-            if replayed.status in {"duplicate", "recovered"}:
+            if replayed.status in {"duplicate", "recovered", "already_running"}:
                 current = _combat_lifecycle_result(map_application.combat_pending(uid))
-                if (
-                    current is None
-                    or current.task is None
-                    or str(current.task.get("task_id")) != operation_id
-                ):
+                if current is None or not _same_combat_task(replayed, current.task):
                     await handle_send(bot, event, "该节点战斗事件已经处理。")
                     return
                 snapshot, raw_snapshot = current.task, current.snapshot
@@ -2089,12 +2132,6 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             elif replayed.status == "stamina_insufficient":
                 await handle_send(bot, event, f"体力不足！当前 {replayed.stamina}")
                 return
-            elif replayed.status == "already_running" and replayed.task:
-                current = _combat_lifecycle_result(map_application.combat_pending(uid))
-                if current is None or current.task is None:
-                    await handle_send(bot, event, "节点战斗未开始：当前没有可继续的战斗任务。")
-                    return
-                snapshot, raw_snapshot = current.task, current.snapshot
             else:
                 await handle_send(bot, event, result_failure("节点战斗", replayed))
                 return
@@ -2162,8 +2199,8 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
                 return
             if started.status == "already_running":
                 current = _combat_lifecycle_result(map_application.combat_pending(uid))
-                if current is None or current.task is None:
-                    await handle_send(bot, event, "节点战斗未开始：当前没有可继续的战斗任务。")
+                if current is None or not _same_combat_task(started, current.task):
+                    await handle_send(bot, event, "该节点战斗事件已经处理。如需再战，请重新发送「节点战斗」。")
                     return
                 snapshot, raw_snapshot = current.task, current.snapshot
             elif not started.succeeded or started.task is None:
@@ -2174,6 +2211,8 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
 
     battle_report_nodes = None
     plan = None
+    if pending is not None:
+        _take_settled_report(uid, snapshot, pending=True)
     if snapshot.get("status") == "running":
         compute_id = f"map-combat-compute:{snapshot['task_id']}"
         plan = map_application.combat_reserve(operation_id=compute_id, user_id=uid, snapshot=raw_snapshot)
@@ -2238,24 +2277,18 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
             "vitals_required": True,
             "final_vitals": final_vitals,
         })
-        map_application.combat_freeze(operation_id=compute_id, user_id=uid, snapshot=raw_snapshot, plan=plan)
+        map_application.combat_freeze(
+            operation_id=compute_id, user_id=uid, snapshot=raw_snapshot, plan=plan,
+            report_nodes=battle_report_nodes, report_policy=_combat_report_policy(),
+        )
 
     if plan is not None:
-        try:
-            plan_outcome = map_application.combat_save_plan(
-                operation_id=f"map-combat-plan:{snapshot['task_id']}",
-                user_id=uid,
-                task_id=snapshot["task_id"],
-                plan=plan,
-            )
-        except (MatcherException, ProcessException):
-            raise
-        except Exception:
-            # 计划写入被数据库拒绝时事务已完整回滚：保留 running 任务并给玩家可重试的明确答复。
-            logger.exception("[map] 节点战斗计划写入异常 subject=combat_plan")
-            from ....core.player_reasons import reason_text
-            await handle_send(bot, event, reason_text("map_combat_plan_snapshot_write_rejected") + _forfeit_hint(uid, raw_snapshot))
-            raise
+        plan_outcome = map_application.combat_save_plan(
+            operation_id=f"map-combat-plan:{snapshot['task_id']}",
+            user_id=uid,
+            task_id=snapshot["task_id"],
+            plan=plan,
+        )
         plan_data = result_data(plan_outcome.data)
         planned = MapCombatLifecycleResult(
             str(plan_data.get("status") or plan_outcome.code),
@@ -2291,13 +2324,6 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         max_goods_num=XiuConfig().max_goods_num,
         **settle_kwargs,
     )
-    if pending_vitals is not None and outcome.ok and battle_report_nodes:
-        try:
-            await send_msg_handler(bot, event, battle_report_nodes)
-        except (MatcherException, ProcessException):
-            raise
-        except Exception:
-            logger.warning("地图节点战报发送失败，奖励已结算")
     result = outcome.data or {}
     result_status = str(result.get("status") or outcome.status)
     if result_status == "inventory_full":
@@ -2316,11 +2342,23 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         ) + _forfeit_hint(uid, raw_snapshot))
         return
 
+    from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
+
+    frozen_nodes = _take_settled_report(uid, snapshot)
+    nodes = battle_report_nodes or frozen_nodes
+    report_id = persist_only(
+        nodes, operation_id=settlement_operation_id, owner_id=uid, gameplay="map",
+        title=f"节点战斗·{snapshot['node_name']}", outcome_label="胜利" if snapshot['won'] else "败北",
+    )
     decay_tip = f"\n当前收益系数：{int(snapshot['decay'] * 100)}%" if snapshot["decay"] < 1 else ""
     if snapshot["won"]:
-        await handle_send(bot, event, f"⚔️ 你在【{snapshot['node_name']}】{snapshot['title']}！\n战利品：{_merge_reward_text(snapshot['rewards'])}{decay_tip}")
+        msg = f"⚔️ 你在【{snapshot['node_name']}】{snapshot['title']}！\n战利品：{_merge_reward_text(snapshot['rewards'])}{decay_tip}"
     else:
-        await handle_send(bot, event, f"⚔️ {snapshot['title']}\n地点：{snapshot['node_name']}")
+        msg = f"⚔️ {snapshot['title']}\n地点：{snapshot['node_name']}"
+    if report_id:
+        msg += f"\n战报编号：{report_id}（发送「战报 回放 {report_id}」查看）"
+    await handle_send(bot, event, msg)
+    await safe_bounded_send(send_msg_handler, bot, event, nodes, max_messages=2)
 
 
 # =========================================
@@ -2796,8 +2834,14 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
 
 @node_combat_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])
 async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
-    bot, _ = await assign_bot(bot=bot, event=event)
-    await _process_node_combat(bot, event, args.extract_plain_text().strip())
+    try:
+        bot, _ = await assign_bot(bot=bot, event=event)
+        await _process_node_combat(bot, event, args.extract_plain_text().strip())
+    except (MatcherException, ProcessException):
+        raise
+    except Exception as exc:
+        await handle_send(bot, event, report_exception('节点战斗', exc, event=event))
+        raise
 
 
 @start_explore_cmd.handle(parameterless=[Cooldown(cd_time=1.2)])

@@ -99,6 +99,9 @@ def attack_command(tmp_path, monkeypatch):
 @pytest.mark.parametrize(('restored', 'subject'), [((9500, 4000), '气血'), ((9000, 4500), '真元')])
 def test_recovery_during_demon_fight_is_preserved(attack_command, monkeypatch, restored, subject):
     command = attack_command
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import battle_report_delivery
+    stored = []
+    monkeypatch.setattr(battle_report_delivery, 'persist_only', lambda *a, **kw: stored.append(kw))
 
     async def run():
         started, resume = asyncio.Event(), asyncio.Event()
@@ -108,7 +111,7 @@ def test_recovery_during_demon_fight_is_preserved(attack_command, monkeypatch, r
             await resume.wait()
             assert kwargs['player_data']['属性'] == {'current_hp': 18000, 'current_mp': 8000}
             status = {'team_id': 0, 'user_id': user_id, 'total_dmg': 1, 'hp': 5000, 'mp': 3000}
-            return [], '群友赢了', boss, [{'player': status}]
+            return ['未结算战报'], '群友赢了', boss, [{'player': status}]
 
         monkeypatch.setattr(command.commands, 'Boss_fight', fight)
         task = asyncio.create_task(command.attack())
@@ -130,6 +133,8 @@ def test_recovery_during_demon_fight_is_preserved(attack_command, monkeypatch, r
         assert conn.execute('SELECT COUNT(*) FROM statistics').fetchone()[0] == 0
         assert conn.execute('SELECT COUNT(*) FROM demon_attack_settlement_operations').fetchone()[0] == 0
     assert subject in reply and '未计入贡献' in reply
+    assert not stored
+    command.commands.send_msg_handler.assert_not_awaited()
 
 
 def test_concurrent_delivery_waits_for_one_demon_fight(attack_command, monkeypatch):
@@ -162,6 +167,8 @@ def test_concurrent_delivery_waits_for_one_demon_fight(attack_command, monkeypat
 
 
 def test_pursuit_replay_after_disconnect_and_event_rollover(attack_command, monkeypatch):
+    from nonebot_plugin_xiuxian_2.adapters.nonebot import battle_report_delivery
+
     command = attack_command
     command.event.id, command.event.message_id = command.event.message_id, ' '
     bosses = command.state()['bosses']
@@ -170,11 +177,25 @@ def test_pursuit_replay_after_disconnect_and_event_rollover(attack_command, monk
         conn.execute('UPDATE world_event_state SET bosses=?', (json.dumps(bosses),))
     status = {'team_id': 0, 'user_id': '10001', 'total_dmg': 1, 'hp': 200, 'mp': 400,
               'hp_multiplier': 2, 'mp_multiplier': 2}
-    fight = AsyncMock(return_value=([], 'Boss赢了', {}, [{'player': status}]))
+    fight = AsyncMock(return_value=(['追击节点'], 'Boss赢了', {}, [{'player': status}]))
     monkeypatch.setattr(command.commands, 'Boss_fight', fight)
     monkeypatch.setattr(command.commands, 'DEMON_ATTACK_LIMIT', 1)
-    monkeypatch.setattr(command.commands, 'send_msg_handler', AsyncMock(side_effect=ConnectionError('offline')))
-    assert '追击贡献' in asyncio.run(command.attack())
+    order = []
+
+    def store(nodes, **kwargs):
+        order.append(('store', command.app.get_result(kwargs['operation_id']).status, kwargs['owner_id'], nodes))
+        return 'demon123'
+
+    async def offline(bot, event, nodes, *, max_messages):
+        order.append(('detail', nodes, max_messages))
+        raise ConnectionError('offline')
+
+    monkeypatch.setattr(battle_report_delivery, 'persist_only', store)
+    command.commands.handle_send.side_effect = lambda *args, **kwargs: order.append(('summary', args[2]))
+    monkeypatch.setattr(command.commands, 'send_msg_handler', AsyncMock(side_effect=offline))
+    summary = asyncio.run(command.attack())
+    assert '追击贡献' in summary and '战报 回放 demon123' in summary
+    assert order == [('store', 'duplicate', '10001', ['追击节点']), ('summary', summary), ('detail', ['追击节点'], 2)]
     with sqlite3.connect(command.game) as conn:
         assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (100, 200)
     command.event.message_id = command.event.id
@@ -186,6 +207,8 @@ def test_pursuit_replay_after_disconnect_and_event_rollover(attack_command, monk
         conn.execute('UPDATE user_xiuxian SET hp=9900, mp=4100')
     assert asyncio.run(command.attack()) == replay
     fight.assert_awaited_once()
+    command.commands.send_msg_handler.assert_awaited_once()
+    assert order[3:] == [('summary', replay), ('summary', replay)]
     assert command.state()['participants']['练气境:1:10001']['pursuit_attacks'] == 1
     with sqlite3.connect(command.game) as conn:
         assert conn.execute('SELECT hp,mp FROM user_xiuxian').fetchone() == (9900, 4100)

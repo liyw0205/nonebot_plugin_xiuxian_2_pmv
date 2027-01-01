@@ -304,7 +304,11 @@ class MapApplication(LegacyApplication):
         )
     def combat_pending(self, user_id: str): return MapCombatLifecycleQueryRepository(self.game_database,self.player_database).get_pending(user_id)
     def combat_replay(self, operation_id: str, user_id: str): return MapCombatLifecycleQueryRepository(self.game_database,self.player_database).replay_start(operation_id,user_id)
-    def combat_recover_note(self, operation_id: str, user_id: str, snapshot: str): MapCombatLifecycleQueryRepository(self.game_database,self.player_database).record_recover(operation_id,user_id,snapshot)
+    def combat_recover_note(self, operation_id: str, user_id: str, snapshot: str) -> bool:
+        return MapCombatLifecycleQueryRepository(self.game_database, self.player_database).record_recover(
+            operation_id, user_id, snapshot,
+        )
+
     async def combat_battle(
         self,
         *,
@@ -334,17 +338,72 @@ class MapApplication(LegacyApplication):
             if prior is None:
                 return None
             outcome = prior.outcome()
-            return dict(outcome.data) if outcome and outcome.ok and outcome.data else {}
+            plan = dict(outcome.data) if outcome and outcome.ok and outcome.data else {}
+            # 战报只暂存于计算回执，不进入计划、结算快照及其请求哈希。
+            plan.pop('_pending_report', None)
+            return plan
 
-    def combat_freeze(self, *, operation_id: str, user_id: str, snapshot: str, plan: dict[str, Any]):
+    def combat_freeze(self, *, operation_id: str, user_id: str, snapshot: str, plan: dict[str, Any],
+                      report_nodes=None, report_policy=None):
         action = "map.combat_compute"
+        receipt = dict(plan)
+        if report_nodes and report_policy is not None:
+            # 临时战报不影响奖励冻结。异常或超大节点仍可在本次结算后直接发送。
+            try:
+                now, max_nodes, keep_hours = report_policy
+                nodes = list(report_nodes[:max_nodes])
+                encoded = json.dumps(nodes, ensure_ascii=False, sort_keys=True, allow_nan=False)
+                if len(encoded.encode('utf-8')) <= 512 * 1024:
+                    receipt['_pending_report'] = {
+                        'owner': user_id, 'nodes': nodes, 'created_at': now,
+                        'expires_at': now + keep_hours * 3600 if keep_hours > 0 else None,
+                    }
+                else:
+                    logger.warning('节点战斗临时战报过大，跳过暂存')
+            except (TypeError, ValueError, RecursionError):
+                logger.warning('节点战斗临时战报格式异常，跳过暂存')
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             prior = self.ledger.get(uow, operation_id, action)
             if not prior or prior.status != "started" or prior.request_hash != request_hash({"user_id": user_id, "snapshot": snapshot}):
                 raise ValueError("combat computation is not reserved")
+            if '_pending_report' in receipt:
+                # 战斗计算期间可能已经确认放弃，迟到的结果不应重新留下临时战报。
+                forfeited = self.ledger.get(uow, f"map-combat-forfeit:{plan['task_id']}", 'map.combat_forfeit')
+                if forfeited and forfeited.status == 'applied':
+                    receipt.pop('_pending_report')
             self.ledger.finish(uow, OperationOutcome.applied(
-                operation_id, action, data=plan, audit_category="map",
+                operation_id, action, data=receipt, audit_category="map",
             ))
+
+    def take_combat_report(self, *, operation_id: str, user_id: str, task_id: str,
+                           report_policy=None, pending=False) -> list[Any]:
+        """续结时剔除到期或已禁用的战报，任务结束后无条件移除本人的暂存字段。"""
+        if not task_id or operation_id != f'map-combat-compute:{task_id}':
+            return []
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            record = self.ledger.get(uow, operation_id, 'map.combat_compute')
+            if not record or record.status != 'applied' or not record.result_json:
+                return []
+            receipt = json.loads(record.result_json)
+            data = receipt.get('data')
+            if not isinstance(data, dict) or data.get('task_id') != task_id:
+                return []
+            report = data.get('_pending_report')
+            if not isinstance(report, dict) or report.get('owner') != user_id:
+                return []
+            nodes = []
+            if report_policy is not None and isinstance(report.get('nodes'), list):
+                now, max_nodes, keep_hours = report_policy
+                created = report.get('created_at')
+                expires = report.get('expires_at')
+                if (isinstance(created, (int, float)) and 'expires_at' in report
+                        and (expires is None or isinstance(expires, (int, float)) and now < expires)
+                        and (keep_hours <= 0 or now < created + keep_hours * 3600)):
+                    nodes = report['nodes'][:max_nodes]
+            if pending and nodes:
+                return []
+            MapCombatLifecyclePlanSqlRepository.clear_pending_report(uow, record)
+            return nodes
 
     def combat_forfeit(self, *, operation_id: str, user_id: str, snapshot: str, confirmation: str):
         plan = json.loads(snapshot)

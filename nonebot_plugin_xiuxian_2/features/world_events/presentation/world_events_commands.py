@@ -1438,17 +1438,12 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
     total_contribution = settlement.total_contribution
 
     from ....adapters.nonebot.battle_report_delivery import persist_only, safe_bounded_send
-    persist_only(
+    report_id = persist_only(
         result, operation_id=operation_id, owner_id=str(user_id),
-        gameplay="demon", title=f"魔修入侵·{realm}", outcome_label="讨伐" if total_damage else "",
+        gameplay="demon", title=f"魔修入侵·{realm}", outcome_label="追击" if pursuit_mode else "讨伐",
     )
-    if not await safe_bounded_send(send_msg_handler, bot, event, result, max_messages=2):
-        msg = "战报发送失败，讨伐已结算。\n"
-    else:
-        msg = ""
-
     if pursuit_mode:
-        msg += (
+        msg = (
             f"道友追击已败退的{boss_snapshot.get('name', '魔修')}。\n"
             f"本次战斗造成伤害：{number_to(total_damage)}\n"
             f"本次追击贡献：{number_to(real_damage)}（{_format_contribution_percent(contribution_ratio, reward_multiplier)}）\n"
@@ -1456,7 +1451,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
             f"{realm}魔修真实血量：{number_to(boss_now_hp)} / {number_to(boss_all_hp)}"
         )
     elif killed:
-        msg += (
+        msg = (
             f"恭喜道友击退{boss_snapshot.get('name', '魔修')}！\n"
             f"本次战斗造成伤害：{number_to(total_damage)}\n"
             f"本次贡献：{number_to(real_damage)}（{_format_contribution_percent(contribution_ratio, reward_multiplier)}）\n"
@@ -1465,7 +1460,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         )
     else:
         result_text = "战胜了魔修化身" if victor == "群友赢了" else "不敌魔修，负伤退走"
-        msg += (
+        msg = (
             f"道友{result_text}。\n"
             f"本次战斗造成伤害：{number_to(total_damage)}\n"
             f"本次贡献：{number_to(real_damage)}（{_format_contribution_percent(contribution_ratio, reward_multiplier)}）\n"
@@ -1473,6 +1468,8 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
             f"{realm}魔修真实血量：{number_to(boss_now_hp)} / {number_to(boss_all_hp)}"
         )
 
+    if report_id:
+        msg += f"\n战报编号：{report_id}（发送「战报 回放 {report_id}」查看）"
     await handle_send(
         bot,
         event,
@@ -1485,6 +1482,7 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
         k3="帮助",
         v3="世界事件帮助",
     )
+    await safe_bounded_send(send_msg_handler, bot, event, result, max_messages=2)
     log_message(user_id, msg)
     await attack_demon_invasion.finish()
 
