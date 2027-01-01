@@ -5,8 +5,7 @@
 修为、是否战斗胜利与掉落列表。`通天塔信息` 只展示当前层数、历史最高和累计积分，
 玩家看不到自己最近爬了哪些层、成功还是失败、拿到了什么；本模块补齐这段个人历史。
 
-`result_json` 没有 status 字段，但被拒绝的结算会把 floor 写成 0，因此查询与解析
-都要求 ``floor > 0``，只保留真实结算行。时间窗只用下界，理由与其它个人流水一致。
+历史回执可能没有 status，拒绝回执的请求层数可能为正。按结算结果过滤。
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ...infrastructure.database import DatabaseUnitOfWork
+from .domain import TowerSettlementResult
 
 DAYS = 7
 RECENT = 10
@@ -79,38 +79,21 @@ class TowerHistoryApplication:
     @staticmethod
     def _decode(row: Any) -> dict[str, Any] | None:
         payload = _load(row["payload"])
-        result = _load(row["result_json"])
-        if not isinstance(payload, list) or len(payload) < 2 or not isinstance(result, dict):
+        if not isinstance(payload, list) or len(payload) < 2:
             return None
-        floor = _int(payload[1])
-        if floor <= 0:
+        result = TowerSettlementResult.parse(row['result_json'], payload=payload)
+        if not result.succeeded:
             return None
-        rewards: list[dict[str, Any]] = []
-        raw_rewards = result.get("rewards")
-        if isinstance(raw_rewards, list):
-            for item in raw_rewards:
-                if isinstance(item, (list, tuple)) and len(item) >= 4:
-                    amount = _int(item[3])
-                    if amount > 0:
-                        rewards.append(
-                            {
-                                "id": str(item[0]),
-                                "name": str(item[1]),
-                                "type": str(item[2]),
-                                "amount": amount,
-                            }
-                        )
-        stamina = result.get("stamina_cost")
-        if stamina is None and len(payload) > 2:
-            stamina = payload[2]
         return {
-            "floor": floor,
-            "challenge_succeeded": bool(result.get("challenge_succeeded", True)),
-            "score": _int(result.get("score")),
-            "stone": _int(result.get("stone")),
-            "exp": _int(result.get("exp")),
-            "stamina_cost": _int(stamina),
-            "rewards": rewards,
+            'floor': result.floor,
+            'failed_floor': result.failed_floor,
+            'challenge_succeeded': result.challenge_succeeded and result.failed_floor is None,
+            'score': result.score,
+            'stone': result.stone,
+            'exp': result.exp,
+            'stamina_cost': result.stamina_cost,
+            'rewards': [{'id': str(item_id), 'name': name, 'type': kind, 'amount': amount}
+                        for item_id, name, kind, amount in result.rewards],
             "created_at": _stamp(row["created_at"]),
         }
 
@@ -230,9 +213,12 @@ def format_tower_history(summary: dict[str, Any]) -> str:
         lines.append("最近：")
         for item in recent:
             result = "成功" if item["challenge_succeeded"] else "失败"
+            partial = item.get('failed_floor') and item['failed_floor'] > item['floor']
+            if partial:
+                result = f"通关，第{item['failed_floor']}层失败"
             detail = (
                 f"+{_int(item['score'])}积分"
-                if item["challenge_succeeded"]
+                if item["challenge_succeeded"] or partial
                 else f"消耗体力 {_int(item['stamina_cost'])}"
             )
             lines.append(

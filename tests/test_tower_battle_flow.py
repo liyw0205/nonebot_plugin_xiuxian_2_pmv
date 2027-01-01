@@ -91,7 +91,7 @@ def test_single_challenge_rejection_sends_no_victory_report(harness, monkeypatch
 
     ok, msg = asyncio.run(tb.TowerBattle()._single_challenge(SimpleNamespace(self_id="bot"), SimpleNamespace(message_id="m2"), _user_info(), {"name": "九寒", "floor": 5}))
     assert ok is False
-    assert "inventory_full" in msg
+    assert "背包容量不足" in msg
     assert sent == []
 
 
@@ -124,7 +124,8 @@ def test_continuous_challenge_caps_100_floors_and_settles_once(harness, monkeypa
     assert len(harness.calls) == 1
     call = harness.calls[0]
     assert call["final_hp"] == 1
-    assert call["stamina_cost"] == 0
+    assert call["stamina_cost"] == DEFAULT_CONFIG['体力消耗']['连续爬塔']
+    assert call['operation_id'] == 'tower-continuous:m100:u1:100'
     assert call["expected_player"]["user_stamina"] == 80
     assert "已分" not in msg  # 无多余提示破坏文本
     assert sent[0][2] == ["floor-100"]
@@ -150,7 +151,48 @@ def test_continuous_challenge_inventory_full_keeps_hp_untouched(harness, monkeyp
 
     ok, msg = asyncio.run(tb.TowerBattle()._continuous_challenge(SimpleNamespace(self_id="bot"), SimpleNamespace(message_id="mfull"), _user_info(), 1, 5))
     assert ok is False
-    assert "inventory_full" in msg
+    assert "背包容量不足" in msg
     assert len(harness.calls) == 1
     assert harness.calls[0]["expected_player"]["hp"] == 9000
     assert sent == []
+
+
+def test_buffed_floor_transition_preserves_first_snapshot_and_reloads_in_stages(harness, monkeypatch):
+    template = {'属性': {'exp': 1000, 'max_hp': 1000, 'max_mp': 1150, 'current_hp': 289, 'current_mp': 459},
+                'vitality_factors': (1.5, 1.15, 1.2, 100)}
+    monkeypatch.setattr('nonebot_plugin_xiuxian_2.features.combat_settlement.engine.get_players_attributes', lambda uid: template)
+    starts = []
+
+    async def fight(uid, boss, **kwargs):
+        attr = kwargs['player_data']['属性']
+        starts.append((attr['current_hp'], attr['current_mp']))
+        # 存档为 103 和 100。读档气血 154.5 → 154 → 184.8 → 184，再加 100 炼体。
+        return [], '群友赢了', boss, [{uid: {'user_id': uid, 'hp': 207, 'mp': 115, 'hp_multiplier': 2, 'mp_multiplier': 1.15}}]
+
+    monkeypatch.setattr(tb, 'Boss_fight', fight)
+    asyncio.run(tb.TowerBattle()._continuous_challenge(SimpleNamespace(self_id='bot'), SimpleNamespace(id='fx'), _user_info(), 1, 2))
+    assert starts == [(289, 459), (284, 115)]
+    assert harness.calls[0]['final_hp'] == 103
+    assert harness.calls[0]['final_mp'] == 100
+
+
+def test_continuous_admin_exemption_and_insufficient_stamina(harness, monkeypatch):
+    monkeypatch.setattr(tb, 'ADMIN_IDS', {'admin'})
+    monkeypatch.setattr('nonebot_plugin_xiuxian_2.adapters.nonebot.player_checks.get_user_profile',
+                        lambda uid: {'hp': 9000, 'mp': 4500, 'user_stamina': 0})
+    monkeypatch.setattr('nonebot_plugin_xiuxian_2.features.combat_settlement.engine.get_players_attributes',
+                        lambda uid: {'属性': {'current_hp': 9000, 'current_mp': 4500}})
+
+    async def fight(uid, boss, **kwargs):
+        return [], 'Boss赢了', boss, [{uid: {'user_id': uid, 'hp': 1, 'mp': 10}}]
+
+    monkeypatch.setattr(tb, 'Boss_fight', fight)
+    battle = tb.TowerBattle()
+    bot = SimpleNamespace(self_id='bot')
+    regular = SimpleNamespace(id='no', get_user_id=lambda: 'regular')
+    admin = SimpleNamespace(id='yes', get_user_id=lambda: 'admin')
+    ok, text = asyncio.run(battle._continuous_challenge(bot, regular, _user_info(), 1, 1))
+    assert not ok and '体力' in text and not harness.calls
+    ok, text = asyncio.run(battle._continuous_challenge(bot, admin, _user_info(), 1, 1))
+    assert not ok and '第1层挑战失败' in text
+    assert harness.calls[0]['stamina_cost'] == 0
