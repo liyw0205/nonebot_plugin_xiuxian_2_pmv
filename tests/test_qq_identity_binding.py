@@ -6,6 +6,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import nonebot
@@ -225,6 +226,138 @@ class QqIdentityBindingTests(unittest.TestCase):
         self.assertTrue(ok, text)
         self.assertIsNotNone(self._service().inspector.profile_summary(QQ_1))
         self.assertIsNone(self._service().inspector.profile_summary(OPENID_1))
+
+    def test_avatar_binding_migration_keeps_avatar_active_and_switch_back(self) -> None:
+        from nonebot_plugin_xiuxian_2.adapters.nonebot import player_checks
+        from nonebot_plugin_xiuxian_2.features.info.avatar_application import PlayerAvatarApplication
+        from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player, apply_avatar_initialization_player
+
+        avatar_id = "AVATAR_987654"
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as uow:
+            apply_avatar_identity_player(uow)
+            apply_avatar_initialization_player(uow)
+            uow.execute(
+                "INSERT INTO avatar(user_id,main_id,avatar_id,active_id,create_time) "
+                "VALUES(?,?,?,?,?)",
+                (OPENID_1, OPENID_1, avatar_id, avatar_id, "2026-12-01 00:00:00"),
+            )
+            # Shared group_id row in player_db referencing group ID equal to OPENID_1-like string? Use real group id.
+            uow.execute("CREATE TABLE teams(user_id TEXT PRIMARY KEY, group_id TEXT, main_id TEXT)")
+            uow.execute("INSERT INTO teams VALUES(?,?,?)", (OPENID_1, "GROUP_SHARED_1", OPENID_1))
+            uow.execute("INSERT INTO teams VALUES(?,?,?)", ("OTHER_USER", OPENID_1, None))
+
+        self._add_profile(OPENID_1, name="本体")
+        self._add_profile(avatar_id, name="化身")
+        (self.players_dir / OPENID_1).mkdir(parents=True, exist_ok=True)
+        (self.players_dir / OPENID_1 / "a.json").write_text("{}", encoding="utf-8")
+        (self.players_dir / avatar_id).mkdir(parents=True, exist_ok=True)
+
+        app = PlayerAvatarApplication(self.databases["player_db"])
+        player_checks.configure_player_avatar_application(app)
+        self.addCleanup(player_checks.configure_player_avatar_application, None)
+
+        from nonebot.adapters.qq.event import GroupAtMessageCreateEvent
+        from nonebot_plugin_xiuxian_2.adapters.nonebot.event_bridge import (
+            _apply_qq_identity_binding_mapping,
+            patch_event_inplace,
+        )
+
+        with patch.object(player_checks, "get_user_profile", side_effect=lambda uid, **kw: (
+            {"user_id": uid, "user_name": "x"} if self.inspector_profile(uid) else None
+        )), patch("nonebot_plugin_xiuxian_2.adapters.nonebot.player_checks.get_impersonating_target", return_value=None), patch(
+            "nonebot_plugin_xiuxian_2.adapters.nonebot.blackhouse.is_users_blackhoused", return_value={}
+        ):
+            event = GroupAtMessageCreateEvent.model_construct(
+                id="msg-avatar-1",
+                content="我的ID",
+                author=SimpleNamespace(member_openid=OPENID_1, id=OPENID_1, user_openid=OPENID_1, username="tester"),
+                group_openid="group-openid-1",
+                group_id="group-openid-1",
+                timestamp="2027-01-01T12:00:00+08:00",
+            )
+            bot = SimpleNamespace(self_id=APPID_A)
+            event = patch_event_inplace(event, bot)
+
+            ok, text = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+            self.assertTrue(ok, text)
+            # New message ingress after binding maps openid -> QQ_1.
+            mapped_event = patch_event_inplace(event, bot)
+            self.assertEqual(mapped_event.get_user_id(), QQ_1)
+
+            # Active avatar ID must remain unchanged after migration.
+            with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as uow:
+                row = uow.query_one("SELECT * FROM avatar WHERE user_id=?", (QQ_1,))
+            self.assertIsNotNone(row)
+            self.assertEqual(str(row["main_id"]), QQ_1)
+            self.assertEqual(str(row["avatar_id"]), avatar_id)
+            self.assertEqual(str(row["active_id"]), avatar_id)
+
+            is_user, user_info, msg = player_checks.check_user(mapped_event)
+            self.assertTrue(is_user, msg)
+            self.assertEqual(user_info["user_id"], avatar_id)
+
+            # 身外化身 本体 restores active_id to main QQ.
+            result = app.restore_active(operation_id="switch-back-1", user_id=QQ_1)
+            self.assertTrue(result.ok)
+            is_user2, user_info2, msg2 = player_checks.check_user(mapped_event)
+            self.assertTrue(is_user2, msg2)
+            self.assertEqual(user_info2["user_id"], QQ_1)
+
+            # Shared group_id rows of other players must not be deleted by residual cleanup.
+            with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as uow:
+                other_row = uow.query_one("SELECT * FROM teams WHERE user_id='OTHER_USER'")
+                self.assertIsNotNone(other_row)
+                self.assertTrue(other_row["group_id"])
+
+    def test_delete_discarded_profile_cleans_orphan_avatars_and_unbinds_partner(self) -> None:
+        from nonebot_plugin_xiuxian_2.features.info.migrations import apply_avatar_identity_player
+
+        avatar_id = "AVATAR_DROP_001"
+        other_user = "OTHER_PARTNER"
+        shared_group = "88888888"
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as uow:
+            apply_avatar_identity_player(uow)
+            uow.execute(
+                "INSERT INTO avatar(user_id,main_id,avatar_id,active_id,create_time) VALUES(?,?,?,?,?)",
+                (OPENID_1, OPENID_1, avatar_id, avatar_id, "2026-12-01"),
+            )
+            uow.execute("CREATE TABLE partner(user_id TEXT PRIMARY KEY, partner_id TEXT, bind_time TEXT, affection INTEGER DEFAULT 0)")
+            uow.execute("INSERT INTO partner VALUES(?,?,?,?)", (OPENID_1, other_user, "2026-12-01", 10))
+            uow.execute("INSERT INTO partner VALUES(?,?,?,?)", (other_user, OPENID_1, "2026-12-01", 20))
+            # Partner with avatar_id as well.
+            uow.execute("INSERT INTO partner VALUES(?,?,?,?)", ("THIRD_USER", avatar_id, "2026-12-01", 5))
+            uow.execute("CREATE TABLE teams(user_id TEXT PRIMARY KEY, group_id TEXT)")
+            uow.execute("INSERT INTO teams VALUES(?,?)", (other_user, shared_group))
+            uow.execute("INSERT INTO user_xiuxian VALUES(?,?)", (avatar_id, "av-item"))
+
+        self._add_profile(OPENID_1, name="弃用旧号")
+        self._add_profile(avatar_id, name="弃用化身")
+        self._add_profile(other_user, name="保留道侣")
+        (self.players_dir / OPENID_1).mkdir(parents=True, exist_ok=True)
+        (self.players_dir / avatar_id).mkdir(parents=True, exist_ok=True)
+        (self.players_dir / other_user).mkdir(parents=True, exist_ok=True)
+
+        svc = self._service()
+        svc.inspector.delete_player_profile(OPENID_1, protected_ids=(QQ_1,))
+
+        self.assertIsNone(self.inspector_profile(OPENID_1))
+        self.assertIsNone(self.inspector_profile(avatar_id))
+        self.assertIsNotNone(self.inspector_profile(other_user))
+        self.assertFalse((self.players_dir / OPENID_1).exists())
+        self.assertFalse((self.players_dir / avatar_id).exists())
+        self.assertTrue((self.players_dir / other_user).is_dir())
+
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as uow:
+            partner_other = uow.query_one("SELECT * FROM partner WHERE user_id=?", (other_user,))
+            self.assertIsNotNone(partner_other, "对方 partner 行严禁被整行删除")
+            self.assertIsNone(partner_other["partner_id"])
+            partner_third = uow.query_one("SELECT * FROM partner WHERE user_id=?", ("THIRD_USER",))
+            self.assertIsNone(partner_third["partner_id"])
+            avatar_row = uow.query_one("SELECT * FROM avatar WHERE user_id=?", (OPENID_1,))
+            self.assertIsNone(avatar_row)
+            # Other player's team/group rows untouched.
+            self.assertIsNotNone(uow.query_one("SELECT * FROM teams WHERE group_id=?", (shared_group,)))
+            self.assertIsNone(uow.query_one("SELECT * FROM user_xiuxian WHERE user_id=?", (avatar_id,)))
 
     def test_mismatch_avatar_is_rejected_without_side_effects(self) -> None:
         def fetcher(url, **kw):

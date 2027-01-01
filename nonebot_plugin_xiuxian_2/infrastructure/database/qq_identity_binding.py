@@ -260,15 +260,82 @@ class PlayerDataInspector:
         except sqlite3.DatabaseError:
             return None
 
-    def delete_player_profile(self, user_id: str, protected_ids: tuple[str, ...] = ()) -> int:
+    def _collect_owned_avatar_ids(self, uid: str, protected: set[str]) -> list[str]:
+        """Return avatar IDs owned by ``uid`` that are not other players' main IDs."""
+        player_db = self.databases.get("player_db")
+        if player_db is None or not player_db.is_file():
+            return []
+        try:
+            with DatabaseUnitOfWork(player_db, read_only=True) as uow:
+                exists = uow.query_one(
+                    "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='avatar'"
+                )
+                if not exists:
+                    return []
+                rows = uow.query_all(
+                    "SELECT avatar_id FROM avatar "
+                    "WHERE CAST(user_id AS TEXT)=? OR CAST(main_id AS TEXT)=?",
+                    (uid, uid),
+                )
+                main_rows = uow.query_all("SELECT CAST(user_id AS TEXT) AS uid FROM avatar")
+                main_ids = {str(r["uid"]) for r in main_rows}
+        except sqlite3.DatabaseError:
+            return []
+        result: list[str] = []
+        for row in rows:
+            avatar_id = str(row["avatar_id"] or "").strip()
+            if not avatar_id or avatar_id == uid or avatar_id in protected:
+                continue
+            if avatar_id in main_ids:
+                continue  # Never cascade into another main identity's avatar mapping.
+            if avatar_id not in result:
+                result.append(avatar_id)
+        return result
+
+    def delete_player_profile(
+        self,
+        user_id: str,
+        protected_ids: tuple[str, ...] = (),
+        *,
+        _cascade_avatars: bool = True,
+    ) -> int:
         """Remove a discarded candidate ID from all four databases and its JSON directory.
 
         Only used after the player explicitly confirmed the strongly-worded
         deletion prompt. Foreign keys are kept safe by clearing child tables first.
+        Other players' ``partner`` rows are unbound (NULL defaults) rather than
+        deleted, shared ``group_id`` columns are never matched by user ID, and
+        orphaned avatar characters owned by the discarded ID are cleaned up too.
         """
         uid = str(user_id or "").strip()
+        protected = {str(x).strip() for x in protected_ids if str(x or "").strip()}
+        protected.add(uid)
         if not uid or uid in {str(x) for x in protected_ids}:
             return 0
+
+        # Bound main identities (QQ numbers / openids) are never collateral damage.
+        game_db = self.databases.get("game_db")
+        if game_db is not None and game_db.is_file():
+            try:
+                with DatabaseUnitOfWork(game_db, read_only=True) as uow:
+                    if uow.query_one(
+                        "SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name=?",
+                        (QqIdentityBindingStore.TABLE,),
+                    ):
+                        for row in uow.query_all(
+                            f"SELECT qq_id, openid, active_user_id FROM {QqIdentityBindingStore.TABLE}"
+                        ):
+                            for field in ("qq_id", "openid", "active_user_id"):
+                                value = str(row[field] or "").strip()
+                                if value and value != uid:
+                                    protected.add(value)
+            except sqlite3.DatabaseError:
+                pass
+
+        avatar_ids = (
+            self._collect_owned_avatar_ids(uid, protected) if _cascade_avatars else []
+        )
+
         removed_tables = 0
         for key, db in self.databases.items():
             if not db.is_file():
@@ -281,22 +348,38 @@ class PlayerDataInspector:
                         "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'admin_id_%'"
                     )
                 ]
-                # Target columns follow the existing id-migration conventions.
+                # Only per-player ownership columns are deleted. group_id is a
+                # shared group/team ID, active_id/partner_id reference other rows.
                 columns_to_clean = {"user_id"}
                 if key == "player_db":
-                    columns_to_clean.update({"partner_id", "main_id", "active_id", "group_id"})
+                    columns_to_clean.add("main_id")
                 if key == "game_db":
                     columns_to_clean.add("sect_owner")
                 plan: list[tuple[str, str]] = []
+                table_columns: dict[str, set[str]] = {}
                 for table in tables:
                     cols = {
                         str(c["name"])
                         for c in uow.query_all(f'PRAGMA table_info("{table.replace(chr(34), chr(34) * 2)}")')
                     }
+                    table_columns[table] = cols
                     for col in sorted(cols & columns_to_clean):
+                        if col == "main_id" and table != "avatar":
+                            continue
                         if table == "user_xiuxian" and col == "user_id":
                             continue  # delete main profile row last
                         plan.append((table, col))
+                # Reset other players' partner rows to official unbind defaults
+                # instead of deleting the counterpart's whole partner row.
+                if "partner" in table_columns and "partner_id" in table_columns["partner"]:
+                    try:
+                        uow.execute(
+                            "UPDATE partner SET partner_id=NULL, bind_time=NULL, affection=0 "
+                            "WHERE CAST(partner_id AS TEXT)=?",
+                            (uid,),
+                        )
+                    except sqlite3.DatabaseError:
+                        pass
                 for table, col in plan:
                     try:
                         cur = uow.execute(
@@ -317,6 +400,17 @@ class PlayerDataInspector:
                     uow.execute(f"DELETE FROM {QqIdentityBindingStore.TABLE} WHERE active_user_id=?", (uid,))
                 except sqlite3.DatabaseError:
                     pass
+
+        # Cascade only after the main row's avatar mapping is gone, and re-check
+        # protected identities before deleting each avatar character.
+        for avatar_id in avatar_ids:
+            peer_avatars = (set(avatar_ids) - {avatar_id})
+            removed_tables += self.delete_player_profile(
+                avatar_id,
+                protected_ids=tuple(sorted((protected - {uid}) | peer_avatars)),
+                _cascade_avatars=False,
+            )
+
         players_root = self.databases["game_db"].parent / "players"
         target_dir = players_root / uid
         if target_dir.is_dir() and not target_dir.is_symlink():

@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ...infrastructure.database import DatabaseUnitOfWork
-from ..admin.id_swap_repository import TARGET_COLUMNS
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database.qq_identity_binding import (
     PlayerDataInspector,
@@ -78,7 +77,9 @@ class QqIdentityService:
         for key, db in self.databases.items():
             if not db.is_file():
                 continue
-            target_cols = TARGET_COLUMNS.get(key, frozenset({"user_id"}))
+            # Only per-user rows are residual for a target QQ with no profile;
+            # group_id / partner_id reference shared groups or other players.
+            target_cols = frozenset({"user_id"})
             with DatabaseUnitOfWork(db, immediate=True) as uow:
                 tables = [
                     str(r["name"])
