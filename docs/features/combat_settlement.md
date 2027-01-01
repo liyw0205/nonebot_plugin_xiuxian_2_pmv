@@ -19,3 +19,14 @@
 ## 配置项
 
 `combat_settlement_enabled`、`XIUXIAN_COMBAT_SETTLEMENT_ENABLED`
+
+共享战斗引擎使用进程内队列。调整下列设置后重启机器人生效。
+
+| 配置项 | 环境变量 | 默认值 | 说明 |
+| --- | --- | ---: | --- |
+| `battle_max_concurrent` | `XIUXIAN_BATTLE_MAX_CONCURRENT` | 2 | 同时计算的场次，至少 1 场 |
+| `battle_max_queue` | `XIUXIAN_BATTLE_MAX_QUEUE` | 16 | 等待场次上限，0 表示没有空位时直接提示繁忙 |
+| `battle_wait_timeout` | `XIUXIAN_BATTLE_WAIT_TIMEOUT` | 5 | 最长等待秒数，不能小于 0 |
+| `battle_compute_timeout` | `XIUXIAN_BATTLE_COMPUTE_TIMEOUT` | 30 | 计算超时秒数，必须大于 0 |
+
+同一角色同时最多参与一场计算，并可等待一场。多人战斗需要所有参战角色空闲。连爬每层重新排队，让其他玩家也有机会出手。取消或超时后，尚在执行的计算会继续占用名额直到线程结束，迟到的结果不会进入结算。仙途共闯保留独立的子进程隔离。

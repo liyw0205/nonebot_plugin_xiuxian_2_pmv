@@ -81,9 +81,9 @@ def test_arena_fight_uses_local_rng_without_global_seed(monkeypatch):
     monkeypatch.setattr(arena_mod, "apply_player_buffs", lambda ent, d: None)
 
     global_before = random.getstate()
-    r1 = arena_mod._arena_fight("u1", "u2", 1001, "op-1")
-    r2 = arena_mod._arena_fight("u1", "u2", 1001, "op-1")
-    r3 = arena_mod._arena_fight("u1", "u2", 1001, "op-2")
+    r1 = asyncio.run(arena_mod._arena_fight("u1", "u2", 1001, "op-1"))
+    r2 = asyncio.run(arena_mod._arena_fight("u1", "u2", 1001, "op-1"))
+    r3 = asyncio.run(arena_mod._arena_fight("u1", "u2", 1001, "op-2"))
     global_after = random.getstate()
     assert seeds == []
     assert global_before == global_after

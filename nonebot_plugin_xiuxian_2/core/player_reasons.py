@@ -1,6 +1,10 @@
 """Allowlisted business diagnostics; never render exception messages."""
 
 REASONS = {
+    'battle_actor_busy': '参战角色已有战斗在排队，请稍后再试。',
+    'battle_queue_full': '战斗队列已满，请稍后再试。',
+    'battle_wait_timeout': '战斗排队超时，本次未开始计算，请稍后再试。',
+    'battle_compute_timeout': '战斗计算超时，本次结果不会用于结算。请先查看当前任务状态。',
     "map_combat_recover_note_write_rejected": "节点战斗续结登记未能保存，本次未继续结算。请稍后重新发送「节点战斗」。",
     "battle_report_owner_invalid": "战报所属角色信息无效，本次请求未完成。",
     "battle_report_gameplay_invalid": "战报玩法类型无法识别，本次请求未完成。",

@@ -1,4 +1,5 @@
-import asyncio
+from .scheduling import run_battle_compute
+from ...infrastructure.observability.battle_metrics import measure
 import copy
 import inspect
 import json
@@ -158,6 +159,7 @@ async def _run_pve_fight(
     player_data_by_id=None, monster_data_by_index=None,
 ):
     user_data = []
+    actor_ids = []
     monster_data = []
     attack_buffs = attack_buffs or {}
 
@@ -169,6 +171,7 @@ async def _run_pve_fight(
         else:
             player_data = get_players_attributes(u, level_ratios)
         player_attr = copy_battle_attributes(player_data["属性"])
+        actor_ids.append(player_attr.get('user_id') or u)
         attack_multiplier = attack_buffs.get(str(u), attack_buffs.get(u, 1))
         if attack_multiplier != 1:
             player_attr["attack"] = int(player_attr["attack"] * attack_multiplier)
@@ -197,7 +200,9 @@ async def _run_pve_fight(
         monster_data.append(enemy)
 
     battle = BattleSystem(user_data, monster_data, bot_id)
-    play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
+    play_list, winner, status_list = await run_battle_compute(
+        battle.run_battle, actors=actor_ids,
+    )
 
     if type_in == 2:
         update_all_user_status(status_list, bot_id, level_ratios)
@@ -289,7 +294,9 @@ async def Boss_fight(
             boss_skill_provider(boss1, [14501, 14502])
 
         battle = BattleSystem([player1], [boss1], bot_id)
-        play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
+        play_list, winner, status_list = await run_battle_compute(
+            battle.run_battle, actors=(player1_attr.get('user_id') or user1,),
+        )
 
     boss_status_updater(boss, status_list)
 
@@ -309,6 +316,7 @@ def get_natal_data_for_battle(user_id):
     return NatalTreasure(user_id).read_battle_data()
 
 
+@measure('read')
 def get_players_attributes(
     user_id,
     level_ratios=None,

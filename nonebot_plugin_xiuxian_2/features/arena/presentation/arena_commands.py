@@ -19,7 +19,8 @@ from ....core.number_format import number_to
 from ....core.quantity import parse_quantity
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....infrastructure.database.game_storage import XiuxianDateManage, PlayerDataManager
-from ...combat_settlement.engine import BattleSystem, Entity, apply_player_buffs, get_players_attributes
+from ...combat_settlement.engine import BattleSystem, Entity, apply_player_buffs, copy_battle_attributes, get_players_attributes
+from ...combat_settlement.scheduling import run_battle_compute
 from ....infrastructure.config.item_catalog import Items
 from ....infrastructure.config.main import XiuConfig
 from ....paths import get_paths
@@ -117,7 +118,7 @@ ARENA_CHALLENGE_BUY_COST = 2000000
 ARENA_CHALLENGE_STAMINA_COST = 0
 
 
-def _arena_fight(user_id, opponent_id, bot_id, operation_id):
+async def _arena_fight(user_id, opponent_id, bot_id, operation_id):
     from ...combat_settlement.engine import scoped_battle_random
     players = []
     for current_id in (user_id, opponent_id):
@@ -130,7 +131,7 @@ def _arena_fight(user_id, opponent_id, bot_id, operation_id):
         with scoped_battle_random(rng):
             entities = []
             for team_id, data in enumerate(players):
-                attributes = data["属性"]
+                attributes = copy_battle_attributes(data["属性"])
                 attributes["natal_data"] = data.get("本命法宝")
                 player = Entity(attributes, team_id=team_id)
                 apply_player_buffs(player, data)
@@ -138,7 +139,7 @@ def _arena_fight(user_id, opponent_id, bot_id, operation_id):
             # BattleSystem requires two teams, not a single flat player list.
             return BattleSystem([entities[0]], [entities[1]], bot_id).run_battle()
 
-    return compute()
+    return await run_battle_compute(compute, actors=(user_id, opponent_id))
 
 
 def _arena_final_vitals(status_list, user_id, fallback):
@@ -303,7 +304,7 @@ async def arena_help_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     )
     await arena_help.finish()
 
-@arena_challenge.handle(parameterless=[Cooldown(cd_time=30)])
+@arena_challenge.handle(parameterless=[Cooldown(cd_time=30, allow_same_message=True)])
 async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """竞技场挑战，支持挑战最近查看缓存的1/2/3号对手"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -317,7 +318,8 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
             await handle_send(bot, event, msg, md_type="我要修仙")
             return
         user_id = str(user_info["user_id"])
-        event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or arena_ids.new_id())
+        event_id = (str(getattr(event, 'message_id', '') or '').strip()
+                    or str(getattr(event, 'id', '') or '').strip() or arena_ids.new_id())
         operation_id = f"arena-challenge:{event_id}:{user_id}"
         previous = arena_application.settlement_result(operation_id=operation_id, challenger_id=user_id)
         if previous is not None:
@@ -360,10 +362,7 @@ async def arena_challenge_(bot: Bot, event: GroupMessageEvent | PrivateMessageEv
                 await handle_send(bot, event, "对手角色数据不可用，请重新查看；本次未结算挑战。")
                 return
             opponent_arena = arena_opponent_application.state(opponent_id)
-            import asyncio as _asyncio
-            battle_messages, winner, status_list = await _asyncio.to_thread(
-                _arena_fight, user_id, opponent_id, bot.self_id, operation_id
-            )
+            battle_messages, winner, status_list = await _arena_fight(user_id, opponent_id, bot.self_id, operation_id)
             final_challenger = _arena_final_vitals(status_list, user_id, challenger_player)
             final_opponent = _arena_final_vitals(status_list, opponent_id, opponent_player)
             outcome = "win" if winner == 0 else "loss" if winner == 1 else "draw"

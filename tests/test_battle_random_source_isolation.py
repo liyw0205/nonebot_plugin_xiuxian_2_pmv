@@ -226,7 +226,7 @@ def test_arena_fight_keeps_global_rng_untouched(monkeypatch):
     monkeypatch.setattr(arena_commands, "get_players_attributes",
                        lambda uid: copy.deepcopy(data_a if str(uid) == "a" else data_b))
     before = random.getstate()
-    first = arena_commands._arena_fight("a", "b", 888888, "op-1")
+    first = asyncio.run(arena_commands._arena_fight("a", "b", 888888, "op-1"))
     assert random.getstate() == before
-    second = arena_commands._arena_fight("a", "b", 888888, "op-1")
+    second = asyncio.run(arena_commands._arena_fight("a", "b", 888888, "op-1"))
     assert first == second

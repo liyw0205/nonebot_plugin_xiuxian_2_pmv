@@ -1267,6 +1267,15 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         phase_state["migrations"] = True
 
     def ensure_repositories() -> None:
+        from .features.combat_settlement.scheduling import configure_battle_scheduler
+
+        scheduler_settings = context.settings or {}
+        configure_battle_scheduler(
+            max_concurrent=scheduler_settings.get('battle_max_concurrent', 2),
+            max_queue=scheduler_settings.get('battle_max_queue', 16),
+            wait_timeout=scheduler_settings.get('battle_wait_timeout', 5.0),
+            compute_timeout=scheduler_settings.get('battle_compute_timeout', 30.0),
+        )
         from .features.daily_fortune.application import DailyFortuneApplication
         from .features.illusion.application import IllusionApplication
         from .features.interactive.application import InteractiveApplication

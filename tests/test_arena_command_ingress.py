@@ -108,7 +108,7 @@ class _Finished(Exception):
 
 def _handlers(context):
     messages, battle_messages = [], []
-    fight = Mock(return_value=(
+    fight = AsyncMock(return_value=(
         ["battle transcript"], 0,
         [{"challenger": {"user_id": "u", "hp": 11, "mp": 12}},
          {"opponent": {"user_id": "v", "hp": 21, "mp": 22}}],
@@ -330,7 +330,7 @@ def test_real_match_handler_settles_both_players_before_sending_and_never_refigh
     context.opponents.set_cache("u", [{"user_id": "v", "score": 1100}])
     first = handlers.run("arena_challenge_", "1", event_id="battle")
     assert VICTORY in first
-    handlers.fight.assert_called_once_with("u", "v", "bot", "arena-challenge:battle:u")
+    handlers.fight.assert_awaited_once_with("u", "v", "bot", "arena-challenge:battle:u")
     assert _battle_state(context) == (
         [("u", 1020, 1, 0, 1), ("v", 1090, 0, 1, 0)],
         [("u", 11, 12, 8), ("v", 21, 22, 9)],

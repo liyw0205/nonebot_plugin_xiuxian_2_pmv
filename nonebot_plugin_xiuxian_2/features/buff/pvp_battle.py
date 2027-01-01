@@ -6,8 +6,7 @@ the existing battle engine inputs isolated while that engine is migrated.
 
 from __future__ import annotations
 
-import asyncio
-
+from ..combat_settlement.scheduling import run_battle_compute
 from ...core.domain.combat.fight_models import Entity
 from ..combat_settlement.engine import (
     BattleSystem,
@@ -32,7 +31,9 @@ async def calculate_battle(challenger_id, opponent_id, bot_id=0, random_source=N
             apply_player_buffs(entity, player)
             entities.append(entity)
         battle = BattleSystem([entities[0]], [entities[1]], bot_id)
-        messages, winner, statuses = await asyncio.to_thread(battle.run_battle)
+        messages, winner, statuses = await run_battle_compute(
+            battle.run_battle, actors=(challenger_id, opponent_id),
+        )
     final = {}
     for item in statuses:
         for attributes in item.values():
