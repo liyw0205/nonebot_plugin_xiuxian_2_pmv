@@ -175,6 +175,57 @@ class QqIdentityBindingTests(unittest.TestCase):
         self.assertEqual(row["stone"], 888)
         self.assertIsNone(self._service().inspector.profile_summary(OPENID_1))
 
+
+    def test_only_openid_profile_with_residual_qq_rows_and_dir_migrates_cleanly(self) -> None:
+        self._add_profile(OPENID_1, name="旧身", level="合体", stone=4321)
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as uow:
+            uow.execute("CREATE TABLE bank_accounts(user_id TEXT PRIMARY KEY, saved_stone INTEGER)")
+            uow.execute("INSERT INTO bank_accounts VALUES(?,0)", (QQ_1,))
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as uow:
+            uow.execute("INSERT INTO user_xiuxian VALUES(?,?)", (QQ_1, "残留"))
+        # Remove QQ from player_db user_xiuxian (should NOT count as profile, but let's only test non-profile tables)
+        with DatabaseUnitOfWork(self.databases["player_db"], immediate=True) as uow:
+            uow.execute("DELETE FROM user_xiuxian WHERE user_id=?", (QQ_1,))
+            uow.execute("CREATE TABLE bankinfo(user_id TEXT PRIMARY KEY, savestone INTEGER)")
+            uow.execute("INSERT INTO bankinfo VALUES(?,0)", (QQ_1,))
+        old_dir = self.players_dir / QQ_1
+        old_dir.mkdir(parents=True, exist_ok=True)
+        (old_dir / "bankinfo.json").write_text('{"savestone":0}', encoding="utf-8")
+
+        # Ensure target QQ is truly seen as non-profile by inspector (user_xiuxian only in game.db).
+        assert self.inspector_profile(QQ_1) is None
+        ok, text = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        self.assertTrue(ok, text)
+        self.assertIn("绑定成功", text)
+        self.assertFalse(old_dir.exists(), "old residual directory must be archived")
+        archived = list((self.root / "qq_bind_archived_dirs").glob(f"{QQ_1}_*/bankinfo.json"))
+        self.assertEqual(len(archived), 1)
+        with DatabaseUnitOfWork(self.databases["player_db"], read_only=True) as uow:
+            self.assertIsNone(uow.query_one("SELECT * FROM bankinfo WHERE user_id=?", (QQ_1,)))
+        with DatabaseUnitOfWork(self.databases["game_db"], read_only=True) as uow:
+            self.assertIsNone(uow.query_one("SELECT * FROM bank_accounts WHERE user_id=?", (QQ_1,)))
+            self.assertEqual(uow.query_one("SELECT stone FROM user_xiuxian WHERE user_id=?", (QQ_1,))["stone"], 4321)
+
+    def inspector_profile(self, uid: str):
+        from nonebot_plugin_xiuxian_2.features.info.qq_identity_service import PlayerDataInspector
+        return PlayerDataInspector(self.databases).profile_summary(uid)
+
+
+    def test_retry_after_previous_rejected_ledger_row_still_succeeds(self) -> None:
+        from nonebot_plugin_xiuxian_2.infrastructure.database import OperationLedger
+        from nonebot_plugin_xiuxian_2.core.result import OperationOutcome
+        self._add_profile(OPENID_1, name="旧身", level="筑基", stone=999)
+        # Seed a rejected ledger row for the canonical operation_id (left by a prior failed attempt).
+        op_id = f"qq-bind-migrate:{APPID_A}:{OPENID_1}:{QQ_1}"
+        with DatabaseUnitOfWork(self.databases["game_db"], immediate=True) as uow:
+            ledger = OperationLedger()
+            ledger.begin(uow, op_id, "admin.id-update", {"old_id": OPENID_1, "new_id": QQ_1})
+            ledger.finish(uow, OperationOutcome.rejected(op_id, "admin.id-update", "新 ID 已存在或其玩家目录已占用，禁止覆盖。", code="user_id_conflict", data={"status": "rejected"}, audit_category="admin"))
+        ok, text = self._service().handle(raw_openid=OPENID_1, appid=APPID_A, argument=QQ_1)
+        self.assertTrue(ok, text)
+        self.assertIsNotNone(self._service().inspector.profile_summary(QQ_1))
+        self.assertIsNone(self._service().inspector.profile_summary(OPENID_1))
+
     def test_mismatch_avatar_is_rejected_without_side_effects(self) -> None:
         def fetcher(url, **kw):
             if "/g?b=qq" in url:

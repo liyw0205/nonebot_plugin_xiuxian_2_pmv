@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Callable
 
+from ...infrastructure.database import DatabaseUnitOfWork
+from ..admin.id_swap_repository import TARGET_COLUMNS
 from ...infrastructure.clock import SystemClock
 from ...infrastructure.database.qq_identity_binding import (
     PlayerDataInspector,
@@ -64,6 +67,55 @@ class QqIdentityService:
             invalidate_user_id_cache=invalidate_all_user_id_cache_if_initialized,
             invalidate_player_data_cache=invalidate_player_data_cache,
         )
+
+    def _clear_residual_without_profile(self, target_qq: str) -> int:
+        """Remove residual non-profile rows under ``target_qq`` and archive its players dir.
+
+        Only called when target_qq has NO row in user_xiuxian (verified by caller).
+        Directory is moved to a non-watched archive directory outside players/.
+        """
+        cleaned = 0
+        for key, db in self.databases.items():
+            if not db.is_file():
+                continue
+            target_cols = TARGET_COLUMNS.get(key, frozenset({"user_id"}))
+            with DatabaseUnitOfWork(db, immediate=True) as uow:
+                tables = [
+                    str(r["name"])
+                    for r in uow.query_all(
+                        "SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'admin_id_%'"
+                    )
+                ]
+                targets: list[tuple[str, str]] = []
+                for table in tables:
+                    cols = {
+                        str(c["name"])
+                        for c in uow.query_all(f'PRAGMA table_info("{table.replace(chr(34), chr(34) * 2)}")')
+                    }
+                    for col in sorted(cols & target_cols):
+                        targets.append((table, col))
+                # Non-primary tables first; user_xiuxian last just in case.
+                targets.sort(key=lambda item: (item[0] == "user_xiuxian", item[0], item[1]))
+                for table, col in targets:
+                    try:
+                        cur = uow.execute(
+                            f'DELETE FROM "{table.replace(chr(34), chr(34) * 2)}" '
+                            f'WHERE CAST("{col}" AS TEXT)=?',
+                            (target_qq,),
+                        )
+                        cleaned += max(0, int(cur.rowcount or 0))
+                    except Exception:
+                        continue
+
+        old_dir = self.players_dir / target_qq
+        if old_dir.exists() or old_dir.is_symlink():
+            archive_root = old_dir.parent.parent / "qq_bind_archived_dirs"
+            archive_root.mkdir(parents=True, exist_ok=True)
+            stamp = str(int(time.time()))
+            archive_target = archive_root / f"{target_qq}_{stamp}"
+            shutil.move(str(old_dir), str(archive_target))
+        return cleaned
 
     def handle(self, *, raw_openid: str, appid: str, argument: str, sender_qq_id: str = "") -> tuple[bool, str]:
         text = str(argument or "").strip()
@@ -136,9 +188,18 @@ class QqIdentityService:
         openid_summary = self.inspector.profile_summary(openid)
         qq_summary = self.inspector.profile_summary(target_qq)
         if openid_summary is not None and qq_summary is None and openid != target_qq:
+            cleaned = self._clear_residual_without_profile(target_qq)
+            migration_op_id = f"qq-bind-migrate:{appid}:{openid}:{target_qq}"
             result = self._id_migrator().update(
-                f"qq-bind-migrate:{appid}:{openid}:{target_qq}", openid, target_qq
+                migration_op_id, openid, target_qq
             )
+            if not result.ok and result.code == "user_id_conflict":
+                # A concurrent/rebuilt plan or idempotency replay conflict on the same operation_id:
+                # fall back to a fresh operation id once residuals are clean.
+                cleaned += self._clear_residual_without_profile(target_qq)
+                result = self._id_migrator().update(
+                    f"{migration_op_id}:{int(time.time())}", openid, target_qq
+                )
             if not result.ok:
                 return False, f"头像已验证通过，但将原身份数据迁移到 QQ号 {target_qq} 时失败：{result.message or result.code}。数据未丢失，请稍后重试。"
             migrated_note = f"\n已把原身份存档（境界：{openid_summary.get('level')}）完整迁移到 QQ号 {target_qq} 下。"
