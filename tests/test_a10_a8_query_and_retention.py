@@ -142,3 +142,49 @@ class A8AuditRetentionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class A7A15MessageCleanupBatchingTests(unittest.TestCase):
+    def test_keep_days_cleanup_deletes_in_batches_without_unbounded_transaction(self):
+        from unittest.mock import patch
+        from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db_path = Path(tmp.name) / "message.db"
+        with sqlite3.connect(db_path) as conn:
+            conn.execute(
+                "CREATE TABLE messages(id INTEGER PRIMARY KEY, scene TEXT, created_at TEXT)"
+            )
+            conn.executemany(
+                "INSERT INTO messages(id, scene, created_at) VALUES(?,?,?)",
+                [(i, "group", "2020-01-01 00:00:00") for i in range(1, 1251)],
+            )
+            conn.commit()
+
+        from nonebot_plugin_xiuxian_2.infrastructure.database import backend as db_backend
+        conn = db_backend.connect(db_path)
+        try:
+            conn.execute("INSERT INTO messages VALUES(999999,'group','2020-01-01 00:00:00')")
+            with patch.object(message_db, "_vacuum_message_db") as vacuum:
+                deleted = message_db._cleanup_message_db_by_keep_days(conn, 30, 0)
+            self.assertEqual(deleted, 1250)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0], 0)
+            vacuum.assert_called_once()
+        finally:
+            conn.close()
+
+    def test_vacuum_skips_active_transaction(self):
+        from nonebot_plugin_xiuxian_2.infrastructure.database import message_archive as message_db
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db_path = Path(tmp.name) / "message.db"
+        with sqlite3.connect(db_path) as conn:
+            conn.execute("CREATE TABLE messages(id INTEGER PRIMARY KEY, content TEXT)")
+            conn.execute("INSERT INTO messages VALUES(1,'x')")
+            conn.commit()
+            conn.execute("INSERT INTO messages VALUES(2,'y')")
+            self.assertTrue(conn.in_transaction)
+            message_db._vacuum_message_db(conn)
+            self.assertTrue(conn.in_transaction)
