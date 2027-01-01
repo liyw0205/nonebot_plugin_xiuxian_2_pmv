@@ -25,6 +25,8 @@ class PetDocumentNormalizationTests(unittest.TestCase):
         self.manager._conn_lock = threading.RLock()
         self.manager._ensured_tables = set()
         self.manager._ensured_fields = set()
+        self.manager._field_list_cache = {}
+        self.manager._field_list_cache_charged_bytes = 0
         self.addCleanup(self.manager.conn.close)
         for target, value in (
             ("player_data_manager", self.manager), ("_PET_STORAGE_READY", False),

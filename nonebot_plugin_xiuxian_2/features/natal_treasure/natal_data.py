@@ -119,37 +119,31 @@ class NatalTreasure:
             "enlightenment_count": {}, # 启明已使用次数 {ally_id: count}
         }
         
-        # 逐个检查字段是否存在并添加，以兼容旧数据
         manager = _player_data_manager()
-        record = (
-            manager.get_fields(self.user_id, self.table, raise_errors=True)
-            if return_record else manager.get_fields(self.user_id, self.table)
-        )
-        
-        # 记录是否存在（判断是否是首次创建）
-        is_new_record = not bool(record)
-        repaired = is_new_record
+        # A failed read must never be treated as an absent player record.
+        record = manager.get_fields(self.user_id, self.table, raise_errors=True)
+        self._natal_data_cache = None
+        missing = {key: value for key, value in default_data.items() if not record or record.get(key) is None}
+        if not missing:
+            return record
 
-        if is_new_record: # 如果用户在表中完全没有记录，则创建
-            for field, default_value in default_data.items():
-                # 只有当default_value为字典时，才使用JSON字符串存储，否则直接存储
-                store_value = json.dumps(default_value) if isinstance(default_value, dict) else default_value
-                _player_data_manager().update_or_write_data(self.user_id, self.table, field, store_value, data_type=type(default_value).__name__.upper() if not isinstance(default_value, dict) else 'TEXT')
-        else: # 如果记录已存在，检查并添加新字段
-            for field, default_value in default_data.items():
-                # 如果这个字段在数据库中不存在或值为None，则设置默认值
-                # 这里get_fields会尝试反序列化，所以如果存的是JSON字符串，会返回字典
-                if field not in record or record.get(field) is None: 
-                    repaired = True
-                    # 只有当字段不存在于record中，或者其值为None时，才设置默认值
-                    store_value = json.dumps(default_value) if isinstance(default_value, dict) else default_value
-                    _player_data_manager().update_or_write_data(self.user_id, self.table, field, store_value, data_type=type(default_value).__name__.upper() if not isinstance(default_value, dict) else 'TEXT')
-        self._natal_data_cache = None # 清除缓存，以便下次从数据库加载最新数据
+        # Preserve the original numeric affinities before patch_doc ensures TEXT.
+        for field, default in missing.items():
+            data_type = {int: "INTEGER", float: "REAL"}.get(type(default), "TEXT")
+            manager._ensure_field_exists(self.table, field, data_type)
+
+        def fill_missing(current):
+            # Recheck after BEGIN IMMEDIATE so a concurrent awakening wins.
+            changes = {key: value for key, value in missing.items() if current.get(key) is None}
+            current.update(changes)
+            return bool(changes)
+
+        manager.patch_doc(self.user_id, self.table, missing, fill_missing)
         if return_record:
             # Read back repairs instead of substituting unverified defaults.
-            return manager.get_fields(self.user_id, self.table, raise_errors=True) if repaired else record
+            return manager.get_fields(self.user_id, self.table, raise_errors=True)
         # Callers retain their legacy read-back API after a repair.
-        return None if repaired else record
+        return None
 
     def read_battle_data(self) -> dict | None:
         """Resolve one fresh battle projection, retaining legacy repairs."""
