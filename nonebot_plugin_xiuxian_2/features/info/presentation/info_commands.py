@@ -23,6 +23,7 @@ from .user_info import (
     xiuxian_message_img,
     xiuxian_message_img_,
 )
+from ....adapters.nonebot.qq_identity_bind import qq_identity_bind_cmd, qq_identity_bind_cmd_
 
 __all__ = [
     "avatar_switch_cmd",
@@ -35,6 +36,8 @@ __all__ = [
     "init_avatar_if_needed",
     "my_id_cmd",
     "my_id_cmd_",
+    "qq_identity_bind_cmd",
+    "qq_identity_bind_cmd_",
     "toggle_avatar",
     "xiuxian_message",
     "xiuxian_message_",

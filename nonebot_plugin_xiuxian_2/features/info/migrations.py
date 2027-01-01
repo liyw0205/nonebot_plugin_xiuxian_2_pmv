@@ -6,6 +6,20 @@ def apply_info(uow: DatabaseUnitOfWork) -> None:
     uow.execute("INSERT OR IGNORE INTO info_feature_migrations(version) VALUES ('legacy.info.001')")
 
 
+def apply_qq_identity_binding_game(uow: DatabaseUnitOfWork) -> None:
+    uow.execute(
+        "CREATE TABLE IF NOT EXISTS qq_identity_bindings ("
+        "appid TEXT NOT NULL, openid TEXT NOT NULL, qq_id TEXT NOT NULL, "
+        "active_user_id TEXT NOT NULL, avatar_last_modified TEXT NOT NULL DEFAULT '', "
+        "created_at TEXT NOT NULL, updated_at TEXT NOT NULL, "
+        "PRIMARY KEY(appid, openid))"
+    )
+    uow.execute(
+        "CREATE INDEX IF NOT EXISTS qq_identity_bindings_qq_idx "
+        "ON qq_identity_bindings(appid, qq_id)"
+    )
+
+
 def apply_avatar_identity_player(uow: DatabaseUnitOfWork) -> None:
     existing = uow.query_one(
         "SELECT type FROM sqlite_master WHERE name='avatar' LIMIT 1"
@@ -39,4 +53,9 @@ def apply_avatar_initialization_player(uow: DatabaseUnitOfWork) -> None:
     )
 
 
-__all__ = ["apply_avatar_identity_player", "apply_avatar_initialization_player", "apply_info"]
+__all__ = [
+    "apply_avatar_identity_player",
+    "apply_avatar_initialization_player",
+    "apply_qq_identity_binding_game",
+    "apply_info",
+]

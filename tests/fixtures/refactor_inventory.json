@@ -394,6 +394,14 @@
     },
     {
       "aliases": [
+        "绑定QQ号"
+      ],
+      "feature": "info",
+      "name": "修仙绑定QQ号",
+      "permission": "user"
+    },
+    {
+      "aliases": [
         "签到补签",
         "补签"
       ],
@@ -3544,6 +3552,7 @@
     "puppet_feature_migrations",
     "puppet_harvest_operations",
     "puppet_operations",
+    "qq_identity_bindings",
     "ranked",
     "ranked_targets",
     "recovery_item_operations",

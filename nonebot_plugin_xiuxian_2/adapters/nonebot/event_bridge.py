@@ -1969,11 +1969,74 @@ async def send_reference_reply(
     return await patched_bot.send(event=event, message=message, **kwargs)
 
 
+def _apply_qq_identity_binding_mapping(event: BaseEvent, bot: Optional[BaseBot] = None) -> None:
+    """Redirect gameplay user ID to the QQ-bound primary ID while preserving author openid."""
+    try:
+        author = getattr(event, "author", None)
+        # Prefer author fields so an already-patched event.user_id (mapped QQ) is never used as openid.
+        raw_openid = (
+            _to_nonempty_str(getattr(author, "member_openid", None))
+            or _to_nonempty_str(getattr(author, "user_openid", None))
+            or _to_nonempty_str(getattr(author, "id", None))
+            or _to_nonempty_str(getattr(event, "user_openid", None))
+        )
+        if not raw_openid or raw_openid.isdigit():
+            return  # Pure numeric IDs are OneBot QQ numbers or non-openid users.
+        appid = ""
+        try:
+            from .qq_identity_bind import resolve_qq_appid
+            if bot is not None:
+                appid = resolve_qq_appid(bot)
+            else:
+                from nonebot import get_bots
+                bots = get_bots()
+                if bots:
+                    appid = resolve_qq_appid(next(iter(bots.values())))
+                else:
+                    from nonebot import get_driver
+                    qq_bots = getattr(get_driver().config, "qq_bots", None)
+                    if isinstance(qq_bots, str):
+                        import json
+                        qq_bots = json.loads(qq_bots)
+                    if isinstance(qq_bots, dict):
+                        qq_bots = [qq_bots]
+                    for item in qq_bots or []:
+                        appid = str(item.get("id") or item.get("appid") or "") if isinstance(item, dict) else ""
+                        if appid:
+                            break
+        except Exception:
+            if not appid:
+                appid = str(getattr(bot, "self_id", "") or "") if bot is not None else ""
+        if not appid:
+            return
+        from ...features.info.qq_identity_service import resolve_bound_active_id
+
+        mapped = resolve_bound_active_id(appid, raw_openid)
+        if not mapped:
+            return
+        # Keep author.id / author.member_openid untouched for official API send/delete calls.
+        setattr(event, "xiuxian_bound_user_id", mapped)
+        setattr(event, "user_id", mapped)
+        try:
+            event.get_user_id = lambda *args, _mapped=mapped: _mapped
+        except Exception:
+            pass
+        sender = getattr(event, "sender", None)
+        if sender is not None:
+            try:
+                setattr(sender, "user_id", mapped)
+            except Exception:
+                pass
+    except Exception:
+        return
+
+
 def patch_event_inplace(
     event: BaseEvent,
     bot: Optional[BaseBot] = None,
 ) -> BaseEvent:
     if getattr(event, "__compat_patched__", False):
+        _apply_qq_identity_binding_mapping(event, bot)
         if (
             bot is not None
             and HAS_QQ
@@ -2139,6 +2202,7 @@ def patch_event_inplace(
             ),
         )
 
+    _apply_qq_identity_binding_mapping(event, bot)
     setattr(event, "__compat_patched__", True)
     return event
 

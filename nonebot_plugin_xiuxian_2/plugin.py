@@ -52,7 +52,11 @@ from .features.economy_ledger.migrations import (
     apply_economy_log_schema,
     apply_economy_operations,
 )
-from .features.info.migrations import apply_avatar_identity_player, apply_avatar_initialization_player
+from .features.info.migrations import (
+    apply_avatar_identity_player,
+    apply_avatar_initialization_player,
+    apply_qq_identity_binding_game,
+)
 from .features.beg.manifest import FEATURE as BEG_FEATURE
 from .features.beg.migrations import apply_beg, apply_beg_claimed_flag_index
 from .features.beg.application import BegApplication
@@ -584,6 +588,7 @@ def build_migrations() -> tuple[Migration, ...]:
         Migration("impart_pk.006", "impart_pk_impart_statistics", apply_impart_pk_impart_statistics),
         Migration("info.avatar.001", "avatar_player_identity_and_receipts", apply_avatar_identity_player),
         Migration("info.avatar.002", "avatar_initialization_plans", apply_avatar_initialization_player),
+        Migration("info.qq_bind.001", "qq_identity_bindings", apply_qq_identity_binding_game),
         Migration("interactive.001", "interactive_feature_migrations", apply_interactive),
         *(Migration(version, f"{version.replace('.', '_')}_migrations", migration) for version, migration in LEGACY_MIGRATIONS),
         Migration("lottery.001", "lottery_feature_migrations", apply_lottery),
