@@ -118,6 +118,8 @@ def test_mode1_plain_text_splits_by_chars_and_nodes(monkeypatch):
         assert len(sent) == 3
         assert all(len(s) <= 3500 for s in sent)
 
+    asyncio.run(run())
+
 
 def test_mode4_node_chunking_and_empty(monkeypatch):
     cfg = _Config(merge_forward_send=4, markdown_status=False)
@@ -151,6 +153,9 @@ def test_mode4_node_chunking_and_empty(monkeypatch):
         assert all(len(m["data"]["content"]) <= 3500 for m in all_messages)
         joined = "".join(m["data"]["content"] for m in all_messages)
         assert joined.count("丙") == 6000
+        assert joined.count("甲") == 6000
+
+    asyncio.run(run())
 
 
 def test_mode2_and_mode3_unchanged_short(monkeypatch):
@@ -171,4 +176,23 @@ def test_mode2_and_mode3_unchanged_short(monkeypatch):
 
     monkeypatch.setattr(mh, "GroupMessageEvent", ())
     asyncio.run(mh.send_msg_handler(Bot(), _event(), [_node("短战报")]))
+    assert calls == [("send_private_forward_msg", {"user_id": "10001", "messages": [_node("短战报")]})]
+
+    cfg.merge_forward_send = 3
+    images = []
+
+    class Renderer:
+        async def io_draw_to(self, text):
+            assert text == "第一回合\n第二回合"
+            return b"image-data"
+
+    async def send_image(*, event, bot, message):
+        images.append((event, bot, message))
+
+    monkeypatch.setattr(mh, "Txt2Img", Renderer)
+    monkeypatch.setattr(mh, "MessageSegment", SimpleNamespace(image=lambda bot, data: ("image", data)))
+    monkeypatch.setattr(mh, "_send_event_message", send_image)
+    bot, event = Bot(), _event()
+    asyncio.run(mh.send_msg_handler(bot, event, [_node("第一回合"), _node("第二回合")]))
+    assert images == [(event, bot, ("image", b"image-data"))]
     assert len(calls) == 1
