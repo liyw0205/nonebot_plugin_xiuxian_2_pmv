@@ -117,24 +117,27 @@ ARENA_CHALLENGE_STAMINA_COST = 0
 
 
 def _arena_fight(user_id, opponent_id, bot_id, operation_id):
-    import hashlib
-    from ...combat_settlement.engine import _battle_random_source
-    seed_int = int.from_bytes(hashlib.sha256(f"arena:{operation_id}".encode("utf-8")).digest(), "big")
-    rng = random.Random(seed_int)
+    from ...combat_settlement.engine import scoped_battle_random
     players = []
-    for team_id, current_id in enumerate((user_id, opponent_id)):
-        data = get_players_attributes(current_id)
-        attributes = data["属性"]
-        attributes["natal_data"] = data.get("本命法宝")
-        player = Entity(attributes, team_id=team_id)
-        apply_player_buffs(player, data)
-        players.append(player)
-    token = _battle_random_source.set(rng)
-    try:
-        # BattleSystem requires two teams, not a single flat player list.
-        return BattleSystem([players[0]], [players[1]], bot_id).run_battle()
-    finally:
-        _battle_random_source.reset(token)
+    for current_id in (user_id, opponent_id):
+        players.append(get_players_attributes(current_id))
+
+    def compute():
+        import hashlib
+        seed_int = int.from_bytes(hashlib.sha256(f"arena:{operation_id}".encode("utf-8")).digest(), "big")
+        rng = random.Random(seed_int)
+        with scoped_battle_random(rng):
+            entities = []
+            for team_id, data in enumerate(players):
+                attributes = data["属性"]
+                attributes["natal_data"] = data.get("本命法宝")
+                player = Entity(attributes, team_id=team_id)
+                apply_player_buffs(player, data)
+                entities.append(player)
+            # BattleSystem requires two teams, not a single flat player list.
+            return BattleSystem([entities[0]], [entities[1]], bot_id).run_battle()
+
+    return compute()
 
 
 def _arena_final_vitals(status_list, user_id, fallback):

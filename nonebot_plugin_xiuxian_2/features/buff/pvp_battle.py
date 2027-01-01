@@ -14,6 +14,7 @@ from ..combat_settlement.engine import (
     _battle_random_source,
     apply_player_buffs,
     get_players_attributes,
+    scoped_battle_random,
 )
 
 
@@ -22,20 +23,16 @@ async def calculate_battle(challenger_id, opponent_id, bot_id=0, random_source=N
         players = [player_data_by_id[str(challenger_id)], player_data_by_id[str(opponent_id)]]
     else:
         players = [get_players_attributes(challenger_id), get_players_attributes(opponent_id)]
-    entities = []
-    for team_id, player in enumerate(players):
-        attributes = player["属性"]
-        attributes["natal_data"] = player.get("本命法宝")
-        entity = Entity(attributes, team_id=team_id)
-        apply_player_buffs(entity, player)
-        entities.append(entity)
-    battle = BattleSystem([entities[0]], [entities[1]], bot_id)
-    token = _battle_random_source.set(random_source) if random_source is not None else None
-    try:
+    with scoped_battle_random(random_source):
+        entities = []
+        for team_id, player in enumerate(players):
+            attributes = player["属性"]
+            attributes["natal_data"] = player.get("本命法宝")
+            entity = Entity(attributes, team_id=team_id)
+            apply_player_buffs(entity, player)
+            entities.append(entity)
+        battle = BattleSystem([entities[0]], [entities[1]], bot_id)
         messages, winner, statuses = await asyncio.to_thread(battle.run_battle)
-    finally:
-        if token is not None:
-            _battle_random_source.reset(token)
     final = {}
     for item in statuses:
         for attributes in item.values():

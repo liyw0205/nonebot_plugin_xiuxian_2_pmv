@@ -87,6 +87,22 @@ class _BattleRandomProxy:
 random = _BattleRandomProxy()
 
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def scoped_battle_random(random_source):
+    """Bind task-local battle RNG for buff rolls and combat, restoring on exit/error."""
+    if random_source is None:
+        yield
+        return
+    token = _battle_random_source.set(random_source)
+    try:
+        yield
+    finally:
+        _battle_random_source.reset(token)
+
+
 def _items():
     global _items_instance
     if _items_instance is None:
@@ -152,7 +168,8 @@ async def _run_pve_fight(
             player_attr["attack"] = int(player_attr["attack"] * attack_multiplier)
         player_attr["natal_data"] = player_data.get("本命法宝")
         player = Entity(player_attr, team_id=0)
-        apply_player_buffs(player, player_data)
+        with scoped_battle_random(random_source):
+            apply_player_buffs(player, player_data)
         user_data.append(player)
 
     for index, m in enumerate(monster):
@@ -248,31 +265,35 @@ async def Boss_fight(
     player1 = Entity(player1_attr, team_id=0)
     boss1 = Entity(boss_data["属性"], team_id=1, is_boss=True)
 
-    apply_player_buffs(player1, player1_data)
+    with scoped_battle_random(random_source):
+        apply_player_buffs(player1, player1_data)
 
-    if not is_scarecrow:
-        buff_rng = boss_buff_random_source if boss_buff_random_source is not None else random_source
-        if boss_buff_provider is generate_boss_buff and buff_rng is not None:
-            boss_buffs = boss_buff_provider(
-                boss,
-                random_source=buff_rng,
-            )
-        elif boss_buff_provider is generate_boss_buff and boss_buff_random_source is None and random_source is not None:
-            boss_buffs = boss_buff_provider(boss, random_source=random_source)
-        else:
-            boss_buffs = boss_buff_provider(boss)
-        boss1.start_skills.extend(boss_buffs)
-        boss_skill_provider(boss1, [14501, 14502])
+        if not is_scarecrow:
+            buff_rng = boss_buff_random_source if boss_buff_random_source is not None else random_source
+            with scoped_battle_random(buff_rng):
+                if boss_buff_provider is generate_boss_buff and buff_rng is not None:
+                    boss_buffs = boss_buff_provider(
+                        boss,
+                        random_source=buff_rng,
+                    )
+                elif boss_buff_provider is generate_boss_buff and boss_buff_random_source is None and random_source is not None:
+                    boss_buffs = boss_buff_provider(boss, random_source=random_source)
+                else:
+                    import inspect
+                    try:
+                        inspect.signature(boss_buff_provider).bind(boss, random_source=buff_rng)
+                    except (TypeError, ValueError):
+                        boss_buffs = boss_buff_provider(boss)
+                    else:
+                        boss_buffs = boss_buff_provider(boss, random_source=buff_rng)
+            boss1.start_skills.extend(boss_buffs)
+            boss_skill_provider(boss1, [14501, 14502])
 
-    battle = BattleSystem([player1], [boss1], bot_id)
-    if random_source is not None:
-        token = _battle_random_source.set(random_source)
-        try:
+        battle = BattleSystem([player1], [boss1], bot_id)
+        if random_source is not None:
             play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
-        finally:
-            _battle_random_source.reset(token)
-    else:
-        play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
+        else:
+            play_list, winner, status_list = await asyncio.to_thread(battle.run_battle)
 
     boss_status_updater(boss, status_list)
 
