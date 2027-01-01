@@ -11,8 +11,8 @@ import asyncio
 from ...core.domain.combat.fight_models import Entity
 from ..combat_settlement.engine import (
     BattleSystem,
-    _battle_random_source,
     apply_player_buffs,
+    copy_battle_attributes,
     get_players_attributes,
     scoped_battle_random,
 )
@@ -26,7 +26,7 @@ async def calculate_battle(challenger_id, opponent_id, bot_id=0, random_source=N
     with scoped_battle_random(random_source):
         entities = []
         for team_id, player in enumerate(players):
-            attributes = player["属性"]
+            attributes = copy_battle_attributes(player["属性"])
             attributes["natal_data"] = player.get("本命法宝")
             entity = Entity(attributes, team_id=team_id)
             apply_player_buffs(entity, player)
