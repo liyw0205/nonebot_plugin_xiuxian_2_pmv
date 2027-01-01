@@ -29,9 +29,9 @@ from ....adapters.nonebot.cooldown import ADMIN_IDS, assign_bot, put_bot, layout
 from ....infrastructure.config.game_catalog import jsondata
 from ....compatibility.framework import SUPERUSER
 from ....compatibility.framework import logger
-from ....core.errors import ConflictError
+from ....core.errors import ConflictError, DomainError
 from ....paths import get_paths
-from ....adapters.nonebot.command_guard import guard_command, result_failure, report_exception
+from ....adapters.nonebot.command_guard import failure_reply, guard_command, result_failure, report_exception
 from ....infrastructure.database.game_storage import (
     XiuxianDateManage,
     UserBuffDate,
@@ -54,7 +54,7 @@ from ....infrastructure.observability.player_logs import log_message
 from ....adapters.nonebot.message_helpers import handle_send
 from ....adapters.nonebot.message_helpers import send_help_message
 from ....adapters.nonebot.player_checks import update_last_check_info_time
-from ....adapters.nonebot.player_checks import consume_player_stamina
+from ....adapters.nonebot.player_checks import consume_player_stamina, get_player_stamina_receipt
 from ...title.title_data import check_and_unlock_titles
 from ..boss_limit import (
     DAILY_BATTLE_COUNT,
@@ -101,7 +101,8 @@ conf_data = JsonConfig().read_data()
 config = get_boss_config()
 group_boss = {}
 groups = config['open']
-battle_flag = {}
+battle_flag = {GLOBAL_BOSS_KEY: False}
+_world_boss_flights: dict[str, asyncio.Future[str | None]] = {}
 _sql_message_instance = None
 boss_application = BossApplication(
     get_paths().game_db,
@@ -132,7 +133,6 @@ _world_boss_battle_settlement_service_instance = None
 
 
 async def _report_world_boss_settlement_exception(bot, event, exc):
-    battle_flag[GLOBAL_BOSS_KEY] = False
     diagnostic = report_exception("世界BOSS讨伐", exc, event=event)
     await handle_send(
         bot,
@@ -589,7 +589,23 @@ async def _send_world_boss_receipt(bot, event, user_id, operation_id, settlement
     await handle_send(bot, event, msg, md_type="世界BOSS", k1="列表", v1="世界BOSS列表", k2="信息", v2="世界BOSS信息", k3="状态", v3="我的状态")
 
 
-@battle.handle(parameterless=[Cooldown()])
+async def _replay_world_boss(bot, event, user_id, operation_id):
+    try:
+        previous = boss_application.settlement_result_compat(operation_id=operation_id, user_id=str(user_id))
+    except (MatcherException, ProcessException):
+        raise
+    except Exception as exc:
+        await _report_world_boss_settlement_exception(bot, event, exc)
+        return True
+    if previous is None:
+        return False
+    settled_bosses, _ = boss_application.full_refresh_snapshot()
+    _sync_world_boss_cache(settled_bosses)
+    await _send_world_boss_receipt(bot, event, user_id, operation_id, previous)
+    return True
+
+
+@battle.handle(parameterless=[Cooldown(allow_same_message=True)])
 async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """讨伐世界boss"""
     bot, send_group_id = await assign_bot(bot=bot, event=event)
@@ -604,23 +620,17 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
 
     user_id = user_info['user_id']
 
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    event_id = str(getattr(event, "message_id", "") or "").strip() or str(getattr(event, "id", "") or "").strip()
     operation_key = event_id or boss_ids.new_id()
     operation_id = f"world-boss-battle:{operation_key}:{user_id}"
+    pending = _world_boss_flights.get(operation_id)
+    if pending is not None:
+        notice = await asyncio.shield(pending)
+        if not await _replay_world_boss(bot, event, user_id, operation_id):
+            await handle_send(bot, event, notice or '暂未查到本次讨伐记录，请先核对当前状态。', md_type='世界BOSS')
+        return await battle.finish()
     # 先查 operation：同事件重放必须在限购/重伤/境界前置拦截之前回放。
-    try:
-        previous_settlement = boss_application.settlement_result_compat(
-            operation_id=operation_id, user_id=str(user_id)
-        )
-    except (MatcherException, ProcessException):
-        raise
-    except Exception as exc:
-        await _report_world_boss_settlement_exception(bot, event, exc)
-        await battle.finish()
-    if previous_settlement is not None:
-        settled_bosses, _ = boss_application.full_refresh_snapshot()
-        _sync_world_boss_cache(settled_bosses)
-        await _send_world_boss_receipt(bot, event, user_id, operation_id, previous_settlement)
+    if await _replay_world_boss(bot, event, user_id, operation_id):
         return await battle.finish()
 
     # 检查每日讨伐次数限制
@@ -701,7 +711,6 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
     if user_info['hp'] is None or user_info['hp'] == 0:
         state = _initialize_player_state(user_id, user_info)
         if state.status in {"schema_missing", "user_missing"} or state.hp is None:
-            battle_flag[GLOBAL_BOSS_KEY] = False
             await handle_send(bot, event, "玩家状态数据未就绪，请稍后重试。")
             await battle.finish()
         user_info = _sql_message().get_user_info_with_id(user_id)
@@ -782,8 +791,6 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
 
     checked_at = boss_application.battle_checked_at_snapshot(user_id)
 
-    battle_flag[GLOBAL_BOSS_KEY] = True
-
     boss_all_hp = int(bossinfo['总血量'])
     boss_old_hp = int(bossinfo['气血'])
     boss_max_stone = int(bossinfo.get('max_stone', bossinfo.get('stone', 0)))
@@ -792,13 +799,27 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
     # =========================
     # 执行战斗
     # =========================
-    result, victor, bossinfo_new, status_list = await Boss_fight(
-        user_id,
-        bossinfo,
-        type_in=1,
-        bot_id=bot.self_id,
-        return_status=True
-    )
+    # 同消息等待首笔，其他挑战独立计入标记。计算返回后直到结算提交前没有异步切换。
+    notice = None
+    _world_boss_flights[operation_id] = asyncio.get_running_loop().create_future()
+    battle_flag[GLOBAL_BOSS_KEY] = True
+    try:
+        result, victor, bossinfo_new, status_list = await Boss_fight(
+            user_id, deepcopy(bossinfo), type_in=1, bot_id=bot.self_id, return_status=True,
+        )
+    except DomainError as exc:
+        if exc.code != 'battle_busy':
+            raise
+        notice = failure_reply('世界BOSS讨伐', exc)
+    except asyncio.CancelledError:
+        raise
+    finally:
+        _world_boss_flights.pop(operation_id).set_result(notice)
+        battle_flag[GLOBAL_BOSS_KEY] = bool(_world_boss_flights)
+    if notice:
+        if not await _replay_world_boss(bot, event, user_id, operation_id):
+            await handle_send(bot, event, notice, md_type='世界BOSS')
+        return await battle.finish()
 
     # =========================
     # 使用战斗系统返回的 total_dmg 作为真实伤害
@@ -957,7 +978,6 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
                 activity["multiplier"] = multiplier
                 activity_bosses.append(activity)
     except (MatcherException, ProcessException):
-        battle_flag[GLOBAL_BOSS_KEY] = False
         raise
     except Exception as e:
         log_message(user_id, f"[活动首领] 读取世界BOSS联动配置失败：{e}")
@@ -1006,31 +1026,24 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
         await _report_world_boss_settlement_exception(bot, event, exc)
         await battle.finish()
     if settlement.status == "stamina_insufficient":
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await handle_send(bot, event, "你没有足够的体力，请等待体力恢复后再试！")
         await battle.finish()
     if settlement.status == "limit_reached":
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await handle_send(bot, event, f"今日讨伐次数已达上限（{battle_count}次），请明日再来！")
         await battle.finish()
     if settlement.status == "inventory_full":
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await handle_send(bot, event, "世界BOSS掉落物背包已满，请整理后重新讨伐！")
         await battle.finish()
     if settlement.status == "state_changed":
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await handle_send(bot, event, result_failure("世界BOSS讨伐", settlement))
         await battle.finish()
     if settlement.status == "user_missing":
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await handle_send(bot, event, "未找到道友数据，本次世界BOSS奖励未发放。")
         await battle.finish()
     if settlement.status == "duplicate":
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await _send_world_boss_receipt(bot, event, user_id, operation_id, settlement)
         return await battle.finish()
     if not settlement.succeeded:
-        battle_flag[GLOBAL_BOSS_KEY] = False
         await handle_send(bot, event, result_failure("世界BOSS讨伐", settlement))
         await battle.finish()
     group_boss[GLOBAL_BOSS_KEY] = settled_bosses
@@ -1085,7 +1098,6 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
         msg += "\n如果出现负积分，说明你境界太高了，玩凡人就不要那么高境界了！！！"
 
     msg += "\n" + daily_quota_line(settlement.battle_count)
-    battle_flag[GLOBAL_BOSS_KEY] = False
     if settlement.activity_lines:
         msg += "\n" + "\n".join(settlement.activity_lines)
     rid = battle_report_delivery.persist_only(
@@ -1136,7 +1148,7 @@ async def battle_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args
 
 
 @challenge_scarecrow.handle(parameterless=[Cooldown(cd_time=30, allow_same_message=True)])
-@guard_command("挑战稻草人")
+@guard_command("挑战稻草人", known_rejections=('stamina_receipt_invalid',))
 async def challenge_scarecrow_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
     """挑战稻草人"""
     await _challenge_training(bot, event, "稻草人", "boss-scarecrow")
@@ -1144,7 +1156,7 @@ async def challenge_scarecrow_(bot: Bot, event: GroupMessageEvent | PrivateMessa
 
 
 @challenge_training_puppet.handle(parameterless=[Cooldown(cd_time=30, allow_same_message=True)])
-@guard_command("挑战训练傀儡")
+@guard_command("挑战训练傀儡", known_rejections=('stamina_receipt_invalid',))
 async def challenge_training_puppet_(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Message = CommandArg()):
     """挑战训练傀儡"""
     await _challenge_training(bot, event, "训练傀儡", "boss-training-puppet", args)
@@ -1156,6 +1168,13 @@ _training_inflight = {}
 _recent_free_training = deque(maxlen=256)
 
 
+def _training_charge_reply(charge, user_id, operation_id):
+    if charge['status'] == 'duplicate':
+        return '本次挑战已有体力消耗记录，暂无可回放的战报。'
+    return result_failure('体力消耗', charge, subjects={str(user_id): '本人', operation_id: '体力消耗记录'},
+                          messages={'stamina_insufficient': '你没有足够的体力，请等待体力恢复后再试！'})
+
+
 async def _challenge_training(bot, event, title, prefix, args=None):
     bot, _ = await assign_bot(bot=bot, event=event)
     is_user, user_info, msg = check_user(event)
@@ -1164,19 +1183,29 @@ async def _challenge_training(bot, event, title, prefix, args=None):
         return
 
     user_id = user_info['user_id']
-    event_id = str(getattr(event, "message_id", "") or getattr(event, "id", "") or "").strip()
+    event_id = str(getattr(event, "message_id", "") or "").strip() or str(getattr(event, "id", "") or "").strip()
     operation_id = f"{prefix}:{user_id}:{event_id or boss_ids.new_id()}"
     key = dict(operation_id=operation_id, owner_id=str(user_id), gameplay="world_boss")
     buttons = dict(md_type="世界BOSS", k1="再次", v1=f"挑战{title}", k2="丹药", v2="丹药背包", k3="状态", v3="我的状态")
     # 同一事件并发到达时，等首个请求完成保存，再查同一份战报（含免扣体力的管理员）。
     pending = _training_inflight.get(operation_id)
     if pending is not None:
-        await pending.wait()
+        rejection = await asyncio.shield(pending)
+        if rejection:
+            await handle_send(bot, event, rejection, **buttons)
+            return
     rid = battle_report_delivery.lookup_report_id(**key)
     if rid or pending is not None or operation_id in _recent_free_training:
         msg = f"该{title}挑战请求已经处理，无需重复提交。" if rid else "相同挑战请求暂无可回放的战报。"
         await handle_send(bot, event, _with_report_id(msg, rid), **buttons)
         return
+
+    free = str(event.get_user_id()) in ADMIN_IDS
+    if not free:
+        prior = get_player_stamina_receipt(user_id, 1, operation_id=operation_id)
+        if prior is not None:
+            await handle_send(bot, event, _training_charge_reply(prior, user_id, operation_id), **buttons)
+            return
 
     if user_info['hp'] is None or user_info['hp'] == 0:
         state = _initialize_player_state(user_id, user_info)
@@ -1190,34 +1219,43 @@ async def _challenge_training(bot, event, title, prefix, args=None):
         await handle_send(bot, event, msg, md_type="世界BOSS", k1="闭关", v1="闭关", k2="丹药", v2="丹药背包", k3="状态", v3="我的状态")
         return
 
+    if not free and int(user_info['user_stamina'] or 0) < 1:
+        await handle_send(bot, event, '你没有足够的体力，请等待体力恢复后再试！', **buttons)
+        return
     target = _training_target(user_info, args)
     initial_hp = target['气血']
-    free = str(event.get_user_id()) in ADMIN_IDS
-    if not free:
-        charge = consume_player_stamina(user_id, 1, operation_id=operation_id)
-        if charge['status'] == 'duplicate':
-            await handle_send(bot, event, "本次挑战已有体力消耗记录，暂无可回放的战报。", **buttons)
-            return
-        if charge['status'] != 'applied':
-            msg = result_failure("体力消耗", charge, subjects={str(user_id): "本人", operation_id: "体力消耗记录"},
-                                 messages={"stamina_insufficient": "你没有足够的体力，请等待体力恢复后再试！"})
-            await handle_send(bot, event, msg, **buttons)
-            return
-
-    update_last_check_info_time(user_id)
-    _training_inflight[operation_id] = asyncio.Event()
+    _training_inflight[operation_id] = asyncio.get_running_loop().create_future()
+    rejection = None
     try:
         nodes, victor, final = await Boss_fight(user_id, target, type_in=1, bot_id=bot.self_id)
-        if free:
-            _recent_free_training.append(operation_id)
+    except DomainError as exc:
+        if exc.code != 'battle_busy':
+            raise
+        rejection = failure_reply(f'挑战{title}', exc)
+    except asyncio.CancelledError:
+        rejection = '本次挑战已取消，请稍后重试。'
+        raise
+    else:
         damage = number_to(initial_hp - final['气血'])
         won = victor == "群友赢了"
-        rid = battle_report_delivery.persist_only(
-            nodes, **key, title=f"挑战{title}", outcome_label="胜利" if won else "败北",
-        )
+        # type_in=1 不写血蓝。计算完成后同步扣费、存战报，拒绝时丢弃计算结果。
+        if free:
+            _recent_free_training.append(operation_id)
+        else:
+            charge = consume_player_stamina(user_id, 1, operation_id=operation_id)
+            if charge['status'] != 'applied':
+                rejection = _training_charge_reply(charge, user_id, operation_id)
+        if not rejection:
+            update_last_check_info_time(user_id)
+            rid = battle_report_delivery.persist_only(
+                nodes, **key, title=f"挑战{title}", outcome_label="胜利" if won else "败北",
+            )
     finally:
-        _training_inflight.pop(operation_id).set()
+        _training_inflight.pop(operation_id).set_result(rejection)
 
+    if rejection:
+        await handle_send(bot, event, rejection, **buttons)
+        return
     if won:
         msg = f"奇迹！道友击败了{title}，共造成 {damage} 伤害！不过它又站起来了，继续等待挑战者！"
     else:

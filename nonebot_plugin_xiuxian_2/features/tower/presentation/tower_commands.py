@@ -6,7 +6,7 @@ from datetime import datetime
 from ....adapters.nonebot.matchers import on_command, on_regex
 from ....adapters.nonebot.framework import CommandArg, RegexGroup, MatcherException, ProcessException
 from ....adapters.nonebot.framework import logger
-from ....adapters.nonebot.command_guard import report_exception, result_failure
+from ....adapters.nonebot.command_guard import failure_reply, report_exception, result_failure
 from ....core.errors import DomainError
 from ....adapters.nonebot.event_bridge import (
     Bot,
@@ -239,7 +239,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent):
         await tower_challenge.finish()
     result = await challenge_floor(bot, event, user_id)
     try:
-        check_and_unlock_titles(user_id)
+        if result[2] is not None:
+            check_and_unlock_titles(user_id)
     except (MatcherException, ProcessException):
         raise
     except Exception as e:
@@ -284,7 +285,8 @@ async def _(bot: Bot, event: GroupMessageEvent | PrivateMessageEvent, args: Mess
     
     result = await challenge_floor(bot, event, user_id, continuous=True, target_floors=target_floors)
     try:
-        check_and_unlock_titles(user_id)
+        if result[2] is not None:
+            check_and_unlock_titles(user_id)
     except (MatcherException, ProcessException):
         raise
     except Exception as e:
@@ -594,7 +596,13 @@ async def challenge_floor(bot, event, user_id, floor=None, continuous=False, tar
             return await tower_battle._continuous_challenge(bot, event, user_info, floor, target_floors)
         return await tower_battle._single_challenge(bot, event, user_info, boss_info)
     except DomainError as exc:
-        if exc.code == 'tower_settlement_write_rejected':
+        if exc.code == 'battle_busy':
+            operation_id = tower_operation_id(event, user_id, target_floors if continuous else None)
+            prior = replay_tower_challenge(tower_application, operation_id, continuous=continuous)
+            if prior is not None:
+                return *prior, None
+            msg = failure_reply('连续爬塔' if continuous else '挑战通天塔', exc)
+        elif exc.code == 'tower_settlement_write_rejected':
             msg = result_failure('通天塔结算', {
                 'reason': exc.details.get('reason') or exc.code,
                 'subject': exc.details.get('subject', 'actor'),

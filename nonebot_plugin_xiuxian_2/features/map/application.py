@@ -24,6 +24,9 @@ from .repository import LegacyMapRepository, MapCombatLifecyclePlanSqlRepository
 
 logger = logging.getLogger(__name__)
 
+_QUEUE_REFUSALS = {'battle_queue_full', 'battle_actor_busy', 'battle_wait_timeout', 'battle_queue_cancelled'}
+_INTERRUPTIONS = {'battle_compute_timeout': '战斗计算超时', 'battle_cancelled': '战斗已取消'}
+
 
 def combat_confirmation(user_id: str, snapshot: str) -> str:
     return request_hash([str(user_id), snapshot])[:12]
@@ -336,12 +339,41 @@ class MapApplication(LegacyApplication):
         with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
             prior = self.ledger.begin(uow, operation_id, "map.combat_compute", payload)
             if prior is None:
+                reservation = self.ledger.get(uow, operation_id, "map.combat_compute")
+                if (not reservation or reservation.status != 'started' or reservation.result_json is not None
+                        or reservation.request_hash != request_hash(payload)):
+                    raise RuntimeError('map combat reservation was not saved')
                 return None
             outcome = prior.outcome()
+            if outcome and outcome.status == 'rejected' and outcome.code in _INTERRUPTIONS:
+                return outcome
             plan = dict(outcome.data) if outcome and outcome.ok and outcome.data else {}
             # 战报只暂存于计算回执，不进入计划、结算快照及其请求哈希。
             plan.pop('_pending_report', None)
             return plan
+
+    def combat_interrupted(self, *, operation_id: str, user_id: str, snapshot: str,
+                           reason: str, message: str = '') -> str:
+        """只有明确未提交给计算线程的请求可重新占用原任务。"""
+        action = 'map.combat_compute'
+        if reason in _QUEUE_REFUSALS:
+            finish = OperationOutcome.failed
+            message += '本局尚未开战，请稍后发送「节点战斗」继续原任务，不重复扣体力。'
+        elif reason in _INTERRUPTIONS:
+            finish = OperationOutcome.rejected
+            message = _INTERRUPTIONS[reason] + '，本局不会重打。请联系管理员核对。'
+        else:
+            raise ValueError('unknown battle interruption')
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            prior = self.ledger.get(uow, operation_id, action)
+            if (not prior or prior.status != 'started' or prior.result_json is not None
+                    or prior.request_hash != request_hash({'user_id': user_id, 'snapshot': snapshot})):
+                return '本局已有其他处理记录，请发送「节点战斗」查看当前结果。'
+            self.ledger.finish(uow, finish(
+                operation_id, action, message, code=reason, audit_category='map',
+                data={'reason': reason, 'subject': 'battle'},
+            ))
+        return message
 
     def combat_freeze(self, *, operation_id: str, user_id: str, snapshot: str, plan: dict[str, Any],
                       report_nodes=None, report_policy=None):

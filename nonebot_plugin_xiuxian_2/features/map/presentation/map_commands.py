@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 from datetime import datetime, timedelta
 from ....core.errors import DomainError
+from ....core.result import OperationOutcome
 from ....paths import get_paths
 from ....adapters.nonebot.matchers import on_command
 from ....compatibility.framework import logger, MatcherException, ProcessException
@@ -2215,7 +2216,11 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         _take_settled_report(uid, snapshot, pending=True)
     if snapshot.get("status") == "running":
         compute_id = f"map-combat-compute:{snapshot['task_id']}"
-        plan = map_application.combat_reserve(operation_id=compute_id, user_id=uid, snapshot=raw_snapshot)
+        reservation = dict(operation_id=compute_id, user_id=uid, snapshot=raw_snapshot)
+        plan = map_application.combat_reserve(**reservation)
+        if isinstance(plan, OperationOutcome):
+            await handle_send(bot, event, plan.message + _forfeit_hint(uid, raw_snapshot))
+            return
         if plan == {}:
             await handle_send(bot, event, "本局正在计算或上次计算中断，请稍后发送「节点战斗」重试。若仍未完成，请联系管理员核对。" + _forfeit_hint(uid, raw_snapshot))
             return
@@ -2226,12 +2231,28 @@ async def _process_node_combat(bot: Bot, event: GroupMessageEvent | PrivateMessa
         from ....adapters.nonebot.player_checks import get_user_profile
         raw_user = get_user_profile(uid) or user_info
         expected_hp, expected_mp = int(raw_user["hp"]), int(raw_user["mp"])
-        battle_out = await map_application.combat_battle(
-            user_id=uid,
-            enemy=dict(snapshot["enemy"]),
-            bot_id=bot.self_id,
-            return_status=True,
-        )
+        try:
+            battle_out = await map_application.combat_battle(
+                user_id=uid,
+                enemy=dict(snapshot["enemy"]),
+                bot_id=bot.self_id,
+                return_status=True,
+            )
+        except DomainError as exc:
+            reason = exc.details.get('reason')
+            if (exc.code != 'battle_busy' or exc.details.get('subject') != 'battle'
+                    or reason not in {'battle_queue_full', 'battle_actor_busy', 'battle_wait_timeout', 'battle_compute_timeout'}):
+                raise
+            message = map_application.combat_interrupted(**reservation, reason=reason, message=exc.message)
+            await handle_send(bot, event, message + _forfeit_hint(uid, raw_snapshot))
+            return
+        except asyncio.CancelledError as exc:
+            try:
+                reason = 'battle_queue_cancelled' if getattr(exc, 'battle_not_submitted', False) else 'battle_cancelled'
+                map_application.combat_interrupted(**reservation, reason=reason)
+            except Exception:
+                logger.exception('[map] 节点战斗取消记录失败，保留计算占位待核对')
+            raise
         final_status = _combat_final_status(battle_out, uid, bot.self_id)
         if final_status is None:
             await handle_send(bot, event, result_failure("节点战斗", {

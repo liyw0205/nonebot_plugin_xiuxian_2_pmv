@@ -23,11 +23,16 @@ DUNGEON_EXPLORE_WRITE_REJECTIONS = tuple(
     for step in ("intent", "prepared", "resources", "inventory", "receipt")
 ) + ("dungeon_progress_write_rejected",)
 
+QUEUE_REFUSALS = ('battle_queue_full', 'battle_actor_busy', 'battle_wait_timeout', 'battle_queue_cancelled')
+
 
 class DungeonRepository(Protocol):
     def purchase(self, *args: Any, **kwargs: Any) -> Any: ...
     def operation_result(self, *args: Any, **kwargs: Any) -> Any: ...
     def replay(self, *args: Any, **kwargs: Any) -> Any: ...
+    def retry_pending(self, operation_id: str, user_id: str) -> Any: ...
+    def reserve_resolution(self, operation_id: str, user_id: str) -> Any: ...
+    def release_resolution(self, operation_id: str, user_id: str, response: dict[str, Any]) -> Any: ...
     def prepare(self, *args: Any, **kwargs: Any) -> Any: ...
     def prepare_intent(self, *args: Any, **kwargs: Any) -> Any: ...
     def prepare_resolution(self, *args: Any, **kwargs: Any) -> Any: ...
@@ -453,6 +458,76 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
             }, "intent")
         return {"status": "intent", "phase": "intent", "result_status": "", "response": {}, "intent": intent, "plan": {}, "current_layer": 0, "dungeon_status": ""}
 
+    @staticmethod
+    def _retry_target(uow: DatabaseUnitOfWork, identity: str) -> str | None:
+        row = uow.query_one(
+            "SELECT operation_id FROM dungeon_explore_operations WHERE request_identity=? "
+            "AND phase='intent' AND result_status IN (?,?,?,?) ORDER BY rowid LIMIT 1",
+            (identity, *QUEUE_REFUSALS),
+        )
+        return row['operation_id'] if row else None
+
+    def retry_pending(self, operation_id: str, user_id: str) -> dict[str, Any] | None:
+        """将重发消息绑定到原操作，重投该消息时也只能重放原结果。"""
+        identity = json.dumps({'action': 'explore', 'user_id': str(user_id)}, sort_keys=True)
+        if not Path(self.game_database).is_file():
+            return None
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            if not {'intent_json', 'updated_at'} <= self._explore_columns(uow):
+                return None
+            if self._explore_row(uow, operation_id) is None:
+                pending = self._retry_target(uow, identity)
+                if pending is None:
+                    return None
+                link = json.dumps({'target': pending})
+                self._write_explore_record(uow, operation_id, user_id, {
+                    'request_identity': identity, 'phase': 'retry_link', 'result_status': 'retry_link',
+                    'result_json': link,
+                    'prepared_json': '{}', 'intent_json': '{}', 'current_layer': 0, 'dungeon_status': '',
+                }, 'receipt')
+                saved = self._explore_row(uow, operation_id)
+                if (not saved or saved['request_identity'] != identity or saved['phase'] != 'retry_link'
+                        or saved['result_json'] != link):
+                    self._explore_write_rejected('dungeon_explore_receipt_write_rejected', user_id)
+        return self.replay(operation_id, user_id)
+
+    def reserve_resolution(self, operation_id: str, user_id: str) -> dict[str, Any]:
+        identity = json.dumps({'action': 'explore', 'user_id': str(user_id)}, sort_keys=True)
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            row = self._explore_row(uow, operation_id)
+            if row is None:
+                return {'status': 'missing', 'phase': ''}
+            result = self._explore_result(row, identity)
+            if result['phase'] != 'intent':
+                return result
+            if result['result_status'] not in ('', *QUEUE_REFUSALS):
+                return {'status': 'battle_busy', 'phase': 'intent', 'response': {
+                    'reason': 'battle_actor_busy', 'subject': 'battle',
+                    'message': '本次探索正在计算，请稍后查看副本状态。如长时间未完成，请联系管理员核对。',
+                }}
+            self._write_explore_record(uow, operation_id, user_id, {
+                'result_status': 'battle_computing', 'result_json': '{}',
+            }, 'intent', original=row)
+            return {**result, 'status': 'reserved'}
+
+    def release_resolution(self, operation_id: str, user_id: str, response: dict[str, Any]) -> dict[str, Any]:
+        """只释放仍归本次调用持有的意图，已准备、已完成的结果优先。"""
+        identity = json.dumps({'action': 'explore', 'user_id': str(user_id)}, sort_keys=True)
+        with DatabaseUnitOfWork(self.game_database, immediate=True) as uow:
+            row = self._explore_row(uow, operation_id)
+            if row is None:
+                return {'status': 'missing', 'phase': ''}
+            result = self._explore_result(row, identity)
+            if result['phase'] != 'intent' or result['result_status'] != 'battle_computing':
+                return result
+            reason = response.get('reason', '')
+            if reason and reason not in QUEUE_REFUSALS:
+                raise ValueError('not a pre-compute rejection')
+            self._write_explore_record(uow, operation_id, user_id, {
+                'result_status': reason, 'result_json': json.dumps(response, sort_keys=True),
+            }, 'intent', original=row)
+            return {**result, 'status': 'battle_busy', 'result_status': reason, 'response': response}
+
     def prepare_resolution(self, operation_id: str, user_id: str, plan: dict[str, Any]) -> dict[str, Any]:
         operation_id, user_id = str(operation_id).strip(), str(user_id)
         if not operation_id or not isinstance(plan, dict) or not plan:
@@ -486,7 +561,9 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
                 return self._explore_result(existing, identity)
             if phase != "intent":
                 return self._explore_result(existing, identity)
-            self._write_explore_record(uow, operation_id, user_id, {"phase": "prepared", "prepared_json": prepared}, "prepared")
+            self._write_explore_record(uow, operation_id, user_id, {
+                "phase": "prepared", "prepared_json": prepared, "result_status": "", "result_json": "{}",
+            }, "prepared")
         return {"status": "prepared", "phase": "prepared", "result_status": "", "response": {}, "plan": plan, "current_layer": 0, "dungeon_status": ""}
 
     def resolve_rejection(self, operation_id: str, user_id: str, result_status: str, response: dict[str, Any], max_goods_num: int, current_layer: int = 0, dungeon_status: str = "") -> dict[str, Any]:
@@ -775,6 +852,17 @@ class DungeonSessionSqlRepository(DungeonPurchaseSqlRepository):
             } <= self._explore_columns(uow):
                 return self._schema_missing()
             row = self._explore_row(uow, str(operation_id))
+            if row is None and self._retry_target(uow, identity):
+                return {'status': 'retry_pending', 'phase': ''}
+            if row and row['phase'] == 'retry_link' and row['request_identity'] == identity:
+                link = self._explore_result(row, identity)['response']
+                target = link.get('target') if isinstance(link, dict) else None
+                if not isinstance(target, str) or not target:
+                    return {'status': 'operation_conflict', 'phase': ''}
+                original = self._explore_row(uow, target)
+                if original is None or original['phase'] not in ('intent', 'prepared', 'completed'):
+                    return {'status': 'operation_conflict', 'phase': ''}
+                return {**self._explore_result(original, identity), 'operation_id': target}
         if row is None: return {"status":"missing","phase":"","result_status":"","response":{},"plan":{},"current_layer":0,"dungeon_status":""}
         return self._explore_result(row, identity)
     def operation_session_result(self, operation_id: str, user_id: str, action: str) -> dict[str, Any] | None:

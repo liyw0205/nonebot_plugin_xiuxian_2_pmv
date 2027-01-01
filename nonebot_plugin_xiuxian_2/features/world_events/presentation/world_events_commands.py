@@ -12,7 +12,7 @@ from ....compatibility.framework import MatcherException, ProcessException
 
 from ....adapters.nonebot.event_bridge import Bot, GroupMessageEvent, PrivateMessageEvent
 from ....adapters.nonebot.matchers import on_command
-from ....adapters.nonebot.command_guard import guard_command, report_exception, result_failure
+from ....adapters.nonebot.command_guard import failure_reply, guard_command, report_exception, result_failure
 from ....infrastructure.config.game_catalog import jsondata
 from ....adapters.nonebot.cooldown import Cooldown, assign_bot
 from ...combat_settlement.engine import Boss_fight, get_players_attributes, resolve_final_user_statuses
@@ -20,6 +20,7 @@ from ....adapters.nonebot.player_checks import check_user
 from ....adapters.nonebot.player_checks import check_user_type
 from ....adapters.nonebot.message_helpers import handle_send
 from ....infrastructure.observability.player_logs import log_message
+from ....core.errors import DomainError
 from ....core.number_format import number_to
 from ....core.numeric import as_int_like
 from ....adapters.nonebot.message_helpers import send_help_message
@@ -1280,7 +1281,7 @@ async def _send_attack_receipt(bot, event, settlement):
 
 # 进程内同消息在算表：QQ 重投并发时只允许一笔真正开战，其余等待首笔落账后回放回执。
 _ATTACK_FLIGHT_TIMEOUT_SECONDS = 180
-_attack_flights: dict[str, asyncio.Event] = {}
+_attack_flights: dict[str, asyncio.Future[str | None]] = {}
 
 
 @attack_demon_invasion.handle(parameterless=[Cooldown(cd_time=30, allow_same_message=True)])
@@ -1372,18 +1373,20 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
     flight_key = operation_id if event_message_id else ""
     if flight_key and flight_key in _attack_flights:
         try:
-            await asyncio.wait_for(_attack_flights[flight_key].wait(), timeout=_ATTACK_FLIGHT_TIMEOUT_SECONDS)
+            notice = await asyncio.wait_for(asyncio.shield(_attack_flights[flight_key]), timeout=_ATTACK_FLIGHT_TIMEOUT_SECONDS)
         except asyncio.TimeoutError:
-            logger.warning(f"魔修讨伐等待首笔结算超时: op={operation_id}")
+            logger.warning("魔修讨伐等待首笔结算超时")
+            notice = "你的讨伐请求正在处理中，请稍后用「魔修入侵状态」核对结果，请勿重复发送。"
         prior = demon_attack_application.get_result(operation_id)
         if prior is not None:
             return await _send_attack_receipt(bot, event, prior)
-        await handle_send(bot, event, "你的讨伐请求正在处理中，请稍后用「魔修入侵状态」核对结果，请勿重复发送。",
+        await handle_send(bot, event, notice or "暂未查到本次讨伐记录，请用「魔修入侵状态」核对结果。",
                           md_type="世界事件", k1="状态", v1="魔修入侵状态")
         await attack_demon_invasion.finish()
 
+    notice = None
     if flight_key:
-        _attack_flights[flight_key] = asyncio.Event()
+        _attack_flights[flight_key] = asyncio.get_running_loop().create_future()
     try:
         # 原始存档值不能从含增益、截断后的战斗属性反推。
         base = get_base_attributes(user_id, user_info=user_info)
@@ -1423,11 +1426,22 @@ async def attack_demon_invasion_(bot: Bot, event: GroupMessageEvent | PrivateMes
             )
         if settlement.status != "applied":
             return await _send_attack_receipt(bot, event, settlement)
+    except DomainError as exc:
+        if exc.code != 'battle_busy':
+            raise
+        notice = failure_reply('讨伐魔修', exc)
+    except asyncio.CancelledError:
+        notice = '本次讨伐请求已取消，请先核对魔修入侵状态。'
+        raise
     finally:
         if flight_key:
-            flight_done = _attack_flights.pop(flight_key, None)
-            if flight_done is not None:
-                flight_done.set()
+            _attack_flights.pop(flight_key).set_result(notice)
+    if notice:
+        prior = demon_attack_application.get_result(operation_id)
+        if prior is not None:
+            return await _send_attack_receipt(bot, event, prior)
+        await handle_send(bot, event, notice, md_type="世界事件", k1="状态", v1="魔修入侵状态")
+        return await attack_demon_invasion.finish()
     real_damage = settlement.real_damage
     boss_now_hp = settlement.boss_now_hp
     boss_all_hp = settlement.boss_all_hp

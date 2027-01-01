@@ -396,6 +396,7 @@ class TowerBattle:
         last_result = None  # 存储最后一次战斗结果
         final_hp, final_mp = int(raw_user["hp"]), int(raw_user["mp"])
 
+        # 每层独立进入共享调度队列。忙碌或取消直接中止，整次挑战仅在循环结束后结算。
         for floor in range(start_floor, end_floor + 1):
             boss_info = self.generate_tower_boss(floor)
             floor_player_data = copy.deepcopy(base_player_data)

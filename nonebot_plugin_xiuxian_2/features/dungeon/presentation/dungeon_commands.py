@@ -613,6 +613,12 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
             await explore_dungeon.finish()
 
     replay = dungeon_application.replay(operation_id=operation_id, user_id=user_id)
+    if replay.get('status') == 'retry_pending':
+        replay = dungeon_application.retry_pending(operation_id=operation_id, user_id=user_id)
+        if replay is None:
+            await handle_send(bot, event, '原探索已由其他请求接手，请稍后查看副本状态。')
+            await explore_dungeon.finish()
+    operation_id = replay.get('operation_id', operation_id)
     if replay.get("status") == "operation_conflict":
         await handle_send(bot, event, "这条探索指令与原记录不一致，无法恢复原结果，请重新发送探索指令。")
         await explore_dungeon.finish()
@@ -645,6 +651,8 @@ async def handle_explore_dungeon(bot: Bot, event: GroupMessageEvent | PrivateMes
             await handle_send(bot, event, "该探索事件身份冲突，无法结算。")
         elif result.get("status") in {"schema_missing", "unsupported"}:
             await handle_send(bot, event, "副本探索结算失败：结算 schema 尚未就绪，请稍后重试。")
+        elif result.get('status') == 'battle_busy':
+            await handle_send(bot, event, result['response']['message'])
         elif result.get("phase") == "completed":
             await send_result(result, frozen=intent)
         else:
