@@ -519,6 +519,15 @@ class DatabaseUnitOfWork:
         self.execute(f'DETACH DATABASE "{safe_schema}"')
         self._attached_schemas.discard(safe_schema)
 
+    def ensure_attached_database(self, database: str | Path, schema: str) -> None:
+        """Attach ``database`` under ``schema`` unless that schema is already attached."""
+        safe_schema = "".join(char if char.isalnum() or char == "_" else "_" for char in schema)
+        if safe_schema in self._attached_schemas:
+            return
+        attached = {str(row["name"]) for row in self.query_all("PRAGMA database_list")}
+        if safe_schema not in attached:
+            self.attach_database(database, safe_schema)
+
     @contextmanager
     def savepoint(self, name: str = "nested") -> Iterator[None]:
         safe_name = "".join(char if char.isalnum() or char == "_" else "_" for char in name)

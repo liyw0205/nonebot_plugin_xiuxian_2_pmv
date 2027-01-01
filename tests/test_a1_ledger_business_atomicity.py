@@ -125,3 +125,119 @@ class A1LedgerBusinessAtomicityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class A1LegacyUowCutoverTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.game = self.root / "game.db"
+        self.player = self.root / "player.db"
+        from nonebot_plugin_xiuxian_2.features.base.migrations import apply_base_player_rename_operations
+        from nonebot_plugin_xiuxian_2.features.buff.migrations import apply_blessed_spot_operations
+        from nonebot_plugin_xiuxian_2.features.map.migrations import apply_map_movement
+
+        with DatabaseUnitOfWork(self.game, immediate=True) as uow:
+            OperationLedger().ensure_schema(uow)
+            apply_blessed_spot_operations(uow)
+            apply_base_player_rename_operations(uow)
+            apply_map_movement(uow)
+            uow.execute("CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY, user_name TEXT, stone INTEGER, exp INTEGER, power INTEGER, blessed_spot_flag INTEGER DEFAULT 0, blessed_spot_name TEXT, user_stamina INTEGER DEFAULT 20)")
+            uow.execute("CREATE TABLE back(user_id TEXT, goods_id INTEGER, goods_name TEXT, goods_type TEXT, goods_num INTEGER, bind_num INTEGER DEFAULT 0, UNIQUE(user_id, goods_id))")
+            uow.execute("INSERT INTO back(user_id,goods_id,goods_name,goods_type,goods_num,bind_num) VALUES('u1',20011,'易名符','道具',1,0)")
+            uow.execute("INSERT INTO user_xiuxian(user_id,user_name,stone,exp,power,blessed_spot_flag,blessed_spot_name,user_stamina) VALUES('u1','旧道号',500,0,0,1,'旧名',20)")
+        with DatabaseUnitOfWork(self.player, immediate=True) as uow:
+            uow.execute("CREATE TABLE mix_elixir_info(user_id TEXT PRIMARY KEY, \"灵田数量\" TEXT)")
+            uow.execute("INSERT INTO mix_elixir_info VALUES('u1','1')")
+            uow.execute("CREATE TABLE map_status(user_id TEXT PRIMARY KEY, realm TEXT, heaven TEXT, node_id TEXT, visited_nodes TEXT)")
+            uow.execute("INSERT INTO map_status VALUES('u1','凡界','一重天','n1','[\"n1\"]')")
+
+    def _rows(self, db, sql):
+        with DatabaseUnitOfWork(db, read_only=True) as uow:
+            return uow.query_all(sql)
+
+    def test_blessed_rename_commits_business_and_ledger_together_and_rolls_back_on_finish_failure(self):
+        from unittest.mock import patch
+        from nonebot_plugin_xiuxian_2.features.buff.application import BuffApplication
+
+        app = BuffApplication(self.game, self.player)
+        # Inject crash at ledger.finish inside the outer UOW.
+        original_finish = app.ledger.finish
+
+        def broken_finish(uow, outcome):
+            uow.execute("UPDATE main.user_xiuxian SET blessed_spot_name='SHOULD_NOT_PERSIST' WHERE user_id='u1'")
+            raise RuntimeError("lost ledger write")
+
+        with patch.object(app.ledger, "finish", side_effect=broken_finish):
+            with self.assertRaisesRegex(RuntimeError, "lost ledger write"):
+                app.rename(operation_id="bless-r1", user_id="u1", expected_name="旧名", new_name="新名")
+
+        self.assertEqual(self._rows(self.game, "SELECT blessed_spot_name FROM user_xiuxian WHERE user_id='u1'"), [{"blessed_spot_name": "旧名"}])
+        self.assertEqual(self._rows(self.game, "SELECT * FROM blessed_spot_operations WHERE operation_id='bless-r1'"), [])
+        # ledger.finish is mocked to fail for every transaction, so no partial started row survives rollback.
+        self.assertEqual(self._rows(self.game, "SELECT status FROM operation_ledger WHERE operation_id='bless-r1'"), [])
+
+        recovered = app.rename(operation_id="bless-r1", user_id="u1", expected_name="旧名", new_name="新名")
+        self.assertTrue(recovered.ok, recovered)
+        self.assertEqual(self._rows(self.game, "SELECT blessed_spot_name FROM user_xiuxian WHERE user_id='u1'"), [{"blessed_spot_name": "新名"}])
+        replay = app.rename(operation_id="bless-r1", user_id="u1", expected_name="旧名", new_name="新名")
+        self.assertTrue(replay.ok and replay.replayed)
+        stale = app.rename(operation_id="bless-r2", user_id="u1", expected_name="旧名", new_name="另名")
+        self.assertFalse(stale.ok)
+        self.assertEqual(stale.code, "state_changed")
+        self.assertEqual(stale.data.get("reason"), "blessed_name_changed")
+
+    def test_blessed_upgrade_attaches_player_db_and_rolls_back_stone_and_level_on_failure(self):
+        from unittest.mock import patch
+        from nonebot_plugin_xiuxian_2.features.buff.application import BuffApplication
+
+        app = BuffApplication(self.game, self.player)
+        with patch.object(app.ledger, "finish", side_effect=RuntimeError("crash before commit")):
+            with self.assertRaisesRegex(RuntimeError, "crash before commit"):
+                app.upgrade_field(operation_id="bless-u1", user_id="u1", expected_level=1, stone_cost=200, max_level=10)
+
+        self.assertEqual(self._rows(self.game, "SELECT stone FROM user_xiuxian WHERE user_id='u1'")[0]["stone"], 500)
+        self.assertEqual(self._rows(self.player, 'SELECT "灵田数量" FROM mix_elixir_info WHERE user_id="u1"')[0]["灵田数量"], "1")
+
+        ok = app.upgrade_field(operation_id="bless-u1", user_id="u1", expected_level=1, stone_cost=200, max_level=10)
+        self.assertTrue(ok.ok, ok)
+        self.assertEqual(self._rows(self.game, "SELECT stone FROM user_xiuxian WHERE user_id='u1'")[0]["stone"], 300)
+        self.assertEqual(self._rows(self.player, 'SELECT "灵田数量" FROM mix_elixir_info WHERE user_id="u1"')[0]["灵田数量"], "2")
+
+    def test_base_rename_uow_preserves_rejection_codes_and_atomicity(self):
+        from nonebot_plugin_xiuxian_2.features.base.application import BaseApplication
+
+        app = BaseApplication(self.game, self.player)
+        unchanged = app.rename(operation_id="ren-u0", user_id="u1", rename_kind="user", new_name="旧道号", stone_cost=100)
+        self.assertFalse(unchanged.ok)
+        self.assertEqual(unchanged.code, "unchanged")
+
+        applied = app.rename(operation_id="ren-u1", user_id="u1", rename_kind="user", new_name="新道号", item_id=20011)
+        self.assertTrue(applied.ok, applied)
+        replay = app.rename(operation_id="ren-u1", user_id="u1", rename_kind="user", new_name="新道号", item_id=20011)
+        self.assertTrue(replay.ok and replay.replayed)
+        self.assertEqual(self._rows(self.game, "SELECT goods_num FROM back WHERE user_id='u1' AND goods_id=20011")[0]["goods_num"], 0)
+        self.assertEqual(len(self._rows(self.game, "SELECT * FROM operation_ledger WHERE operation_id='ren-u1' AND status='applied'")), 1)
+
+    def test_map_move_shares_attached_uow_with_ledger_and_rollback(self):
+        from unittest.mock import patch
+        from nonebot_plugin_xiuxian_2.features.map.application import MapApplication
+
+        app = MapApplication(self.game, self.player)
+        kwargs = dict(
+            expected_position={"realm": "凡界", "heaven": "一重天", "node_id": "n1"},
+            target_position={"realm": "凡界", "heaven": "一重天", "node_id": "n2"},
+            expected_stamina=20,
+            cost=5,
+        )
+        with patch.object(app.ledger, "finish", side_effect=RuntimeError("move ledger failure")):
+            with self.assertRaisesRegex(RuntimeError, "move ledger failure"):
+                app.move(operation_id="mv-1", user_id="u1", **kwargs)
+        self.assertEqual(self._rows(self.game, "SELECT user_stamina FROM user_xiuxian WHERE user_id='u1'")[0]["user_stamina"], 20)
+        self.assertEqual(self._rows(self.player, "SELECT node_id FROM map_status WHERE user_id='u1'")[0]["node_id"], "n1")
+
+        moved = app.move(operation_id="mv-1", user_id="u1", **kwargs)
+        self.assertTrue(moved.ok, moved)
+        self.assertEqual(self._rows(self.game, "SELECT user_stamina FROM user_xiuxian WHERE user_id='u1'")[0]["user_stamina"], 15)
+        self.assertEqual(self._rows(self.player, "SELECT node_id FROM map_status WHERE user_id='u1'")[0]["node_id"], "n2")

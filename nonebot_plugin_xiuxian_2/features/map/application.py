@@ -80,12 +80,14 @@ class MapApplication(LegacyApplication):
 
     def move(self, *, operation_id: str, user_id: str, **kwargs: Any):
         if self._explicit_repository is None:
+            repository = MapMovementSqlRepository(self.game_database, self.player_database)
             return self._execute(
                 operation_id=operation_id,
                 user_id=user_id,
                 action="map.move",
                 payload={"user_id": user_id, **kwargs},
-                call=lambda: MapMovementSqlRepository(self.game_database, self.player_database).move(operation_id, user_id, **kwargs),
+                call=lambda: None,
+                uow_call=lambda uow: repository.move_in_uow(uow, operation_id, user_id, **kwargs),
                 retryable_rejections=(
                     "map_move_position_write_rejected",
                     "map_move_stamina_write_rejected",

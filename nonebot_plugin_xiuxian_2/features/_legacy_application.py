@@ -87,12 +87,26 @@ class LegacyApplication:
         success_statuses: frozenset[str] | None = None,
         zero_write_rejections: tuple[str, ...] = (),
         retryable_rejections: tuple[str, ...] = (),
+        uow_call: Callable[[Any], Any] | None = None,
+        uow_database: str | Path | None = None,
     ) -> OperationOutcome[dict[str, Any]]:
         operation_id = str(operation_id).strip()
         user_id = str(user_id).strip()
         if not operation_id or not user_id:
             raise ValidationError("operation_id and user_id are required")
         with trace_context(operation_id=operation_id, user_scope=user_id):
+            if uow_call is not None:
+                return self._execute_in_uow(
+                    operation_id=operation_id,
+                    user_id=user_id,
+                    action=action,
+                    payload=payload,
+                    uow_call=uow_call,
+                    database=uow_database,
+                    success_statuses=success_statuses,
+                    zero_write_rejections=zero_write_rejections,
+                    retryable_rejections=retryable_rejections,
+                )
             reservation = None
             try:
                 with DatabaseUnitOfWork(self.database, immediate=True) as uow:
@@ -156,6 +170,82 @@ class LegacyApplication:
             except Exception as exc:
                 self.ledger.record_failure(self.database, operation_id, action, dict(payload), str(exc))
                 raise
+
+    def _execute_in_uow(
+        self,
+        *,
+        operation_id: str,
+        user_id: str,
+        action: str,
+        payload: Mapping[str, Any],
+        uow_call: Callable[[Any], Any],
+        database: str | Path | None = None,
+        success_statuses: frozenset[str] | None = None,
+        zero_write_rejections: tuple[str, ...] = (),
+        retryable_rejections: tuple[str, ...] = (),
+    ) -> OperationOutcome[dict[str, Any]]:
+        """Run a pure-UoW legacy action and its ledger outcome in one transaction."""
+        ledger_database = str(database or self.database)
+        reservation = None
+        try:
+            with DatabaseUnitOfWork(ledger_database, immediate=True) as uow:
+                existing = self.ledger.begin(uow, operation_id, action, dict(payload))
+                if existing is not None:
+                    previous = existing.outcome()
+                    if previous is not None:
+                        return previous.replay()
+                    raise ConflictError("操作正在处理中", reason="operation_pending")
+                if zero_write_rejections or retryable_rejections:
+                    reservation = self.ledger.get(uow, operation_id, action)
+
+                class _Refused(Exception):
+                    pass
+
+                try:
+                    with uow.savepoint("legacy_uow_business"):
+                        raw = result_data(uow_call(uow))
+                        status = str(raw.get("status", "failed")).casefold()
+                        raw.setdefault("status", status)
+                        reason = str(raw.get("reason") or "")
+                        accepted = success_statuses or self.success_statuses
+                        if status not in accepted or reason in retryable_rejections or status in retryable_rejections:
+                            raise _Refused()
+                except _Refused:
+                    # uow.savepoint rolled back all partial business writes on exception.
+                    reason_code = reason or status or "rejected"
+                    if reason in retryable_rejections or status in retryable_rejections:
+                        if reservation is not None:
+                            self.ledger.release_unsettled(uow, reservation)
+                    outcome = OperationOutcome.rejected(
+                        operation_id,
+                        action,
+                        str(raw.get("message") or raw.get("response") or f"{self.feature} 操作未完成。"),
+                        code=status if status not in {"applied", "duplicate", "rejected"} else reason_code,
+                        data=raw,
+                        audit_category=self.feature,
+                    )
+                    if reason in retryable_rejections or status in retryable_rejections:
+                        # Retryable refusals keep no durable rejection row, matching legacy release_unsettled.
+                        return outcome
+                    self.ledger.finish(uow, outcome)
+                    return outcome
+
+                outcome = OperationOutcome.applied(
+                    operation_id,
+                    action,
+                    data=raw,
+                    consumed=dict(raw.get("consumed", {}) or {}),
+                    granted=dict(raw.get("granted", {}) or {}),
+                    audit_category=self.feature,
+                )
+                self.ledger.finish(uow, outcome)
+                return outcome
+        except DomainError:
+            # The outer UOW already rolled back the started row and any partial business writes.
+            raise
+        except Exception as exc:
+            self.ledger.record_failure(ledger_database, operation_id, action, dict(payload), str(exc))
+            raise
 
     def reply(self, **kwargs: Any) -> ReplyPlan:
         action = str(kwargs.pop("action", "execute"))
