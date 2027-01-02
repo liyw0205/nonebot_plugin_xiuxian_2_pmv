@@ -124,6 +124,8 @@ def build_runtime_context(
                 SettingDefinition("sect_expedition_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_ENABLED", description="是否开启宗门远征", converter=boolean),
                 SettingDefinition("sect_expedition_entry_stone", int, default=0, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_ENTRY_STONE", description="宗门远征每人入场灵石", converter=exact_integer),
                 SettingDefinition("sect_expedition_reward_stone_base", int, default=6000, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_REWARD_STONE_BASE", description="宗门远征每关基础灵石/修为奖励", converter=lambda v: max(0, exact_integer(v))),
+                SettingDefinition("sect_expedition_contribution_per_chapter", int, default=100000, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_CONTRIBUTION_PER_CHAPTER", description="宗门远征每关胜利获得的个人宗门贡献", converter=lambda v: max(0, exact_integer(v))),
+                SettingDefinition("sect_expedition_contribution_daily_cap", int, default=300000, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_CONTRIBUTION_DAILY_CAP", description="宗门远征每人每日最多获得的宗门贡献", converter=lambda v: max(0, exact_integer(v))),
                 SettingDefinition("battle_max_concurrent", int, default=2, env_name="XIUXIAN_BATTLE_MAX_CONCURRENT", description="战斗同时计算场数", converter=exact_integer),
                 SettingDefinition("battle_max_queue", int, default=16, env_name="XIUXIAN_BATTLE_MAX_QUEUE", description="战斗等待队列容量", converter=exact_integer),
                 SettingDefinition("battle_wait_timeout", float, default=5.0, env_name="XIUXIAN_BATTLE_WAIT_TIMEOUT", description="战斗排队超时秒数"),

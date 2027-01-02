@@ -1732,6 +1732,12 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
             enabled=lambda: DUNGEON_FEATURE.key not in disabled and context.settings.get("cooperative_trial_enabled", False),
             settings=lambda: context.settings.as_dict() if context.settings else {})
         configure_cooperative_application(context.services["cooperative"])
+        from .features.sect_expedition.service import configure_sect_expedition_settings
+
+        # 远征规则读取可热重载的配置快照；未注入时服务回退到 XiuConfig 与代码默认值。
+        configure_sect_expedition_settings(
+            lambda name, default=None: context.settings.get(name, default) if context.settings is not None else default
+        )
         if context.legacy_startup:
             from .features.plugin_config.runtime import plugin_config_application
 
@@ -1924,6 +1930,9 @@ def build_lifecycle(context: RuntimeContext | None = None) -> tuple[Lifecycle, R
         from .features.plugin_config.runtime import plugin_config_application
         if plugin_config_application.runtime_context is context:
             plugin_config_application.runtime_context = None
+        from .features.sect_expedition.service import configure_sect_expedition_settings
+
+        configure_sect_expedition_settings(None)
 
         bridge = context.job_scheduler
         from .features.dungeon.cooperative_binding import configure_cooperative_application, cooperative_application

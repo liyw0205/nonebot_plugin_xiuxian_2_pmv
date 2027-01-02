@@ -103,7 +103,7 @@ def env(tmp_path):
         apply_sect_expeditions(uow)
         uow.execute(
             "CREATE TABLE user_xiuxian(user_id TEXT PRIMARY KEY, sect_id INTEGER, sect_position INTEGER, "
-            "stone INTEGER, exp INTEGER, level TEXT, hp INTEGER, mp INTEGER, atk INTEGER, user_name TEXT)"
+            "stone INTEGER, exp INTEGER, level TEXT, hp INTEGER, mp INTEGER, atk INTEGER, user_name TEXT, sect_contribution INTEGER DEFAULT 0)"
         )
         uow.execute("CREATE TABLE sects(sect_id INTEGER PRIMARY KEY, sect_name TEXT)")
         uow.execute("INSERT INTO sects VALUES(1,'凌霄宗'),(2,'幽冥宗')")
@@ -117,7 +117,7 @@ def env(tmp_path):
             ("loner", 0, None, 100000, 500, "筑基境初期", 500000, 50000, 100000, "散修"),
         ]
         for row in users:
-            uow.execute("INSERT INTO user_xiuxian VALUES(?,?,?,?,?,?,?,?,?,?)", row)
+            uow.execute("INSERT INTO user_xiuxian VALUES(?,?,?,?,?,?,?,?,?,?,?)", row + (0,))
     state = SimpleNamespace(now_value=1000000.0, mode="win", calls=[], barrier=None, sleep_s=0.0)
 
     def fake_battle(plan):
@@ -141,6 +141,20 @@ def env(tmp_path):
 def stones(db):
     with DatabaseUnitOfWork(db, read_only=True) as uow:
         return {r["user_id"]: int(r["stone"]) for r in uow.query_all("SELECT user_id, stone FROM user_xiuxian")}
+
+
+def contributions(db):
+    with DatabaseUnitOfWork(db, read_only=True) as uow:
+        columns = {r["name"] for r in uow.query_all('PRAGMA table_info("user_xiuxian")')}
+        if "sect_contribution" not in columns:
+            return {}
+        return {r["user_id"]: int(r.get("sect_contribution") or 0)
+                for r in uow.query_all("SELECT user_id, sect_contribution FROM user_xiuxian")}
+
+
+def experiences(db):
+    with DatabaseUnitOfWork(db, read_only=True) as uow:
+        return {r["user_id"]: int(r["exp"]) for r in uow.query_all("SELECT user_id, exp FROM user_xiuxian")}
 
 
 def test_reward_schedule_default_growth_and_cap():
@@ -286,10 +300,12 @@ def test_win_settlement_idempotent_and_spawn_plan_schema(env):
             assert ("战报", "宗门远征 战报") in card.buttons and ("再启远征", "宗门远征 发起") in card.buttons
             assert ("今日修行", "今日修行") in card.links
         after = stones(env.db)
+        after_contribution = contributions(env.db)
         # 筑基境为第 4 主境界（+45%），按章节倍率 1.00/1.25/1.50 分别结算。
         expected = (2900, 3625, 4350)[chapter - 1]
         for uid in ("a", "b", "c"):
             assert after[uid] == before[uid] + expected
+            assert after_contribution[uid] == chapter * 100_000
         assert svc.advance(f"adv-{chapter}", user_id="b")["replayed"] is True
         assert stones(env.db) == after
         for plan in env.state.calls:
@@ -297,7 +313,8 @@ def test_win_settlement_idempotent_and_spawn_plan_schema(env):
     final = svc.status(trial_id=s)["data"]
     assert final["stage"] == "settled"
     assert stones(env.db)["a"] == stones_after_launch["a"] + 10875
-    assert "赏赐入账：甲 得 4,350 灵石、4,350 修为。" in svc.report(trial_id=s, page=1, page_size=50)["text"]
+    assert contributions(env.db)["a"] == 300_000
+    assert "赏赐入账：甲 得 4,350 灵石、4,350 修为、100,000 宗门贡献。" in svc.report(trial_id=s, page=1, page_size=50)["text"]
     # 终态继续推进拒绝，不重新进入战斗
     before_calls = len(env.state.calls)
     late = svc.advance("adv-late", user_id="a")
@@ -319,6 +336,108 @@ def test_win_settlement_idempotent_and_spawn_plan_schema(env):
     assert "此关大捷" in page1["text"]
     before_calls = len(env.state.calls)
     assert page1["ok"] and len(env.state.calls) == before_calls  # 读战报不重打
+
+    # Same-day repeat expeditions still pay stone/exp, but cannot farm the daily 300k contribution cap.
+    s2 = svc.start("a", "s2", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "s2-j1", scene="group:100")["ok"]
+    assert svc.join("c", "s2-j2", scene="group:100")["ok"]
+    assert svc.launch("a", "s2-l")["ok"]
+    before_contrib = contributions(env.db)
+    before_stone = stones(env.db)
+    before_exp = experiences(env.db)
+    second = svc.advance("s2-a1", user_id="a")
+    assert second["ok"]
+    assert contributions(env.db) == before_contrib
+    for uid in ("a", "b", "c"):
+        assert stones(env.db)[uid] == before_stone[uid] + 2900
+        assert experiences(env.db)[uid] == before_exp[uid] + 2900
+    assert second["granted_rewards"]["a"]["contribution"] == 0
+    assert "宗门贡献已记满" in second["message"]
+
+
+def test_contribution_daily_cap_accumulates_across_expeditions(env):
+    """同一天两趟远征共享 30 万上限；次日重新计算，不因旧场次重复计数。"""
+
+    svc = env.svc
+    day_one = 1000000.0
+    env.state.now_value = day_one
+    for run in range(2):
+        trial = svc.start("a", f"day-{run}", scene="group:100")["data"]["trial_id"]
+        assert svc.join("b", f"day-{run}-b", scene="group:100")["ok"]
+        assert svc.join("c", f"day-{run}-c", scene="group:100")["ok"]
+        assert svc.launch("a", f"day-{run}-l")["ok"]
+        for chapter in (1, 2, 3):
+            assert svc.advance(f"day-{run}-adv-{chapter}", user_id="a")["ok"]
+    # 两趟各三关，但个人当日贡献封顶 300,000。
+    assert contributions(env.db)["a"] == 300_000
+    assert contributions(env.db)["b"] == 300_000
+
+    # 同一天第三趟：灵石与修为照发，贡献不再增加。
+    trial = svc.start("a", "day-2", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "day-2-b", scene="group:100")["ok"]
+    assert svc.launch("a", "day-2-l")["ok"]
+    before = stones(env.db)
+    before_exp = experiences(env.db)
+    out = svc.advance("day-2-adv", user_id="a")
+    assert out["ok"] and out["granted_rewards"]["a"]["contribution"] == 0
+    assert contributions(env.db)["a"] == 300_000
+    assert stones(env.db)["a"] == before["a"] + 2900
+    assert experiences(env.db)["a"] == before_exp["a"] + 2900
+    for chapter in (2, 3):
+        assert svc.advance(f"day-2-adv-{chapter}", user_id="a")["ok"]
+    assert contributions(env.db)["a"] == 300_000
+
+    # 次日（上海业务日）重新获得贡献额度。
+    env.state.now_value = day_one + 86400
+    trial = svc.start("a", "day-3", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "day-3-b", scene="group:100")["ok"]
+    assert svc.launch("a", "day-3-l")["ok"]
+    assert svc.advance("day-3-adv", user_id="a")["ok"]
+    assert contributions(env.db)["a"] == 400_000
+
+
+def test_contribution_cap_partial_when_remaining_less_than_chapter_reward(env):
+    """当日只剩部分额度时只发剩余数额，不超发。"""
+
+    svc = env.svc
+    trial = svc.start("a", "partial", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "partial-b", scene="group:100")["ok"]
+    assert svc.launch("a", "partial-l")["ok"]
+    assert svc.advance("partial-1", user_id="a")["ok"]
+    # 预置当日已得 250,000，下一关只应再发 50,000。
+    day_key = svc._business_day_key(env.state.now_value)
+    with DatabaseUnitOfWork(env.db) as uow:
+        row = uow.query_one("SELECT reward_json FROM sect_expedition_members WHERE trial_id=? AND user_id='a'", (trial,))
+        reward = json.loads(row["reward_json"])
+        reward["contribution_by_day"] = {day_key: 250_000}
+        uow.execute("UPDATE sect_expedition_members SET reward_json=? WHERE trial_id=? AND user_id='a'",
+                    (json.dumps(reward), trial))
+        uow.execute("UPDATE user_xiuxian SET sect_contribution=250000 WHERE user_id='a'")
+    out = svc.advance("partial-2", user_id="a")
+    assert out["ok"] and out["granted_rewards"]["a"]["contribution"] == 50_000
+    assert contributions(env.db)["a"] == 300_000
+
+
+def test_malformed_reward_json_does_not_break_settlement(env):
+    """历史奖励记录损坏时按零处理，仍正常发灵石、修为与贡献。"""
+
+    svc = env.svc
+    trial = svc.start("a", "broken", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "broken-b", scene="group:100")["ok"]
+    assert svc.launch("a", "broken-l")["ok"]
+    with DatabaseUnitOfWork(env.db) as uow:
+        uow.execute(
+            "UPDATE sect_expedition_members SET reward_json=? WHERE trial_id=? AND user_id='a'",
+            (json.dumps({"chapters": "坏", "total": "坏", "contribution_by_day": [], "contribution_total": "x"}), trial),
+        )
+    before = stones(env.db)
+    out = svc.advance("broken-1", user_id="a")
+    assert out["ok"], out
+    assert stones(env.db)["a"] == before["a"] + 2900
+    assert contributions(env.db)["a"] == 100_000
+    assert out["granted_rewards"]["a"]["contribution"] == 100_000
+    status = svc.status(trial_id=trial, user_id="a")
+    assert status["ok"]
 
 
 def test_failure_preserves_prior_rewards_and_leave_rules(env):
@@ -372,7 +491,8 @@ def test_failure_preserves_prior_rewards_and_leave_rules(env):
     assert stones_end["b"] == after_first["b"] + 580
     final_b = svc.status(trial_id=s2, user_id="b")["data"]
     reward_b = next(m["reward"] for m in final_b["members"] if m["user_id"] == "b")
-    assert reward_b["total"] == {"stone": 3480, "exp": 3190}  # 首关 2900 + 保底 580/290
+    # 首关 2900 灵石/修为 + 保底 580/290，另首关胜出给 100,000 宗门贡献。
+    assert reward_b["total"] == {"stone": 3480, "exp": 3190, "contribution": 100_000}
     # 已结束远征 leave/advance 拒绝且不影响资产
     ended = svc.leave("b", "lv4")
     assert not ended["ok"] and ended["reason"] == "phase_invalid"
@@ -398,6 +518,7 @@ def test_reply_cards_cover_every_stage(env):
     joined = checked(svc.status(trial_id=s, user_id="b"))
     assert list(joined.buttons) == [("退出", "宗门远征 退出"), ("看进度", "宗门远征 状态"), ("远征须知", "宗门远征 帮助")]
     assert any("三关全胜预计：10,875 灵石、10,875 修为" in str(line) for line in joined.lines)
+    assert any("另可得 300,000 宗门贡献" in str(line) for line in joined.lines)
     svc.join("c", "j2")
     running = checked(svc.launch("a", "l1"))
     assert running.lines[0] == "【宗门远征 · 恶战正酣】"
@@ -567,3 +688,88 @@ def test_real_cooperative_battle_spawn_isolation_end_to_end(tmp_path):
     assert not any(word in "\n".join(own_lines) for word in FORBIDDEN_WORDS), own_lines
     for label, command in rep["reply"].buttons:
         assert command.startswith("宗门远征"), (label, command)
+
+
+def test_reloadable_settings_apply_to_new_expeditions(env, monkeypatch):
+    """环境变量或配置文件改的远征规则要真的生效，且不影响已发起的远征。"""
+
+    import nonebot_plugin_xiuxian_2.features.sect_expedition.service as mod
+
+    values = {
+        "sect_expedition_enabled": True,
+        "sect_expedition_entry_stone": 0,
+        "sect_expedition_reward_stone_base": 6000,
+        "sect_expedition_contribution_per_chapter": 100_000,
+        "sect_expedition_contribution_daily_cap": 300_000,
+    }
+    monkeypatch.setattr(mod, "_SETTINGS_PROVIDER", lambda name, default=None: values.get(name, default))
+    monkeypatch.setattr(mod, "_XIU_CONFIG", SimpleNamespace(sect_expedition_enabled=True))
+    monkeypatch.setattr(mod, "_DEFAULT_SERVICE", None)
+    monkeypatch.setattr(mod, "get_paths", lambda: SimpleNamespace(game_db=env.db, data=env.data_dir))
+
+    svc = mod.default_service()
+    assert svc.entry_stone == 0
+    assert svc.reward_stone_base == 6000
+    assert svc.reward_contribution_per_chapter == 100_000
+    assert svc.reward_contribution_daily_cap == 300_000
+    rules = svc._rules_snapshot()
+    assert rules["contribution_per_chapter"] == 100_000
+    assert rules["contribution_daily_cap"] == 300_000
+
+    # 热更新：已发起远征沿用开局规则，新发起的远征用新值。
+    svc._battle = env.svc._battle
+    svc.clock = env.svc.clock
+    svc.data_dir = env.data_dir
+    old = svc.start("a", "cfg-old", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "cfg-old-b", scene="group:100")["ok"]
+    assert svc.launch("a", "cfg-old-l")["ok"]
+    values["sect_expedition_contribution_per_chapter"] = 12_345
+    values["sect_expedition_contribution_daily_cap"] = 20_000
+    assert svc._rules_snapshot()["contribution_per_chapter"] == 12_345
+
+    assert svc.advance("cfg-old-adv", user_id="a")["ok"]
+    # 旧远征仍按开局 100,000/关、300,000 上限。
+    assert contributions(env.db)["a"] == 100_000
+    assert svc.advance("cfg-old-adv-2", user_id="a")["ok"]
+    assert svc.advance("cfg-old-adv-3", user_id="a")["ok"]
+    assert contributions(env.db)["a"] == 300_000
+
+    new = svc.start("a", "cfg-new", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "cfg-new-b", scene="group:100")["ok"]
+    assert svc.launch("a", "cfg-new-l")["ok"]
+    env.state.now_value = 1_000_000.0 + 86_400
+    out = svc.advance("cfg-new-adv", user_id="a")
+    assert out["ok"] and out["granted_rewards"]["a"]["contribution"] == 12_345
+    assert contributions(env.db)["a"] == 312_345
+    assert svc.status(trial_id=new)["data"]["rules"]["contribution_per_chapter"] == 12_345
+
+
+def test_daily_contribution_counts_each_expedition_once(env):
+    """同一天先败后胜两趟远征：旧写法把当日合计记进单场，会提前卡满上限。"""
+
+    svc = env.svc
+    env.state.mode = "win"
+    first = svc.start("a", "mix-1", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "mix-1-b", scene="group:100")["ok"]
+    assert svc.launch("a", "mix-1-l")["ok"]
+    assert svc.advance("mix-1-adv", user_id="a")["ok"]          # 首关 +100,000
+    env.state.mode = "lose"
+    assert svc.advance("mix-1-adv2", user_id="a")["ok"]          # 次关折戟，无贡献
+    assert contributions(env.db)["a"] == 100_000
+
+    env.state.mode = "win"
+    second = svc.start("a", "mix-2", scene="group:100")["data"]["trial_id"]
+    assert svc.join("b", "mix-2-b", scene="group:100")["ok"]
+    assert svc.launch("a", "mix-2-l")["ok"]
+    out = svc.advance("mix-2-adv", user_id="a")
+    assert out["ok"] and out["granted_rewards"]["a"]["contribution"] == 100_000
+    assert contributions(env.db)["a"] == 200_000
+    # 当天还剩 100,000 额度，下一关必须照发。
+    out2 = svc.advance("mix-2-adv2", user_id="a")
+    assert out2["ok"] and out2["granted_rewards"]["a"]["contribution"] == 100_000
+    assert contributions(env.db)["a"] == 300_000
+    # 第三关才应该封顶。
+    out3 = svc.advance("mix-2-adv3", user_id="a")
+    assert out3["ok"] and out3["granted_rewards"]["a"]["contribution"] == 0
+    assert contributions(env.db)["a"] == 300_000
+    assert first != second

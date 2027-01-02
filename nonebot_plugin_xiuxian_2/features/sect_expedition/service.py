@@ -6,6 +6,7 @@ import json
 import logging
 import time
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from pathlib import Path
 from threading import Lock
@@ -53,6 +54,14 @@ from .repository import ExpeditionRepository, payload_digest
 
 logger = logging.getLogger(__name__)
 
+# 远征按上海业务日结算每日贡献上限；固定 +8 不依赖系统时区数据。
+try:
+    from zoneinfo import ZoneInfo
+
+    BUSINESS_TZ = ZoneInfo("Asia/Shanghai")
+except Exception:  # pragma: no cover - 缺 tzdata 的环境退化为固定偏移
+    BUSINESS_TZ = timezone(timedelta(hours=8))
+
 STAGE_LABELS = {
     STAGE_PREPARING: "集结中",
     STAGE_RUNNING: "恶战正酣",
@@ -75,7 +84,7 @@ HELP_LINES = (
     "• 宗门远征 继续——推进下一关，胜败都记进战报，本队道友都能开口催战。",
     "• 宗门远征 退出——未启程退出分文不取，发起人退出则此局作罢；已启程退出只放弃后面几关的赏赐。",
     "• 宗门远征 状态——看走到哪一关；宗门远征 战报 [页码]——翻阅已记下的战事（每页 12 则）。",
-    "• 赏赐——每胜一关，在队道友各得灵石与修为；境界越高、关卡越深奖励越多；中途折戟另有辛苦费。",
+    "• 赏赐——每胜一关，在队道友各得灵石、等额修为与宗门贡献；贡献每人每天有上限，可用于宗门商店与修炼。境界越高、关卡越深，灵石与修为越多；中途折戟另有辛苦费。",
 )
 HELP_TEXT = "\n".join(HELP_LINES)
 
@@ -120,6 +129,38 @@ def _int_or(value, default: int = 0) -> int:
         return default
 
 
+def _normalized_reward(raw) -> dict:
+    """把历史奖励记录归一成可安全累加的形状，坏数据一律当 0 处理。"""
+
+    reward = dict(raw) if isinstance(raw, dict) else {}
+    chapters = reward.get("chapters")
+    if not isinstance(chapters, dict):
+        chapters = {}
+    total = reward.get("total")
+    if not isinstance(total, dict):
+        total = {}
+    total["stone"] = max(0, _int_or(total.get("stone"), 0))
+    total["exp"] = max(0, _int_or(total.get("exp"), 0))
+    if "contribution" in total:
+        total["contribution"] = max(0, _int_or(total.get("contribution"), 0))
+    by_day = reward.get("contribution_by_day")
+    if not isinstance(by_day, dict):
+        by_day = {}
+    reward["chapters"] = chapters
+    reward["total"] = total
+    reward["contribution_by_day"] = {
+        str(key): max(0, _int_or(value, 0)) for key, value in by_day.items()
+    }
+    reward["contribution_total"] = max(0, _int_or(reward.get("contribution_total"), 0))
+    return reward
+
+
+def _reward_total(raw) -> dict:
+    """只读展示用的安全取法：奖励记录缺失或形状不对时按零处理。"""
+
+    return _normalized_reward(raw)["total"]
+
+
 def _chapter_title(chapter) -> str:
     return str(CHAPTER_NAMES.get(_int_or(chapter, 0)) or "远征途中")
 
@@ -146,10 +187,13 @@ def _member_line(member: dict, stage: str) -> str:
     realm = str(member.get("level") or "").strip()
     if realm:
         tags.append(realm)
-    total = (member.get("reward") or {}).get("total") if isinstance(member.get("reward"), dict) else None
-    stone = _int_or((total or {}).get("stone"), 0)
+    total = _reward_total(member.get("reward"))
+    stone = total["stone"]
     if stone > 0:
         tags.append(f"已得 {stone_text(stone)} 灵石")
+    contribution = total.get("contribution", 0)
+    if contribution > 0:
+        tags.append(f"已得 {stone_text(contribution)} 宗门贡献")
     return f"{name} · {'、'.join(tags)}"
 
 
@@ -198,17 +242,19 @@ def _own_take(view: dict, viewer: str) -> str:
     member = _member_of(view, viewer)
     if member is None:
         return ""
-    reward = member.get("reward") if isinstance(member.get("reward"), dict) else {}
-    total = reward.get("total") if isinstance(reward.get("total"), dict) else {}
-    stone = _int_or(total.get("stone"), 0)
-    exp = _int_or(total.get("exp"), 0)
-    if stone <= 0 and exp <= 0:
+    total = _reward_total(member.get("reward"))
+    stone = total["stone"]
+    exp = total["exp"]
+    contribution = total.get("contribution", 0)
+    if stone <= 0 and exp <= 0 and contribution <= 0:
         return ""
     parts = []
     if stone:
         parts.append(f"{stone_text(stone)} 灵石")
     if exp:
         parts.append(f"{stone_text(exp)} 修为")
+    if contribution:
+        parts.append(f"{stone_text(contribution)} 宗门贡献")
     return "你此程已得：" + "、".join(parts) + "。"
 
 
@@ -263,10 +309,20 @@ def _status_card(view: dict, *, viewer: str = "", narrative: str = "",
         estimate_exp = _int_or(member.get("estimated_reward_exp"), 0)
         if estimate_stone or estimate_exp:
             lines.append(f"三关全胜预计：{stone_text(estimate_stone)} 灵石、{stone_text(estimate_exp)} 修为（本趟上限）。")
+        estimate_contribution = _int_or(member.get("estimated_contribution"), 0)
+        if estimate_contribution:
+            lines.append(f"另可得 {stone_text(estimate_contribution)} 宗门贡献，可用于宗门商店与修炼提升。")
+        elif _int_or(member.get("contribution_per_chapter"), 0) > 0:
+            lines.append("今日远征贡献已记满，灵石与修为照旧发放，明日再来另有新得。")
     elif member is not None and stage == STAGE_RUNNING and not member.get("withdrawn"):
         next_stone = _int_or((view.get("next_reward") or {}).get(str(viewer)), 0)
         if next_stone:
             lines.append(f"下一关得胜预计再得 {stone_text(next_stone)} 灵石与同额修为。")
+        next_contribution = _int_or((view.get("next_contribution") or {}).get(str(viewer)), 0)
+        if next_contribution:
+            lines.append(f"下一关得胜还可得 {stone_text(next_contribution)} 宗门贡献。")
+        elif _int_or(member.get("contribution_per_chapter"), 0) > 0:
+            lines.append("今日远征贡献已记满，下一关的灵石与修为照旧发放。")
     lines.append(_next_step(view, stage, viewer))
     links = [LINK_SECT]
     if stage == STAGE_PREPARING:
@@ -379,7 +435,10 @@ def _default_choice(chapter: int) -> str:
 class SectExpeditionService:
     def __init__(self, database, battle=None, clock=None, enabled=lambda: True,
                  entry_stone: int = 0, reward_stone_base: int = 6000, *, data_dir=None,
-                 reward_stone_base_provider=None):
+                 reward_stone_base_provider=None, reward_contribution_per_chapter: int = 100_000,
+                 reward_contribution_daily_cap: int = 300_000,
+                 reward_contribution_per_chapter_provider=None,
+                 reward_contribution_daily_cap_provider=None):
         self.database = Path(database)
         self.repository = ExpeditionRepository(self.database)
         self._battle = battle
@@ -388,6 +447,10 @@ class SectExpeditionService:
         self.entry_stone = max(0, int(entry_stone))
         self.reward_stone_base = max(0, int(reward_stone_base))
         self.reward_stone_base_provider = reward_stone_base_provider
+        self.reward_contribution_per_chapter = max(0, int(reward_contribution_per_chapter))
+        self.reward_contribution_daily_cap = max(0, int(reward_contribution_daily_cap))
+        self.reward_contribution_per_chapter_provider = reward_contribution_per_chapter_provider
+        self.reward_contribution_daily_cap_provider = reward_contribution_daily_cap_provider
         self.data_dir = Path(data_dir) if data_dir else Path(get_paths().data)
         self._advancing: set[tuple[str, str]] = set()
         self._advancing_lock = Lock()
@@ -525,13 +588,25 @@ class SectExpeditionService:
     def _rules_snapshot(self) -> dict:
         entry = self.entry_stone
         reward = self.reward_stone_base
-        try:
-            entry = max(0, int(getattr(_xiu_config(), "sect_expedition_entry_stone", entry) or 0))
-        except Exception:
-            pass
+        contribution = self.reward_contribution_per_chapter
+        contribution_daily_cap = self.reward_contribution_daily_cap
+        entry = _setting_int("sect_expedition_entry_stone", entry)
+        reward = _setting_int("sect_expedition_reward_stone_base", reward)
+        contribution = _setting_int("sect_expedition_contribution_per_chapter", contribution)
+        contribution_daily_cap = _setting_int("sect_expedition_contribution_daily_cap", contribution_daily_cap)
         if self.reward_stone_base_provider is not None:
             try:
                 reward = max(0, int(self.reward_stone_base_provider()))
+            except Exception:
+                pass
+        if self.reward_contribution_per_chapter_provider is not None:
+            try:
+                contribution = max(0, int(self.reward_contribution_per_chapter_provider()))
+            except Exception:
+                pass
+        if self.reward_contribution_daily_cap_provider is not None:
+            try:
+                contribution_daily_cap = max(0, int(self.reward_contribution_daily_cap_provider()))
             except Exception:
                 pass
         return {
@@ -541,7 +616,33 @@ class SectExpeditionService:
             "realm_bonus_per_step": REWARD_REALM_BONUS_PER_STEP,
             "realm_bonus_steps": REWARD_REALM_BONUS_STEPS,
             "chapter_bonus_per_step": REWARD_CHAPTER_BONUS_PER_STEP,
+            "contribution_per_chapter": contribution,
+            "contribution_daily_cap": contribution_daily_cap,
         }
+
+    @staticmethod
+    def _business_day_key(timestamp: float) -> str:
+        return datetime.fromtimestamp(float(timestamp), BUSINESS_TZ).date().isoformat()
+
+    @staticmethod
+    def _daily_contribution_used(uow, user_id: str, day_key: str) -> int:
+        """Sum this player's expedition contribution already granted today.
+
+        Each membership row records only what that one expedition granted on the
+        day, so summing rows cannot double count a day's cap.
+        """
+        rows = uow.query_all(
+            "SELECT reward_json FROM sect_expedition_members WHERE user_id=? LIMIT 10000",
+            (str(user_id),),
+        )
+        total = 0
+        for row in rows:
+            try:
+                reward = _normalized_reward(json.loads(row.get("reward_json") or "{}"))
+            except (TypeError, ValueError):
+                continue
+            total += reward["contribution_by_day"].get(day_key, 0)
+        return total
 
     @staticmethod
     def _reward_base_for_realm(base: int, realm_index: int) -> int:
@@ -965,9 +1066,8 @@ class SectExpeditionService:
             reward_kind = "chapter" if won else "failure_consolation"
 
             for m in members:
-                reward = m.get("reward") if isinstance(m.get("reward"), dict) else {}
-                reward.setdefault("chapters", {})
-                reward.setdefault("total", {"stone": 0, "exp": 0})
+                reward = _normalized_reward(m.get("reward"))
+                m["reward"] = reward
                 eligible = (not int(m["withdrawn"])) and (m["user_id"] in plan["players"])
                 member_base = _int_or((rules.get("member_reward_base") or {}).get(m["user_id"]), base_reward)
                 if won:
@@ -981,10 +1081,37 @@ class SectExpeditionService:
                     if eligible and key_c not in reward["chapters"]:
                         stone_bal = self.repository.stone_change(uow, m["user_id"], stone_each)
                         self.repository.exp_change(uow, m["user_id"], exp_each)
-                        reward["chapters"][key_c] = {"stone": stone_each, "exp": exp_each, "kind": reward_kind}
-                        reward["total"]["stone"] = int(reward["total"].get("stone", 0)) + stone_each
-                        reward["total"]["exp"] = int(reward["total"].get("exp", 0)) + exp_each
-                        granted[m["user_id"]] = {"stone": stone_each, "exp": exp_each, "stone_balance": stone_bal}
+                        day_key = self._business_day_key(now)
+                        day_used = self._daily_contribution_used(uow, m["user_id"], day_key)
+                        contribution_per_chapter = max(0, _int_or(
+                            rules.get("contribution_per_chapter", self.reward_contribution_per_chapter),
+                            self.reward_contribution_per_chapter,
+                        ))
+                        contribution_cap = max(0, _int_or(
+                            rules.get("contribution_daily_cap", self.reward_contribution_daily_cap),
+                            self.reward_contribution_daily_cap,
+                        ))
+                        contribution_each = min(contribution_per_chapter, max(0, contribution_cap - day_used))
+                        if contribution_each:
+                            credited = self.repository.contribution_change(uow, m["user_id"], contribution_each)
+                            contribution_each = max(0, int(credited))
+                        if contribution_each:
+                            # 本场当天累计：跨场次的当日合计由 _daily_contribution_used 汇总，不能记在这里。
+                            reward["contribution_by_day"][day_key] = (
+                                reward["contribution_by_day"].get(day_key, 0) + contribution_each
+                            )
+                            reward["contribution_total"] += contribution_each
+                            reward["total"]["contribution"] = reward["total"].get("contribution", 0) + contribution_each
+                        reward["chapters"][key_c] = {
+                            "stone": stone_each, "exp": exp_each, "contribution": contribution_each,
+                            "kind": reward_kind,
+                        }
+                        reward["total"]["stone"] += stone_each
+                        reward["total"]["exp"] += exp_each
+                        granted[m["user_id"]] = {
+                            "stone": stone_each, "exp": exp_each, "contribution": contribution_each,
+                            "stone_balance": stone_bal,
+                        }
                     self.repository.save_member_reward(uow, selected, m, now)
                 elif eligible:
                     # 失败保底：仅对尚未拿到保底的成员发放一次；已胜关卡奖励不动。
@@ -1003,7 +1130,12 @@ class SectExpeditionService:
             reward_lines = []
             for uid, awarded in granted.items():
                 name, _level = self._member_identity(uow, uid)
-                reward_lines.append(f"赏赐入账：{name} 得 {stone_text(awarded['stone'])} 灵石、{stone_text(awarded['exp'])} 修为。")
+                contribution_text = (f"、{stone_text(awarded.get('contribution', 0))} 宗门贡献"
+                                     if awarded.get("contribution", 0) else "")
+                reward_lines.append(
+                    f"赏赐入账：{name} 得 {stone_text(awarded['stone'])} 灵石、"
+                    f"{stone_text(awarded['exp'])} 修为{contribution_text}。"
+                )
             self.repository.append_report(uow, selected, chapter, "battle", [header, *reward_lines, *report_lines], {
                 "winner": int(battle_result["winner"]), "rounds": battle_result.get("rounds", 0),
                 "plan_hash": battle_result.get("plan_hash", ""), "rewards": granted,
@@ -1036,11 +1168,18 @@ class SectExpeditionService:
             self.repository.save_trial(uow, row, int(trial["version"]))
 
             view = self._view(uow, selected)
+            any_contribution = any(int(a.get("contribution") or 0) for a in granted.values())
+            contribution_rule = int(rules.get("contribution_per_chapter", self.reward_contribution_per_chapter) or 0)
+            contribution_offered = contribution_rule > 0 and bool(granted)
+            contribution_capped = contribution_offered and not any_contribution
             if won and row["stage"] == STAGE_SETTLED:
                 msg = (f"{_chapter_short(chapter)}一战定局，三关尽破！"
                        f"此程赏赐已分头入账，可发「宗门远征 战报」回味这一趟。")
             elif won:
-                msg = f"{_chapter_short(chapter)}已破，在队道友各得一份灵石与修为，稍作调息便取下一关。"
+                extra = "与宗门贡献" if any_contribution else ""
+                msg = f"{_chapter_short(chapter)}已破，在队道友各得一份灵石、修为{extra}，稍作调息便取下一关。"
+                if contribution_capped:
+                    msg += "今日的宗门贡献已记满，明日再来另有新得。"
             else:
                 msg = f"{_chapter_short(chapter)}折戟，此程就此收兵；已得的赏赐照旧留下，同行者另领一份辛苦费。"
             out = result("advance", True, msg, view)
@@ -1089,9 +1228,13 @@ class SectExpeditionService:
         entry_stone = _int_or(plan_rules.get("entry_stone", self.entry_stone), 0)
         rules = plan_rules or self._rules_snapshot()
         next_reward: dict[str, int] = {}
+        next_contribution: dict[str, int] = {}
         member_views = []
+        day_key = self._business_day_key(self.now())
+        contribution_per = max(0, _int_or(rules.get("contribution_per_chapter", self.reward_contribution_per_chapter)))
+        contribution_cap = max(0, _int_or(rules.get("contribution_daily_cap", self.reward_contribution_daily_cap)))
         for m in members:
-            reward = m.get("reward") if isinstance(m.get("reward"), dict) else {}
+            reward = _normalized_reward(m.get("reward"))
             display_name, level = self._member_identity(uow, str(m["user_id"]))
             profile = self.repository.profile_safe(uow, str(m["user_id"])) or {}
             _player, _main, meta = self._player_snapshot(profile or {"user_id": m["user_id"]})
@@ -1103,8 +1246,18 @@ class SectExpeditionService:
             member_base = _int_or(frozen_bases.get(str(m["user_id"])), current_base)
             estimated = sum(self._chapter_reward(member_base, chapter)
                             for chapter in range(1, int(trial["max_chapters"]) + 1))
+            daily_contribution_used = self._daily_contribution_used(uow, str(m["user_id"]), day_key)
+            contribution_remaining = max(0, contribution_cap - daily_contribution_used)
+            if trial["stage"] == STAGE_PREPARING:
+                future_chapters = int(trial["max_chapters"])
+            elif trial["stage"] == STAGE_RUNNING:
+                future_chapters = max(0, int(trial["max_chapters"]) - int(trial["chapter"]) + 1)
+            else:
+                future_chapters = 0
+            estimated_contribution = min(contribution_per * future_chapters, contribution_remaining)
             if trial["stage"] == STAGE_RUNNING:
                 next_reward[str(m["user_id"])] = self._chapter_reward(member_base, int(trial["chapter"]))
+                next_contribution[str(m["user_id"])] = min(contribution_per, contribution_remaining)
             member_views.append({
                 "user_id": m["user_id"],
                 "ready": bool(m["ready"]),
@@ -1115,6 +1268,8 @@ class SectExpeditionService:
                 "level": level,
                 "estimated_reward_stone": estimated,
                 "estimated_reward_exp": estimated,
+                "estimated_contribution": estimated_contribution,
+                "contribution_per_chapter": contribution_per,
             })
         chapter_results = result_doc.get("chapters", {})
         last_chapter = max((int(k) for k in chapter_results), default=0)
@@ -1140,6 +1295,7 @@ class SectExpeditionService:
             "max_members": max_members,
             "rules": rules,
             "next_reward": next_reward,
+            "next_contribution": next_contribution,
             "snapshot": snapshot,
             "members": member_views,
             "chapters": chapter_results,
@@ -1227,12 +1383,18 @@ class SectExpeditionService:
     def help(self) -> dict:
         rules = self._rules_snapshot()
         base = int(rules.get("reward_stone_base", self.reward_stone_base))
+        contribution = int(rules.get("contribution_per_chapter", self.reward_contribution_per_chapter) or 0)
+        contribution_cap = int(rules.get("contribution_daily_cap", self.reward_contribution_daily_cap) or 0)
         note = (f"本服规矩：路费 {stone_text(rules.get('entry_stone', self.entry_stone))} 灵石/人；"
                 f"每关基础赏 {stone_text(base)} 灵石与修为/人，随境界加成最多 +60%，后两关再各增 25%；"
-                "三关全胜预计按境界约 22,500–36,000 灵石与同额修为/人。")
+                "三关全胜预计按境界约 22,500–36,000 灵石与同额修为/人；"
+                f"另每关胜出得 {stone_text(contribution)} 宗门贡献，每人每天最多 {stone_text(contribution_cap)}，"
+                "可用于宗门商店与提升宗门修炼上限。")
         out = result("help", True, "\n".join([*HELP_LINES, "", note]), {})
         out["data"] = {"entry_stone": int(rules.get("entry_stone", self.entry_stone) or 0),
-                       "reward_stone": int(rules.get("reward_stone_base", self.reward_stone_base) or 0)}
+                       "reward_stone": int(rules.get("reward_stone_base", self.reward_stone_base) or 0),
+                       "contribution_per_chapter": contribution,
+                       "contribution_daily_cap": contribution_cap}
         out["ok"] = True
         return attach_reply("help", out)
 
@@ -1243,6 +1405,37 @@ class SectExpeditionService:
 _DEFAULT_SERVICE: SectExpeditionService | None = None
 _DEFAULT_SERVICE_LOCK = Lock()
 _XIU_CONFIG: Any = None
+_SETTINGS_PROVIDER = None
+
+
+def configure_sect_expedition_settings(provider=None) -> None:
+    """Bind the runtime settings snapshot so reloadable expedition rules apply.
+
+    ``provider(name, default)`` is supplied by the composition root; without it
+    the service falls back to legacy ``XiuConfig`` attributes and code defaults.
+    """
+
+    global _SETTINGS_PROVIDER
+    _SETTINGS_PROVIDER = provider
+
+
+def _setting_int(name: str, default: int) -> int:
+    value = None
+    provider = _SETTINGS_PROVIDER
+    if provider is not None:
+        try:
+            value = provider(name, None)
+        except Exception:
+            value = None
+    if value is None:
+        try:
+            value = getattr(_xiu_config(), name, None)
+        except Exception:
+            value = None
+    try:
+        return max(0, int(value)) if value is not None else max(0, int(default))
+    except (TypeError, ValueError):
+        return max(0, int(default))
 
 
 def _xiu_config():
@@ -1255,6 +1448,14 @@ def _xiu_config():
 
 
 def _expedition_enabled() -> bool:
+    provider = _SETTINGS_PROVIDER
+    if provider is not None:
+        try:
+            value = provider("sect_expedition_enabled", None)
+            if value is not None:
+                return bool(value)
+        except Exception:
+            pass
     try:
         return bool(getattr(_xiu_config(), "sect_expedition_enabled", True))
     except Exception:
@@ -1271,9 +1472,15 @@ def default_service() -> SectExpeditionService:
                     paths.game_db,
                     clock=None,
                     enabled=_expedition_enabled,
-                    entry_stone=int(getattr(_xiu_config(), "sect_expedition_entry_stone", 0) or 0),
-                    reward_stone_base=int(getattr(_xiu_config(), "sect_expedition_reward_stone_base", 6000)),
-                    reward_stone_base_provider=lambda: getattr(_xiu_config(), "sect_expedition_reward_stone_base", 6000),
+                    entry_stone=_setting_int("sect_expedition_entry_stone", 0),
+                    reward_stone_base=_setting_int("sect_expedition_reward_stone_base", 6000),
+                    reward_stone_base_provider=lambda: _setting_int("sect_expedition_reward_stone_base", 6000),
+                    reward_contribution_per_chapter=_setting_int("sect_expedition_contribution_per_chapter", 100_000),
+                    reward_contribution_daily_cap=_setting_int("sect_expedition_contribution_daily_cap", 300_000),
+                    reward_contribution_per_chapter_provider=lambda: _setting_int(
+                        "sect_expedition_contribution_per_chapter", 100_000),
+                    reward_contribution_daily_cap_provider=lambda: _setting_int(
+                        "sect_expedition_contribution_daily_cap", 300_000),
                 )
     return _DEFAULT_SERVICE
 

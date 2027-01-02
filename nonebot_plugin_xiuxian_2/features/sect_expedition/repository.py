@@ -165,6 +165,33 @@ class ExpeditionRepository:
         if cursor.rowcount != 1:
             reject("stone_write_rejected", user_id)
 
+    @staticmethod
+    def contribution_change(uow, user_id: str, delta: int) -> int:
+        """Grant personal sect contribution in the same chapter settlement transaction.
+
+        Returns the amount actually credited, so a minimal schema without the
+        column never reports contribution the player did not receive.
+        """
+        amount = int(delta)
+        if amount <= 0:
+            return 0
+        columns = {str(row["name"]) for row in uow.query_all('PRAGMA table_info("user_xiuxian")')}
+        if "sect_contribution" not in columns:
+            # Older/minimal schemas still settle the established stone/exp payout;
+            # managed installations always have this column (sql_user_xiuxian).
+            return 0
+        cursor = uow.execute(
+            "UPDATE user_xiuxian SET sect_contribution=xiuxian_int_store("
+            "xiuxian_int_add(COALESCE(sect_contribution,0),?,'sect_contribution',?)) WHERE user_id=?",
+            (amount, user_id, user_id),
+        )
+        if cursor.rowcount != 1:
+            reject("stone_write_rejected", user_id)
+        row = uow.query_one("SELECT sect_contribution FROM user_xiuxian WHERE user_id=?", (user_id,))
+        if row is None:
+            reject("stone_write_rejected", user_id)
+        return amount
+
     def save_member_reward(self, uow, trial_id: str, member_row: dict, now: float) -> None:
         uow.execute(
             "UPDATE sect_expedition_members SET reward_json=? WHERE trial_id=? AND user_id=?",
