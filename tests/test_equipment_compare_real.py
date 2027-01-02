@@ -99,6 +99,9 @@ def test_single_item_comparison_computes_real_delta_and_never_writes(isolated_en
     assert result["candidate_item"] == item2["name"]
     assert any(r["delta"] != 0 for r in result["rows"] if r["key"] == "attack")
     assert "mqqapi://" not in result["text"]
+    from nonebot_plugin_xiuxian_2.core.number_format import number_to
+    assert svc._fmt_num(12345) == number_to(12345)
+    assert svc._fmt_num(12345) == number_to(12345)
     from nonebot_plugin_xiuxian_2.core.messaging import TextReply
     assert isinstance(result["reply"], TextReply)
     assert result["candidate_item"] in result["text"]

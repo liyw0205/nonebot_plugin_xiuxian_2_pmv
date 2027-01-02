@@ -22,6 +22,10 @@ CHAPTER_NAMES = {1: "远征第一关·破阵", 2: "远征第二关·渡厄", 3: 
 STAGE_CHOICES = {1: "稳守", 2: "绕行", 3: "持久"}
 ROLE_ROTATION = ("破阵", "护持", "辅灵", "破阵")
 MAX_REPORT_PAGE_SIZE = 50
+REWARD_REALM_BONUS_PER_STEP = 0.15
+REWARD_REALM_BONUS_STEPS = 4
+REWARD_CHAPTER_BONUS_PER_STEP = 0.25
+REWARD_FAILURE_RATIO = 0.20
 
 REASONS = {
     "disabled": "宗门远征今日未曾开启，且待来日再邀同宗道友同行。",

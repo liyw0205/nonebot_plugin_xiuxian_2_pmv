@@ -30,6 +30,10 @@ from .domain import (
     MIN_MEMBERS,
     REASONS,
     ROLE_ROTATION,
+    REWARD_CHAPTER_BONUS_PER_STEP,
+    REWARD_FAILURE_RATIO,
+    REWARD_REALM_BONUS_PER_STEP,
+    REWARD_REALM_BONUS_STEPS,
     STAGE_CANCELLED,
     STAGE_CHOICES,
     STAGE_FAILED,
@@ -71,7 +75,7 @@ HELP_LINES = (
     "• 宗门远征 继续——推进下一关，胜败都记进战报，本队道友都能开口催战。",
     "• 宗门远征 退出——未启程退出分文不取，发起人退出则此局作罢；已启程退出只放弃后面几关的赏赐。",
     "• 宗门远征 状态——看走到哪一关；宗门远征 战报 [页码]——翻阅已记下的战事（每页 12 则）。",
-    "• 赏赐——每胜一关，在队道友各得灵石与修为；中途折戟，已得的照旧留下，另有一份辛苦费。",
+    "• 赏赐——每胜一关，在队道友各得灵石与修为；境界越高、关卡越深奖励越多；中途折戟另有辛苦费。",
 )
 HELP_TEXT = "\n".join(HELP_LINES)
 
@@ -160,7 +164,9 @@ def _stage_buttons(stage: str, view: dict, viewer: str) -> tuple[tuple[str, str]
     if stage == STAGE_PREPARING:
         if viewer and viewer == str(view.get("leader_id") or ""):
             return (BUTTON_LAUNCH, BUTTON_STATUS, BUTTON_LEAVE)
-        return (BUTTON_JOIN, BUTTON_LEAVE, BUTTON_STATUS)
+        if _member_of(view, viewer) is not None:
+            return (BUTTON_LEAVE, BUTTON_STATUS, BUTTON_HELP)
+        return (BUTTON_JOIN, BUTTON_STATUS, BUTTON_HELP)
     if stage == STAGE_RUNNING:
         return (BUTTON_ADVANCE, BUTTON_REPORT, BUTTON_STATUS)
     if stage == STAGE_SETTLED:
@@ -251,8 +257,29 @@ def _status_card(view: dict, *, viewer: str = "", narrative: str = "",
     mine = _own_take(view, viewer)
     if mine:
         lines.append(mine)
+    member = _member_of(view, viewer)
+    if member is not None and stage == STAGE_PREPARING:
+        estimate_stone = _int_or(member.get("estimated_reward_stone"), 0)
+        estimate_exp = _int_or(member.get("estimated_reward_exp"), 0)
+        if estimate_stone or estimate_exp:
+            lines.append(f"三关全胜预计：{stone_text(estimate_stone)} 灵石、{stone_text(estimate_exp)} 修为（本趟上限）。")
+    elif member is not None and stage == STAGE_RUNNING and not member.get("withdrawn"):
+        next_stone = _int_or((view.get("next_reward") or {}).get(str(viewer)), 0)
+        if next_stone:
+            lines.append(f"下一关得胜预计再得 {stone_text(next_stone)} 灵石与同额修为。")
     lines.append(_next_step(view, stage, viewer))
     links = [LINK_SECT]
+    if stage == STAGE_PREPARING:
+        if viewer == str(view.get("leader_id") or ""):
+            links.append(("确认出发", "宗门远征 出发"))
+        elif _member_of(view, viewer) is not None:
+            links.append(("退出队伍", "宗门远征 退出"))
+        else:
+            links.append(("加入远征", "宗门远征 加入"))
+    elif stage == STAGE_RUNNING:
+        links.extend((("继续征战", "宗门远征 继续"), ("查看战报", "宗门远征 战报")))
+    else:
+        links.extend((("查看战报", "宗门远征 战报"), ("再启远征", "宗门远征 发起")))
     if stage == STAGE_SETTLED:
         links.append(LINK_DAILY)
     return _reply(lines, links=links, buttons=_stage_buttons(stage, view, viewer),
@@ -290,8 +317,10 @@ def _report_card(out: dict, viewer: str = "") -> TextReply:
 
 def _help_card(out: dict) -> TextReply:
     message = str(out.get("message") or HELP_TEXT)
-    return _reply(message.split("\n"), links=(("召集道友", "宗门远征 发起"), ("结伴入队", "宗门远征 加入")),
-                  buttons=(BUTTON_STATUS,))
+    return _reply(message.split("\n"), links=(("发起远征", "宗门远征 发起"), ("加入远征", "宗门远征 加入"),
+                  ("退出队伍", "宗门远征 退出"), ("出发", "宗门远征 出发"),
+                  ("继续征战", "宗门远征 继续"), ("查看状态", "宗门远征 状态"),
+                  ("查看战报", "宗门远征 战报")), buttons=(BUTTON_STATUS,))
 
 
 def _failure_card(out: dict, viewer: str = "") -> TextReply:
@@ -349,7 +378,8 @@ def _default_choice(chapter: int) -> str:
 
 class SectExpeditionService:
     def __init__(self, database, battle=None, clock=None, enabled=lambda: True,
-                 entry_stone: int = 0, reward_stone_base: int = 5000, *, data_dir=None):
+                 entry_stone: int = 0, reward_stone_base: int = 6000, *, data_dir=None,
+                 reward_stone_base_provider=None):
         self.database = Path(database)
         self.repository = ExpeditionRepository(self.database)
         self._battle = battle
@@ -357,6 +387,7 @@ class SectExpeditionService:
         self.enabled = enabled
         self.entry_stone = max(0, int(entry_stone))
         self.reward_stone_base = max(0, int(reward_stone_base))
+        self.reward_stone_base_provider = reward_stone_base_provider
         self.data_dir = Path(data_dir) if data_dir else Path(get_paths().data)
         self._advancing: set[tuple[str, str]] = set()
         self._advancing_lock = Lock()
@@ -498,11 +529,32 @@ class SectExpeditionService:
             entry = max(0, int(getattr(_xiu_config(), "sect_expedition_entry_stone", entry) or 0))
         except Exception:
             pass
+        if self.reward_stone_base_provider is not None:
+            try:
+                reward = max(0, int(self.reward_stone_base_provider()))
+            except Exception:
+                pass
         return {
             "entry_stone": entry,
             "reward_stone_base": reward,
-            "failure_stone_base": reward // 5,
+            "failure_stone_base": int(reward * REWARD_FAILURE_RATIO),
+            "realm_bonus_per_step": REWARD_REALM_BONUS_PER_STEP,
+            "realm_bonus_steps": REWARD_REALM_BONUS_STEPS,
+            "chapter_bonus_per_step": REWARD_CHAPTER_BONUS_PER_STEP,
         }
+
+    @staticmethod
+    def _reward_base_for_realm(base: int, realm_index: int) -> int:
+        """基础每关奖励按境界递增，境界加成最多 60%，避免高境界无上限膨胀。"""
+        steps = min(max(0, int(realm_index) - 1), REWARD_REALM_BONUS_STEPS)
+        # 0.15 等小数连续相乘可能落在 44.999999999...，直接 int 会少 1%。
+        bonus_percent = round(steps * REWARD_REALM_BONUS_PER_STEP * 100)
+        return int(base) * (100 + bonus_percent) // 100
+
+    @staticmethod
+    def _chapter_reward(base: int, chapter: int) -> int:
+        """后续关卡每关再增 25%；三关倍率依次 1.00/1.25/1.50。"""
+        return int(base) * (100 + max(0, int(chapter) - 1) * int(REWARD_CHAPTER_BONUS_PER_STEP * 100)) // 100
 
     def _resolve_trial(self, uow, trial_id=None, *, user_id=None, prefer_sect_preparing=False) -> str:
         if trial_id:
@@ -638,6 +690,11 @@ class SectExpeditionService:
             snapshot = self._freeze_snapshot(uow, members, int(trial["seed"]), limit)
             rules = base_plan.get("rules") if isinstance(base_plan.get("rules"), dict) else self._rules_snapshot()
             snapshot["rules"] = dict(self._rules_snapshot(), **rules, max_members=limit)
+            snapshot["rules"]["member_reward_base"] = {
+                uid: self._reward_base_for_realm(int(rules.get("reward_stone_base", self.reward_stone_base)),
+                                                  int(meta.get("realm_index", 1)))
+                for uid, meta in snapshot.get("profile_metas", {}).items()
+            }
             entry_cost = int(rules.get("entry_stone", self.entry_stone))
             # 先冻结名单再原子扣费；任一成员余额不足即抛错回滚整笔事务（含所有扣费）。
             for member in members:
@@ -678,13 +735,15 @@ class SectExpeditionService:
         return "感气境"
 
     def _player_snapshot(self, profile: dict) -> tuple[dict, str, dict]:
+        from ..dungeon.explore_encounters import JINJIE_LIST
+
         uid = str(profile["user_id"])
         level = str(profile.get("level") or "感气境初期")
         realms = self._realm_table()
         realm_row = realms.get(level) or {}
         main = self._realm_main(level)
         try:
-            realm_index = sorted({self._realm_main(k) for k in realms} or {main}).index(main) if realms else 1
+            realm_index = JINJIE_LIST.index(main) + 1
         except ValueError:
             realm_index = 1
         base_hp = int(profile.get("hp") or 0)
@@ -746,6 +805,7 @@ class SectExpeditionService:
             "roles": roles,
             "levels": levels,
             "member_states": states,
+            "profile_metas": profile_metas,
             "rules": dict(self._rules_snapshot(), max_members=max_members),
         }
 
@@ -896,27 +956,26 @@ class SectExpeditionService:
             members = self.repository.members(uow, selected)
             rules = snapshot.get("rules", {})
             base_reward = int(rules.get("reward_stone_base", self.reward_stone_base))
-            failure_base = int(rules.get("failure_stone_base", self.reward_stone_base // 5))
             granted: dict[str, dict] = {}
             now = self.now()
 
             chapters_log = result_doc.setdefault("chapters", {})
             won = int(battle_result["winner"]) == 0
 
-            if won:
-                reward_kind = "chapter"
-                stone_each = base_reward
-                exp_each = base_reward
-            else:
-                reward_kind = "failure_consolation"
-                stone_each = failure_base
-                exp_each = failure_base // 2
+            reward_kind = "chapter" if won else "failure_consolation"
 
             for m in members:
                 reward = m.get("reward") if isinstance(m.get("reward"), dict) else {}
                 reward.setdefault("chapters", {})
                 reward.setdefault("total", {"stone": 0, "exp": 0})
                 eligible = (not int(m["withdrawn"])) and (m["user_id"] in plan["players"])
+                member_base = _int_or((rules.get("member_reward_base") or {}).get(m["user_id"]), base_reward)
+                if won:
+                    stone_each = self._chapter_reward(member_base, chapter)
+                    exp_each = stone_each
+                else:
+                    stone_each = member_base * int(REWARD_FAILURE_RATIO * 100) // 100
+                    exp_each = stone_each // 2
                 if won:
                     key_c = str(chapter)
                     if eligible and key_c not in reward["chapters"]:
@@ -941,7 +1000,11 @@ class SectExpeditionService:
 
             report_lines = [str(line) for line in battle_result.get("report", [])]
             header = f"此关{'大捷' if won else '折戟'} · 历经 {int(battle_result.get('rounds') or 0)} 回合"
-            self.repository.append_report(uow, selected, chapter, "battle", [header, *report_lines], {
+            reward_lines = []
+            for uid, awarded in granted.items():
+                name, _level = self._member_identity(uow, uid)
+                reward_lines.append(f"赏赐入账：{name} 得 {stone_text(awarded['stone'])} 灵石、{stone_text(awarded['exp'])} 修为。")
+            self.repository.append_report(uow, selected, chapter, "battle", [header, *reward_lines, *report_lines], {
                 "winner": int(battle_result["winner"]), "rounds": battle_result.get("rounds", 0),
                 "plan_hash": battle_result.get("plan_hash", ""), "rewards": granted,
             }, now)
@@ -1024,10 +1087,24 @@ class SectExpeditionService:
         plan_rules = raw_plan.get("rules") if isinstance(raw_plan.get("rules"), dict) else {}
         max_members = _int_or(plan_rules.get("max_members") or raw_plan.get("max_members"), DEFAULT_MAX_MEMBERS)
         entry_stone = _int_or(plan_rules.get("entry_stone", self.entry_stone), 0)
+        rules = plan_rules or self._rules_snapshot()
+        next_reward: dict[str, int] = {}
         member_views = []
         for m in members:
             reward = m.get("reward") if isinstance(m.get("reward"), dict) else {}
             display_name, level = self._member_identity(uow, str(m["user_id"]))
+            profile = self.repository.profile_safe(uow, str(m["user_id"])) or {}
+            _player, _main, meta = self._player_snapshot(profile or {"user_id": m["user_id"]})
+            current_base = self._reward_base_for_realm(
+                _int_or(rules.get("reward_stone_base", self.reward_stone_base), self.reward_stone_base),
+                _int_or(meta.get("realm_index"), 1),
+            )
+            frozen_bases = rules.get("member_reward_base") if isinstance(rules.get("member_reward_base"), dict) else {}
+            member_base = _int_or(frozen_bases.get(str(m["user_id"])), current_base)
+            estimated = sum(self._chapter_reward(member_base, chapter)
+                            for chapter in range(1, int(trial["max_chapters"]) + 1))
+            if trial["stage"] == STAGE_RUNNING:
+                next_reward[str(m["user_id"])] = self._chapter_reward(member_base, int(trial["chapter"]))
             member_views.append({
                 "user_id": m["user_id"],
                 "ready": bool(m["ready"]),
@@ -1036,6 +1113,8 @@ class SectExpeditionService:
                 "reward": reward,
                 "display_name": display_name,
                 "level": level,
+                "estimated_reward_stone": estimated,
+                "estimated_reward_exp": estimated,
             })
         chapter_results = result_doc.get("chapters", {})
         last_chapter = max((int(k) for k in chapter_results), default=0)
@@ -1059,7 +1138,8 @@ class SectExpeditionService:
             "deadline": float(trial["deadline"]),
             "entry_stone": entry_stone,
             "max_members": max_members,
-            "rules": self._rules_snapshot(),
+            "rules": rules,
+            "next_reward": next_reward,
             "snapshot": snapshot,
             "members": member_views,
             "chapters": chapter_results,
@@ -1146,8 +1226,10 @@ class SectExpeditionService:
 
     def help(self) -> dict:
         rules = self._rules_snapshot()
-        note = (f"本服规矩：路费 {stone_text(rules.get('entry_stone', self.entry_stone))} 灵石/人，"
-                f"每关得胜赏灵石 {stone_text(rules.get('reward_stone_base', self.reward_stone_base))}/人。")
+        base = int(rules.get("reward_stone_base", self.reward_stone_base))
+        note = (f"本服规矩：路费 {stone_text(rules.get('entry_stone', self.entry_stone))} 灵石/人；"
+                f"每关基础赏 {stone_text(base)} 灵石与修为/人，随境界加成最多 +60%，后两关再各增 25%；"
+                "三关全胜预计按境界约 22,500–36,000 灵石与同额修为/人。")
         out = result("help", True, "\n".join([*HELP_LINES, "", note]), {})
         out["data"] = {"entry_stone": int(rules.get("entry_stone", self.entry_stone) or 0),
                        "reward_stone": int(rules.get("reward_stone_base", self.reward_stone_base) or 0)}
@@ -1190,7 +1272,8 @@ def default_service() -> SectExpeditionService:
                     clock=None,
                     enabled=_expedition_enabled,
                     entry_stone=int(getattr(_xiu_config(), "sect_expedition_entry_stone", 0) or 0),
-                    reward_stone_base=int(getattr(_xiu_config(), "sect_expedition_reward_stone_base", 5000) or 5000),
+                    reward_stone_base=int(getattr(_xiu_config(), "sect_expedition_reward_stone_base", 6000)),
+                    reward_stone_base_provider=lambda: getattr(_xiu_config(), "sect_expedition_reward_stone_base", 6000),
                 )
     return _DEFAULT_SERVICE
 

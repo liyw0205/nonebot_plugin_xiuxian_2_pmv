@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -78,8 +79,10 @@ def _seed_dbs(tmp_path: Path, *, hp: int = 25000, exp: int = 50000, level: str =
             "CREATE TABLE xiuxian_tasks(user_id TEXT PRIMARY KEY, daily_period TEXT, daily_progress TEXT, "
             "daily_claimed TEXT, weekly_period TEXT, weekly_progress TEXT, weekly_claimed TEXT)"
         )
-        day = get_daily_key(NOW.astimezone())
-        week = get_weekly_key(NOW.astimezone())
+        # Periods follow the business timezone rather than the host timezone.
+        business_now = NOW.astimezone(ZoneInfo("Asia/Shanghai"))
+        day = get_daily_key(business_now)
+        week = get_weekly_key(business_now)
         # daily_sign done & unclaimed (target 1)
         u.execute(
             "INSERT INTO xiuxian_tasks VALUES(?,?,?,?,?,?,?)",
@@ -169,6 +172,16 @@ def test_breakthrough_ready_recommends_real_breakthrough_command(tmp_path):
     assert "突破" not in commands
 
 
+def test_breakthrough_shortfall_is_numeric_and_does_not_suggest_breakthrough(tmp_path):
+    game, player, growth, overview = _seed_dbs(tmp_path, hp=25000, exp=2000, level="感气境中期")
+    svc = GrowthCoachService(game, player, growth, overview, clock=FixedClock(NOW))
+    result = svc.advise("u1")
+    _assert_whitelist(result["advice"])
+    training = next(item for item in result["advice"] if item["command"] == "修炼")
+    assert "还差 1000 修为" in training["reason"]
+    assert not any(item["command"] in ("直接突破", "渡厄突破", "开始渡劫") for item in result["advice"])
+
+
 def test_tribulation_realm_recommends_tribulation(tmp_path):
     game, player, growth, overview = _seed_dbs(
         tmp_path, hp=10**12, exp=10**30, level="祭道境圆满",
@@ -191,6 +204,52 @@ def test_normal_state_uninitialized_growth_and_daily_claim(tmp_path):
     with DatabaseUnitOfWork(player, read_only=True) as u:
         cnt = u.query_one("SELECT COUNT(*) AS n FROM growth_profiles WHERE user_id='u1'")["n"]
     assert cnt == 0
+
+
+def test_unfinished_sign_and_claimable_daily_task_are_actionable(tmp_path):
+    game, player, growth, overview = _seed_dbs(tmp_path, hp=25000, exp=20000, is_sign=0)
+    # Exercise the explicit SQL fallback: the overview fixture intentionally marks
+    # several unrelated sources unavailable and should not fabricate claimable data.
+    svc = GrowthCoachService(game, player, growth, None, clock=FixedClock(NOW))
+    result = svc.advise("u1")
+    _assert_whitelist(result["advice"])
+    commands = [item["command"] for item in result["advice"]]
+    assert "修仙签到" in commands
+    assert "修行领取" in commands
+
+
+def test_advice_is_not_padded_with_generic_repeated_commands(tmp_path):
+    game, player, growth, overview = _seed_dbs(tmp_path, hp=25000, exp=500000, level="感气境中期", is_sign=1)
+    svc = GrowthCoachService(game, player, growth, overview, clock=FixedClock(NOW))
+    result = svc.advise("u1")
+    commands = [item["command"] for item in result["advice"]]
+    assert len(commands) == len(set(commands))
+    assert not any(command in {"今日修行", "我的状态", "我的修仙信息", "修行目标"} for command in commands)
+    assert all(item["reason"] for item in result["advice"])
+
+
+def test_equipment_upgrade_reports_actual_grade_and_panel_bonus_delta(monkeypatch):
+    import nonebot_plugin_xiuxian_2.features.growth_coach.service as coach_module
+
+    catalog = {
+        7001: {"name": "旧符剑", "item_type": "法器", "rank": 54, "level": "下品符器", "atk_buff": 0.08, "def_buff": 0, "mp_buff": 0},
+        7004: {"name": "新符剑", "item_type": "法器", "rank": 48, "level": "中品符器", "atk_buff": 0.12, "def_buff": 0, "mp_buff": 0},
+    }
+    monkeypatch.setattr(coach_module, "_item_catalog", lambda: catalog)
+    monkeypatch.setattr(coach_module, "convert_rank", lambda _level: (0, ()))
+    ctx = SimpleNamespace(
+        profile={"level": "感气境中期", "root_type": "普通灵根"},
+        back_rows=[
+            {"goods_id": 7001, "goods_type": "装备", "goods_num": 1, "state": 1},
+            {"goods_id": 7004, "goods_type": "装备", "goods_num": 1, "state": 0},
+        ],
+    )
+    svc = GrowthCoachService("", "")
+    item = svc._equipment_advice(ctx)
+    assert item is not None
+    assert item["command"] == "快速对比 旧符剑 新符剑"
+    assert "中品符器" in item["reason"] and "下品符器" in item["reason"]
+    assert "+4%" in item["reason"]
 
 
 def test_initialized_growth_claimable_goal(tmp_path):

@@ -143,6 +143,17 @@ def stones(db):
         return {r["user_id"]: int(r["stone"]) for r in uow.query_all("SELECT user_id, stone FROM user_xiuxian")}
 
 
+def test_reward_schedule_default_growth_and_cap():
+    """默认总奖高于旧 15,000；关卡递增且境界加成封顶。"""
+    svc = object.__new__(SectExpeditionService)
+    base = svc._reward_base_for_realm(6000, 4)  # 筑基境：+45%
+    assert base == 8700
+    assert [svc._chapter_reward(base, chapter) for chapter in (1, 2, 3)] == [8700, 10875, 13050]
+    assert sum(svc._chapter_reward(base, chapter) for chapter in (1, 2, 3)) == 32625
+    assert svc._reward_base_for_realm(6000, 99) == 9600  # +60% cap
+    assert sum(svc._chapter_reward(6000, chapter) for chapter in (1, 2, 3)) == 22500
+
+
 def test_non_sect_and_permission_and_duplicate_sect_start(env):
     svc = env.svc
     r = svc.start("loner", "op1")
@@ -192,8 +203,8 @@ def test_join_rules_scene_member_count_and_atomic_stone_rollback(env):
     joined = checked(dup)
     assert "不必再算一遍路费" in dup["message"]
     assert any("已候命" in str(line) for line in joined.lines), joined.lines
-    assert ("加入", "宗门远征 加入") in joined.buttons  # 普通成员按钮
-    assert ("退出", "宗门远征 退出") in joined.buttons and ("看进度", "宗门远征 状态") in joined.buttons
+    assert ("退出", "宗门远征 退出") in joined.buttons  # 已入队者显示真实可用的退出操作
+    assert ("看进度", "宗门远征 状态") in joined.buttons
 
     # 1 人出发拒绝（不足 2 人）
     solo = svc.start("c", "s-solo")  # 已被占用宗门 active
@@ -275,16 +286,18 @@ def test_win_settlement_idempotent_and_spawn_plan_schema(env):
             assert ("战报", "宗门远征 战报") in card.buttons and ("再启远征", "宗门远征 发起") in card.buttons
             assert ("今日修行", "今日修行") in card.links
         after = stones(env.db)
-        # 每个未退出成员本关只领一次 2000 灵石（无重叠重复发）
+        # 筑基境为第 4 主境界（+45%），按章节倍率 1.00/1.25/1.50 分别结算。
+        expected = (2900, 3625, 4350)[chapter - 1]
         for uid in ("a", "b", "c"):
-            assert after[uid] == before[uid] + 2000
+            assert after[uid] == before[uid] + expected
         assert svc.advance(f"adv-{chapter}", user_id="b")["replayed"] is True
         assert stones(env.db) == after
         for plan in env.state.calls:
             validate_plan(plan)
     final = svc.status(trial_id=s)["data"]
     assert final["stage"] == "settled"
-    assert stones(env.db)["a"] == stones_after_launch["a"] + 3 * 2000
+    assert stones(env.db)["a"] == stones_after_launch["a"] + 10875
+    assert "赏赐入账：甲 得 4,350 灵石、4,350 修为。" in svc.report(trial_id=s, page=1, page_size=50)["text"]
     # 终态继续推进拒绝，不重新进入战斗
     before_calls = len(env.state.calls)
     late = svc.advance("adv-late", user_id="a")
@@ -292,15 +305,15 @@ def test_win_settlement_idempotent_and_spawn_plan_schema(env):
     assert "远征进程做不得这件事" in late["message"]
     checked(late)
     assert len(env.state.calls) == before_calls
-    # 战报分页：每关 3 行（1 标题 + 2 战报），3 关共 9 行
-    page1 = svc.report(trial_id=s, page=1, page_size=4)
-    page2 = svc.report(trial_id=s, page=2, page_size=4)
-    page3 = svc.report(trial_id=s, page=3, page_size=4)
-    assert page1["ok"] and page1["data"]["total"] == 9 and page1["data"]["pages"] == 3
-    assert len(page1["data"]["items"]) == 4 and len(page2["data"]["items"]) == 4 and len(page3["data"]["items"]) == 1
+    # 战报分页包含每位道友实得的赏赐明细：每关 6 行，3 关共 18 行。
+    page1 = svc.report(trial_id=s, page=1, page_size=6)
+    page2 = svc.report(trial_id=s, page=2, page_size=6)
+    page3 = svc.report(trial_id=s, page=3, page_size=6)
+    assert page1["ok"] and page1["data"]["total"] == 18 and page1["data"]["pages"] == 3
+    assert len(page1["data"]["items"]) == 6 and len(page2["data"]["items"]) == 6 and len(page3["data"]["items"]) == 6
     report = checked(page1)
     assert report.lines[0] == "【宗门远征 · 战报】"
-    assert "第 1/3 页" in report.lines[2] and "共记下 9 则战事" in report.lines[2]
+    assert "第 1/3 页" in report.lines[2] and "共记下 18 则战事" in report.lines[2]
     assert ("下一页", "宗门远征 战报 2") in report.buttons
     assert checked(page2).buttons and "第 2/3 页" in checked(page2).lines[2]
     assert "此关大捷" in page1["text"]
@@ -355,8 +368,11 @@ def test_failure_preserves_prior_rewards_and_leave_rules(env):
     assert ("再启远征", "宗门远征 发起") in lost.buttons and ("看战报", "宗门远征 战报") in lost.buttons
     stones_end = stones(env.db)
     assert stones_end["c"] == after_first["c"]  # 未拿失败关任何奖励
-    assert stones_end["a"] == after_first["a"] + 400  # 失败保底 reward_stone_base//5 = 400
-    assert stones_end["b"] == after_first["b"] + 400
+    assert stones_end["a"] == after_first["a"] + 580  # 失败保底 = 境界加成后每关基数的 20%
+    assert stones_end["b"] == after_first["b"] + 580
+    final_b = svc.status(trial_id=s2, user_id="b")["data"]
+    reward_b = next(m["reward"] for m in final_b["members"] if m["user_id"] == "b")
+    assert reward_b["total"] == {"stone": 3480, "exp": 3190}  # 首关 2900 + 保底 580/290
     # 已结束远征 leave/advance 拒绝且不影响资产
     ended = svc.leave("b", "lv4")
     assert not ended["ok"] and ended["reason"] == "phase_invalid"
@@ -374,11 +390,14 @@ def test_reply_cards_cover_every_stage(env):
     assert leader.lines[0] == "【宗门远征 · 集结中】"
     assert list(leader.buttons) == [("出发", "宗门远征 出发"), ("看进度", "宗门远征 状态"), ("退出", "宗门远征 退出")]
     bystander = checked(svc.status(trial_id=s, user_id="b"))
-    assert list(bystander.buttons) == [("加入", "宗门远征 加入"), ("退出", "宗门远征 退出"), ("看进度", "宗门远征 状态")]
+    assert list(bystander.buttons) == [("加入", "宗门远征 加入"), ("看进度", "宗门远征 状态"), ("远征须知", "宗门远征 帮助")]
     roster = "\n".join(str(line) for line in bystander.lines)
     assert "甲 · 领队、已候命" in roster and "每人路费 1,000 灵石" in roster
 
     svc.join("b", "j1")
+    joined = checked(svc.status(trial_id=s, user_id="b"))
+    assert list(joined.buttons) == [("退出", "宗门远征 退出"), ("看进度", "宗门远征 状态"), ("远征须知", "宗门远征 帮助")]
+    assert any("三关全胜预计：10,875 灵石、10,875 修为" in str(line) for line in joined.lines)
     svc.join("c", "j2")
     running = checked(svc.launch("a", "l1"))
     assert running.lines[0] == "【宗门远征 · 恶战正酣】"
@@ -538,7 +557,7 @@ def test_real_cooperative_battle_spawn_isolation_end_to_end(tmp_path):
     card = checked(final)
     assert card.lines[0] == "【宗门远征 · 凯歌而还】"
     assert ("查看宗门", "我的宗门") in card.links
-    assert stones(db)["u1"] == 100000 - 500 + 3 * 3000
+    assert stones(db)["u1"] == 100000 - 500 + 16312  # 筑基境：4350 + 5437 + 6525
     rep = svc.report(trial_id=s, page=1, page_size=12)
     assert rep["ok"] and rep["data"]["total"] > 0 and len(rep["text"]) > 10
     assert isinstance(rep["reply"], TextReply) and rep["text"] == rep["reply"].plain

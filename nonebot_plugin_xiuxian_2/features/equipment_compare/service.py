@@ -134,8 +134,14 @@ def _compute_panel(user_id: str, buff_snapshot: dict[str, Any]) -> dict[str, Any
 
 
 def _fmt_num(value: float) -> str:
+    from ...core.number_format import number_to
+
+    # 面板中的大气血、攻击、真元及变化量统一使用修仙界数额读法（万/亿…），
+    # 小数加成则保留细节，百分比由 _fmt_value 单独处理。
     if abs(value - round(value)) < 1e-6:
-        return str(int(round(value)))
+        return number_to(int(round(value)))
+    if abs(value) >= 10_000:
+        return number_to(value)
     return f"{value:.4f}".rstrip("0").rstrip(".")
 
 

@@ -253,21 +253,16 @@ class GrowthCoachService:
             daily_entries = self._read_daily(uid, context, context.gaps)
 
         advice = self._build_rules(context, growth_status, daily_entries, cfg)
-        # Normalize priority, deduplicate commands, keep 3..5 (or as many as safely available)
+        # Keep only distinct, evidence-backed actions. Never pad with generic status/help tips.
         deduped = []
         seen_cmd = set()
         for item in advice:
             cmd = item["command"]
-            if cmd in seen_cmd and len(advice) > 3:
+            if cmd in seen_cmd:
                 continue
             seen_cmd.add(cmd)
             deduped.append(item)
         deduped = deduped[:5]
-        while len(deduped) < 3:
-            extra = self._fallback_advice(context, len(deduped) + 1)
-            if any(x["command"] == extra["command"] for x in deduped):
-                break
-            deduped.append(extra)
         for idx, item in enumerate(deduped, 1):
             item["priority"] = idx
 
@@ -533,7 +528,7 @@ class GrowthCoachService:
                     f"气血 {hp}/{_fmt(max_hp)} 偏低，背包暂无可立即使用的回血丹；可打开丹药背包查看或用仙肆查看丹药。",
                     "丹药背包" if not hp_pills else "仙肆查看 丹药", "恢复")
 
-        # 2. Breakthrough — if exp sufficient and not in cooldown.
+        # 2. Breakthrough — only offer the real action when the realm threshold is met.
         levels = convert_rank("江湖好手")[1]
         level_data = _level_catalog()
         next_level = None
@@ -562,9 +557,6 @@ class GrowthCoachService:
                 add(base_prio, f"修为已满，渡劫冲击{next_level}",
                     f"当前境界 {level}，修为 {_fmt(exp)} 已达到下一境界 {next_level} 所需 {_fmt(need_exp)}；该境界需渡劫突破。",
                     "开始渡劫", "突破")
-                add(base_prio + 1, "查看渡劫成功率与准备",
-                    f"准备冲击 {next_level}（修为已达标 {_fmt(exp)}/{_fmt(need_exp)}），可先查看当前渡劫概率和消耗。",
-                    "渡劫", "突破")
             else:
                 has_pill = any(
                     _to_int(b.get("goods_id")) == 1999 and _to_int(b.get("goods_num")) > 0
@@ -575,12 +567,9 @@ class GrowthCoachService:
                 add(base_prio, f"修为达标，突破至{next_level}",
                     f"当前 {level}，修为 {_fmt(exp)} 已够突破到 {next_level}（需 {_fmt(need_exp)}），气血 {hp}/{_fmt(max_hp)}。{extra_note}",
                     cmd, "突破")
-                add(base_prio + 1, "查看突破概率与统计",
-                    f"当前境界 {level} 修为已满足突破条件（{_fmt(exp)}/{_fmt(need_exp)}），突破前可确认成功率。",
-                    "我的突破概率", "突破")
         elif in_cd and next_level is not None:
             add(4, "突破冷却中，查看突破信息",
-                f"修为 {_fmt(exp)} 已接近或满足 {next_level} 要求，但当前处于突破冷却期，可先查看突破概率。",
+                f"当前修为 {_fmt(exp)}，下一境界 {next_level} 的门槛为 {_fmt(need_exp or 0)}；突破冷却尚未结束，暂时别重复冲关。",
                 "突破", "突破")
 
         # 3. Growth guide goals (initialization, claimable rewards, focused goal progress).
@@ -650,23 +639,22 @@ class GrowthCoachService:
                     "修仙签到", "资源")
 
         # 5. Cultivation / closing based on stamina & busy state.
+        exp_gap = max(0, (need_exp or 0) - exp) if need_exp is not None else None
         if cd_type == 0:
             if stamina >= max(10, int(max_stamina * 0.3)):
-                add(3, "体力充足，开始修炼积累修为",
-                    f"当前体力 {stamina}/{max_stamina} 充足、境界 {level}、修为 {_fmt(exp)}，当前空闲可直接修炼。",
+                exp_note = (f"距离 {next_level} 还差 {_fmt(exp_gap)} 修为（门槛 {_fmt(need_exp)}）。" if exp_gap else "")
+                add(3, "体力充足，修炼补足境界差额",
+                    f"当前体力 {stamina}/{max_stamina}，境界 {level}、修为 {_fmt(exp)}；{exp_note or '当前可继续积累修为。'}",
                     "修炼", "修炼")
             elif stamina < max_stamina * 0.2:
                 if stone > 0:
                     add(4, "体力偏低，闭关挂机修炼",
-                        f"当前体力仅 {stamina}/{max_stamina}，闭关挂机不受体力消耗限制且出关可恢复状态；当前灵石 {_fmt(stone)}。",
+                        f"当前体力仅 {stamina}/{max_stamina}，距离满体力还差 {max(0, max_stamina-stamina)}；先闭关积累修为，灵石余 {_fmt(stone)}。",
                         "闭关", "修炼")
-                else:
-                    add(4, "体力偏低，查看当前状态",
-                        f"当前体力 {stamina}/{max_stamina} 较低且灵石不足（{_fmt(stone)}），可查看状态并规划恢复。",
-                        "我的状态", "修炼")
             else:
-                add(3, "继续修炼提升修为",
-                    f"当前空闲，体力 {stamina}/{max_stamina}，境界 {level} 修为 {_fmt(exp)}，持续修炼稳步提升。",
+                exp_note = (f"距离 {next_level} 还差 {_fmt(exp_gap)} 修为（门槛 {_fmt(need_exp)}）。" if exp_gap else "")
+                add(3, "趁空修炼积累修为",
+                    f"当前空闲，体力 {stamina}/{max_stamina}，境界 {level}、修为 {_fmt(exp)}；{exp_note or '继续修炼可稳步积累修为。'}",
                     "修炼", "修炼")
         elif cd_type == 1:
             add(3, "正在闭关，择时出关结算",
@@ -686,25 +674,6 @@ class GrowthCoachService:
                 f"你当前境界 {level} 尚未加入宗门；加入宗门后可接宗门任务、领宗门丹药并参与宗门周常（需自行选择目标宗门ID）。",
                 "宗门列表", "宗门")
 
-        # 8. Fallback safe checks to always have useful entries.
-        items.extend([
-            {
-                "priority": 99, "title": "查看今日修行总览",
-                "reason": f"当前境界 {level}、灵石 {_fmt(stone)}，查看今日任务、悬赏与活动进度安排修行路线。",
-                "command": "今日修行", "category": "资源", "actionable": True,
-            },
-            {
-                "priority": 100, "title": "查看角色当前状态",
-                "reason": f"核对气血 {hp}/{_fmt(max_hp)}、真元 {mp}、修为 {_fmt(exp)} 与体力 {stamina}/{max_stamina}。",
-                "command": "我的状态", "category": "修炼", "actionable": True,
-            },
-            {
-                "priority": 101, "title": "查看成长目标",
-                "reason": "查看新手修行目标与领奖记录，按步骤拿齐成长灵石奖励。",
-                "command": "修行目标", "category": "目标", "actionable": True,
-            },
-        ])
-
         # Sort by priority, dedupe by (command) first then allow distinct titles if space
         items.sort(key=lambda x: x["priority"])
         ordered = []
@@ -716,32 +685,10 @@ class GrowthCoachService:
             seen_keys.add(k)
             ordered.append(it)
 
-        # Ensure 3..5 suggestions whenever possible
-        if len(ordered) < 3:
-            for fb in (
-                {"title": "查看背包与丹药", "reason": f"当前灵石 {_fmt(stone)}、境界 {level}，检查背包丹药和装备储备。", "command": "丹药背包", "category": "资源"},
-                {"title": "查看个人装备", "reason": f"查看当前境界 {level} 下的已穿戴装备，确认是否有提升空间。", "command": "我的装备", "category": "装备"},
-            ):
-                if fb["command"] not in seen_keys:
-                    seen_keys.add(fb["command"])
-                    ordered.append({**fb, "priority": len(ordered) + 1, "actionable": True})
-                if len(ordered) >= 3:
-                    break
-
         top = ordered[:5]
         for i, it in enumerate(top, 1):
             it["priority"] = i
         return top
-
-    def _fallback_advice(self, ctx: _Context, prio: int) -> dict:
-        return {
-            "priority": prio,
-            "title": "查看今日修行安排",
-            "reason": f"当前境界 {ctx.profile.get('level')}，可查看今日任务、签到和可领取奖励。",
-            "command": "今日修行",
-            "category": "资源",
-            "actionable": True,
-        }
 
     def _usable_hp_pills(self, ctx: _Context, catalog: dict[int, dict], level: str) -> list[tuple[str, int]]:
         if ctx.back_rows is None:
@@ -818,10 +765,17 @@ class GrowthCoachService:
                     if r < cur_rank and _score_eq(info) > _score_eq(cur_info) * 1.05:
                         name1 = str(cur_info["name"])
                         name2 = str(info["name"])
+                        score_delta = _score_eq(info) - _score_eq(cur_info)
+                        panel = "攻击加成" if slot == "法器" else "防御加成"
+                        panel_delta = (
+                            float(info.get("atk_buff") or 0) - float(cur_info.get("atk_buff") or 0)
+                            if slot == "法器" else
+                            float(info.get("def_buff") or 0) - float(cur_info.get("def_buff") or 0)
+                        )
                         return {
                             "priority": 4,
                             "title": f"先对比{name1}与{name2}",
-                            "reason": f"背包里的「{name2}」（品阶 {_rank_name(name2)}）或许胜过你现在的「{name1}」（品阶 {_rank_name(name1)}），先对比一下再决定要不要换。",
+                            "reason": f"背包「{name2}」为{_rank_name(name2)}，当前「{name1}」为{_rank_name(name1)}；按装备目录，候选{panel}加成为 {float(info.get('atk_buff') or 0) if slot == '法器' else float(info.get('def_buff') or 0):.0%}，比当前高 {panel_delta:+.0%}（综合加成差 {score_delta:+.2f}）。先用对比指令确认再换。",
                             "command": f"快速对比 {name1} {name2}",
                             "category": "装备",
                             "actionable": True,
@@ -833,7 +787,7 @@ class GrowthCoachService:
                     return {
                         "priority": 4,
                         "title": f"给{slot}栏添件「{name}」",
-                        "reason": f"你的{slot}栏还空着，背包里的「{name}」（品阶 {_rank_name(name)}）正好可以穿上。",
+                        "reason": f"你的{slot}栏还空着，背包里有「{name}」（真实品阶 {_rank_name(name)}，目录加成 {_score_eq(best):.2f}）；发送指令穿上即可补齐空位。",
                         "command": f"使用 {name}",
                         "category": "装备",
                         "actionable": True,

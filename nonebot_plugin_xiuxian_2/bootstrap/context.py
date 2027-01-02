@@ -123,6 +123,7 @@ def build_runtime_context(
                 SettingDefinition("growth_coach_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_GROWTH_COACH_ENABLED", description="是否开启修仙建议", converter=boolean),
                 SettingDefinition("sect_expedition_enabled", bool, default=True, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_ENABLED", description="是否开启宗门远征", converter=boolean),
                 SettingDefinition("sect_expedition_entry_stone", int, default=0, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_ENTRY_STONE", description="宗门远征每人入场灵石", converter=exact_integer),
+                SettingDefinition("sect_expedition_reward_stone_base", int, default=6000, reloadable=True, env_name="XIUXIAN_SECT_EXPEDITION_REWARD_STONE_BASE", description="宗门远征每关基础灵石/修为奖励", converter=lambda v: max(0, exact_integer(v))),
                 SettingDefinition("battle_max_concurrent", int, default=2, env_name="XIUXIAN_BATTLE_MAX_CONCURRENT", description="战斗同时计算场数", converter=exact_integer),
                 SettingDefinition("battle_max_queue", int, default=16, env_name="XIUXIAN_BATTLE_MAX_QUEUE", description="战斗等待队列容量", converter=exact_integer),
                 SettingDefinition("battle_wait_timeout", float, default=5.0, env_name="XIUXIAN_BATTLE_WAIT_TIMEOUT", description="战斗排队超时秒数"),
